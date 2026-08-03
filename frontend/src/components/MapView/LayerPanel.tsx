@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
+import { freshnessOf } from "../../utils/layerFreshness";
 
 // 分组显示顺序
 const GROUP_ORDER = ["Real-time", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
@@ -153,6 +154,22 @@ function StatusDot({ st }: { st: LayerStatus }) {
         animation: st.state === "loading" ? "ggipPulse 1.2s ease-in-out infinite" : undefined,
       }}
     />
+  );
+}
+
+/** 静态资料徽标：与图层名并排，一眼区分"实时观测"与"人工汇编的固定清单"。 */
+function StaticBadge() {
+  return (
+    <span
+      title="静态资料：人工汇编的固定清单，非实时观测，位置/状态未必反映当前实况"
+      style={{
+        fontSize: 8, fontWeight: 700, letterSpacing: "0.03em", lineHeight: 1.5,
+        color: "var(--elevated)", border: "1px solid var(--elevated)",
+        padding: "0 4px", flexShrink: 0,
+      }}
+    >
+      静态
+    </span>
   );
 }
 
@@ -308,6 +325,7 @@ export default function LayerPanel() {
                       transition: "color 0.15s",
                     }}>
                       {name}
+                      {freshnessOf(layer.id) === "static" && <StaticBadge />}
                       {st && <StatusDot st={st} />}
                     </div>
                     {desc && (

@@ -12,6 +12,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, safeUrl } from "../../utils/html";
+import { STATIC_LAYERS, STATIC_POPUP_NOTE } from "../../utils/layerFreshness";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -284,8 +285,14 @@ export default function FeatureLayers() {
         const geom = f.geometry;
         const at = geom.type === "Point" ? (geom.coordinates as [number, number]) : e.lngLat;
         popupRef.current?.remove();
+        let html = def.popup(f.properties);
+        // 静态资料图层（硬编码设施清单）：在弹窗末尾统一附加提示，
+        // 所有模板均以外层容器的 </div> 收尾，插在其前即落在内边距范围内。
+        if (STATIC_LAYERS.has(def.id) && html.endsWith("</div>")) {
+          html = html.slice(0, -"</div>".length) + STATIC_POPUP_NOTE + "</div>";
+        }
         popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "260px" })
-          .setLngLat(at as any).setHTML(def.popup(f.properties)).addTo(map);
+          .setLngLat(at as any).setHTML(html).addTo(map);
       };
       map.on("click", lId(def.id), onClick);
       handlers.push([lId(def.id), onClick]);
