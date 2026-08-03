@@ -1,11 +1,12 @@
 /** 船舶 AIS 图层 — 用 MapLibre GeoJSON 源高效渲染，无 Emoji，SVG 三角船标。 */
 
-import { useEffect } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import type { ShipPosition } from "../../types";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const SRC_ID   = "ggip-ships";
 const LAYER_ID = "ggip-ships-layer";
@@ -53,32 +54,22 @@ export default function ShipLayer() {
   const map = useMap();
   const showShips = useMapStore((s) => s.activeLayerIds.has("ships"));
   const ships = useDataStore((s) => s.ships);
+  const shipsRef = useRef(ships); shipsRef.current = ships;
 
-  // 创建/更新源与图层
-  useEffect(() => {
-    if (!map) return;
-
-    const ensureLayer = () => {
-      if (!map.isStyleLoaded()) return;
-      try { ensureLayerInner(); } catch (e) { console.warn("ShipLayer:", e); }
-    };
-
-    const ensureLayerInner = () => {
+  // 结构性、幂等：用 shipsRef 读取最新数据起建，不在图层已存在时重复写入
+  // （数据更新交给下方直接由 ships 变化触发的 effect）。可安全交给中央调度器。
+  const ensureLayer = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    try {
       if (!showShips) {
         if (map.getLayer(LAYER_ID + "-stopped")) map.removeLayer(LAYER_ID + "-stopped");
         if (map.getLayer(LAYER_ID)) map.removeLayer(LAYER_ID);
         if (map.getSource(SRC_ID)) map.removeSource(SRC_ID);
         return;
       }
+      if (map.getSource(SRC_ID)) return;   // 已建
 
-      const data = shipsToGeoJSON(ships);
-      const existing = map.getSource(SRC_ID) as maplibregl.GeoJSONSource | undefined;
-      if (existing) {
-        existing.setData(data);
-        return;
-      }
-
-      map.addSource(SRC_ID, { type: "geojson", data });
+      map.addSource(SRC_ID, { type: "geojson", data: shipsToGeoJSON(shipsRef.current) });
 
       // 静止/锚泊船：小方块
       map.addLayer({
@@ -95,9 +86,7 @@ export default function ShipLayer() {
         },
       });
 
-      // 航行中船：方向三角（SVG 风格用 triangle via symbol? 用 circle+rotated triangle 不易；
-      // 改用 maplibre 'symbol' 需要图标。此处用三角形 polygon 通过 'circle' 不行，
-      // 故用一个旋转的三角 SDF：用内置无图标方案——用 'symbol' text 三角字符）。
+      // 航行中船：方向三角（用内置无图标方案——'symbol' text 三角字符）
       map.addLayer({
         id: LAYER_ID,
         type: "symbol",
@@ -118,14 +107,20 @@ export default function ShipLayer() {
           "text-halo-width": 0.8,
         },
       });
-    };
+    } catch (e) { console.warn("ShipLayer:", e); }
+  }, [map, showShips]);
 
-    ensureLayer();
-    // 故意不加 idle 兜底：ensureLayerInner 在 source 已存在时无条件 setData，
-    // 若加 idle 会形成 idle→ensureLayer→setData→(渲染新帧)→idle→… 的刷新死循环。
-    map.on("styledata", ensureLayer);
-    return () => { map.off("styledata", ensureLayer); };
-  }, [map, showShips, ships]);
+  useReconcile(map, ensureLayer);
+  useEffect(() => { ensureLayer(); }, [showShips, ensureLayer]);
+
+  // 数据更新（setData 驱动）：ships 变化时直接写入，与 map 生命周期事件无关，
+  // 不挂到中央调度器上。图层尚未建好时改走 ensureLayer（用最新数据起建）。
+  useEffect(() => {
+    if (!map || !showShips || !map.isStyleLoaded()) return;
+    const src = map.getSource(SRC_ID) as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(shipsToGeoJSON(ships));
+    else ensureLayer();
+  }, [map, showShips, ships, ensureLayer]);
   // 点击/悬停交互集中在 MapInteractions 处理
 
   return null;

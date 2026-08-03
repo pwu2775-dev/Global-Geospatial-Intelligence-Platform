@@ -10,6 +10,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
+import { useReconcile } from "../../hooks/useReconcile";
 
 interface GridPoint {
   lat: number; lon: number;
@@ -208,6 +209,12 @@ function buildImageData(
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
+/** 最近一次成功渲染所用的方式与参数，供结构性 ensureLayer 在样式重载后原样重建，
+ * 不需要重新发请求/重新计算。 */
+type RenderSpec =
+  | { kind: "owm"; owmLayer: string; opacity: number }
+  | { kind: "image"; dataUrl: string; bbox: number[]; opacity: number };
+
 export default function WeatherHeatmap() {
   const map = useMap();
   const activeIds = useMapStore((s) => s.activeLayerIds);
@@ -224,7 +231,32 @@ export default function WeatherHeatmap() {
     showPressure ? "pressure_msl" : null;
 
   const pendingRef = useRef(false);
+  const specRef = useRef<RenderSpec | null>(null);
 
+  // 结构性、幂等：只在图层缺失时按 specRef 缓存的"最近一次有效渲染结果"原样重建
+  // （不发请求、不重新计算），交给中央调度器负责样式重载后的兜底恢复。
+  const ensureLayer = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    if (!activeMode) { removeLayer(map); return; }
+    if (map.getLayer(LAYER_ID)) return;   // 已建
+    const spec = specRef.current;
+    if (!spec) return;   // 尚无可用渲染结果，等首次渲染完成
+    if (spec.kind === "owm") applyOwmTiles(map, spec.owmLayer, spec.opacity);
+    else applyLayer(map, spec.dataUrl, spec.bbox, spec.opacity);
+  }, [map, activeMode]);
+
+  useReconcile(map, ensureLayer);
+
+  const applyOwm = useCallback((owmLayer: string, opacity: number) => {
+    if (!map || !map.isStyleLoaded()) return;
+    applyOwmTiles(map, owmLayer, opacity);
+    specRef.current = { kind: "owm", owmLayer, opacity };
+  }, [map]);
+
+  // 数据获取与渲染（setData 等价物）：与 map 生命周期事件无关，由 activeMode
+  // 变化 / moveend / 定时轮询触发，不挂到中央调度器上——canvas-grid 兜底模式下
+  // render 会 removeSource+addSource 整体重建（比 setData 更重），若加 idle
+  // 会形成刷新死循环，这正是此前必须写"故意不加 idle"警告注释的原因。
   const fetchAndRender = useCallback(async () => {
     if (!map || !activeMode || pendingRef.current) return;
     pendingRef.current = true;
@@ -264,7 +296,9 @@ export default function WeatherHeatmap() {
         activeMode === "cloud_cover"    ? cloudColor  : pressureColor;
 
       const dataUrl = buildImageData(points, cols, rows, activeMode, vMin, vMax, colorFn);
-      applyLayer(map, dataUrl, gridBbox, opacityFor(activeMode));
+      const opacity = opacityFor(activeMode);
+      applyLayer(map, dataUrl, gridBbox, opacity);
+      specRef.current = { kind: "image", dataUrl, bbox: gridBbox, opacity };
     } catch (e) {
       console.warn("WeatherHeatmap fetch:", e);
     } finally {
@@ -281,6 +315,7 @@ export default function WeatherHeatmap() {
 
     if (!activeMode) {
       removeLayer(map);
+      specRef.current = null;
       return;
     }
 
@@ -289,27 +324,22 @@ export default function WeatherHeatmap() {
     const useOwm = !!OWM_KEY && activeMode in OWM_LAYER;
 
     const render = () => {
-      if (!map.isStyleLoaded()) return;
-      if (useOwm) applyOwmTiles(map, OWM_LAYER[activeMode], opacityFor(activeMode));
+      if (useOwm) applyOwm(OWM_LAYER[activeMode], opacityFor(activeMode));
       else fetchAndRender();
     };
-    renderRef.current = render;   // 供下方 usePolling 定时调用
-    const onStyleData = () => render();
+    renderRef.current = render;   // 供上方 usePolling 定时调用
 
     render();
     // Tiles auto-load on pan; only the canvas-grid fallback needs moveend refetch.
     if (!useOwm) map.on("moveend", fetchAndRender);
-    // 故意不加 idle 兜底：render 在数据模式下会 removeSource+addSource 重建（比 setData 更重），
-    // 若加 idle 会形成刷新死循环；周期性更新已由上方 usePolling(10min) 承担。
-    map.on("styledata", onStyleData);
 
     return () => {
       renderRef.current = null;
-      map.off("moveend",   fetchAndRender);
-      map.off("styledata", onStyleData);
+      map.off("moveend", fetchAndRender);
       removeLayer(map);
+      specRef.current = null;
     };
-  }, [map, activeMode, fetchAndRender]);
+  }, [map, activeMode, applyOwm, fetchAndRender]);
 
   return null; // No DOM element — layer lives inside MapLibre WebGL canvas
 }

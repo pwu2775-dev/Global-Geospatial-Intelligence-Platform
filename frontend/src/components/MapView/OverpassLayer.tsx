@@ -11,6 +11,7 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const SRC = "ggip-overpass-src";
 const FILL = "ggip-op-fill";
@@ -24,48 +25,61 @@ export default function OverpassLayer() {
   const map = useMap();
   const overpass = useDataStore((s) => s.overpass);
   const opRef = useRef(overpass); opRef.current = overpass;
-  const reconcile = useCallback(() => {
+
+  // 结构性、幂等：用 opRef 读取最新查询结果起建，不在图层已存在时重复写入
+  // （数据更新交给下方直接由 overpass 变化触发的 effect）。可安全交给中央调度器。
+  const ensureLayer = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     const data = opRef.current;
     const want = !!(data && data.features.length);
-    if (want && !map.getLayer(PT)) {
-      try {
-        if (!map.getSource(SRC)) map.addSource(SRC, { type: "geojson", data: data || EMPTY });
-        map.addLayer({
-          id: FILL, type: "fill", source: SRC,
-          filter: ["==", ["geometry-type"], "Polygon"],
-          paint: { "fill-color": "#ffb300", "fill-opacity": 0.18 },
-        } as any);
-        map.addLayer({
-          id: LINE, type: "line", source: SRC,
-          filter: ["!=", ["geometry-type"], "Point"],
-          paint: { "line-color": "#ffb300", "line-width": 2, "line-opacity": 0.85 },
-        } as any);
-        map.addLayer({
-          id: PT, type: "circle", source: SRC,
-          filter: ["==", ["geometry-type"], "Point"],
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.5, 12, 6],
-            "circle-color": "#ffb300", "circle-opacity": 0.85,
-            "circle-stroke-color": "#1a1200", "circle-stroke-width": 1,
-          },
-        } as any);
-      } catch { /* */ }
-    } else if (!want && map.getLayer(PT)) {
-      for (const id of [PT, LINE, FILL]) if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource(SRC)) map.removeSource(SRC);
-    } else if (want && map.getSource(SRC)) {
-      (map.getSource(SRC) as maplibregl.GeoJSONSource).setData(data || EMPTY);
+    if (!want) {
+      if (map.getLayer(PT)) {
+        for (const id of [PT, LINE, FILL]) if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(SRC)) map.removeSource(SRC);
+      }
+      return;
     }
+    if (map.getSource(SRC)) return;   // 已建
+    try {
+      map.addSource(SRC, { type: "geojson", data: data || EMPTY });
+      map.addLayer({
+        id: FILL, type: "fill", source: SRC,
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#ffb300", "fill-opacity": 0.18 },
+      } as any);
+      map.addLayer({
+        id: LINE, type: "line", source: SRC,
+        filter: ["!=", ["geometry-type"], "Point"],
+        paint: { "line-color": "#ffb300", "line-width": 2, "line-opacity": 0.85 },
+      } as any);
+      map.addLayer({
+        id: PT, type: "circle", source: SRC,
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.5, 12, 6],
+          "circle-color": "#ffb300", "circle-opacity": 0.85,
+          "circle-stroke-color": "#1a1200", "circle-stroke-width": 1,
+        },
+      } as any);
+    } catch { /* */ }
   }, [map]);
+
+  useReconcile(map, ensureLayer);
+
+  // 数据更新（setData 驱动）：overpass 变化时直接写入，与 map 生命周期事件无关，
+  // 不挂到中央调度器上（否则每次 styledata/idle 都会重写数据，形成刷新死循环——
+  // 这正是此前必须写"故意不加 idle"警告注释的原因）。
+  useEffect(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    const want = !!(overpass && overpass.features.length);
+    if (!want) { ensureLayer(); return; }   // 清空查询结果时走结构性移除
+    const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(overpass || EMPTY);
+    else ensureLayer();
+  }, [map, overpass, ensureLayer]);
 
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 故意不加 idle 兜底：reconcile 在 want 且 source 已存在时无条件 setData，
-    // 若加 idle 会形成 idle→reconcile→setData→(渲染新帧)→idle→… 的刷新死循环。
-    map.on("styledata", reconcile);
-
     const boxAround = (pt: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
       [[pt.x - pad, pt.y - pad], [pt.x + pad, pt.y + pad]];
     const onClick = (e: maplibregl.MapMouseEvent) => {
@@ -87,15 +101,12 @@ export default function OverpassLayer() {
     map.on("click", onClick);
 
     return () => {
-      map.off("styledata", reconcile);
       map.off("click", onClick);
       closeSharedPopup(POPUP_OWNER);
       for (const id of [PT, LINE, FILL]) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* */ }
     };
-  }, [map, reconcile]);
-
-  useEffect(() => { reconcile(); }, [overpass, reconcile]);
+  }, [map]);
 
   return null;
 }
