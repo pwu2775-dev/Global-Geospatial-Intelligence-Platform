@@ -1,10 +1,11 @@
 /** 图层控制面板 — 可折叠图层树（QGIS/ArcGIS 风格） */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 import { freshnessOf } from "../../utils/layerFreshness";
+import { layerMatchesQuery } from "../../utils/layerSearch";
 
 // 分组显示顺序
 const GROUP_ORDER = ["Real-time", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
@@ -124,6 +125,19 @@ const GROUP_ZH: Record<string, string> = {
   "Grid":           "坐标参考系",
 };
 
+// 折叠状态持久化：76 个图层分 16 组，此前每次刷新都会全部重新展开，
+// 面板瞬间铺满几百行——用户手动收起的分组理应留住。
+const COLLAPSE_STORAGE_KEY = "ggip-layerpanel-collapsed";
+
+function loadCollapsedGroups(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(COLLAPSE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch { return {}; }
+}
+
 // 这些栅格叠加层提供透明度调节
 const OPACITY_LAYERS = new Set([
   "osint-satellite", "osint-fires", "osint-radar", "osint-population", "osint-landcover",
@@ -195,7 +209,13 @@ export default function LayerPanel() {
     satShowStems, setSatShowStems, satShowStemDistance, setSatShowStemDistance,
     acShowStems, setAcShowStems, acShowStemAlt, setAcShowStemAlt } = useMapStore();
   const isGlobe = useMapStore((s) => s.projection) === "globe";
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(loadCollapsedGroups);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+
+  useEffect(() => {
+    try { localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(collapsedGroups)); } catch { /* */ }
+  }, [collapsedGroups]);
 
   const toggleSatGroup = (id: string) => {
     setSatGroups(satGroups.includes(id) ? satGroups.filter((g) => g !== id) : [...satGroups, id]);
@@ -245,25 +265,71 @@ export default function LayerPanel() {
     ...Object.keys(groups).filter((g) => !GROUP_ORDER.includes(g)),
   ];
 
+  // 搜索时只保留有命中项的分组；命中项本身由下方 filtered 决定
+  const visibleGroups = orderedGroups
+    .map((group) => ({
+      group,
+      all: groups[group],
+      filtered: q
+        ? groups[group].filter((l) => layerMatchesQuery(l, LAYER_ZH[l.id]?.name, LAYER_ZH[l.id]?.desc, GROUP_ZH[group], q))
+        : groups[group],
+    }))
+    .filter((g) => g.filtered.length > 0);
+
   return (
     <div>
-      {orderedGroups.map((group) => {
-        const layers = groups[group];
-        const activeCount = layers.filter((l) => activeLayerIds.has(l.id)).length;
-        const collapsed = collapsedGroups[group] ?? false;
+      {/* 搜索：76 个图层平铺在 16 个分组里，靠肉眼翻找效率很低 */}
+      <div style={{ position: "relative", marginBottom: 10 }}>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜索图层…（名称/说明/分组）"
+          style={{
+            width: "100%", boxSizing: "border-box", padding: "6px 26px 6px 8px",
+            fontSize: 11, background: "var(--bg-2)", color: "var(--text-1)",
+            border: "1px solid var(--border-2)", outline: "none",
+          }}
+        />
+        {query && (
+          <button
+            onClick={() => setQuery("")}
+            title="清空搜索"
+            style={{
+              position: "absolute", right: 4, top: "50%", transform: "translateY(-50%)",
+              width: 18, height: 18, padding: 0, border: "none", background: "transparent",
+              color: "var(--text-3)", cursor: "pointer", fontSize: 13, lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        )}
+      </div>
+
+      {q && visibleGroups.length === 0 && (
+        <div style={{ color: "var(--text-3)", fontSize: 11, padding: "8px 0" }}>
+          未找到匹配"{query}"的图层
+        </div>
+      )}
+
+      {visibleGroups.map(({ group, all, filtered }) => {
+        const layers = filtered;
+        // 计数徽标反映分组整体状态（未过滤），搜索只影响下方渲染出的具体条目
+        const activeCount = all.filter((l) => activeLayerIds.has(l.id)).length;
+        // 搜索时强制展开——用户是来找东西的，不该被上次收起的状态挡住
+        const collapsed = q ? false : (collapsedGroups[group] ?? false);
         // 分组折叠时仍需暴露组内的信源异常，否则错误会被藏起来
-        const errCount = layers.filter(
+        const errCount = all.filter(
           (l) => activeLayerIds.has(l.id) && layerStatusMap[l.id]?.state === "error",
         ).length;
 
         return (
         <div key={group} style={{ marginBottom: 4 }}>
-          {/* 分组标题（可折叠） */}
+          {/* 分组标题（可折叠；搜索时强制展开，点击不生效——避免"点了却没反应"的困惑） */}
           <div
-            onClick={() => setCollapsedGroups((c) => ({ ...c, [group]: !collapsed }))}
+            onClick={() => { if (!q) setCollapsedGroups((c) => ({ ...c, [group]: !collapsed })); }}
             style={{
               display: "flex", alignItems: "center", gap: 6,
-              padding: "6px 0", cursor: "pointer", userSelect: "none",
+              padding: "6px 0", cursor: q ? "default" : "pointer", userSelect: "none",
               borderBottom: "1px solid var(--border)",
             }}
           >
