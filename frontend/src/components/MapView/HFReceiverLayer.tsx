@@ -11,6 +11,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { useReconcile } from "../../hooks/useReconcile";
 
 export const HF_SRC = "broadcast-hfsdr-src";
 export const HF_LAYER = "broadcast-hfsdr-flyr";
@@ -68,7 +69,10 @@ export default function HFReceiverLayer() {
     }
   }, []);
 
-  const reconcile = useCallback(() => {
+  // 结构性、幂等：本图层数据只拉取一次（load() 内部靠 dataRef 去重，永不重新
+  // 请求），故图层一旦建好就不再需要写入新数据——不像其他轮询刷新的图层那样
+  // 需要专门的 setData 路径。可安全交给中央调度器。
+  const ensureLayer = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     const on = useMapStore.getState().activeLayerIds.has("broadcast-hfsdr");
     if (!on) {
@@ -76,65 +80,55 @@ export default function HFReceiverLayer() {
       if (map.getSource(HF_SRC)) map.removeSource(HF_SRC);
       return;
     }
-    if (!dataRef.current) return;   // 数据尚未就绪，加载完成后会再次 reconcile
+    if (!dataRef.current) return;   // 数据尚未就绪，加载完成后会再次调用
+    if (map.getSource(HF_SRC)) return;   // 已建
     const before = firstSymbolId(map);
-    if (!map.getSource(HF_SRC)) {
-      map.addSource(HF_SRC, { type: "geojson", data: dataRef.current });
-    } else {
-      (map.getSource(HF_SRC) as maplibregl.GeoJSONSource).setData(dataRef.current);
-    }
-    if (!map.getLayer(HF_LAYER)) {
-      map.addLayer({
-        id: HF_LAYER, type: "circle", source: HF_SRC,
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.6, 6, 4.4, 10, 6.5],
-          // 可用=琥珀（短波/无线电意象），满员=暗灰
-          "circle-color": ["case", ["==", ["get", "full"], 1], "#5c5140", "#ffb648"],
-          "circle-opacity": 0.92,
-          "circle-stroke-color": "#140d02",
-          "circle-stroke-width": 1,
-        },
-      }, before);
-    }
-    if (!map.getLayer(HF_LABEL)) {
-      map.addLayer({
-        id: HF_LABEL, type: "symbol", source: HF_SRC,
-        minzoom: 5,
-        layout: {
-          "text-field": ["get", "loc"],
-          "text-size": 10,
-          "text-offset": [0, 1.1],
-          "text-anchor": "top",
-          "text-font": ["Open Sans Regular", "Noto Sans Regular"],
-          "text-allow-overlap": false,
-        },
-        paint: {
-          "text-color": "#ffd9a0", "text-halo-color": "#140d02", "text-halo-width": 1.4,
-        },
-      });
-    }
+    map.addSource(HF_SRC, { type: "geojson", data: dataRef.current });
+    map.addLayer({
+      id: HF_LAYER, type: "circle", source: HF_SRC,
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.6, 6, 4.4, 10, 6.5],
+        // 可用=琥珀（短波/无线电意象），满员=暗灰
+        "circle-color": ["case", ["==", ["get", "full"], 1], "#5c5140", "#ffb648"],
+        "circle-opacity": 0.92,
+        "circle-stroke-color": "#140d02",
+        "circle-stroke-width": 1,
+      },
+    }, before);
+    map.addLayer({
+      id: HF_LABEL, type: "symbol", source: HF_SRC,
+      minzoom: 5,
+      layout: {
+        "text-field": ["get", "loc"],
+        "text-size": 10,
+        "text-offset": [0, 1.1],
+        "text-anchor": "top",
+        "text-font": ["Open Sans Regular", "Noto Sans Regular"],
+        "text-allow-overlap": false,
+      },
+      paint: {
+        "text-color": "#ffd9a0", "text-halo-color": "#140d02", "text-halo-width": 1.4,
+      },
+    });
   }, [map]);
 
-  useEffect(() => {
-    if (!map) return;
-    if (active) load().then(reconcile);
-    else reconcile();
-  }, [map, active, load, reconcile]);
+  useReconcile(map, ensureLayer);
 
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 故意不加 idle 兜底：reconcile 在 source 已存在时无条件 setData，
-    // 若加 idle 会形成 idle→reconcile→setData→(渲染新帧)→idle→… 的刷新死循环。
-    map.on("styledata", reconcile);
+    if (active) load().then(ensureLayer);
+    else ensureLayer();
+  }, [map, active, load, ensureLayer]);
+
+  useEffect(() => {
+    if (!map) return;
     return () => {
-      map.off("styledata", reconcile);
       try {
         for (const id of [HF_LABEL, HF_LAYER]) if (map.getLayer(id)) map.removeLayer(id);
         if (map.getSource(HF_SRC)) map.removeSource(HF_SRC);
       } catch { /* */ }
     };
-  }, [map, reconcile]);
+  }, [map]);
 
   return null;
 }

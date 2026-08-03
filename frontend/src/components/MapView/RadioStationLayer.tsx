@@ -10,6 +10,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import type { RadioStation } from "../../types";
+import { useReconcile } from "../../hooks/useReconcile";
 
 export const RADIO_SRC = "broadcast-radio-src";
 export const RADIO_LAYER = "broadcast-radio-flyr";
@@ -60,7 +61,9 @@ export default function RadioStationLayer() {
     }
   }, []);
 
-  const reconcile = useCallback(() => {
+  // 结构性、幂等：本图层数据只拉取一次（load() 内部靠 dataRef 去重，永不重新
+  // 请求），故图层一旦建好就不再需要写入新数据。可安全交给中央调度器。
+  const ensureLayer = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     const on = useMapStore.getState().activeLayerIds.has("broadcast-radio");
     if (!on) {
@@ -68,65 +71,55 @@ export default function RadioStationLayer() {
       if (map.getSource(RADIO_SRC)) map.removeSource(RADIO_SRC);
       return;
     }
-    if (!dataRef.current) return;   // 数据尚未就绪，加载完成后会再次 reconcile
+    if (!dataRef.current) return;   // 数据尚未就绪，加载完成后会再次调用
+    if (map.getSource(RADIO_SRC)) return;   // 已建
     const before = firstSymbolId(map);
-    if (!map.getSource(RADIO_SRC)) {
-      map.addSource(RADIO_SRC, { type: "geojson", data: dataRef.current });
-    } else {
-      (map.getSource(RADIO_SRC) as maplibregl.GeoJSONSource).setData(dataRef.current);
-    }
-    if (!map.getLayer(RADIO_LAYER)) {
-      map.addLayer({
-        id: RADIO_LAYER, type: "circle", source: RADIO_SRC,
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.4, 6, 4, 10, 6],
-          "circle-color": "#44ff88",
-          "circle-opacity": 0.9,
-          "circle-stroke-color": "#04120a",
-          "circle-stroke-width": 1,
-        },
-      }, before);
-    }
-    if (!map.getLayer(RADIO_LABEL)) {
-      map.addLayer({
-        id: RADIO_LABEL, type: "symbol", source: RADIO_SRC,
-        minzoom: 6,
-        layout: {
-          "text-field": ["get", "name"],
-          "text-size": 10,
-          "text-offset": [0, 1.1],
-          "text-anchor": "top",
-          "text-font": ["Open Sans Regular", "Noto Sans Regular"],
-          "text-allow-overlap": false,
-        },
-        paint: {
-          "text-color": "#bfeed2", "text-halo-color": "#04120a", "text-halo-width": 1.4,
-        },
-      });
-    }
+    map.addSource(RADIO_SRC, { type: "geojson", data: dataRef.current });
+    map.addLayer({
+      id: RADIO_LAYER, type: "circle", source: RADIO_SRC,
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.4, 6, 4, 10, 6],
+        "circle-color": "#44ff88",
+        "circle-opacity": 0.9,
+        "circle-stroke-color": "#04120a",
+        "circle-stroke-width": 1,
+      },
+    }, before);
+    map.addLayer({
+      id: RADIO_LABEL, type: "symbol", source: RADIO_SRC,
+      minzoom: 6,
+      layout: {
+        "text-field": ["get", "name"],
+        "text-size": 10,
+        "text-offset": [0, 1.1],
+        "text-anchor": "top",
+        "text-font": ["Open Sans Regular", "Noto Sans Regular"],
+        "text-allow-overlap": false,
+      },
+      paint: {
+        "text-color": "#bfeed2", "text-halo-color": "#04120a", "text-halo-width": 1.4,
+      },
+    });
   }, [map]);
 
-  // 激活时惰性拉取数据，再 reconcile
+  useReconcile(map, ensureLayer);
+
+  // 激活时惰性拉取数据，再建图层
   useEffect(() => {
     if (!map) return;
-    if (active) load().then(reconcile);
-    else reconcile();
-  }, [map, active, load, reconcile]);
+    if (active) load().then(ensureLayer);
+    else ensureLayer();
+  }, [map, active, load, ensureLayer]);
 
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 故意不加 idle 兜底：reconcile 在 source 已存在时无条件 setData，
-    // 若加 idle 会形成 idle→reconcile→setData→(渲染新帧)→idle→… 的刷新死循环。
-    map.on("styledata", reconcile);
     return () => {
-      map.off("styledata", reconcile);
       try {
         for (const id of [RADIO_LABEL, RADIO_LAYER]) if (map.getLayer(id)) map.removeLayer(id);
         if (map.getSource(RADIO_SRC)) map.removeSource(RADIO_SRC);
       } catch { /* */ }
     };
-  }, [map, reconcile]);
+  }, [map]);
 
   return null;
 }

@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const SRC = "ggip-terminator";
 const FILL = "ggip-terminator-fill";
@@ -42,31 +43,34 @@ function computeTerminator(now: number): { night: number[][]; line: number[][] }
   return { night, line };
 }
 
+function terminatorFC(now: number): GeoJSON.FeatureCollection {
+  const { night, line } = computeTerminator(now);
+  return {
+    type: "FeatureCollection",
+    features: [
+      { type: "Feature", properties: { k: "night" }, geometry: { type: "Polygon", coordinates: [night] } },
+      { type: "Feature", properties: { k: "line" }, geometry: { type: "LineString", coordinates: line } },
+    ],
+  };
+}
+
 export default function TerminatorLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("env-terminator"));
   const onRef = useRef(on); onRef.current = on;
 
-  const reconcile = useCallback(() => {
-    if (!map) return;
+  // 结构性、幂等：只负责按需创建/移除图层（首次创建时用当前太阳位置起建），
+  // 不在图层已存在时重复写入数据——可安全交给中央调度器。
+  const ensureLayer = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
     if (!onRef.current) {
       if (map.getLayer(LINE)) map.removeLayer(LINE);
       if (map.getLayer(FILL)) map.removeLayer(FILL);
       if (map.getSource(SRC)) map.removeSource(SRC);
       return;
     }
-    if (!map.isStyleLoaded()) return;
-    const { night, line } = computeTerminator(Date.now());
-    const fc: GeoJSON.FeatureCollection = {
-      type: "FeatureCollection",
-      features: [
-        { type: "Feature", properties: { k: "night" }, geometry: { type: "Polygon", coordinates: [night] } },
-        { type: "Feature", properties: { k: "line" }, geometry: { type: "LineString", coordinates: line } },
-      ],
-    };
-    const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(fc); return; }
-    map.addSource(SRC, { type: "geojson", data: fc });
+    if (map.getSource(SRC)) return;   // 已建；数据更新交给下方 recompute
+    map.addSource(SRC, { type: "geojson", data: terminatorFC(Date.now()) });
     map.addLayer({
       id: FILL, type: "fill", source: SRC, filter: ["==", ["get", "k"], "night"],
       paint: { "fill-color": "#000022", "fill-opacity": 0.32 },
@@ -77,24 +81,30 @@ export default function TerminatorLayer() {
     });
   }, [map]);
 
+  useReconcile(map, ensureLayer);
+  useEffect(() => { ensureLayer(); }, [on, ensureLayer]);
+
+  // 数据更新（setData 驱动）：与 map 生命周期事件无关，只由定时轮询触发，
+  // 不挂到中央调度器——否则每次 styledata/idle 都会重算太阳位置并 setData，
+  // 形成刷新死循环（这正是此前必须写"故意不加 idle"警告注释的原因）。
+  const recompute = useCallback(() => {
+    if (!map || !onRef.current) return;
+    const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;   // 尚未建好；ensureLayer 首次创建时已带最新数据
+    src.setData(terminatorFC(Date.now()));
+  }, [map]);
+
   // 每分钟更新太阳位置；页面不可见时暂停（回到前台若已过期会立即补算）
-  usePolling(reconcile, 60_000, { enabled: !!map, immediate: false });
+  usePolling(recompute, 60_000, { enabled: !!map, immediate: false });
 
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 故意不加 idle 兜底：reconcile 在 source 已存在时无条件 setData（重算太阳位置），
-    // 若加 idle 会形成刷新死循环；周期性更新已由上方 usePolling(60s) 承担。
-    map.on("styledata", reconcile);
     return () => {
-      map.off("styledata", reconcile);
       if (map.getLayer(LINE)) map.removeLayer(LINE);
       if (map.getLayer(FILL)) map.removeLayer(FILL);
       if (map.getSource(SRC)) map.removeSource(SRC);
     };
-  }, [map, reconcile]);
-
-  useEffect(() => { reconcile(); }, [on, reconcile]);
+  }, [map]);
 
   return null;
 }

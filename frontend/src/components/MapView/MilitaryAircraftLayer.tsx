@@ -8,6 +8,7 @@ import apiClient from "../../api/client";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { usePolling } from "../../hooks/usePolling";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const SRC = "ggip-mil-ac";
 const LYR = "ggip-mil-ac-layer";
@@ -25,12 +26,14 @@ export default function MilitaryAircraftLayer() {
     if (map.getSource(SRC)) map.removeSource(SRC);
   }, [map]);
 
-  const reconcile = useCallback(() => {
+  // 结构性、幂等：只负责按需创建/移除图层（首次创建时用当前 dataRef 起建），
+  // 不在图层已存在时重复写入数据——数据更新交给下方轮询驱动的 syncData。
+  // 可安全交给中央调度器。
+  const ensureLayer = useCallback(() => {
     if (!map) return;
     if (!onRef.current) { remove(); return; }
     if (!map.isStyleLoaded()) return;
-    const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (map.getSource(SRC)) return;   // 已建
     map.addSource(SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: LYR, type: "symbol", source: SRC,
@@ -46,6 +49,9 @@ export default function MilitaryAircraftLayer() {
     });
   }, [map, remove]);
 
+  useReconcile(map, ensureLayer);
+  useEffect(() => { ensureLayer(); }, [on, ensureLayer]);
+
   // 轮询（图层关闭或页面不可见时不发请求）
   const aliveRef = useRef(true);
   useEffect(() => {
@@ -54,19 +60,26 @@ export default function MilitaryAircraftLayer() {
     return () => { aliveRef.current = false; };
   }, [map, on, remove]);
 
+  // 数据更新（setData 驱动）：与 map 生命周期事件无关，只由轮询触发。
+  // 图层尚未建好时改走 ensureLayer（用最新数据起建），不挂到中央调度器上。
   const load = useCallback(() => {
     apiClient.get<GeoJSON.FeatureCollection>("/osint/mil-aircraft", { timeout: 25000 })
-      .then((r) => { if (aliveRef.current) { dataRef.current = r.data; reconcile(); } })
+      .then((r) => {
+        if (!aliveRef.current) return;
+        dataRef.current = r.data;
+        if (!map) return;
+        const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
+        if (src) src.setData(dataRef.current);
+        else ensureLayer();
+      })
       .catch((e) => console.warn("mil-aircraft:", e));
-  }, [reconcile]);
+  }, [map, ensureLayer]);
 
   usePolling(load, 30000, { enabled: !!map && on });
 
-  // 稳定订阅 + 点击
+  // 点击
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    map.on("styledata", reconcile);   // 不监听 idle：reconcile 会 setData，监听 idle 会死循环闪烁
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
@@ -83,10 +96,9 @@ export default function MilitaryAircraftLayer() {
     };
     map.on("click", LYR, onClick);
     return () => {
-      map.off("styledata", reconcile);
       map.off("click", LYR, onClick); closeSharedPopup(POPUP_OWNER); remove();
     };
-  }, [map, reconcile, remove]);
+  }, [map, remove]);
 
   return null;
 }
