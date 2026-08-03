@@ -12,6 +12,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 const ATTR = "© OpenStreetMap (ODbL) · OpenInfraMap (CC-BY)";
 const tiles = (theme: string) => `https://openinframap.org/map/${theme}/{z}/{x}/{y}.pbf`;
@@ -69,13 +70,12 @@ const DEFS: ThemeDef[] = [
 ];
 
 export const INFRA_EXTRA_PICK_LAYERS = DEFS.flatMap((d) => d.pick);
+const POPUP_OWNER = "infra-extra";
 
 export default function InfraExtraLayers() {
   const map = useMap();
   const activeIds = useMapStore((s) => s.activeLayerIds);
   const idsRef = useRef(activeIds); idsRef.current = activeIds;
-  const popupRef = useRef<maplibregl.Popup | null>(null);
-
   const reconcile = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     for (const d of DEFS) {
@@ -114,18 +114,16 @@ export default function InfraExtraLayers() {
       const p = feats[0].properties as any;
       const rows = ["operator", "owner", "material", "usage", "substance", "voltage", "capacity"]
         .filter((k) => p[k]).map((k) => row(k, p[k])).join("");
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "260px" })
-        .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name || "基础设施")}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`)
-        .addTo(map);
+      showSharedPopup(map, e.lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name || "基础设施")}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`,
+        POPUP_OWNER, { offset: 8, maxWidth: "260px" });
     };
     map.on("click", onClick);
 
     return () => {
       map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", onClick);
-      popupRef.current?.remove();
+      closeSharedPopup(POPUP_OWNER);
       for (const d of DEFS) {
         for (const l of d.layers) { try { if (map.getLayer(l.id)) map.removeLayer(l.id); } catch { /* */ } }
         try { if (map.getSource(d.src)) map.removeSource(d.src); } catch { /* */ }

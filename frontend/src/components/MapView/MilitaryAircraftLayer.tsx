@@ -6,17 +6,18 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { usePolling } from "../../hooks/usePolling";
 
 const SRC = "ggip-mil-ac";
 const LYR = "ggip-mil-ac-layer";
+const POPUP_OWNER = "mil-aircraft";
 
 export default function MilitaryAircraftLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("mil-aircraft"));
   const onRef = useRef(on); onRef.current = on;
   const dataRef = useRef<GeoJSON.FeatureCollection>({ type: "FeatureCollection", features: [] });
-  const popupRef = useRef<maplibregl.Popup | null>(null);
 
   const remove = useCallback(() => {
     if (!map) return;
@@ -69,23 +70,21 @@ export default function MilitaryAircraftLayer() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "240px" })
-        .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
-        .setHTML(`
+      showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+        `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.flight || p.hex || "军用航空器")}</div>
             ${row("机型", p.type)}
             ${row("HEX", (p.hex || "").toUpperCase())}
             ${row("高度", p.alt != null ? `${p.alt} ft` : null)}
             ${row("地速", p.gs != null ? `${Math.round(p.gs)} kt` : null)}
-          </div>`)
-        .addTo(map);
+          </div>`,
+        POPUP_OWNER, { offset: 8, maxWidth: "240px" });
     };
     map.on("click", LYR, onClick);
     return () => {
       map.off("styledata", reconcile);
-      map.off("click", LYR, onClick); remove();
+      map.off("click", LYR, onClick); closeSharedPopup(POPUP_OWNER); remove();
     };
   }, [map, reconcile, remove]);
 

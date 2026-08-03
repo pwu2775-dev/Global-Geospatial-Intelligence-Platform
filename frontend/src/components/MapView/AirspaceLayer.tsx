@@ -11,6 +11,8 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { hasForegroundFeatureAt } from "./foregroundClickLayers";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -19,6 +21,7 @@ const FILL = "ggip-airspace-fill";
 const LINE = "ggip-airspace-line";
 const LABEL = "ggip-airspace-label";
 const ALL = [LABEL, LINE, FILL];
+const POPUP_OWNER = "airspace";
 
 function firstSymbolId(map: maplibregl.Map): string | undefined {
   try { for (const l of map.getStyle().layers ?? []) if (l.type === "symbol") return l.id; }
@@ -30,7 +33,6 @@ export default function AirspaceLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("infrastructure-airspace"));
   const onRef = useRef(on); onRef.current = on;
-  const popupRef = useRef<maplibregl.Popup | null>(null);
 
   const reconcile = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
@@ -87,23 +89,24 @@ export default function AirspaceLayer() {
     map.on("idle", reconcile);
 
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
+      // FIR 面覆盖几乎全部陆地/海域，其下几乎必然叠着别的可点击要素——
+      // 命中更具体的要素时整个让位，不弹自己的窗（否则会与该要素的弹窗同屏重叠）。
+      if (hasForegroundFeatureAt(map, e.point)) return;
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 6, maxWidth: "240px" })
-        .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.id, "")} 飞行情报区</div>` +
+      showSharedPopup(map, e.lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.id, "")} 飞行情报区</div>` +
           row("区域", p.region) +
           row("分区", p.division) +
-          row("类型", p.oceanic === "1" ? "海洋区" : "陆地区") + `</div>`)
-        .addTo(map);
+          row("类型", p.oceanic === "1" ? "海洋区" : "陆地区") + `</div>`,
+        POPUP_OWNER, { offset: 6, maxWidth: "240px" });
     };
     map.on("click", FILL, onClick);
 
     return () => {
       map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", FILL, onClick);
-      popupRef.current?.remove();
+      closeSharedPopup(POPUP_OWNER);
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* */ }
     };

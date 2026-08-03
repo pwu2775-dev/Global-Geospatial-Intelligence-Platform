@@ -10,12 +10,15 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { hasForegroundFeatureAt } from "./foregroundClickLayers";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
 const SRC = "ggip-wxalert-src";
 export const WXALERT_FILL = "ggip-wxalert-fill";
 const LINE = "ggip-wxalert-line";
+const POPUP_OWNER = "weather-alerts";
 
 const SEV_COLOR: any = ["match", ["get", "severity"],
   "Extreme", "#b10026", "Severe", "#e0301e", "Moderate", "#e0902e", "Minor", "#e0c92e", "#8a909a"];
@@ -27,7 +30,6 @@ export default function WeatherAlertsLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("weather-alerts"));
   const onRef = useRef(on); onRef.current = on;
-  const popupRef = useRef<maplibregl.Popup | null>(null);
 
   const reconcile = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
@@ -62,27 +64,27 @@ export default function WeatherAlertsLayer() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const ms = useMapStore.getState();
       if (ms.measureMode !== "off" || ms.queryMode !== "off") return;
+      // 预警区多边形之下常叠着别的可点击要素，命中更具体的要素时让位。
+      if (hasForegroundFeatureAt(map, e.point)) return;
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
       const sev = SEV_ZH[p.severity] || p.severity || "—";
       const exp = p.expires ? new Date(p.expires).toLocaleString("zh-CN", { hour12: false }) : "—";
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "300px" })
-        .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.event ?? "天气预警")}</div>` +
+      showSharedPopup(map, e.lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.event ?? "天气预警")}</div>` +
           row("烈度", sev) +
           (p.headline ? `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.headline)}</div>` : "") +
           row("区域", (p.areaDesc ?? "").slice(0, 80)) +
           row("到期", exp) +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">美国 NWS · 官方</div></div>`)
-        .addTo(map);
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">美国 NWS · 官方</div></div>`,
+        POPUP_OWNER, { offset: 8, maxWidth: "300px" });
     };
     map.on("click", WXALERT_FILL, onClick);
 
     return () => {
       map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", WXALERT_FILL, onClick);
-      popupRef.current?.remove();
+      closeSharedPopup(POPUP_OWNER);
       for (const id of [LINE, WXALERT_FILL]) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* */ }
     };

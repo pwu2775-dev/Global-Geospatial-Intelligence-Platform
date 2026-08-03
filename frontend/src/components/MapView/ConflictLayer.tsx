@@ -11,6 +11,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row, safeUrl } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -26,6 +27,7 @@ const CZ_LABEL = "ggip-conflict-label";
 
 // 供 MapInteractions 引用（抑制"点空白→天气"）。战线为大面积底衬，不纳入，保留其上点击取天气。
 export const CONFLICT_PICK_LAYERS = [CZ_DOT];
+const POPUP_OWNER = "conflict-zones";
 
 const SEV_COLOR: any = ["match", ["get", "severity"],
   "war", "#e23b3b", "high", "#e0902e", "elevated", "#e0c92e", "#9aa0a8"];
@@ -37,8 +39,6 @@ export default function ConflictLayer() {
   const onCZ = useMapStore((s) => s.activeLayerIds.has("conflict-zones"));
   const ref = useRef({ onFL, onCZ });
   ref.current = { onFL, onCZ };
-  const popupRef = useRef<maplibregl.Popup | null>(null);
-
   const reconcile = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     const { onFL: fl, onCZ: cz } = ref.current;
@@ -124,23 +124,21 @@ export default function ConflictLayer() {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
       const sev = SEV_ZH[p.severity] || p.severity || "—";
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 10, maxWidth: "280px" })
-        .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
+      showSharedPopup(map, e.lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
           row("烈度", sev) +
           `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.desc, "")}</div>` +
           `<div style="font-size:9px;color:#e0902e;border:1px solid #e0902e;padding:2px 5px;margin:4px 0;display:inline-block">数据性质：静态/半静态 · 资料截至 ${esc(p.as_of)}</div>` +
           (p.source_url ? `<div style="font-size:9px;margin-top:4px"><a href="${safeUrl(p.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-hi)">参考来源 ↗</a></div>` : "") +
-          `</div>`)
-        .addTo(map);
+          `</div>`,
+        POPUP_OWNER, { offset: 10, maxWidth: "280px" });
     };
     map.on("click", CZ_DOT, onClick);
 
     return () => {
       map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", CZ_DOT, onClick);
-      popupRef.current?.remove();
+      closeSharedPopup(POPUP_OWNER);
       for (const id of [FL_LINE, FL_FILL, CZ_LABEL, CZ_DOT, CZ_GLOW]) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       for (const id of [FL_SRC, CZ_SRC]) { try { if (map.getSource(id)) map.removeSource(id); } catch { /* */ } }
     };

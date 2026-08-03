@@ -14,12 +14,14 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { esc, safeUrl } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 const ACLED_SRC = "ggip-acled", ACLED_LYR = "ggip-acled-layer";
 const RW_SRC = "ggip-reliefweb", RW_LYR = "ggip-reliefweb-layer";
 const WHO_SRC = "ggip-who", WHO_LYR = "ggip-who-layer";
 
 export const HUM_PICK_LAYERS = [ACLED_LYR, RW_LYR, WHO_LYR];
+const OWNER_ACLED = "acled", OWNER_RW = "reliefweb", OWNER_WHO = "who";
 
 /** 外部信源文本进入 popup 前必须转义，避免 HTML 注入 */
 const EVENT_ZH: Record<string, string> = {
@@ -50,8 +52,6 @@ export default function HumanitarianLayers() {
   useEffect(() => {
     if (!map) return;
     let alive = true;
-    let popup: maplibregl.Popup | null = null;
-
     const remove = () => {
       try {
         if (map.getLayer(ACLED_LYR)) map.removeLayer(ACLED_LYR);
@@ -62,10 +62,8 @@ export default function HumanitarianLayers() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      popup?.remove();
-      popup = new maplibregl.Popup({ offset: 10, maxWidth: "300px" })
-        .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
-        .setHTML(`
+      showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+        `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(EVENT_ZH[p.type] ?? p.type)}</div>
             <div class="row"><span class="label">细分</span><span class="val">${esc(p.sub_type)}</span></div>
@@ -75,8 +73,8 @@ export default function HumanitarianLayers() {
             <div class="row"><span class="label">冲突方</span><span class="val">${esc(p.actor1)}${p.actor2 ? " / " + esc(p.actor2) : ""}</span></div>
             ${p.notes ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.notes).slice(0, 260)}</div>` : ""}
             <div style="margin-top:5px;font-size:9px;opacity:.55">来源 ACLED${p.source ? " · " + esc(p.source) : ""}</div>
-          </div>`)
-        .addTo(map);
+          </div>`,
+        OWNER_ACLED, { offset: 10, maxWidth: "300px" });
     };
 
     if (!showAcled) { remove(); return; }
@@ -128,7 +126,7 @@ export default function HumanitarianLayers() {
 
     return () => {
       alive = false;
-      popup?.remove();
+      closeSharedPopup(OWNER_ACLED);
       try { map.off("click", ACLED_LYR, onClick); } catch { /* */ }
       remove();
     };
@@ -138,8 +136,6 @@ export default function HumanitarianLayers() {
   useEffect(() => {
     if (!map) return;
     let alive = true;
-    let popup: maplibregl.Popup | null = null;
-
     const remove = () => {
       try {
         if (map.getLayer(RW_LYR)) map.removeLayer(RW_LYR);
@@ -150,10 +146,8 @@ export default function HumanitarianLayers() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      popup?.remove();
-      popup = new maplibregl.Popup({ offset: 10, maxWidth: "300px" })
-        .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
-        .setHTML(`
+      showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+        `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.name)}</div>
             <div class="row"><span class="label">状态</span><span class="val">${esc(STATUS_ZH[p.status] ?? p.status)}</span></div>
@@ -163,8 +157,8 @@ export default function HumanitarianLayers() {
             ${p.description ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.description).slice(0, 260)}</div>` : ""}
             ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">查看 ReliefWeb 页面</a></div>` : ""}
             <div style="margin-top:5px;font-size:9px;opacity:.55">来源 ReliefWeb (UN OCHA)</div>
-          </div>`)
-        .addTo(map);
+          </div>`,
+        OWNER_RW, { offset: 10, maxWidth: "300px" });
     };
 
     if (!showRw) { remove(); return; }
@@ -208,7 +202,7 @@ export default function HumanitarianLayers() {
 
     return () => {
       alive = false;
-      popup?.remove();
+      closeSharedPopup(OWNER_RW);
       try { map.off("click", RW_LYR, onClick); } catch { /* */ }
       remove();
     };
@@ -218,8 +212,6 @@ export default function HumanitarianLayers() {
   useEffect(() => {
     if (!map) return;
     let alive = true;
-    let popup: maplibregl.Popup | null = null;
-
     const remove = () => {
       try {
         if (map.getLayer(WHO_LYR)) map.removeLayer(WHO_LYR);
@@ -230,10 +222,8 @@ export default function HumanitarianLayers() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      popup?.remove();
-      popup = new maplibregl.Popup({ offset: 10, maxWidth: "300px" })
-        .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
-        .setHTML(`
+      showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+        `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.title)}</div>
             <div class="row"><span class="label">日期</span><span class="val">${fmtDate(p.date)}</span></div>
@@ -241,8 +231,8 @@ export default function HumanitarianLayers() {
             ${p.summary ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.summary).slice(0, 300)}</div>` : ""}
             ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">查看 WHO 通报原文</a></div>` : ""}
             <div style="margin-top:5px;font-size:9px;opacity:.55">来源 WHO · 位置按标题国名解析，为国家质心</div>
-          </div>`)
-        .addTo(map);
+          </div>`,
+        OWNER_WHO, { offset: 10, maxWidth: "300px" });
     };
 
     if (!showWho) { remove(); return; }
@@ -285,7 +275,7 @@ export default function HumanitarianLayers() {
 
     return () => {
       alive = false;
-      popup?.remove();
+      closeSharedPopup(OWNER_WHO);
       try { map.off("click", WHO_LYR, onClick); } catch { /* */ }
       remove();
     };

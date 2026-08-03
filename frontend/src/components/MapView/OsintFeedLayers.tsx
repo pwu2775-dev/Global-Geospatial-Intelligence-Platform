@@ -6,9 +6,11 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 const Q_SRC = "ggip-quakes";
 const Q_LYR = "ggip-quakes-layer";
+const POPUP_OWNER = "osint-quakes";
 
 export default function OsintFeedLayers() {
   const map = useMap();
@@ -17,8 +19,6 @@ export default function OsintFeedLayers() {
   useEffect(() => {
     if (!map) return;
     let alive = true;
-    let popup: maplibregl.Popup | null = null;
-
     const remove = () => {
       if (map.getLayer(Q_LYR)) map.removeLayer(Q_LYR);
       if (map.getSource(Q_SRC)) map.removeSource(Q_SRC);
@@ -45,17 +45,15 @@ export default function OsintFeedLayers() {
         const f = e.features?.[0]; if (!f) return;
         const p = f.properties as any;
         const t = p.time ? new Date(Number(p.time)).toLocaleString("zh-CN", { hour12: false }) : "—";
-        popup?.remove();
-        popup = new maplibregl.Popup({ offset: 10, maxWidth: "260px" })
-          .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
-          .setHTML(`
+        showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+          `
             <div class="ggip-popup-inner">
               <div class="popup-title">M ${Number(p.mag).toFixed(1)} 地震</div>
               ${row("地点", p.place)}
               ${row("深度", p.depth != null ? `${p.depth.toFixed(0)} km` : null)}
               ${row("时间", t)}
-            </div>`)
-          .addTo(map);
+            </div>`,
+          POPUP_OWNER, { offset: 10, maxWidth: "260px" });
       };
       map.on("click", Q_LYR, onClick);
     };
@@ -78,7 +76,7 @@ export default function OsintFeedLayers() {
       remove();
     }
 
-    return () => { alive = false; remove(); };
+    return () => { alive = false; remove(); closeSharedPopup(POPUP_OWNER); };
   }, [map, showQuakes]);
 
   return null;

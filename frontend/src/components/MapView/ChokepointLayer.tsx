@@ -11,9 +11,11 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
+const POPUP_OWNER = "chokepoint";
 const SRC = "ggip-chokepoint-src";
 const GLOW = "ggip-chokepoint-glow";
 const DOT = "ggip-chokepoint-dot";
@@ -36,8 +38,6 @@ export default function ChokepointLayer() {
   const onRef = useRef(on); onRef.current = on;
   const ships = useDataStore((s) => s.ships);
   const baseRef = useRef<GeoJSON.Feature[]>([]);   // 静态要冲要素
-  const popupRef = useRef<maplibregl.Popup | null>(null);
-
   // 注入实时船舶计数后写入数据源
   const refreshData = useCallback(() => {
     if (!map || !map.getSource(SRC)) return;
@@ -114,22 +114,20 @@ export default function ChokepointLayer() {
       if (ms.measureMode !== "off" || ms.queryMode !== "off") return;
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 10, maxWidth: "260px" })
-        .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
+      showSharedPopup(map, e.lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
           row("风险等级", RISK_ZH[p.risk] ?? p.risk) +
           row("通行量", p.traffic) +
           row("实时船舶", `${p.live ?? 0} 艘(120km内)`) +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">要冲位置静态 · 船舶数实时 AIS</div></div>`)
-        .addTo(map);
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">要冲位置静态 · 船舶数实时 AIS</div></div>`,
+        POPUP_OWNER, { offset: 10, maxWidth: "260px" });
     };
     map.on("click", DOT, onClick);
 
     return () => {
       map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", DOT, onClick);
-      popupRef.current?.remove();
+      closeSharedPopup(POPUP_OWNER);
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* */ }
     };

@@ -15,6 +15,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 const SRC = "ggip-oim-power";
 const TILES = "https://openinframap.org/map/power/{z}/{x}/{y}.pbf";
@@ -27,6 +28,7 @@ const L_SUB_PT = "oim-sub-pt";
 const L_PLANT_AREA = "oim-plant-area";
 const L_PLANT_GEN = "oim-plant-gen";
 const L_PLANT_PT = "oim-plant-pt";
+const POPUP_OWNER = "power-grid";
 
 // 供 MapInteractions 引用：抑制"点空白→天气"的命中图层
 export const POWER_PICK_LAYERS = [L_LINE, L_SUB_AREA, L_SUB_PT, L_PLANT_AREA, L_PLANT_GEN, L_PLANT_PT];
@@ -80,8 +82,6 @@ export default function PowerGridLayer() {
   const onPlants = useMapStore((s) => s.activeLayerIds.has("energy-grid-plants"));
   const ref = useRef({ onLines, onSubs, onPlants });
   ref.current = { onLines, onSubs, onPlants };
-  const popupRef = useRef<maplibregl.Popup | null>(null);
-
   const reconcile = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     const { onLines: l, onSubs: s, onPlants: p } = ref.current;
@@ -201,21 +201,19 @@ export default function PowerGridLayer() {
           rows.push(row("装机容量", `${pr.output} MW`));
       }
 
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "260px" })
-        .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>` +
+      showSharedPopup(map, e.lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>` +
           row("设施", title) +
           rows.join("") +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`)
-        .addTo(map);
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`,
+        POPUP_OWNER, { offset: 8, maxWidth: "260px" });
     };
     map.on("click", onClick);
 
     return () => {
       map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", onClick);
-      popupRef.current?.remove();
+      closeSharedPopup(POPUP_OWNER);
       for (const id of ALL_LAYERS) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* */ }
     };

@@ -10,20 +10,20 @@ import { useMap } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 const SRC = "ggip-overpass-src";
 const FILL = "ggip-op-fill";
 const LINE = "ggip-op-line";
 const PT = "ggip-op-pt";
 export const OVERPASS_PICK_LAYERS = [PT, LINE, FILL];
+const POPUP_OWNER = "overpass";
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 export default function OverpassLayer() {
   const map = useMap();
   const overpass = useDataStore((s) => s.overpass);
   const opRef = useRef(overpass); opRef.current = overpass;
-  const popupRef = useRef<maplibregl.Popup | null>(null);
-
   const reconcile = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     const data = opRef.current;
@@ -80,18 +80,16 @@ export default function OverpassLayer() {
       const title = p.name || p.amenity || p.shop || p.man_made || p.military || "OSM 要素";
       const rows = Object.keys(p).slice(0, 12)
         .map((k) => row(k, String(p[k]).slice(0, 40))).join("");
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "280px" })
-        .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(title)}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">Overpass · OSM</div></div>`)
-        .addTo(map);
+      showSharedPopup(map, e.lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(title)}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">Overpass · OSM</div></div>`,
+        POPUP_OWNER, { offset: 8, maxWidth: "280px" });
     };
     map.on("click", onClick);
 
     return () => {
       map.off("styledata", reconcile);
       map.off("click", onClick);
-      popupRef.current?.remove();
+      closeSharedPopup(POPUP_OWNER);
       for (const id of [PT, LINE, FILL]) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* */ }
     };

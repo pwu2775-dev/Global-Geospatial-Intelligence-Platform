@@ -9,10 +9,12 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { esc, row } from "../../utils/html";
+import { showSharedPopup, closeSharedPopup, isSharedPopupOwnedBy } from "../../utils/sharedPopup";
 
 const SRC = "tide-src";
 export const TIDE_LAYER = "weather-tides-flyr";
 export const TIDE_PICK_LAYERS = [TIDE_LAYER];
+const POPUP_OWNER = "tide";
 
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -27,7 +29,6 @@ export default function TideLayer() {
   const active = useMapStore((s) => s.activeLayerIds.has("weather-tides"));
   const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const loadingRef = useRef(false);
-  const popupRef = useRef<maplibregl.Popup | null>(null);
 
   const load = useCallback(async () => {
     if (dataRef.current || loadingRef.current) return;
@@ -65,13 +66,11 @@ export default function TideLayer() {
   // 点击站点 → 拉取实时水位 + 高低潮，弹窗
   const openPopup = useCallback(async (lngLat: maplibregl.LngLat, props: any) => {
     if (!map) return;
-    popupRef.current?.remove();
     const name = props.name || props.id;
-    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" })
-      .setLngLat(lngLat)
-      .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">加载中…</span></div></div>`)
-      .addTo(map);
-    popupRef.current = popup;
+    const opts = { closeButton: true, maxWidth: "260px" };
+    showSharedPopup(map, lngLat,
+      `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">加载中…</span></div></div>`,
+      POPUP_OWNER, opts);
     try {
       const r = await apiClient.get("/weather/tide", { params: { station: props.id } });
       const d = r.data || {};
@@ -79,22 +78,27 @@ export default function TideLayer() {
       const lt = d.latest?.t ? `${d.latest.t} UTC` : "";
       const preds = (d.predictions || []).slice(0, 6).map((p: any) =>
         row(`${p.type === "H" ? "高潮" : "低潮"} ${p.t?.slice(5) ?? ""}`, `${Number(p.v).toFixed(2)} m`)).join("");
-      popup.setHTML(
+      // 数据到达前用户可能已点开别的要素，共享弹窗归属已变——此时不再覆盖
+      if (!isSharedPopupOwnedBy(POPUP_OWNER)) return;
+      showSharedPopup(map, lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div>` +
         row("实时水位(MLLW)", lv) +
         (lt ? row("观测时间", lt) : "") +
         (preds ? `<div style="margin-top:5px;border-top:1px solid var(--border);padding-top:4px;">${preds}</div>` : "") +
         `<div style="margin-top:5px;font-size:9px;color:var(--text-muted);">数据来源：NOAA CO-OPS · 站号 ${esc(props.id, "")}</div></div>`,
-      );
+        POPUP_OWNER, opts);
     } catch {
-      popup.setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">数据暂不可用</span></div></div>`);
+      if (!isSharedPopupOwnedBy(POPUP_OWNER)) return;
+      showSharedPopup(map, lngLat,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">数据暂不可用</span></div></div>`,
+        POPUP_OWNER, opts);
     }
   }, [map]);
 
   useEffect(() => {
     if (!map) return;
     if (active) load().then(reconcile);
-    else { popupRef.current?.remove(); reconcile(); }
+    else { closeSharedPopup(POPUP_OWNER); reconcile(); }
   }, [map, active, load, reconcile]);
 
   useEffect(() => {

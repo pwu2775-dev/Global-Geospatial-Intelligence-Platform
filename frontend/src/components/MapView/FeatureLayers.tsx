@@ -13,6 +13,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, safeUrl } from "../../utils/html";
 import { STATIC_LAYERS, STATIC_POPUP_NOTE } from "../../utils/layerFreshness";
+import { showSharedPopup } from "../../utils/sharedPopup";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -238,6 +239,10 @@ const DEFS: FeatureDef[] = [
 const sId = (id: string) => `${id}-fsrc`;
 const lId = (id: string) => `${id}-flyr`;
 
+/** 本文件批量渲染的全部图层 id（供 foregroundClickLayers 判断"该点是否已命中更具体的要素"）。
+ * 热力图(kind:"heatmap")无点击弹窗，不纳入。 */
+export const ALL_FEATURE_LAYER_IDS = DEFS.filter((d) => d.kind !== "heatmap").map((d) => lId(d.id));
+
 function firstSymbolId(map: maplibregl.Map): string | undefined {
   try { for (const l of map.getStyle().layers ?? []) if (l.type === "symbol") return l.id; }
   catch { /* */ }
@@ -248,7 +253,6 @@ export default function FeatureLayers() {
   const map = useMap();
   const activeIds = useMapStore((s) => s.activeLayerIds);
   const idsRef = useRef(activeIds); idsRef.current = activeIds;
-  const popupRef = useRef<maplibregl.Popup | null>(null);
 
   // URL 数据源：MapLibre 在 Worker 中下载+解析，大数据(海缆/火山)不卡主线程；幂等无死循环。
   const reconcile = useCallback(() => {
@@ -284,15 +288,13 @@ export default function FeatureLayers() {
         const f = e.features?.[0]; if (!f) return;
         const geom = f.geometry;
         const at = geom.type === "Point" ? (geom.coordinates as [number, number]) : e.lngLat;
-        popupRef.current?.remove();
         let html = def.popup(f.properties);
         // 静态资料图层（硬编码设施清单）：在弹窗末尾统一附加提示，
         // 所有模板均以外层容器的 </div> 收尾，插在其前即落在内边距范围内。
         if (STATIC_LAYERS.has(def.id) && html.endsWith("</div>")) {
           html = html.slice(0, -"</div>".length) + STATIC_POPUP_NOTE + "</div>";
         }
-        popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "260px" })
-          .setLngLat(at as any).setHTML(html).addTo(map);
+        showSharedPopup(map, at as any, html, `feature:${def.id}`, { offset: 8, maxWidth: "260px" });
       };
       map.on("click", lId(def.id), onClick);
       handlers.push([lId(def.id), onClick]);
