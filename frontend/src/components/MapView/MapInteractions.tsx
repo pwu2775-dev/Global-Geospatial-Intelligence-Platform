@@ -20,6 +20,7 @@ import { RADIO_LAYER, RADIO_PICK_LAYERS } from "./RadioStationLayer";
 import { HF_LAYER, HF_PICK_LAYERS } from "./HFReceiverLayer";
 import { HUM_PICK_LAYERS } from "./HumanitarianLayers";
 import { TIDE_PICK_LAYERS } from "./TideLayer";
+import { ALL_FEATURE_LAYER_IDS } from "./FeatureLayers";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import RoutePanel, { type RouteData } from "./RoutePanel";
 import { satPick } from "./Satellites3DLayer";
@@ -39,17 +40,18 @@ const SEL_GLOW = "ggip-sel-glow";
 const SEL_RING = "ggip-sel-ring";
 const SAT_LAYER = "ggip-sats-layer";
 
-// 全部可交互矢量图层（用于命中容差与避免误判为天气点）
+// 全部可交互矢量图层（用于命中容差与避免误判为天气点）。
+// FeatureLayers 的 22 个图层此前只手动列了 12 个字面量——遗漏的 10 个
+// （风电/光伏/火电/科考站/射电望远镜/天文台/油田/海上平台/战略地下设施/海缆）
+// 点击时虽然会正常弹出自己的详情弹窗，但同时会被误判为"点了空白处"，
+// 顺带把右侧天气面板也切换掉。改为直接复用 FeatureLayers 导出的完整清单，
+// 不再手动罗列，避免两处列表将来继续走偏。
 const INTERACTIVE = [
   AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
   ...AP_LAYERS, ...PORT_LAYERS, ...POWER_PICK_LAYERS, ...CONFLICT_PICK_LAYERS,
-  "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt",
-  "osint-volcanoes-flyr", "strategic-datacenters-flyr", "strategic-nuclear-flyr",
-  "mil-bases-flyr", "mil-nuclear-flyr", "space-launch-flyr",
-  "osint-airquality-flyr", "osint-cyber-flyr", "osint-gdelt-flyr", WXALERT_FILL,
-  "osint-cctv-flyr", "osint-outages-flyr", "osint-telegram-flyr", "ggip-chokepoint-dot",
+  "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
   ...INFRA_EXTRA_PICK_LAYERS, ...OVERPASS_PICK_LAYERS, ...RADIO_PICK_LAYERS, ...TIDE_PICK_LAYERS,
-  ...HF_PICK_LAYERS, ...HUM_PICK_LAYERS,
+  ...HF_PICK_LAYERS, ...HUM_PICK_LAYERS, ...ALL_FEATURE_LAYER_IDS,
 ];
 
 const boxAround = (p: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
