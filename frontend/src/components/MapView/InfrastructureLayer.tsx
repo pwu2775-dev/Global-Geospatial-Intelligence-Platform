@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { esc, row } from "../../utils/html";
 
 interface Facility {
   id: number;
@@ -128,9 +129,9 @@ export default function InfrastructureLayer() {
           .setLngLat([f.longitude, f.latitude])
           .setHTML(`
             <div class="ggip-popup-inner">
-              <div class="popup-title">${f.name}</div>
-              <div class="row"><span class="label">类型</span><span class="val">${typeZH}${subtypeZH ? " · " + subtypeZH : ""}</span></div>
-              <div class="row"><span class="label">坐标</span><span class="val">${f.latitude.toFixed(4)}°, ${f.longitude.toFixed(4)}°</span></div>
+              <div class="popup-title">${esc(f.name)}</div>
+              ${row("类型", `${typeZH}${subtypeZH ? " · " + subtypeZH : ""}`)}
+              ${row("坐标", `${f.latitude.toFixed(4)}°, ${f.longitude.toFixed(4)}°`)}
             </div>
           `)
           .addTo(map!);

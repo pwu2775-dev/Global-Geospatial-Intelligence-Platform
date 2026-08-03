@@ -7,6 +7,7 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { fetchCurrentWeather } from "../../api/weather";
 import type { CurrentWeather } from "../../types";
+import { esc, row } from "../../utils/html";
 
 // 城市节点（含中文名）
 const CITIES = [
@@ -108,12 +109,9 @@ function buildPopupHtml(city: { nameCN: string }, w: CurrentWeather): string {
   const dir   = w.wind_direction_10m != null ? windDir(w.wind_direction_10m) : "";
   const pres  = w.pressure_msl       != null ? Math.round(w.pressure_msl) : null;
 
-  const row = (label: string, val: string) =>
-    `<div class="row"><span class="label">${label}</span><span class="val">${val}</span></div>`;
-
   return `
     <div class="ggip-popup-inner">
-      <div class="popup-title">${city.nameCN}</div>
+      <div class="popup-title">${esc(city.nameCN)}</div>
       ${row("温度", temp != null ? `${temp >= 0 ? "+" : ""}${temp} °C` : "—")}
       ${row("体感", feels != null ? `${feels >= 0 ? "+" : ""}${feels} °C` : "—")}
       ${row("湿度", w.relative_humidity_2m != null ? `${w.relative_humidity_2m} %` : "—")}

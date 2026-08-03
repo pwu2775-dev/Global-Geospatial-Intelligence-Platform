@@ -14,6 +14,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { esc, row } from "../../utils/html";
 
 const SRC = "ggip-oim-power";
 const TILES = "https://openinframap.org/map/power/{z}/{x}/{y}.pbf";
@@ -180,28 +181,28 @@ export default function PowerGridLayer() {
       if (sl === "power_line") {
         title = "输电线路";
         const v = [pr.voltage, pr.voltage_2, pr.voltage_3].filter((x: any) => x != null && x !== "").join(" / ");
-        if (v) rows.push(`<div class="row"><span class="label">电压</span><span class="val">${v} kV</span></div>`);
+        if (v) rows.push(row("电压", `${v} kV`));
         if (pr.frequency != null && pr.frequency !== "")
-          rows.push(`<div class="row"><span class="label">频率</span><span class="val">${pr.frequency === "0" ? "直流(HVDC)" : pr.frequency + " Hz"}</span></div>`);
-        if (pr.ref) rows.push(`<div class="row"><span class="label">编号</span><span class="val">${pr.ref}</span></div>`);
+          rows.push(row("频率", pr.frequency === "0" ? "直流(HVDC)" : `${pr.frequency} Hz`));
+        if (pr.ref) rows.push(row("编号", pr.ref));
       } else if (sl === "power_substation" || sl === "power_substation_point") {
         title = "变电站";
         if (pr.voltage != null && pr.voltage !== "")
-          rows.push(`<div class="row"><span class="label">电压</span><span class="val">${pr.voltage} kV</span></div>`);
-        if (pr.substation) rows.push(`<div class="row"><span class="label">类型</span><span class="val">${pr.substation}</span></div>`);
+          rows.push(row("电压", `${pr.voltage} kV`));
+        if (pr.substation) rows.push(row("类型", pr.substation));
       } else {
         title = "发电厂";
         const fuel = FUEL_ZH[pr.source] || pr.source;
-        if (fuel) rows.push(`<div class="row"><span class="label">燃料/类型</span><span class="val">${fuel}</span></div>`);
+        if (fuel) rows.push(row("燃料/类型", fuel));
         if (pr.output != null && pr.output !== "")
-          rows.push(`<div class="row"><span class="label">装机容量</span><span class="val">${pr.output} MW</span></div>`);
+          rows.push(row("装机容量", `${pr.output} MW`));
       }
 
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "260px" })
         .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${name}</div>` +
-          `<div class="row"><span class="label">设施</span><span class="val">${title}</span></div>` +
+        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>` +
+          row("设施", title) +
           rows.join("") +
           `<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`)
         .addTo(map);

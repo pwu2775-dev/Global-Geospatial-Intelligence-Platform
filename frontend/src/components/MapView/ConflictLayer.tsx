@@ -10,6 +10,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { esc, row, safeUrl } from "../../utils/html";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -123,11 +124,11 @@ export default function ConflictLayer() {
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ offset: 10, maxWidth: "280px" })
         .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>` +
-          `<div class="row"><span class="label">烈度</span><span class="val">${sev}</span></div>` +
-          `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${p.desc ?? ""}</div>` +
-          `<div style="font-size:9px;color:#e0902e;border:1px solid #e0902e;padding:2px 5px;margin:4px 0;display:inline-block">数据性质：静态/半静态 · 资料截至 ${p.as_of ?? "—"}</div>` +
-          (p.source_url ? `<div style="font-size:9px;margin-top:4px"><a href="${p.source_url}" target="_blank" rel="noopener" style="color:var(--accent-hi)">参考来源 ↗</a></div>` : "") +
+        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
+          row("烈度", sev) +
+          `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.desc, "")}</div>` +
+          `<div style="font-size:9px;color:#e0902e;border:1px solid #e0902e;padding:2px 5px;margin:4px 0;display:inline-block">数据性质：静态/半静态 · 资料截至 ${esc(p.as_of)}</div>` +
+          (p.source_url ? `<div style="font-size:9px;margin-top:4px"><a href="${safeUrl(p.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-hi)">参考来源 ↗</a></div>` : "") +
           `</div>`)
         .addTo(map);
     };

@@ -10,6 +10,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { esc, row } from "../../utils/html";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -88,10 +89,10 @@ export default function AirspaceLayer() {
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ offset: 6, maxWidth: "240px" })
         .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${p.id} 飞行情报区</div>` +
-          `<div class="row"><span class="label">区域</span><span class="val">${p.region ?? "—"}</span></div>` +
-          `<div class="row"><span class="label">分区</span><span class="val">${p.division ?? "—"}</span></div>` +
-          `<div class="row"><span class="label">类型</span><span class="val">${p.oceanic === "1" ? "海洋区" : "陆地区"}</span></div></div>`)
+        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.id, "")} 飞行情报区</div>` +
+          row("区域", p.region) +
+          row("分区", p.division) +
+          row("类型", p.oceanic === "1" ? "海洋区" : "陆地区") + `</div>`)
         .addTo(map);
     };
     map.on("click", FILL, onClick);

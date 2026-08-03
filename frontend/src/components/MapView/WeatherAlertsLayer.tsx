@@ -9,6 +9,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { esc, row } from "../../utils/html";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -65,11 +66,11 @@ export default function WeatherAlertsLayer() {
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "300px" })
         .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${p.event ?? "天气预警"}</div>` +
-          `<div class="row"><span class="label">烈度</span><span class="val">${sev}</span></div>` +
-          (p.headline ? `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${p.headline}</div>` : "") +
-          `<div class="row"><span class="label">区域</span><span class="val">${(p.areaDesc ?? "").slice(0, 80)}</span></div>` +
-          `<div class="row"><span class="label">到期</span><span class="val">${exp}</span></div>` +
+        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.event ?? "天气预警")}</div>` +
+          row("烈度", sev) +
+          (p.headline ? `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.headline)}</div>` : "") +
+          row("区域", (p.areaDesc ?? "").slice(0, 80)) +
+          row("到期", exp) +
           `<div style="font-size:9px;color:var(--text-3);margin-top:6px">美国 NWS · 官方</div></div>`)
         .addTo(map);
     };

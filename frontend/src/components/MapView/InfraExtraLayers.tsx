@@ -11,6 +11,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { esc, row } from "../../utils/html";
 
 const ATTR = "© OpenStreetMap (ODbL) · OpenInfraMap (CC-BY)";
 const tiles = (theme: string) => `https://openinframap.org/map/${theme}/{z}/{x}/{y}.pbf`;
@@ -109,11 +110,11 @@ export default function InfraExtraLayers() {
       if (!feats.length) return;
       const p = feats[0].properties as any;
       const rows = ["operator", "owner", "material", "usage", "substance", "voltage", "capacity"]
-        .filter((k) => p[k]).map((k) => `<div class="row"><span class="label">${k}</span><span class="val">${p[k]}</span></div>`).join("");
+        .filter((k) => p[k]).map((k) => row(k, p[k])).join("");
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "260px" })
         .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${p.name || "基础设施"}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`)
+        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name || "基础设施")}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`)
         .addTo(map);
     };
     map.on("click", onClick);

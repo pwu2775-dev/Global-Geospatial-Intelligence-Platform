@@ -8,6 +8,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { esc, row } from "../../utils/html";
 
 const SRC = "tide-src";
 export const TIDE_LAYER = "weather-tides-flyr";
@@ -68,7 +69,7 @@ export default function TideLayer() {
     const name = props.name || props.id;
     const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" })
       .setLngLat(lngLat)
-      .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${name} · 潮汐</div><div class="row"><span class="label">加载中…</span></div></div>`)
+      .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">加载中…</span></div></div>`)
       .addTo(map);
     popupRef.current = popup;
     try {
@@ -77,16 +78,16 @@ export default function TideLayer() {
       const lv = d.latest?.v != null ? `${Number(d.latest.v).toFixed(2)} m` : "—";
       const lt = d.latest?.t ? `${d.latest.t} UTC` : "";
       const preds = (d.predictions || []).slice(0, 6).map((p: any) =>
-        `<div class="row"><span class="label">${p.type === "H" ? "高潮" : "低潮"} ${p.t?.slice(5) ?? ""}</span><span class="val">${Number(p.v).toFixed(2)} m</span></div>`).join("");
+        row(`${p.type === "H" ? "高潮" : "低潮"} ${p.t?.slice(5) ?? ""}`, `${Number(p.v).toFixed(2)} m`)).join("");
       popup.setHTML(
-        `<div class="ggip-popup-inner"><div class="popup-title">${name} · 潮汐</div>` +
-        `<div class="row"><span class="label">实时水位(MLLW)</span><span class="val">${lv}</span></div>` +
-        (lt ? `<div class="row"><span class="label">观测时间</span><span class="val">${lt}</span></div>` : "") +
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div>` +
+        row("实时水位(MLLW)", lv) +
+        (lt ? row("观测时间", lt) : "") +
         (preds ? `<div style="margin-top:5px;border-top:1px solid var(--border);padding-top:4px;">${preds}</div>` : "") +
-        `<div style="margin-top:5px;font-size:9px;color:var(--text-muted);">数据来源：NOAA CO-OPS · 站号 ${props.id}</div></div>`,
+        `<div style="margin-top:5px;font-size:9px;color:var(--text-muted);">数据来源：NOAA CO-OPS · 站号 ${esc(props.id, "")}</div></div>`,
       );
     } catch {
-      popup.setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${name} · 潮汐</div><div class="row"><span class="label">数据暂不可用</span></div></div>`);
+      popup.setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">数据暂不可用</span></div></div>`);
     }
   }, [map]);
 

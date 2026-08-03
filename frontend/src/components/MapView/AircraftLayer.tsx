@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
+import { esc } from "../../utils/html";
 
 const MAX_MARKERS = 2000; // Limit for performance
 
@@ -55,8 +56,8 @@ export default function AircraftLayer() {
       el.title = `${a.callsign || a.icao24}\n${a.origin_country || ""}\nAlt: ${a.altitude ? Math.round(a.altitude) + "m" : "--"}`;
 
       el.addEventListener("click", () => {
-        const content = `<b>${a.callsign || a.icao24}</b><br/>
-          Country: ${a.origin_country || "??"}<br/>
+        const content = `<b>${esc(a.callsign || a.icao24)}</b><br/>
+          Country: ${esc(a.origin_country, "??")}<br/>
           Altitude: ${a.altitude ? Math.round(a.altitude) + " m" : "--"}<br/>
           Speed: ${a.velocity ? Math.round(a.velocity) + " m/s" : "--"}
         `;

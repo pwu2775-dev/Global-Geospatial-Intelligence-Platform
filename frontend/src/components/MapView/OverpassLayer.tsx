@@ -9,6 +9,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
+import { esc, row } from "../../utils/html";
 
 const SRC = "ggip-overpass-src";
 const FILL = "ggip-op-fill";
@@ -73,13 +74,14 @@ export default function OverpassLayer() {
       const feats = map.queryRenderedFeatures(boxAround(e.point, 5), { layers });
       if (!feats.length) return;
       const p = feats[0].properties as any;
+      // OSM 标签的键与值均为全球任何人可编辑，务必转义后再进 HTML
       const title = p.name || p.amenity || p.shop || p.man_made || p.military || "OSM 要素";
       const rows = Object.keys(p).slice(0, 12)
-        .map((k) => `<div class="row"><span class="label">${k}</span><span class="val">${String(p[k]).slice(0, 40)}</span></div>`).join("");
+        .map((k) => row(k, String(p[k]).slice(0, 40))).join("");
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ offset: 8, maxWidth: "280px" })
         .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${title}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">Overpass · OSM</div></div>`)
+        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(title)}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">Overpass · OSM</div></div>`)
         .addTo(map);
     };
     map.on("click", onClick);

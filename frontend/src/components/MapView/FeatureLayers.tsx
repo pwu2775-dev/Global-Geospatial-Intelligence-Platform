@@ -11,6 +11,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { esc, safeUrl } from "../../utils/html";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -23,9 +24,10 @@ interface FeatureDef {
   cursor?: boolean;
 }
 
+/** 与公共 utils/html 的 row() 不同：空值整行省略（而非渲染占位符）。值一律转义。 */
 function row(label: string, val: unknown): string {
   return val == null || val === "" ? "" :
-    `<div class="row"><span class="label">${label}</span><span class="val">${val}</span></div>`;
+    `<div class="row"><span class="label">${esc(label, "")}</span><span class="val">${esc(val)}</span></div>`;
 }
 
 const DEFS: FeatureDef[] = [
@@ -33,49 +35,49 @@ const DEFS: FeatureDef[] = [
   {
     id: "energy-wind", endpoint: "/osint/power-wind", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#6cc0ff", "circle-opacity": 0.5, "circle-stroke-color": "#bfe6ff", "circle-stroke-width": 1.2 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("装机", p.mw ? p.mw.toLocaleString() + " MW" : "")}${row("类型", "风力发电")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("装机", p.mw ? p.mw.toLocaleString() + " MW" : "")}${row("类型", "风力发电")}</div>`,
   },
   {
     id: "energy-solar", endpoint: "/osint/power-solar", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#ffd040", "circle-opacity": 0.55, "circle-stroke-color": "#fff0a0", "circle-stroke-width": 1.2 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("装机", p.mw ? p.mw.toLocaleString() + " MW" : "")}${row("类型", "太阳能")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("装机", p.mw ? p.mw.toLocaleString() + " MW" : "")}${row("类型", "太阳能")}</div>`,
   },
   {
     id: "energy-thermal", endpoint: "/osint/power-thermal", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#d08050", "circle-opacity": 0.55, "circle-stroke-color": "#f0b890", "circle-stroke-width": 1.2 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("燃料", p.type)}${row("装机", p.mw ? p.mw.toLocaleString() + " MW" : "")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("燃料", p.type)}${row("装机", p.mw ? p.mw.toLocaleString() + " MW" : "")}</div>`,
   },
   // ── 科研设施 ──
   {
     id: "research-polar", endpoint: "/osint/polar-stations", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#80e0ff", "circle-opacity": 0.6, "circle-stroke-color": "#d0f4ff", "circle-stroke-width": 1.3 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("区域", p.region)}${row("类型", "极地科考站")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("区域", p.region)}${row("类型", "极地科考站")}</div>`,
   },
   {
     id: "research-radio", endpoint: "/osint/radio-telescopes", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#b080ff", "circle-opacity": 0.55, "circle-stroke-color": "#ddc0ff", "circle-stroke-width": 1.3 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("类型", p.type)}${row("设施", "射电望远镜")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("类型", p.type)}${row("设施", "射电望远镜")}</div>`,
   },
   {
     id: "research-observatory", endpoint: "/osint/observatories", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#ffa0e0", "circle-opacity": 0.55, "circle-stroke-color": "#ffd0f0", "circle-stroke-width": 1.3 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("海拔", p.alt)}${row("设施", "光学天文台")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("海拔", p.alt)}${row("设施", "光学天文台")}</div>`,
   },
   // ── 战略设施 ──
   {
     id: "strategic-oil", endpoint: "/osint/oil-fields", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#c0a060", "circle-opacity": 0.55, "circle-stroke-color": "#e8d8a0", "circle-stroke-width": 1.2 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("类型", "油田")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("类型", "油田")}</div>`,
   },
   {
     id: "strategic-offshore", endpoint: "/osint/offshore-platforms", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#60c0a0", "circle-opacity": 0.55, "circle-stroke-color": "#b0f0d8", "circle-stroke-width": 1.2 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("类型", p.type)}${row("设施", "海上平台")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("类型", p.type)}${row("设施", "海上平台")}</div>`,
   },
   {
     id: "strategic-special", endpoint: "/osint/special-facilities", kind: "circle",
     paint: { "circle-radius": 5, "circle-color": "#ff80a0", "circle-opacity": 0.55, "circle-stroke-color": "#ffc0d0", "circle-stroke-width": 1.3 }, cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("国家", p.country)}${row("类型", p.type)}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("国家", p.country)}${row("类型", p.type)}</div>`,
   },
   {
     id: "strategic-cables", endpoint: "/osint/cables", kind: "line",
@@ -84,7 +86,7 @@ const DEFS: FeatureDef[] = [
       "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.5, 6, 1.2],
       "line-opacity": 0.55,
     },
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name ?? "海底光缆"}</div>${row("ID", p.id)}${row("类型", "Submarine Cable")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name ?? "海底光缆")}</div>${row("ID", p.id)}${row("类型", "Submarine Cable")}</div>`,
   },
   {
     id: "osint-volcanoes", endpoint: "/osint/volcanoes", kind: "circle",
@@ -94,7 +96,7 @@ const DEFS: FeatureDef[] = [
       "circle-stroke-color": "#ffc24d", "circle-stroke-width": 0.6,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.Volcano_Name ?? "火山"}</div>${row("类型", p.Primary_Volcano_Type)}${row("国家", p.Country)}${row("末次喷发", p.Last_Eruption_Year)}${row("海拔", p.Elevation ? p.Elevation + " m" : "")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.Volcano_Name ?? "火山")}</div>${row("类型", p.Primary_Volcano_Type)}${row("国家", p.Country)}${row("末次喷发", p.Last_Eruption_Year)}${row("海拔", p.Elevation ? p.Elevation + " m" : "")}</div>`,
   },
   // ── 批次三：环境 / 赛博 / 全球新闻 ──
   {
@@ -122,7 +124,7 @@ const DEFS: FeatureDef[] = [
     popup: (p) => {
       const a = Number(p.us_aqi) || 0;
       const band = a <= 50 ? "优" : a <= 100 ? "良" : a <= 150 ? "轻度污染" : a <= 200 ? "中度污染" : a <= 300 ? "重度污染" : "严重污染";
-      return `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("PM2.5", p.pm2_5 != null ? p.pm2_5 + " µg/m³" : "")}${row("US AQI", p.us_aqi)}${row("等级", band)}</div>`;
+      return `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("PM2.5", p.pm2_5 != null ? p.pm2_5 + " µg/m³" : "")}${row("US AQI", p.us_aqi)}${row("等级", band)}</div>`;
     },
   },
   {
@@ -143,7 +145,7 @@ const DEFS: FeatureDef[] = [
       "circle-stroke-color": "#bdf0fa", "circle-stroke-width": 0.8,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">全球新闻热点</div><div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${p.name ?? ""}</div>${p.url ? `<div style="font-size:9px;margin-top:4px"><a href="${p.url}" target="_blank" rel="noopener" style="color:var(--accent-hi)">阅读原文 ↗</a></div>` : ""}<div style="font-size:9px;color:var(--text-3);margin-top:4px">GDELT</div></div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">全球新闻热点</div><div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.name, "")}</div>${p.url ? `<div style="font-size:9px;margin-top:4px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-hi)">阅读原文 ↗</a></div>` : ""}<div style="font-size:9px;color:var(--text-3);margin-top:4px">GDELT</div></div>`,
   },
   // ── 批次四：CCTV / 互联网中断 / Telegram ──
   {
@@ -154,7 +156,7 @@ const DEFS: FeatureDef[] = [
       "circle-stroke-color": "#0a1a1a", "circle-stroke-width": 0.6,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name ?? "摄像头"}</div>${p.feed_url ? `<img src="${p.feed_url}" referrerpolicy="no-referrer" style="width:100%;max-height:150px;object-fit:cover;margin:4px 0;border:1px solid var(--border)"/>` : ""}${row("城市", p.city)}${row("来源", p.source)}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name ?? "摄像头")}</div>${p.feed_url ? `<img src="${safeUrl(p.feed_url)}" referrerpolicy="no-referrer" style="width:100%;max-height:150px;object-fit:cover;margin:4px 0;border:1px solid var(--border)"/>` : ""}${row("城市", p.city)}${row("来源", p.source)}</div>`,
   },
   {
     id: "osint-outages", endpoint: "/osint/internet-outages", kind: "circle",
@@ -175,7 +177,7 @@ const DEFS: FeatureDef[] = [
       "circle-opacity": 0.85, "circle-stroke-color": "#10161e", "circle-stroke-width": 0.8,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">Telegram · ${p.channel ?? ""}</div><div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${(p.text ?? "").slice(0, 240)}</div>${row("风险评分", p.risk)}${p.link ? `<div style="font-size:9px;margin-top:4px"><a href="${p.link}" target="_blank" rel="noopener" style="color:var(--accent-hi)">查看原帖 ↗</a></div>` : ""}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">Telegram · ${esc(p.channel ?? "")}</div><div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc((p.text ?? "").slice(0, 240), "")}</div>${row("风险评分", p.risk)}${p.link ? `<div style="font-size:9px;margin-top:4px"><a href="${safeUrl(p.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-hi)">查看原帖 ↗</a></div>` : ""}</div>`,
   },
   {
     id: "strategic-datacenters", endpoint: "/osint/datacenters", kind: "circle",
@@ -188,7 +190,7 @@ const DEFS: FeatureDef[] = [
       "circle-opacity": 0.85, "circle-stroke-color": "#ffffff", "circle-stroke-width": 0.7,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>${row("云服务商", p.provider)}${row("类型", "数据中心区域")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("云服务商", p.provider)}${row("类型", "数据中心区域")}</div>`,
   },
   {
     id: "space-launch", endpoint: "/osint/launch-sites", kind: "circle",
@@ -198,7 +200,7 @@ const DEFS: FeatureDef[] = [
       "circle-stroke-color": "#aef0ff", "circle-stroke-width": 1.4,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">▲ ${p.name}</div>${row("国家/地区", p.country)}${row("运营方", p.operator)}${row("类型", "航天发射场")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">▲ ${esc(p.name)}</div>${row("国家/地区", p.country)}${row("运营方", p.operator)}${row("类型", "航天发射场")}</div>`,
   },
   {
     id: "mil-nuclear", endpoint: "/osint/nuclear-military", kind: "circle",
@@ -208,7 +210,7 @@ const DEFS: FeatureDef[] = [
       "circle-stroke-color": "#e0b0ff", "circle-stroke-width": 1.4,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">☢ ${p.name}</div>${row("国家/地区", p.country)}${row("设施类型", p.type)}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">☢ ${esc(p.name)}</div>${row("国家/地区", p.country)}${row("设施类型", p.type)}</div>`,
   },
   {
     id: "mil-bases", endpoint: "/osint/military-bases", kind: "circle",
@@ -218,7 +220,7 @@ const DEFS: FeatureDef[] = [
       "circle-stroke-color": "#ff7a5a", "circle-stroke-width": 1.4,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">⬢ ${p.name}</div>${row("国家/地区", p.country)}${row("类型", "军事基地")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">⬢ ${esc(p.name)}</div>${row("国家/地区", p.country)}${row("类型", "军事基地")}</div>`,
   },
   {
     id: "strategic-nuclear", endpoint: "/osint/nuclear", kind: "circle",
@@ -228,7 +230,7 @@ const DEFS: FeatureDef[] = [
       "circle-stroke-color": "#ffe600", "circle-stroke-width": 1.2,
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">☢ ${p.name}</div>${row("国家", p.country)}${row("装机容量", p.capacity_mw ? p.capacity_mw.toLocaleString() + " MW" : "")}</div>`,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">☢ ${esc(p.name)}</div>${row("国家", p.country)}${row("装机容量", p.capacity_mw ? p.capacity_mw.toLocaleString() + " MW" : "")}</div>`,
   },
 ];
 

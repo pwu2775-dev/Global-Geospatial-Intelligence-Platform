@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { row } from "../../utils/html";
 
 const Q_SRC = "ggip-quakes";
 const Q_LYR = "ggip-quakes-layer";
@@ -50,9 +51,9 @@ export default function OsintFeedLayers() {
           .setHTML(`
             <div class="ggip-popup-inner">
               <div class="popup-title">M ${Number(p.mag).toFixed(1)} 地震</div>
-              <div class="row"><span class="label">地点</span><span class="val">${p.place ?? "—"}</span></div>
-              <div class="row"><span class="label">深度</span><span class="val">${p.depth != null ? p.depth.toFixed(0) + " km" : "—"}</span></div>
-              <div class="row"><span class="label">时间</span><span class="val">${t}</span></div>
+              ${row("地点", p.place)}
+              ${row("深度", p.depth != null ? `${p.depth.toFixed(0)} km` : null)}
+              ${row("时间", t)}
             </div>`)
           .addTo(map);
       };

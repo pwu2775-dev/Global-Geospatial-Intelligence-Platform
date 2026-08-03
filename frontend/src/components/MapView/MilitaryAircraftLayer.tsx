@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { esc, row } from "../../utils/html";
 
 const SRC = "ggip-mil-ac";
 const LYR = "ggip-mil-ac-layer";
@@ -68,11 +69,11 @@ export default function MilitaryAircraftLayer() {
         .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
         .setHTML(`
           <div class="ggip-popup-inner">
-            <div class="popup-title">${p.flight || p.hex || "军用航空器"}</div>
-            <div class="row"><span class="label">机型</span><span class="val">${p.type ?? "—"}</span></div>
-            <div class="row"><span class="label">HEX</span><span class="val">${(p.hex || "").toUpperCase()}</span></div>
-            <div class="row"><span class="label">高度</span><span class="val">${p.alt != null ? p.alt + " ft" : "—"}</span></div>
-            <div class="row"><span class="label">地速</span><span class="val">${p.gs != null ? Math.round(p.gs) + " kt" : "—"}</span></div>
+            <div class="popup-title">${esc(p.flight || p.hex || "军用航空器")}</div>
+            ${row("机型", p.type)}
+            ${row("HEX", (p.hex || "").toUpperCase())}
+            ${row("高度", p.alt != null ? `${p.alt} ft` : null)}
+            ${row("地速", p.gs != null ? `${Math.round(p.gs)} kt` : null)}
           </div>`)
         .addTo(map);
     };

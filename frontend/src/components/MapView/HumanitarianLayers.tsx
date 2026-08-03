@@ -13,6 +13,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { esc, safeUrl } from "../../utils/html";
 
 const ACLED_SRC = "ggip-acled", ACLED_LYR = "ggip-acled-layer";
 const RW_SRC = "ggip-reliefweb", RW_LYR = "ggip-reliefweb-layer";
@@ -21,11 +22,6 @@ const WHO_SRC = "ggip-who", WHO_LYR = "ggip-who-layer";
 export const HUM_PICK_LAYERS = [ACLED_LYR, RW_LYR, WHO_LYR];
 
 /** 外部信源文本进入 popup 前必须转义，避免 HTML 注入 */
-function esc(s: unknown): string {
-  return String(s ?? "—").replace(/[&<>"']/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
-}
-
 const EVENT_ZH: Record<string, string> = {
   "Battles": "武装冲突",
   "Explosions/Remote violence": "爆炸/远程打击",
@@ -40,7 +36,8 @@ const STATUS_ZH: Record<string, string> = { alert: "预警", ongoing: "持续中
 function fmtDate(v: unknown): string {
   if (!v) return "—";
   const d = new Date(String(v));
-  return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("zh-CN");
+  // 解析失败时原样回显来源字段，此处必须转义（该值来自 ReliefWeb / WHO 外部数据）
+  return isNaN(d.getTime()) ? esc(v) : d.toLocaleDateString("zh-CN");
 }
 
 export default function HumanitarianLayers() {
@@ -164,7 +161,7 @@ export default function HumanitarianLayers() {
             <div class="row"><span class="label">国家</span><span class="val">${esc(p.country)}</span></div>
             <div class="row"><span class="label">日期</span><span class="val">${fmtDate(p.date)}</span></div>
             ${p.description ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.description).slice(0, 260)}</div>` : ""}
-            ${p.url ? `<div style="margin-top:6px"><a href="${esc(p.url)}" target="_blank" rel="noopener" style="font-size:10px">查看 ReliefWeb 页面</a></div>` : ""}
+            ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">查看 ReliefWeb 页面</a></div>` : ""}
             <div style="margin-top:5px;font-size:9px;opacity:.55">来源 ReliefWeb (UN OCHA)</div>
           </div>`)
         .addTo(map);
@@ -242,7 +239,7 @@ export default function HumanitarianLayers() {
             <div class="row"><span class="label">日期</span><span class="val">${fmtDate(p.date)}</span></div>
             <div class="row"><span class="label">涉及国家</span><span class="val">${esc(p.countries)}</span></div>
             ${p.summary ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.summary).slice(0, 300)}</div>` : ""}
-            ${p.url ? `<div style="margin-top:6px"><a href="${esc(p.url)}" target="_blank" rel="noopener" style="font-size:10px">查看 WHO 通报原文</a></div>` : ""}
+            ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">查看 WHO 通报原文</a></div>` : ""}
             <div style="margin-top:5px;font-size:9px;opacity:.55">来源 WHO · 位置按标题国名解析，为国家质心</div>
           </div>`)
         .addTo(map);

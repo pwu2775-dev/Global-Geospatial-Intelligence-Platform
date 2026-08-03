@@ -10,6 +10,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
+import { esc, row } from "../../utils/html";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -113,10 +114,10 @@ export default function ChokepointLayer() {
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ offset: 10, maxWidth: "260px" })
         .setLngLat(e.lngLat)
-        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${p.name}</div>` +
-          `<div class="row"><span class="label">风险等级</span><span class="val">${RISK_ZH[p.risk] ?? p.risk}</span></div>` +
-          `<div class="row"><span class="label">通行量</span><span class="val">${p.traffic ?? "—"}</span></div>` +
-          `<div class="row"><span class="label">实时船舶</span><span class="val">${p.live ?? 0} 艘(120km内)</span></div>` +
+        .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
+          row("风险等级", RISK_ZH[p.risk] ?? p.risk) +
+          row("通行量", p.traffic) +
+          row("实时船舶", `${p.live ?? 0} 艘(120km内)`) +
           `<div style="font-size:9px;color:var(--text-3);margin-top:6px">要冲位置静态 · 船舶数实时 AIS</div></div>`)
         .addTo(map);
     };
