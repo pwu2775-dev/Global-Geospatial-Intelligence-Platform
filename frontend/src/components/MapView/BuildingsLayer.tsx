@@ -8,6 +8,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const SRC = "bld-src";
 const LAYER = "infrastructure-buildings";
@@ -18,27 +19,44 @@ const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: 
 export default function BuildingsLayer() {
   const map = useMap();
   const active = useMapStore((s) => s.activeLayerIds.has("infrastructure-buildings"));
+  const activeRef = useRef(active); activeRef.current = active;
   const seq = useRef(0);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
 
+  // 结构性、幂等：自行判断 activeRef，故可安全交给中央调度器在 map 生命周期
+  // 事件（styledata/idle）触发时反复调用，不依赖调用方只在"开启时"才调它。
   const ensureLayer = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
-    if (!map.getSource(SRC)) map.addSource(SRC, { type: "geojson", data: EMPTY });
-    if (!map.getLayer(LAYER)) {
-      map.addLayer({
-        id: LAYER, type: "fill-extrusion", source: SRC, minzoom: 14,
-        paint: {
-          "fill-extrusion-color": ["interpolate", ["linear"], ["get", "height"],
-            0, "#4c6a92", 25, "#6b86ac", 70, "#8ea6c8", 180, "#c2d2e8"],
-          "fill-extrusion-height": ["get", "height"],
-          "fill-extrusion-base": ["get", "min_height"],
-          "fill-extrusion-opacity": 0.92,
-          "fill-extrusion-vertical-gradient": true,
-        },
-      });
+    if (activeRef.current) {
+      if (!map.getSource(SRC)) map.addSource(SRC, { type: "geojson", data: EMPTY });
+      if (!map.getLayer(LAYER)) {
+        map.addLayer({
+          id: LAYER, type: "fill-extrusion", source: SRC, minzoom: 14,
+          paint: {
+            "fill-extrusion-color": ["interpolate", ["linear"], ["get", "height"],
+              0, "#4c6a92", 25, "#6b86ac", 70, "#8ea6c8", 180, "#c2d2e8"],
+            "fill-extrusion-height": ["get", "height"],
+            "fill-extrusion-base": ["get", "min_height"],
+            "fill-extrusion-opacity": 0.92,
+            "fill-extrusion-vertical-gradient": true,
+          },
+        });
+      }
+    } else if (map.getLayer(LAYER) || map.getSource(SRC)) {
+      try {
+        if (map.getLayer(LAYER)) map.removeLayer(LAYER);
+        if (map.getSource(SRC)) map.removeSource(SRC);
+      } catch { /* */ }
     }
   }, [map]);
 
+  useReconcile(map, ensureLayer);
+  // 开关切换时立即生效（不必等下一次 styledata/idle）
+  useEffect(() => { ensureLayer(); }, [active, ensureLayer]);
+
+  // 数据拉取（setData 驱动）：与 map 生命周期事件无关，只在开启时按视野拉取，
+  // 不挂到中央调度器上——否则每次 styledata/idle 都会重新请求，属于调度器
+  // 明确不处理的那一类。
   const fetchViewport = useCallback(() => {
     if (!map) return;
     if (map.getZoom() < MINZ) {
@@ -63,31 +81,15 @@ export default function BuildingsLayer() {
     debounce.current = setTimeout(fetchViewport, 550);
   }, [fetchViewport]);
 
-  // 激活/停用
   useEffect(() => {
-    if (!map) return;
-    if (active) {
-      ensureLayer();
-      fetchViewport();
-      map.on("moveend", onMoveEnd);
-      // idle 兜底：ensureLayer 幂等（仅补建缺失的 source/layer，无 setData），
-      // 避免开关那一刻 isStyleLoaded() 恰好为 false 导致需要反复切换才生效。
-      map.on("styledata", ensureLayer);
-      map.on("idle", ensureLayer);
-      return () => {
-        map.off("moveend", onMoveEnd);
-        map.off("styledata", ensureLayer);
-        map.off("idle", ensureLayer);
-        clearTimeout(debounce.current);
-      };
-    } else {
-      // 关闭时移除图层与源
-      try {
-        if (map.getLayer(LAYER)) map.removeLayer(LAYER);
-        if (map.getSource(SRC)) map.removeSource(SRC);
-      } catch { /* */ }
-    }
-  }, [map, active, ensureLayer, fetchViewport, onMoveEnd]);
+    if (!map || !active) return;
+    fetchViewport();
+    map.on("moveend", onMoveEnd);
+    return () => {
+      map.off("moveend", onMoveEnd);
+      clearTimeout(debounce.current);
+    };
+  }, [map, active, fetchViewport, onMoveEnd]);
 
   return null;
 }

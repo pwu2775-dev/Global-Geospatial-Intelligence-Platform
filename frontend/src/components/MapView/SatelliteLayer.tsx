@@ -11,6 +11,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const SRC = "ggip-sats";
 const LYR = "ggip-sats-layer";
@@ -249,13 +250,8 @@ export default function SatelliteLayer() {
 
   // 点击选中由 MapInteractions 统一路由（带命中容差），此处仅保证图层在样式切换后重建。
   // ensure 内部 `if (map.getSource(SRC)) return;` 已保证幂等且无 setData，
-  // 加 idle 兜底 styledata 可能错过的时机（开关时 isStyleLoaded() 恰好为 false）。
-  useEffect(() => {
-    if (!map) return;
-    map.on("styledata", ensure);
-    map.on("idle", ensure);
-    return () => { map.off("styledata", ensure); map.off("idle", ensure); };
-  }, [map, ensure]);
+  // 交给中央调度器统一处理 map 生命周期就绪后的兜底重试。
+  useReconcile(map, ensure);
 
   // 显示/选中样式变化 → 注册新图标并切换 icon-image
   useEffect(() => {

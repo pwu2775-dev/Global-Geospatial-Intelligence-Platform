@@ -1,0 +1,128 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * reconcileScheduler 的行为断言。
+ *
+ * 这个模块要解决的具体问题是"styledata/idle 高频触发时不要每次都全量重跑"，
+ * 以及"新注册的回调必须立即跑一次"——这两点在肉眼测试里都不直观（需要精确
+ * 控制事件时序与 rAF 调度），必须用假时钟/假 rAF 锁定。
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { registerReconciler } from "./reconcileScheduler";
+
+/** 最小 fake map：只需 on/off 能记录并可手动触发即可，不依赖真实 MapLibre 内部实现。 */
+function fakeMap() {
+  const handlers: Record<string, Set<() => void>> = { styledata: new Set(), idle: new Set() };
+  return {
+    on(evt: string, cb: () => void) { handlers[evt]?.add(cb); },
+    off(evt: string, cb: () => void) { handlers[evt]?.delete(cb); },
+    fire(evt: "styledata" | "idle") { for (const cb of [...handlers[evt]]) cb(); },
+  } as any;
+}
+
+describe("registerReconciler", () => {
+  let rafCallbacks: FrameRequestCallback[];
+
+  beforeEach(() => {
+    rafCallbacks = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const flushRaf = () => {
+    const pending = rafCallbacks; rafCallbacks = [];
+    for (const cb of pending) cb(0);
+  };
+
+  it("注册时立即执行一次", () => {
+    const map = fakeMap();
+    const cb = vi.fn();
+    registerReconciler(map, cb);
+    expect(cb).toHaveBeenCalledTimes(1);
+  });
+
+  it("styledata 触发后经 rAF 合批执行，而非同步立即执行第二次", () => {
+    const map = fakeMap();
+    const cb = vi.fn();
+    registerReconciler(map, cb);
+    cb.mockClear();
+
+    map.fire("styledata");
+    expect(cb).toHaveBeenCalledTimes(0);   // 尚未 flush rAF
+    flushRaf();
+    expect(cb).toHaveBeenCalledTimes(1);
+  });
+
+  it("同一帧内连续多次 styledata/idle 只合批执行一次——这是本模块存在的核心目的", () => {
+    const map = fakeMap();
+    const cb = vi.fn();
+    registerReconciler(map, cb);
+    cb.mockClear();
+
+    map.fire("styledata");
+    map.fire("styledata");
+    map.fire("idle");
+    map.fire("styledata");
+    flushRaf();
+    expect(cb).toHaveBeenCalledTimes(1);   // 不是 4 次
+  });
+
+  it("多个图层共用同一对 map 级监听器：各自的回调独立、互不干扰", () => {
+    const map = fakeMap();
+    const cbA = vi.fn(), cbB = vi.fn();
+    registerReconciler(map, cbA);
+    registerReconciler(map, cbB);
+    cbA.mockClear(); cbB.mockClear();
+
+    map.fire("idle");
+    flushRaf();
+    expect(cbA).toHaveBeenCalledTimes(1);
+    expect(cbB).toHaveBeenCalledTimes(1);
+  });
+
+  it("取消注册后不再被调用，但同批次里的其他回调不受影响", () => {
+    const map = fakeMap();
+    const cbA = vi.fn(), cbB = vi.fn();
+    const unregisterA = registerReconciler(map, cbA);
+    registerReconciler(map, cbB);
+    cbA.mockClear(); cbB.mockClear();
+
+    unregisterA();
+    map.fire("styledata");
+    flushRaf();
+    expect(cbA).toHaveBeenCalledTimes(0);
+    expect(cbB).toHaveBeenCalledTimes(1);
+  });
+
+  it("单个回调抛异常不影响同批次里的其他回调执行", () => {
+    const map = fakeMap();
+    const bad = vi.fn(() => { throw new Error("boom"); });
+    const good = vi.fn();
+    registerReconciler(map, bad);
+    registerReconciler(map, good);
+    bad.mockClear(); good.mockClear();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    map.fire("idle");
+    expect(() => flushRaf()).not.toThrow();
+    expect(good).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
+  it("不同 map 实例的调度互相独立", () => {
+    const mapA = fakeMap(), mapB = fakeMap();
+    const cbA = vi.fn(), cbB = vi.fn();
+    registerReconciler(mapA, cbA);
+    registerReconciler(mapB, cbB);
+    cbA.mockClear(); cbB.mockClear();
+
+    mapA.fire("styledata");
+    flushRaf();
+    expect(cbA).toHaveBeenCalledTimes(1);
+    expect(cbB).toHaveBeenCalledTimes(0);
+  });
+});

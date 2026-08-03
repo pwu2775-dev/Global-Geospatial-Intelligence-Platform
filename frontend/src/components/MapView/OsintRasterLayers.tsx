@@ -12,6 +12,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
+import { useReconcile } from "../../hooks/useReconcile";
 
 // 昨日 UTC（GIBS 当天影像常未就绪）
 function gibsDate(): string {
@@ -123,15 +124,12 @@ export default function OsintRasterLayers() {
     }
   }, [map]);
 
+  useReconcile(map, reconcile);
+
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
-    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);
+    // reconcile() 首次调用与 styledata/idle 兜底已交给 useReconcile()（见下方）统一处理
     return () => {
-      map.off("styledata", reconcile); map.off("idle", reconcile);
       for (const def of RASTERS) {
         try {
           if (map.getLayer(lId(def.id))) map.removeLayer(lId(def.id));

@@ -13,6 +13,7 @@ import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { hasForegroundFeatureAt } from "./foregroundClickLayers";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -80,13 +81,11 @@ export default function AirspaceLayer() {
     }
   }, [map]);
 
+  useReconcile(map, reconcile);
+
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
-    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);
+    // reconcile() 首次调用与 styledata/idle 兜底已交给 useReconcile()（见下方）统一处理
 
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       // FIR 面覆盖几乎全部陆地/海域，其下几乎必然叠着别的可点击要素——
@@ -104,7 +103,6 @@ export default function AirspaceLayer() {
     map.on("click", FILL, onClick);
 
     return () => {
-      map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", FILL, onClick);
       closeSharedPopup(POPUP_OWNER);
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }

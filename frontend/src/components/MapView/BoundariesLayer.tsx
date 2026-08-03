@@ -9,6 +9,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -83,23 +84,20 @@ export default function BoundariesLayer() {
     }
   }, [map]);
 
+  // 挂到中央调度器：map 生命周期就绪后的兜底重试统一交给它处理，
+  // 不必每个图层再各自维护一对 styledata/idle 监听器。
+  useReconcile(map, reconcile);
+
+  // 卸载/map 变化时清理图层与数据源（与 map 生命周期事件无关，调度器不管这个）
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 仅监听 styledata 会有竞态：若开关图层的那一刻 map.isStyleLoaded() 恰好为 false
-    // （底图刚重建、其他图层的数据源仍在加载……），reconcile 静默 return，且此后未必
-    // 再有 styledata 事件把它救回——需要用户反复切换开关碰运气才会显示。
-    // 加 idle 作为收敛保证（与 GlobeFX 同一处理方式）：一旦渲染真正空闲，必然补触发一次。
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);
     return () => {
-      map.off("styledata", reconcile);
-      map.off("idle", reconcile);
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       for (const id of [C_SRC, P_SRC]) { try { if (map.getSource(id)) map.removeSource(id); } catch { /* */ } }
     };
-  }, [map, reconcile]);
+  }, [map]);
 
+  // 开关切换时立即 reconcile（不必等下一次 styledata/idle）
   useEffect(() => { reconcile(); }, [onC, onP, reconcile]);
 
   return null;

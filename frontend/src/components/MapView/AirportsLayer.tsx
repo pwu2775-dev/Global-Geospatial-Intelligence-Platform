@@ -14,6 +14,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
@@ -181,16 +182,12 @@ export default function AirportsLayer() {
     }
   }, [map]);
 
+  useReconcile(map, reconcile);
+
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
-    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);
-    map.on("zoomend", reconcile);   // 越过 z7 阈值时加载/卸载全量
+    map.on("zoomend", reconcile);   // 越过 z7 阈值时加载/卸载全量（与 map 生命周期事件无关，调度器不管这个）
     return () => {
-      map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("zoomend", reconcile);
       for (const id of ALL_LAYERS) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       for (const id of [SRC_MAJOR, SRC_FULL, AERO_SRC]) {

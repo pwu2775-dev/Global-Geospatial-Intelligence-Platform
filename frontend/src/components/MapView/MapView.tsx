@@ -1,11 +1,12 @@
 /** 地图主组件 — 底图 + GPU 渲染的飞机符号图层（GeoJSON，高性能不卡顿）。 */
 
-import { useEffect, useRef, useState, createContext, useContext } from "react";
+import { useEffect, useRef, useState, useCallback, createContext, useContext } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import type { AircraftPosition } from "../../types";
+import { useReconcile } from "../../hooks/useReconcile";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
@@ -314,48 +315,40 @@ export default function MapView({ onMapReady }: MapViewProps) {
     return () => { map.off("styledata", apply); };
   }, [projection, mapObj]);
 
-  // 飞机图层：GeoJSON 源 + 符号图层（GPU 渲染，数千架不卡）
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    const ensure = () => {
-      if (!map.isStyleLoaded()) return;
-      try {
-        // 图标（setStyle 会清空，需重加）
-        for (const b of AC_BANDS) {
-          if (!map.hasImage(b.id)) map.addImage(b.id, makePlaneIcon(b.color), { pixelRatio: 2 });
-        }
-        if (!map.getSource(AC_SRC)) {
-          map.addSource(AC_SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        }
-        if (!map.getLayer(AC_LAYER)) {
-          map.addLayer({
-            id: AC_LAYER, type: "symbol", source: AC_SRC,
-            layout: {
-              "icon-image": ["get", "icon"],
-              "icon-rotate": ["get", "heading"],
-              "icon-rotation-alignment": "map",
-              "icon-allow-overlap": true,
-              "icon-ignore-placement": true,
-              "icon-size": 0.8,
-              // 三维地球下由 Aircraft3DLayer 按真实高度悬浮渲染，
-              // 此贴地符号层需让位，否则同一架飞机会画两次。
-              visibility: useMapStore.getState().projection === "globe" ? "none" : "visible",
-            },
-          });
-        }
-      } catch (e) { console.warn("aircraft layer:", e); }
-    };
-
-    ensure();
-    // idle 兜底：ensure 内部逐一 hasImage/getSource/getLayer 判空才创建，幂等无 setData，
-    // 加 idle 避免 styledata 恰好错过 isStyleLoaded() 窗口导致图标/图层迟迟未建好。
-    map.on("styledata", ensure);
-    map.on("idle", ensure);
+  // 飞机图层：GeoJSON 源 + 符号图层（GPU 渲染，数千架不卡）。
+  // 结构性、幂等（逐一 hasImage/getSource/getLayer 判空才创建，无 setData），
+  // 交给中央调度器统一处理 map 生命周期就绪后的兜底重试。
+  const ensureAircraftLayer = useCallback(() => {
+    if (!mapObj || !mapObj.isStyleLoaded()) return;
+    try {
+      // 图标（setStyle 会清空，需重加）
+      for (const b of AC_BANDS) {
+        if (!mapObj.hasImage(b.id)) mapObj.addImage(b.id, makePlaneIcon(b.color), { pixelRatio: 2 });
+      }
+      if (!mapObj.getSource(AC_SRC)) {
+        mapObj.addSource(AC_SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      }
+      if (!mapObj.getLayer(AC_LAYER)) {
+        mapObj.addLayer({
+          id: AC_LAYER, type: "symbol", source: AC_SRC,
+          layout: {
+            "icon-image": ["get", "icon"],
+            "icon-rotate": ["get", "heading"],
+            "icon-rotation-alignment": "map",
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+            "icon-size": 0.8,
+            // 三维地球下由 Aircraft3DLayer 按真实高度悬浮渲染，
+            // 此贴地符号层需让位，否则同一架飞机会画两次。
+            visibility: useMapStore.getState().projection === "globe" ? "none" : "visible",
+          },
+        });
+      }
+    } catch (e) { console.warn("aircraft layer:", e); }
     // 点击/悬停交互集中在 MapInteractions 处理（含测量优先级）
-    return () => { map.off("styledata", ensure); map.off("idle", ensure); };
   }, [mapObj]);
+
+  useReconcile(mapObj, ensureAircraftLayer);
 
   // 投影切换时同步二维飞机符号层的可见性
   useEffect(() => {

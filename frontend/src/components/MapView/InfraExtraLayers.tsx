@@ -13,6 +13,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const ATTR = "© OpenStreetMap (ODbL) · OpenInfraMap (CC-BY)";
 const tiles = (theme: string) => `https://openinframap.org/map/${theme}/{z}/{x}/{y}.pbf`;
@@ -94,13 +95,11 @@ export default function InfraExtraLayers() {
     }
   }, [map]);
 
+  useReconcile(map, reconcile);
+
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
-    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);
+    // reconcile() 首次调用与 styledata/idle 兜底已交给 useReconcile()（见下方）统一处理
 
     const boxAround = (pt: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
       [[pt.x - pad, pt.y - pad], [pt.x + pad, pt.y + pad]];
@@ -121,7 +120,6 @@ export default function InfraExtraLayers() {
     map.on("click", onClick);
 
     return () => {
-      map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", onClick);
       closeSharedPopup(POPUP_OWNER);
       for (const d of DEFS) {
