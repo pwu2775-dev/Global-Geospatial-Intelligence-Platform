@@ -310,7 +310,9 @@ export default function LandingPage() {
   const [clock, setClock] = useState(new Date());
 
   useEffect(() => {
-    const id = setInterval(() => setClock(new Date()), 1000);
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") setClock(new Date());
+    }, 1000);
     return () => clearInterval(id);
   }, []);
 

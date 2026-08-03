@@ -11,6 +11,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { usePolling } from "../../hooks/usePolling";
 
 // 昨日 UTC（GIBS 当天影像常未就绪）
 function gibsDate(): string {
@@ -76,14 +77,14 @@ export default function OsintRasterLayers() {
   const lastOpRef = useRef<Record<string, number>>({});
 
   // 雷达需要最新帧时间戳
-  useEffect(() => {
-    if (!activeIds.has("osint-radar")) return;
-    let alive = true;
-    const load = () => apiClient.get("/osint/radar").then((r) => { if (alive) setRadar({ host: r.data.host, path: r.data.path }); }).catch(() => {});
-    load();
-    const t = setInterval(load, 5 * 60 * 1000);
-    return () => { alive = false; clearInterval(t); };
-  }, [activeIds]);
+  const radarAliveRef = useRef(true);
+  useEffect(() => { radarAliveRef.current = true; return () => { radarAliveRef.current = false; }; }, []);
+  const loadRadar = useCallback(() => {
+    apiClient.get("/osint/radar")
+      .then((r) => { if (radarAliveRef.current) setRadar({ host: r.data.host, path: r.data.path }); })
+      .catch(() => {});
+  }, []);
+  usePolling(loadRadar, 5 * 60 * 1000, { enabled: activeIds.has("osint-radar") });
 
   const reconcile = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;

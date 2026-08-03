@@ -6,6 +6,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { esc, row } from "../../utils/html";
+import { usePolling } from "../../hooks/usePolling";
 
 const SRC = "ggip-mil-ac";
 const LYR = "ggip-mil-ac-layer";
@@ -44,17 +45,21 @@ export default function MilitaryAircraftLayer() {
     });
   }, [map, remove]);
 
-  // 轮询
+  // 轮询（图层关闭或页面不可见时不发请求）
+  const aliveRef = useRef(true);
   useEffect(() => {
-    if (!map || !on) { if (!on) { dataRef.current = { type: "FeatureCollection", features: [] }; remove(); } return; }
-    let alive = true;
-    const load = () => apiClient.get<GeoJSON.FeatureCollection>("/osint/mil-aircraft", { timeout: 25000 })
-      .then((r) => { if (alive) { dataRef.current = r.data; reconcile(); } })
+    aliveRef.current = true;
+    if (!map || !on) { if (!on) { dataRef.current = { type: "FeatureCollection", features: [] }; remove(); } }
+    return () => { aliveRef.current = false; };
+  }, [map, on, remove]);
+
+  const load = useCallback(() => {
+    apiClient.get<GeoJSON.FeatureCollection>("/osint/mil-aircraft", { timeout: 25000 })
+      .then((r) => { if (aliveRef.current) { dataRef.current = r.data; reconcile(); } })
       .catch((e) => console.warn("mil-aircraft:", e));
-    load();
-    const t = setInterval(load, 30000);
-    return () => { alive = false; clearInterval(t); };
-  }, [map, on, reconcile, remove]);
+  }, [reconcile]);
+
+  usePolling(load, 30000, { enabled: !!map && on });
 
   // 稳定订阅 + 点击
   useEffect(() => {

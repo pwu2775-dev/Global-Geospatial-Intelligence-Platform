@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import apiClient from "../../api/client";
+import { usePolling } from "../../hooks/usePolling";
 
 interface Svc {
   name: string; category: string; status: "up" | "slow" | "down";
@@ -32,11 +33,8 @@ export default function StatusPanel() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
-  }, []);
+  // 面板不可见时无需持续探活
+  usePolling(load, 15000);
 
   return (
     <div>

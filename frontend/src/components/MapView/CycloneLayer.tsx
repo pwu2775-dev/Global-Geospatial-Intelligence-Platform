@@ -6,6 +6,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import apiClient from "../../api/client";
+import { usePolling } from "../../hooks/usePolling";
 
 const SRC = "ggip-cyclones";
 const L_CONE = "ggip-cyc-cone";
@@ -78,6 +79,10 @@ export default function CycloneLayer() {
       paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.2 } });
   }, [map, remove]);
 
+  // 定时刷新入口（闭包依赖 effect 内的 alive 标志，故经 ref 传递）
+  const refreshRef = useRef<(() => void) | null>(null);
+  usePolling(() => refreshRef.current?.(), 30 * 60 * 1000, { immediate: false });
+
   // 拉取数据
   useEffect(() => {
     if (!map || !on) { if (!on) { dataRef.current = null; remove(); } return; }
@@ -85,12 +90,12 @@ export default function CycloneLayer() {
     apiClient.get<GeoJSON.FeatureCollection>("/osint/cyclones", { timeout: 40000 })
       .then((r) => { if (alive) { dataRef.current = r.data; reconcile(); } })
       .catch((e) => console.warn("cyclones:", e));
-    const timer = setInterval(() => {
+    refreshRef.current = () => {
       apiClient.get<GeoJSON.FeatureCollection>("/osint/cyclones", { timeout: 40000 })
         .then((r) => { if (alive && map.getSource(SRC)) (map.getSource(SRC) as maplibregl.GeoJSONSource).setData(r.data); dataRef.current = r.data; })
         .catch(() => {});
-    }, 30 * 60 * 1000);
-    return () => { alive = false; clearInterval(timer); };
+    };
+    return () => { alive = false; refreshRef.current = null; };
   }, [map, on, reconcile, remove]);
 
   // 稳定订阅

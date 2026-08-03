@@ -8,6 +8,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { usePolling } from "../../hooks/usePolling";
 
 interface GridPoint { lat: number; lon: number; wind_u: number; wind_v: number; wind_speed: number; }
 interface GridData { bbox: number[]; cols: number; rows: number; points: GridPoint[]; ranges: { wind_speed: number[] }; }
@@ -73,13 +74,14 @@ export default function OceanCurrentCanvas() {
     finally { loadingRef.current = false; }
   }, [map, show]);
 
+  usePolling(fetchGrid, 600_000, { enabled: !!map && show, immediate: false });
+
   useEffect(() => {
     if (!map || !show) return;
     fetchGrid();
-    const timer = setInterval(fetchGrid, 600_000);
     const onMoveEnd = () => fetchGrid();
     map.on("moveend", onMoveEnd);
-    return () => { clearInterval(timer); map.off("moveend", onMoveEnd); };
+    return () => { map.off("moveend", onMoveEnd); };
   }, [map, show, fetchGrid]);
 
   useEffect(() => {

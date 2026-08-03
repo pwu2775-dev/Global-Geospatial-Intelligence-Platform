@@ -14,6 +14,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { usePolling } from "../../hooks/usePolling";
 
 interface GridPoint {
   lat: number; lon: number;
@@ -118,14 +119,14 @@ export default function WindCanvas() {
     }
   }, [map, showWind]);
 
+  usePolling(fetchGrid, 600_000, { enabled: !!map && showWind, immediate: false });
+
   useEffect(() => {
     if (!map || !showWind) return;
     fetchGrid();
-    const timer     = setInterval(fetchGrid, 600_000);
     const onMoveEnd = () => fetchGrid();
     map.on("moveend", onMoveEnd);
     return () => {
-      clearInterval(timer);
       map.off("moveend", onMoveEnd);
     };
   }, [map, showWind, fetchGrid]);

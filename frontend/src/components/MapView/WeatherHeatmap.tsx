@@ -9,6 +9,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
+import { usePolling } from "../../hooks/usePolling";
 
 interface GridPoint {
   lat: number; lon: number;
@@ -271,6 +272,10 @@ export default function WeatherHeatmap() {
     }
   }, [map, activeMode]);
 
+  // 定时刷新入口（实际实现随 activeMode 变化，故经 ref 传递）
+  const renderRef = useRef<(() => void) | null>(null);
+  usePolling(() => renderRef.current?.(), 600_000, { immediate: false });
+
   useEffect(() => {
     if (!map) return;
 
@@ -288,16 +293,16 @@ export default function WeatherHeatmap() {
       if (useOwm) applyOwmTiles(map, OWM_LAYER[activeMode], opacityFor(activeMode));
       else fetchAndRender();
     };
+    renderRef.current = render;   // 供下方 usePolling 定时调用
     const onStyleData = () => render();
 
     render();
-    const timer = setInterval(render, 600_000);
     // Tiles auto-load on pan; only the canvas-grid fallback needs moveend refetch.
     if (!useOwm) map.on("moveend", fetchAndRender);
     map.on("styledata", onStyleData);
 
     return () => {
-      clearInterval(timer);
+      renderRef.current = null;
       map.off("moveend",   fetchAndRender);
       map.off("styledata", onStyleData);
       removeLayer(map);

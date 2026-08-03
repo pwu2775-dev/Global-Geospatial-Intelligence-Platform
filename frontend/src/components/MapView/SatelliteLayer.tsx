@@ -10,6 +10,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import apiClient from "../../api/client";
+import { usePolling } from "../../hooks/usePolling";
 
 const SRC = "ggip-sats";
 const LYR = "ggip-sats-layer";
@@ -119,6 +120,9 @@ function orbitTrack(rec: any): number[][][] {
 }
 
 export default function SatelliteLayer() {
+  // 轨道地面轨迹随时间漂移，需周期重算；实现随选中目标变化，故经 ref 传递
+  const orbitRef = useRef<(() => void) | null>(null);
+  usePolling(() => orbitRef.current?.(), 30000, { immediate: false });
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("space-satellites"));
   const satGroups = useMapStore((s) => s.satGroups);
@@ -284,9 +288,9 @@ export default function SatelliteLayer() {
       });
     };
     drawOrbit();
-    const redraw = setInterval(drawOrbit, 30000); // 周期性更新轨道（地面轨迹随时间漂移）
+    orbitRef.current = drawOrbit;   // 周期性更新交由 usePolling（页面不可见时暂停 SGP4 重算）
     return () => {
-      clearInterval(redraw);
+      orbitRef.current = null;
       if (map.getLayer(ORB_LYR)) map.removeLayer(ORB_LYR);
       if (map.getSource(ORB_SRC)) map.removeSource(ORB_SRC);
       if (selected?.kind !== "satellite") setSelectedSat(null);

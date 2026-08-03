@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { fetchLiveAircraft, fetchAircraftStats } from "../api/aircraft";
 import { useDataStore } from "../store/dataStore";
 import { useMap } from "../components/MapView/MapView";
+import { usePolling } from "./usePolling";
 
 const WS_BASE = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws`;
 const POLL_INTERVAL = 12000;
@@ -15,9 +16,14 @@ export function useAircraft() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout>>();
-  const pollRef = useRef<ReturnType<typeof setInterval>>();
+  // 取消尚未返回的上一次请求：快速平移时会连续触发取数，
+  // 若不取消，先发出的旧视野结果可能后返回并覆盖掉新视野的数据。
+  const abortRef = useRef<AbortController | null>(null);
 
   const fetchData = useCallback(async () => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     try {
       let bbox: string | undefined;
       if (map) {
@@ -25,19 +31,25 @@ export function useAircraft() {
         bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
       }
       const [positions, stats] = await Promise.all([
-        fetchLiveAircraft(bbox, 3000),
+        fetchLiveAircraft(bbox, 3000, ctrl.signal),
         fetchAircraftStats().catch(() => null),
       ]);
+      if (ctrl.signal.aborted) return;
       // 仅在拿到数据时更新；空结果保留上一批，避免平移瞬间整屏消失
       if (positions.length > 0) setAircraft(positions);
       if (stats) setAircraftStats(stats);
       setError(null);
-    } catch (err) {
+    } catch (err: any) {
+      // 主动取消不是错误，不该记录也不该清空数据
+      if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
       console.error("aircraft fetch:", err);
     }
   }, [map, setAircraft, setAircraftStats, setError]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // WebSocket (refresh trigger) + polling + refetch on map move
+  // 轮询：页面不可见时暂停（ADS-B 12 秒一次，后台标签页照跑纯属浪费配额）
+  usePolling(fetchData, POLL_INTERVAL);
+
+  // WebSocket（仅作刷新触发）+ 地图移动后重新取数
   useEffect(() => {
     let disposed = false;
     let attempts = 0;
@@ -58,9 +70,6 @@ export function useAircraft() {
     };
     connect();
 
-    fetchData();
-    pollRef.current = setInterval(fetchData, POLL_INTERVAL);
-
     let moveTimer: ReturnType<typeof setTimeout>;
     const onMoveEnd = () => { clearTimeout(moveTimer); moveTimer = setTimeout(fetchData, 400); };
     if (map) map.on("moveend", onMoveEnd);
@@ -68,8 +77,8 @@ export function useAircraft() {
     return () => {
       disposed = true;
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
-      if (pollRef.current) clearInterval(pollRef.current);
       clearTimeout(moveTimer);
+      abortRef.current?.abort();
       if (map) map.off("moveend", onMoveEnd);
       if (wsRef.current) { wsRef.current.onclose = null; wsRef.current.close(); wsRef.current = null; }
     };

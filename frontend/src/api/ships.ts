@@ -9,10 +9,12 @@ interface LiveShipsResponse {
   connected: boolean;
 }
 
-export async function fetchLiveShips(bbox?: string, limit = 3000): Promise<LiveShipsResponse> {
+export async function fetchLiveShips(
+  bbox?: string, limit = 3000, signal?: AbortSignal,
+): Promise<LiveShipsResponse> {
   const params: Record<string, string | number> = { limit };
   if (bbox) params.bbox = bbox;
-  const response = await apiClient.get<LiveShipsResponse>("/ships/live", { params });
+  const response = await apiClient.get<LiveShipsResponse>("/ships/live", { params, signal });
   return response.data;
 }
 

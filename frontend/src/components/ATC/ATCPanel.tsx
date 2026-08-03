@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import apiClient from "../../api/client";
 import { useBroadcastStore } from "../../store/broadcastStore";
+import { usePolling } from "../../hooks/usePolling";
 
 interface Feed { mount: string; position: string; name: string; url: string; }
 interface Pos { callsign: string; frequency: string; label: string; name: string; atis: string; kind: string; }
@@ -74,7 +75,7 @@ export default function ATCPanel() {
   // 输入防抖
   useEffect(() => { const t = setTimeout(() => run(q.trim()), 400); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [q]);
   // 空闲时每 30s 刷新在线席位
-  useEffect(() => { const t = setInterval(() => { if (!q.trim()) run(""); }, 30000); return () => clearInterval(t); /* eslint-disable-next-line */ }, [q]);
+  usePolling(() => { if (!q.trim()) run(""); }, 30000, { immediate: false });
 
   const playFeed = (f: Feed) => play({
     kind: "radio", name: `${icao} · ${f.name}`, url: f.url, meta: `LiveATC · ${f.name}`,

@@ -128,8 +128,17 @@ export default function MediaPlayer() {
       setTl({ cur: el.currentTime || 0, start, end, seekable });
     };
     tick();
-    const id = window.setInterval(tick, 400);
-    return () => window.clearInterval(id);
+    // 音频在后台仍继续播放，但这个 400ms 的进度刷新此时无人可见，暂停以省 CPU；
+    // 回到前台立即补一次，进度条不会停在旧值。
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") tick();
+    }, 400);
+    const onVis = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [now]);
 
   if (!now) return null;

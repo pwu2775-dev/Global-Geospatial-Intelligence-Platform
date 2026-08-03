@@ -5,13 +5,15 @@ import type { AircraftPosition, AircraftStats, AircraftTrack, AircraftMeta } fro
 
 export async function fetchLiveAircraft(
   bbox?: string,
-  limit = 1000
+  limit = 1000,
+  signal?: AbortSignal,
 ): Promise<AircraftPosition[]> {
   const params: Record<string, string | number> = { limit };
   if (bbox) params.bbox = bbox;
   const response = await apiClient.get<AircraftPosition[]>("/aircraft/live", {
     params,
     timeout: 25000,
+    signal,
   });
   return response.data;
 }

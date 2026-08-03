@@ -4,6 +4,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { usePolling } from "../../hooks/usePolling";
 
 const SRC = "ggip-terminator";
 const FILL = "ggip-terminator-fill";
@@ -76,14 +77,15 @@ export default function TerminatorLayer() {
     });
   }, [map]);
 
+  // 每分钟更新太阳位置；页面不可见时暂停（回到前台若已过期会立即补算）
+  usePolling(reconcile, 60_000, { enabled: !!map, immediate: false });
+
   useEffect(() => {
     if (!map) return;
     reconcile();
     map.on("styledata", reconcile);
-    const timer = setInterval(reconcile, 60_000); // 每分钟更新太阳位置
     return () => {
       map.off("styledata", reconcile);
-      clearInterval(timer);
       if (map.getLayer(LINE)) map.removeLayer(LINE);
       if (map.getLayer(FILL)) map.removeLayer(FILL);
       if (map.getSource(SRC)) map.removeSource(SRC);
