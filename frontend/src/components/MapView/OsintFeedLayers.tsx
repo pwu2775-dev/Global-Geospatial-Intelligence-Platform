@@ -40,23 +40,27 @@ export default function OsintFeedLayers() {
           "circle-stroke-opacity": 0.6,
         },
       });
-
-      const onClick = (e: maplibregl.MapLayerMouseEvent) => {
-        const f = e.features?.[0]; if (!f) return;
-        const p = f.properties as any;
-        const t = p.time ? new Date(Number(p.time)).toLocaleString("zh-CN", { hour12: false }) : "—";
-        showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
-          `
-            <div class="ggip-popup-inner">
-              <div class="popup-title">M ${Number(p.mag).toFixed(1)} 地震</div>
-              ${row("地点", p.place)}
-              ${row("深度", p.depth != null ? `${p.depth.toFixed(0)} km` : null)}
-              ${row("时间", t)}
-            </div>`,
-          POPUP_OWNER, { offset: 10, maxWidth: "260px" });
-      };
-      map.on("click", Q_LYR, onClick);
     };
+
+    // 点击处理器只注册这一次，与 ensure() 的调用时机（数据到达才建图层）解耦；
+    // 此前把它注册在 ensure() 内部，每次 showQuakes 关闭再打开都会重新建图层、
+    // 重新注册一个新的 onClick，而 remove() 从不调用 map.off("click", ...)——
+    // 旧的监听器从未被移除，来回切换开关会不断累积。
+    const onClick = (e: maplibregl.MapLayerMouseEvent) => {
+      const f = e.features?.[0]; if (!f) return;
+      const p = f.properties as any;
+      const t = p.time ? new Date(Number(p.time)).toLocaleString("zh-CN", { hour12: false }) : "—";
+      showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+        `
+          <div class="ggip-popup-inner">
+            <div class="popup-title">M ${Number(p.mag).toFixed(1)} 地震</div>
+            ${row("地点", p.place)}
+            ${row("深度", p.depth != null ? `${p.depth.toFixed(0)} km` : null)}
+            ${row("时间", t)}
+          </div>`,
+        POPUP_OWNER, { offset: 10, maxWidth: "260px" });
+    };
+    map.on("click", Q_LYR, onClick);
 
     if (showQuakes) {
       apiClient.get("/osint/earthquakes", { params: { period: "day", min_mag: 2.5 } })
@@ -76,7 +80,7 @@ export default function OsintFeedLayers() {
       remove();
     }
 
-    return () => { alive = false; remove(); closeSharedPopup(POPUP_OWNER); };
+    return () => { alive = false; map.off("click", Q_LYR, onClick); remove(); closeSharedPopup(POPUP_OWNER); };
   }, [map, showQuakes]);
 
   return null;
