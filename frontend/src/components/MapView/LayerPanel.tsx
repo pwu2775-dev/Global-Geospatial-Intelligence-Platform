@@ -359,12 +359,13 @@ export default function LayerPanel() {
                     }}>
                       <input type="checkbox" checked={acShowStemAlt} disabled={!acShowStems}
                         onChange={(e) => setAcShowStemAlt(e.target.checked)} />
-                      在连线上标注高度
+                      在连线上标注离地高度
                     </label>
                     <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
                       按 ADS-B 实测高度以真实比例悬浮。客机巡航约 12 km，
                       相对地球半径 6371 km 仅 0.19%，需放大到区域级并压低视角才看得出离地；
                       连线长度是精确的，为真实比例下判读高度的主要手段。
+                      连线起于正下方地表（非海平面），故其长度与标注均为离地高度。
                     </div>
                   </div>
                 )}

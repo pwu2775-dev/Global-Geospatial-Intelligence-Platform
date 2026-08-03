@@ -19,7 +19,7 @@
  *    因此航向天然正确，无需先求"北向在屏幕上指向何方"。
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap, aircraftBandColor } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
@@ -43,10 +43,14 @@ const LABEL_MIN_ZOOM = 6;
 /** 图标目标屏幕边长（CSS 像素），与二维符号层观感对齐（24px 图标 × icon-size 0.8）。 */
 const ICON_PX = 22;
 
+/** 高于此高度无需查询地形：全球最高点约 8850 m，之上不可能低于地表。 */
+const TERRAIN_CHECK_CEILING = 9000;
+
 interface AcDatum {
   id: string;              // icao24
   lon: number; lat: number;
-  elev: number;            // 米（地面航空器为 0）
+  elev: number;            // 航空器所在海拔（米，含地形贴合修正）
+  groundElev: number;      // 其正下方地表海拔（米）——竖直连线的起点
   heading: number;         // 度，0=正北，顺时针
   color: string;
   sel: boolean;
@@ -89,12 +93,12 @@ void main() {
 }`;
 const LINE_FS = `in vec4 v_color; out vec4 fragColor; void main() { fragColor = v_color; }`;
 
-// 地面投影点（标示航空器在地表的实际位置）
+// 地面投影点（标示航空器在地表的实际位置；开启三维地形时须落在地表而非海平面）
 const DOT_VS = `
-in vec2 a_pos; in float a_size; in vec3 a_color; in float a_alpha;
+in vec2 a_pos; in float a_elev; in float a_size; in vec3 a_color; in float a_alpha;
 out vec4 v_color;
 void main() {
-  gl_Position = projectTileFor3D(a_pos, 0.0);
+  gl_Position = projectTileFor3D(a_pos, a_elev);
   gl_PointSize = a_size;
   v_color = vec4(a_color, a_alpha);
 }`;
@@ -167,7 +171,7 @@ function buildAircraftLayer(
 
   const BUF_KEYS = [
     "linePos", "lineElev", "lineColor", "lineAlpha",
-    "dotPos", "dotSize", "dotColor", "dotAlpha",
+    "dotPos", "dotElev", "dotSize", "dotColor", "dotAlpha",
     "plPos", "plElev", "plHeading", "plCorner", "plScale", "plColor", "plAlpha",
   ];
 
@@ -237,6 +241,7 @@ function buildAircraftLayer(
         gl.useProgram(ps.dot);
         setProjectionUniforms(gl, ps.dot, pd);
         bindAttr(gl, ps.dot, bufs.dotPos!, "a_pos", 2);
+        bindAttr(gl, ps.dot, bufs.dotElev!, "a_elev", 1);
         bindAttr(gl, ps.dot, bufs.dotSize!, "a_size", 1);
         bindAttr(gl, ps.dot, bufs.dotColor!, "a_color", 3);
         bindAttr(gl, ps.dot, bufs.dotAlpha!, "a_alpha", 1);
@@ -262,7 +267,15 @@ function buildAircraftLayer(
         bindAttr(gl, ps.plane, bufs.plScale!, "a_scale", 1);
         bindAttr(gl, ps.plane, bufs.plColor!, "a_color", 3);
         bindAttr(gl, ps.plane, bufs.plAlpha!, "a_alpha", 1);
+
+        // 地面航空器的图标与地表共面，直接绘制必然深度冲突（表现为图标被地面"啃掉"一半）。
+        // 用多边形偏移在深度空间把贴片朝相机方向推一点点——世界坐标不变，
+        // 高度读数仍然真实，这是贴花(decal)渲染的标准做法。
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(-2, -100);
         gl.drawArrays(gl.TRIANGLES, 0, counts.plane);
+        gl.polygonOffset(0, 0);
+        gl.disable(gl.POLYGON_OFFSET_FILL);   // 复原，避免影响 MapLibre 后续绘制
       }
     },
 
@@ -291,7 +304,7 @@ function buildAircraftLayer(
 
     const lPos = new Float32Array(n * 4), lElev = new Float32Array(n * 2),
       lColor = new Float32Array(n * 6), lAlpha = new Float32Array(n * 2);
-    const dPos = new Float32Array(n * 2), dSize = new Float32Array(n),
+    const dPos = new Float32Array(n * 2), dElev = new Float32Array(n), dSize = new Float32Array(n),
       dColor = new Float32Array(n * 3), dAlpha = new Float32Array(n);
     const pPos = new Float32Array(n * V * 2), pElev = new Float32Array(n * V),
       pHead = new Float32Array(n * V), pCorner = new Float32Array(n * V * 2),
@@ -307,9 +320,10 @@ function buildAircraftLayer(
       const [mx, my] = lngLatToMercXY(d.lon, d.lat);
       const [r, g, b] = hexToRGB01(d.color);
 
-      // 竖直连线：地面 → 航空器真实高度
+      // 竖直连线：起点取正下方**地表**高程而非海平面，
+      // 否则山区上空的连线会从海拔 0 起画、直接穿过山体。
       lPos[i * 4] = mx; lPos[i * 4 + 1] = my; lPos[i * 4 + 2] = mx; lPos[i * 4 + 3] = my;
-      lElev[i * 2] = 0; lElev[i * 2 + 1] = d.elev;
+      lElev[i * 2] = d.groundElev; lElev[i * 2 + 1] = d.elev;
       for (const k of [0, 1]) {
         lColor[(i * 2 + k) * 3] = r; lColor[(i * 2 + k) * 3 + 1] = g; lColor[(i * 2 + k) * 3 + 2] = b;
       }
@@ -318,6 +332,7 @@ function buildAircraftLayer(
 
       // 地面投影点
       dPos[i * 2] = mx; dPos[i * 2 + 1] = my;
+      dElev[i] = d.groundElev;
       dSize[i] = (d.sel ? 5 : 3) * dpr;
       dColor[i * 3] = r; dColor[i * 3 + 1] = g; dColor[i * 3 + 2] = b;
       dAlpha[i] = d.sel ? 200 / 255 : 90 / 255;
@@ -339,7 +354,7 @@ function buildAircraftLayer(
 
     upload(gl, "linePos", lPos); upload(gl, "lineElev", lElev);
     upload(gl, "lineColor", lColor); upload(gl, "lineAlpha", lAlpha);
-    upload(gl, "dotPos", dPos); upload(gl, "dotSize", dSize);
+    upload(gl, "dotPos", dPos); upload(gl, "dotElev", dElev); upload(gl, "dotSize", dSize);
     upload(gl, "dotColor", dColor); upload(gl, "dotAlpha", dAlpha);
     upload(gl, "plPos", pPos); upload(gl, "plElev", pElev); upload(gl, "plHeading", pHead);
     upload(gl, "plCorner", pCorner); upload(gl, "plScale", pScale);
@@ -360,6 +375,7 @@ export default function Aircraft3DLayer() {
   const showAircraft = useMapStore((s) => s.activeLayerIds.has("aircraft"));
   const acShowStems = useMapStore((s) => s.acShowStems);
   const acShowStemAlt = useMapStore((s) => s.acShowStemAlt);
+  const terrain3d = useMapStore((s) => s.activeLayerIds.has("terrain-3d"));
 
   const isGlobe = projection === "globe";
   const active = isGlobe && showAircraft;
@@ -373,23 +389,58 @@ export default function Aircraft3DLayer() {
   // 转换为渲染用数据（引用变化即触发 GPU 缓冲重建）
   const selIcao = selected?.kind === "aircraft"
     ? String((selected.props as any)?.icao24 ?? "") : "";
+
+  // 开启三维地形后地表不再是海平面，需按实际地表高程摆放，否则机场里的
+  // 航空器会陷进地形。地形瓦片异步加载，故 idle 时重算一次（见下方 effect）。
+  const [terrainEpoch, setTerrainEpoch] = useState(0);
+
   useEffect(() => {
     dataRef.current = active
       ? aircraft
         .filter((a) => a.longitude != null && a.latitude != null
           && Math.abs(a.longitude) <= 180 && Math.abs(a.latitude) <= 90)
-        .map((a: AircraftPosition): AcDatum => ({
-          id: a.icao24,
-          lon: a.longitude, lat: a.latitude,
-          // 真实比例：直接用 ADS-B 报告的高度，不做任何夸张
-          elev: a.on_ground ? 0 : Math.max(0, a.altitude ?? 0),
-          heading: a.heading ?? 0,
-          color: aircraftBandColor(a.altitude, a.on_ground),
-          sel: !!selIcao && a.icao24 === selIcao,
-        }))
+        .map((a: AircraftPosition): AcDatum => {
+          // 真实比例：ADS-B 报告的是海压高度（相对海平面），不做任何夸张
+          const reported = a.on_ground ? 0 : Math.max(0, a.altitude ?? 0);
+
+          // 只有可能低于地表的才查询地形——高空航班无需承担这次 DEM 查找
+          let ground = 0;
+          if (map && reported < TERRAIN_CHECK_CEILING) {
+            // 未启用地形时返回 null，此时地表即海平面，0 正确
+            // 启用时返回值**已含地形夸张系数**，正是渲染面的高度
+            ground = map.queryTerrainElevation([a.longitude, a.latitude]) ?? 0;
+          }
+
+          return {
+            id: a.icao24,
+            lon: a.longitude, lat: a.latitude,
+            // 地面航空器直接坐落在地表；空中航空器取二者较大值，
+            // 避免低空航班（或地形被夸张后）穿进山体
+            elev: a.on_ground ? ground : Math.max(reported, ground),
+            groundElev: ground,
+            heading: a.heading ?? 0,
+            color: aircraftBandColor(a.altitude, a.on_ground),
+            sel: !!selIcao && a.icao24 === selIcao,
+          };
+        })
       : [];
     if (map && active) map.triggerRepaint();
-  }, [aircraft, active, selIcao, map]);
+  }, [aircraft, active, selIcao, map, terrainEpoch]);
+
+  // 地形瓦片异步加载：首次取数时 queryTerrainElevation 往往还返回 0，
+  // 待地形就绪后需重算一次高程，否则机场里的航空器会一直贴在海平面上。
+  useEffect(() => {
+    if (!map || !active || !terrain3d) return;
+    let last = 0;
+    const onIdle = () => {
+      const now = Date.now();
+      if (now - last < 2000) return;   // 节流：idle 在每次交互后都会触发
+      last = now;
+      setTerrainEpoch((e) => e + 1);
+    };
+    map.on("idle", onIdle);
+    return () => { map.off("idle", onIdle); };
+  }, [map, active, terrain3d]);
 
   // 图层增删
   useEffect(() => {
@@ -484,10 +535,13 @@ export default function Aircraft3DLayer() {
       // 先算出屏幕内的候选，再按到画面中心的距离取前 N 个
       const cands: { d: AcDatum; x: number; y: number; r2: number }[] = [];
       for (const d of dataRef.current) {
-        if (d.elev <= 0) continue;                       // 地面航空器无高度可标
+        // 离地高度（AGL）为 0 的（地面航空器）无高度可标
+        const agl = d.elev - d.groundElev;
+        if (agl <= 1) continue;
         const [mx, my] = lngLatToMercXY(d.lon, d.lat);
         const sphereAtGround = projectToSphere(mx, my, pd.tileMercatorCoords);
-        const clip = projectTileFor3D_JS(mx, my, d.elev / 2, pd);   // 连线中点
+        // 连线中点：起点是地表而非海平面，中点须据此取
+        const clip = projectTileFor3D_JS(mx, my, (d.groundElev + d.elev) / 2, pd);
         const pt = clipToContainerPx(clip, cw, ch, sphereAtGround, centerSphere);
         if (!pt || pt.x < 0 || pt.y < 0 || pt.x > cw || pt.y > ch) continue;
         const r2 = (pt.x - cx) ** 2 + (pt.y - cy) ** 2;
@@ -510,7 +564,8 @@ export default function Aircraft3DLayer() {
         }
         el.style.left = `${c.x}px`;
         el.style.top = `${c.y}px`;
-        const label = `${Math.round(c.d.elev).toLocaleString("zh-CN")} m`;
+        // 标注离地高度（AGL）：与连线长度一致，读数与所见即所得
+        const label = `${Math.round(c.d.elev - c.d.groundElev).toLocaleString("zh-CN")} m`;
         if (el.textContent !== label) el.textContent = label;
       }
       for (const [id, el] of els) {
