@@ -1,0 +1,209 @@
+/**
+ * 3D 地形 + 等高线图层（Google Earth 风格高程）。
+ *
+ * - 地形高程：raster-dem 源 + map.setTerrain() 实现真实立体起伏；附加 hillshade 山体阴影。
+ *   有 MapTiler 密钥用 terrain-rgb-v2（高质量），否则回退 AWS terrarium（免费无需密钥）。
+ *   开启时自动俯仰到 ~62° 以呈现立体感。
+ * - 等高线：MapTiler contours 矢量瓦片（需密钥）。
+ */
+
+import { useEffect } from "react";
+import maplibregl from "maplibre-gl";
+import { useMap } from "./MapView";
+import { useMapStore } from "../../store/mapStore";
+
+const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
+
+const DEM_SRC      = "ggip-dem";
+const HILLSHADE_ID = "ggip-hillshade";
+const CONTOUR_SRC  = "ggip-contours";
+const CONTOUR_LINE = "ggip-contour-line";
+const CONTOUR_LBL  = "ggip-contour-label";
+// 独立的 2D 地形阴影（与 3D 解耦，默认开启，用免费 AWS DEM 不耗 MapTiler 配额）
+const HS_DEM_SRC   = "ggip-hs-dem";
+const HS_LAYER     = "ggip-hs-2d";
+
+function awsDemSpec(): maplibregl.RasterDEMSourceSpecification {
+  return {
+    type: "raster-dem",
+    tiles: ["https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"],
+    encoding: "terrarium",
+    tileSize: 256,
+    maxzoom: 13,
+    attribution: "© AWS Terrain Tiles",
+  };
+}
+
+function demSourceSpec(): maplibregl.RasterDEMSourceSpecification {
+  if (MAPTILER_KEY) {
+    return {
+      type: "raster-dem",
+      tiles: [`https://api.maptiler.com/tiles/terrain-rgb-v2/{z}/{x}/{y}.webp?key=${MAPTILER_KEY}`],
+      encoding: "mapbox",
+      tileSize: 256,
+      maxzoom: 12,
+      attribution: "© MapTiler",
+    };
+  }
+  return {
+    type: "raster-dem",
+    tiles: ["https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"],
+    encoding: "terrarium",
+    tileSize: 256,
+    maxzoom: 13,
+    attribution: "© AWS Terrain Tiles",
+  };
+}
+
+function firstSymbolId(map: maplibregl.Map): string | undefined {
+  try {
+    for (const l of map.getStyle().layers ?? []) if (l.type === "symbol") return l.id;
+  } catch { /* not ready */ }
+  return undefined;
+}
+
+export default function TerrainLayer() {
+  const map = useMap();
+  const showHillshade = useMapStore((s) => s.activeLayerIds.has("terrain-hillshade"));
+  const showTerrain  = useMapStore((s) => s.activeLayerIds.has("terrain-3d"));
+  const showContours = useMapStore((s) => s.activeLayerIds.has("terrain-contours"));
+
+  // ── 2D 地形阴影（晕渲）：增强海陆/山地层级感，默认开启 ───────────────────────
+  useEffect(() => {
+    if (!map) return;
+    const apply = () => {
+      if (!map.isStyleLoaded()) return;
+      if (showHillshade) {
+        if (!map.getSource(HS_DEM_SRC)) map.addSource(HS_DEM_SRC, awsDemSpec());
+        if (!map.getLayer(HS_LAYER)) {
+          map.addLayer({
+            id: HS_LAYER, type: "hillshade", source: HS_DEM_SRC,
+            paint: {
+              "hillshade-shadow-color": "#000000",
+              "hillshade-highlight-color": "#516274",
+              "hillshade-accent-color": "#0d161f",
+              "hillshade-exaggeration": 0.5,
+            },
+          }, firstSymbolId(map));
+        }
+      } else {
+        if (map.getLayer(HS_LAYER)) map.removeLayer(HS_LAYER);
+        if (map.getSource(HS_DEM_SRC)) map.removeSource(HS_DEM_SRC);
+      }
+    };
+    apply();
+    map.on("styledata", apply);
+    map.on("idle", apply);
+    return () => { map.off("styledata", apply); map.off("idle", apply); };
+  }, [map, showHillshade]);
+
+  // ── 3D 地形 ────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!map) return;
+
+    const apply = () => {
+      if (!map.isStyleLoaded()) return;
+      if (showTerrain) {
+        if (!map.getSource(DEM_SRC)) map.addSource(DEM_SRC, demSourceSpec());
+        // 仅在尚未设置时调用 setTerrain，避免每次 idle/styledata 重复 setTerrain→styledata 死循环
+        if (!(map as any).terrain) {
+          try { map.setTerrain({ source: DEM_SRC, exaggeration: 1.5 }); } catch { /* */ }
+        }
+        if (!map.getLayer(HILLSHADE_ID)) {
+          map.addLayer({
+            id: HILLSHADE_ID, type: "hillshade", source: DEM_SRC,
+            paint: {
+              "hillshade-shadow-color": "#000000",
+              "hillshade-highlight-color": "#5a6b7d",
+              "hillshade-exaggeration": 0.55,
+            },
+          }, firstSymbolId(map));
+        }
+        // 不强制改变视角：保留用户当前的正交/倾斜视角，可自行右键拖动倾斜查看立体地形
+      } else {
+        if ((map as any).terrain) { try { map.setTerrain(null); } catch { /* */ } }
+        if (map.getLayer(HILLSHADE_ID)) map.removeLayer(HILLSHADE_ID);
+        if (map.getSource(DEM_SRC) && !showContours) {
+          // keep source only if nothing else uses it; safe to remove here
+          try { map.removeSource(DEM_SRC); } catch { /* */ }
+        }
+      }
+    };
+
+    apply();
+    map.on("styledata", apply);
+    map.on("idle", apply);
+    return () => { map.off("styledata", apply); map.off("idle", apply); };
+  }, [map, showTerrain, showContours]);
+
+  // ── 等高线（MapTiler contours，数据仅在 zoom 9–14 存在）─────────────────────
+  useEffect(() => {
+    if (!map) return;
+
+    const remove = () => {
+      if (map.getLayer(CONTOUR_LBL))  map.removeLayer(CONTOUR_LBL);
+      if (map.getLayer(CONTOUR_LINE)) map.removeLayer(CONTOUR_LINE);
+      if (map.getSource(CONTOUR_SRC)) map.removeSource(CONTOUR_SRC);
+    };
+
+    const apply = () => {
+      if (!map) return;
+      if (!showContours || !MAPTILER_KEY) { remove(); return; }
+      // 仅"新建源/层"需要样式就绪；样式加载中时跳过本次，等 idle/styledata 再补建
+      if (!map.isStyleLoaded()) return;
+
+      if (!map.getSource(CONTOUR_SRC)) {
+        try {
+          map.addSource(CONTOUR_SRC, {
+            type: "vector",
+            url: `https://api.maptiler.com/tiles/contours/tiles.json?key=${MAPTILER_KEY}`,
+          });
+        } catch { /* */ }
+      }
+      const before = firstSymbolId(map);
+      if (map.getSource(CONTOUR_SRC) && !map.getLayer(CONTOUR_LINE)) {
+        // 普通线 + 主曲线(每 5 条加粗，用 nth_line)
+        map.addLayer({
+          id: CONTOUR_LINE, type: "line", source: CONTOUR_SRC,
+          "source-layer": "contour",
+          minzoom: 9,
+          paint: {
+            "line-color": "rgba(190,160,95,0.5)",
+            "line-width": ["case", [">=", ["coalesce", ["get", "nth_line"], 1], 5], 1.2, 0.5],
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 12, 0.8],
+          },
+        }, before);
+      }
+      if (map.getSource(CONTOUR_SRC) && !map.getLayer(CONTOUR_LBL)) {
+        map.addLayer({
+          id: CONTOUR_LBL, type: "symbol", source: CONTOUR_SRC,
+          "source-layer": "contour",
+          minzoom: 11,
+          filter: [">=", ["coalesce", ["get", "nth_line"], 1], 5],  // 仅主曲线标高
+          layout: {
+            "symbol-placement": "line",
+            "text-field": ["concat", ["to-string", ["coalesce", ["get", "height"], ""]], " m"],
+            "text-font": ["Open Sans Regular", "Arial Unicode MS Regular"],
+            "text-size": 9,
+          },
+          paint: {
+            "text-color": "rgba(210,185,125,0.95)",
+            "text-halo-color": "rgba(0,0,0,0.75)",
+            "text-halo-width": 1,
+          },
+        });
+      }
+    };
+
+    apply();
+    map.on("styledata", apply);
+    map.on("idle", apply);   // 兜底补建（基底切换/样式加载后）
+    return () => {
+      map.off("styledata", apply);
+      map.off("idle", apply);
+      remove();
+    };
+  }, [map, showContours]);
+
+  return null;
+}

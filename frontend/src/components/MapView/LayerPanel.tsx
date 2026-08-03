@@ -1,0 +1,355 @@
+/** 图层控制面板 — 可折叠图层树（QGIS/ArcGIS 风格） */
+
+import { useState } from "react";
+import { useMapStore } from "../../store/mapStore";
+import { useMapLayers } from "../../hooks/useMapLayers";
+
+// 分组显示顺序
+const GROUP_ORDER = ["Real-time", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
+
+// 卫星类别（多选）
+const SAT_GROUPS: { id: string; name: string }[] = [
+  { id: "stations", name: "空间站" },
+  { id: "weather", name: "气象卫星" },
+  { id: "gnss", name: "导航 GNSS" },
+  { id: "beidou", name: "北斗" },
+  { id: "galileo", name: "伽利略" },
+  { id: "starlink", name: "星链" },
+  { id: "science", name: "科学卫星" },
+  { id: "geo", name: "地球同步" },
+  { id: "resource", name: "对地观测" },
+];
+
+// 航天器显示/选中样式
+const SAT_STYLES = [{ id: "bracket", name: "角框" }, { id: "dot", name: "圆点" }, { id: "cross", name: "十字" }];
+const SAT_SEL_STYLES = [{ id: "bracket", name: "角框" }, { id: "ring", name: "圆环" }, { id: "crosshair", name: "准星" }];
+
+// 图层中文名称映射
+const LAYER_ZH: Record<string, { name: string; desc: string }> = {
+  "aircraft":              { name: "航班",   desc: "ADS-B 实时位置" },
+  "ships":                 { name: "船舶",   desc: "AIS 实时船位" },
+  "weather-wind":          { name: "风场",   desc: "10m 高度风场粒子" },
+  "weather-temperature":   { name: "温度",   desc: "2m 气温分布" },
+  "weather-precipitation": { name: "降水",   desc: "降水强度" },
+  "weather-clouds":        { name: "云量",   desc: "云覆盖率" },
+  "weather-cyclones":      { name: "台风/飓风", desc: "路径+预报锥+强度" },
+  "weather-ocean-current": { name: "海流", desc: "海流粒子流场动画(Open-Meteo)" },
+  "weather-waves":         { name: "波浪", desc: "浪高着色+传播方向动画(Open-Meteo)" },
+  "weather-sea-ice":       { name: "海冰", desc: "两极海冰浓度(NASA GIBS/AMSR2)" },
+  "weather-tides":         { name: "潮汐", desc: "NOAA 验潮站实时水位+高低潮(美国)" },
+  "weather-pressure":      { name: "气压",   desc: "海平面气压" },
+  "infrastructure-airports":{ name: "机场",  desc: "全球约7万机场·放大显跑道" },
+  "infrastructure-airspace":{ name: "航空空域区划", desc: "全球FIR/UIR飞行情报区" },
+  "infrastructure-ports":  { name: "港口",   desc: "全球约3800港·NGA WPI" },
+  "infrastructure-railways":{ name: "铁路网", desc: "OpenRailwayMap" },
+  "infrastructure-seamarks":{ name: "航海标记", desc: "OpenSeaMap" },
+  "infrastructure-buildings":{ name: "建筑物(三维)", desc: "OSM 建筑轮廓·拉伸·放大到街区显示" },
+  "osint-satellite":       { name: "卫星影像(MODIS)", desc: "NASA GIBS 真彩" },
+  "osint-fires":           { name: "活动火点", desc: "VIIRS 热异常" },
+  "osint-radar":           { name: "降水雷达", desc: "RainViewer 近实时" },
+  "osint-quakes":          { name: "地震", desc: "USGS 24 小时" },
+  "osint-volcanoes":       { name: "火山", desc: "史密森尼全新世火山" },
+  "osint-gdelt":           { name: "全球新闻热点", desc: "GDELT 地理新闻事件(24h)" },
+  "osint-airquality":      { name: "空气质量", desc: "PM2.5/US AQI·主要城市(Open-Meteo)" },
+  "osint-cyber":           { name: "僵尸网络C2", desc: "abuse.ch 活跃C2服务器·已定位" },
+  "weather-alerts":        { name: "天气预警(美NWS)", desc: "官方活跃预警·仅美国" },
+  "space-aurora":          { name: "极光带", desc: "NOAA SWPC OVATION 预报" },
+  "osint-cctv":            { name: "公共摄像头", desc: "交通监控·TfL/WSDOT/LTA/NDW" },
+  "osint-outages":         { name: "互联网中断", desc: "IODA 断网事件(24h)" },
+  "osint-telegram":        { name: "Telegram情报", desc: "公开频道地理解析+风险评分" },
+  "routes-chokepoints":    { name: "海运要冲", desc: "战略海峡+实时AIS船数" },
+  "broadcast-radio":       { name: "广播电台", desc: "全球电台点·点击收听(Radio-Browser)" },
+  "broadcast-hfsdr":       { name: "短波接收站", desc: "全球KiwiSDR短波接收机·点击远程调谐" },
+  "conflict-events":       { name: "武装冲突事件", desc: "ACLED战斗/爆炸/抗议·含伤亡(需免费凭据)" },
+  "osint-humanitarian":    { name: "人道主义危机", desc: "ReliefWeb联合国灾害通报(需免费appname)" },
+  "osint-outbreaks":       { name: "疾病暴发", desc: "WHO疫情通报·按国名解析落图" },
+  "osint-population":      { name: "人口密度", desc: "NASA SEDAC 全球人口栅格" },
+  "osint-landcover":       { name: "地表覆盖", desc: "MODIS 土地覆盖分类(NASA GIBS)" },
+  "strategic-cables":      { name: "海底光缆", desc: "全球海缆路由" },
+  "strategic-datacenters": { name: "数据中心", desc: "超大规模云区域" },
+  "strategic-nuclear":     { name: "核电站", desc: "主要核电站" },
+  "strategic-oil":         { name: "油田", desc: "主要油田" },
+  "strategic-offshore":    { name: "海上平台", desc: "海上油气/钻井" },
+  "strategic-special":     { name: "战略地下设施", desc: "地堡/种子库/福岛排放点" },
+  "energy-wind":           { name: "风力发电场", desc: "主要风电" },
+  "energy-solar":          { name: "太阳能电站", desc: "主要光伏" },
+  "energy-thermal":        { name: "火力发电站", desc: "主要火电" },
+  "energy-grid-lines":     { name: "输电线网", desc: "全球输电网·按电压着色(OpenInfraMap)" },
+  "energy-grid-substations":{ name: "变电站", desc: "全球变电站(OpenInfraMap/OSM)" },
+  "energy-grid-plants":    { name: "电厂(全量)", desc: "全部电厂/机组·按燃料分色(OpenInfraMap)" },
+  "energy-pipelines":      { name: "油气管道", desc: "石油/天然气管道与设施(OpenInfraMap)" },
+  "infrastructure-telecom":{ name: "通信网络", desc: "通信线路与数据中心(OpenInfraMap)" },
+  "infrastructure-water":  { name: "供水管网", desc: "供排水管道与处理厂(OpenInfraMap)" },
+  "research-polar":        { name: "极地科考站", desc: "南极/北极" },
+  "research-radio":        { name: "射电望远镜", desc: "天线阵/DSN" },
+  "research-observatory":  { name: "光学天文台", desc: "大型望远镜" },
+  "conflict-frontlines":   { name: "乌克兰战线", desc: "DeepStateMap 实时占领区" },
+  "conflict-zones":        { name: "冲突区(静态/半静态)", desc: "全球冲突/紧张区·公开OSINT汇编" },
+  "mil-aircraft":          { name: "军用航空器", desc: "公开 ADS-B 实时" },
+  "mil-bases":             { name: "军事基地", desc: "公开资料整理" },
+  "mil-nuclear":           { name: "军事核设施", desc: "公开资料整理" },
+  "space-satellites":      { name: "在轨航天器", desc: "TLE/SGP4 实时推算" },
+  "space-launch":          { name: "航天发射场", desc: "全球主要发射场" },
+  "terrain-hillshade":     { name: "地形阴影", desc: "晕渲(立体层级感)" },
+  "terrain-3d":            { name: "三维地形", desc: "高程立体起伏" },
+  "terrain-contours":      { name: "等高线", desc: "高程等值线" },
+  "routes-air":            { name: "航空航线网", desc: "全球航线(OpenFlights)" },
+  "routes-sea":            { name: "海运航线网", desc: "主要海运走廊" },
+  "env-terminator":        { name: "晨昏线", desc: "昼夜分界 / 晨昏区" },
+  "grid-geo":              { name: "经纬网", desc: "经纬度坐标网格" },
+  "grid-utm":              { name: "UTM/MGRS 分区", desc: "网格区划(GZD)" },
+  "grid-mgrs":             { name: "MGRS 网格", desc: "军用 100km 方格" },
+  "admin-countries":       { name: "国家边界", desc: "全球国界(Natural Earth)" },
+  "admin-provinces":       { name: "省/州界", desc: "一级行政区(Natural Earth)" },
+};
+
+const GROUP_ZH: Record<string, string> = {
+  "Real-time":      "实时数据",
+  "Conflict":       "冲突态势",
+  "Military":       "军事情报",
+  "Space":          "航天",
+  "Weather":        "气象图层",
+  "OSINT":          "OSINT 信源",
+  "Broadcast":      "广播电视",
+  "Energy":         "能源设施",
+  "Research":       "科研设施",
+  "Strategic":      "战略设施",
+  "Infrastructure": "基础设施",
+  "Boundaries":     "行政区划",
+  "Routes":         "航线网络",
+  "Terrain":        "地形地势",
+  "Environment":    "环境天象",
+  "Grid":           "坐标参考系",
+};
+
+// 这些栅格叠加层提供透明度调节
+const OPACITY_LAYERS = new Set([
+  "osint-satellite", "osint-fires", "osint-radar", "osint-population", "osint-landcover",
+  "infrastructure-railways", "infrastructure-seamarks",
+]);
+const DEFAULT_OPACITY: Record<string, number> = {
+  "osint-satellite": 1.0, "osint-fires": 0.9, "osint-radar": 0.7, "osint-population": 0.75, "osint-landcover": 0.75,
+  "infrastructure-railways": 0.85, "infrastructure-seamarks": 0.9,
+};
+
+export default function LayerPanel() {
+  useMapLayers();
+  const { availableLayers, activeLayerIds, toggleLayer, layerOpacity, setLayerOpacity, satGroups, setSatGroups,
+    satStyle, setSatStyle, satSelStyle, setSatSelStyle,
+    satShowStems, setSatShowStems, satShowStemDistance, setSatShowStemDistance } = useMapStore();
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  const toggleSatGroup = (id: string) => {
+    setSatGroups(satGroups.includes(id) ? satGroups.filter((g) => g !== id) : [...satGroups, id]);
+  };
+
+  const groups: Record<string, typeof availableLayers> = {};
+  for (const layer of availableLayers) {
+    const group = layer.id.startsWith("conflict-")
+      ? "Conflict"
+      : layer.id.startsWith("mil-")
+      ? "Military"
+      : layer.id.startsWith("weather-")
+      ? "Weather"
+      : layer.id.startsWith("broadcast-")
+      ? "Broadcast"
+      : layer.id.startsWith("osint-")
+        ? "OSINT"
+        : layer.id.startsWith("space-")
+        ? "Space"
+        : layer.id.startsWith("energy-")
+        ? "Energy"
+        : layer.id.startsWith("research-")
+        ? "Research"
+        : layer.id.startsWith("strategic-")
+        ? "Strategic"
+        : layer.id.startsWith("admin-")
+        ? "Boundaries"
+        : layer.id.startsWith("infrastructure-")
+          ? "Infrastructure"
+          : layer.id.startsWith("routes-")
+            ? "Routes"
+            : layer.id.startsWith("terrain-")
+              ? "Terrain"
+              : layer.id.startsWith("grid-")
+                ? "Grid"
+                : "Real-time";
+    if (!groups[group]) groups[group] = [];
+    groups[group].push(layer);
+  }
+
+  if (availableLayers.length === 0) {
+    return <div style={{ color: "var(--text-3)", fontSize: 11, paddingTop: 4 }}>正在加载图层…</div>;
+  }
+
+  const orderedGroups = [
+    ...GROUP_ORDER.filter((g) => groups[g]),
+    ...Object.keys(groups).filter((g) => !GROUP_ORDER.includes(g)),
+  ];
+
+  return (
+    <div>
+      {orderedGroups.map((group) => {
+        const layers = groups[group];
+        const activeCount = layers.filter((l) => activeLayerIds.has(l.id)).length;
+        const collapsed = collapsedGroups[group] ?? false;
+
+        return (
+        <div key={group} style={{ marginBottom: 4 }}>
+          {/* 分组标题（可折叠） */}
+          <div
+            onClick={() => setCollapsedGroups((c) => ({ ...c, [group]: !collapsed }))}
+            style={{
+              display: "flex", alignItems: "center", gap: 6,
+              padding: "6px 0", cursor: "pointer", userSelect: "none",
+              borderBottom: "1px solid var(--border)",
+            }}
+          >
+            <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="var(--text-dim)" strokeWidth="1.4"
+              style={{ transform: collapsed ? "rotate(-90deg)" : "none", transition: "transform 0.12s", flexShrink: 0 }}>
+              <path d="M2,3.5 L5,6.5 L8,3.5" />
+            </svg>
+            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-2)", flex: 1 }}>
+              {GROUP_ZH[group] ?? group}
+            </span>
+            {activeCount > 0 && (
+              <span style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{activeCount}</span>
+            )}
+          </div>
+
+          {!collapsed && <div style={{
+            padding: "2px 0 8px",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+            columnGap: 16, alignItems: "start",
+          }}>
+          {layers.map((layer) => {
+            const on  = activeLayerIds.has(layer.id);
+            const zh  = LAYER_ZH[layer.id];
+            const name = zh?.name ?? layer.name;
+            const desc = zh?.desc ?? layer.description;
+
+            const showOpacity = on && OPACITY_LAYERS.has(layer.id);
+            const op = layerOpacity[layer.id] ?? DEFAULT_OPACITY[layer.id] ?? 1;
+            // 带展开控件（透明度/卫星设置）的项跨整行，避免双排时高度错位留白
+            const spanFull = showOpacity || (layer.id === "space-satellites" && on);
+
+            return (
+              <div key={layer.id} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
+                <label style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between",
+                  cursor: "pointer", gap: 10,
+                }}>
+                  <div>
+                    <div style={{
+                      fontSize: 12,
+                      color: on ? "var(--text-1)" : "var(--text-2)",
+                      fontWeight: on ? 600 : 400,
+                      transition: "color 0.15s",
+                    }}>
+                      {name}
+                    </div>
+                    {desc && (
+                      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, letterSpacing: "0.02em" }}>
+                        {desc}
+                      </div>
+                    )}
+                  </div>
+                  <div className="toggle-switch" style={{ flexShrink: 0 }}>
+                    <input type="checkbox" checked={on} onChange={() => toggleLayer(layer.id)} />
+                    <span className="toggle-slider" />
+                  </div>
+                </label>
+
+                {showOpacity && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                    <span style={{ fontSize: 9, color: "var(--text-3)", width: 28 }}>透明</span>
+                    <input
+                      type="range" min={0} max={1} step={0.05} value={op}
+                      onChange={(e) => setLayerOpacity(layer.id, Number(e.target.value))}
+                      style={{ flex: 1, accentColor: "var(--live)", height: 3 }}
+                    />
+                    <span style={{ fontSize: 9, color: "var(--text-2)", width: 26, textAlign: "right", fontFamily: "var(--font-mono)" }}>
+                      {Math.round(op * 100)}%
+                    </span>
+                  </div>
+                )}
+
+                {/* 卫星类别多选 + 显示/选中样式 */}
+                {layer.id === "space-satellites" && on && (
+                  <div style={{ marginTop: 6 }}>
+                    <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>显示类别（可多选）</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                      {SAT_GROUPS.map((g) => {
+                        const sel = satGroups.includes(g.id);
+                        return (
+                          <button key={g.id} onClick={() => toggleSatGroup(g.id)} style={{
+                            fontSize: 10, padding: "2px 7px", cursor: "pointer",
+                            border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
+                            background: sel ? "var(--accent-dim)" : "transparent",
+                            color: sel ? "var(--accent-hi)" : "var(--text-3)",
+                          }}>{g.name}</button>
+                        );
+                      })}
+                    </div>
+
+                    <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 4px" }}>显示样式</div>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      {SAT_STYLES.map((o) => {
+                        const sel = satStyle === o.id;
+                        return (
+                          <button key={o.id} onClick={() => setSatStyle(o.id as any)} style={{
+                            fontSize: 10, padding: "2px 9px", cursor: "pointer",
+                            border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
+                            background: sel ? "var(--accent-dim)" : "transparent",
+                            color: sel ? "var(--accent-hi)" : "var(--text-3)",
+                          }}>{o.name}</button>
+                        );
+                      })}
+                    </div>
+
+                    <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 4px" }}>选中样式</div>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      {SAT_SEL_STYLES.map((o) => {
+                        const sel = satSelStyle === o.id;
+                        return (
+                          <button key={o.id} onClick={() => setSatSelStyle(o.id as any)} style={{
+                            fontSize: 10, padding: "2px 9px", cursor: "pointer",
+                            border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
+                            background: sel ? "var(--accent-dim)" : "transparent",
+                            color: sel ? "var(--accent-hi)" : "var(--text-3)",
+                          }}>{o.name}</button>
+                        );
+                      })}
+                    </div>
+
+                    <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 4px" }}>星下点连线</div>
+                    <label style={{
+                      display: "flex", alignItems: "center", gap: 6, cursor: "pointer",
+                      fontSize: 10, color: "var(--text-2)", marginBottom: 4,
+                    }}>
+                      <input type="checkbox" checked={satShowStems}
+                        onChange={(e) => setSatShowStems(e.target.checked)} />
+                      显示卫星到星下点的竖直连线
+                    </label>
+                    <label style={{
+                      display: "flex", alignItems: "center", gap: 6, cursor: "pointer",
+                      fontSize: 10, color: satShowStems ? "var(--text-2)" : "var(--text-3)",
+                      opacity: satShowStems ? 1 : 0.5,
+                    }}>
+                      <input type="checkbox" checked={satShowStemDistance} disabled={!satShowStems}
+                        onChange={(e) => setSatShowStemDistance(e.target.checked)} />
+                      在连线上标注高度
+                    </label>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          </div>}
+        </div>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,0 +1,789 @@
+/** 右侧详情面板 — 飞机 / 船舶 / 天气（点击地图驱动）。 */
+
+import { useEffect, useState } from "react";
+import { useDataStore } from "../../store/dataStore";
+import { fetchAircraftMeta } from "../../api/aircraft";
+import { fetchShipDetail } from "../../api/ships";
+import { fetchCurrentWeather, fetchWeatherForecast, fetchAirQuality, fetchMarine } from "../../api/weather";
+import Meteogram from "./Meteogram";
+import apiClient from "../../api/client";
+import { useBroadcastStore } from "../../store/broadcastStore";
+import type { AircraftMeta, ShipDetail, CurrentWeather, ForecastResponse, RadioStation, TvChannel } from "../../types";
+
+const WX_ZH: Record<number, string> = {
+  0:"晴",1:"晴间多云",2:"多云",3:"阴",45:"雾",48:"雨凇雾",
+  51:"毛毛雨",53:"小雨",55:"中雨",61:"小雨",63:"中雨",65:"大雨",
+  71:"小雪",73:"中雪",75:"大雪",80:"阵雨",81:"阵雨",82:"强阵雨",
+  95:"雷暴",96:"雷暴冰雹",99:"强雷暴",
+};
+const NAV_ZH: Record<number, string> = {
+  0:"在航(机动)",1:"锚泊",2:"失控",3:"操纵受限",4:"吃水受限",
+  5:"靠泊",6:"搁浅",7:"捕捞",8:"在航(帆)",15:"未定义",
+};
+const windDir = (d: number) => ["北","东北","东","东南","南","西南","西","西北"][Math.round(d/45)%8];
+
+// ── 通用行 ────────────────────────────────────────────────────────────────────
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div style={{
+      display: "flex", justifyContent: "space-between", alignItems: "baseline",
+      padding: "5px 0", borderBottom: "1px solid var(--border-subtle)", gap: 12,
+    }}>
+      <span style={{ fontSize: 10, color: "var(--text-muted)", flexShrink: 0 }}>{label}</span>
+      <span style={{
+        fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 600,
+        color: "var(--text)", textAlign: "right",
+      }}>{value ?? "—"}</span>
+    </div>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <div className="section-label" style={{ marginTop: 14, marginBottom: 6 }}>{children}</div>;
+}
+
+// 迷你折线图（趋势）
+function Sparkline({ values, color, unit, label }: { values: number[] | undefined; color: string; unit: string; label: string }) {
+  const W = 268, H = 40;
+  const vals = (values ?? []).filter((v) => Number.isFinite(v));
+  if (vals.length < 2) {
+    return (
+      <div style={{ marginBottom: 8 }}>
+        <div style={{ fontSize: 9, color: "var(--text-muted)", marginBottom: 2 }}>{label}</div>
+        <div style={{ fontSize: 10, color: "var(--text-faint)", height: H, display: "flex", alignItems: "center" }}>数据累积中…（保持选中以记录轨迹）</div>
+      </div>
+    );
+  }
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const span = max - min || 1;
+  const step = W / (vals.length - 1);
+  const pts = vals.map((v, i) => `${(i * step).toFixed(1)},${(H - ((v - min) / span) * (H - 6) - 3).toFixed(1)}`).join(" ");
+  const cur = vals[vals.length - 1];
+  return (
+    <div style={{ marginBottom: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 2 }}>
+        <span style={{ fontSize: 9, color: "var(--text-muted)" }}>{label}</span>
+        <span style={{ fontSize: 10, color, fontFamily: "var(--font-mono)", fontWeight: 700 }}>
+          {Math.round(cur).toLocaleString()} {unit}
+        </span>
+      </div>
+      <svg width={W} height={H} style={{ display: "block", background: "var(--bg-2)", border: "1px solid var(--border-subtle)" }}>
+        <polyline points={pts} fill="none" stroke={color} strokeWidth={1.4} />
+      </svg>
+    </div>
+  );
+}
+
+// ── 飞机 ──────────────────────────────────────────────────────────────────────
+function AircraftView({ props }: { props: Record<string, any> }) {
+  const [meta, setMeta] = useState<AircraftMeta | null>(null);
+  const track = useDataStore((s) => s.selectedTrack);
+  useEffect(() => {
+    setMeta(null);
+    const icao = String(props.icao24 || "");
+    if (icao) fetchAircraftMeta(icao).then(setMeta).catch(() => {});
+  }, [props.icao24]);
+
+  const alt = props.altitude != null ? `${Math.round(props.altitude).toLocaleString()} m` : "—";
+  const spd = props.velocity != null ? `${Math.round(props.velocity * 3.6)} km/h` : "—";
+  const hdg = props.heading != null ? `${Math.round(props.heading)}°` : "—";
+  const vr  = props.vertical_rate != null && props.vertical_rate !== ""
+    ? `${Number(props.vertical_rate) > 0.5 ? "↑" : Number(props.vertical_rate) < -0.5 ? "↓" : "→"} ${Math.abs(Number(props.vertical_rate)).toFixed(1)} m/s` : "—";
+
+  return (
+    <div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>
+        {props.callsign || String(props.icao24).toUpperCase()}
+      </div>
+      <div style={{ fontSize: 11, color: Number(props.on_ground) ? "var(--red)" : "var(--live)" }}>
+        {Number(props.on_ground) ? "● 地面" : "● 飞行中"}
+      </div>
+
+      <SectionTitle>机体信息</SectionTitle>
+      <Row label="ICAO24" value={String(props.icao24).toUpperCase()} />
+      <Row label="注册号" value={meta?.registration} />
+      <Row label="机型" value={meta?.model || meta?.type_code} />
+      <Row label="制造商" value={meta?.manufacturer} />
+      <Row label="运营商" value={meta?.operator} />
+      <Row label="注册国" value={props.country} />
+
+      <SectionTitle>实时状态</SectionTitle>
+      <Row label="高度" value={alt} />
+      <Row label="地速" value={spd} />
+      <Row label="航向" value={hdg} />
+      <Row label="升降率" value={vr} />
+      <Row label="应答机" value={props.squawk} />
+
+      <SectionTitle>趋势图表</SectionTitle>
+      <Sparkline values={track?.alt} color="#48a8d8" unit="m" label="高度 (m)" />
+      <Sparkline values={track?.spd} color="#44ff88" unit="km/h" label="地速 (km/h)" />
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        注册信息来自 OpenSky · 航迹为服务端连续记录 + 实时延伸
+      </div>
+    </div>
+  );
+}
+
+// ── 船舶 ──────────────────────────────────────────────────────────────────────
+function ShipView({ mmsi }: { mmsi: number }) {
+  const [d, setD] = useState<ShipDetail | null>(null);
+  const track = useDataStore((s) => s.selectedTrack);
+  useEffect(() => {
+    setD(null);
+    fetchShipDetail(mmsi).then(setD).catch(() => {});
+  }, [mmsi]);
+
+  if (!d) return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>加载船舶数据…</div>;
+
+  const sog = d.sog != null ? `${d.sog.toFixed(1)} kn` : "—";
+  const cog = d.cog != null ? `${Math.round(d.cog)}°` : "—";
+  const dims = d.length && d.width ? `${d.length} × ${d.width} m` : "—";
+
+  return (
+    <div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>
+        {d.name || String(d.mmsi)}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{d.type_name}</div>
+
+      <SectionTitle>船舶标识</SectionTitle>
+      <Row label="MMSI" value={d.mmsi} />
+      <Row label="IMO" value={d.imo} />
+      <Row label="呼号" value={d.callsign} />
+      <Row label="尺寸(长×宽)" value={dims} />
+      <Row label="吃水" value={d.draught != null ? `${d.draught} m` : null} />
+
+      <SectionTitle>航行信息</SectionTitle>
+      <Row label="状态" value={d.nav_status != null ? (NAV_ZH[d.nav_status] ?? d.nav_status) : null} />
+      <Row label="航速" value={sog} />
+      <Row label="航向" value={cog} />
+      <Row label="目的港" value={d.destination} />
+      <Row label="ETA" value={d.eta} />
+      <Row label="位置" value={d.latitude != null ? `${d.latitude.toFixed(3)}, ${d.longitude.toFixed(3)}` : null} />
+
+      <SectionTitle>航速趋势</SectionTitle>
+      <Sparkline values={track?.spd} color="#44ddaa" unit="kn" label="航速 (kn)" />
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        数据来自 AISStream · 航迹为服务端连续记录 + 实时延伸
+      </div>
+    </div>
+  );
+}
+
+// ── 台风/飓风 ─────────────────────────────────────────────────────────────────
+function CycloneView({ name }: { name: string }) {
+  const cyc = useDataStore((s) => s.cyclones.find((c) => c.name === name));
+  if (!cyc) return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>加载气旋数据…</div>;
+  return (
+    <div>
+      <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{cyc.name}</div>
+      <div style={{ display: "inline-block", fontSize: 11, fontWeight: 700, color: "#0a0a0a", background: cyc.color, padding: "1px 7px", marginTop: 2 }}>
+        {cyc.catname} {cyc.category}
+      </div>
+
+      <SectionTitle>当前状态</SectionTitle>
+      <Row label="当前风速" value={cyc.windspeed != null ? `${cyc.windspeed} km/h` : null} />
+      <Row label="峰值风速" value={cyc.maxwind ? `${cyc.maxwind} km/h` : null} />
+      <Row label="风暴状态" value={cyc.status} />
+      <Row label="告警级别" value={cyc.alert} />
+      <Row label="当前位置" value={cyc.lat != null ? `${cyc.lat.toFixed(2)}°, ${cyc.lon!.toFixed(2)}°` : null} />
+
+      <SectionTitle>强度变化（路径风速 km/h）</SectionTitle>
+      <Sparkline values={cyc.profile} color={cyc.color} unit="km/h" label="沿路径风速" />
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        数据来自 GDACS · 含历史与预报路径
+      </div>
+    </div>
+  );
+}
+
+// ── 卫星/航天器 ───────────────────────────────────────────────────────────────
+function SatelliteView({ name }: { name: string }) {
+  const sat = useDataStore((s) => s.selectedSat);
+  if (!sat) return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>推算 {name} 轨道…</div>;
+  return (
+    <div>
+      <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{sat.name}</div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>{sat.groupName} · NORAD {sat.norad}</div>
+
+      <SectionTitle>实时星历</SectionTitle>
+      <Row label="星下点纬度" value={`${sat.lat.toFixed(3)}°`} />
+      <Row label="星下点经度" value={`${sat.lon.toFixed(3)}°`} />
+      <Row label="轨道高度" value={`${sat.altKm.toFixed(1)} km`} />
+      <Row label="速度" value={`${sat.speedKms.toFixed(2)} km/s`} />
+
+      <SectionTitle>轨道参数</SectionTitle>
+      <Row label="轨道周期" value={`${sat.periodMin.toFixed(1)} 分钟`} />
+      <Row label="轨道倾角" value={`${sat.inclination.toFixed(2)}°`} />
+      <Row label="每日圈数" value={`${(1440 / sat.periodMin).toFixed(2)}`} />
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        TLE 来自 Celestrak · 客户端 SGP4 实时推算 · 蓝色虚线为一个轨道周期地面轨迹
+      </div>
+    </div>
+  );
+}
+
+// ── 机场 ──────────────────────────────────────────────────────────────────────
+const AP_TYPE_ZH: Record<string, string> = {
+  large_airport: "大型机场", medium_airport: "中型机场", small_airport: "小型机场",
+  heliport: "直升机场", seaplane_base: "水上机场",
+};
+const SURFACE_ZH: Record<string, string> = {
+  ASP: "沥青", CON: "混凝土", PEM: "硬质铺装", GRS: "草地", GRE: "草地", TURF: "草地",
+  GVL: "砾石", DIRT: "土质", SAN: "沙地", WATER: "水面", SNOW: "雪/冰", BIT: "沥青",
+};
+interface Runway {
+  le: string; he: string; length_ft: number | null; width_ft: number | null;
+  surface: string | null; lighted: boolean; closed: boolean;
+}
+
+function AirportAtc({ icao }: { icao: string }) {
+  const play = useBroadcastStore((s) => s.play);
+  const nowUrl = useBroadcastStore((s) => s.now?.url);
+  const [feeds, setFeeds] = useState<{ mount: string; name: string; url: string }[] | null>(null);
+  useEffect(() => {
+    setFeeds(null);
+    if (!icao) return;
+    let alive = true;
+    apiClient.get("/atc/airport", { params: { icao } })
+      .then((r) => { if (alive) setFeeds(r.data?.feeds ?? []); })
+      .catch(() => { if (alive) setFeeds([]); });
+    return () => { alive = false; };
+  }, [icao]);
+
+  return (
+    <>
+      <SectionTitle>附近 ATC · LiveATC {feeds ? `(${feeds.length})` : ""}</SectionTitle>
+      {feeds === null && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>检索空管频道…</div>}
+      {feeds && feeds.length === 0 && <div style={{ fontSize: 11, color: "var(--text-faint)" }}>该机场暂无 LiveATC 在线音频。</div>}
+      {feeds?.map((f) => {
+        const active = nowUrl === f.url;
+        return (
+          <div key={f.mount} onClick={() => play({ kind: "radio", name: `${icao} · ${f.name}`, url: f.url, meta: `LiveATC · ${f.name}` })}
+            style={{ display: "flex", alignItems: "center", gap: 9, padding: "6px 0", cursor: "pointer", borderBottom: "1px solid var(--border-subtle)" }}>
+            <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--live, #44ff88)", flexShrink: 0 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, color: active ? "var(--live, #44ff88)" : "var(--text)", fontWeight: active ? 700 : 600 }}>{f.name}</div>
+              <div style={{ fontSize: 9, color: "var(--text-faint)", fontFamily: "var(--font-mono)" }}>{f.mount}</div>
+            </div>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill={active ? "var(--live, #44ff88)" : "var(--text-muted)"} style={{ flexShrink: 0 }}><path d="M4 2 L13 8 L4 14 Z" /></svg>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function AirportView({ props }: { props: Record<string, any> }) {
+  const [rwy, setRwy] = useState<Runway[] | null>(null);
+  const ident = String(props.ident || "");
+  useEffect(() => {
+    setRwy(null);
+    if (!ident) return;
+    apiClient.get<{ runways: Runway[] }>(`/places/airports/${encodeURIComponent(ident)}/runways`)
+      .then((r) => setRwy(r.data.runways || [])).catch(() => setRwy([]));
+  }, [ident]);
+
+  const elevM = props.elev_ft != null && props.elev_ft !== ""
+    ? `${Math.round(Number(props.elev_ft) * 0.3048).toLocaleString()} m` : null;
+  const surf = (s: string | null) => s ? (SURFACE_ZH[s.toUpperCase()] ?? s) : "—";
+  const ftM = (ft: number | null) => ft ? `${Math.round(ft * 0.3048).toLocaleString()} m` : "—";
+
+  return (
+    <div>
+      <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>
+        {props.name || ident}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+        {AP_TYPE_ZH[props.type] ?? props.type}
+        {props.sched ? " · 有定期航班" : ""}
+      </div>
+
+      <SectionTitle>机场标识</SectionTitle>
+      <Row label="ICAO/代码" value={ident} />
+      <Row label="IATA" value={props.iata || null} />
+      <Row label="城市" value={props.city || null} />
+      <Row label="国家/地区" value={props.country || null} />
+      <Row label="标高" value={elevM} />
+      <Row label="坐标" value={props._lat != null ? `${Number(props._lat).toFixed(4)}°, ${Number(props._lon).toFixed(4)}°` : null} />
+
+      <SectionTitle>跑道 {rwy ? `(${rwy.length})` : ""}</SectionTitle>
+      {rwy == null ? (
+        <div style={{ fontSize: 11, color: "var(--text-muted)" }}>加载跑道数据…</div>
+      ) : rwy.length === 0 ? (
+        <div style={{ fontSize: 11, color: "var(--text-faint)" }}>无跑道记录</div>
+      ) : (
+        rwy.map((r, i) => (
+          <div key={i} style={{
+            padding: "6px 0", borderBottom: "1px solid var(--border-subtle)",
+            opacity: r.closed ? 0.45 : 1,
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700, color: "var(--text)" }}>
+                {r.le || "?"}/{r.he || "?"}{r.closed ? " (关闭)" : ""}
+              </span>
+              <span style={{ fontSize: 10, color: r.lighted ? "var(--live)" : "var(--text-faint)" }}>
+                {r.lighted ? "有灯光" : "无灯光"}
+              </span>
+            </div>
+            <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 2, fontFamily: "var(--font-mono)" }}>
+              {ftM(r.length_ft)} × {r.width_ft ? Math.round(r.width_ft * 0.3048) + "m" : "—"} · {surf(r.surface)}
+            </div>
+          </div>
+        ))
+      )}
+
+      {ident && <AirportAtc icao={ident} />}
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        数据来自 OurAirports · 放大地图可见跑道/滑行道/机坪
+      </div>
+    </div>
+  );
+}
+
+// ── 港口（NGA World Port Index）────────────────────────────────────────────────
+const PORT_SIZE_ZH: Record<string, string> = {
+  Large: "大型", Medium: "中型", Small: "小型", "Very Small": "极小型",
+};
+const HARBOR_USE_ZH: Record<string, string> = {
+  Fishing: "渔业", "Military/Naval Base": "军用/海军基地", "Cargo Handling": "货运",
+  Ferry: "渡运", Unknown: "未知", "Sea Port": "海港",
+};
+const SHELTER_ZH: Record<string, string> = {
+  Excellent: "极佳", Good: "良好", Fair: "一般", Poor: "较差", None: "无", Unknown: "未知",
+};
+const nz = (v: any) => (v == null || v === "" || Number(v) === 0 ? null : v);
+
+function PortView({ props }: { props: Record<string, any> }) {
+  const p = props;
+  const depth = (v: any) => nz(v) != null ? `${Number(v).toFixed(1)} m` : null;
+  return (
+    <div>
+      <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>
+        {p.name}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+        {p.size ? (PORT_SIZE_ZH[p.size] ?? p.size) + "港" : "港口"}
+        {p.country ? " · " + p.country : ""}
+      </div>
+
+      <SectionTitle>港口概况</SectionTitle>
+      <Row label="所属水体" value={p.water || null} />
+      <Row label="区域" value={p.region || null} />
+      <Row label="UN/LOCODE" value={p.locode || null} />
+      <Row label="别名" value={p.alt || null} />
+      <Row label="港湾类型" value={p.htype || null} />
+      <Row label="用途" value={p.use ? (HARBOR_USE_ZH[p.use] ?? p.use) : null} />
+      <Row label="掩蔽条件" value={p.shelter ? (SHELTER_ZH[p.shelter] ?? p.shelter) : null} />
+      <Row label="坐标" value={p._lat != null ? `${Number(p._lat).toFixed(4)}°, ${Number(p._lon).toFixed(4)}°` : null} />
+
+      <SectionTitle>水深 / 靠泊能力</SectionTitle>
+      <Row label="航道水深" value={depth(p.chdep)} />
+      <Row label="锚地水深" value={depth(p.andep)} />
+      <Row label="货运码头水深" value={depth(p.cargodep)} />
+      <Row label="油码头水深" value={depth(p.oildep)} />
+      <Row label="最大船长" value={nz(p.maxlen) != null ? `${Number(p.maxlen).toFixed(0)} m` : null} />
+      <Row label="最大吃水" value={nz(p.maxdraft) != null ? `${Number(p.maxdraft).toFixed(1)} m` : null} />
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        数据来自 NGA World Port Index (Pub 150)
+      </div>
+    </div>
+  );
+}
+
+// ── 短波接收站（KiwiSDR）──────────────────────────────────────────────────────
+// 常用频率，点击即在该接收站上打开并调谐（频率 kHz + 解调模式）
+const HF_QUICK: { name: string; freq: number; mode: string }[] = [
+  { name: "WWV 标准时间", freq: 10000, mode: "am" },
+  { name: "31 米广播段", freq: 9600, mode: "am" },
+  { name: "49 米广播段", freq: 6000, mode: "am" },
+  { name: "19 米广播段", freq: 15300, mode: "am" },
+  { name: "北大西洋航空", freq: 8906, mode: "usb" },
+  { name: "HFGCS 美军", freq: 11175, mode: "usb" },
+  { name: "海事遇险 8MHz", freq: 8291, mode: "usb" },
+  { name: "UVB-76 嗡嗡台", freq: 4625, mode: "am" },
+  { name: "业余 40 米", freq: 7074, mode: "lsb" },
+  { name: "业余 20 米", freq: 14074, mode: "usb" },
+];
+
+function HFSdrView({ props }: { props: Record<string, any> }) {
+  const p = props;
+  const base = String(p.url || "").replace(/\/$/, "");
+  const full = Number(p.full) === 1;
+  const open = (freq?: number, mode?: string) =>
+    window.open(freq ? `${base}/?f=${freq}${mode}` : base, "_blank", "noopener");
+
+  return (
+    <div>
+      <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>
+        {p.loc || p.name}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+        KiwiSDR 短波接收站
+        <span style={{ color: full ? "var(--text-faint)" : "var(--live, #44ff88)", marginLeft: 6 }}>
+          {full ? "已满员" : "有空位"} {p.users}/{p.users_max}
+        </span>
+      </div>
+
+      <SectionTitle>接收机状态</SectionTitle>
+      <Row label="站点名称" value={p.name || null} />
+      <Row label="天线" value={p.antenna || null} />
+      <Row label="信噪比" value={p.snr ? `${p.snr} dB` : null} />
+      <Row label="可收频段" value={`${p.band_lo_khz} - ${p.band_hi_khz} kHz`} />
+      <Row label="梅登黑德网格" value={p.grid || null} />
+      <Row label="海拔" value={p.asl != null ? `${p.asl} m` : null} />
+
+      <SectionTitle>远程调谐</SectionTitle>
+      {full && (
+        <div style={{ fontSize: 10, color: "var(--text-faint)", lineHeight: 1.6, marginBottom: 6 }}>
+          该站当前已满员，打开后可能需要排队或被拒绝接入。
+        </div>
+      )}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+        {HF_QUICK.map((b) => (
+          <button key={`${b.name}-${b.freq}`} onClick={() => open(b.freq, b.mode)}
+            title={`在该接收站调谐到 ${b.freq} kHz ${b.mode.toUpperCase()}`}
+            style={{
+              padding: "5px 7px", fontSize: 9.5, cursor: "pointer", textAlign: "left",
+              background: "transparent", border: "1px solid var(--border-2)", color: "var(--text-2)",
+            }}>
+            {b.name}
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)", marginLeft: 4 }}>
+              {b.freq}
+            </span>
+          </button>
+        ))}
+      </div>
+      <button onClick={() => open()} style={{
+        width: "100%", marginTop: 8, padding: "7px 8px", fontSize: 11, cursor: "pointer",
+        background: "var(--accent-dim)", border: "1px solid var(--accent)", color: "var(--accent-hi)",
+      }}>打开接收站客户端</button>
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12, lineHeight: 1.6 }}>
+        KiwiSDR 音频经该站自身的 WebSocket 客户端传输，无普通 HTTP 流，
+        因此在新标签页中收听，不进入本平台内置播放器。数据来自 kiwisdr.com 公开列表。
+      </div>
+    </div>
+  );
+}
+
+// ── 天气（Windy 风格）─────────────────────────────────────────────────────────
+const AQI_LEVEL = (aqi: number): [string, string] => {
+  if (aqi <= 50) return ["优", "#44aa44"];
+  if (aqi <= 100) return ["良", "#cccc20"];
+  if (aqi <= 150) return ["轻度污染", "#ff8800"];
+  if (aqi <= 200) return ["中度污染", "#ff4444"];
+  if (aqi <= 300) return ["重度污染", "#a040c0"];
+  return ["严重污染", "#a01030"];
+};
+
+function WeatherView({ lat, lon }: { lat: number; lon: number }) {
+  const [cur, setCur] = useState<CurrentWeather | null>(null);
+  const [fc, setFc]   = useState<ForecastResponse | null>(null);
+  const [aq, setAq]   = useState<Record<string, number | null> | null>(null);
+  const [marine, setMarine] = useState<Record<string, number | null> | null>(null);
+  const [terrain, setTerrain] = useState<any>(null);
+  const [place, setPlace] = useState<{ display_name: string; address: Record<string, string> } | null>(null);
+  useEffect(() => {
+    setCur(null); setFc(null); setAq(null); setMarine(null); setTerrain(null); setPlace(null);
+    fetchCurrentWeather(lat, lon).then(setCur).catch(() => {});
+    fetchWeatherForecast(lat, lon, 48).then(setFc).catch(() => {});
+    fetchAirQuality(lat, lon).then((r) => setAq(r.current)).catch(() => {});
+    fetchMarine(lat, lon).then((r) => setMarine(r.current)).catch(() => {});
+    apiClient.get("/osint/point-terrain", { params: { lat, lon } }).then((r) => setTerrain(r.data)).catch(() => {});
+    apiClient.get("/places/reverse", { params: { lat, lon, language: "zh" } }).then((r) => setPlace(r.data)).catch(() => setPlace(null));
+  }, [lat, lon]);
+
+  const addr = place?.address || {};
+  const cityName = addr.city || addr.town || addr.village || addr.county || addr.state_district;
+
+  const aqi = aq?.us_aqi;
+  const hasMarine = marine && marine.wave_height != null;
+
+  const temp = cur?.temperature_2m != null ? Math.round(cur.temperature_2m) : null;
+  const code = cur?.weather_code ?? 0;
+
+  return (
+    <div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+        {Math.abs(lat).toFixed(3)}°{lat>=0?"N":"S"}  {Math.abs(lon).toFixed(3)}°{lon>=0?"E":"W"}
+      </div>
+      {place && (
+        <div style={{ marginTop: 4 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", lineHeight: 1.3 }}>
+            {cityName || addr.country || "未知位置"}
+          </div>
+          <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 2, lineHeight: 1.5 }}>
+            {[addr.country, addr.state, addr.road].filter(Boolean).join(" · ") || place.display_name}
+          </div>
+        </div>
+      )}
+
+      {!cur ? (
+        <div style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 12 }}>加载天气…</div>
+      ) : (
+        <>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, margin: "8px 0 2px" }}>
+            <span style={{ fontSize: 34, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--text)" }}>
+              {temp != null ? `${temp>=0?"+":""}${temp}°` : "—"}
+            </span>
+            <span style={{ fontSize: 13, color: "var(--text-dim)" }}>{WX_ZH[code] ?? "—"}</span>
+          </div>
+
+          <SectionTitle>当前实况</SectionTitle>
+          <Row label="体感" value={cur.apparent_temperature != null ? `${Math.round(cur.apparent_temperature)}°C` : null} />
+          <Row label="湿度" value={cur.relative_humidity_2m != null ? `${cur.relative_humidity_2m}%` : null} />
+          <Row label="风速/向" value={cur.wind_speed_10m != null ? `${Math.round(cur.wind_speed_10m)} km/h ${cur.wind_direction_10m!=null?windDir(cur.wind_direction_10m):""}` : null} />
+          <Row label="阵风" value={cur.wind_gusts_10m != null ? `${Math.round(cur.wind_gusts_10m)} km/h` : null} />
+          <Row label="气压" value={cur.pressure_msl != null ? `${Math.round(cur.pressure_msl)} hPa` : null} />
+          <Row label="云量" value={cur.cloud_cover != null ? `${cur.cloud_cover}%` : null} />
+          <Row label="降水" value={cur.precipitation != null ? `${cur.precipitation.toFixed(1)} mm` : null} />
+        </>
+      )}
+
+      {aqi != null && (
+        <>
+          <SectionTitle>空气质量</SectionTitle>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 4 }}>
+            <span style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: AQI_LEVEL(aqi)[1] }}>{Math.round(aqi)}</span>
+            <span style={{ fontSize: 11, color: AQI_LEVEL(aqi)[1] }}>US AQI · {AQI_LEVEL(aqi)[0]}</span>
+          </div>
+          <Row label="PM2.5" value={aq?.pm2_5 != null ? `${aq.pm2_5.toFixed(1)} μg/m³` : null} />
+          <Row label="PM10" value={aq?.pm10 != null ? `${aq.pm10.toFixed(1)} μg/m³` : null} />
+          <Row label="臭氧 O₃" value={aq?.ozone != null ? `${aq.ozone.toFixed(0)} μg/m³` : null} />
+          <Row label="二氧化氮" value={aq?.nitrogen_dioxide != null ? `${aq.nitrogen_dioxide.toFixed(0)} μg/m³` : null} />
+          <Row label="二氧化硫" value={aq?.sulphur_dioxide != null ? `${aq.sulphur_dioxide.toFixed(0)} μg/m³` : null} />
+        </>
+      )}
+
+      {hasMarine && marine && (
+        <>
+          <SectionTitle>海洋环境</SectionTitle>
+          <Row label="浪高" value={marine.wave_height != null ? `${marine.wave_height.toFixed(1)} m` : null} />
+          <Row label="浪向/周期" value={marine.wave_direction != null ? `${Math.round(marine.wave_direction)}° / ${marine.wave_period != null ? marine.wave_period.toFixed(1) + "s" : "—"}` : null} />
+          <Row label="涌浪高" value={marine.swell_wave_height != null ? `${marine.swell_wave_height.toFixed(1)} m` : null} />
+          <Row label="海表温度" value={marine.sea_surface_temperature != null ? `${marine.sea_surface_temperature.toFixed(1)} °C` : null} />
+          <Row label="海流流速" value={marine.ocean_current_velocity != null ? `${marine.ocean_current_velocity.toFixed(2)} km/h` : null} />
+          <Row label="海流流向" value={marine.ocean_current_direction != null ? `${Math.round(marine.ocean_current_direction)}° (${windDir(marine.ocean_current_direction)})` : null} />
+        </>
+      )}
+
+      {terrain && (terrain.elevation != null || terrain.geology) && (
+        <>
+          <SectionTitle>地形 / 地质</SectionTitle>
+          <Row label="海拔高程" value={terrain.elevation != null ? `${Math.round(terrain.elevation).toLocaleString()} m` : null} />
+          {terrain.geology && (
+            <>
+              <Row label="地质单元" value={terrain.geology.name} />
+              <Row label="岩性" value={terrain.geology.lithology} />
+              <Row label="地质年代" value={terrain.geology.period || null} />
+              <Row label="年龄(Ma)" value={terrain.geology.age_top != null ? `${terrain.geology.age_top} – ${terrain.geology.age_bottom}` : null} />
+              {terrain.geology.comments && (
+                <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4, lineHeight: 1.5 }}>{terrain.geology.comments}</div>
+              )}
+            </>
+          )}
+          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4 }}>高程 Open-Meteo · 地质 Macrostrat (CC-BY)</div>
+        </>
+      )}
+
+      {fc && fc.hourly && fc.hourly.length > 0 && (
+        <>
+          <SectionTitle>48 小时气象图</SectionTitle>
+          <Meteogram hourly={fc.hourly as any} />
+        </>
+      )}
+
+      {fc && fc.daily && fc.daily.length > 0 && (
+        <>
+          <SectionTitle>未来几日</SectionTitle>
+          {fc.daily.slice(0, 6).map((day: any, i: number) => {
+            const date = day.time ? new Date(day.time) : null;
+            const wd = date ? ["周日","周一","周二","周三","周四","周五","周六"][date.getDay()] : `D${i}`;
+            const tmax = day.temperature_2m_max != null ? Math.round(day.temperature_2m_max) : "—";
+            const tmin = day.temperature_2m_min != null ? Math.round(day.temperature_2m_min) : "—";
+            const dcode = day.weather_code ?? 0;
+            const rain = day.precipitation_sum != null ? day.precipitation_sum : 0;
+            return (
+              <div key={i} style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                padding: "5px 0", borderBottom: "1px solid var(--border-subtle)", fontSize: 11,
+              }}>
+                <span style={{ color: "var(--text-dim)", width: 34 }}>{i === 0 ? "今天" : wd}</span>
+                <span style={{ color: "var(--text-muted)", flex: 1, paddingLeft: 8 }}>{WX_ZH[dcode] ?? ""}</span>
+                {rain > 0 && <span style={{ color: "#48a8d8", fontFamily: "var(--font-mono)", marginRight: 8 }}>{Number(rain).toFixed(0)}mm</span>}
+                <span style={{ fontFamily: "var(--font-mono)", color: "var(--text)" }}>
+                  {tmax}° <span style={{ color: "var(--text-muted)" }}>/ {tmin}°</span>
+                </span>
+              </div>
+            );
+          })}
+        </>
+      )}
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        数据来自 Open-Meteo
+      </div>
+    </div>
+  );
+}
+
+// ── 容器 ──────────────────────────────────────────────────────────────────────
+// ── 广播电视（点击城市 → 本地可听/可看节目）────────────────────────────────────
+function BroadcastRow({ logo, title, sub, active, onPlay, square }: {
+  logo?: string | null; title: string; sub?: string; active: boolean; onPlay: () => void; square?: boolean;
+}) {
+  return (
+    <div onClick={onPlay} style={{
+      display: "flex", alignItems: "center", gap: 9, padding: "7px 2px", cursor: "pointer",
+      borderBottom: "1px solid var(--border-subtle)", background: active ? "var(--accent-dim, rgba(68,255,136,0.12))" : "transparent",
+    }}>
+      <div style={{
+        width: 26, height: 26, flexShrink: 0, borderRadius: square ? 2 : "50%", overflow: "hidden",
+        background: "var(--bg-2)", display: "flex", alignItems: "center", justifyContent: "center",
+      }}>
+        {logo ? <img src={logo} alt="" width={26} height={26} style={{ objectFit: "cover" }}
+          onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} />
+          : <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--text-faint)" strokeWidth="1.2"><circle cx="8" cy="8" r="6" /></svg>}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 11.5, color: active ? "var(--live, #44ff88)" : "var(--text)", fontWeight: active ? 700 : 500,
+          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</div>
+        {sub && <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 1,
+          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>}
+      </div>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill={active ? "var(--live, #44ff88)" : "var(--text-muted)"} style={{ flexShrink: 0 }}>
+        <path d="M4 2 L13 8 L4 14 Z" />
+      </svg>
+    </div>
+  );
+}
+
+function BroadcastView({ lat, lon }: { lat: number; lon: number }) {
+  const play = useBroadcastStore((s) => s.play);
+  const nowUrl = useBroadcastStore((s) => s.now?.url);
+  const [place, setPlace] = useState<string>("");
+  const [radios, setRadios] = useState<RadioStation[] | null>(null);
+  const [tv, setTv] = useState<TvChannel[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setPlace(""); setRadios(null); setTv(null);
+    // 就近电台
+    apiClient.get("/broadcast/radio/nearby", { params: { lat, lon, radius_km: 300, limit: 60 } })
+      .then((r) => { if (alive) setRadios(r.data?.stations ?? []); })
+      .catch(() => { if (alive) setRadios([]); });
+    // 逆地理 → 国家码 → 本地电视频道
+    apiClient.get("/places/reverse", { params: { lat, lon, language: "zh" } })
+      .then((r) => {
+        const addr = r.data?.address ?? {};
+        if (alive) setPlace([addr.city || addr.town || addr.state, addr.country].filter(Boolean).join(", ") || r.data?.display_name || "");
+        const cc = (addr.country_code || "").toUpperCase();
+        if (cc) return apiClient.get("/broadcast/tv/bycountry", { params: { code: cc, limit: 120 } });
+        return null;
+      })
+      .then((r) => { if (alive && r) setTv(r.data?.channels ?? []); else if (alive) setTv([]); })
+      .catch(() => { if (alive) setTv([]); });
+    return () => { alive = false; };
+  }, [lat, lon]);
+
+  return (
+    <div>
+      <div style={{ fontSize: 12, color: "var(--text)", fontWeight: 600 }}>{place || "本地节目"}</div>
+      <div style={{ fontSize: 9, color: "var(--text-faint)", fontFamily: "var(--font-mono)", marginTop: 2 }}>
+        {lat.toFixed(3)}, {lon.toFixed(3)}
+      </div>
+
+      <SectionTitle>本地电台 {radios ? `(${radios.length})` : ""}</SectionTitle>
+      {radios === null && <div style={{ fontSize: 10, color: "var(--text-faint)", padding: "6px 0" }}>检索中…</div>}
+      {radios && radios.length === 0 && <div style={{ fontSize: 10, color: "var(--text-faint)", padding: "6px 0" }}>附近暂无带定位的电台。</div>}
+      {radios?.map((s) => (
+        <BroadcastRow key={s.uuid} logo={s.favicon} title={s.name} active={nowUrl === s.url}
+          sub={[s.state || s.country, s.bitrate ? `${s.bitrate}kbps` : null].filter(Boolean).join(" · ")}
+          onPlay={() => play({
+            kind: "radio", name: s.name, url: s.url, needsResolve: s.needs_resolve,
+            favicon: s.favicon, homepage: s.homepage,
+            meta: [s.country, s.codec?.toUpperCase(), s.bitrate ? `${s.bitrate}kbps` : null].filter(Boolean).join(" · ") || null,
+          })} />
+      ))}
+
+      <SectionTitle>本地电视 {tv ? `(${tv.length})` : ""}</SectionTitle>
+      {tv === null && <div style={{ fontSize: 10, color: "var(--text-faint)", padding: "6px 0" }}>加载中…</div>}
+      {tv && tv.length === 0 && <div style={{ fontSize: 10, color: "var(--text-faint)", padding: "6px 0" }}>该地区暂无可播放的电视直播。</div>}
+      {tv?.map((c) => (
+        <BroadcastRow key={c.id} logo={c.logo} title={c.name} active={nowUrl === c.url} square
+          sub={[(c.categories ?? []).slice(0, 2).join(" / "), c.restricted ? "可能受限" : null].filter(Boolean).join(" · ")}
+          onPlay={() => play({
+            kind: "tv", name: c.name, url: c.url, favicon: c.logo,
+            meta: (c.categories ?? []).slice(0, 2).join(" / ") || c.country || null,
+          })} />
+      ))}
+    </div>
+  );
+}
+
+export default function DetailPanel() {
+  const selected = useDataStore((s) => s.selected);
+  const setSelected = useDataStore((s) => s.setSelected);
+
+  const panelWidth = selected ? (selected.kind === "weather" ? 344 : 300) : 0;
+  // 发布面板宽度给右侧工具栏/地图控件,使其打开时左移避让
+  useEffect(() => {
+    document.documentElement.style.setProperty("--right-panel-w", `${panelWidth}px`);
+    return () => { document.documentElement.style.setProperty("--right-panel-w", "0px"); };
+  }, [panelWidth]);
+
+  if (!selected) return null;
+
+  const title =
+    selected.kind === "aircraft" ? "航空器详情" :
+    selected.kind === "ship"     ? "船舶详情" :
+    selected.kind === "cyclone"  ? "热带气旋详情" :
+    selected.kind === "satellite" ? "航天器详情" :
+    selected.kind === "airport"  ? "机场详情" :
+    selected.kind === "port"     ? "港口详情" :
+    selected.kind === "broadcast" ? "广播电视" :
+    selected.kind === "hfsdr"    ? "短波接收站" : "气象详情";
+
+  return (
+    <div style={{
+      position: "absolute",
+      top: "var(--header-h)", right: 0, bottom: "var(--status-h)",
+      width: selected.kind === "weather" ? 344 : 300, zIndex: 16,
+      background: "var(--bg-1)", borderLeft: "1px solid var(--border)",
+      backdropFilter: "blur(20px)",
+      display: "flex", flexDirection: "column",
+      animation: "fadeSlideIn 0.18s ease",
+    }}>
+      <div style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        padding: "8px 12px", borderBottom: "1px solid var(--border)", flexShrink: 0,
+      }}>
+        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--text-dim)" }}>
+          {title}
+        </span>
+        <button
+          onClick={() => setSelected(null)}
+          style={{ border: "none", background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: "0 2px" }}
+        >×</button>
+      </div>
+
+      <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
+        {selected.kind === "aircraft" && <AircraftView props={selected.props as Record<string, any>} />}
+        {selected.kind === "ship" && <ShipView mmsi={selected.mmsi} />}
+        {selected.kind === "cyclone" && <CycloneView name={selected.name} />}
+        {selected.kind === "satellite" && <SatelliteView name={selected.name} />}
+        {selected.kind === "airport" && <AirportView props={selected.props as Record<string, any>} />}
+        {selected.kind === "port" && <PortView props={selected.props as Record<string, any>} />}
+        {selected.kind === "weather" && <WeatherView lat={selected.lat} lon={selected.lon} />}
+        {selected.kind === "broadcast" && <BroadcastView lat={selected.lat} lon={selected.lon} />}
+        {selected.kind === "hfsdr" && <HFSdrView props={selected.props as Record<string, any>} />}
+      </div>
+    </div>
+  );
+}

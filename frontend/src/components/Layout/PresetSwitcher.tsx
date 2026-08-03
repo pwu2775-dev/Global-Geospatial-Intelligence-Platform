@@ -1,0 +1,98 @@
+/** 地图覆盖预设快捷切换（顶栏）。悬停显示该预设功能概览。 */
+
+import { useState } from "react";
+import { useMapStore } from "../../store/mapStore";
+
+const BASE = ["terrain-hillshade"]; // 始终保留的底层（地形阴影）
+
+interface Preset {
+  id: string; label: string; desc: string;
+  layers: string[]; items: string[];
+}
+
+const PRESETS: Preset[] = [
+  { id: "aviation", label: "航空", desc: "实时航班、全球航线网、机场",
+    layers: ["aircraft", "routes-air", "infrastructure-airports"],
+    items: ["实时航班 (ADS-B)", "全球航空航线网", "主要机场"] },
+  { id: "maritime", label: "航海", desc: "实时船舶、海运走廊、港口、航海标记",
+    layers: ["ships", "routes-sea", "infrastructure-ports", "infrastructure-seamarks"],
+    items: ["实时船舶 (AIS)", "主要海运走廊", "港口", "航海标记"] },
+  { id: "weather", label: "气象", desc: "风场、温度、云量、降水雷达、台风",
+    layers: ["weather-wind", "weather-temperature", "weather-clouds", "osint-radar", "weather-cyclones"],
+    items: ["风场粒子", "温度", "云量", "降水雷达", "台风/飓风路径"] },
+  { id: "space", label: "航天", desc: "在轨航天器、航天发射场",
+    layers: ["space-satellites", "space-launch"],
+    items: ["在轨航天器 (SGP4)", "航天发射场"] },
+  { id: "infra", label: "基础设施", desc: "机场/港口/铁路/海缆/数据中心/核电",
+    layers: ["infrastructure-airports", "infrastructure-ports", "infrastructure-railways",
+             "strategic-cables", "strategic-datacenters", "strategic-nuclear"],
+    items: ["机场", "港口", "铁路网", "海底光缆", "数据中心", "核电站"] },
+  { id: "military", label: "军事", desc: "军用航空器、军事基地、核设施",
+    layers: ["mil-aircraft", "mil-bases", "mil-nuclear"],
+    items: ["军用航空器 (公开 ADS-B)", "军事基地", "军事核设施"] },
+  { id: "hazard", label: "灾害", desc: "地震、火山、台风、活动火点",
+    layers: ["osint-quakes", "osint-volcanoes", "weather-cyclones", "osint-fires"],
+    items: ["地震 (USGS)", "火山", "台风/飓风", "活动火点"] },
+  { id: "energy", label: "能源", desc: "风电、光伏、火电、核电、油田",
+    layers: ["energy-wind", "energy-solar", "energy-thermal", "strategic-nuclear", "strategic-oil", "strategic-offshore"],
+    items: ["风力发电", "太阳能", "火力发电", "核电站", "油田", "海上平台"] },
+  { id: "research", label: "科研", desc: "极地科考站、射电/光学望远镜、发射场",
+    layers: ["research-polar", "research-radio", "research-observatory", "space-launch", "strategic-special"],
+    items: ["极地科考站", "射电望远镜/DSN", "光学天文台", "航天发射场", "战略设施"] },
+];
+
+export default function PresetSwitcher() {
+  const activeLayerIds = useMapStore((s) => s.activeLayerIds);
+  const setActiveLayers = useMapStore((s) => s.setActiveLayers);
+  const [hover, setHover] = useState<string | null>(null);
+
+  // 判断某预设是否正是当前激活组合（其全部图层都开启）
+  const isActive = (p: Preset) => p.layers.every((l) => activeLayerIds.has(l));
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+      {PRESETS.map((p) => {
+        const active = isActive(p);
+        return (
+          <div key={p.id} style={{ position: "relative" }}
+            onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover(null)}>
+            <button
+              onClick={() => setActiveLayers([...BASE, ...p.layers])}
+              style={{
+                fontSize: 11, padding: "3px 8px", cursor: "pointer",
+                border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
+                background: active ? "var(--accent-dim)" : "transparent",
+                color: active ? "var(--accent-hi)" : "var(--text-2)",
+                whiteSpace: "nowrap", lineHeight: 1.4,
+                transition: "all 0.12s",
+              }}
+            >
+              {p.label}
+            </button>
+
+            {hover === p.id && (
+              <div style={{
+                position: "absolute", top: "calc(100% + 5px)", left: 0, zIndex: 40,
+                minWidth: 180, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
+                boxShadow: "var(--shadow)", backdropFilter: "blur(20px)", padding: "8px 10px",
+                animation: "fadeSlideIn 0.12s ease",
+              }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--accent-hi)", marginBottom: 2 }}>
+                  {p.label}预设
+                </div>
+                <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 6 }}>{p.desc}</div>
+                {p.items.map((it) => (
+                  <div key={it} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", padding: "1px 0" }}>
+                    <span style={{ width: 4, height: 4, borderRadius: "50%", background: "var(--live)", flexShrink: 0 }} />
+                    {it}
+                  </div>
+                ))}
+                <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>点击切换到该组合</div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

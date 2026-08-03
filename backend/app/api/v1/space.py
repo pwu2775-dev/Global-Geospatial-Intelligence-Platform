@@ -1,0 +1,79 @@
+"""Space / satellites — Celestrak TLE (orbital elements) by category."""
+
+from __future__ import annotations
+
+import time
+
+import httpx
+from fastapi import APIRouter, Query
+
+router = APIRouter(prefix="/space", tags=["space"])
+
+_cache: dict[str, tuple[float, object]] = {}
+_TTL = 6 * 3600  # TLEs update ~daily; cache 6h
+
+# group -> (中文名, 数量上限 None=全部)
+GROUPS: dict[str, tuple[str, int | None]] = {
+    "stations": ("空间站", None),
+    "weather": ("气象卫星", 80),
+    "gnss": ("导航 GNSS", 140),
+    "starlink": ("星链 Starlink", 500),
+    "science": ("科学卫星", 100),
+    "geo": ("地球同步", 120),
+    "resource": ("对地观测", 100),
+    "galileo": ("伽利略", 40),
+    "beidou": ("北斗", 60),
+}
+
+
+async def _tle(group: str) -> list[tuple[str, str, str]]:
+    now = time.time()
+    if group in _cache and now - _cache[group][0] < _TTL:
+        return _cache[group][1]  # type: ignore
+    url = f"https://celestrak.org/NORAD/elements/gp.php?GROUP={group}&FORMAT=tle"
+    try:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.get(url, headers={"User-Agent": "GGIP/1.0"})
+            r.raise_for_status()
+            text = r.text
+    except Exception:
+        return _cache.get(group, (0, []))[1]  # stale or empty
+
+    lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+    sats: list[tuple[str, str, str]] = []
+    i = 0
+    while i + 2 < len(lines) + 1 and i + 2 <= len(lines):
+        name = lines[i]
+        l1 = lines[i + 1] if i + 1 < len(lines) else ""
+        l2 = lines[i + 2] if i + 2 < len(lines) else ""
+        if l1.startswith("1 ") and l2.startswith("2 "):
+            sats.append((name.strip(), l1, l2))
+            i += 3
+        else:
+            i += 1
+    _cache[group] = (now, sats)
+    return sats
+
+
+@router.get("/satellites")
+async def satellites(groups: str = Query("stations,gnss", description="逗号分隔的卫星类别")):
+    """Return TLE sets for the requested satellite groups (for client-side SGP4)."""
+    requested = [g.strip() for g in groups.split(",") if g.strip() in GROUPS]
+    if not requested:
+        requested = ["stations"]
+    out = []
+    for g in requested:
+        label, cap = GROUPS[g]
+        sats = await _tle(g)
+        if cap:
+            sats = sats[:cap]
+        for name, l1, l2 in sats:
+            norad = l1[2:7].strip() if len(l1) > 7 else ""
+            out.append({"name": name, "norad": norad, "l1": l1, "l2": l2, "group": g, "groupName": label})
+    return {"satellites": out, "count": len(out)}
+
+
+@router.get("/groups")
+async def groups():
+    """Available satellite categories (id + 中文名)."""
+    return {"groups": [{"id": g, "name": n} for g, (n, _) in GROUPS.items()]}

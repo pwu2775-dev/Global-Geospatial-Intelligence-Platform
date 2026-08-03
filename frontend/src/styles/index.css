@@ -1,0 +1,235 @@
+/* ── GGIP 全球地理情报平台 · 设计系统 ──────────────────────────────────────────
+   设计语言参照 World Monitor (github.com/koala73/worldmonitor, AGPL-3.0):
+   近黑背景、等宽字体主导、白色强调、语义状态色、暗绿磷光地图。
+   ──────────────────────────────────────────────────────────────────────────── */
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  /* 背景层级 */
+  --bg:            #0a0a0a;
+  --bg-secondary:  #111111;
+  --surface:       #141414;
+  --surface-hover: #1e1e1e;
+  --surface-active:#1a1a2e;
+
+  /* 边框 */
+  --border:        #2a2a2a;
+  --border-strong: #444444;
+  --border-subtle: #1a1a1a;
+
+  /* 文本 */
+  --text:          #e8e8e8;
+  --text-secondary:#cccccc;
+  --text-dim:      #888888;
+  --text-muted:    #666666;
+  --text-faint:    #555555;
+
+  /* 强调（World Monitor 用白色） */
+  --accent:        #ffffff;
+  --accent-cyan:   #3b82f6;
+
+  /* 语义状态色 */
+  --critical:      #ff4444;
+  --high:          #ff8800;
+  --elevated:      #ffaa00;
+  --normal:        #44aa44;
+  --info:          #3b82f6;
+  --live:          #44ff88;
+
+  /* 兼容旧别名 */
+  --red:           #ff4444;
+  --green:         #44ff88;
+  --yellow:        #ffaa00;
+  --amber:         #ffaa00;
+
+  /* 覆盖与阴影 */
+  --overlay-light: rgba(255,255,255,0.05);
+  --overlay-medium:rgba(255,255,255,0.10);
+  --shadow:        0 4px 20px rgba(0,0,0,0.6);
+  --shadow-sm:     0 1px 6px rgba(0,0,0,0.5);
+
+  /* 字体（等宽主导，战术终端质感） */
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', 'SF Mono', 'Consolas', 'DejaVu Sans Mono', monospace;
+  --font-cn:   'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC';
+  --font-body: var(--font-cn), var(--font-mono), system-ui, sans-serif;
+
+  /* 布局尺寸 */
+  --header-h:   38px;
+  --sidebar-w:  44px;
+  --status-h:   24px;
+
+  --radius:    0px;
+  --radius-sm: 0px;
+}
+
+html, body, #root {
+  width: 100%; height: 100%; overflow: hidden;
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ── MapLibre 样式覆盖 ─── */
+.maplibregl-map { background: #020a08; } /* 暗绿磷光底色 */
+
+.maplibregl-ctrl-top-right    { margin-top: 44px; margin-right: calc(var(--right-panel-w, 0px) + 8px); transition: margin-right 0.18s ease; }
+.maplibregl-ctrl-top-left     { margin-top: 44px; margin-left: 52px; }
+.maplibregl-ctrl-bottom-left  { margin-bottom: 28px; margin-left: 52px; }
+.maplibregl-ctrl-bottom-right { margin-bottom: 28px; margin-right: calc(var(--right-panel-w, 0px) + 8px); transition: margin-right 0.18s ease; }
+
+.maplibregl-ctrl-group {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 0 !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+.maplibregl-ctrl-group button {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+.maplibregl-ctrl-group button:last-child { border-bottom: none !important; }
+.maplibregl-ctrl-icon { filter: brightness(0.55) invert(0.85); }
+.maplibregl-ctrl-group button:hover { background: var(--surface-hover) !important; }
+
+.maplibregl-ctrl-scale {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-top: none !important;
+  color: var(--text-dim) !important;
+  font-size: 10px !important;
+  font-family: var(--font-mono) !important;
+  border-radius: 0 !important;
+}
+
+/* 弹出框 */
+.maplibregl-popup-content {
+  background: var(--surface) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 0 !important;
+  color: var(--text) !important;
+  box-shadow: var(--shadow) !important;
+  padding: 0 !important;
+}
+.maplibregl-popup-tip {
+  border-top-color: var(--border-strong) !important;
+  border-bottom-color: var(--border-strong) !important;
+}
+.maplibregl-popup-close-button {
+  color: var(--text-dim) !important;
+  font-size: 15px !important;
+  padding: 3px 7px !important;
+  line-height: 1; top: 2px; right: 2px;
+  border-radius: 0 !important;
+}
+.maplibregl-popup-close-button:hover { color: var(--text) !important; background: var(--surface-hover) !important; }
+.maplibregl-popup { z-index: 50; }
+
+/* ── 弹出框内容 ─── */
+.ggip-popup-inner {
+  padding: 9px 13px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text);
+  min-width: 210px;
+}
+.ggip-popup-inner .popup-title {
+  font-size: 12px; font-weight: 700;
+  color: var(--text);
+  margin-bottom: 7px; padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.04em;
+}
+.ggip-popup-inner .row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 16px; padding: 1px 0;
+}
+.ggip-popup-inner .label { color: var(--text-muted); font-size: 10px; flex-shrink: 0; }
+.ggip-popup-inner .val   {
+  font-weight: 600; color: var(--text-secondary); font-size: 11px;
+  font-family: var(--font-mono); text-align: right;
+}
+
+/* ── 滚动条 ─── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: #555; }
+
+/* ── 拨动开关 ─── */
+.toggle-switch { position: relative; display: inline-block; width: 28px; height: 15px; flex-shrink: 0; }
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider {
+  position: absolute; cursor: pointer; inset: 0;
+  background: #222; border: 1px solid var(--border-strong);
+  transition: all 0.15s;
+}
+.toggle-slider::before {
+  content: ""; position: absolute;
+  width: 9px; height: 9px; left: 2px; top: 2px;
+  background: var(--text-muted); transition: all 0.15s;
+}
+.toggle-switch input:checked + .toggle-slider { background: var(--accent-dim); border-color: var(--live); }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(13px); background: var(--live); }
+
+/* ── 节标题 ─── */
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 9px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.12em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.mono { font-family: var(--font-mono); }
+
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateX(12px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ggipSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ── 登录页(首页)动效 ─────────────────────────────────────────────── */
+@keyframes ggipScan {
+  0%   { transform: translateY(-100%); opacity: 0; }
+  10%  { opacity: 0.6; }
+  90%  { opacity: 0.6; }
+  100% { transform: translateY(100%); opacity: 0; }
+}
+@keyframes ggipGridDrift {
+  from { transform: translate(0, 0); }
+  to   { transform: translate(-80px, -80px); }
+}
+@keyframes ggipFadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes ggipPulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+/* ── 兼容别名（旧组件 → World Monitor 配色映射）─────────────────────────────
+   方案：白色主强调 + 绿色"在线/激活"高亮，近黑面板。 */
+:root {
+  --bg-0:       var(--bg);
+  --bg-1:       rgba(12, 12, 12, 0.96);   /* 浮层面板背景 */
+  --bg-2:       #161616;
+  --bg-hover:   var(--surface-hover);
+  --bg-active:  rgba(255, 255, 255, 0.045);
+
+  --border-2:   var(--border-subtle);
+
+  --text-1:     var(--text);
+  --text-2:     var(--text-dim);
+  --text-3:     var(--text-muted);
+
+  --accent-hi:  var(--live);              /* 激活/重点 → 磷光绿 */
+  --accent-dim: rgba(68, 255, 136, 0.10);
+}

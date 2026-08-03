@@ -1,0 +1,37 @@
+"""Root API router that aggregates all sub-routers."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from app.api.v1.aircraft import router as aircraft_router
+from app.api.v1.atc import router as atc_router
+from app.api.v1.broadcast import router as broadcast_router
+from app.api.v1.economy import router as economy_router
+from app.api.v1.hfradio import router as hf_router
+from app.api.v1.humanitarian import router as humanitarian_router
+from app.api.v1.map import router as map_router
+from app.api.v1.osint import router as osint_router
+from app.api.v1.places import router as places_router
+from app.api.v1.routes_net import router as routes_net_router
+from app.api.v1.ships import router as ships_router
+from app.api.v1.space import router as space_router
+from app.api.v1.status import router as status_router
+from app.api.v1.weather import router as weather_router
+
+api_v1_router = APIRouter(prefix="/api/v1")
+
+api_v1_router.include_router(aircraft_router)
+api_v1_router.include_router(atc_router)
+api_v1_router.include_router(broadcast_router)
+api_v1_router.include_router(hf_router)
+api_v1_router.include_router(humanitarian_router)
+api_v1_router.include_router(economy_router)
+api_v1_router.include_router(weather_router)
+api_v1_router.include_router(map_router)
+api_v1_router.include_router(places_router)
+api_v1_router.include_router(ships_router)
+api_v1_router.include_router(routes_net_router)
+api_v1_router.include_router(osint_router)
+api_v1_router.include_router(space_router)
+api_v1_router.include_router(status_router)

@@ -1,0 +1,186 @@
+/** Map state management with Zustand (persisted to localStorage). */
+
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { Basemap, MapLayer } from "../types";
+
+interface MapState {
+  // Viewport
+  longitude: number;
+  latitude: number;
+  zoom: number;
+  bearing: number;
+  pitch: number;
+
+  // Basemap
+  activeBasemapId: string;
+  basemaps: Basemap[];
+
+  // Map projection: 平面墨卡托 / 三维地球
+  projection: "mercator" | "globe";
+
+  // Layers
+  activeLayerIds: Set<string>;
+  availableLayers: MapLayer[];
+
+  // Loading
+  loading: boolean;
+
+  // Measurement tool mode
+  measureMode: "off" | "distance" | "area" | "crowd" | "route" | "profile";
+
+  // Spatial query mode (rectangle / radius / polygon selection)
+  queryMode: "off" | "rect" | "radius" | "polygon";
+
+  // Per-layer opacity (display settings)
+  layerOpacity: Record<string, number>;
+
+  // Selected satellite categories (multi-select) for the satellites layer
+  satGroups: string[];
+
+  // 航天器显示/选中效果样式
+  satStyle: "bracket" | "dot" | "cross";
+  satSelStyle: "bracket" | "ring" | "crosshair";
+
+  // 航天器星下点竖直连线：显示开关 + 是否在线上标注高度
+  satShowStems: boolean;
+  satShowStemDistance: boolean;
+
+  // 右下角比例尺开关
+  showScaleBar: boolean;
+
+  // Imperative fly target (MapView watches this to animate the camera)
+  flyTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
+
+  // Live cursor position (lon,lat) under the mouse, and camera eye altitude (m)
+  cursor: [number, number] | null;
+  cameraAltitude: number;
+
+  // Actions
+  setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
+  setBasemaps: (basemaps: Basemap[]) => void;
+  setActiveBasemap: (id: string) => void;
+  setProjection: (p: "mercator" | "globe") => void;
+  setAvailableLayers: (layers: MapLayer[]) => void;
+  toggleLayer: (id: string) => void;
+  setActiveLayers: (ids: string[]) => void;
+  setLoading: (loading: boolean) => void;
+  setMeasureMode: (m: "off" | "distance" | "area" | "crowd" | "route" | "profile") => void;
+  setQueryMode: (m: "off" | "rect" | "radius" | "polygon") => void;
+  setLayerOpacity: (id: string, v: number) => void;
+  setSatGroups: (g: string[]) => void;
+  setSatStyle: (s: "bracket" | "dot" | "cross") => void;
+  setSatSelStyle: (s: "bracket" | "ring" | "crosshair") => void;
+  setSatShowStems: (v: boolean) => void;
+  setSatShowStemDistance: (v: boolean) => void;
+  setShowScaleBar: (v: boolean) => void;
+  setCursor: (c: [number, number] | null) => void;
+  setCameraAltitude: (m: number) => void;
+  flyTo: (lat: number, lon: number, zoom?: number) => void;
+}
+
+export const useMapStore = create<MapState>()(persist((set, get) => ({
+  // Default viewport: Asia-Pacific overview
+  longitude: 110.0,
+  latitude: 25.0,
+  zoom: 4,
+  bearing: 0,
+  pitch: 0,
+
+  activeBasemapId: "carto-dark",
+  basemaps: [],
+  projection: "mercator",
+
+  activeLayerIds: new Set(["aircraft", "terrain-hillshade"]),
+  availableLayers: [],
+
+  loading: false,
+  measureMode: "off",
+  queryMode: "off",
+  layerOpacity: {},
+  satGroups: ["stations", "gnss"],
+  satStyle: "bracket",
+  satSelStyle: "bracket",
+  // 默认关闭：老版本因坐标计算错误几乎不可见，用户未曾注意到这条线；改为默认关闭，可按需开启
+  satShowStems: false,
+  satShowStemDistance: false,
+  showScaleBar: true,
+  flyTarget: null,
+  cursor: null,
+  cameraAltitude: 0,
+
+  setViewport: (viewport) => set(viewport),
+
+  setCursor: (cursor) => set({ cursor }),
+  setCameraAltitude: (cameraAltitude) => set({ cameraAltitude }),
+
+  setMeasureMode: (measureMode) => set({ measureMode, queryMode: "off" }),
+
+  setQueryMode: (queryMode) => set({ queryMode, measureMode: "off" }),
+
+  setLayerOpacity: (id, v) =>
+    set((s) => ({ layerOpacity: { ...s.layerOpacity, [id]: v } })),
+
+  setSatGroups: (satGroups) => set({ satGroups }),
+
+  setSatStyle: (satStyle) => set({ satStyle }),
+  setSatSelStyle: (satSelStyle) => set({ satSelStyle }),
+  setSatShowStems: (satShowStems) => set({ satShowStems }),
+  setSatShowStemDistance: (satShowStemDistance) => set({ satShowStemDistance }),
+  setShowScaleBar: (showScaleBar) => set({ showScaleBar }),
+
+  setBasemaps: (basemaps) => set({ basemaps }),
+
+  setActiveBasemap: (id) => set({ activeBasemapId: id }),
+
+  setProjection: (projection) => set({ projection }),
+
+  setAvailableLayers: (layers) => set({ availableLayers: layers }),
+
+  toggleLayer: (id) => {
+    const current = new Set(get().activeLayerIds);
+    if (current.has(id)) {
+      current.delete(id);
+    } else {
+      current.add(id);
+    }
+    set({ activeLayerIds: current });
+  },
+
+  setActiveLayers: (ids) => set({ activeLayerIds: new Set(ids) }),
+
+  setLoading: (loading) => set({ loading }),
+
+  flyTo: (lat, lon, zoom = 10) => {
+    set((s) => ({ flyTarget: { lat, lon, zoom, nonce: (s.flyTarget?.nonce ?? 0) + 1 } }));
+  },
+}), {
+  name: "ggip-map-settings",
+  version: 1,
+  // 只持久化用户设置（图层开关/底图/透明度/视角），不持久化运行时数据
+  partialize: (s) => ({
+    longitude: s.longitude, latitude: s.latitude, zoom: s.zoom,
+    bearing: s.bearing, pitch: s.pitch,
+    activeBasemapId: s.activeBasemapId,
+    projection: s.projection,
+    layerOpacity: s.layerOpacity,
+    satGroups: s.satGroups,
+    satStyle: s.satStyle,
+    satSelStyle: s.satSelStyle,
+    satShowStems: s.satShowStems,
+    satShowStemDistance: s.satShowStemDistance,
+    showScaleBar: s.showScaleBar,
+    _layers: Array.from(s.activeLayerIds),
+  }) as any,
+  // Set 无法直接 JSON 化：恢复时由数组重建
+  merge: (persisted, current) => {
+    const p = (persisted ?? {}) as any;
+    return {
+      ...current,
+      ...p,
+      activeLayerIds: new Set<string>(
+        Array.isArray(p._layers) ? p._layers : Array.from(current.activeLayerIds)
+      ),
+    };
+  },
+}));

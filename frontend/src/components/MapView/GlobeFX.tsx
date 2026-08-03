@@ -1,0 +1,220 @@
+/**
+ * 三维地球观感增强（媲美谷歌地球）——仅在 globe 模式生效：
+ *  - 大气层：MapLibre v5 setSky（深空底色 + 蓝色地平线辉光 + 球缘大气散射）
+ *  - 星空：作为地图“场景内”的自定义 WebGL 图层渲染（不是贴在镜头前的屏幕膜）：
+ *      · 放在图层栈最底层 → 不透明的地球表面按绘制顺序自动遮挡其后的星星（地球挡星）
+ *      · 星点固定在天球上，按相机的方位角/俯仰/中心实时旋转 → 随视角变化（有视差，不再是死贴一层膜）
+ * 性能：~1200 个 gl.POINTS，加法混合，单 draw call，开销极低。
+ */
+
+import { useEffect } from "react";
+import { useMap } from "./MapView";
+import { useMapStore } from "../../store/mapStore";
+
+const STAR_LAYER_ID = "ggip-starfield";
+
+// 大气/天空配置（球缘亮蓝辉光，越靠近地表越淡）
+const GLOBE_SKY: any = {
+  "sky-color": "#03060f",
+  "sky-horizon-blend": 0.5,
+  "horizon-color": "#4a90d8",
+  "horizon-fog-blend": 0.7,
+  "fog-color": "#0a1c38",
+  "fog-ground-blend": 0.12,
+  "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1.0, 4, 0.7, 9, 0.12, 13, 0.0],
+};
+// 平面模式：深色天空，避免俯仰时出现浅蓝天空带（与暗色主题冲突）
+const FLAT_SKY: any = {
+  "sky-color": "#0a0a0f", "horizon-color": "#0a0a0f", "fog-color": "#0a0a0f",
+  "atmosphere-blend": 0,
+};
+
+// ── 3×3 行主序旋转工具（最终转列主序上传） ─────────────────────────────────────
+type M3 = number[][];
+const mul = (a: M3, b: M3): M3 => {
+  const r: M3 = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    r[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+  return r;
+};
+const Rx = (a: number): M3 => { const c = Math.cos(a), s = Math.sin(a); return [[1, 0, 0], [0, c, -s], [0, s, c]]; };
+const Ry = (a: number): M3 => { const c = Math.cos(a), s = Math.sin(a); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; };
+const Rz = (a: number): M3 => { const c = Math.cos(a), s = Math.sin(a); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; };
+// 行主序 → 列主序 Float32Array（供 uniformMatrix3fv transpose=false 使用）
+const colMajor = (m: M3) => new Float32Array([
+  m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2],
+]);
+
+const VERT = `
+attribute vec3 a_dir;
+attribute float a_size;
+attribute float a_bright;
+uniform mat3 u_rot;
+uniform float u_focal;   // 焦距（设备像素）
+uniform vec2 u_half;     // 视口半宽高（设备像素）
+uniform float u_psize;   // 点尺寸缩放
+varying float v_b;
+void main() {
+  vec3 v = u_rot * a_dir;
+  // 相机朝 -z 方向看；v.z>=0 的星点在相机背后，剔除
+  if (v.z >= -0.04) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; v_b = 0.0; return; }
+  float px = (v.x / -v.z) * u_focal;
+  float py = (v.y / -v.z) * u_focal;
+  gl_Position = vec4(px / u_half.x, py / u_half.y, 0.9999, 1.0);
+  gl_PointSize = a_size * u_psize;
+  v_b = a_bright;
+}`;
+
+const FRAG = `
+precision mediump float;
+varying float v_b;
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  float d = length(c);
+  float a = smoothstep(0.5, 0.0, d) * v_b;
+  gl_FragColor = vec4(vec3(0.86, 0.91, 1.0) * a, a);
+}`;
+
+function buildStarLayer(getState: () => { lng: number; lat: number; bearing: number; pitch: number }) {
+  const N = 1200;
+  const dirs = new Float32Array(N * 3);
+  const sizes = new Float32Array(N);
+  const bright = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    // 球面均匀采样
+    const u = Math.random(), w = Math.random();
+    const theta = 2 * Math.PI * u, phi = Math.acos(2 * w - 1);
+    const sp = Math.sin(phi);
+    dirs[i * 3] = sp * Math.cos(theta);
+    dirs[i * 3 + 1] = sp * Math.sin(theta);
+    dirs[i * 3 + 2] = Math.cos(phi);
+    sizes[i] = Math.random() < 0.07 ? 2.4 + Math.random() * 1.0 : 0.7 + Math.random() * 1.1;
+    bright[i] = 0.32 + Math.random() * 0.68;
+  }
+
+  let prog: WebGLProgram | null = null;
+  let bDir: WebGLBuffer | null = null, bSize: WebGLBuffer | null = null, bBright: WebGLBuffer | null = null;
+  let aDir = -1, aSize = -1, aBright = -1;
+  let uRot: WebGLUniformLocation | null = null, uFocal: WebGLUniformLocation | null = null;
+  let uHalf: WebGLUniformLocation | null = null, uPsize: WebGLUniformLocation | null = null;
+
+  const compile = (gl: WebGLRenderingContext, type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src); gl.compileShader(s);
+    return s;
+  };
+
+  const layer: any = {
+    id: STAR_LAYER_ID,
+    type: "custom",
+    renderingMode: "3d",
+    onAdd(_map: unknown, gl: WebGLRenderingContext) {
+      const vs = compile(gl, gl.VERTEX_SHADER, VERT);
+      const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
+      prog = gl.createProgram();
+      if (!prog) return;
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+      aDir = gl.getAttribLocation(prog, "a_dir");
+      aSize = gl.getAttribLocation(prog, "a_size");
+      aBright = gl.getAttribLocation(prog, "a_bright");
+      uRot = gl.getUniformLocation(prog, "u_rot");
+      uFocal = gl.getUniformLocation(prog, "u_focal");
+      uHalf = gl.getUniformLocation(prog, "u_half");
+      uPsize = gl.getUniformLocation(prog, "u_psize");
+      bDir = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bDir); gl.bufferData(gl.ARRAY_BUFFER, dirs, gl.STATIC_DRAW);
+      bSize = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bSize); gl.bufferData(gl.ARRAY_BUFFER, sizes, gl.STATIC_DRAW);
+      bBright = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bBright); gl.bufferData(gl.ARRAY_BUFFER, bright, gl.STATIC_DRAW);
+    },
+    render(gl: WebGLRenderingContext) {
+      if (!prog) return;
+      const { lng, lat, bearing, pitch } = getState();
+      const b = (bearing * Math.PI) / 180, p = (pitch * Math.PI) / 180;
+      const la = (lat * Math.PI) / 180, lo = (lng * Math.PI) / 180;
+      // 天球星点 → 相机系：先按中心经纬定向，再叠加方位角与俯仰
+      const rot = mul(mul(Rx(p), Rz(b)), mul(Rx(-la), Ry(-lo)));
+      const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+
+      gl.useProgram(prog);
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);   // 加法混合（只提亮，不压暗）
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, bDir); gl.enableVertexAttribArray(aDir); gl.vertexAttribPointer(aDir, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bSize); gl.enableVertexAttribArray(aSize); gl.vertexAttribPointer(aSize, 1, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bBright); gl.enableVertexAttribArray(aBright); gl.vertexAttribPointer(aBright, 1, gl.FLOAT, false, 0, 0);
+
+      gl.uniformMatrix3fv(uRot, false, colMajor(rot));
+      gl.uniform1f(uFocal, 1.5 * H);                 // 焦距≈相机到中心距离（与 0.6 视场一致）
+      gl.uniform2f(uHalf, W / 2, H / 2);
+      gl.uniform1f(uPsize, Math.max(1, H / 820));
+
+      gl.drawArrays(gl.POINTS, 0, N);
+    },
+    onRemove(_map: unknown, gl: WebGLRenderingContext) {
+      if (bDir) gl.deleteBuffer(bDir);
+      if (bSize) gl.deleteBuffer(bSize);
+      if (bBright) gl.deleteBuffer(bBright);
+      if (prog) gl.deleteProgram(prog);
+      prog = null;
+    },
+  };
+  return layer;
+}
+
+export default function GlobeFX() {
+  const map = useMap();
+  const projection = useMapStore((s) => s.projection);
+  const isGlobe = projection === "globe";
+
+  // 大气层（setSky）
+  // 注：仅靠 "styledata" + isStyleLoaded() 判断存在竞态——当页面内还有其它数据图层
+  // 持续增删 source/layer（航班/船舶/OSINT 等实时刷新）时，styledata 会高频触发，
+  // 但 isStyleLoaded() 恰好为 true 的那一帧可能被错过，且之后若样式未再变化就不会
+  // 有新的 styledata 事件来补救，导致大气层"有时候不显示"。额外用 "idle"
+  // （地图彻底渲染完毕时触发，此时 isStyleLoaded() 必为 true）兜底，确保最终收敛。
+  useEffect(() => {
+    if (!map) return;
+    const apply = () => {
+      if (!map.isStyleLoaded()) return;
+      try { map.setSky(isGlobe ? GLOBE_SKY : FLAT_SKY); } catch { /* */ }
+    };
+    apply();
+    map.on("styledata", apply);
+    map.on("idle", apply);
+    return () => { map.off("styledata", apply); map.off("idle", apply); };
+  }, [map, isGlobe]);
+
+  // 星空：场景内自定义图层，置于栈底 → 地球表面（不透明）按绘制顺序遮挡其后星点
+  // 同样加 "idle" 兜底，理由同上（大气层）。
+  useEffect(() => {
+    if (!map) return;
+    const getState = () => {
+      const c = map.getCenter();
+      return { lng: c.lng, lat: c.lat, bearing: map.getBearing(), pitch: map.getPitch() };
+    };
+    const add = () => {
+      if (!map.isStyleLoaded()) return;
+      if (!isGlobe) {
+        try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
+        return;
+      }
+      if (map.getLayer(STAR_LAYER_ID)) return;   // 已存在则不重复插入（避免每次 idle 都重建）
+      try {
+        const ls = map.getStyle().layers ?? [];
+        const before = ls.length ? ls[0].id : undefined;  // 插到最底层（背景/地球表面之前）
+        map.addLayer(buildStarLayer(getState) as any, before);
+      } catch { /* */ }
+    };
+    add();
+    map.on("styledata", add);
+    map.on("idle", add);
+    return () => {
+      map.off("styledata", add);
+      map.off("idle", add);
+      try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
+    };
+  }, [map, isGlobe]);
+
+  return null;
+}

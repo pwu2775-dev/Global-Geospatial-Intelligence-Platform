@@ -1,0 +1,359 @@
+/** 地图主组件 — 底图 + GPU 渲染的飞机符号图层（GeoJSON，高性能不卡顿）。 */
+
+import { useEffect, useRef, useState, createContext, useContext } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useMapStore } from "../../store/mapStore";
+import { useDataStore } from "../../store/dataStore";
+import type { AircraftPosition } from "../../types";
+
+export const MapContext = createContext<maplibregl.Map | null>(null);
+export const useMap = () => useContext(MapContext);
+
+const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
+const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+
+const DEFAULT_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+
+const STYLE_URLS: Record<string, string> = {
+  "carto-dark":    "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+  "carto-positron":"https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  "carto-voyager": "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+};
+if (MAPTILER_KEY) {
+  STYLE_URLS["maptiler-satellite"] = `https://api.maptiler.com/maps/hybrid/style.json?key=${MAPTILER_KEY}`;
+  STYLE_URLS["maptiler-terrain"]   = `https://api.maptiler.com/maps/outdoor-v2/style.json?key=${MAPTILER_KEY}`;
+}
+
+// GIBS 影像通常次日才就绪，取昨日 UTC 日期
+function gibsDate(): string {
+  return new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+const RASTER_CONFIGS: Record<string, { tiles: string[]; attribution: string; maxzoom?: number }> = {
+  "esri-satellite": {
+    tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+    attribution: "© Esri",
+  },
+  "esri-terrain": {
+    tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}"],
+    attribution: "© Esri",
+  },
+  // Sentinel-2 全球无云合成影像（~10m 分辨率，逐年更新，非商用免费无需密钥）
+  "eox-s2cloudless": {
+    tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg"],
+    attribution: "© EOX IT Services GmbH · Sentinel-2 cloudless 2025 (含经处理的 Copernicus Sentinel 数据) · 非商用",
+    maxzoom: 15,
+  },
+  // NASA GIBS 近实时真彩卫星影像（含真实云层，逐日更新，免密钥）
+  "gibs-truecolor": {
+    tiles: [`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${gibsDate()}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`],
+    attribution: `NASA EOSDIS GIBS / VIIRS · ${gibsDate()}`,
+    maxzoom: 9,
+  },
+  // Bing Maps 卫星影像（经后端代理做 quadkey 转换，需 BING_MAPS_API_KEY；未配置时瓦片 404 显示为空白）
+  "bing-satellite": {
+    tiles: [`${API}/map/tile/bing/{z}/{x}/{y}.jpg`],
+    attribution: "© Microsoft / Bing Maps",
+    maxzoom: 19,
+  },
+  "osm-standard": {
+    tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+    attribution: "© OpenStreetMap contributors",
+  },
+};
+
+function buildRasterStyle(id: string): maplibregl.StyleSpecification {
+  const cfg = RASTER_CONFIGS[id];
+  return {
+    version: 8,
+    sources: { rt: { type: "raster", tiles: cfg.tiles, tileSize: 256, attribution: cfg.attribution, maxzoom: cfg.maxzoom ?? 19 } },
+    layers: [{ id: "rt", type: "raster", source: "rt" }],
+  };
+}
+
+// ── 飞机图标（按高度分级生成彩色 SDF-free 图标，addImage 一次，GPU 复用）──────
+
+const AC_SRC   = "ggip-aircraft";
+export const AC_LAYER = "ggip-aircraft-layer";
+
+const AC_BANDS: { id: string; color: string }[] = [
+  { id: "ac-ground", color: "#d05030" },
+  { id: "ac-low",    color: "#d87030" },
+  { id: "ac-mid",    color: "#d8a840" },
+  { id: "ac-high",   color: "#38b888" },
+  { id: "ac-vhigh",  color: "#48a8d8" },
+];
+
+function bandFor(a: AircraftPosition): string {
+  if (a.on_ground) return "ac-ground";
+  const alt = a.altitude ?? 0;
+  if (alt > 10000) return "ac-vhigh";
+  if (alt >  5000) return "ac-high";
+  if (alt >  2000) return "ac-mid";
+  return "ac-low";
+}
+
+/** 用 canvas 画一个朝北的飞机轮廓，返回 ImageData 供 map.addImage 使用。 */
+function makePlaneIcon(color: string, dpr = 2): ImageData {
+  const S = 24;                       // 逻辑尺寸
+  const w = S * dpr, h = S * dpr;
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d")!;
+  ctx.scale(dpr, dpr);
+  ctx.translate(S / 2, S / 2);
+  const k = 1.35;                     // 路径缩放（原 viewBox 约 ±8）
+  ctx.scale(k, k);
+  ctx.beginPath();
+  ctx.moveTo(0, -7);
+  ctx.lineTo(1.5, -2.5); ctx.lineTo(7, 2); ctx.lineTo(7, 3.5); ctx.lineTo(1.5, 2.5);
+  ctx.lineTo(2.5, 6.5);  ctx.lineTo(0, 6); ctx.lineTo(-2.5, 6.5); ctx.lineTo(-1.5, 2.5);
+  ctx.lineTo(-7, 3.5);   ctx.lineTo(-7, 2); ctx.lineTo(-1.5, -2.5);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 0.7;
+  ctx.strokeStyle = "rgba(0,0,0,0.7)";
+  ctx.stroke();
+  return ctx.getImageData(0, 0, w, h);
+}
+
+function aircraftToGeoJSON(list: AircraftPosition[]): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: list
+      .filter((a) => a.longitude != null && a.latitude != null &&
+                     Math.abs(a.longitude) <= 180 && Math.abs(a.latitude) <= 90)
+      .map((a) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [a.longitude, a.latitude] },
+        properties: {
+          icao24: a.icao24,
+          callsign: a.callsign?.trim() || a.icao24.toUpperCase(),
+          country: a.origin_country || "未知",
+          altitude: a.altitude ?? null,
+          velocity: a.velocity ?? null,
+          heading: a.heading ?? 0,
+          vertical_rate: a.vertical_rate ?? null,
+          squawk: a.squawk || "—",
+          on_ground: a.on_ground ? 1 : 0,
+          icon: bandFor(a),
+        },
+      })),
+  };
+}
+
+// ── 组件 ──────────────────────────────────────────────────────────────────────
+
+interface MapViewProps { onMapReady?: (map: maplibregl.Map) => void; }
+
+export default function MapView({ onMapReady }: MapViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [mapObj, setMapObj] = useState<maplibregl.Map | null>(null);
+  const mapRef    = useRef<maplibregl.Map | null>(null);
+  const currentBM = useRef("carto-dark");
+  const cleanupNavRef = useRef<(() => void) | null>(null);
+
+  const { longitude, latitude, zoom, activeBasemapId, activeLayerIds, setViewport } = useMapStore();
+  const flyTarget = useMapStore((s) => s.flyTarget);
+  const projection = useMapStore((s) => s.projection);
+  const { aircraft } = useDataStore();
+  const showAircraft = activeLayerIds.has("aircraft");
+
+  // 飞向目标（搜索、点击气旋列表等触发）
+  useEffect(() => {
+    if (flyTarget && mapRef.current) {
+      mapRef.current.flyTo({ center: [flyTarget.lon, flyTarget.lat], zoom: flyTarget.zoom, duration: 1600, essential: true });
+    }
+  }, [flyTarget]);
+
+  // 初始化地图
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    let style: string | maplibregl.StyleSpecification = STYLE_URLS[currentBM.current] || DEFAULT_STYLE;
+    if (RASTER_CONFIGS[currentBM.current]) style = buildRasterStyle(currentBM.current);
+
+    const m = new maplibregl.Map({
+      container: containerRef.current,
+      style,
+      center: [longitude, latitude],
+      zoom,
+      minZoom: 1,
+      maxZoom: 18,
+      maxPitch: 85,               // 放平到接近地平线（谷歌地球式低空贴地观察；默认仅 60）
+      renderWorldCopies: false,
+      attributionControl: false,
+      fadeDuration: 0,            // 减少图层淡入计算，提升流畅度
+      // ── 谷歌地球式导航（左键平移 / 右键拖拽缩放 / 中键拖拽调角度）──
+      dragRotate: false,         // 关掉默认“右键旋转”，右键改作缩放
+      touchPitch: true,          // 双指上下推 = 俯仰（触屏）
+      dragPan: { inertia: true } as any, // 左键拖拽平移 + 惯性滑行
+    });
+    // 初始投影（平面 / 三维地球）
+    try { m.setProjection({ type: useMapStore.getState().projection } as any); } catch { /* */ }
+
+    // 滚轮缩放朝向光标、平滑连续（谷歌地球式）
+    try { m.scrollZoom.setZoomRate(1 / 200); m.scrollZoom.setWheelZoomRate(1 / 200); } catch { /* */ }
+
+    // ── 谷歌地球式自定义拖拽：右键=缩放（上下），中键(按住滚轮)=旋转+俯仰 ──
+    {
+      const canvas = m.getCanvas();
+      let drag: null | "zoom" | "orbit" = null;
+      let lx = 0, ly = 0;
+      const onDown = (e: MouseEvent) => {
+        const st = useMapStore.getState();
+        const inTool = st.measureMode !== "off" || st.queryMode !== "off";
+        if (e.button === 2 && !inTool) { drag = "zoom"; ly = e.clientY; e.preventDefault(); }
+        else if (e.button === 1) { drag = "orbit"; lx = e.clientX; ly = e.clientY; e.preventDefault(); }
+        if (drag) { canvas.style.cursor = drag === "zoom" ? "ns-resize" : "move"; }
+      };
+      const onMove = (e: MouseEvent) => {
+        if (!drag) return;
+        if (drag === "zoom") {
+          const dy = e.clientY - ly; ly = e.clientY;
+          m.setZoom(m.getZoom() - dy * 0.011);            // 上拖放大 / 下拖缩小
+        } else {
+          const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+          m.setBearing(m.getBearing() + dx * 0.4);        // 向左拖=画面向左转 / 向右拖=向右转
+          m.setPitch(Math.max(0, Math.min(85, m.getPitch() - dy * 0.4))); // 下拖=俯视(垂直) / 上拖=放平(贴地平线)
+        }
+      };
+      const onUp = () => { if (drag) { drag = null; canvas.style.cursor = ""; } };
+      const onCtx = (e: Event) => e.preventDefault();     // 屏蔽右键浏览器菜单（测量撤销走 MapLibre contextmenu 事件，不受影响）
+      canvas.addEventListener("mousedown", onDown);
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+      canvas.addEventListener("contextmenu", onCtx);
+      cleanupNavRef.current = () => {
+        canvas.removeEventListener("mousedown", onDown);
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        canvas.removeEventListener("contextmenu", onCtx);
+      };
+    }
+
+    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    m.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+    // 比例尺改用右下角自绘的专业比例尺组件 <ScaleBar />（兼容平面/球体投影）
+
+    // 节流视口写回 store（避免每帧 setState 触发 React 重渲染 → 卡顿）
+    const store = useMapStore.getState();
+    let rafPending = false;
+    const writeView = () => {
+      const c = m.getCenter();
+      const z = m.getZoom();
+      // 相机视点海拔（米）：cameraToCenterDistance(px) × 米/像素 × cos(俯仰)
+      const mpp = (156543.03392804097 * Math.cos((c.lat * Math.PI) / 180)) / Math.pow(2, z);
+      const h = m.getCanvas().clientHeight || m.getContainer().clientHeight || 600;
+      const distPx = 1.5 * h; // 0.5 / tan(fov/2)，默认 fov≈36.87° → 1.5
+      const alt = distPx * mpp * Math.cos((m.getPitch() * Math.PI) / 180);
+      useMapStore.getState().setCameraAltitude(Number.isFinite(alt) ? alt : 0);
+      setViewport({ longitude: c.lng, latitude: c.lat, zoom: z, bearing: m.getBearing(), pitch: m.getPitch() });
+    };
+    m.on("move", () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => { rafPending = false; writeView(); });
+    });
+    writeView();
+
+    // 鼠标实时坐标（节流）
+    let cursorPending = false;
+    m.on("mousemove", (e) => {
+      if (cursorPending) return;
+      cursorPending = true;
+      requestAnimationFrame(() => {
+        cursorPending = false;
+        store.setCursor([e.lngLat.lng, e.lngLat.lat]);
+      });
+    });
+    m.on("mouseout", () => store.setCursor(null));
+
+    mapRef.current = m;
+    setMapObj(m);
+    currentBM.current = activeBasemapId;
+    onMapReady?.(m);
+
+    return () => {
+      cleanupNavRef.current?.();
+      cleanupNavRef.current = null;
+      mapRef.current = null;
+      setMapObj(null);
+      m.remove();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 底图切换
+  useEffect(() => {
+    if (!mapRef.current || activeBasemapId === currentBM.current) return;
+    currentBM.current = activeBasemapId;
+    if (RASTER_CONFIGS[activeBasemapId]) {
+      // 各栅格源的 maxzoom 不同（Esri 19 / Sentinel-2 15 / GIBS 9），
+      // source 的 maxzoom 只在创建时生效、setTiles() 不会更新它，
+      // 故栅格间切换一律整体重建样式，避免越界请求导致瓦片 404。
+      mapRef.current.setStyle(buildRasterStyle(activeBasemapId), { diff: false });
+    } else {
+      mapRef.current.setStyle(STYLE_URLS[activeBasemapId] || DEFAULT_STYLE, { diff: false });
+    }
+  }, [activeBasemapId, mapObj]);
+
+  // 投影切换：平面墨卡托 ↔ 三维地球（切底图后样式重载需重新应用）
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => { try { map.setProjection({ type: projection } as any); } catch { /* */ } };
+    apply();
+    map.on("styledata", apply);
+    return () => { map.off("styledata", apply); };
+  }, [projection, mapObj]);
+
+  // 飞机图层：GeoJSON 源 + 符号图层（GPU 渲染，数千架不卡）
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const ensure = () => {
+      if (!map.isStyleLoaded()) return;
+      try {
+        // 图标（setStyle 会清空，需重加）
+        for (const b of AC_BANDS) {
+          if (!map.hasImage(b.id)) map.addImage(b.id, makePlaneIcon(b.color), { pixelRatio: 2 });
+        }
+        if (!map.getSource(AC_SRC)) {
+          map.addSource(AC_SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        }
+        if (!map.getLayer(AC_LAYER)) {
+          map.addLayer({
+            id: AC_LAYER, type: "symbol", source: AC_SRC,
+            layout: {
+              "icon-image": ["get", "icon"],
+              "icon-rotate": ["get", "heading"],
+              "icon-rotation-alignment": "map",
+              "icon-allow-overlap": true,
+              "icon-ignore-placement": true,
+              "icon-size": 0.8,
+            },
+          });
+        }
+      } catch (e) { console.warn("aircraft layer:", e); }
+    };
+
+    ensure();
+    map.on("styledata", ensure);
+    // 点击/悬停交互集中在 MapInteractions 处理（含测量优先级）
+    return () => { map.off("styledata", ensure); };
+  }, [mapObj]);
+
+  // 更新飞机数据
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const src = map.getSource(AC_SRC) as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    src.setData(showAircraft ? aircraftToGeoJSON(aircraft) : { type: "FeatureCollection", features: [] });
+  }, [mapObj, showAircraft, aircraft]);
+
+  return <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />;
+}

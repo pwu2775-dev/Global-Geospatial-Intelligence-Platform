@@ -1,0 +1,317 @@
+"""人道主义 / 冲突事件信源聚合。
+
+- ACLED：武装冲突事件（战斗/爆炸/抗议等，含伤亡数与精确经纬度）。
+  需免费注册后以 OAuth2 密码模式取 token（.env: ACLED_USERNAME / ACLED_PASSWORD）。
+- ReliefWeb：联合国 OCHA 灾害与人道主义危机通报。
+  v2 接口需经审批的 appname（.env: RELIEFWEB_APPNAME），申请免费。
+- WHO：疾病暴发通报（Disease Outbreak News），完全免密钥；
+  但其数据无地理字段，国名嵌在标题中，需按国名词典解析后落图。
+
+三者均在缺少凭据/不可达时优雅降级为空并附说明，不影响其它功能。
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import time
+
+import httpx
+from fastapi import APIRouter, Query
+
+from app.config import settings
+
+router = APIRouter(prefix="/humanitarian", tags=["humanitarian"])
+
+_UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
+_cache: dict[str, tuple[float, object]] = {}
+
+# 国名词典（含官方名/通用名/别名 + 质心坐标），用于 WHO 标题地名解析与国名归一
+_COUNTRIES_URLS = [
+    "https://cdn.jsdelivr.net/gh/mledoze/countries@master/countries.json",
+    "https://fastly.jsdelivr.net/gh/mledoze/countries@master/countries.json",
+]
+
+_ACLED_TOKEN_URL = "https://acleddata.com/oauth/token"
+_ACLED_READ_URL = "https://acleddata.com/api/acled/read"
+_RELIEFWEB_URL = "https://api.reliefweb.int/v2/disasters"
+_WHO_DON_URL = "https://www.who.int/api/news/diseaseoutbreaknews"
+
+
+def _strip_html(s: str | None) -> str:
+    if not s:
+        return ""
+    return html.unescape(re.sub(r"<[^>]+>", " ", s)).replace("\xa0", " ").strip()
+
+
+# ── 国名词典 ──────────────────────────────────────────────────────────────────
+
+async def _country_index() -> list[tuple[str, dict]]:
+    """[(小写国名/别名, {code,name,lat,lon}) …]，按名称长度降序（长名优先匹配，
+    避免 "Congo" 抢占 "Democratic Republic of the Congo"）。"""
+    key, now = "hum:countries", time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 86400:
+        return hit[1]  # type: ignore[return-value]
+    data = None
+    async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
+        for url in _COUNTRIES_URLS:
+            try:
+                r = await c.get(url)
+                if r.status_code == 200:
+                    data = r.json()
+                    break
+            except (httpx.HTTPError, ValueError):
+                continue
+    if not isinstance(data, list):
+        stale = _cache.get(key)
+        return stale[1] if stale else []  # type: ignore[return-value]
+
+    idx: dict[str, dict] = {}
+    for c in data:
+        ll = c.get("latlng") or []
+        if len(ll) != 2:
+            continue
+        meta = {
+            "code": c.get("cca2"),
+            "name": (c.get("name") or {}).get("common"),
+            "lat": float(ll[0]),
+            "lon": float(ll[1]),
+        }
+        names = [
+            (c.get("name") or {}).get("common"),
+            (c.get("name") or {}).get("official"),
+            *[a for a in (c.get("altSpellings") or []) if len(a) > 3],  # 跳过 2 字母码，误匹配率高
+        ]
+        for n in names:
+            if n and len(n) >= 4:
+                idx.setdefault(n.lower(), meta)
+    out = sorted(idx.items(), key=lambda kv: -len(kv[0]))
+    _cache[key] = (now, out)
+    return out
+
+
+async def _geoparse(text: str, limit: int = 3) -> list[dict]:
+    """从自由文本中提取国家（按词边界匹配，长名优先，去重）。"""
+    idx = await _country_index()
+    low = (text or "").lower()
+    found: list[dict] = []
+    seen: set[str] = set()
+    taken: list[tuple[int, int]] = []       # 已匹配区间，防止子串重复命中
+    for name, meta in idx:
+        pos = low.find(name)
+        if pos < 0:
+            continue
+        # 词边界校验
+        if pos > 0 and low[pos - 1].isalpha():
+            continue
+        end = pos + len(name)
+        if end < len(low) and low[end].isalpha():
+            continue
+        if any(pos >= a and end <= b for a, b in taken):
+            continue
+        code = meta.get("code")
+        if code in seen:
+            continue
+        seen.add(code)
+        taken.append((pos, end))
+        found.append(meta)
+        if len(found) >= limit:
+            break
+    return found
+
+
+# ── ACLED（武装冲突事件）──────────────────────────────────────────────────────
+
+async def _acled_token() -> str | None:
+    """OAuth2 密码模式取 access_token（缓存至过期前 60s）。"""
+    user = getattr(settings, "acled_username", "") or ""
+    pw = getattr(settings, "acled_password", "") or ""
+    if not user or not pw:
+        return None
+    key, now = "hum:acled:token", time.time()
+    hit = _cache.get(key)
+    if hit and now < hit[0]:
+        return hit[1]  # type: ignore[return-value]
+    try:
+        async with httpx.AsyncClient(timeout=25, headers=_UA, follow_redirects=True) as c:
+            r = await c.post(_ACLED_TOKEN_URL, data={
+                "grant_type": "password", "username": user, "password": pw, "client_id": "acled",
+            })
+            r.raise_for_status()
+            j = r.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    tok = j.get("access_token")
+    if not tok:
+        return None
+    _cache[key] = (now + max(60, int(j.get("expires_in") or 3600)) - 60, tok)
+    return tok
+
+
+@router.get("/acled")
+async def acled_events(
+    days: int = Query(30, ge=1, le=180, description="回溯天数"),
+    country: str = Query("", max_length=60),
+    limit: int = Query(600, ge=1, le=2000),
+):
+    """ACLED 武装冲突事件（战斗/爆炸/暴力事件/抗议等，含经纬度与伤亡数）。"""
+    token = await _acled_token()
+    if not token:
+        return {"events": [], "enabled": False,
+                "note": "未配置 ACLED_USERNAME / ACLED_PASSWORD。"
+                        "免费注册：https://acleddata.com/register/ ，随后填入根目录 .env 即可启用。"}
+    key = f"hum:acled:{days}:{country}:{limit}"
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 900:      # 15 分钟
+        return hit[1]
+    import datetime as _dt
+    start = (_dt.date.today() - _dt.timedelta(days=days)).isoformat()
+    params: dict = {"event_date": start, "event_date_where": ">=", "limit": limit}
+    if country:
+        params["country"] = country
+    try:
+        async with httpx.AsyncClient(timeout=40, headers={**_UA, "Authorization": f"Bearer {token}"},
+                                     follow_redirects=True) as c:
+            r = await c.get(_ACLED_READ_URL, params=params)
+            r.raise_for_status()
+            j = r.json()
+    except (httpx.HTTPError, ValueError):
+        return {"events": [], "enabled": True, "note": "ACLED 暂不可达。"}
+
+    out = []
+    for e in (j.get("data") or []):
+        try:
+            lat, lon = float(e.get("latitude")), float(e.get("longitude"))
+        except (TypeError, ValueError):
+            continue
+        out.append({
+            "id": e.get("event_id_cnty"),
+            "date": e.get("event_date"),
+            "type": e.get("event_type"),
+            "sub_type": e.get("sub_event_type"),
+            "actor1": e.get("actor1"),
+            "actor2": e.get("actor2"),
+            "country": e.get("country"),
+            "admin1": e.get("admin1"),
+            "location": e.get("location"),
+            "fatalities": int(e.get("fatalities") or 0),
+            "notes": (e.get("notes") or "")[:600],
+            "source": e.get("source"),
+            "lat": lat, "lon": lon,
+        })
+    res = {"events": out, "enabled": True, "count": len(out), "source": "ACLED"}
+    _cache[key] = (now, res)
+    return res
+
+
+# ── ReliefWeb（联合国灾害通报）────────────────────────────────────────────────
+
+@router.get("/reliefweb")
+async def reliefweb_disasters(
+    status: str = Query("alert,ongoing", description="alert / ongoing / past，逗号分隔"),
+    limit: int = Query(200, ge=1, le=500),
+):
+    """ReliefWeb（UN OCHA）灾害与人道主义危机（含国家坐标）。"""
+    appname = getattr(settings, "reliefweb_appname", "") or ""
+    if not appname:
+        return {"disasters": [], "enabled": False,
+                "note": "未配置 RELIEFWEB_APPNAME。ReliefWeb v2 需经审批的 appname，"
+                        "免费申请：https://apidoc.reliefweb.int/parameters#appname"}
+    key = f"hum:rw:{status}:{limit}"
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 1800:     # 30 分钟
+        return hit[1]
+
+    params: list[tuple[str, str]] = [
+        ("appname", appname), ("profile", "full"), ("limit", str(limit)),
+        ("sort[]", "date:desc"),
+    ]
+    for i, st in enumerate([s.strip() for s in status.split(",") if s.strip()]):
+        params.append((f"filter[conditions][0][conditions][{i}][field]", "status"))
+        params.append((f"filter[conditions][0][conditions][{i}][value]", st))
+    params.append(("filter[conditions][0][operator]", "OR"))
+    try:
+        async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
+            r = await c.get(_RELIEFWEB_URL, params=params)
+            r.raise_for_status()
+            j = r.json()
+    except (httpx.HTTPError, ValueError):
+        return {"disasters": [], "enabled": True, "note": "ReliefWeb 暂不可达。"}
+
+    out = []
+    for d in (j.get("data") or []):
+        f = d.get("fields") or {}
+        lat = lon = None
+        cname = None
+        for ct in (f.get("country") or []):
+            loc = ct.get("location") or {}
+            if loc.get("lat") is not None:
+                lat, lon = float(loc["lat"]), float(loc["lon"])
+                cname = ct.get("name")
+                break
+        if lat is None:
+            continue
+        out.append({
+            "id": d.get("id"),
+            "name": f.get("name"),
+            "status": (f.get("status") or ""),
+            "date": (f.get("date") or {}).get("created"),
+            "country": cname,
+            "types": [t.get("name") for t in (f.get("type") or [])],
+            "url": f.get("url"),
+            "description": _strip_html(f.get("description"))[:600],
+            "lat": lat, "lon": lon,
+        })
+    res = {"disasters": out, "enabled": True, "count": len(out), "source": "ReliefWeb (UN OCHA)"}
+    _cache[key] = (now, res)
+    return res
+
+
+# ── WHO（疾病暴发通报）────────────────────────────────────────────────────────
+
+@router.get("/who")
+async def who_outbreaks(limit: int = Query(60, ge=1, le=200)):
+    """WHO 疾病暴发通报（Disease Outbreak News）。免密钥；
+    原始数据无地理字段，故按标题中的国名解析出坐标后落图。"""
+    key, now = f"hum:who:{limit}", time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 3600:     # 1 小时
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
+            r = await c.get(_WHO_DON_URL, params={
+                "$orderby": "PublicationDateAndTime desc", "$top": limit,
+            })
+            r.raise_for_status()
+            j = r.json()
+    except (httpx.HTTPError, ValueError):
+        return {"outbreaks": [], "note": "WHO 暂不可达。"}
+
+    out = []
+    for it in (j.get("value") or []):
+        title = (it.get("Title") or "").strip()
+        if not title:
+            continue
+        countries = await _geoparse(title)
+        summary = _strip_html(it.get("Summary")) or _strip_html(it.get("Overview"))
+        url = it.get("ItemDefaultUrl") or ""
+        item = {
+            "id": it.get("Id"),
+            "title": title,
+            "date": it.get("PublicationDateAndTime") or it.get("PublicationDate"),
+            "summary": summary[:600],
+            "url": f"https://www.who.int/emergencies/disease-outbreak-news/item{url}" if url else None,
+            "countries": [c["name"] for c in countries],
+            # 主国家坐标用于落图；无法解析出国家的条目仅在列表中呈现
+            "lat": countries[0]["lat"] if countries else None,
+            "lon": countries[0]["lon"] if countries else None,
+        }
+        out.append(item)
+    res = {"outbreaks": out, "count": len(out),
+           "mapped": sum(1 for o in out if o["lat"] is not None),
+           "source": "WHO Disease Outbreak News"}
+    _cache[key] = (now, res)
+    return res

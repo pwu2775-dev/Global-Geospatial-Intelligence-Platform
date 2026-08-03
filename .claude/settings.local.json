@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Recurse -Depth 1 \"M:\\\\Global Geospatial Intelligence Platform\")",
+      "Bash(Select-Object Mode, Name, Length)",
+      "Bash(Format-Table -AutoSize)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('app/api/v1/osint.py', encoding='utf-8'\\).read\\(\\)\\); ast.parse\\(open\\('app/api/v1/map.py', encoding='utf-8'\\).read\\(\\)\\); print\\('backend OK'\\)\")",
+      "Bash(npx tsc *)",
+      "Bash(npx vite *)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('app/api/v1/status.py', encoding='utf-8'\\).read\\(\\)\\); ast.parse\\(open\\('app/api/router.py', encoding='utf-8'\\).read\\(\\)\\); print\\('backend OK'\\)\")"
+    ]
+  }
+}

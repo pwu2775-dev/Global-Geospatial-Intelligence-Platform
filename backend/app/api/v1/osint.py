@@ -1,0 +1,1440 @@
+"""OSINT data sources — proxies for feeds needing CORS/timestamp handling.
+
+Raster tile sources (NASA GIBS, OpenRailwayMap, OpenSeaMap, RainViewer) are added
+directly client-side; here we proxy the JSON feeds (USGS quakes, GDACS disasters)
+and provide RainViewer's latest radar timestamp.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from datetime import datetime, timezone
+from urllib.parse import quote
+
+import httpx
+from fastapi import APIRouter, Body, Query
+
+from app.api.v1 import osint_data as D
+
+
+def _parse_trackdate(s):
+    """GDACS trackdate 'DD/MM/YYYY HH:MM:SS' → (短标签 'MM-DD HH:MM', 是否预报)。"""
+    if not s:
+        return None, False
+    try:
+        dt = datetime.strptime(s, "%d/%m/%Y %H:%M:%S").replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return None, False
+    return dt.strftime("%m-%d %H:%M"), dt > datetime.now(timezone.utc)
+
+router = APIRouter(prefix="/osint", tags=["osint"])
+
+_WIND = D.WIND
+_SOLAR = D.SOLAR
+_THERMAL = D.THERMAL
+_POLAR = D.POLAR
+_RADIO = D.RADIO
+_OBSERVATORY = D.OBSERVATORY
+_OILFIELD = D.OILFIELD
+_OFFSHORE = D.OFFSHORE
+_SPECIAL = D.SPECIAL
+_CITIES = D.CITIES
+
+_cache: dict[str, tuple[float, object]] = {}
+
+
+async def _cached_get(key: str, url: str, ttl: float):
+    now = time.time()
+    if key in _cache and now - _cache[key][0] < ttl:
+        return _cache[key][1]
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.get(url, headers={"User-Agent": "GGIP/1.0"})
+        r.raise_for_status()
+        data = r.json()
+    _cache[key] = (now, data)
+    return data
+
+
+def _store(key: str, now: float, value):
+    _cache[key] = (now, value)
+    return value
+
+
+async def _cached_get_multi(key: str, urls: list[str], ttl: float):
+    """依次尝试多个镜像 URL（首个成功即用），任一成功则缓存。
+    用于 raw.githubusercontent.com 等在部分网络下不稳定的源（优先走 jsDelivr 镜像）。"""
+    now = time.time()
+    if key in _cache and now - _cache[key][0] < ttl:
+        return _cache[key][1]
+    last_exc: Exception | None = None
+    async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "GGIP/1.0"}, follow_redirects=True) as client:
+        for url in urls:
+            try:
+                r = await client.get(url)
+                r.raise_for_status()
+                data = r.json()
+                _cache[key] = (now, data)
+                return data
+            except (httpx.HTTPError, ValueError) as exc:
+                last_exc = exc
+                continue
+    raise last_exc or RuntimeError("all mirrors failed")
+
+
+@router.get("/earthquakes")
+async def earthquakes(
+    period: str = Query("day", pattern="^(hour|day|week|month)$"),
+    min_mag: float = Query(2.5, ge=0, le=10),
+):
+    """USGS earthquakes (GeoJSON) for the given period, filtered by magnitude."""
+    mag_key = "significant" if min_mag >= 6 else ("4.5" if min_mag >= 4.5 else ("2.5" if min_mag >= 2.5 else "1.0"))
+    url = f"https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/{mag_key}_{period}.geojson"
+    try:
+        data = await _cached_get(f"quake:{mag_key}:{period}", url, ttl=300)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+    return data
+
+
+@router.get("/disasters")
+async def disasters():
+    """GDACS global disaster alerts (GeoJSON)."""
+    url = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP"
+    try:
+        return await _cached_get("gdacs", url, ttl=600)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+# ── 冲突态势：实时战线 + 静态/半静态冲突区 ──────────────────────────────────────
+
+# 静态/半静态冲突区（参照公开 OSINT 整理，非实时；前端须明确标注"静态/半静态"）。
+# severity: war(交战) / high(高烈度) / elevated(紧张)。as_of 为资料截至月份。
+_CONFLICT_ZONES = [
+    ("ukraine", "乌克兰战争", "war", 48.5, 31.2, "俄乌战争，东部及南部活跃战线（实时战线见 DeepStateMap 图层）。", "https://deepstatemap.live/"),
+    ("gaza", "加沙冲突", "war", 31.35, 34.35, "加沙地带军事行动与人道危机。", "https://israelpalestine.liveuamap.com/"),
+    ("sudan", "苏丹内战", "war", 15.0, 30.0, "苏丹武装部队(SAF)与快速支援部队(RSF)冲突。", "https://liveuamap.com/"),
+    ("myanmar", "缅甸内战", "war", 19.5, 96.5, "军政府与反对派武装的内部冲突。", "https://liveuamap.com/"),
+    ("yemen", "也门战争", "war", 15.5, 48.0, "胡塞武装行动、红海海上威胁与联军打击。", "https://yemen.liveuamap.com/"),
+    ("drc", "刚果(金)东部冲突", "war", -1.0, 28.5, "M23 反叛攻势与东部地区动荡。", "https://drc.liveuamap.com/"),
+    ("syria", "叙利亚", "high", 35.0, 38.5, "持续内战与局部叛乱。", "https://syria.liveuamap.com/"),
+    ("lebanon", "黎巴嫩边境", "high", 33.377, 35.483, "黎巴嫩南部跨境军事行动。", "https://lebanon.liveuamap.com/"),
+    ("red-sea", "红海航运威胁", "high", 16.0, 40.0, "胡塞武装对过往船只的反舰导弹与无人机袭击。", "https://yemen.liveuamap.com/"),
+    ("sahel", "萨赫勒动荡", "high", 14.0, 5.0, "马里、布基纳法索、尼日尔的叛乱与政变。", "https://africa.liveuamap.com/"),
+    ("somalia", "索马里", "high", 5.0, 46.0, "青年党叛乱与反恐行动。", "https://africa.liveuamap.com/"),
+    ("taiwan-strait", "台湾海峡", "elevated", 24.0, 119.5, "军事演训增多与地区紧张。", "https://china.liveuamap.com/"),
+    ("korean-dmz", "朝鲜半岛军事分界线", "elevated", 38.3, 127.0, "跨境对峙与军事姿态。", "https://liveuamap.com/"),
+    ("iraq", "伊拉克动荡", "elevated", 33.3, 44.4, "民兵活动与反恐行动。", "https://iraq.liveuamap.com/"),
+    ("ethiopia", "埃塞俄比亚", "elevated", 9.0, 38.7, "多地民族矛盾与地区冲突。", "https://africa.liveuamap.com/"),
+]
+_CONFLICT_AS_OF = "2026-06"  # 静态资料截至月份（更新时同步修改）
+
+
+@router.get("/conflicts")
+async def conflict_zones():
+    """全球冲突/紧张区（静态/半静态，参照公开 OSINT 整理，非实时）。
+    属性含 severity(war/high/elevated)、desc、source_url、as_of、static=true。"""
+    return {
+        "type": "FeatureCollection",
+        "meta": {"static": True, "as_of": _CONFLICT_AS_OF,
+                 "note": "静态/半静态汇编，非实时；实时战线请启用乌克兰战线图层"},
+        "features": [
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+             "properties": {"id": i, "name": n, "severity": sev, "desc": d,
+                            "source_url": url, "as_of": _CONFLICT_AS_OF, "static": True}}
+            for i, n, sev, lat, lon, d, url in _CONFLICT_ZONES
+        ],
+    }
+
+
+@router.get("/frontlines")
+async def frontlines():
+    """乌克兰实时战线（DeepStateMap, GeoJSON 多边形）。
+    返回内层 FeatureCollection；每个要素自带 fill/stroke 颜色（占领状态语义）。
+    缓存 30 分钟。来源：deepstatemap.live（数据按其条款使用）。"""
+    key = "frontlines"
+    now = time.time()
+    if key in _cache and now - _cache[key][0] < 1800:
+        return _cache[key][1]
+    url = "https://deepstatemap.live/api/history/last"
+    try:
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True) as client:
+            r = await client.get(url, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GGIP/1.0",
+                "Accept": "application/json", "Referer": "https://deepstatemap.live/",
+            })
+            r.raise_for_status()
+            raw = r.json()
+        fc = raw.get("map") if isinstance(raw, dict) else None
+        if not fc or fc.get("type") != "FeatureCollection":
+            raise ValueError("unexpected DeepStateMap payload")
+        fc["meta"] = {"source": "DeepStateMap", "datetime": raw.get("datetime"), "realtime": True}
+        _cache[key] = (now, fc)
+        return fc
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+# ── 批次三：环境 / 赛博 / 全球新闻 ──────────────────────────────────────────────
+
+@router.get("/aurora")
+async def aurora():
+    """极光带预报（NOAA SWPC OVATION）。GeoJSON 点(prob 概率%)，按概率过滤+降采样。"""
+    key, now = "aurora", time.time()
+    if key in _cache and now - _cache[key][0] < 300:
+        return _cache[key][1]
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get("https://services.swpc.noaa.gov/json/ovation_aurora_latest.json",
+                                  headers={"User-Agent": "GGIP/1.0"})
+            r.raise_for_status()
+            raw = r.json()
+        feats = []
+        for i, c in enumerate(raw.get("coordinates", [])):
+            if len(c) < 3 or c[2] < 8 or i % 2:  # 概率过低或降采样跳过
+                continue
+            lon = c[0] - 360 if c[0] > 180 else c[0]
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, c[1]]},
+                          "properties": {"prob": c[2]}})
+        return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                                 "meta": {"source": "NOAA SWPC OVATION", "forecast_time": raw.get("Forecast Time"), "realtime": True}})
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/weather-alerts")
+async def weather_alerts():
+    """美国国家气象局(NWS)活跃天气预警(GeoJSON 多边形，仅含几何要素)。"""
+    key, now = "nws-alerts", time.time()
+    if key in _cache and now - _cache[key][0] < 300:
+        return _cache[key][1]
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            r = await client.get("https://api.weather.gov/alerts/active?status=actual&message_type=alert",
+                                  headers={"User-Agent": "GGIP/1.0 (situational-awareness)", "Accept": "application/geo+json"})
+            r.raise_for_status()
+            raw = r.json()
+        feats = [f for f in raw.get("features", []) if f.get("geometry")]
+        return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                                 "meta": {"source": "NWS", "count": len(feats), "realtime": True}})
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/air-quality")
+async def air_quality():
+    """全球主要城市空气质量(Open-Meteo, 无密钥)。PM2.5 + US AQI。"""
+    key, now = "airq", time.time()
+    if key in _cache and now - _cache[key][0] < 1800:
+        return _cache[key][1]
+    cities = _CITIES
+    lats = ",".join(str(c[2][1]) for c in cities)
+    lons = ",".join(str(c[2][0]) for c in cities)
+    url = (f"https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lats}&longitude={lons}"
+           "&current=pm2_5,us_aqi")
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            r = await client.get(url)
+            r.raise_for_status()
+            arr = r.json()
+        if isinstance(arr, dict):
+            arr = [arr]
+        feats = []
+        for c, res in zip(cities, arr):
+            cur = res.get("current", {})
+            if cur.get("pm2_5") is None:
+                continue
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": c[2]},
+                          "properties": {"name": c[0], "pm2_5": cur.get("pm2_5"), "us_aqi": cur.get("us_aqi")}})
+        return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                                 "meta": {"source": "Open-Meteo Air Quality", "realtime": True}})
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/cyber-threats")
+async def cyber_threats():
+    """活跃僵尸网络 C2 服务器(abuse.ch Feodo Tracker)，经 ip-api 地理定位。"""
+    key, now = "cyber", time.time()
+    if key in _cache and now - _cache[key][0] < 3600:
+        return _cache[key][1]
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            r = await client.get("https://feodotracker.abuse.ch/downloads/ipblocklist.json",
+                                  headers={"User-Agent": "GGIP/1.0"})
+            r.raise_for_status()
+            rows = r.json()
+            ips = [{"query": x["ip_address"]} for x in rows if x.get("ip_address")][:100]
+            geo = {}
+            if ips:
+                g = await client.post("http://ip-api.com/batch?fields=status,lat,lon,country,query", json=ips)
+                if g.status_code == 200:
+                    for e in g.json():
+                        if e.get("status") == "success":
+                            geo[e["query"]] = e
+        feats = []
+        for x in rows:
+            e = geo.get(x.get("ip_address"))
+            if not e:
+                continue
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [e["lon"], e["lat"]]},
+                          "properties": {"ip": x.get("ip_address"), "malware": x.get("malware"), "port": x.get("port"),
+                                         "as_name": x.get("as_name"), "country": e.get("country"),
+                                         "first_seen": x.get("first_seen"), "last_online": x.get("last_online")}})
+        return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                                 "meta": {"source": "abuse.ch Feodo Tracker + ip-api", "realtime": True}})
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+def _parse_gdelt_pointdata(text: str):
+    feats = []
+    for line in text.strip().split("\n"):
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        try:
+            lat, lon = float(parts[0]), float(parts[1])
+        except ValueError:
+            continue
+        if lat == 0 and lon == 0:
+            continue
+        name = re.sub(r"<[^>]*>", "", parts[2]).strip()[:160]
+        feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                      "properties": {"name": name, "url": parts[3] if len(parts) > 3 else ""}})
+    return feats
+
+
+@router.get("/gdelt")
+async def gdelt_news():
+    """GDELT 全球新闻地理热点(DOC pointdata)。上游限流较严，缓存30分钟，失败回退上次/空。"""
+    key, now = "gdelt", time.time()
+    if key in _cache and now - _cache[key][0] < 1800:
+        return _cache[key][1]
+    empty = {"type": "FeatureCollection", "features": [], "meta": {"source": "GDELT", "note": "上游限流或暂无数据，稍后自动刷新"}}
+    q = quote("conflict OR protest OR disaster OR attack")
+    url = f"https://api.gdeltproject.org/api/v2/doc/doc?query={q}&mode=pointdata&format=csv&timespan=24h&maxrecords=200"
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(url, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"})
+        if r.status_code != 200 or "<!DOCTYPE" in r.text or "limit" in r.text.lower():
+            return _cache.get(key, (0, empty))[1]
+        feats = _parse_gdelt_pointdata(r.text)
+        if not feats:
+            return _cache.get(key, (0, empty))[1]
+        return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                                 "meta": {"source": "GDELT DOC 2.0", "realtime": True}})
+    except Exception:  # noqa: BLE001
+        return _cache.get(key, (0, empty))[1]
+
+
+# ── 批次四：CCTV / 互联网中断 / 海事要冲 / 制裁检索 / Telegram ────────────────────
+
+@router.get("/cctv")
+async def cctv():
+    """公共交通摄像头汇聚(伦敦TfL / 华盛顿WSDOT / 新加坡LTA / 荷兰NDW)。GeoJSON 点(含快照URL)。"""
+    key, now = "cctv", time.time()
+    if key in _cache and now - _cache[key][0] < 300:
+        return _cache[key][1]
+    feats: list = []
+
+    async def tfl(client):
+        r = await client.get("https://api.tfl.gov.uk/Place/Type/JamCam")
+        out = []
+        for c in r.json():
+            lat, lon = c.get("lat"), c.get("lon")
+            if lat is None or lon is None:
+                continue
+            img = next((p.get("value") for p in c.get("additionalProperties", []) if p.get("key") == "imageUrl"), None)
+            out.append((c.get("commonName", "London JamCam"), lon, lat, img, "TfL 伦敦", "London"))
+        return out
+
+    async def wsdot(client):
+        r = await client.get("https://data.wsdot.wa.gov/log/public/cameras.json")
+        out = []
+        for c in r.json():
+            loc = c.get("CameraLocation") or {}
+            lat, lon = loc.get("Latitude"), loc.get("Longitude")
+            if not lat or not lon or not c.get("ImageURL"):
+                continue
+            out.append((c.get("Title", "WSDOT Camera"), lon, lat, c.get("ImageURL"), "WSDOT 华盛顿州", "Washington"))
+        return out
+
+    async def singapore(client):
+        r = await client.get("https://api.data.gov.sg/v1/transport/traffic-images")
+        out = []
+        cams = (((r.json().get("items") or [{}])[0]).get("cameras")) or []
+        for c in cams:
+            loc = c.get("location") or {}
+            if not loc.get("latitude") or not loc.get("longitude") or not c.get("image"):
+                continue
+            out.append((f"Camera {c.get('camera_id')}", loc["longitude"], loc["latitude"], c.get("image"), "LTA 新加坡", "Singapore"))
+        return out
+
+    async def ndw(client):
+        r = await client.get("https://opendata.ndw.nu/cameras.json")
+        out = []
+        for c in (r.json() or [])[:1500]:
+            lat, lon = c.get("lat"), c.get("lng") or c.get("lon")
+            if not lat or not lon:
+                continue
+            out.append((c.get("name", "NL Camera"), lon, lat, c.get("imageUrl"), "RWS 荷兰", "Netherlands"))
+        return out
+
+    import asyncio
+    async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"}) as client:
+        results = await asyncio.gather(tfl(client), wsdot(client), singapore(client), ndw(client),
+                                       return_exceptions=True)
+    for res in results:
+        if isinstance(res, Exception):
+            continue
+        for name, lon, lat, img, source, city in res:
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                          "properties": {"name": name, "feed_url": img, "source": source, "city": city}})
+    return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                             "meta": {"source": "公共交通摄像头(多源)", "count": len(feats), "realtime": True}})
+
+
+_COUNTRY_CENTROIDS = {
+    "AF": [65, 33], "AL": [20, 41], "DZ": [3, 28], "AO": [18.5, -12.5], "AR": [-64, -34], "AM": [45, 40],
+    "AU": [134, -25], "AT": [14, 47.5], "AZ": [50, 40.5], "BD": [90, 24], "BY": [28, 53], "BE": [4, 50.8],
+    "BR": [-51, -10], "BG": [25.5, 42.7], "KH": [105, 12.5], "CM": [12, 6], "CA": [-96, 62], "CL": [-71, -30],
+    "CN": [105, 35], "CO": [-72, 4], "CD": [24, -3], "CG": [15.8, -0.2], "HR": [16, 45.2], "CU": [-79.5, 22],
+    "CZ": [15.5, 49.8], "DK": [10, 56], "EC": [-78.5, -2], "EG": [30, 27], "ET": [39.5, 9], "FI": [26, 64],
+    "FR": [2, 46], "DE": [10, 51], "GH": [-1.5, 8], "GR": [22, 39], "GT": [-90.4, 15.5], "HN": [-86.6, 14.8],
+    "HU": [19.5, 47], "IN": [79, 22], "ID": [120, -5], "IR": [53, 32], "IQ": [44, 33], "IE": [-8, 53],
+    "IL": [34.8, 31.5], "IT": [12.5, 42.8], "JP": [138, 36], "JO": [36.5, 31], "KZ": [67, 48], "KE": [38, 1],
+    "KW": [47.5, 29.5], "LB": [35.8, 33.9], "LY": [17, 27], "LT": [24, 55.5], "MG": [47, -19], "MY": [112, 3],
+    "MX": [-102, 23.5], "MA": [-6, 32], "MZ": [35, -18.2], "MM": [96.5, 22], "NP": [84, 28.2], "NL": [5.5, 52.5],
+    "NZ": [174, -41], "NG": [8, 10], "NO": [8, 62], "PK": [70, 30], "PS": [35.2, 31.9], "PA": [-80, 9],
+    "PE": [-76, -10], "PH": [122, 12.5], "PL": [19.5, 52], "PT": [-8, 39.5], "RO": [25, 46], "RU": [100, 60],
+    "SA": [45, 25], "SN": [-14.5, 14.5], "RS": [21, 44], "SG": [103.8, 1.35], "SK": [19.5, 48.7], "ZA": [24, -29],
+    "KR": [128, 36], "ES": [-4, 40], "SD": [30, 15], "SE": [16, 62], "CH": [8, 47], "SY": [38, 35], "TW": [121, 23.7],
+    "TZ": [35, -6], "TH": [101, 15], "TR": [35, 39], "UA": [32, 49], "AE": [54, 24], "GB": [-2, 54], "US": [-97, 38],
+    "UZ": [65, 41.5], "VE": [-66, 8], "VN": [106, 16], "YE": [48, 15.5], "ZM": [28, -14], "ZW": [30, -20],
+}
+
+
+@router.get("/internet-outages")
+async def internet_outages():
+    """互联网中断监测(Georgia Tech IODA)。按国家定位的中断事件 GeoJSON 点。"""
+    key, now = "ioda", time.time()
+    if key in _cache and now - _cache[key][0] < 300:
+        return _cache[key][1]
+    ts = int(now)
+    url = (f"https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events?from={ts - 86400}&until={ts}"
+           "&entityType=country&limit=200")
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(url, headers={"User-Agent": "GGIP/1.0", "Accept": "application/json"})
+            r.raise_for_status()
+            events = r.json().get("data", [])
+        feats = []
+        for i, e in enumerate(events):
+            code = (e.get("location") or "").split("/")[-1]
+            cc = _COUNTRY_CENTROIDS.get(code)
+            if not cc:
+                continue
+            jlon = ((i * 137.5) % 200 - 100) / 100 * 2
+            jlat = ((i * 251.3) % 200 - 100) / 100 * 2
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [cc[0] + jlon, cc[1] + jlat]},
+                          "properties": {"country": code, "score": e.get("score", 0),
+                                         "datasource": (e.get("datasource", "") or "").replace("_", " "),
+                                         "start": e.get("start"), "duration": e.get("duration")}})
+        return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                                 "meta": {"source": "IODA (Georgia Tech)", "count": len(feats), "realtime": True}})
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+# 全球海运战略要冲（静态参照公开资料）。risk: critical/high/elevated/moderate/low
+_CHOKEPOINTS = [
+    ("霍尔木兹海峡", 56.25, 26.57, "约 2100 万桶/日 原油", "high"),
+    ("马六甲海峡", 101.50, 2.50, "约 1600 万桶/日 原油", "moderate"),
+    ("苏伊士运河", 32.34, 30.43, "约占全球贸易 12%", "elevated"),
+    ("曼德海峡", 43.33, 12.58, "约 620 万桶/日 原油", "critical"),
+    ("巴拿马运河", -79.68, 9.08, "约占全球贸易 5%", "low"),
+    ("土耳其海峡", 29.07, 41.12, "约 300 万桶/日 原油", "moderate"),
+    ("丹麦海峡", 12.60, 55.70, "约 320 万桶/日 原油", "low"),
+    ("好望角", 18.47, -34.36, "苏伊士替代航线", "low"),
+    ("台湾海峡", 119.00, 24.00, "约 88% 大型船舶经过", "elevated"),
+    ("龙目海峡", 115.72, -8.47, "马六甲替代航线", "low"),
+]
+
+
+@router.get("/chokepoints")
+async def chokepoints():
+    """全球海运战略要冲(静态)。前端叠加实时 AIS 船舶计数实现态势增强。"""
+    return {"type": "FeatureCollection",
+            "meta": {"static": True, "note": "要冲位置为静态参照；实时船舶数由前端 AIS 叠加"},
+            "features": [
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                 "properties": {"name": n, "traffic": t, "risk": risk}}
+                for n, lon, lat, t, risk in _CHOKEPOINTS
+            ]}
+
+
+# ── OFAC 制裁检索（OpenSanctions us_ofac_sdn，CC-BY）──
+_SDN_URL = "https://data.opensanctions.org/datasets/latest/us_ofac_sdn/targets.simple.csv"
+_sdn: dict = {"ts": 0.0, "rows": []}
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^0-9a-z一-鿿\s]+", " ", (s or "").lower())).strip()
+
+
+async def _load_sdn():
+    now = time.time()
+    if _sdn["rows"] and now - _sdn["ts"] < 86400:
+        return _sdn["rows"]
+    import csv
+    import io
+    async with httpx.AsyncClient(timeout=40) as client:
+        r = await client.get(_SDN_URL, headers={"Accept": "text/csv", "User-Agent": "GGIP/1.0"})
+        r.raise_for_status()
+        text = r.text
+    reader = csv.DictReader(io.StringIO(text))
+    rows = []
+    for row in reader:
+        name = (row.get("name") or "").strip()
+        if not name:
+            continue
+        aliases = [a.strip() for a in (row.get("aliases") or "").split(";") if a.strip()]
+        rows.append({
+            "id": row.get("id", ""), "schema": row.get("schema", "LegalEntity"), "name": name,
+            "aliases": aliases, "countries": [c.strip() for c in (row.get("countries") or "").split(";") if c.strip()],
+            "programs": [p.strip() for p in (row.get("program_ids") or row.get("programs") or "").split(";") if p.strip()],
+            "_norm": [_norm(name)] + [_norm(a) for a in aliases],
+        })
+    _sdn["rows"], _sdn["ts"] = rows, now
+    return rows
+
+
+@router.get("/sanctions")
+async def sanctions(query: str = Query("", min_length=0), schema: str = Query(""), limit: int = Query(25, ge=1, le=100)):
+    """OFAC SDN 制裁名单检索(OpenSanctions 镜像)。按姓名/别名子串匹配,可按类型过滤。"""
+    q = _norm(query)
+    if len(q) < 2:
+        return {"query": query, "total": 0, "matches": [], "error": "查询至少需要2个字符"}
+    try:
+        rows = await _load_sdn()
+    except Exception as exc:  # noqa: BLE001
+        return {"query": query, "total": 0, "matches": [], "error": f"名单加载失败: {exc}"}
+    exact, sub = [], []
+    seen = set()
+    for e in rows:
+        if schema and e["schema"] != schema:
+            continue
+        if any(n == q for n in e["_norm"]):
+            bucket = exact
+        elif any(q in n for n in e["_norm"]):
+            bucket = sub
+        else:
+            continue
+        if e["id"] in seen:
+            continue
+        seen.add(e["id"])
+        bucket.append({k: e[k] for k in ("id", "schema", "name", "aliases", "countries", "programs")})
+        if len(exact) + len(sub) >= limit * 4:
+            break
+    matches = (exact + sub)[:limit]
+    return {"query": query, "schema": schema or None, "total": len(matches), "matches": matches,
+            "source": "OpenSanctions / US OFAC SDN"}
+
+
+# ── Telegram 公开频道地理解析 ──
+_TG_CHANNELS = ["OSINTtechnical", "Faytuks", "Liveuamap", "war_monitor", "IntelCrab"]
+_TG_PLACES = {
+    "ukraine": [31.272, 49.487], "乌克兰": [31.272, 49.487], "kyiv": [30.523, 50.450], "基辅": [30.523, 50.450],
+    "russia": [105.318, 61.524], "俄罗斯": [105.318, 61.524], "moscow": [37.617, 55.755], "莫斯科": [37.617, 55.755],
+    "israel": [34.851, 31.046], "以色列": [34.851, 31.046], "gaza": [34.333, 31.416], "加沙": [34.333, 31.416],
+    "iran": [53.688, 32.427], "伊朗": [53.688, 32.427], "lebanon": [35.862, 33.854], "黎巴嫩": [35.862, 33.854],
+    "syria": [38.996, 34.802], "叙利亚": [38.996, 34.802], "yemen": [48.516, 15.552], "也门": [48.516, 15.552],
+    "china": [104.195, 35.861], "中国": [104.195, 35.861], "taiwan": [120.960, 23.697], "台湾": [120.960, 23.697],
+    "red sea": [40.0, 18.0], "红海": [40.0, 18.0], "sudan": [30.0, 15.0], "苏丹": [30.0, 15.0],
+    "kharkiv": [36.23, 49.99], "kherson": [32.62, 46.64], "donetsk": [37.80, 48.00], "bakhmut": [38.0, 48.59],
+    "tel aviv": [34.78, 32.08], "beirut": [35.50, 33.89], "damascus": [36.29, 33.51], "tehran": [51.39, 35.69],
+}
+_TG_RISK = ["war", "missile", "strike", "attack", "military", "conflict", "drone", "nuclear", "invasion",
+            "killed", "destroyed", "frontline", "escalation", "shelling", "airstrike"]
+
+
+def _tg_parse(html: str, channel: str):
+    items = []
+    block_re = re.compile(r'tgme_widget_message_text[^>]*>(.*?)</div>', re.S)
+    date_re = re.compile(r'tgme_widget_message_date" href="(https://t\.me/[^"]+)"[^>]*>.*?datetime="([^"]+)"', re.S)
+    dates = date_re.findall(html)
+    for i, m in enumerate(block_re.findall(html)):
+        text = re.sub(r"<br\s*/?>", "\n", m)
+        text = re.sub(r"<[^>]+>", "", text).replace("&quot;", '"').replace("&amp;", "&").strip()
+        if len(text) < 12:
+            continue
+        link = dates[i][0] if i < len(dates) else f"https://t.me/{channel}"
+        items.append({"text": text[:280], "link": link, "channel": channel})
+    return items[-8:]
+
+
+@router.get("/telegram")
+async def telegram():
+    """Telegram 公开频道 OSINT 地理解析(t.me/s/ 预览,无需令牌)。按地名词典定位 + 风险评分。"""
+    key, now = "telegram", time.time()
+    if key in _cache and now - _cache[key][0] < 300:
+        return _cache[key][1]
+    import asyncio
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36"}
+
+    async def fetch(client, ch):
+        try:
+            r = await client.get(f"https://t.me/s/{ch}", headers=headers)
+            if r.status_code != 200:
+                return []
+            return _tg_parse(r.text, ch)
+        except Exception:  # noqa: BLE001
+            return []
+
+    async with httpx.AsyncClient(timeout=12, follow_redirects=True) as client:
+        results = await asyncio.gather(*[fetch(client, ch) for ch in _TG_CHANNELS])
+    feats = []
+    for arr in results:
+        for it in arr:
+            low = it["text"].lower()
+            coords = None
+            for kw, c in _TG_PLACES.items():
+                if kw in low:
+                    coords = c
+                    break
+            if not coords:
+                continue
+            risk = min(10, 1 + sum(2 for k in _TG_RISK if k in low))
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": coords},
+                          "properties": {"text": it["text"], "link": it["link"], "channel": it["channel"], "risk": risk}})
+    return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                             "meta": {"source": "Telegram 公开频道", "count": len(feats), "realtime": True}})
+
+
+# ── 工具集成：Overpass(任意 OSM 查询) / OSRM(路线规划) ──────────────────────────
+
+@router.post("/overpass")
+async def overpass(payload: dict = Body(...)):
+    """Overpass API 代理（对标 overpass-turbo）：执行任意 Overpass QL，返回 GeoJSON。
+    前端把 {{bbox}} 替换为当前视野后提交。"""
+    q = ((payload or {}).get("query") or "").strip()
+    if not q or len(q) > 12000:
+        return {"type": "FeatureCollection", "features": [], "error": "查询为空或过长"}
+    try:
+        async with httpx.AsyncClient(timeout=90) as client:
+            r = await client.post("https://overpass-api.de/api/interpreter",
+                                  data={"data": q}, headers={"User-Agent": "GGIP/1.0"})
+            r.raise_for_status()
+            data = r.json()
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"}
+    feats = []
+    for el in data.get("elements", [])[:8000]:
+        t = el.get("type")
+        tags = el.get("tags", {}) or {}
+        if t == "node" and el.get("lat") is not None:
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [el["lon"], el["lat"]]},
+                          "properties": tags})
+        elif t == "way" and el.get("geometry"):
+            coords = [[g["lon"], g["lat"]] for g in el["geometry"]]
+            if len(coords) < 2:
+                continue
+            closed = coords[0] == coords[-1] and len(coords) >= 4
+            geom = ({"type": "Polygon", "coordinates": [coords]} if closed
+                    else {"type": "LineString", "coordinates": coords})
+            feats.append({"type": "Feature", "geometry": geom, "properties": tags})
+        elif t == "relation":
+            for m in el.get("members", []):
+                if m.get("type") == "way" and m.get("geometry"):
+                    coords = [[g["lon"], g["lat"]] for g in m["geometry"]]
+                    if len(coords) >= 2:
+                        feats.append({"type": "Feature", "geometry": {"type": "LineString", "coordinates": coords},
+                                      "properties": tags})
+    return {"type": "FeatureCollection", "features": feats, "meta": {"count": len(feats), "source": "Overpass API"}}
+
+
+def _bld_height(tags: dict) -> float:
+    """从 OSM 标签推断建筑高度（米）：height > 楼层×3.2 > 默认 6。"""
+    h = tags.get("height") or tags.get("building:height")
+    if h:
+        try:
+            return max(1.0, float(str(h).replace("m", "").replace(",", ".").split()[0]))
+        except (ValueError, IndexError):
+            pass
+    lv = tags.get("building:levels") or tags.get("levels")
+    if lv:
+        try:
+            return max(3.0, float(str(lv).split(";")[0].split(",")[0]) * 3.3)
+        except (ValueError, IndexError):
+            pass
+    # 无高度/楼层标签时给一个可读的城市默认高度（约 4 层），以呈现立体
+    return 12.0
+
+
+def _bld_min_height(tags: dict) -> float:
+    """建筑离地基座高度（架空/悬空建筑）。"""
+    v = tags.get("min_height")
+    if v:
+        try:
+            return max(0.0, float(str(v).replace("m", "").split()[0]))
+        except (ValueError, IndexError):
+            pass
+    lv = tags.get("building:min_level")
+    if lv:
+        try:
+            return max(0.0, float(lv) * 3.2)
+        except ValueError:
+            pass
+    return 0.0
+
+
+@router.get("/buildings")
+async def buildings(bbox: str = Query(..., description="视野包围盒 w,s,e,n（经纬度）")):
+    """OSM 建筑轮廓（含高度，供三维拉伸）。仅街区级范围可查，过大则拒绝以免 Overpass 超载。"""
+    try:
+        w, s, e, n = (float(x) for x in bbox.split(","))
+    except (ValueError, TypeError):
+        return {"type": "FeatureCollection", "features": [], "error": "bbox 无效"}
+    if e < w:
+        w, e = e, w
+    if n < s:
+        s, n = n, s
+    # 面积保护：建筑极密，范围过大直接返回空（前端应放大到街区级再显示）
+    if (e - w) > 0.06 or (n - s) > 0.06:
+        return {"type": "FeatureCollection", "features": [], "note": "范围过大，请放大到街区级别再显示建筑"}
+
+    key = f"bld:{round(w, 3)},{round(s, 3)},{round(e, 3)},{round(n, 3)}"
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 3600:
+        return hit[1]
+
+    q = ("[out:json][timeout:50];("
+         f'way["building"]({s},{w},{n},{e});'
+         f'relation["building"]["type"="multipolygon"]({s},{w},{n},{e});'
+         ");out geom;")
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            r = await client.post("https://overpass-api.de/api/interpreter",
+                                  data={"data": q}, headers={"User-Agent": "GGIP/1.0"})
+            r.raise_for_status()
+            data = r.json()
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"}
+
+    feats: list = []
+
+    def _add_poly(coords: list, tags: dict) -> None:
+        if len(coords) < 4:
+            return
+        if coords[0] != coords[-1]:
+            coords = coords + [coords[0]]
+        feats.append({
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [coords]},
+            "properties": {
+                "height": round(_bld_height(tags), 1),
+                "min_height": round(_bld_min_height(tags), 1),
+                "name": tags.get("name"),
+                "building": tags.get("building"),
+            },
+        })
+
+    for el in data.get("elements", [])[:7000]:
+        t = el.get("type")
+        tags = el.get("tags", {}) or {}
+        if t == "way" and el.get("geometry"):
+            _add_poly([[g["lon"], g["lat"]] for g in el["geometry"]], tags)
+        elif t == "relation":
+            for m in el.get("members", []):
+                if m.get("type") == "way" and m.get("role", "outer") in ("outer", "") and m.get("geometry"):
+                    _add_poly([[g["lon"], g["lat"]] for g in m["geometry"]], tags)
+
+    out = {"type": "FeatureCollection", "features": feats,
+           "meta": {"count": len(feats), "source": "OpenStreetMap via Overpass"}}
+    return _store(key, now, out)
+
+
+@router.get("/route")
+async def route(coords: str = Query(...), profile: str = Query("driving")):
+    """OSRM 路线规划代理（对标 FacilMap 导航）。coords='lon,lat;lon,lat[;...]'。"""
+    prof = profile if profile in ("driving", "walking", "cycling") else "driving"
+    url = f"https://router.project-osrm.org/route/v1/{prof}/{coords}?overview=full&geometries=geojson&steps=true"
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            r = await client.get(url, headers={"User-Agent": "GGIP/1.0"})
+            r.raise_for_status()
+            data = r.json()
+    except Exception as exc:  # noqa: BLE001
+        return {"error": str(exc), "routes": []}
+    if data.get("code") != "Ok" or not data.get("routes"):
+        return {"error": data.get("message", "无可用路线"), "routes": []}
+    rt = data["routes"][0]
+    steps = []
+    for leg in rt.get("legs", []):
+        for s in leg.get("steps", []):
+            m = s.get("maneuver", {}) or {}
+            steps.append({"type": m.get("type"), "modifier": m.get("modifier"),
+                          "name": s.get("name") or "", "distance": s.get("distance", 0)})
+    return {"geometry": rt["geometry"], "distance": rt["distance"], "duration": rt["duration"],
+            "profile": prof, "steps": steps}
+
+
+# ── 专业地理/地质：高程剖面 + 点位地形地质 ──────────────────────────────────────
+
+def _haversine_m(a, b) -> float:
+    from math import radians, sin, cos, asin, sqrt
+    lon1, lat1, lon2, lat2 = map(radians, [a[0], a[1], b[0], b[1]])
+    h = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
+    return 2 * 6371000 * asin(sqrt(h))
+
+
+@router.get("/elevation")
+async def elevation(path: str = Query(...), samples: int = Query(80, ge=2, le=100)):
+    """高程剖面：沿折线等距采样高程(Open-Meteo Elevation, 无密钥)。
+    path='lon,lat;lon,lat[;...]'。返回剖面点 + 统计(距离/最高/最低/爬升/下降)。"""
+    try:
+        verts = [[float(x) for x in p.split(",")] for p in path.split(";") if "," in p]
+    except ValueError:
+        return {"error": "路径格式错误", "profile": []}
+    if len(verts) < 2:
+        return {"error": "至少需要 2 个点", "profile": []}
+    cum = [0.0]
+    for i in range(1, len(verts)):
+        cum.append(cum[-1] + _haversine_m(verts[i - 1], verts[i]))
+    total = cum[-1]
+    pts = []  # (cum_dist, lon, lat)
+    for k in range(samples):
+        target = total * k / (samples - 1)
+        j = 1
+        while j < len(cum) - 1 and cum[j] < target:
+            j += 1
+        seg = cum[j] - cum[j - 1] or 1.0
+        f = (target - cum[j - 1]) / seg
+        lon = verts[j - 1][0] + (verts[j][0] - verts[j - 1][0]) * f
+        lat = verts[j - 1][1] + (verts[j][1] - verts[j - 1][1]) * f
+        pts.append((target, lon, lat))
+    lats = ",".join(f"{p[2]:.5f}" for p in pts)
+    lons = ",".join(f"{p[1]:.5f}" for p in pts)
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            r = await client.get(f"https://api.open-meteo.com/v1/elevation?latitude={lats}&longitude={lons}")
+            r.raise_for_status()
+            elev = r.json().get("elevation", [])
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"高程获取失败: {exc}", "profile": []}
+    profile = [{"d": round(pts[i][0]), "e": elev[i]} for i in range(min(len(pts), len(elev))) if elev[i] is not None]
+    if not profile:
+        return {"error": "无高程数据", "profile": []}
+    es = [p["e"] for p in profile]
+    gain = sum(max(0, es[i] - es[i - 1]) for i in range(1, len(es)))
+    loss = sum(max(0, es[i - 1] - es[i]) for i in range(1, len(es)))
+    return {"profile": profile, "distance": round(total), "min": min(es), "max": max(es),
+            "gain": round(gain), "loss": round(loss), "source": "Open-Meteo Elevation"}
+
+
+@router.get("/terrain-relief")
+async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=24), cols: int = Query(70, ge=10, le=100)):
+    """地形浮雕网格（rows×cols 高程，Open-Meteo），供首页三维侧视地形块。
+    标志性地形以 bbox 指定。静态地形，缓存 7 天。"""
+    key = f"relief:{bbox}:{rows}:{cols}"
+    now = time.time()
+    if key in _cache and now - _cache[key][0] < 7 * 86400:
+        return _cache[key][1]
+    try:
+        w, s, e, n = [float(x) for x in bbox.split(",")]
+    except ValueError:
+        return {"rows": [], "error": "bad bbox"}
+    lats = [s + (n - s) * j / (rows - 1) for j in range(rows)]
+    lons = [w + (e - w) * i / (cols - 1) for i in range(cols)]
+    grid_lat = [la for la in lats for _ in lons]
+    grid_lon = [lo for _ in lats for lo in lons]
+    import asyncio
+    elevs: list = []
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            chunks = list(range(0, len(grid_lat), 100))
+            for ci, k in enumerate(chunks):
+                la = grid_lat[k:k + 100]; lo = grid_lon[k:k + 100]
+                params = {"latitude": ",".join(str(x) for x in la), "longitude": ",".join(str(x) for x in lo)}
+                for attempt in range(3):
+                    try:
+                        r = await client.get("https://api.open-meteo.com/v1/elevation", params=params)
+                        r.raise_for_status()
+                        elevs.extend(r.json().get("elevation", []))
+                        break
+                    except Exception:
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(1.2 * (attempt + 1))   # 退避重试
+                if ci < len(chunks) - 1:
+                    await asyncio.sleep(0.4)                        # 限流间隔，避免 429
+    except Exception as exc:  # noqa: BLE001
+        return {"rows": [], "error": str(exc)}
+    out_rows = [[(elevs[j * cols + i] if j * cols + i < len(elevs) and elevs[j * cols + i] is not None else 0)
+                 for i in range(cols)] for j in range(rows)]
+    res = {"rows": out_rows, "bbox": [w, s, e, n]}
+    _cache[key] = (now, res)
+    return res
+
+
+@router.get("/point-terrain")
+async def point_terrain(lat: float = Query(...), lon: float = Query(...)):
+    """点位地形地质：高程(Open-Meteo) + 地质单元(Macrostrat, CC-BY)。"""
+    key = f"pt:{lat:.3f}:{lon:.3f}"
+    now = time.time()
+    if key in _cache and now - _cache[key][0] < 3600:
+        return _cache[key][1]
+    out = {"elevation": None, "geology": None}
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "GGIP/1.0"}) as client:
+        try:
+            r = await client.get(f"https://api.open-meteo.com/v1/elevation?latitude={lat}&longitude={lon}")
+            ev = r.json().get("elevation", [])
+            out["elevation"] = ev[0] if ev else None
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            r = await client.get(f"https://macrostrat.org/api/v2/geologic_units/map?lat={lat}&lng={lon}")
+            data = (r.json().get("success", {}) or {}).get("data", [])
+            if data:
+                u = data[0]
+                out["geology"] = {
+                    "name": u.get("name") or u.get("strat_name") or "—",
+                    "lithology": u.get("lith") or "—",
+                    "period": (u.get("b_int_name") or "") + ((" – " + u.get("t_int_name")) if u.get("t_int_name") and u.get("t_int_name") != u.get("b_int_name") else ""),
+                    "age_bottom": u.get("b_age"), "age_top": u.get("t_age"),
+                    "comments": (u.get("descrip") or u.get("comments") or "")[:200],
+                }
+        except Exception:  # noqa: BLE001
+            pass
+    return _store(key, now, out)
+
+
+# ── 行政区划边界（Natural Earth，公有领域）──────────────────────────────────────
+
+@router.get("/boundaries")
+async def boundaries(level: int = Query(0, ge=0, le=1)):
+    """行政区划边界 GeoJSON（Natural Earth 50m）。level=0 国界 / level=1 一级行政区。
+    属性含多语言名(NAME_ZH/NAME_EN 或 name_zh/name)。缓存 7 天。"""
+    f = "ne_50m_admin_0_countries" if level == 0 else "ne_50m_admin_1_states_provinces"
+    # jsDelivr 镜像优先（部分网络下 raw.githubusercontent.com 不可达），再退回 GitHub raw
+    urls = [
+        f"https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/{f}.geojson",
+        f"https://fastly.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/{f}.geojson",
+        f"https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/{f}.geojson",
+    ]
+    try:
+        return await _cached_get_multi(f"boundaries:{level}", urls, ttl=7 * 86400)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/airspace")
+async def airspace_fir():
+    """全球航空空域区划：FIR/UIR 边界(VATSpy Data Project, GeoJSON, 约1038个)。
+    属性含 id(FIR代码)/region/division/oceanic 及 label_lon/label_lat 标注坐标。"""
+    urls = [
+        "https://cdn.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",
+        "https://fastly.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",
+        "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/Boundaries.geojson",
+    ]
+    try:
+        return await _cached_get_multi("airspace-fir", urls, ttl=7 * 86400)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/cables")
+async def submarine_cables():
+    """Global submarine cable routes (TeleGeography, GeoJSON)."""
+    try:
+        return await _cached_get("cables", "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json", ttl=86400)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/cable-landings")
+async def cable_landings():
+    """Submarine cable landing points (TeleGeography, GeoJSON)."""
+    try:
+        return await _cached_get("landings", "https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json", ttl=86400)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/volcanoes")
+async def volcanoes():
+    """Holocene volcanoes (Smithsonian Global Volcanism Program, GeoJSON)."""
+    url = ("https://webservices.volcano.si.edu/geoserver/GVP-VOTW/ows?service=WFS&version=2.0.0"
+           "&request=GetFeature&typeName=GVP-VOTW:Smithsonian_VOTW_Holocene_Volcanoes"
+           "&outputFormat=application/json")
+    try:
+        return await _cached_get("volcanoes", url, ttl=86400)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+
+@router.get("/datacenters")
+async def datacenters():
+    """Major hyperscale cloud regions (curated AWS/Azure/GCP/Oracle/Alibaba)."""
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": c},
+         "properties": {"name": n, "provider": p}}
+        for n, p, c in _DATACENTERS
+    ]}
+
+
+@router.get("/nuclear")
+async def nuclear_plants():
+    """Major nuclear power plants (curated)."""
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": c},
+         "properties": {"name": n, "country": cn, "capacity_mw": mw}}
+        for n, cn, mw, c in _NUCLEAR
+    ]}
+
+
+def _tc_category(kmh):
+    """Saffir-Simpson 分级 + 颜色（风速 km/h → 等级/中文/颜色）。"""
+    if kmh is None:
+        return ("TC", "热带气旋", "#9fb0c0")
+    try:
+        kt = float(kmh) / 1.852
+    except (TypeError, ValueError):
+        return ("TC", "热带气旋", "#9fb0c0")
+    if kt < 34:  return ("TD", "热带低压", "#5ebaff")
+    if kt < 64:  return ("TS", "热带风暴", "#00e0d0")
+    if kt < 83:  return ("1", "一级飓风", "#ffe775")
+    if kt < 96:  return ("2", "二级飓风", "#ffc140")
+    if kt < 113: return ("3", "三级飓风", "#ff8f20")
+    if kt < 137: return ("4", "四级飓风", "#ff5c2e")
+    return ("5", "五级飓风", "#ff3060")
+
+
+@router.get("/cyclones")
+async def cyclones():
+    """全球热带气旋（台风/飓风）：历史+预报路径、预报锥、强度分级。来源 GDACS。"""
+    try:
+        lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", ttl=900)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+
+    # 去重：每个 eventid 取最高 episodeid
+    events: dict[int, tuple] = {}
+    for f in lst.get("features", []):
+        p = f.get("properties", {})
+        if p.get("eventtype") != "TC":
+            continue
+        try:
+            eid = int(p.get("eventid")); ep = int(p.get("episodeid"))
+        except (TypeError, ValueError):
+            continue
+        if eid not in events or ep > events[eid][0]:
+            events[eid] = (ep, p.get("eventname") or p.get("name") or f"TC-{eid}", p.get("alertlevel"))
+
+    out: list[dict] = []
+    for eid, (ep, name, alert) in list(events.items())[:25]:
+        url = f"https://www.gdacs.org/contentdata/resources/TC/{eid}/geojson_{eid}_{ep}.geojson"
+        try:
+            g = await _cached_get(f"tc-{eid}-{ep}", url, ttl=1800)
+        except Exception:  # noqa: BLE001
+            continue
+
+        # 当前强度（质心）决定整条路径配色
+        centroid_ws = None
+        for f in g.get("features", []):
+            if f.get("properties", {}).get("Class") == "Point_Centroid":
+                centroid_ws = f["properties"].get("windspeed")
+                break
+        scat, sname, scolor = _tc_category(centroid_ws)
+
+        for f in g.get("features", []):
+            pr = f.get("properties", {}) or {}
+            geom = f.get("geometry")
+            cls = str(pr.get("Class", ""))
+            if not geom:
+                continue
+            if cls == "Poly_Cones":
+                kind = "cone"
+            elif cls.startswith("Line_"):
+                kind = "track"
+            elif cls == "Point_Centroid":
+                kind = "center"
+            elif cls.startswith("Point_"):
+                kind = "point"
+            else:
+                continue  # 跳过风圈/告警多边形，避免杂乱
+            ws = pr.get("windspeed")
+            cat, catname, color = _tc_category(ws) if (kind in ("point", "center") and ws) else (scat, sname, scolor)
+            tlabel, is_forecast = _parse_trackdate(pr.get("trackdate"))
+            out.append({
+                "type": "Feature", "geometry": geom,
+                "properties": {
+                    "kind": kind, "name": name, "alert": alert,
+                    "windspeed": ws, "category": cat, "catname": catname,
+                    "color": color, "stormcolor": scolor,
+                    "stormstatus": pr.get("stormstatus"),
+                    "time": tlabel, "forecast": 1 if is_forecast else 0,
+                    "date": pr.get("fromdate"),
+                },
+            })
+
+    return {"type": "FeatureCollection", "features": out, "count": len(events)}
+
+
+@router.get("/cyclones/list")
+async def cyclones_list():
+    """全球活跃热带气旋摘要列表（用于侧栏列表 + 详情面板）。"""
+    try:
+        lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", ttl=900)
+    except Exception as exc:  # noqa: BLE001
+        return {"storms": [], "error": str(exc)}
+
+    events: dict[int, tuple] = {}
+    for f in lst.get("features", []):
+        p = f.get("properties", {})
+        if p.get("eventtype") != "TC":
+            continue
+        try:
+            eid = int(p.get("eventid")); ep = int(p.get("episodeid"))
+        except (TypeError, ValueError):
+            continue
+        if eid not in events or ep > events[eid][0]:
+            events[eid] = (ep, p.get("eventname") or p.get("name") or f"TC-{eid}", p.get("alertlevel"))
+
+    storms = []
+    for eid, (ep, name, alert) in list(events.items())[:30]:
+        url = f"https://www.gdacs.org/contentdata/resources/TC/{eid}/geojson_{eid}_{ep}.geojson"
+        try:
+            g = await _cached_get(f"tc-{eid}-{ep}", url, ttl=1800)
+        except Exception:  # noqa: BLE001
+            continue
+        cur_lat = cur_lon = cur_ws = None
+        profile = []
+        status = None
+        for f in g.get("features", []):
+            pr = f.get("properties", {}) or {}
+            cls = str(pr.get("Class", ""))
+            if cls == "Point_Centroid":
+                geom = f.get("geometry") or {}
+                co = geom.get("coordinates") or [None, None]
+                cur_lon, cur_lat = co[0], co[1]
+                cur_ws = pr.get("windspeed")
+                status = pr.get("stormstatus")
+            elif cls.startswith("Point_") and pr.get("windspeed") is not None:
+                try:
+                    profile.append(round(float(pr.get("windspeed"))))
+                except (TypeError, ValueError):
+                    pass
+        cat, catname, color = _tc_category(cur_ws)
+        maxws = max(profile) if profile else (round(float(cur_ws)) if cur_ws else 0)
+        storms.append({
+            "id": str(eid), "name": name, "alert": alert, "status": status,
+            "lat": cur_lat, "lon": cur_lon,
+            "windspeed": round(float(cur_ws)) if cur_ws else None,
+            "maxwind": maxws, "category": cat, "catname": catname, "color": color,
+            "profile": profile[:40],
+        })
+    # 按强度排序
+    storms.sort(key=lambda s: s.get("maxwind") or 0, reverse=True)
+    return {"storms": storms, "count": len(storms)}
+
+
+@router.get("/mil-aircraft")
+async def mil_aircraft():
+    """实时公开军用航空器（来源 adsb.lol /v2/mil,纯公开 ADS-B 数据）。"""
+    try:
+        data = await _cached_get("mil-ac", "https://api.adsb.lol/v2/mil", ttl=20)
+    except Exception as exc:  # noqa: BLE001
+        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+    ac = data.get("ac") or data.get("aircraft") or []
+    feats = []
+    for a in ac:
+        lat, lon = a.get("lat"), a.get("lon")
+        if lat is None or lon is None:
+            continue
+        feats.append({
+            "type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {
+                "hex": a.get("hex"), "flight": (a.get("flight") or "").strip(),
+                "type": a.get("t"), "alt": a.get("alt_baro"),
+                "gs": a.get("gs"), "track": a.get("track") or 0,
+            },
+        })
+    return {"type": "FeatureCollection", "features": feats}
+
+
+@router.get("/launch-sites")
+async def launch_sites():
+    """主要航天发射场（公开资料整理）。"""
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": c},
+         "properties": {"name": n, "country": cn, "operator": op}}
+        for n, cn, op, c in _LAUNCH_SITES
+    ]}
+
+
+@router.get("/nuclear-military")
+async def nuclear_military():
+    """主要军用/核武相关设施（公开资料整理）。"""
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": c},
+         "properties": {"name": n, "country": cn, "type": t}}
+        for n, cn, t, c in _NUCLEAR_MIL
+    ]}
+
+
+def _fc(rows):
+    """rows: [(name, props_dict, [lon,lat])] → GeoJSON FeatureCollection。"""
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": c},
+         "properties": {"name": n, **p}} for n, p, c in rows]}
+
+
+@router.get("/power-wind")
+async def power_wind():
+    """主要风力发电场（公开资料）。"""
+    return _fc(_WIND)
+
+
+@router.get("/power-solar")
+async def power_solar():
+    """主要太阳能发电站（公开资料）。"""
+    return _fc(_SOLAR)
+
+
+@router.get("/power-thermal")
+async def power_thermal():
+    """主要火力发电站（公开资料）。"""
+    return _fc(_THERMAL)
+
+
+@router.get("/polar-stations")
+async def polar_stations():
+    """极地科考站（公开资料）。"""
+    return _fc(_POLAR)
+
+
+@router.get("/radio-telescopes")
+async def radio_telescopes():
+    """射电望远镜 / 天线阵 / 深空网（公开资料）。"""
+    return _fc(_RADIO)
+
+
+@router.get("/observatories")
+async def observatories():
+    """大型天文台 / 光学望远镜（公开资料）。"""
+    return _fc(_OBSERVATORY)
+
+
+@router.get("/oil-fields")
+async def oil_fields():
+    """主要油田（公开资料）。"""
+    return _fc(_OILFIELD)
+
+
+@router.get("/offshore-platforms")
+async def offshore_platforms():
+    """主要海上油气平台/钻井（公开资料）。"""
+    return _fc(_OFFSHORE)
+
+
+@router.get("/special-facilities")
+async def special_facilities():
+    """战略地下设施 / 种子库 / 防核掩体等（公开资料）。"""
+    return _fc(_SPECIAL)
+
+
+@router.get("/population")
+async def population():
+    """主要城市人口（用于人口密度热力图,公开资料）。"""
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": c},
+         "properties": {"name": n, "pop": pop}} for n, pop, c in _CITIES]}
+
+
+@router.get("/military-bases")
+async def military_bases():
+    """主要军事基地（公开资料整理,[name, country, [lon,lat]]）。"""
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": c},
+         "properties": {"name": n, "country": cn}}
+        for n, cn, c in _MIL_BASES
+    ]}
+
+
+@router.get("/radar")
+async def radar_meta():
+    """RainViewer latest global precipitation-radar frame (host + tile path)."""
+    try:
+        meta = await _cached_get("rainviewer", "https://api.rainviewer.com/public/weather-maps.json", ttl=120)
+        host = meta.get("host", "https://tilecache.rainviewer.com")
+        past = meta.get("radar", {}).get("past", [])
+        nowcast = meta.get("radar", {}).get("nowcast", [])
+        latest = (past[-1] if past else None) or (nowcast[0] if nowcast else None)
+        return {"host": host, "path": latest.get("path") if latest else None,
+                "time": latest.get("time") if latest else None}
+    except Exception as exc:  # noqa: BLE001
+        return {"host": None, "path": None, "error": str(exc)}
+
+
+# ── 主要超大规模云数据中心区域（人工整理，[name, provider, [lon,lat]]）──────────
+_DATACENTERS = [
+    ("AWS us-east-1 (N. Virginia)", "AWS", [-77.46, 38.95]),
+    ("AWS us-west-2 (Oregon)", "AWS", [-119.69, 45.87]),
+    ("AWS eu-west-1 (Ireland)", "AWS", [-6.26, 53.41]),
+    ("AWS eu-central-1 (Frankfurt)", "AWS", [8.68, 50.11]),
+    ("AWS ap-northeast-1 (Tokyo)", "AWS", [139.69, 35.69]),
+    ("AWS ap-southeast-1 (Singapore)", "AWS", [103.85, 1.32]),
+    ("AWS ap-southeast-2 (Sydney)", "AWS", [151.21, -33.87]),
+    ("AWS ap-south-1 (Mumbai)", "AWS", [72.88, 19.08]),
+    ("AWS sa-east-1 (São Paulo)", "AWS", [-46.63, -23.55]),
+    ("AWS ap-east-1 (Hong Kong)", "AWS", [114.17, 22.32]),
+    ("Azure East US (Virginia)", "Azure", [-79.42, 37.37]),
+    ("Azure West Europe (Netherlands)", "Azure", [4.90, 52.37]),
+    ("Azure North Europe (Ireland)", "Azure", [-6.26, 53.34]),
+    ("Azure Southeast Asia (Singapore)", "Azure", [103.82, 1.35]),
+    ("Azure Japan East (Tokyo)", "Azure", [139.77, 35.68]),
+    ("Azure Australia East (Sydney)", "Azure", [151.21, -33.86]),
+    ("Azure UK South (London)", "Azure", [-0.13, 51.51]),
+    ("Azure Central US (Iowa)", "Azure", [-93.62, 41.59]),
+    ("GCP us-central1 (Iowa)", "GCP", [-95.86, 41.26]),
+    ("GCP europe-west1 (Belgium)", "GCP", [3.82, 50.45]),
+    ("GCP europe-west4 (Netherlands)", "GCP", [5.80, 53.44]),
+    ("GCP asia-east1 (Taiwan)", "GCP", [120.96, 24.05]),
+    ("GCP asia-northeast1 (Tokyo)", "GCP", [139.69, 35.69]),
+    ("GCP asia-southeast1 (Singapore)", "GCP", [103.70, 1.34]),
+    ("GCP us-west1 (Oregon)", "GCP", [-121.20, 45.60]),
+    ("GCP southamerica-east1 (São Paulo)", "GCP", [-46.63, -23.55]),
+    ("Oracle Ashburn (Virginia)", "Oracle", [-77.49, 39.02]),
+    ("Oracle Frankfurt", "Oracle", [8.68, 50.11]),
+    ("Alibaba Hangzhou", "Alibaba", [120.16, 30.27]),
+    ("Alibaba Beijing", "Alibaba", [116.41, 39.90]),
+    ("Alibaba Singapore", "Alibaba", [103.85, 1.29]),
+    ("Tencent Guangzhou", "Tencent", [113.26, 23.13]),
+    ("Huawei Cloud Gui'an", "Huawei", [106.30, 26.40]),
+]
+
+# ── 主要核电站（人工整理，[name, country, capacity_MW, [lon,lat]]）──────────────
+_NUCLEAR = [
+    ("Kashiwazaki-Kariwa", "Japan", 7965, [138.60, 37.43]),
+    ("Bruce", "Canada", 6430, [-81.60, 44.32]),
+    ("Hanul (Uljin)", "South Korea", 6189, [129.38, 37.09]),
+    ("Hanbit (Yeonggwang)", "South Korea", 5875, [126.42, 35.42]),
+    ("Zaporizhzhia", "Ukraine", 5700, [34.59, 47.51]),
+    ("Gravelines", "France", 5460, [2.13, 51.01]),
+    ("Paluel", "France", 5320, [0.63, 49.86]),
+    ("Cattenom", "France", 5200, [6.22, 49.42]),
+    ("Yangjiang", "China", 6516, [111.99, 21.71]),
+    ("Hongyanhe", "China", 5634, [121.48, 39.80]),
+    ("Taishan", "China", 3500, [112.97, 21.91]),
+    ("Fuqing", "China", 5000, [119.45, 25.45]),
+    ("Vogtle", "USA", 4536, [-81.76, 33.14]),
+    ("Palo Verde", "USA", 3937, [-112.86, 33.39]),
+    ("Browns Ferry", "USA", 3494, [-87.12, 34.70]),
+    ("Sizewell", "UK", 1198, [1.62, 52.21]),
+    ("Olkiluoto", "Finland", 3300, [21.44, 61.24]),
+    ("Leningrad", "Russia", 4400, [29.05, 59.85]),
+    ("Kudankulam", "India", 2000, [77.71, 8.17]),
+    ("Barakah", "UAE", 5380, [52.20, 23.97]),
+    ("Doel", "Belgium", 2911, [4.26, 51.32]),
+    ("Ringhals", "Sweden", 4190, [12.11, 57.26]),
+]
+
+
+# ── 主要军事基地（公开资料/OSM 整理，[name, country, [lon,lat]]）────────────────
+_MIL_BASES = [
+    ("Naval Station Norfolk", "USA", [-76.33, 36.95]),
+    ("Joint Base Pearl Harbor-Hickam", "USA", [-157.96, 21.35]),
+    ("Edwards AFB", "USA", [-117.88, 34.91]),
+    ("Nellis AFB", "USA", [-115.03, 36.24]),
+    ("Naval Base San Diego", "USA", [-117.13, 32.68]),
+    ("Wright-Patterson AFB", "USA", [-84.05, 39.81]),
+    ("Fort Liberty (Bragg)", "USA", [-79.00, 35.14]),
+    ("Ramstein Air Base", "Germany", [7.60, 49.44]),
+    ("RAF Lakenheath", "UK", [0.56, 52.41]),
+    ("NSA Naples", "Italy", [14.18, 40.88]),
+    ("Aviano Air Base", "Italy", [12.60, 46.03]),
+    ("Incirlik Air Base", "Turkey", [35.42, 37.00]),
+    ("Naval Support Activity Bahrain (5th Fleet)", "Bahrain", [50.61, 26.21]),
+    ("Al Udeid Air Base", "Qatar", [51.32, 25.12]),
+    ("Camp Lemonnier", "Djibouti", [43.15, 11.55]),
+    ("Diego Garcia", "UK/USA", [72.41, -7.31]),
+    ("Kadena Air Base", "Japan", [127.77, 26.36]),
+    ("Yokosuka Naval Base (7th Fleet)", "Japan", [139.66, 35.29]),
+    ("Misawa Air Base", "Japan", [141.37, 40.70]),
+    ("Osan Air Base", "South Korea", [127.03, 37.09]),
+    ("Camp Humphreys", "South Korea", [127.02, 36.96]),
+    ("Andersen AFB (Guam)", "USA", [144.93, 13.58]),
+    ("Naval Base Guam", "USA", [144.66, 13.43]),
+    ("Yulin Naval Base", "China", [109.51, 18.23]),
+    ("Qingdao Naval Base", "China", [120.27, 36.10]),
+    ("Djibouti PLA Support Base", "China", [43.07, 11.59]),
+    ("Severomorsk (Northern Fleet)", "Russia", [33.42, 69.07]),
+    ("Sevastopol Naval Base", "Russia/Ukraine", [33.53, 44.62]),
+    ("Tartus Naval Facility", "Syria/Russia", [35.87, 34.90]),
+    ("Hmeimim Air Base", "Syria/Russia", [35.95, 35.40]),
+    ("INS Kadamba (Karwar)", "India", [74.13, 14.82]),
+    ("RAAF Tindal", "Australia", [132.38, -14.52]),
+    ("HMAS Stirling", "Australia", [115.68, -32.24]),
+    ("BA 188 (Djibouti)", "France", [43.16, 11.55]),
+    ("Toulon Naval Base", "France", [5.92, 43.11]),
+    ("Portsmouth Naval Base", "UK", [-1.10, 50.80]),
+    ("Rota Naval Station", "Spain", [-6.35, 36.62]),
+    ("Thule / Pituffik Space Base", "Greenland/USA", [-68.70, 76.53]),
+    ("Changi Naval Base", "Singapore", [103.99, 1.32]),
+    ("Subic Bay (former)", "Philippines", [120.27, 14.79]),
+]
+
+
+# ── 主要航天发射场（公开资料，[name, country, operator, [lon,lat]]）──────────────
+_LAUNCH_SITES = [
+    ("肯尼迪航天中心 (KSC)", "USA", "NASA", [-80.65, 28.57]),
+    ("卡纳维拉尔角太空军基地", "USA", "USSF/SpaceX", [-80.58, 28.49]),
+    ("范登堡太空军基地", "USA", "USSF", [-120.61, 34.74]),
+    ("瓦勒普斯飞行设施", "USA", "NASA", [-75.48, 37.94]),
+    ("拜科努尔航天发射场", "Kazakhstan", "Roscosmos", [63.34, 45.92]),
+    ("普列谢茨克航天发射场", "Russia", "VKS", [40.57, 62.93]),
+    ("东方航天发射场 (Vostochny)", "Russia", "Roscosmos", [128.33, 51.88]),
+    ("酒泉卫星发射中心", "China", "CNSA", [100.29, 40.96]),
+    ("西昌卫星发射中心", "China", "CNSA", [102.03, 28.25]),
+    ("太原卫星发射中心", "China", "CNSA", [111.61, 38.85]),
+    ("文昌航天发射场", "China", "CNSA", [110.95, 19.61]),
+    ("圭亚那航天中心 (Kourou)", "France/ESA", "ESA/Arianespace", [-52.77, 5.24]),
+    ("种子岛宇宙中心", "Japan", "JAXA", [130.97, 30.40]),
+    ("内之浦宇宙空间观测所", "Japan", "JAXA", [131.08, 31.25]),
+    ("萨迪什·达万航天中心", "India", "ISRO", [80.23, 13.73]),
+    ("罗弗特航天发射场 (Mahia)", "New Zealand", "Rocket Lab", [177.86, -39.26]),
+    ("帕尔马奇姆空军基地", "Israel", "IAI", [34.69, 31.88]),
+    ("古阿姆罗 (Naro)", "South Korea", "KARI", [127.53, 34.43]),
+    ("塞姆南航天中心", "Iran", "ISA", [53.95, 35.24]),
+    ("索哈发射场", "North Korea", "NADA", [124.71, 39.66]),
+    ("斯里哈里科塔", "India", "ISRO", [80.23, 13.72]),
+    ("博卡奇卡 (Starbase)", "USA", "SpaceX", [-97.18, 25.997]),
+]
+
+# ── 主要军用/核相关设施（公开资料，[name, country, type, [lon,lat]]）─────────────
+_NUCLEAR_MIL = [
+    ("潘泰克斯工厂 (Pantex)", "USA", "核武器组装", [-101.56, 35.32]),
+    ("Y-12 国家安全综合体", "USA", "铀加工", [-84.25, 35.99]),
+    ("洛斯阿拉莫斯国家实验室", "USA", "武器研发", [-106.30, 35.84]),
+    ("劳伦斯利弗莫尔实验室", "USA", "武器研发", [-121.71, 37.69]),
+    ("内华达国家安全场区", "USA", "核试验场", [-116.05, 37.12]),
+    ("萨罗夫 (Arzamas-16)", "Russia", "武器研发", [43.32, 54.93]),
+    ("斯涅任斯克 (Chelyabinsk-70)", "Russia", "武器研发", [60.73, 56.08]),
+    ("马雅克生产联合体", "Russia", "钚加工", [60.80, 55.69]),
+    ("新地岛核试验场", "Russia", "核试验场", [54.00, 73.40]),
+    ("罗布泊核试验基地", "China", "核试验场", [90.30, 40.80]),
+    ("阿尔德马斯顿 (AWE)", "UK", "武器研发", [-1.13, 51.36]),
+    ("瓦尔迪沃斯托克潜艇基地", "Russia", "战略核潜艇", [132.40, 42.95]),
+    ("金斯湾潜艇基地", "USA", "战略核潜艇", [-81.51, 30.80]),
+    ("班戈潜艇基地", "USA", "战略核潜艇", [-122.71, 47.72]),
+    ("法斯莱恩海军基地", "UK", "战略核潜艇", [-4.82, 56.07]),
+    ("浏阳/葫芦岛潜艇基地", "China", "海军基地", [120.83, 40.71]),
+    ("巴贺 (Bhabha) 原子研究中心", "India", "核研究", [72.92, 19.01]),
+    ("卡胡塔 (Kahuta)", "Pakistan", "铀浓缩", [73.39, 33.62]),
+    ("迪莫纳核研究中心", "Israel", "核设施", [35.14, 31.00]),
+    ("宁边核设施", "North Korea", "钚加工", [125.75, 39.80]),
+]

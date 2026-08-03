@@ -1,0 +1,92 @@
+"""Server-side aircraft track recorder.
+
+Continuously samples current aircraft positions from the DB (which Celery keeps
+fresh from OpenSky) and keeps a rolling per-aircraft track in memory, so the full
+recent flight path is available immediately on click — like Flightradar/VariFlight.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections import deque
+
+from geoalchemy2.shape import to_shape
+from sqlalchemy import select
+
+from app.core.database import async_session_factory
+from app.models.aircraft import AircraftPosition
+
+logger = logging.getLogger(__name__)
+
+_MAXLEN = 180          # points kept per aircraft (~45 min at 15s)
+_STALE = 3600          # drop tracks not seen for 1h
+_MIN_MOVE = 0.0015     # deg; ignore jitter
+
+
+class AircraftTrackRecorder:
+    def __init__(self) -> None:
+        self._tracks: dict[str, deque] = {}
+        self._task: asyncio.Task | None = None
+        self._running = False
+        self._interval = 15
+
+    def start(self) -> None:
+        if self._task:
+            return
+        self._running = True
+        self._task = asyncio.create_task(self._run(), name="track-recorder")
+        logger.info("Aircraft track recorder started")
+
+    async def stop(self) -> None:
+        self._running = False
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._task = None
+
+    def get_track(self, icao24: str) -> list[list[float]]:
+        dq = self._tracks.get(icao24.lower())
+        return [list(p) for p in dq] if dq else []
+
+    async def _run(self) -> None:
+        while self._running:
+            try:
+                await self._sample()
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("track recorder: %s", exc)
+            await asyncio.sleep(self._interval)
+
+    async def _sample(self) -> None:
+        now = time.time()
+        async with async_session_factory() as db:
+            rows = (await db.execute(select(AircraftPosition))).scalars().all()
+        for p in rows:
+            if p.location is None or not p.icao24:
+                continue
+            try:
+                pt = to_shape(p.location)
+                lon, lat = pt.x, pt.y
+            except Exception:
+                continue
+            key = p.icao24.lower()
+            dq = self._tracks.get(key)
+            if dq is None:
+                dq = deque(maxlen=_MAXLEN)
+                self._tracks[key] = dq
+            last = dq[-1] if dq else None
+            if last is None or abs(last[0] - lon) + abs(last[1] - lat) > _MIN_MOVE:
+                dq.append([lon, lat, p.altitude or 0, now])
+        # prune stale
+        stale = [k for k, dq in self._tracks.items() if dq and now - dq[-1][3] > _STALE]
+        for k in stale:
+            del self._tracks[k]
+
+
+track_recorder = AircraftTrackRecorder()

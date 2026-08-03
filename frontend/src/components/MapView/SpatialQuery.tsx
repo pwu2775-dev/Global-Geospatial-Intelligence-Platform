@@ -1,0 +1,337 @@
+/**
+ * 空间查询：矩形框选 / 圆形半径选 → 统计区内实体 + 密度热力图。
+ * 结果面板位于屏幕下方中部（左右侧栏之间）。
+ */
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import maplibregl from "maplibre-gl";
+import { useMap } from "./MapView";
+import { useMapStore } from "../../store/mapStore";
+
+const SHAPE_SRC = "ggip-query-shape";
+const SHAPE_FILL = "ggip-query-fill";
+const SHAPE_LINE = "ggip-query-line";
+const HEAT_SRC = "ggip-query-heat";
+const HEAT_LYR = "ggip-query-heat-layer";
+
+// 可统计的矢量图层（GeoJSON）：[layerId, 标签, 去重键]
+const COUNT_LAYERS: [string, string, string][] = [
+  ["ggip-aircraft-layer", "民航航班", "icao24"],
+  ["ggip-mil-ac-layer", "军用航空器", "hex"],
+  ["ggip-ships-layer", "船舶(航行)", "mmsi"],
+  ["ggip-ships-layer-stopped", "船舶(锚泊)", "mmsi"],
+  ["ggip-sats-layer", "在轨航天器", "norad"],
+  ["ggip-quakes-layer", "地震", "_c"],
+  ["osint-volcanoes-flyr", "火山", "Volcano_Name"],
+  ["strategic-datacenters-flyr", "数据中心", "name"],
+  ["strategic-nuclear-flyr", "核电站", "name"],
+  ["mil-bases-flyr", "军事基地", "name"],
+  ["mil-nuclear-flyr", "军事核设施", "name"],
+  ["space-launch-flyr", "航天发射场", "name"],
+];
+const HEAT_LAYERS = ["ggip-aircraft-layer", "ggip-mil-ac-layer", "ggip-ships-layer", "ggip-ships-layer-stopped"];
+
+const toRad = (x: number) => (x * Math.PI) / 180;
+function haversine(a: number[], b: number[]): number {
+  const R = 6371000;
+  const dLat = toRad(b[1] - a[1]), dLng = toRad(b[0] - a[0]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function fmtArea(m2: number): string {
+  return m2 < 1e6 ? `${m2.toFixed(0)} m²` : `${(m2 / 1e6).toFixed(0)} km²`;
+}
+// 球面多边形面积（环路）
+function ringArea(pts: number[][]): number {
+  if (pts.length < 3) return 0;
+  const R = 6378137; let total = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [lng1, lat1] = pts[i], [lng2, lat2] = pts[(i + 1) % pts.length];
+    total += toRad(lng2 - lng1) * (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
+  }
+  return Math.abs((total * R * R) / 2);
+}
+// 点在多边形内（射线法）
+function pip(pt: number[], poly: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if (((yi > pt[1]) !== (yj > pt[1])) && (pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+type Shape =
+  | { type: "rect"; a: number[]; b: number[] }
+  | { type: "circle"; c: number[]; edge: number[] }
+  | { type: "polygon"; pts: number[][] };
+
+interface Result {
+  counts: [string, number][]; total: number; area: number; heat: number;
+  ac: { n: number; avgAlt: number; maxAlt: number; avgSpd: number } | null;
+  shipBy: [string, number][];
+  density: number;  // 目标/万 km²
+}
+
+export default function SpatialQuery() {
+  const map = useMap();
+  const queryMode = useMapStore((s) => s.queryMode);
+  const setQueryMode = useMapStore((s) => s.setQueryMode);
+  const modeRef = useRef(queryMode); modeRef.current = queryMode;
+
+  const [, setShape] = useState<Shape | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [hint, setHint] = useState("");
+
+  const clearAll = useCallback(() => {
+    if (!map) return;
+    for (const id of [HEAT_LYR, SHAPE_LINE, SHAPE_FILL]) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of [HEAT_SRC, SHAPE_SRC]) if (map.getSource(id)) map.removeSource(id);
+    setShape(null); setResult(null);
+  }, [map]);
+
+  // 选区 → 多边形 + 面积
+  const shapeToPoly = (s: Shape): { poly: number[][]; area: number } => {
+    if (s.type === "rect") {
+      const [aw, ae] = [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0])];
+      const [as_, an] = [Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
+      return { poly: [[aw, as_], [ae, as_], [ae, an], [aw, an], [aw, as_]], area: haversine([aw, as_], [ae, as_]) * haversine([aw, as_], [aw, an]) };
+    }
+    if (s.type === "polygon") {
+      const poly = [...s.pts];
+      if (poly.length > 1) poly.push(poly[0]);   // 闭合
+      return { poly, area: ringArea(s.pts) };
+    }
+    const r = haversine(s.c, s.edge);
+    const poly: number[][] = [];
+    for (let i = 0; i <= 64; i++) {
+      const ang = (i / 64) * 2 * Math.PI;
+      const dLat = (r * Math.cos(ang)) / 111320;
+      const dLng = (r * Math.sin(ang)) / (111320 * Math.cos(toRad(s.c[1])));
+      poly.push([s.c[0] + dLng, s.c[1] + dLat]);
+    }
+    return { poly, area: Math.PI * r * r };
+  };
+
+  // 实时绘制选区（拖动预览，不统计）
+  const drawShape = useCallback((s: Shape) => {
+    if (!map || !map.isStyleLoaded()) return;
+    const { poly } = shapeToPoly(s);
+    const data: GeoJSON.Feature = { type: "Feature", geometry: { type: "Polygon", coordinates: [poly] }, properties: {} };
+    const src = map.getSource(SHAPE_SRC) as maplibregl.GeoJSONSource | undefined;
+    if (src) { src.setData(data); return; }
+    map.addSource(SHAPE_SRC, { type: "geojson", data });
+    map.addLayer({ id: SHAPE_FILL, type: "fill", source: SHAPE_SRC, paint: { "fill-color": "#28a0c8", "fill-opacity": 0.12 } });
+    map.addLayer({ id: SHAPE_LINE, type: "line", source: SHAPE_SRC, paint: { "line-color": "#48c8f0", "line-width": 1.8, "line-dasharray": [2, 1] } });
+  }, [map]);
+
+  // 绘制选区 + 运行统计
+  const runQuery = useCallback((s: Shape) => {
+    if (!map || !map.isStyleLoaded()) return;
+    const { area } = shapeToPoly(s);
+    drawShape(s);
+
+    // 屏幕查询框
+    let box: [maplibregl.PointLike, maplibregl.PointLike];
+    if (s.type === "rect") {
+      const pa = map.project(s.a as [number, number]); const pb = map.project(s.b as [number, number]);
+      box = [[Math.min(pa.x, pb.x), Math.min(pa.y, pb.y)], [Math.max(pa.x, pb.x), Math.max(pa.y, pb.y)]];
+    } else if (s.type === "polygon") {
+      const sp = s.pts.map((p) => map.project(p as [number, number]));
+      box = [[Math.min(...sp.map((p) => p.x)), Math.min(...sp.map((p) => p.y))],
+      [Math.max(...sp.map((p) => p.x)), Math.max(...sp.map((p) => p.y))]];
+    } else {
+      const pc = map.project(s.c as [number, number]); const pe = map.project(s.edge as [number, number]);
+      const rpx = Math.hypot(pe.x - pc.x, pe.y - pc.y);
+      box = [[pc.x - rpx, pc.y - rpx], [pc.x + rpx, pc.y + rpx]];
+    }
+
+    const layersPresent = COUNT_LAYERS.filter(([id]) => map.getLayer(id));
+    const feats = layersPresent.length ? map.queryRenderedFeatures(box, { layers: layersPresent.map(([id]) => id) }) : [];
+
+    const inCircle = (coord: number[]) =>
+      s.type === "circle" ? haversine(s.c, coord) <= haversine(s.c, s.edge)
+        : s.type === "polygon" ? pip(coord, s.pts) : true;
+    const seen: Record<string, Set<string>> = {};
+    const heatPts: number[][] = [];
+    let altSum = 0, altN = 0, altMax = 0, spdSum = 0, spdN = 0;
+    const shipByMap: Record<string, number> = {};
+    for (const f of feats) {
+      if (f.geometry.type !== "Point") continue;
+      const coord = (f.geometry as GeoJSON.Point).coordinates;
+      if (!inCircle(coord)) continue;
+      const lid = f.layer.id;
+      const def = COUNT_LAYERS.find(([id]) => id === lid); if (!def) continue;
+      const keyField = def[2];
+      const p = f.properties as any;
+      const key = keyField === "_c" ? `${coord[0].toFixed(3)},${coord[1].toFixed(3)}` : String(p?.[keyField] ?? `${coord[0]},${coord[1]}`);
+      const isNew = !seen[lid]?.has(key);
+      (seen[lid] ||= new Set()).add(key);
+      if (HEAT_LAYERS.includes(lid)) heatPts.push(coord);
+      if (isNew) {
+        if (lid === "ggip-aircraft-layer") {
+          const alt = Number(p.altitude), vel = Number(p.velocity);
+          if (Number.isFinite(alt)) { altSum += alt; altN++; altMax = Math.max(altMax, alt); }
+          if (Number.isFinite(vel)) { spdSum += vel * 3.6; spdN++; }
+        } else if (lid === "ggip-ships-layer" || lid === "ggip-ships-layer-stopped") {
+          const t = String(p.type_name || "未知"); shipByMap[t] = (shipByMap[t] || 0) + 1;
+        }
+      }
+    }
+
+    const counts: [string, number][] = layersPresent
+      .map(([id, label]) => [label, seen[id]?.size ?? 0] as [string, number])
+      .filter(([, n]) => n > 0);
+    const total = counts.reduce((s2, [, n]) => s2 + n, 0);
+    const ac = altN > 0 ? { n: altN, avgAlt: altSum / altN, maxAlt: altMax, avgSpd: spdN > 0 ? spdSum / spdN : 0 } : null;
+    const shipBy = Object.entries(shipByMap).sort(([, a], [, b]) => b - a) as [string, number][];
+    const density = area > 0 ? (total * 1e10) / area : 0;  // 个/万 km²
+
+    // 密度热力
+    if (map.getLayer(HEAT_LYR)) map.removeLayer(HEAT_LYR);
+    if (map.getSource(HEAT_SRC)) map.removeSource(HEAT_SRC);
+    if (heatPts.length) {
+      map.addSource(HEAT_SRC, { type: "geojson", data: { type: "FeatureCollection", features: heatPts.map((c) => ({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: {} })) } });
+      map.addLayer({
+        id: HEAT_LYR, type: "heatmap", source: HEAT_SRC,
+        paint: {
+          "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 2, 8, 10, 28],
+          "heatmap-intensity": 1.1,
+          "heatmap-opacity": 0.7,
+          "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"],
+            0, "rgba(0,0,0,0)", 0.2, "#2050ff", 0.4, "#20c0d0", 0.6, "#60ff60", 0.8, "#ffd000", 1, "#ff3000"],
+        },
+      }, SHAPE_FILL);
+    }
+
+    setShape(s);
+    setResult({ counts, total, area, heat: heatPts.length, ac, shipBy, density });
+  }, [map, drawShape]);
+
+  // 按住拖动框选（实时预览）：查询模式下禁用地图平移，鼠标按下→拖动→松开完成
+  useEffect(() => {
+    if (!map || queryMode === "off") return;
+    map.dragPan.disable();
+    map.getCanvas().style.cursor = "crosshair";
+
+    // 多边形：单击加顶点，双击完成
+    if (queryMode === "polygon") {
+      map.doubleClickZoom.disable();
+      const pts: number[][] = [];
+      const onClick = (e: maplibregl.MapMouseEvent) => {
+        const c = [e.lngLat.lng, e.lngLat.lat];
+        const last = pts[pts.length - 1];
+        if (!last || Math.abs(last[0] - c[0]) + Math.abs(last[1] - c[1]) > 1e-9) pts.push(c);
+        drawShape({ type: "polygon", pts: [...pts] });
+      };
+      const onMoveP = (e: maplibregl.MapMouseEvent) => {
+        if (!pts.length) return;
+        drawShape({ type: "polygon", pts: [...pts, [e.lngLat.lng, e.lngLat.lat]] });
+      };
+      const onDbl = (e: maplibregl.MapMouseEvent) => {
+        e.preventDefault();
+        if (pts.length >= 3) runQuery({ type: "polygon", pts: [...pts] });
+        else setHint("至少需要 3 个顶点");
+        pts.length = 0;
+      };
+      map.on("click", onClick); map.on("mousemove", onMoveP); map.on("dblclick", onDbl);
+      return () => {
+        map.off("click", onClick); map.off("mousemove", onMoveP); map.off("dblclick", onDbl);
+        map.dragPan.enable(); map.doubleClickZoom.enable(); map.getCanvas().style.cursor = "";
+      };
+    }
+
+    let start: number[] | null = null;
+    const mk = (a: number[], b: number[]): Shape =>
+      modeRef.current === "rect" ? { type: "rect", a, b } : { type: "circle", c: a, edge: b };
+
+    const onDown = (e: maplibregl.MapMouseEvent) => {
+      start = [e.lngLat.lng, e.lngLat.lat];
+      e.preventDefault();
+    };
+    const onMove = (e: maplibregl.MapMouseEvent) => {
+      if (!start) return;
+      drawShape(mk(start, [e.lngLat.lng, e.lngLat.lat]));   // 实时预览选区
+    };
+    const onUp = (e: maplibregl.MapMouseEvent) => {
+      if (!start) return;
+      const s0 = start; start = null;
+      const cur = [e.lngLat.lng, e.lngLat.lat];
+      const d = Math.hypot(map.project(s0 as [number, number]).x - e.point.x, map.project(s0 as [number, number]).y - e.point.y);
+      if (d < 6) { setHint("拖动幅度太小,请重新按住并拖出选区"); return; }
+      runQuery(mk(s0, cur));
+    };
+
+    map.on("mousedown", onDown);
+    map.on("mousemove", onMove);
+    map.on("mouseup", onUp);
+    return () => {
+      map.off("mousedown", onDown); map.off("mousemove", onMove); map.off("mouseup", onUp);
+      map.dragPan.enable(); map.getCanvas().style.cursor = "";
+    };
+  }, [map, queryMode, drawShape, runQuery]);
+
+  // 切换/退出模式时更新提示
+  useEffect(() => {
+    setHint(queryMode === "rect" ? "在地图上按住并拖动框出矩形区域" : queryMode === "radius" ? "在地图上按住圆心并拖出半径" : queryMode === "polygon" ? "单击添加顶点，双击完成（≥3）" : "");
+  }, [queryMode]);
+
+  if (queryMode === "off" && !result) return null;
+
+  return (
+    <div style={{
+      position: "absolute", bottom: "calc(var(--status-h) + 10px)", left: "calc(50% + 110px)",
+      transform: "translateX(-50%)", zIndex: 24, maxWidth: 360, minWidth: 230,
+      background: "var(--bg-1)", border: "1px solid var(--border-strong)",
+      backdropFilter: "blur(20px)", boxShadow: "var(--shadow)",
+    }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderBottom: "1px solid var(--border)" }}>
+        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-hi)" }}>
+          空间查询 {queryMode === "rect" ? "· 矩形" : queryMode === "radius" ? "· 半径" : queryMode === "polygon" ? "· 多边形" : ""}
+        </span>
+        <div style={{ display: "flex", gap: 8 }}>
+          {result && <span onClick={clearAll} style={{ fontSize: 10, color: "var(--text-dim)", cursor: "pointer" }}>清除</span>}
+          <span onClick={() => { setQueryMode("off"); }} style={{ fontSize: 12, color: "var(--text-dim)", cursor: "pointer", lineHeight: 1 }}>×</span>
+        </div>
+      </div>
+
+      <div style={{ padding: "8px 10px" }}>
+        {!result && <div style={{ fontSize: 11, color: "var(--text-2)" }}>{hint}</div>}
+        {result && (
+          <>
+            <div style={{ display: "flex", gap: 12, marginBottom: 6, fontSize: 11, flexWrap: "wrap" }}>
+              <span style={{ color: "var(--text-dim)" }}>合计 <b style={{ color: "var(--live)", fontFamily: "var(--font-mono)" }}>{result.total}</b></span>
+              <span style={{ color: "var(--text-dim)" }}>面积 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtArea(result.area)}</b></span>
+              <span style={{ color: "var(--text-dim)" }}>密度 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{result.density.toFixed(1)}</b>/万km²</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1px 14px" }}>
+              {result.counts.map(([label, n]) => (
+                <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: 10, padding: "1px 0" }}>
+                  <span style={{ color: "var(--text-2)" }}>{label}</span>
+                  <span style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>{n}</span>
+                </div>
+              ))}
+              {result.counts.length === 0 && <span style={{ fontSize: 10, color: "var(--text-3)" }}>区内无可统计实体(请先开启相关图层)</span>}
+            </div>
+
+            {result.ac && (
+              <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 10, color: "var(--text-2)" }}>
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>航班</span>
+                &nbsp; 平均高度 <b style={{ fontFamily: "var(--font-mono)" }}>{Math.round(result.ac.avgAlt).toLocaleString()}m</b>
+                &nbsp; 最高 <b style={{ fontFamily: "var(--font-mono)" }}>{Math.round(result.ac.maxAlt).toLocaleString()}m</b>
+                &nbsp; 平均地速 <b style={{ fontFamily: "var(--font-mono)" }}>{Math.round(result.ac.avgSpd)}km/h</b>
+              </div>
+            )}
+            {result.shipBy.length > 0 && (
+              <div style={{ marginTop: 4, fontSize: 10, color: "var(--text-2)" }}>
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>船舶构成</span>
+                &nbsp; {result.shipBy.map(([t, n]) => `${t} ${n}`).join(" · ")}
+              </div>
+            )}
+            {result.heat > 0 && <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>密度热力基于 {result.heat} 个航空/船舶目标</div>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

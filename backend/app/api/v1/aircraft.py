@@ -1,0 +1,334 @@
+"""Aircraft (ADS-B) API endpoints."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import time
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from geoalchemy2.shape import to_shape
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.models.aircraft import AircraftPosition
+from app.schemas.aircraft import (
+    AircraftPositionResponse,
+    AircraftStatsResponse,
+)
+from app.services.geo_service import GeoService
+
+router = APIRouter(prefix="/aircraft", tags=["aircraft"])
+
+# Cache of OpenSky aircraft metadata (registration/model/operator), keyed by icao24.
+_meta_cache: dict[str, tuple[float, dict]] = {}
+_META_TTL = 86400  # 1 day
+
+# Per-tile cache on a fixed 5° global grid → tiles are reused across viewports
+# and polls, so we make far fewer upstream requests (avoids rate-limiting).
+_tile_cache: dict[str, tuple[float, list]] = {}
+_TILE_TTL = 25
+_adsb_sem = asyncio.Semaphore(6)
+_ADSB_HOSTS = ("https://api.airplanes.live", "https://api.adsb.lol")
+
+
+def _adsb_to_response(a: dict) -> AircraftPositionResponse | None:
+    lat, lon = a.get("lat"), a.get("lon")
+    if lat is None or lon is None:
+        return None
+    altb = a.get("alt_baro")
+    on_ground = (altb == "ground")
+    alt_m = None
+    if not on_ground and isinstance(altb, (int, float)):
+        alt_m = float(altb) * 0.3048   # ft → m
+    gs = a.get("gs")
+    vel = float(gs) * 0.514444 if isinstance(gs, (int, float)) else None  # kn → m/s
+    vr = a.get("baro_rate")
+    vrate = float(vr) * 0.00508 if isinstance(vr, (int, float)) else None  # ft/min → m/s
+    return AircraftPositionResponse(
+        icao24=(a.get("hex") or "").lower(),
+        callsign=(a.get("flight") or "").strip() or None,
+        origin_country=None,
+        longitude=lon, latitude=lat,
+        altitude=alt_m, velocity=vel,
+        heading=a.get("track"),
+        vertical_rate=vrate, on_ground=on_ground,
+        squawk=a.get("squawk"),
+        time_position=None, last_contact=None, source="adsb.lol",
+    )
+
+
+async def _fetch_tile(client, clat: float, clon: float) -> list:
+    """One 250nm tile centered on a fixed-grid point, cached for reuse."""
+    key = f"{clat:.1f},{clon:.1f}"
+    now = time.time()
+    cached = _tile_cache.get(key)
+    if cached and now - cached[0] < _TILE_TTL:
+        return cached[1]
+    async with _adsb_sem:
+        cached = _tile_cache.get(key)
+        if cached and now - cached[0] < _TILE_TTL:
+            return cached[1]
+        for host in _ADSB_HOSTS:
+            try:
+                r = await client.get(f"{host}/v2/point/{clat:.4f}/{clon:.4f}/250",
+                                     headers={"User-Agent": "GGIP/1.0"})
+                r.raise_for_status()
+                ac = r.json().get("ac", []) or []
+                _tile_cache[key] = (now, ac)
+                return ac
+            except Exception:
+                continue
+    _tile_cache[key] = (now, [])
+    return []
+
+
+async def _fetch_adsb_region(min_lon, min_lat, max_lon, max_lat, limit) -> list:
+    """Dense real-time aircraft for a bbox via community ADS-B (airplanes.live /
+    adsb.lol). Tiles onto a fixed 5° grid; cached tiles are used instantly and
+    only a small budget of NEW tiles is fetched per request, so panning/zoom is
+    fast and aircraft never blank out (cache fills progressively). Never None."""
+    GRID = 5.0
+    i0, i1 = math.floor(min_lon / GRID), math.floor(max_lon / GRID)
+    j0, j1 = math.floor(min_lat / GRID), math.floor(max_lat / GRID)
+    cells = [(j * GRID + GRID / 2, i * GRID + GRID / 2)
+             for j in range(j0, j1 + 1) for i in range(i0, i1 + 1)]
+
+    now = time.time()
+    cached: list[list] = []
+    uncached: list[tuple[float, float]] = []
+    for (la, lo) in cells:
+        c = _tile_cache.get(f"{la:.1f},{lo:.1f}")
+        if c and now - c[0] < _TILE_TTL:
+            cached.append(c[1])
+        else:
+            uncached.append((la, lo))
+
+    # 限制每次新拉取的瓦片数：视野越大,新拉取越少,靠缓存逐步填充
+    budget = 18 if len(cells) <= 60 else (8 if len(cells) <= 200 else 0)
+    to_fetch = uncached[:budget]
+    chunks = list(cached)
+    if to_fetch:
+        async with httpx.AsyncClient(timeout=10) as client:
+            chunks += await asyncio.gather(*[_fetch_tile(client, la, lo) for la, lo in to_fetch])
+
+    seen: dict[str, AircraftPositionResponse] = {}
+    for ac in chunks:
+        for a in ac:
+            hexid = a.get("hex")
+            if not hexid or hexid in seen:
+                continue
+            lat, lon = a.get("lat"), a.get("lon")
+            if lat is None or lon is None:
+                continue
+            if not (min_lat <= lat <= max_lat and min_lon <= lon <= max_lon):
+                continue
+            obj = _adsb_to_response(a)
+            if obj:
+                seen[hexid] = obj
+    # prune tile cache
+    if len(_tile_cache) > 400:
+        now = time.time()
+        for k in [k for k, v in _tile_cache.items() if now - v[0] > _TILE_TTL]:
+            _tile_cache.pop(k, None)
+    return list(seen.values())[:limit]
+
+
+def _location_xy(location) -> tuple[float, float]:
+    """Safely extract (longitude, latitude) from a geoalchemy2 geometry."""
+    if location is None:
+        return 0.0, 0.0
+    try:
+        point = to_shape(location)
+        return point.x, point.y
+    except Exception:
+        return 0.0, 0.0
+
+
+def _to_response(p: AircraftPosition) -> AircraftPositionResponse:
+    lon, lat = _location_xy(p.location)
+    return AircraftPositionResponse(
+        icao24=p.icao24,
+        callsign=p.callsign,
+        origin_country=p.origin_country,
+        longitude=lon,
+        latitude=lat,
+        altitude=p.altitude,
+        velocity=p.velocity,
+        heading=p.heading,
+        vertical_rate=p.vertical_rate,
+        on_ground=p.on_ground,
+        squawk=p.squawk,
+        time_position=p.time_position,
+        last_contact=p.last_contact,
+        source=p.source,
+    )
+
+
+@router.get("/live", response_model=list[AircraftPositionResponse])
+async def get_live_aircraft(
+    bbox: str | None = Query(
+        default=None,
+        description="Bounding box: min_lon,min_lat,max_lon,max_lat",
+    ),
+    country: str | None = Query(default=None),
+    limit: int = Query(default=1000, ge=1, le=10000),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get live aircraft positions. Optionally filter by bounding box."""
+    service = GeoService(db)
+
+    if bbox:
+        try:
+            parts = [float(x.strip()) for x in bbox.split(",")]
+            if len(parts) != 4:
+                raise ValueError("bbox must have exactly 4 values")
+            min_lon, min_lat, max_lon, max_lat = parts
+        except ValueError as e:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid bbox format: {e}. Use: min_lon,min_lat,max_lon,max_lat",
+            ) from e
+    else:
+        min_lon, min_lat, max_lon, max_lat = -180, -90, 180, 90
+
+    # Any bbox view → community ADS-B (dense, good Asia/China coverage). Always
+    # use it (even if momentarily sparse) — the global OpenSky DB is empty over
+    # much of Asia and would make aircraft vanish.
+    if bbox:
+        return (await _fetch_adsb_region(min_lon, min_lat, max_lon, max_lat, limit))[:limit]
+
+    # No bbox (rare) → global DB (OpenSky-backed)
+    positions = await service.get_aircraft_in_bbox(
+        min_lon=min_lon,
+        min_lat=min_lat,
+        max_lon=max_lon,
+        max_lat=max_lat,
+        limit=limit,
+        offset=offset,
+    )
+
+    return [_to_response(p) for p in positions]
+
+
+@router.get("/stats", response_model=AircraftStatsResponse)
+async def get_aircraft_stats(
+    db: AsyncSession = Depends(get_db),
+):
+    """Get current aircraft statistics."""
+    service = GeoService(db)
+    stats = await service.get_aircraft_stats()
+    return AircraftStatsResponse(**stats)
+
+
+@router.get("/{icao24}")
+async def get_aircraft_detail(
+    icao24: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get the latest position of a specific aircraft by ICAO24 address."""
+    service = GeoService(db)
+    position = await service.get_aircraft_by_icao24(icao24)
+    if position is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Aircraft {icao24} not found",
+        )
+    return _to_response(position)
+
+
+@router.get("/{icao24}/metadata")
+async def get_aircraft_metadata(icao24: str):
+    """Enrichment: registration, model, operator, owner (via OpenSky metadata, cached)."""
+    icao = icao24.lower().strip()
+    now = time.time()
+    if icao in _meta_cache and now - _meta_cache[icao][0] < _META_TTL:
+        return _meta_cache[icao][1]
+
+    data = {
+        "icao24": icao, "registration": None, "manufacturer": None,
+        "model": None, "operator": None, "owner": None, "type_code": None,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get(f"https://opensky-network.org/api/metadata/aircraft/icao/{icao}")
+            if r.status_code == 200:
+                j = r.json()
+                data.update({
+                    "registration": j.get("registration") or None,
+                    "manufacturer": j.get("manufacturerName") or None,
+                    "model":        j.get("model") or None,
+                    "operator":     j.get("operator") or j.get("owner") or None,
+                    "owner":        j.get("owner") or None,
+                    "type_code":    j.get("typecode") or None,
+                })
+    except Exception:  # noqa: BLE001
+        pass  # graceful: return nulls
+
+    _meta_cache[icao] = (now, data)
+    return data
+
+
+@router.get("/{icao24}/track")
+async def get_aircraft_track(
+    icao24: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get recorded flight track for an aircraft.
+
+    Prefers the in-memory recorder (continuous server-side history), falling
+    back to DB positions from the last hour.
+    """
+    from app.services.track_recorder import track_recorder
+    rec = track_recorder.get_track(icao24)
+    if len(rec) >= 2:
+        return {
+            "icao24": icao24,
+            "callsign": None,
+            "coordinates": [[p[0], p[1], p[2]] for p in rec],
+            "start_time": datetime.fromtimestamp(rec[0][3], tz=timezone.utc).isoformat(),
+            "end_time": datetime.fromtimestamp(rec[-1][3], tz=timezone.utc).isoformat(),
+            "num_points": len(rec),
+        }
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
+
+    stmt = (
+        select(AircraftPosition)
+        .where(
+            AircraftPosition.icao24 == icao24,
+            AircraftPosition.last_contact >= cutoff,
+        )
+        .order_by(AircraftPosition.last_contact.asc())
+    )
+
+    result = await db.execute(stmt)
+    positions = result.scalars().all()
+
+    if not positions:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No track data found for aircraft {icao24}",
+        )
+
+    coordinates: list[list[float]] = []
+    for p in positions:
+        if p.location is not None:
+            try:
+                point = to_shape(p.location)
+                coordinates.append([point.x, point.y, p.altitude or 0])
+            except Exception:
+                pass
+
+    return {
+        "icao24": icao24,
+        "callsign": positions[0].callsign if positions else None,
+        "coordinates": coordinates,
+        "start_time": positions[0].last_contact.isoformat() if positions and positions[0].last_contact else None,
+        "end_time": positions[-1].last_contact.isoformat() if positions and positions[-1].last_contact else None,
+        "num_points": len(coordinates),
+    }

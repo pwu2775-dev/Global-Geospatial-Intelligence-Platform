@@ -1,0 +1,94 @@
+"""Application configuration loaded from environment variables."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings
+
+# Project-root .env (backend/app/config.py → parents[2] == project root).
+# The backend process runs from backend/, so a bare ".env" would miss the
+# shared root .env where the API keys live.
+_ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
+
+
+class Settings(BaseSettings):
+    """GGIP application settings."""
+
+    # Environment
+    environment: str = "development"
+    debug: bool = True
+    log_level: str = "INFO"
+
+    # PostgreSQL
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "ggip"
+    postgres_user: str = "ggip_user"
+    postgres_password: str = "ggip_secret"
+
+    # Database URLs
+    database_url: str = (
+        "postgresql+asyncpg://ggip_user:ggip_secret@localhost:5432/ggip"
+    )
+    database_url_sync: str = (
+        "postgresql://ggip_user:ggip_secret@localhost:5432/ggip"
+    )
+
+    # Redis
+    redis_host: str = "localhost"
+    redis_port: int = 9379
+    redis_url: str = "redis://localhost:9379/0"
+
+    # Celery
+    celery_broker_url: str = "redis://localhost:9379/1"
+    celery_result_backend: str = "redis://localhost:9379/2"
+
+    # CORS
+    cors_origins: str = "http://localhost:5173,http://localhost:3000"
+
+    # External APIs
+    opensky_username: str = ""
+    opensky_password: str = ""
+    openmeteo_base_url: str = "https://api.open-meteo.com/v1"
+    nominatim_base_url: str = "https://nominatim.openstreetmap.org"
+    nominatim_user_agent: str = "GGIP/1.0"
+
+    # --- Optional API keys (free tiers; fill in .env to enable real data) ---
+    # OpenWeatherMap: weather map raster tiles + current weather (1000 calls/day free)
+    openweather_api_key: str = ""
+    # MapTiler: satellite / terrain / street basemaps (100k tiles/month free)
+    maptiler_api_key: str = ""
+    # AISStream.io: real-time ship AIS via WebSocket (free with key)
+    aisstream_api_key: str = ""
+    # Shoutcast Radio Directory API key (optional; enables Shoutcast radio source)
+    shoutcast_api_key: str = ""
+    # ACLED armed-conflict events (free registration; OAuth2 password grant)
+    acled_username: str = ""
+    acled_password: str = ""
+    # ReliefWeb (UN OCHA) v2 requires an approved appname (free request)
+    reliefweb_appname: str = ""
+    # FRED macro indicators (free key) / EIA energy prices (free key)
+    fred_api_key: str = ""
+    eia_api_key: str = ""
+    # Bing Maps Aerial imagery (free Basic key; tiles proxied server-side —
+    # MapLibre has no native quadkey tile-URL scheme, so a backend translator is required)
+    bing_maps_api_key: str = ""
+
+    # Ingestion intervals (seconds)
+    opensky_ingest_interval: int = 10
+    openmeteo_ingest_interval: int = 900  # 15 minutes
+
+    model_config = {
+        "env_file": str(_ROOT_ENV),
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse CORS origins string into a list."""
+        return [origin.strip() for origin in self.cors_origins.split(",")]
+
+
+settings = Settings()

@@ -1,0 +1,613 @@
+/**
+ * 地图交互中枢：
+ *  - 点击路由：测量模式 → 加测点；否则点中飞机/船 → 选中（右侧详情面板），点空白 → 该点天气。
+ *  - 选中实体时绘制历史航迹线。
+ *  - Google Earth 风格测量工具：距离 / 面积。
+ */
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import maplibregl from "maplibre-gl";
+import { useMap, AC_LAYER } from "./MapView";
+import { SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED } from "./ShipLayer";
+import { AP_LAYERS } from "./AirportsLayer";
+import { PORT_LAYERS } from "./PortsLayer";
+import { POWER_PICK_LAYERS } from "./PowerGridLayer";
+import { CONFLICT_PICK_LAYERS } from "./ConflictLayer";
+import { WXALERT_FILL } from "./WeatherAlertsLayer";
+import { INFRA_EXTRA_PICK_LAYERS } from "./InfraExtraLayers";
+import { OVERPASS_PICK_LAYERS } from "./OverpassLayer";
+import { RADIO_LAYER, RADIO_PICK_LAYERS } from "./RadioStationLayer";
+import { HF_LAYER, HF_PICK_LAYERS } from "./HFReceiverLayer";
+import { HUM_PICK_LAYERS } from "./HumanitarianLayers";
+import { TIDE_PICK_LAYERS } from "./TideLayer";
+import { useBroadcastStore } from "../../store/broadcastStore";
+import RoutePanel, { type RouteData } from "./RoutePanel";
+import { satPick } from "./Satellites3DLayer";
+import { useDataStore } from "../../store/dataStore";
+import { useMapStore } from "../../store/mapStore";
+import { fetchAircraftTrack } from "../../api/aircraft";
+import { fetchShipTrack } from "../../api/ships";
+
+const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+
+const TRACK_SRC = "ggip-track";
+const TRACK_LINE = "ggip-track-line";
+const TRACK_PRED = "ggip-track-pred";
+const SEL_SRC = "ggip-sel";
+const SEL_GLOW = "ggip-sel-glow";
+const SEL_RING = "ggip-sel-ring";
+const SAT_LAYER = "ggip-sats-layer";
+
+// 全部可交互矢量图层（用于命中容差与避免误判为天气点）
+const INTERACTIVE = [
+  AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
+  ...AP_LAYERS, ...PORT_LAYERS, ...POWER_PICK_LAYERS, ...CONFLICT_PICK_LAYERS,
+  "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt",
+  "osint-volcanoes-flyr", "strategic-datacenters-flyr", "strategic-nuclear-flyr",
+  "mil-bases-flyr", "mil-nuclear-flyr", "space-launch-flyr",
+  "osint-airquality-flyr", "osint-cyber-flyr", "osint-gdelt-flyr", WXALERT_FILL,
+  "osint-cctv-flyr", "osint-outages-flyr", "osint-telegram-flyr", "ggip-chokepoint-dot",
+  ...INFRA_EXTRA_PICK_LAYERS, ...OVERPASS_PICK_LAYERS, ...RADIO_PICK_LAYERS, ...TIDE_PICK_LAYERS,
+  ...HF_PICK_LAYERS, ...HUM_PICK_LAYERS,
+];
+
+const boxAround = (p: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
+  [[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]];
+
+function nearestFeature(map: maplibregl.Map, feats: maplibregl.MapGeoJSONFeature[], p: maplibregl.Point) {
+  let best: maplibregl.MapGeoJSONFeature | null = null, bd = Infinity;
+  for (const f of feats) {
+    if (f.geometry.type !== "Point") { if (!best) best = f; continue; }
+    const c = map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]);
+    const d = Math.hypot(c.x - p.x, c.y - p.y);
+    if (d < bd) { bd = d; best = f; }
+  }
+  return best ?? feats[0] ?? null;
+}
+
+// 大圆推算（用于预测航迹）
+function destPoint(lat: number, lon: number, bearingDeg: number, distM: number): number[] {
+  const R = 6371000, br = (bearingDeg * Math.PI) / 180, dr = distM / R;
+  const la1 = (lat * Math.PI) / 180, lo1 = (lon * Math.PI) / 180;
+  const la2 = Math.asin(Math.sin(la1) * Math.cos(dr) + Math.cos(la1) * Math.sin(dr) * Math.cos(br));
+  const lo2 = lo1 + Math.atan2(Math.sin(br) * Math.sin(dr) * Math.cos(la1), Math.cos(dr) - Math.sin(la1) * Math.sin(la2));
+  return [(lo2 * 180) / Math.PI, (la2 * 180) / Math.PI];
+}
+function predictPath(lat: number, lon: number, bearing: number, speedMps: number, minutes: number, steps = 12): number[][] {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || speedMps <= 0) return [];
+  const total = speedMps * minutes * 60;
+  const pts: number[][] = [];
+  for (let i = 0; i <= steps; i++) pts.push(destPoint(lat, lon, bearing, (total * i) / steps));
+  return pts;
+}
+const MEAS_SRC = "ggip-measure";
+const MEAS_LINE = "ggip-measure-line";
+const MEAS_FILL = "ggip-measure-fill";
+const MEAS_PT = "ggip-measure-pt";
+const MEAS_ROUTE_CASING = "ggip-measure-route-casing";
+const MEAS_ROUTE = "ggip-measure-route";
+const MEAS_HALO = "ggip-measure-halo";
+const MEAS_VTX0 = "ggip-measure-vtx0";
+const MEAS_LABEL = "ggip-measure-label";
+
+// ── 测量计算 ──────────────────────────────────────────────────────────────────
+const toRad = (x: number) => (x * Math.PI) / 180;
+
+function haversine(a: number[], b: number[]): number {
+  const R = 6371000;
+  const dLat = toRad(b[1] - a[1]); const dLng = toRad(b[0] - a[0]);
+  const h = Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function pathLength(pts: number[][]): number {
+  let d = 0;
+  for (let i = 1; i < pts.length; i++) d += haversine(pts[i - 1], pts[i]);
+  return d;
+}
+function ringArea(pts: number[][]): number {
+  if (pts.length < 3) return 0;
+  const R = 6378137;
+  let total = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [lng1, lat1] = pts[i];
+    const [lng2, lat2] = pts[(i + 1) % pts.length];
+    total += toRad(lng2 - lng1) * (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
+  }
+  return Math.abs((total * R * R) / 2);
+}
+function fmtDist(m: number): string {
+  return m < 1000 ? `${m.toFixed(0)} m` : `${(m / 1000).toFixed(2)} km`;
+}
+function fmtArea(m2: number): string {
+  return m2 < 1e6 ? `${m2.toFixed(0)} m²` : `${(m2 / 1e6).toFixed(2)} km²`;
+}
+function fmtDuration(s: number): string {
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
+}
+function fmtPeople(n: number): string {
+  return n >= 10000 ? `${(n / 10000).toFixed(1)} 万人` : `${Math.round(n).toLocaleString()} 人`;
+}
+function centroid(pts: number[][]): number[] {
+  let x = 0, y = 0;
+  for (const p of pts) { x += p[0]; y += p[1]; }
+  return [x / pts.length, y / pts.length];
+}
+
+export default function MapInteractions() {
+  const map = useMap();
+  const setSelected = useDataStore((s) => s.setSelected);
+  const selected = useDataStore((s) => s.selected);
+  const measureMode = useMapStore((s) => s.measureMode);
+
+  const queryMode = useMapStore((s) => s.queryMode);
+  const [vertices, setVertices] = useState<number[][]>([]);
+  const [cursor, setCursor] = useState<number[] | null>(null);   // 实时光标(橡皮筋预览)
+  const [finished, setFinished] = useState(false);               // 双击完成后停止预览
+  const [density, setDensity] = useState(2);        // 人群密度(人/m²)：稀疏1/适中2/密集4
+  const [profile, setProfile] = useState<"driving" | "walking" | "cycling">("driving");
+  const [route, setRoute] = useState<RouteData | null>(null);
+  const [elevProfile, setElevProfile] = useState<{ profile: { d: number; e: number }[]; distance: number; min: number; max: number; gain: number; loss: number } | null>(null);
+  const measureRef = useRef(measureMode);
+  measureRef.current = measureMode;
+  const queryRef = useRef(queryMode);
+  queryRef.current = queryMode;
+
+  // ── 点击路由 ────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!map) return;
+
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      if (queryRef.current !== "off") return;   // 空间查询模式由 SpatialQuery 处理
+      if (measureRef.current !== "off") {
+        const c = [e.lngLat.lng, e.lngLat.lat];
+        setFinished(false);
+        setVertices((v) => {
+          const last = v[v.length - 1];
+          if (last && Math.abs(last[0] - c[0]) + Math.abs(last[1] - c[1]) < 1e-9) return v;
+          return [...v, c];
+        });
+        return;
+      }
+      const layers = INTERACTIVE.filter((id) => map.getLayer(id));
+      const feats = layers.length ? map.queryRenderedFeatures(boxAround(e.point, 6), { layers }) : [];
+      let f = feats.length ? nearestFeature(map, feats, e.point) : null;
+      if (!f) {
+        // 点在机场场区(跑道/滑行道/机坪)上 → 选中该场区所属最近机场
+        const aero = ["ggip-aero-runway", "ggip-aero-taxi", "ggip-aero-apron"].filter((id) => map.getLayer(id));
+        const onAero = aero.length && map.queryRenderedFeatures(boxAround(e.point, 6), { layers: aero }).length > 0;
+        const apLayers = AP_LAYERS.filter((id) => map.getLayer(id));
+        if (onAero && apLayers.length) {
+          const aps = map.queryRenderedFeatures({ layers: apLayers });
+          f = aps.length ? nearestFeature(map, aps, e.point) : null;
+        }
+      }
+      // 三维地球上刚点中了 deck 渲染的航天器 → 让位，不要覆盖为天气
+      if (!f && Date.now() - satPick.t < 350) return;
+      if (!f) {
+        // 电台图层开启时，点击空白城市区域 → 右侧列出本地可收听/观看节目
+        if (useMapStore.getState().activeLayerIds.has("broadcast-radio")) {
+          setSelected({ kind: "broadcast", lat: e.lngLat.lat, lon: e.lngLat.lng });
+          return;
+        }
+        setSelected({ kind: "weather", lat: e.lngLat.lat, lon: e.lngLat.lng });
+        return;
+      }
+      const id = f.layer.id;
+      const c = (f.geometry as GeoJSON.Point).coordinates;
+      if (id === AC_LAYER) {
+        setSelected({ kind: "aircraft", props: { ...(f.properties as Record<string, unknown>), _lon: c[0], _lat: c[1] } });
+      } else if (id === SHIP_LAYER_MOVING || id === SHIP_LAYER_STOPPED) {
+        setSelected({ kind: "ship", mmsi: Number((f.properties as any).mmsi) });
+      } else if (id === SAT_LAYER) {
+        const p = f.properties as any;
+        setSelected({ kind: "satellite", norad: String(p.norad), name: String(p.name) });
+      } else if (AP_LAYERS.includes(id)) {
+        setSelected({ kind: "airport", props: { ...(f.properties as Record<string, unknown>), _lon: c[0], _lat: c[1] } });
+      } else if (PORT_LAYERS.includes(id)) {
+        setSelected({ kind: "port", props: { ...(f.properties as Record<string, unknown>), _lon: c[0], _lat: c[1] } });
+      } else if (id === RADIO_LAYER) {
+        // 点击地图电台点 → 直接收听
+        const p = f.properties as any;
+        useBroadcastStore.getState().play({
+          kind: "radio", name: String(p.name || "电台"), url: String(p.url),
+          needsResolve: !!Number(p.needs_resolve), favicon: p.favicon || null, homepage: p.homepage || null,
+          meta: [p.country, p.codec, p.bitrate ? `${p.bitrate}kbps` : null].filter(Boolean).join(" · ") || null,
+        });
+      } else if (id === HF_LAYER) {
+        // 短波接收站 → 右侧详情（含按频率调谐的直达链接）
+        setSelected({ kind: "hfsdr", props: { ...(f.properties as Record<string, unknown>) } });
+      }
+      // 其余可交互图层（军机/火山/数据中心/气旋…）由各自弹窗处理，这里不再覆盖为天气
+    };
+
+    let lastMove = 0;
+    const onMove = (e: maplibregl.MapMouseEvent) => {
+      if (measureRef.current !== "off" || queryRef.current !== "off") { map.getCanvas().style.cursor = "crosshair"; return; }
+      // 拖拽/缩放过程中不做命中查询（queryRenderedFeatures 在平移时开销大 → 卡顿）
+      if (map.isMoving() || map.isZooming() || map.isRotating()) return;
+      const now = performance.now();
+      if (now - lastMove < 90) return;   // 节流
+      lastMove = now;
+      const layers = [...INTERACTIVE, "ggip-aero-runway", "ggip-aero-taxi", "ggip-aero-apron"].filter((id) => map.getLayer(id));
+      const feats = layers.length ? map.queryRenderedFeatures(boxAround(e.point, 5), { layers }) : [];
+      map.getCanvas().style.cursor = feats.length ? "pointer" : "";
+    };
+
+    map.on("click", onClick);
+    map.on("mousemove", onMove);
+    return () => { map.off("click", onClick); map.off("mousemove", onMove); };
+  }, [map, setSelected]);
+
+  // ── 切换测量模式时清空测点 ───────────────────────────────────────────────────
+  useEffect(() => { setVertices([]); setCursor(null); setFinished(false); }, [measureMode]);
+
+  // ── 测量交互增强：橡皮筋预览 / 右键撤销 / 双击完成 / Esc 取消 ───────────────────
+  useEffect(() => {
+    if (!map || measureMode === "off") return;
+    map.doubleClickZoom.disable();
+    let last = 0;
+    const onMv = (e: maplibregl.MapMouseEvent) => {
+      const now = performance.now(); if (now - last < 45) return; last = now;
+      setCursor([e.lngLat.lng, e.lngLat.lat]);
+    };
+    const onCtx = (e: maplibregl.MapMouseEvent) => { e.preventDefault(); setFinished(false); setVertices((v) => v.slice(0, -1)); };
+    const onDbl = (e: maplibregl.MapMouseEvent) => { e.preventDefault(); setFinished(true); setCursor(null); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") { setVertices([]); setCursor(null); setFinished(false); } };
+    map.on("mousemove", onMv); map.on("contextmenu", onCtx); map.on("dblclick", onDbl);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      map.off("mousemove", onMv); map.off("contextmenu", onCtx); map.off("dblclick", onDbl);
+      window.removeEventListener("keydown", onKey);
+      try { map.doubleClickZoom.enable(); } catch { /* */ }
+      setCursor(null);
+    };
+  }, [map, measureMode]);
+
+  // ── 路线规划：≥2 航点时请求 OSRM（FacilMap 式导航）───────────────────────────
+  useEffect(() => {
+    if (measureMode !== "route" || vertices.length < 2) { setRoute(null); return; }
+    const coords = vertices.map((v) => `${v[0]},${v[1]}`).join(";");
+    let cancelled = false;
+    fetch(`${API}/osint/route?coords=${encodeURIComponent(coords)}&profile=${profile}`)
+      .then((r) => r.json())
+      .then((d) => { if (!cancelled) setRoute(d.geometry ? { geometry: d.geometry, distance: d.distance, duration: d.duration, profile: d.profile, steps: d.steps } : null); })
+      .catch(() => { if (!cancelled) setRoute(null); });
+    return () => { cancelled = true; };
+  }, [measureMode, vertices, profile]);
+
+  // ── 地形剖面：沿折线采样高程（专业地理/地质分析）─────────────────────────────
+  useEffect(() => {
+    if (measureMode !== "profile" || vertices.length < 2) { setElevProfile(null); return; }
+    const path = vertices.map((v) => `${v[0]},${v[1]}`).join(";");
+    let cancelled = false;
+    fetch(`${API}/osint/elevation?path=${encodeURIComponent(path)}&samples=90`)
+      .then((r) => r.json())
+      .then((d) => { if (!cancelled) setElevProfile(d.profile && d.profile.length ? d : null); })
+      .catch(() => { if (!cancelled) setElevProfile(null); });
+    return () => { cancelled = true; };
+  }, [measureMode, vertices]);
+
+  // ── 测量图层渲染 ─────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!map) return;
+    const ensure = () => {
+      if (!map.isStyleLoaded()) return;
+      if (!map.getSource(MEAS_SRC)) {
+        map.addSource(MEAS_SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({
+          id: MEAS_FILL, type: "fill", source: MEAS_SRC,
+          filter: ["==", ["geometry-type"], "Polygon"],
+          paint: { "fill-color": "#44ff88", "fill-opacity": 0.14 },
+        });
+        // 导航路线：深色描边 + 亮蓝主线
+        map.addLayer({
+          id: MEAS_ROUTE_CASING, type: "line", source: MEAS_SRC,
+          filter: ["==", ["get", "role"], "route"],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#0a1830", "line-width": 7, "line-opacity": 0.9 },
+        });
+        map.addLayer({
+          id: MEAS_ROUTE, type: "line", source: MEAS_SRC,
+          filter: ["==", ["get", "role"], "route"],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#3aa0ff", "line-width": 4, "line-opacity": 0.95 },
+        });
+        // 测量线：深色描边 + 亮绿主线（实线，清晰）
+        const measLineFilter: any = ["all", ["==", ["geometry-type"], "LineString"], ["!=", ["get", "role"], "route"]];
+        map.addLayer({
+          id: MEAS_HALO, type: "line", source: MEAS_SRC, filter: measLineFilter,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#06140c", "line-width": 5, "line-opacity": 0.55 },
+        });
+        map.addLayer({
+          id: MEAS_LINE, type: "line", source: MEAS_SRC, filter: measLineFilter,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#44ff88", "line-width": 2.2, "line-opacity": 0.95 },
+        });
+        map.addLayer({
+          id: MEAS_PT, type: "circle", source: MEAS_SRC,
+          filter: ["==", ["get", "role"], "vtx"],
+          paint: { "circle-radius": 4, "circle-color": "#0a0a0a", "circle-stroke-color": "#44ff88", "circle-stroke-width": 1.6 },
+        });
+        map.addLayer({
+          id: MEAS_VTX0, type: "circle", source: MEAS_SRC,
+          filter: ["==", ["get", "role"], "vtx0"],
+          paint: { "circle-radius": 5.5, "circle-color": "#44ff88", "circle-stroke-color": "#06140c", "circle-stroke-width": 1.8 },
+        });
+        map.addLayer({
+          id: MEAS_LABEL, type: "symbol", source: MEAS_SRC,
+          filter: ["==", ["get", "role"], "label"],
+          layout: {
+            "text-field": ["get", "label"], "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
+            "text-size": 11, "text-anchor": "bottom", "text-offset": [0, -0.5], "text-allow-overlap": true,
+          },
+          paint: { "text-color": "#d8ffe8", "text-halo-color": "#06140c", "text-halo-width": 1.8 },
+        });
+      }
+      const src = map.getSource(MEAS_SRC) as maplibregl.GeoJSONSource;
+      const drawing = measureMode !== "off" && !finished && !!cursor && vertices.length >= 1;
+      const pts = drawing ? [...vertices, cursor as number[]] : vertices;
+      const feats: GeoJSON.Feature[] = [];
+      // 已落点（首点高亮）
+      vertices.forEach((c, i) => feats.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { role: i === 0 ? "vtx0" : "vtx" } }));
+      const label = (coord: number[], text: string) => feats.push({ type: "Feature", geometry: { type: "Point", coordinates: coord }, properties: { role: "label", label: text } });
+
+      if (measureMode === "distance" || measureMode === "profile") {
+        if (pts.length >= 2) {
+          feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: {} });
+          if (measureMode === "distance") {
+            for (let i = 1; i < pts.length; i++) label([(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2], fmtDist(haversine(pts[i - 1], pts[i])));
+            label(pts[pts.length - 1], "Σ " + fmtDist(pathLength(pts)));
+          }
+        }
+      } else if (measureMode === "area" || measureMode === "crowd") {
+        if (pts.length >= 3) {
+          feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...pts, pts[0]]] }, properties: {} });
+          const ar = ringArea(pts);
+          label(centroid(pts), measureMode === "crowd" ? `${fmtArea(ar)} · ${fmtPeople(ar * density)}` : fmtArea(ar));
+        } else if (pts.length === 2) {
+          feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: {} });
+        }
+      } else if (measureMode === "route" && route) {
+        feats.push({ type: "Feature", geometry: route.geometry, properties: { role: "route" } });
+      }
+      src.setData({ type: "FeatureCollection", features: feats });
+    };
+    ensure();
+    map.on("styledata", ensure);
+    return () => { map.off("styledata", ensure); };
+  }, [map, vertices, measureMode, route, cursor, finished, density]);
+
+  // ── 选中实体 → 航迹（历史累积 + 预测）+ 发光 + 图表数据 ───────────────────────
+  const aircraft = useDataStore((s) => s.aircraft);
+  const ships = useDataStore((s) => s.ships);
+  const setSelectedTrack = useDataStore((s) => s.setSelectedTrack);
+
+  const selRef = useRef(selected); selRef.current = selected;
+  const acRef = useRef(aircraft); acRef.current = aircraft;
+  const shRef = useRef(ships); shRef.current = ships;
+  // 累积轨迹：coords[lon,lat]、alt(m)、spd(km/h 或 kn)、t(ms)
+  const accRef = useRef<{ id: string; coords: number[][]; alt: number[]; spd: number[]; t: number[] }>(
+    { id: "", coords: [], alt: [], spd: [], t: [] });
+
+  const removeTrack = useCallback(() => {
+    if (!map) return;
+    for (const id of [TRACK_PRED, TRACK_LINE, SEL_RING, SEL_GLOW]) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of [TRACK_SRC, SEL_SRC]) if (map.getSource(id)) map.removeSource(id);
+  }, [map]);
+
+  // 当前选中实体的实时状态
+  const currentEntity = useCallback(() => {
+    const sel = selRef.current;
+    if (sel?.kind === "aircraft") {
+      const icao = String((sel.props as any).icao24 || "");
+      const a = acRef.current.find((x) => x.icao24 === icao);
+      if (a && a.longitude != null) return { lon: a.longitude, lat: a.latitude, alt: a.altitude ?? 0, spd: (a.velocity ?? 0) * 3.6, hdg: a.heading ?? 0, predMin: 15, predSpd: a.velocity ?? 0 };
+      const p = sel.props as any;
+      return { lon: Number(p._lon), lat: Number(p._lat), alt: Number(p.altitude) || 0, spd: (Number(p.velocity) || 0) * 3.6, hdg: Number(p.heading) || 0, predMin: 15, predSpd: Number(p.velocity) || 0 };
+    }
+    if (sel?.kind === "ship") {
+      const s = shRef.current.find((x) => x.mmsi === sel.mmsi);
+      if (s && s.longitude != null) return { lon: s.longitude, lat: s.latitude, alt: 0, spd: s.sog ?? 0, hdg: s.cog ?? 0, predMin: 30, predSpd: (s.sog ?? 0) * 0.514444 };
+    }
+    return null;
+  }, [map]);
+
+  const redraw = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    const sel = selRef.current;
+    if (!sel || sel.kind === "weather") { removeTrack(); return; }
+    const acc = accRef.current;
+    const e = currentEntity();
+    const pred = e && e.predSpd > 0.3 ? predictPath(e.lat, e.lon, e.hdg, e.predSpd, e.predMin) : [];
+    const head = e ? [e.lon, e.lat] : (acc.coords[acc.coords.length - 1] || null);
+
+    // 轨迹源
+    const feats: GeoJSON.Feature[] = [];
+    if (acc.coords.length > 1) feats.push({ type: "Feature", properties: { kind: "hist" }, geometry: { type: "LineString", coordinates: acc.coords } });
+    if (pred.length > 1) feats.push({ type: "Feature", properties: { kind: "pred" }, geometry: { type: "LineString", coordinates: pred } });
+    const trackFC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: feats };
+    const tsrc = map.getSource(TRACK_SRC) as maplibregl.GeoJSONSource | undefined;
+    if (tsrc) tsrc.setData(trackFC);
+    else {
+      map.addSource(TRACK_SRC, { type: "geojson", data: trackFC });
+      map.addLayer({ id: TRACK_LINE, type: "line", source: TRACK_SRC, filter: ["==", ["get", "kind"], "hist"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#28a0c8", "line-width": 2, "line-opacity": 0.9, "line-blur": 0.3 } });
+      map.addLayer({ id: TRACK_PRED, type: "line", source: TRACK_SRC, filter: ["==", ["get", "kind"], "pred"], layout: { "line-cap": "round" }, paint: { "line-color": "#ffaa00", "line-width": 1.6, "line-dasharray": [2, 2], "line-opacity": 0.85 } });
+    }
+
+    // 发光头标
+    if (head && Number.isFinite(head[0])) {
+      const gfc: GeoJSON.Feature = { type: "Feature", geometry: { type: "Point", coordinates: head }, properties: {} };
+      const gsrc = map.getSource(SEL_SRC) as maplibregl.GeoJSONSource | undefined;
+      if (gsrc) gsrc.setData(gfc as any);
+      else {
+        map.addSource(SEL_SRC, { type: "geojson", data: gfc as any });
+        map.addLayer({ id: SEL_GLOW, type: "circle", source: SEL_SRC, paint: { "circle-radius": 22, "circle-color": "#28a0c8", "circle-opacity": 0.18, "circle-blur": 1 } });
+        map.addLayer({ id: SEL_RING, type: "circle", source: SEL_SRC, paint: { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#7fdfff", "circle-stroke-width": 2, "circle-stroke-opacity": 0.95 } });
+      }
+    }
+  }, [map, currentEntity, removeTrack]);
+
+  const appendPoint = useCallback(() => {
+    const e = currentEntity();
+    if (!e || !Number.isFinite(e.lon)) return;
+    const acc = accRef.current;
+    const last = acc.coords[acc.coords.length - 1];
+    if (last && Math.abs(last[0] - e.lon) + Math.abs(last[1] - e.lat) < 0.0003) return; // 未明显移动
+    acc.coords.push([e.lon, e.lat]); acc.alt.push(e.alt); acc.spd.push(e.spd); acc.t.push(Date.now());
+    if (acc.coords.length > 400) { acc.coords.shift(); acc.alt.shift(); acc.spd.shift(); acc.t.shift(); }
+    setSelectedTrack({ coords: [...acc.coords], alt: [...acc.alt], spd: [...acc.spd], t: [...acc.t] });
+  }, [currentEntity, setSelectedTrack]);
+
+  // 选中变化：重置并按历史种子初始化
+  useEffect(() => {
+    if (!map) return;
+    accRef.current = { id: "", coords: [], alt: [], spd: [], t: [] };
+    setSelectedTrack(null);
+    removeTrack();
+    if (!selected || selected.kind === "weather") return;
+
+    let cancelled = false;
+    const seed = (coords: number[][]) => {
+      if (cancelled) return;
+      accRef.current.coords = coords.map((c) => [c[0], c[1]]);
+      accRef.current.alt = coords.map((c) => c[2] ?? 0);
+      accRef.current.spd = coords.map(() => 0);
+      accRef.current.t = coords.map(() => 0);
+      appendPoint();
+      redraw();
+      setSelectedTrack({ ...accRef.current, coords: [...accRef.current.coords], alt: [...accRef.current.alt], spd: [...accRef.current.spd], t: [...accRef.current.t] });
+    };
+
+    if (selected.kind === "aircraft") {
+      const icao = String((selected.props as any).icao24 || "");
+      if (icao) fetchAircraftTrack(icao).then((t) => seed(t.coordinates)).catch(() => seed([]));
+      else seed([]);
+    } else if (selected.kind === "ship") {
+      fetchShipTrack(selected.mmsi).then((c) => seed(c)).catch(() => seed([]));
+    }
+    return () => { cancelled = true; };
+  }, [map, selected, appendPoint, redraw, removeTrack, setSelectedTrack]);
+
+  // 实时数据更新 → 追加轨迹点并重绘
+  useEffect(() => { appendPoint(); redraw(); }, [aircraft, ships, appendPoint, redraw]);
+
+  // 稳定订阅：仅样式变化(切底图)时补绘；不监听 idle（redraw 会 setData，监听 idle 会触发刷新死循环）
+  useEffect(() => {
+    if (!map) return;
+    map.on("styledata", redraw);
+    return () => { map.off("styledata", redraw); removeTrack(); };
+  }, [map, redraw, removeTrack]);
+
+  // ── 测量读数浮窗 ─────────────────────────────────────────────────────────────
+  if (measureMode === "off") return null;
+  const LABEL = { distance: "测距", area: "测面", crowd: "人群估算", route: "路线规划", profile: "地形剖面" }[measureMode];
+  // 预览顶点（含光标橡皮筋）——读数随光标实时变化
+  const pv = (!finished && cursor && vertices.length >= 1) ? [...vertices, cursor] : vertices;
+  let readout = "";
+  if (measureMode === "distance")
+    readout = pv.length >= 2 ? `总距离 ${fmtDist(pathLength(pv))}` : "单击添加测距点";
+  else if (measureMode === "area")
+    readout = pv.length >= 3 ? `面积 ${fmtArea(ringArea(pv))}  ·  周长 ${fmtDist(pathLength([...pv, pv[0]]))}`
+                                   : "单击添加测面顶点（≥3）";
+  else if (measureMode === "crowd")
+    readout = pv.length >= 3 ? `面积 ${fmtArea(ringArea(pv))}  ·  估算 ${fmtPeople(ringArea(pv) * density)}`
+                                   : "圈出区域（≥3 顶点）估算人群";
+  else if (measureMode === "route")
+    readout = route ? `距离 ${fmtDist(route.distance)}  ·  用时 ${fmtDuration(route.duration)}`
+                    : (vertices.length < 2 ? "点击设置起点 / 终点（可多点）" : "规划中…");
+  else
+    readout = elevProfile ? `距离 ${fmtDist(elevProfile.distance)}  ·  最高 ${elevProfile.max}m  ·  最低 ${elevProfile.min}m`
+                          : (vertices.length < 2 ? "点击绘制剖面路径（≥2 点）" : "采样高程中…");
+
+  const chip = (active: boolean): React.CSSProperties => ({
+    border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
+    background: active ? "var(--accent-dim)" : "transparent",
+    color: active ? "var(--accent-hi)" : "var(--text-3)",
+    fontSize: 10, padding: "2px 7px", cursor: "pointer", fontFamily: "var(--font-mono)",
+  });
+
+  return (
+    <>
+    <div style={{
+      position: "absolute", top: "calc(var(--header-h) + 10px)", left: "50%", transform: "translateX(-50%)",
+      zIndex: 25,
+      background: "var(--bg-1)", border: "1px solid var(--border-strong)",
+      backdropFilter: "blur(20px)", padding: "7px 14px",
+      fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text)",
+      display: "flex", alignItems: "center", gap: 12, whiteSpace: "nowrap",
+    }}>
+      <span style={{ color: "var(--live)", fontWeight: 700 }}>{LABEL}</span>
+      <span>{readout}</span>
+      <span style={{ fontSize: 9, color: "var(--text-3)", borderLeft: "1px solid var(--border-2)", paddingLeft: 10 }}>
+        双击完成 · 右键撤销 · Esc 取消
+      </span>
+
+      {measureMode === "crowd" && (
+        <span style={{ display: "flex", gap: 4 }}>
+          {([["稀疏", 1], ["适中", 2], ["密集", 4]] as [string, number][]).map(([n, d]) => (
+            <button key={d} onClick={() => setDensity(d)} style={chip(density === d)} title={`${d} 人/m²`}>{n}</button>
+          ))}
+        </span>
+      )}
+      {measureMode === "route" && (
+        <span style={{ display: "flex", gap: 4 }}>
+          {([["驾车", "driving"], ["步行", "walking"], ["骑行", "cycling"]] as [string, typeof profile][]).map(([n, p]) => (
+            <button key={p} onClick={() => setProfile(p)} style={chip(profile === p)}>{n}</button>
+          ))}
+        </span>
+      )}
+
+      {vertices.length > 0 && (
+        <button
+          onClick={() => setVertices([])}
+          style={{
+            border: "1px solid var(--border-strong)", background: "transparent",
+            color: "var(--text-dim)", fontSize: 11, padding: "2px 8px", cursor: "pointer",
+            fontFamily: "var(--font-mono)",
+          }}
+        >清除</button>
+      )}
+    </div>
+
+    {measureMode === "route" && route && (
+      <RoutePanel route={route} onClear={() => setVertices([])} />
+    )}
+
+    {measureMode === "profile" && elevProfile && (
+      <div style={{
+        position: "absolute", bottom: "calc(var(--status-h) + 10px)", left: "50%", transform: "translateX(-50%)",
+        zIndex: 25, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
+        backdropFilter: "blur(20px)", padding: "10px 12px", width: 480, maxWidth: "90vw",
+      }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+          <span style={{ color: "var(--live)", fontWeight: 700, fontFamily: "var(--font-mono)", fontSize: 12 }}>地形剖面</span>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-2)" }}>
+            距离 {fmtDist(elevProfile.distance)} · 高差 {elevProfile.max - elevProfile.min}m · 爬升 +{elevProfile.gain}m · 下降 -{elevProfile.loss}m
+          </span>
+        </div>
+        {(() => {
+          const W = 456, H = 110, pad = 4;
+          const { profile: pf, min, max, distance } = elevProfile;
+          const span = (max - min) || 1;
+          const xs = (d: number) => (d / (distance || 1)) * W;
+          const ys = (e: number) => H - ((e - min) / span) * (H - pad * 2) - pad;
+          const line = pf.map((p) => `${xs(p.d).toFixed(1)},${ys(p.e).toFixed(1)}`).join(" ");
+          const area = `0,${H} ${line} ${W},${H}`;
+          return (
+            <svg width={W} height={H} style={{ display: "block", width: "100%", background: "var(--bg-2)", border: "1px solid var(--border-subtle)" }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+              <polygon points={area} fill="rgba(82,201,138,0.18)" />
+              <polyline points={line} fill="none" stroke="#52c98a" strokeWidth={1.4} />
+            </svg>
+          );
+        })()}
+        <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>
+          <span>起点</span><span>最低 {elevProfile.min}m / 最高 {elevProfile.max}m</span><span>终点</span>
+        </div>
+      </div>
+    )}
+    </>
+  );
+}

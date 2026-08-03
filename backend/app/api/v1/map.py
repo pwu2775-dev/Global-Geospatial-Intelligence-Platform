@@ -1,0 +1,517 @@
+"""Map layers and styles API endpoints."""
+
+from __future__ import annotations
+
+import time
+
+import httpx
+from fastapi import APIRouter, Response
+from fastapi.responses import JSONResponse
+
+from app.config import settings
+
+router = APIRouter(prefix="/map", tags=["map"])
+
+_UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
+_cache: dict[str, tuple[float, object]] = {}
+
+# ── Bing Maps 卫星影像瓦片代理 ─────────────────────────────────────────────────
+# MapLibre 的栅格 source 只支持 {z}/{x}/{y}(/{ratio}/{bbox-epsg-3857}) 占位符，
+# 没有自定义瓦片 URL 生成钩子；而 Bing 的瓦片地址是基于 quadkey 编码的，
+# 因此无法像 Esri/MapTiler 那样直接把模板交给浏览器，必须由后端做 z/x/y → quadkey
+# 转换后转发请求（顺带把密钥留在服务端，不下发到前端）。
+_BING_META_URL = "https://dev.virtualearth.net/REST/v1/Imagery/Metadata/Aerial"
+
+
+def _tile_to_quadkey(x: int, y: int, z: int) -> str:
+    digits = []
+    for i in range(z, 0, -1):
+        digit = 0
+        mask = 1 << (i - 1)
+        if x & mask:
+            digit += 1
+        if y & mask:
+            digit += 2
+        digits.append(str(digit))
+    return "".join(digits)
+
+
+async def _bing_tile_template() -> dict | None:
+    """取瓦片 URL 模板 + 可用子域（用于分散请求），缓存 24 小时。"""
+    key = getattr(settings, "bing_maps_api_key", "") or ""
+    if not key:
+        return None
+    ck = "bing:meta"
+    now = time.time()
+    hit = _cache.get(ck)
+    if hit and now - hit[0] < 86400:
+        return hit[1]  # type: ignore[return-value]
+    try:
+        async with httpx.AsyncClient(timeout=20, headers=_UA, follow_redirects=True) as c:
+            r = await c.get(_BING_META_URL, params={"output": "json", "key": key})
+            r.raise_for_status()
+            j = r.json()
+        res = j["resourceSets"][0]["resources"][0]
+        meta = {"template": res["imageUrl"], "subdomains": res.get("imageUrlSubdomains") or ["t0"]}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError):
+        return None
+    _cache[ck] = (now, meta)
+    return meta
+
+
+@router.get("/tile/bing/{z}/{x}/{y}.jpg")
+async def bing_satellite_tile(z: int, x: int, y: int):
+    """Bing Maps 卫星影像瓦片（需 BING_MAPS_API_KEY，未配置时返回 404）。"""
+    if not (1 <= z <= 21):
+        return JSONResponse({"error": "zoom out of range"}, status_code=400)
+    meta = await _bing_tile_template()
+    if not meta:
+        return JSONResponse(
+            {"error": "Bing Maps not configured",
+             "note": "未配置 BING_MAPS_API_KEY，免费申请：https://www.bingmapsportal.com/"},
+            status_code=404,
+        )
+    quad = _tile_to_quadkey(x, y, z)
+    sub = meta["subdomains"][int(quad[-1]) % len(meta["subdomains"])] if quad else meta["subdomains"][0]
+    url = meta["template"].replace("{quadkey}", quad).replace("{subdomain}", sub).replace("{culture}", "zh-CN")
+    try:
+        async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
+            r = await c.get(url)
+            if r.status_code != 200 or not r.content:
+                return JSONResponse({"error": "upstream miss"}, status_code=404)
+            return Response(content=r.content, media_type="image/jpeg",
+                            headers={"Cache-Control": "public, max-age=86400"})
+    except httpx.HTTPError:
+        return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+
+
+@router.get("/layers")
+async def get_map_layers():
+    """Get all available map layers with metadata."""
+    return {
+        "basemaps": [
+            {
+                "id": "osm-standard",
+                "name": "OpenStreetMap Standard",
+                "type": "raster",
+                "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                "attribution": "© OpenStreetMap contributors",
+                "min_zoom": 0,
+                "max_zoom": 19,
+            },
+            {
+                "id": "carto-positron",
+                "name": "CartoDB Positron (Light)",
+                "type": "vector",
+                "style_url": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+                "attribution": "© CartoDB, © OpenStreetMap contributors",
+            },
+            {
+                "id": "carto-dark",
+                "name": "CartoDB Dark Matter",
+                "type": "vector",
+                "style_url": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+                "attribution": "© CartoDB, © OpenStreetMap contributors",
+            },
+            {
+                "id": "esri-satellite",
+                "name": "ESRI World Imagery (Satellite)",
+                "type": "raster",
+                "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                "attribution": "© Esri",
+                "min_zoom": 0,
+                "max_zoom": 18,
+            },
+            {
+                "id": "esri-terrain",
+                "name": "ESRI Terrain (Topographic)",
+                "type": "raster",
+                "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}",
+                "attribution": "© Esri",
+                "min_zoom": 0,
+                "max_zoom": 16,
+            },
+            {
+                "id": "eox-s2cloudless",
+                "name": "Sentinel-2 Cloudless (2025)",
+                "type": "raster",
+                "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg",
+                "attribution": "© EOX IT Services GmbH · Sentinel-2 cloudless by EOX (Copernicus Sentinel data) · non-commercial use",
+                "min_zoom": 0,
+                "max_zoom": 15,
+            },
+            {
+                "id": "gibs-truecolor",
+                "name": "NASA GIBS VIIRS True Color (near-real-time)",
+                "type": "raster",
+                "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+                "attribution": "NASA EOSDIS GIBS / VIIRS",
+                "min_zoom": 0,
+                "max_zoom": 9,
+            },
+            {
+                "id": "bing-satellite",
+                "name": "Bing Maps Aerial (Microsoft)",
+                "type": "raster",
+                "url": "/api/v1/map/tile/bing/{z}/{x}/{y}.jpg",
+                "attribution": "© Microsoft / Bing Maps",
+                "min_zoom": 1,
+                "max_zoom": 19,
+                "requires_key": "BING_MAPS_API_KEY",
+            },
+        ],
+        "overlays": [
+            {
+                "id": "aircraft",
+                "name": "Flight Tracking (ADS-B)",
+                "description": "Real-time aircraft positions worldwide",
+                "type": "geojson",
+                "refresh_interval": 10,
+                "enabled_by_default": True,
+            },
+            {
+                "id": "weather-temperature",
+                "name": "Temperature",
+                "description": "Current 2m air temperature",
+                "type": "heatmap",
+                "unit": "°C",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-wind",
+                "name": "Wind",
+                "description": "Wind speed and direction at 10m",
+                "type": "particles",
+                "unit": "km/h",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-precipitation",
+                "name": "Precipitation",
+                "description": "Precipitation amount and type",
+                "type": "raster",
+                "unit": "mm",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-clouds",
+                "name": "Cloud Cover",
+                "description": "Satellite-derived cloud cover",
+                "type": "raster",
+                "unit": "%",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-pressure",
+                "name": "Pressure (MSL)",
+                "description": "Mean sea-level pressure field",
+                "type": "heatmap",
+                "unit": "hPa",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-cyclones",
+                "name": "Tropical Cyclones",
+                "description": "Typhoon/hurricane tracks + forecast cones",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-ocean-current",
+                "name": "Ocean Currents",
+                "description": "Animated ocean current flow (Open-Meteo Marine)",
+                "type": "particles",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-waves",
+                "name": "Waves",
+                "description": "Animated wave field, colored by significant wave height (Open-Meteo Marine)",
+                "type": "particles",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-sea-ice",
+                "name": "Sea Ice",
+                "description": "Sea ice concentration (NASA GIBS / AMSR2)",
+                "type": "raster",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-tides",
+                "name": "Tides (NOAA)",
+                "description": "NOAA tide gauge stations + live water level (US/territories)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "ships",
+                "name": "Ship Tracking (AIS)",
+                "description": "Real-time vessel positions worldwide",
+                "type": "geojson",
+                "refresh_interval": 15,
+                "enabled_by_default": False,
+            },
+            {
+                "id": "infrastructure-ports",
+                "name": "Ports",
+                "description": "Major seaports and terminals",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "infrastructure-airports",
+                "name": "Airports",
+                "description": "Airports and airfields",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "infrastructure-airspace",
+                "name": "Airspace (FIR)",
+                "description": "Global flight information regions",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "infrastructure-railways",
+                "name": "Railways",
+                "description": "OpenRailwayMap network",
+                "type": "raster",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "infrastructure-seamarks",
+                "name": "Sea Marks",
+                "description": "OpenSeaMap nautical marks",
+                "type": "raster",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "infrastructure-buildings",
+                "name": "Buildings (3D)",
+                "description": "OSM building footprints, extruded (high zoom)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "osint-satellite",
+                "name": "Satellite (MODIS)",
+                "description": "NASA GIBS true-color daily imagery",
+                "type": "raster",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "osint-fires",
+                "name": "Active Fires",
+                "description": "NASA GIBS VIIRS thermal anomalies",
+                "type": "raster",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "osint-radar",
+                "name": "Precip Radar",
+                "description": "RainViewer global radar (near real-time)",
+                "type": "raster",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "osint-quakes",
+                "name": "Earthquakes",
+                "description": "USGS seismic events (24h)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "osint-volcanoes",
+                "name": "Volcanoes",
+                "description": "Smithsonian Holocene volcanoes",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {"id": "osint-landcover", "name": "Land Cover", "description": "MODIS land cover classification (NASA GIBS)", "type": "raster", "enabled_by_default": False},
+            {"id": "osint-gdelt", "name": "Global News Hotspots", "description": "GDELT geo-located news events (24h)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-airquality", "name": "Air Quality (PM2.5)", "description": "Open-Meteo PM2.5 / US AQI (major cities)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-cyber", "name": "Botnet C2 Servers", "description": "abuse.ch Feodo active C2 (geolocated)", "type": "geojson", "enabled_by_default": False},
+            {"id": "weather-alerts", "name": "Weather Alerts (US/NWS)", "description": "NWS active warnings (official, US-only)", "type": "geojson", "enabled_by_default": False},
+            {"id": "space-aurora", "name": "Aurora Oval", "description": "NOAA SWPC OVATION aurora forecast", "type": "heatmap", "enabled_by_default": False},
+            {"id": "osint-cctv", "name": "Public CCTV", "description": "Public traffic cameras (TfL/WSDOT/LTA/NDW)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-outages", "name": "Internet Outages", "description": "IODA internet outage events (24h)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-telegram", "name": "Telegram OSINT", "description": "Geoparsed public Telegram channels", "type": "geojson", "enabled_by_default": False},
+            {
+                "id": "strategic-cables",
+                "name": "Submarine Cables",
+                "description": "Global subsea cable routes",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "strategic-datacenters",
+                "name": "Data Centers",
+                "description": "Hyperscale cloud regions",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "strategic-nuclear",
+                "name": "Nuclear Plants",
+                "description": "Major nuclear power stations",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "mil-aircraft",
+                "name": "Military Aircraft",
+                "description": "Public ADS-B military flights (adsb.lol)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "mil-bases",
+                "name": "Military Bases",
+                "description": "Major installations (open sources)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "mil-nuclear",
+                "name": "Nuclear/Weapons Facilities",
+                "description": "Strategic nuclear sites (open sources)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {"id": "admin-countries", "name": "Country Borders", "description": "National boundaries (Natural Earth)", "type": "geojson", "enabled_by_default": False},
+            {"id": "admin-provinces", "name": "Provinces/States", "description": "First-level admin boundaries (Natural Earth)", "type": "geojson", "enabled_by_default": False},
+            {"id": "conflict-frontlines", "name": "Ukraine Frontline", "description": "Real-time front line (DeepStateMap)", "type": "geojson", "enabled_by_default": False},
+            {"id": "conflict-zones", "name": "Conflict Zones", "description": "Global conflict/tension zones (static/semi-static)", "type": "geojson", "enabled_by_default": False},
+            {"id": "energy-wind", "name": "Wind Farms", "description": "Major wind power", "type": "geojson", "enabled_by_default": False},
+            {"id": "energy-solar", "name": "Solar Plants", "description": "Major solar power", "type": "geojson", "enabled_by_default": False},
+            {"id": "energy-thermal", "name": "Thermal Plants", "description": "Major fossil power", "type": "geojson", "enabled_by_default": False},
+            {"id": "energy-grid-lines", "name": "Transmission Grid", "description": "Global power lines (OpenInfraMap/OSM, voltage-coded)", "type": "vector", "enabled_by_default": False},
+            {"id": "energy-grid-substations", "name": "Substations", "description": "Global substations (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
+            {"id": "energy-grid-plants", "name": "Power Plants (Full)", "description": "All power plants/generators (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
+            {"id": "energy-pipelines", "name": "Oil/Gas Pipelines", "description": "Petroleum pipelines & sites (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
+            {"id": "infrastructure-telecom", "name": "Telecom Network", "description": "Communication lines & data centers (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
+            {"id": "infrastructure-water", "name": "Water Network", "description": "Water/wastewater pipelines & plants (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
+            {"id": "research-polar", "name": "Polar Stations", "description": "Antarctic/Arctic research", "type": "geojson", "enabled_by_default": False},
+            {"id": "research-radio", "name": "Radio Telescopes", "description": "Radio/DSN antennas & arrays", "type": "geojson", "enabled_by_default": False},
+            {"id": "research-observatory", "name": "Observatories", "description": "Optical telescopes", "type": "geojson", "enabled_by_default": False},
+            {"id": "strategic-oil", "name": "Oil Fields", "description": "Major oil fields", "type": "geojson", "enabled_by_default": False},
+            {"id": "strategic-offshore", "name": "Offshore Platforms", "description": "Offshore oil/gas", "type": "geojson", "enabled_by_default": False},
+            {"id": "strategic-special", "name": "Strategic Facilities", "description": "Bunkers, seed vaults, archives", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-population", "name": "Population Density", "description": "Major-city population heatmap", "type": "heatmap", "enabled_by_default": False},
+            {
+                "id": "space-satellites",
+                "name": "Satellites",
+                "description": "Live orbital objects (SGP4/TLE)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "space-launch",
+                "name": "Launch Sites",
+                "description": "Spaceports (open sources)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "terrain-hillshade",
+                "name": "Hillshade",
+                "description": "Terrain relief shading (depth)",
+                "type": "terrain",
+                "enabled_by_default": True,
+            },
+            {
+                "id": "terrain-3d",
+                "name": "3D Terrain",
+                "description": "Elevation relief (Google-Earth style)",
+                "type": "terrain",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "terrain-contours",
+                "name": "Contours",
+                "description": "Elevation contour lines",
+                "type": "vector",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "routes-air",
+                "name": "Airline Routes",
+                "description": "Global airline route network",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "routes-sea",
+                "name": "Shipping Lanes",
+                "description": "Major maritime corridors",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {"id": "routes-chokepoints", "name": "Maritime Chokepoints", "description": "Strategic straits + live AIS ship counts", "type": "geojson", "enabled_by_default": False},
+            {"id": "broadcast-radio", "name": "Radio Stations", "description": "Global radio stations (Radio-Browser); click to listen", "type": "geojson", "enabled_by_default": False},
+            {"id": "broadcast-hfsdr", "name": "HF SDR Receivers", "description": "Global KiwiSDR shortwave receiver network; click to tune remotely", "type": "geojson", "enabled_by_default": False},
+            {"id": "conflict-events", "name": "Armed Conflict Events", "description": "ACLED battles/explosions/protests with fatalities (needs free credentials)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-humanitarian", "name": "Humanitarian Crises", "description": "ReliefWeb (UN OCHA) disasters and crises (needs free appname)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-outbreaks", "name": "Disease Outbreaks", "description": "WHO Disease Outbreak News, geoparsed to country centroids", "type": "geojson", "enabled_by_default": False},
+            {
+                "id": "env-terminator",
+                "name": "Day/Night Terminator",
+                "description": "Sun terminator & night shading",
+                "type": "overlay",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "grid-geo",
+                "name": "Graticule",
+                "description": "Latitude/longitude grid",
+                "type": "grid",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "grid-utm",
+                "name": "UTM/MGRS Zones",
+                "description": "Grid zone designators (GZD)",
+                "type": "grid",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "grid-mgrs",
+                "name": "MGRS Grid",
+                "description": "Military 100km squares",
+                "type": "grid",
+                "enabled_by_default": False,
+            },
+        ],
+    }
+
+
+@router.get("/styles")
+async def get_map_styles():
+    """Get predefined map styles."""
+    return {
+        "default": "carto-positron",
+        "styles": {
+            "light": {
+                "name": "Light",
+                "style_url": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+            },
+            "dark": {
+                "name": "Dark",
+                "style_url": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+            },
+            "satellite": {
+                "name": "Satellite",
+                "tiles": [
+                    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                ],
+            },
+            "terrain": {
+                "name": "Terrain",
+                "tiles": [
+                    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}"
+                ],
+            },
+        },
+    }
