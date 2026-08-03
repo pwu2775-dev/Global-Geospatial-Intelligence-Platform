@@ -3,6 +3,7 @@
 import { useState } from "react";
 import maplibregl from "maplibre-gl";
 import LandingPage from "./components/Landing/LandingPage";
+import ErrorBoundary from "./components/common/ErrorBoundary";
 import { useUIStore } from "./store/uiStore";
 import MapView, { MapContext } from "./components/MapView/MapView";
 import GlobeFX from "./components/MapView/GlobeFX";
@@ -41,6 +42,7 @@ import MilitaryAircraftLayer from "./components/MapView/MilitaryAircraftLayer";
 import SatelliteLayer from "./components/MapView/SatelliteLayer";
 import Satellites3DLayer from "./components/MapView/Satellites3DLayer";
 import MapInteractions from "./components/MapView/MapInteractions";
+import MapDiagnostics from "./components/MapView/MapDiagnostics";
 import SpatialQuery from "./components/MapView/SpatialQuery";
 import MeasureToolbar from "./components/MapView/MeasureToolbar";
 import ScaleBar from "./components/MapView/ScaleBar";
@@ -68,7 +70,7 @@ export default function App() {
   const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
   useApplyAppearance();   // 应用外观设置（主题/强调色/字体/缩放）
 
-  if (view === "landing") return <LandingPage />;
+  if (view === "landing") return <ErrorBoundary label="首页"><LandingPage /></ErrorBoundary>;
 
   return (
     <MapContext.Provider value={mapInstance}>
@@ -82,8 +84,15 @@ export default function App() {
         {/* 三维地球：大气层 + 星空背景增强 */}
         <GlobeFX />
 
+        {/* 数据源诊断：集中捕获 MapLibre 加载失败 → 图层面板标红 */}
+        <MapDiagnostics />
+
         {/* Map-bound data drivers */}
         <DataDrivers />
+
+        {/* 图层子树独立错误边界：单个图层组件抛异常时，
+            地图、侧栏、状态栏保持可用，不再整页白屏 */}
+        <ErrorBoundary variant="layers" label="数据图层">
 
         {/* Centralized click/measure/track interactions */}
         <MapInteractions />
@@ -163,6 +172,8 @@ export default function App() {
         <AirportsLayer />
         <PortsLayer />
         <ShipLayer />
+
+        </ErrorBoundary>
 
         {/* Legend */}
         <LegendBar />

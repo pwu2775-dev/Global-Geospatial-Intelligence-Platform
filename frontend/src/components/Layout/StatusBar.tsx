@@ -2,11 +2,15 @@
 
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
+import { useLayerStatusStore } from "../../store/layerStatusStore";
+import { LAYER_ZH } from "../MapView/LayerPanel";
 
 export default function StatusBar() {
   const { wsConnected, lastAircraftUpdate, lastWeatherUpdate } = useDataStore();
   const { longitude, latitude, zoom, bearing, pitch } = useMapStore();
   const cameraAltitude = useMapStore((s) => s.cameraAltitude);
+  const layerStatusMap = useLayerStatusStore((s) => s.status);
+  const failing = Object.entries(layerStatusMap).filter(([, s]) => s.state === "error");
 
   const fmtTime = (iso: string | null) =>
     iso ? new Date(iso).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
@@ -50,6 +54,22 @@ export default function StatusBar() {
 
       {/* 数据时间戳 */}
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        {/* 信源异常汇总：侧栏收起时这里是唯一的可见提示 */}
+        {failing.length > 0 && (
+          <>
+            <span
+              title={`数据源异常：\n${failing.map(([id, s]) => `· ${LAYER_ZH[id] ?? id}：${s.message ?? "加载失败"}`).join("\n")}`}
+              style={{
+                display: "flex", alignItems: "center", gap: 5, cursor: "help",
+                color: "var(--critical)", fontWeight: 600, letterSpacing: "0.04em",
+              }}
+            >
+              <span style={{ width: 5, height: 5, background: "var(--critical)", borderRadius: "50%" }} />
+              信源异常 {failing.length}
+            </span>
+            <span style={{ color: "var(--border)" }}>|</span>
+          </>
+        )}
         {lastAircraftUpdate && (
           <span>
             <span style={{ color: "var(--text-3)" }}>航班 </span>

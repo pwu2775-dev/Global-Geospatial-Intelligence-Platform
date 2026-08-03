@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
+import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 
 // 分组显示顺序
 const GROUP_ORDER = ["Real-time", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
@@ -24,8 +25,8 @@ const SAT_GROUPS: { id: string; name: string }[] = [
 const SAT_STYLES = [{ id: "bracket", name: "角框" }, { id: "dot", name: "圆点" }, { id: "cross", name: "十字" }];
 const SAT_SEL_STYLES = [{ id: "bracket", name: "角框" }, { id: "ring", name: "圆环" }, { id: "crosshair", name: "准星" }];
 
-// 图层中文名称映射
-const LAYER_ZH: Record<string, { name: string; desc: string }> = {
+// 图层中文名称映射（状态栏亦复用此表展示异常图层名）
+export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "aircraft":              { name: "航班",   desc: "ADS-B 实时位置" },
   "ships":                 { name: "船舶",   desc: "AIS 实时船位" },
   "weather-wind":          { name: "风场",   desc: "10m 高度风场粒子" },
@@ -132,8 +133,46 @@ const DEFAULT_OPACITY: Record<string, number> = {
   "infrastructure-railways": 0.85, "infrastructure-seamarks": 0.9,
 };
 
+// ── 图层数据状态指示 ─────────────────────────────────────────────────────────
+// 打开图层后什么都不显示时，用户需要知道究竟是信源挂了还是这里本来就没数据。
+const STATE_UI: Record<LayerStatus["state"], { color: string; label: string }> = {
+  loading: { color: "var(--text-muted)", label: "加载中" },
+  ok:      { color: "var(--live)",       label: "正常" },
+  empty:   { color: "var(--elevated)",   label: "无数据" },
+  error:   { color: "var(--critical)",   label: "异常" },
+};
+
+function StatusDot({ st }: { st: LayerStatus }) {
+  const ui = STATE_UI[st.state];
+  return (
+    <span
+      title={st.message || ui.label}
+      style={{
+        width: 5, height: 5, flexShrink: 0, background: ui.color, borderRadius: "50%",
+        // 加载中用呼吸效果与静态状态区分开
+        animation: st.state === "loading" ? "ggipPulse 1.2s ease-in-out infinite" : undefined,
+      }}
+    />
+  );
+}
+
+function StatusNote({ st }: { st: LayerStatus }) {
+  if (st.state !== "error" && st.state !== "empty") return null;
+  const ui = STATE_UI[st.state];
+  return (
+    <div style={{
+      display: "flex", alignItems: "flex-start", gap: 5, marginTop: 4,
+      fontSize: 9, lineHeight: 1.5, color: ui.color,
+      borderLeft: `2px solid ${ui.color}`, paddingLeft: 6,
+    }}>
+      <span>{st.message || ui.label}</span>
+    </div>
+  );
+}
+
 export default function LayerPanel() {
   useMapLayers();
+  const layerStatusMap = useLayerStatusStore((s) => s.status);
   const { availableLayers, activeLayerIds, toggleLayer, layerOpacity, setLayerOpacity, satGroups, setSatGroups,
     satStyle, setSatStyle, satSelStyle, setSatSelStyle,
     satShowStems, setSatShowStems, satShowStemDistance, setSatShowStemDistance } = useMapStore();
@@ -193,6 +232,10 @@ export default function LayerPanel() {
         const layers = groups[group];
         const activeCount = layers.filter((l) => activeLayerIds.has(l.id)).length;
         const collapsed = collapsedGroups[group] ?? false;
+        // 分组折叠时仍需暴露组内的信源异常，否则错误会被藏起来
+        const errCount = layers.filter(
+          (l) => activeLayerIds.has(l.id) && layerStatusMap[l.id]?.state === "error",
+        ).length;
 
         return (
         <div key={group} style={{ marginBottom: 4 }}>
@@ -212,6 +255,17 @@ export default function LayerPanel() {
             <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-2)", flex: 1 }}>
               {GROUP_ZH[group] ?? group}
             </span>
+            {errCount > 0 && (
+              <span
+                title={`${errCount} 个图层的数据源异常`}
+                style={{
+                  fontSize: 9, color: "var(--critical)", fontFamily: "var(--font-mono)",
+                  border: "1px solid var(--critical)", padding: "0 4px", lineHeight: 1.5,
+                }}
+              >
+                {errCount}
+              </span>
+            )}
             {activeCount > 0 && (
               <span style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{activeCount}</span>
             )}
@@ -231,6 +285,7 @@ export default function LayerPanel() {
 
             const showOpacity = on && OPACITY_LAYERS.has(layer.id);
             const op = layerOpacity[layer.id] ?? DEFAULT_OPACITY[layer.id] ?? 1;
+            const st = on ? layerStatusMap[layer.id] : undefined;
             // 带展开控件（透明度/卫星设置）的项跨整行，避免双排时高度错位留白
             const spanFull = showOpacity || (layer.id === "space-satellites" && on);
 
@@ -242,12 +297,14 @@ export default function LayerPanel() {
                 }}>
                   <div>
                     <div style={{
+                      display: "flex", alignItems: "center", gap: 5,
                       fontSize: 12,
                       color: on ? "var(--text-1)" : "var(--text-2)",
                       fontWeight: on ? 600 : 400,
                       transition: "color 0.15s",
                     }}>
                       {name}
+                      {st && <StatusDot st={st} />}
                     </div>
                     {desc && (
                       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, letterSpacing: "0.02em" }}>
@@ -260,6 +317,8 @@ export default function LayerPanel() {
                     <span className="toggle-slider" />
                   </div>
                 </label>
+
+                {st && <StatusNote st={st} />}
 
                 {showOpacity && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>

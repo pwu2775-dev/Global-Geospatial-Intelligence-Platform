@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import APIRouter
+from app.api.v1._errors import client_error, upstream_error
 
 router = APIRouter(prefix="/routes", tags=["routes"])
 
@@ -123,7 +124,7 @@ async def get_airline_routes():
         try:
             data = await _build_airline_routes()
         except Exception as exc:  # noqa: BLE001
-            return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+            return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
         _air_mem = data
         try:
             os.makedirs(_DATA_DIR, exist_ok=True)

@@ -16,6 +16,7 @@ import httpx
 from fastapi import APIRouter, Body, Query
 
 from app.api.v1 import osint_data as D
+from app.api.v1._errors import client_error, upstream_error
 
 
 def _parse_trackdate(s):
@@ -93,7 +94,7 @@ async def earthquakes(
     try:
         data = await _cached_get(f"quake:{mag_key}:{period}", url, ttl=300)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
     return data
 
 
@@ -104,7 +105,7 @@ async def disasters():
     try:
         return await _cached_get("gdacs", url, ttl=600)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 # ── 冲突态势：实时战线 + 静态/半静态冲突区 ──────────────────────────────────────
@@ -173,7 +174,7 @@ async def frontlines():
         _cache[key] = (now, fc)
         return fc
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 # ── 批次三：环境 / 赛博 / 全球新闻 ──────────────────────────────────────────────
@@ -200,7 +201,7 @@ async def aurora():
         return _store(key, now, {"type": "FeatureCollection", "features": feats,
                                  "meta": {"source": "NOAA SWPC OVATION", "forecast_time": raw.get("Forecast Time"), "realtime": True}})
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/weather-alerts")
@@ -219,7 +220,7 @@ async def weather_alerts():
         return _store(key, now, {"type": "FeatureCollection", "features": feats,
                                  "meta": {"source": "NWS", "count": len(feats), "realtime": True}})
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/air-quality")
@@ -250,7 +251,7 @@ async def air_quality():
         return _store(key, now, {"type": "FeatureCollection", "features": feats,
                                  "meta": {"source": "Open-Meteo Air Quality", "realtime": True}})
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/cyber-threats")
@@ -285,7 +286,7 @@ async def cyber_threats():
         return _store(key, now, {"type": "FeatureCollection", "features": feats,
                                  "meta": {"source": "abuse.ch Feodo Tracker + ip-api", "realtime": True}})
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 def _parse_gdelt_pointdata(text: str):
@@ -445,7 +446,7 @@ async def internet_outages():
         return _store(key, now, {"type": "FeatureCollection", "features": feats,
                                  "meta": {"source": "IODA (Georgia Tech)", "count": len(feats), "realtime": True}})
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 # 全球海运战略要冲（静态参照公开资料）。risk: critical/high/elevated/moderate/low
@@ -516,11 +517,11 @@ async def sanctions(query: str = Query("", min_length=0), schema: str = Query(""
     """OFAC SDN 制裁名单检索(OpenSanctions 镜像)。按姓名/别名子串匹配,可按类型过滤。"""
     q = _norm(query)
     if len(q) < 2:
-        return {"query": query, "total": 0, "matches": [], "error": "查询至少需要2个字符"}
+        return client_error({"query": query, "total": 0, "matches": [], "error": "查询至少需要2个字符"})
     try:
         rows = await _load_sdn()
     except Exception as exc:  # noqa: BLE001
-        return {"query": query, "total": 0, "matches": [], "error": f"名单加载失败: {exc}"}
+        return upstream_error({"query": query, "total": 0, "matches": [], "error": f"名单加载失败: {exc}"})
     exact, sub = [], []
     seen = set()
     for e in rows:
@@ -621,7 +622,7 @@ async def overpass(payload: dict = Body(...)):
     前端把 {{bbox}} 替换为当前视野后提交。"""
     q = ((payload or {}).get("query") or "").strip()
     if not q or len(q) > 12000:
-        return {"type": "FeatureCollection", "features": [], "error": "查询为空或过长"}
+        return client_error({"type": "FeatureCollection", "features": [], "error": "查询为空或过长"})
     try:
         async with httpx.AsyncClient(timeout=90) as client:
             r = await client.post("https://overpass-api.de/api/interpreter",
@@ -629,7 +630,7 @@ async def overpass(payload: dict = Body(...)):
             r.raise_for_status()
             data = r.json()
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
     feats = []
     for el in data.get("elements", [])[:8000]:
         t = el.get("type")
@@ -696,7 +697,7 @@ async def buildings(bbox: str = Query(..., description="视野包围盒 w,s,e,n�
     try:
         w, s, e, n = (float(x) for x in bbox.split(","))
     except (ValueError, TypeError):
-        return {"type": "FeatureCollection", "features": [], "error": "bbox 无效"}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": "bbox 无效"})
     if e < w:
         w, e = e, w
     if n < s:
@@ -722,7 +723,7 @@ async def buildings(bbox: str = Query(..., description="视野包围盒 w,s,e,n�
             r.raise_for_status()
             data = r.json()
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
 
     feats: list = []
 
@@ -768,9 +769,9 @@ async def route(coords: str = Query(...), profile: str = Query("driving")):
             r.raise_for_status()
             data = r.json()
     except Exception as exc:  # noqa: BLE001
-        return {"error": str(exc), "routes": []}
+        return upstream_error({"error": str(exc), "routes": []})
     if data.get("code") != "Ok" or not data.get("routes"):
-        return {"error": data.get("message", "无可用路线"), "routes": []}
+        return upstream_error({"error": data.get("message", "无可用路线"), "routes": []})
     rt = data["routes"][0]
     steps = []
     for leg in rt.get("legs", []):
@@ -798,9 +799,9 @@ async def elevation(path: str = Query(...), samples: int = Query(80, ge=2, le=10
     try:
         verts = [[float(x) for x in p.split(",")] for p in path.split(";") if "," in p]
     except ValueError:
-        return {"error": "路径格式错误", "profile": []}
+        return upstream_error({"error": "路径格式错误", "profile": []})
     if len(verts) < 2:
-        return {"error": "至少需要 2 个点", "profile": []}
+        return client_error({"error": "至少需要 2 个点", "profile": []})
     cum = [0.0]
     for i in range(1, len(verts)):
         cum.append(cum[-1] + _haversine_m(verts[i - 1], verts[i]))
@@ -824,10 +825,10 @@ async def elevation(path: str = Query(...), samples: int = Query(80, ge=2, le=10
             r.raise_for_status()
             elev = r.json().get("elevation", [])
     except Exception as exc:  # noqa: BLE001
-        return {"error": f"高程获取失败: {exc}", "profile": []}
+        return upstream_error({"error": f"高程获取失败: {exc}", "profile": []})
     profile = [{"d": round(pts[i][0]), "e": elev[i]} for i in range(min(len(pts), len(elev))) if elev[i] is not None]
     if not profile:
-        return {"error": "无高程数据", "profile": []}
+        return upstream_error({"error": "无高程数据", "profile": []})
     es = [p["e"] for p in profile]
     gain = sum(max(0, es[i] - es[i - 1]) for i in range(1, len(es)))
     loss = sum(max(0, es[i - 1] - es[i]) for i in range(1, len(es)))
@@ -846,7 +847,7 @@ async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=
     try:
         w, s, e, n = [float(x) for x in bbox.split(",")]
     except ValueError:
-        return {"rows": [], "error": "bad bbox"}
+        return upstream_error({"rows": [], "error": "bad bbox"})
     lats = [s + (n - s) * j / (rows - 1) for j in range(rows)]
     lons = [w + (e - w) * i / (cols - 1) for i in range(cols)]
     grid_lat = [la for la in lats for _ in lons]
@@ -872,7 +873,7 @@ async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=
                 if ci < len(chunks) - 1:
                     await asyncio.sleep(0.4)                        # 限流间隔，避免 429
     except Exception as exc:  # noqa: BLE001
-        return {"rows": [], "error": str(exc)}
+        return upstream_error({"rows": [], "error": str(exc)})
     out_rows = [[(elevs[j * cols + i] if j * cols + i < len(elevs) and elevs[j * cols + i] is not None else 0)
                  for i in range(cols)] for j in range(rows)]
     res = {"rows": out_rows, "bbox": [w, s, e, n]}
@@ -928,7 +929,7 @@ async def boundaries(level: int = Query(0, ge=0, le=1)):
     try:
         return await _cached_get_multi(f"boundaries:{level}", urls, ttl=7 * 86400)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/airspace")
@@ -943,7 +944,7 @@ async def airspace_fir():
     try:
         return await _cached_get_multi("airspace-fir", urls, ttl=7 * 86400)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/cables")
@@ -952,7 +953,7 @@ async def submarine_cables():
     try:
         return await _cached_get("cables", "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json", ttl=86400)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/cable-landings")
@@ -961,7 +962,7 @@ async def cable_landings():
     try:
         return await _cached_get("landings", "https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json", ttl=86400)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/volcanoes")
@@ -973,7 +974,7 @@ async def volcanoes():
     try:
         return await _cached_get("volcanoes", url, ttl=86400)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
 
 @router.get("/datacenters")
@@ -1019,7 +1020,7 @@ async def cyclones():
     try:
         lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", ttl=900)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
     # 去重：每个 eventid 取最高 episodeid
     events: dict[int, tuple] = {}
@@ -1090,7 +1091,7 @@ async def cyclones_list():
     try:
         lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", ttl=900)
     except Exception as exc:  # noqa: BLE001
-        return {"storms": [], "error": str(exc)}
+        return upstream_error({"storms": [], "error": str(exc)})
 
     events: dict[int, tuple] = {}
     for f in lst.get("features", []):
@@ -1148,7 +1149,7 @@ async def mil_aircraft():
     try:
         data = await _cached_get("mil-ac", "https://api.adsb.lol/v2/mil", ttl=20)
     except Exception as exc:  # noqa: BLE001
-        return {"type": "FeatureCollection", "features": [], "error": str(exc)}
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
     ac = data.get("ac") or data.get("aircraft") or []
     feats = []
     for a in ac:
@@ -1277,7 +1278,7 @@ async def radar_meta():
         return {"host": host, "path": latest.get("path") if latest else None,
                 "time": latest.get("time") if latest else None}
     except Exception as exc:  # noqa: BLE001
-        return {"host": None, "path": None, "error": str(exc)}
+        return upstream_error({"host": None, "path": None, "error": str(exc)})
 
 
 # ── 主要超大规模云数据中心区域（人工整理，[name, provider, [lon,lat]]）──────────

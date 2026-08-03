@@ -19,6 +19,7 @@ from app.schemas.weather import (
 )
 from app.services.geo_service import GeoService
 from app.services.openmeteo import openmeteo_client
+from app.api.v1._errors import client_error, upstream_error
 
 router = APIRouter(prefix="/weather", tags=["weather"])
 
@@ -381,7 +382,7 @@ async def _om_current(base: str, lat: float, lon: float, variables: str, ttl: fl
             r.raise_for_status()
             data = r.json()
     except Exception as exc:  # noqa: BLE001
-        return {"current": {}, "units": {}, "error": str(exc)}
+        return upstream_error({"current": {}, "units": {}, "error": str(exc)})
     out = {"current": data.get("current", {}), "units": data.get("current_units", {})}
     _aq_cache[key] = (now, out)
     return out
