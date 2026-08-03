@@ -41,6 +41,7 @@ import AirspaceLayer from "./components/MapView/AirspaceLayer";
 import MilitaryAircraftLayer from "./components/MapView/MilitaryAircraftLayer";
 import SatelliteLayer from "./components/MapView/SatelliteLayer";
 import Satellites3DLayer from "./components/MapView/Satellites3DLayer";
+import Aircraft3DLayer from "./components/MapView/Aircraft3DLayer";
 import MapInteractions from "./components/MapView/MapInteractions";
 import MapDiagnostics from "./components/MapView/MapDiagnostics";
 import SpatialQuery from "./components/MapView/SpatialQuery";
@@ -156,8 +157,10 @@ export default function App() {
 
         {/* Satellites: live SGP4-propagated orbital objects */}
         <SatelliteLayer />
-        {/* 三维地球：deck.gl 按真实轨道高度悬浮渲染航天器 */}
+        {/* 三维地球：按真实轨道高度悬浮渲染航天器 */}
         <Satellites3DLayer />
+        {/* 三维地球：按真实气压高度悬浮渲染航空器（贴地符号层同时让位） */}
+        <Aircraft3DLayer />
 
         {/* Windy-style canvas overlays */}
         <WindCanvas />

@@ -94,6 +94,11 @@ function bandFor(a: AircraftPosition): string {
   return "ac-low";
 }
 
+/** 高度分级配色（三维地球下的 Aircraft3DLayer 复用同一套，保证两种投影观感一致）。 */
+export function aircraftBandColor(altitude: number | null | undefined, onGround?: boolean): string {
+  return AC_BANDS.find((b) => b.id === bandFor({ altitude, on_ground: onGround } as AircraftPosition))!.color;
+}
+
 /** 用 canvas 画一个朝北的飞机轮廓，返回 ImageData 供 map.addImage 使用。 */
 function makePlaneIcon(color: string, dpr = 2): ImageData {
   const S = 24;                       // 逻辑尺寸
@@ -334,6 +339,9 @@ export default function MapView({ onMapReady }: MapViewProps) {
               "icon-allow-overlap": true,
               "icon-ignore-placement": true,
               "icon-size": 0.8,
+              // 三维地球下由 Aircraft3DLayer 按真实高度悬浮渲染，
+              // 此贴地符号层需让位，否则同一架飞机会画两次。
+              visibility: useMapStore.getState().projection === "globe" ? "none" : "visible",
             },
           });
         }
@@ -345,6 +353,21 @@ export default function MapView({ onMapReady }: MapViewProps) {
     // 点击/悬停交互集中在 MapInteractions 处理（含测量优先级）
     return () => { map.off("styledata", ensure); };
   }, [mapObj]);
+
+  // 投影切换时同步二维飞机符号层的可见性
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      if (!map.getLayer(AC_LAYER)) return;
+      try {
+        map.setLayoutProperty(AC_LAYER, "visibility", projection === "globe" ? "none" : "visible");
+      } catch { /* */ }
+    };
+    apply();
+    map.on("styledata", apply);
+    return () => { map.off("styledata", apply); };
+  }, [projection, mapObj]);
 
   // 更新飞机数据
   useEffect(() => {

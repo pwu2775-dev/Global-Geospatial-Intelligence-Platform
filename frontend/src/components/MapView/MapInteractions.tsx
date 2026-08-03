@@ -23,6 +23,7 @@ import { TIDE_PICK_LAYERS } from "./TideLayer";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import RoutePanel, { type RouteData } from "./RoutePanel";
 import { satPick } from "./Satellites3DLayer";
+import { acPick } from "./Aircraft3DLayer";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
@@ -183,8 +184,8 @@ export default function MapInteractions() {
           f = aps.length ? nearestFeature(map, aps, e.point) : null;
         }
       }
-      // 三维地球上刚点中了 deck 渲染的航天器 → 让位，不要覆盖为天气
-      if (!f && Date.now() - satPick.t < 350) return;
+      // 三维地球上刚点中了自定义 WebGL 图层里的航天器/航空器 → 让位，不要覆盖为天气
+      if (!f && (Date.now() - satPick.t < 350 || Date.now() - acPick.t < 350)) return;
       if (!f) {
         // 电台图层开启时，点击空白城市区域 → 右侧列出本地可收听/观看节目
         if (useMapStore.getState().activeLayerIds.has("broadcast-radio")) {

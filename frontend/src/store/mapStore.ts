@@ -46,6 +46,10 @@ interface MapState {
   satShowStems: boolean;
   satShowStemDistance: boolean;
 
+  // 航空器（三维地球，真实气压高度）：竖直连线开关 + 是否在线上标注高度
+  acShowStems: boolean;
+  acShowStemAlt: boolean;
+
   // 右下角比例尺开关
   showScaleBar: boolean;
 
@@ -73,6 +77,8 @@ interface MapState {
   setSatSelStyle: (s: "bracket" | "ring" | "crosshair") => void;
   setSatShowStems: (v: boolean) => void;
   setSatShowStemDistance: (v: boolean) => void;
+  setAcShowStems: (v: boolean) => void;
+  setAcShowStemAlt: (v: boolean) => void;
   setShowScaleBar: (v: boolean) => void;
   setCursor: (c: [number, number] | null) => void;
   setCameraAltitude: (m: number) => void;
@@ -104,6 +110,10 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   // 默认关闭：老版本因坐标计算错误几乎不可见，用户未曾注意到这条线；改为默认关闭，可按需开启
   satShowStems: false,
   satShowStemDistance: false,
+  // 真实比例下客机 ~12km 相对地球半径仅 0.0019，全球视角看不出悬浮；
+  // 竖直连线是判读高度的主要手段，故默认开启（与卫星那条默认关闭的取舍不同）。
+  acShowStems: true,
+  acShowStemAlt: false,
   showScaleBar: true,
   flyTarget: null,
   cursor: null,
@@ -127,6 +137,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setSatSelStyle: (satSelStyle) => set({ satSelStyle }),
   setSatShowStems: (satShowStems) => set({ satShowStems }),
   setSatShowStemDistance: (satShowStemDistance) => set({ satShowStemDistance }),
+  setAcShowStems: (acShowStems) => set({ acShowStems }),
+  setAcShowStemAlt: (acShowStemAlt) => set({ acShowStemAlt }),
   setShowScaleBar: (showScaleBar) => set({ showScaleBar }),
 
   setBasemaps: (basemaps) => set({ basemaps }),
@@ -169,6 +181,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     satSelStyle: s.satSelStyle,
     satShowStems: s.satShowStems,
     satShowStemDistance: s.satShowStemDistance,
+    acShowStems: s.acShowStems,
+    acShowStemAlt: s.acShowStemAlt,
     showScaleBar: s.showScaleBar,
     _layers: Array.from(s.activeLayerIds),
   }) as any,

@@ -23,6 +23,11 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
+import {
+  type ProjectionSnapshot, hexToRGB01, lngLatToMercXY, projectToSphere,
+  projectTileFor3D_JS, clipToContainerPx, snapshotProjection,
+  compileGlobeProgram, setProjectionUniforms, bindAttr,
+} from "../../utils/globeProjection";
 
 // 供 MapInteractions 协调点击优先级（避免三维选星后被"点空白→天气"覆盖）
 export const satPick = { t: 0 };
@@ -31,72 +36,6 @@ const SAT_LAYER_ID = "ggip-sat3d";
 
 interface SatDatum {
   lon: number; lat: number; altKm: number; color: string; norad: string; name: string; sel: boolean;
-}
-
-function hexToRGB01(hex: string): [number, number, number] {
-  const h = hex.replace("#", "");
-  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
-// 经纬度 → 全球 Web Mercator [0,1] 平方坐标（与 MapLibre 内部约定一致）
-function lngLatToMercXY(lon: number, lat: number): [number, number] {
-  const c = maplibregl.MercatorCoordinate.fromLngLat({ lng: lon, lat });
-  return [c.x, c.y];
-}
-
-// ── 在 JS 侧复刻 MapLibre 注入的 projectTileFor3D 着色器数学 ─────────────────────
-// 用途：连线中点的高度标签需要"这条线中点在屏幕上的位置"，而这条线本身是在 GPU 着色器里
-// 用 projectTileFor3D 画的（globe 曲率下的径向偏移），无法从 JS 直接读取其屏幕坐标。
-// 故照抄该函数的公式（已从 maplibre-gl 打包源码核对）在 CPU 上重算一遍，与渲染结果严格一致。
-const GLOBE_RADIUS = 6371008.8;   // 与着色器内 #define GLOBE_RADIUS 一致
-
-function mat4MulVec4(m: Float64Array, v: [number, number, number, number]): [number, number, number, number] {
-  const [x, y, z, w] = v;   // m 为列主序 4x4（WebGL 标准布局）
-  return [
-    m[0] * x + m[4] * y + m[8] * z + m[12] * w,
-    m[1] * x + m[5] * y + m[9] * z + m[13] * w,
-    m[2] * x + m[6] * y + m[10] * z + m[14] * w,
-    m[3] * x + m[7] * y + m[11] * z + m[15] * w,
-  ];
-}
-
-function projectToSphere(mx: number, my: number, tile: [number, number, number, number]): [number, number, number] {
-  const mercX = tile[0] + tile[2] * mx;
-  const mercY = tile[1] + tile[3] * my;
-  const sx = mercX * Math.PI * 2 + Math.PI;
-  const sy = 2 * Math.atan(Math.exp(Math.PI - mercY * Math.PI * 2)) - Math.PI * 0.5;
-  const len = Math.cos(sy);
-  return [Math.sin(sx) * len, Math.sin(sy), Math.cos(sx) * len];
-}
-
-/** 返回裁剪空间坐标 [x,y,z,w]；对应 projectTileFor3D(vec2 mercXY, float elevationMeters)。 */
-function projectTileFor3D_JS(mx: number, my: number, elevation: number, pd: ProjectionSnapshot): [number, number, number, number] {
-  const sphere = projectToSphere(mx, my, pd.tileMercatorCoords);
-  const scale = 1 + elevation / GLOBE_RADIUS;
-  const globeClip = mat4MulVec4(pd.mainMatrix, [sphere[0] * scale, sphere[1] * scale, sphere[2] * scale, 1]);
-  if (pd.projectionTransition > 0.999) return globeClip;
-  const fallbackClip = mat4MulVec4(pd.fallbackMatrix, [mx, my, elevation, 1]);
-  const t = pd.projectionTransition;
-  return [
-    fallbackClip[0] * (1 - t) + globeClip[0] * t,
-    fallbackClip[1] * (1 - t) + globeClip[1] * t,
-    fallbackClip[2] * (1 - t) + globeClip[2] * t,
-    fallbackClip[3] * (1 - t) + globeClip[3] * t,
-  ];
-}
-
-/** 裁剪空间 → 容器 CSS 像素坐标；behind-camera 或明显在地球背面时返回 null（不显示标签）。 */
-function clipToContainerPx(
-  clip: [number, number, number, number], cw: number, ch: number,
-  sphereForVisibility: [number, number, number], centerSphere: [number, number, number],
-): { x: number; y: number } | null {
-  if (clip[3] <= 0) return null;                              // 相机背后
-  // 粗略背面剔除：与当前地图中心点的大圆夹角超过 90° 视为在地球背面（不精确，但足够避免标签穿透地球悬浮）
-  const dot = sphereForVisibility[0] * centerSphere[0] + sphereForVisibility[1] * centerSphere[1] + sphereForVisibility[2] * centerSphere[2];
-  if (dot < -0.05) return null;
-  const ndcX = clip[0] / clip[3], ndcY = clip[1] / clip[3];
-  return { x: (ndcX * 0.5 + 0.5) * cw, y: (1 - (ndcY * 0.5 + 0.5)) * ch };
 }
 
 // ── 角框 reticle 贴图（军事雷达感，四角括号）───────────────────────────────────
@@ -113,31 +52,6 @@ function makeReticleCanvas(): HTMLCanvasElement {
   ctx.moveTo(a + arm, b); ctx.lineTo(a, b); ctx.lineTo(a, b - arm);
   ctx.stroke();
   return cv;
-}
-
-// ── 通用：编译一个使用 MapLibre 注入 prelude 的 program ────────────────────────
-function compile(gl: WebGL2RenderingContext, prelude: string, define: string, vsBody: string, fsBody: string): WebGLProgram | null {
-  const vsSrc = `#version 300 es\n${prelude}\n${define}\n${vsBody}`;
-  const fsSrc = `#version 300 es\nprecision mediump float;\n${fsBody}`;
-  const vs = gl.createShader(gl.VERTEX_SHADER)!;
-  gl.shaderSource(vs, vsSrc); gl.compileShader(vs);
-  if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
-    console.warn("[sat3d] vertex shader compile failed:", gl.getShaderInfoLog(vs));
-    return null;
-  }
-  const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
-  gl.shaderSource(fs, fsSrc); gl.compileShader(fs);
-  if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-    console.warn("[sat3d] fragment shader compile failed:", gl.getShaderInfoLog(fs));
-    return null;
-  }
-  const prog = gl.createProgram()!;
-  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    console.warn("[sat3d] program link failed:", gl.getProgramInfoLog(prog));
-    return null;
-  }
-  return prog;
 }
 
 // 三个 draw pass 各自的 main()：均以 a_pos(mercXY) + a_elev(米) 通过 projectTileFor3D 定位
@@ -196,34 +110,6 @@ interface ProgSet {
   line: WebGLProgram | null; circle: WebGLProgram | null; icon: WebGLProgram | null;
 }
 
-// 每帧从 MapLibre 提供的 defaultProjectionData 设置标准投影 uniform
-function setProjectionUniforms(gl: WebGL2RenderingContext, prog: WebGLProgram, pd: any) {
-  const uM = gl.getUniformLocation(prog, "u_projection_matrix");
-  if (uM) gl.uniformMatrix4fv(uM, false, pd.mainMatrix);
-  const uTile = gl.getUniformLocation(prog, "u_projection_tile_mercator_coords");
-  if (uTile) gl.uniform4fv(uTile, pd.tileMercatorCoords);
-  const uClip = gl.getUniformLocation(prog, "u_projection_clipping_plane");
-  if (uClip) gl.uniform4fv(uClip, pd.clippingPlane);
-  const uTrans = gl.getUniformLocation(prog, "u_projection_transition");
-  if (uTrans) gl.uniform1f(uTrans, pd.projectionTransition);
-  const uFall = gl.getUniformLocation(prog, "u_projection_fallback_matrix");
-  if (uFall) gl.uniformMatrix4fv(uFall, false, pd.fallbackMatrix);
-}
-
-function bindAttr(gl: WebGL2RenderingContext, prog: WebGLProgram, buf: WebGLBuffer, name: string, size: number) {
-  const loc = gl.getAttribLocation(prog, name);
-  if (loc < 0) return;
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
-}
-
-// 每帧渲染用到的 globe 投影 uniform 快照（供组件外的标签定位复用，见下方 projectElevated）
-export interface ProjectionSnapshot {
-  mainMatrix: Float64Array; fallbackMatrix: Float64Array;
-  tileMercatorCoords: [number, number, number, number]; projectionTransition: number;
-}
-
 function buildSatLayer(getData: () => SatDatum[], getShowStems: () => boolean, pdOut: { current: ProjectionSnapshot | null }) {
   const variants = new Map<string, ProgSet>();
   let tex: WebGLTexture | null = null;
@@ -268,9 +154,9 @@ function buildSatLayer(getData: () => SatDatum[], getShowStems: () => boolean, p
         const prelude = options.shaderData?.vertexShaderPrelude ?? "";
         const define = options.shaderData?.define ?? "";
         ps = {
-          line: compile(gl, prelude, define, LINE_VS, LINE_FS),
-          circle: compile(gl, prelude, define, CIRCLE_VS, CIRCLE_FS),
-          icon: compile(gl, prelude, define, ICON_VS, ICON_FS),
+          line: compileGlobeProgram(gl, prelude, define, LINE_VS, LINE_FS),
+          circle: compileGlobeProgram(gl, prelude, define, CIRCLE_VS, CIRCLE_FS),
+          icon: compileGlobeProgram(gl, prelude, define, ICON_VS, ICON_FS),
         };
         variants.set(key, ps);
       }
@@ -281,13 +167,7 @@ function buildSatLayer(getData: () => SatDatum[], getShowStems: () => boolean, p
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       const pd = options.defaultProjectionData;
-      // 深拷贝（MapLibre 可能在下一帧复用/覆写同一个 scratch 对象，不能只存引用）
-      pdOut.current = {
-        mainMatrix: Float64Array.from(pd.mainMatrix),
-        fallbackMatrix: Float64Array.from(pd.fallbackMatrix),
-        tileMercatorCoords: [...pd.tileMercatorCoords] as [number, number, number, number],
-        projectionTransition: pd.projectionTransition,
-      };
+      pdOut.current = snapshotProjection(pd);
 
       if (ps.line && counts.line && getShowStems()) {
         gl.useProgram(ps.line);

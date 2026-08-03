@@ -175,7 +175,9 @@ export default function LayerPanel() {
   const layerStatusMap = useLayerStatusStore((s) => s.status);
   const { availableLayers, activeLayerIds, toggleLayer, layerOpacity, setLayerOpacity, satGroups, setSatGroups,
     satStyle, setSatStyle, satSelStyle, setSatSelStyle,
-    satShowStems, setSatShowStems, satShowStemDistance, setSatShowStemDistance } = useMapStore();
+    satShowStems, setSatShowStems, satShowStemDistance, setSatShowStemDistance,
+    acShowStems, setAcShowStems, acShowStemAlt, setAcShowStemAlt } = useMapStore();
+  const isGlobe = useMapStore((s) => s.projection) === "globe";
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   const toggleSatGroup = (id: string) => {
@@ -287,7 +289,9 @@ export default function LayerPanel() {
             const op = layerOpacity[layer.id] ?? DEFAULT_OPACITY[layer.id] ?? 1;
             const st = on ? layerStatusMap[layer.id] : undefined;
             // 带展开控件（透明度/卫星设置）的项跨整行，避免双排时高度错位留白
-            const spanFull = showOpacity || (layer.id === "space-satellites" && on);
+            const spanFull = showOpacity
+              || (layer.id === "space-satellites" && on)
+              || (layer.id === "aircraft" && on && isGlobe);
 
             return (
               <div key={layer.id} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
@@ -331,6 +335,37 @@ export default function LayerPanel() {
                     <span style={{ fontSize: 9, color: "var(--text-2)", width: 26, textAlign: "right", fontFamily: "var(--font-mono)" }}>
                       {Math.round(op * 100)}%
                     </span>
+                  </div>
+                )}
+
+                {/* 航空器三维高度（仅三维地球模式有意义） */}
+                {layer.id === "aircraft" && on && isGlobe && (
+                  <div style={{ marginTop: 6 }}>
+                    <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>
+                      三维高度（真实比例）
+                    </div>
+                    <label style={{
+                      display: "flex", alignItems: "center", gap: 6, cursor: "pointer",
+                      fontSize: 10, color: "var(--text-2)", marginBottom: 4,
+                    }}>
+                      <input type="checkbox" checked={acShowStems}
+                        onChange={(e) => setAcShowStems(e.target.checked)} />
+                      显示到地面的竖直连线
+                    </label>
+                    <label style={{
+                      display: "flex", alignItems: "center", gap: 6, cursor: "pointer",
+                      fontSize: 10, color: acShowStems ? "var(--text-2)" : "var(--text-3)",
+                      opacity: acShowStems ? 1 : 0.5,
+                    }}>
+                      <input type="checkbox" checked={acShowStemAlt} disabled={!acShowStems}
+                        onChange={(e) => setAcShowStemAlt(e.target.checked)} />
+                      在连线上标注高度
+                    </label>
+                    <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
+                      按 ADS-B 实测高度以真实比例悬浮。客机巡航约 12 km，
+                      相对地球半径 6371 km 仅 0.19%，需放大到区域级并压低视角才看得出离地；
+                      连线长度是精确的，为真实比例下判读高度的主要手段。
+                    </div>
                   </div>
                 )}
 
