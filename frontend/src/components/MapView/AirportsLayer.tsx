@@ -184,10 +184,13 @@ export default function AirportsLayer() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
+    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
     map.on("styledata", reconcile);
+    map.on("idle", reconcile);
     map.on("zoomend", reconcile);   // 越过 z7 阈值时加载/卸载全量
     return () => {
-      map.off("styledata", reconcile);
+      map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("zoomend", reconcile);
       for (const id of ALL_LAYERS) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       for (const id of [SRC_MAJOR, SRC_FULL, AERO_SRC]) {

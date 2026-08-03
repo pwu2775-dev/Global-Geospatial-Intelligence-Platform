@@ -349,9 +349,12 @@ export default function MapView({ onMapReady }: MapViewProps) {
     };
 
     ensure();
+    // idle 兜底：ensure 内部逐一 hasImage/getSource/getLayer 判空才创建，幂等无 setData，
+    // 加 idle 避免 styledata 恰好错过 isStyleLoaded() 窗口导致图标/图层迟迟未建好。
     map.on("styledata", ensure);
+    map.on("idle", ensure);
     // 点击/悬停交互集中在 MapInteractions 处理（含测量优先级）
-    return () => { map.off("styledata", ensure); };
+    return () => { map.off("styledata", ensure); map.off("idle", ensure); };
   }, [mapObj]);
 
   // 投影切换时同步二维飞机符号层的可见性

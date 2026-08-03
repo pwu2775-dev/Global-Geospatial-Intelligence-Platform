@@ -124,6 +124,8 @@ export default function HFReceiverLayer() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 故意不加 idle 兜底：reconcile 在 source 已存在时无条件 setData，
+    // 若加 idle 会形成 idle→reconcile→setData→(渲染新帧)→idle→… 的刷新死循环。
     map.on("styledata", reconcile);
     return () => {
       map.off("styledata", reconcile);

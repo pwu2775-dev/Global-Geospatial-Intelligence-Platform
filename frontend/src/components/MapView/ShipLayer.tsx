@@ -121,6 +121,8 @@ export default function ShipLayer() {
     };
 
     ensureLayer();
+    // 故意不加 idle 兜底：ensureLayerInner 在 source 已存在时无条件 setData，
+    // 若加 idle 会形成 idle→ensureLayer→setData→(渲染新帧)→idle→… 的刷新死循环。
     map.on("styledata", ensureLayer);
     return () => { map.off("styledata", ensureLayer); };
   }, [map, showShips, ships]);

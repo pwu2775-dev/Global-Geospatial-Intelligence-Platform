@@ -81,7 +81,10 @@ export default function AirspaceLayer() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
+    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
     map.on("styledata", reconcile);
+    map.on("idle", reconcile);
 
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
@@ -98,7 +101,7 @@ export default function AirspaceLayer() {
     map.on("click", FILL, onClick);
 
     return () => {
-      map.off("styledata", reconcile);
+      map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", FILL, onClick);
       popupRef.current?.remove();
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }

@@ -126,9 +126,12 @@ export default function OsintRasterLayers() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
+    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
     map.on("styledata", reconcile);
+    map.on("idle", reconcile);
     return () => {
-      map.off("styledata", reconcile);
+      map.off("styledata", reconcile); map.off("idle", reconcile);
       for (const def of RASTERS) {
         try {
           if (map.getLayer(lId(def.id))) map.removeLayer(lId(def.id));

@@ -113,7 +113,10 @@ export default function ConflictLayer() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
+    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
     map.on("styledata", reconcile);
+    map.on("idle", reconcile);
 
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const ms = useMapStore.getState();
@@ -135,7 +138,7 @@ export default function ConflictLayer() {
     map.on("click", CZ_DOT, onClick);
 
     return () => {
-      map.off("styledata", reconcile);
+      map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", CZ_DOT, onClick);
       popupRef.current?.remove();
       for (const id of [FL_LINE, FL_FILL, CZ_LABEL, CZ_DOT, CZ_GLOW]) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }

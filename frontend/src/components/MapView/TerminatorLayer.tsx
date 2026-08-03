@@ -83,6 +83,8 @@ export default function TerminatorLayer() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 故意不加 idle 兜底：reconcile 在 source 已存在时无条件 setData（重算太阳位置），
+    // 若加 idle 会形成刷新死循环；周期性更新已由上方 usePolling(60s) 承担。
     map.on("styledata", reconcile);
     return () => {
       map.off("styledata", reconcile);

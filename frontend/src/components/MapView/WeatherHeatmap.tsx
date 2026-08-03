@@ -299,6 +299,8 @@ export default function WeatherHeatmap() {
     render();
     // Tiles auto-load on pan; only the canvas-grid fallback needs moveend refetch.
     if (!useOwm) map.on("moveend", fetchAndRender);
+    // 故意不加 idle 兜底：render 在数据模式下会 removeSource+addSource 重建（比 setData 更重），
+    // 若加 idle 会形成刷新死循环；周期性更新已由上方 usePolling(10min) 承担。
     map.on("styledata", onStyleData);
 
     return () => {

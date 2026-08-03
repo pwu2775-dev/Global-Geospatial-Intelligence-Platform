@@ -62,6 +62,8 @@ export default function OverpassLayer() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 故意不加 idle 兜底：reconcile 在 want 且 source 已存在时无条件 setData，
+    // 若加 idle 会形成 idle→reconcile→setData→(渲染新帧)→idle→… 的刷新死循环。
     map.on("styledata", reconcile);
 
     const boxAround = (pt: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>

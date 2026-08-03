@@ -70,10 +70,14 @@ export default function BuildingsLayer() {
       ensureLayer();
       fetchViewport();
       map.on("moveend", onMoveEnd);
+      // idle 兜底：ensureLayer 幂等（仅补建缺失的 source/layer，无 setData），
+      // 避免开关那一刻 isStyleLoaded() 恰好为 false 导致需要反复切换才生效。
       map.on("styledata", ensureLayer);
+      map.on("idle", ensureLayer);
       return () => {
         map.off("moveend", onMoveEnd);
         map.off("styledata", ensureLayer);
+        map.off("idle", ensureLayer);
         clearTimeout(debounce.current);
       };
     } else {

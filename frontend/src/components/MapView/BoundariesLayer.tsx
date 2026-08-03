@@ -86,9 +86,15 @@ export default function BoundariesLayer() {
   useEffect(() => {
     if (!map) return;
     reconcile();
+    // 仅监听 styledata 会有竞态：若开关图层的那一刻 map.isStyleLoaded() 恰好为 false
+    // （底图刚重建、其他图层的数据源仍在加载……），reconcile 静默 return，且此后未必
+    // 再有 styledata 事件把它救回——需要用户反复切换开关碰运气才会显示。
+    // 加 idle 作为收敛保证（与 GlobeFX 同一处理方式）：一旦渲染真正空闲，必然补触发一次。
     map.on("styledata", reconcile);
+    map.on("idle", reconcile);
     return () => {
       map.off("styledata", reconcile);
+      map.off("idle", reconcile);
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       for (const id of [C_SRC, P_SRC]) { try { if (map.getSource(id)) map.removeSource(id); } catch { /* */ } }
     };

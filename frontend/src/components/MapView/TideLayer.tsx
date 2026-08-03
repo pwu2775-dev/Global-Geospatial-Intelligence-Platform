@@ -108,12 +108,15 @@ export default function TideLayer() {
     map.on("click", TIDE_LAYER, onClick);
     map.on("mouseenter", TIDE_LAYER, onEnter);
     map.on("mouseleave", TIDE_LAYER, onLeave);
+    // 仅监听 styledata 有竞态：开关的那一刻 map.isStyleLoaded() 恰好为 false 时会静默失败，
+    // 此后未必再有 styledata 补触发；加 idle 作兜底（该函数幂等、无 setData，重复调用安全）。
     map.on("styledata", reconcile);
+    map.on("idle", reconcile);
     return () => {
       map.off("click", TIDE_LAYER, onClick);
       map.off("mouseenter", TIDE_LAYER, onEnter);
       map.off("mouseleave", TIDE_LAYER, onLeave);
-      map.off("styledata", reconcile);
+      map.off("styledata", reconcile); map.off("idle", reconcile);
     };
   }, [map, reconcile, openPopup]);
 

@@ -247,11 +247,14 @@ export default function SatelliteLayer() {
     return () => { running = false; cancelAnimationFrame(animRef.current); };
   }, [map, on, ensure, setSelectedSat]);
 
-  // 点击选中由 MapInteractions 统一路由（带命中容差），此处仅保证图层在样式切换后重建
+  // 点击选中由 MapInteractions 统一路由（带命中容差），此处仅保证图层在样式切换后重建。
+  // ensure 内部 `if (map.getSource(SRC)) return;` 已保证幂等且无 setData，
+  // 加 idle 兜底 styledata 可能错过的时机（开关时 isStyleLoaded() 恰好为 false）。
   useEffect(() => {
     if (!map) return;
     map.on("styledata", ensure);
-    return () => { map.off("styledata", ensure); };
+    map.on("idle", ensure);
+    return () => { map.off("styledata", ensure); map.off("idle", ensure); };
   }, [map, ensure]);
 
   // 显示/选中样式变化 → 注册新图标并切换 icon-image
