@@ -7,9 +7,10 @@
  * 性能：~1200 个 gl.POINTS，加法混合，单 draw call，开销极低。
  */
 
-import { useEffect } from "react";
+import { useEffect, useCallback } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const STAR_LAYER_ID = "ggip-starfield";
 
@@ -167,54 +168,39 @@ export default function GlobeFX() {
   const projection = useMapStore((s) => s.projection);
   const isGlobe = projection === "globe";
 
-  // 大气层（setSky）
-  // 注：仅靠 "styledata" + isStyleLoaded() 判断存在竞态——当页面内还有其它数据图层
-  // 持续增删 source/layer（航班/船舶/OSINT 等实时刷新）时，styledata 会高频触发，
-  // 但 isStyleLoaded() 恰好为 true 的那一帧可能被错过，且之后若样式未再变化就不会
-  // 有新的 styledata 事件来补救，导致大气层"有时候不显示"。额外用 "idle"
-  // （地图彻底渲染完毕时触发，此时 isStyleLoaded() 必为 true）兜底，确保最终收敛。
-  useEffect(() => {
-    if (!map) return;
-    const apply = () => {
-      if (!map.isStyleLoaded()) return;
-      try { map.setSky(isGlobe ? GLOBE_SKY : FLAT_SKY); } catch { /* */ }
-    };
-    apply();
-    map.on("styledata", apply);
-    map.on("idle", apply);
-    return () => { map.off("styledata", apply); map.off("idle", apply); };
+  // 大气层（setSky）：结构性、幂等，交给中央调度器统一处理 map 生命周期
+  // 就绪后的兜底重试（此前"星空/大气层有时候不显示"就是这类竞态的一个实例，
+  // 当时的修法是手动加 idle；现在整个应用共用一对 styledata/idle 监听器）。
+  const applySky = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    try { map.setSky(isGlobe ? GLOBE_SKY : FLAT_SKY); } catch { /* */ }
   }, [map, isGlobe]);
+  useReconcile(map, applySky);
 
   // 星空：场景内自定义图层，置于栈底 → 地球表面（不透明）按绘制顺序遮挡其后星点
-  // 同样加 "idle" 兜底，理由同上（大气层）。
+  const addStars = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    if (!isGlobe) {
+      try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
+      return;
+    }
+    if (map.getLayer(STAR_LAYER_ID)) return;   // 已存在则不重复插入
+    try {
+      const getState = () => {
+        const c = map.getCenter();
+        return { lng: c.lng, lat: c.lat, bearing: map.getBearing(), pitch: map.getPitch() };
+      };
+      const ls = map.getStyle().layers ?? [];
+      const before = ls.length ? ls[0].id : undefined;  // 插到最底层（背景/地球表面之前）
+      map.addLayer(buildStarLayer(getState) as any, before);
+    } catch { /* */ }
+  }, [map, isGlobe]);
+  useReconcile(map, addStars);
+
   useEffect(() => {
     if (!map) return;
-    const getState = () => {
-      const c = map.getCenter();
-      return { lng: c.lng, lat: c.lat, bearing: map.getBearing(), pitch: map.getPitch() };
-    };
-    const add = () => {
-      if (!map.isStyleLoaded()) return;
-      if (!isGlobe) {
-        try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
-        return;
-      }
-      if (map.getLayer(STAR_LAYER_ID)) return;   // 已存在则不重复插入（避免每次 idle 都重建）
-      try {
-        const ls = map.getStyle().layers ?? [];
-        const before = ls.length ? ls[0].id : undefined;  // 插到最底层（背景/地球表面之前）
-        map.addLayer(buildStarLayer(getState) as any, before);
-      } catch { /* */ }
-    };
-    add();
-    map.on("styledata", add);
-    map.on("idle", add);
-    return () => {
-      map.off("styledata", add);
-      map.off("idle", add);
-      try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
-    };
-  }, [map, isGlobe]);
+    return () => { try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ } };
+  }, [map]);
 
   return null;
 }

@@ -7,6 +7,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const SRC = "ggip-cyclones";
 const L_CONE = "ggip-cyc-cone";
@@ -98,12 +99,11 @@ export default function CycloneLayer() {
     return () => { alive = false; refreshRef.current = null; };
   }, [map, on, reconcile, remove]);
 
-  // 稳定订阅
+  useReconcile(map, reconcile);
+
+  // 稳定订阅：点击
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);
 
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
@@ -114,11 +114,10 @@ export default function CycloneLayer() {
     map.on("click", L_PT, onClick);
     map.on("click", L_TRACK, onClick);
     return () => {
-      map.off("styledata", reconcile); map.off("idle", reconcile);
       map.off("click", L_CENTER, onClick); map.off("click", L_PT, onClick); map.off("click", L_TRACK, onClick);
       remove();
     };
-  }, [map, reconcile, remove]);
+  }, [map, remove]);
 
   return null;
 }

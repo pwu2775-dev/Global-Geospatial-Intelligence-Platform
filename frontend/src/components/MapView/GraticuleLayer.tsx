@@ -11,6 +11,7 @@ import maplibregl from "maplibre-gl";
 import * as mgrs from "mgrs";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { useReconcile } from "../../hooks/useReconcile";
 
 // ── 大地/UTM 数学（WGS84）────────────────────────────────────────────────────
 const A = 6378137, F = 1 / 298.257223563, E2 = F * (2 - F), K0 = 0.9996;
@@ -294,18 +295,18 @@ export default function GraticuleLayer() {
     }
   }, [map]);
 
+  // 结构性、幂等的那一半（withData=false：只补建缺失图层，不触发 setData）
+  // 交给中央调度器；带数据重算的那一半仍由 moveend 直接触发。
+  const reconcileStatic = useCallback(() => reconcile(false), [reconcile]);
+  useReconcile(map, reconcileStatic);
+
   useEffect(() => {
     if (!map) return;
     const onMove = () => reconcile(true);    // 视野变了 → 重算数据
-    const onStatic = () => reconcile(false);  // 样式/空闲 → 只补建缺失图层
     reconcile(true);
     map.on("moveend", onMove);
-    map.on("styledata", onStatic);
-    map.on("idle", onStatic);
     return () => {
       map.off("moveend", onMove);
-      map.off("styledata", onStatic);
-      map.off("idle", onStatic);
       for (const key of Object.keys(GRIDS)) {
         try {
           if (map.getLayer(lblId(key))) map.removeLayer(lblId(key));

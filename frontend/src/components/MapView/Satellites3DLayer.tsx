@@ -18,11 +18,12 @@
  * 数据由 SatelliteLayer 每帧推算后经 dataStore.sat3d 发布，避免重复 SGP4 计算。
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
+import { useReconcile } from "../../hooks/useReconcile";
 import {
   type ProjectionSnapshot, hexToRGB01, lngLatToMercXY, projectToSphere,
   projectTileFor3D_JS, clipToContainerPx, snapshotProjection,
@@ -304,20 +305,19 @@ export default function Satellites3DLayer() {
   useEffect(() => { dataRef.current = sat3d; }, [sat3d]);
   useEffect(() => { showStemsRef.current = satShowStems; }, [satShowStems]);
 
-  // 图层增删
+  // 图层增删：add 内部自行判断 isGlobe，故幂等且可安全交给中央调度器；
+  // isGlobe 本身是 add 的依赖，投影切换时 add 引用变化会触发调度器立即重跑一次。
+  const add = useCallback(() => {
+    if (!map || !map.isStyleLoaded() || !isGlobe) return;
+    if (map.getLayer(SAT_LAYER_ID)) return;
+    try { map.addLayer(buildSatLayer(() => dataRef.current, () => showStemsRef.current, pdRef) as any); } catch { /* */ }
+  }, [map, isGlobe]);
+  useReconcile(map, add);
+
   useEffect(() => {
     if (!map) return;
-    const add = () => {
-      if (!map.isStyleLoaded() || !isGlobe) return;
-      if (map.getLayer(SAT_LAYER_ID)) return;
-      try { map.addLayer(buildSatLayer(() => dataRef.current, () => showStemsRef.current, pdRef) as any); } catch { /* */ }
-    };
-    const remove = () => { try { if (map.getLayer(SAT_LAYER_ID)) map.removeLayer(SAT_LAYER_ID); } catch { /* */ } };
-    if (!isGlobe) { remove(); return; }
-    add();
-    map.on("styledata", add);
-    map.on("idle", add);
-    return () => { map.off("styledata", add); map.off("idle", add); remove(); };
+    if (!isGlobe) { try { if (map.getLayer(SAT_LAYER_ID)) map.removeLayer(SAT_LAYER_ID); } catch { /* */ } }
+    return () => { try { if (map.getLayer(SAT_LAYER_ID)) map.removeLayer(SAT_LAYER_ID); } catch { /* */ } };
   }, [map, isGlobe]);
 
   // 触发重绘（数据更新后需要 repaint 才会反映到画面）

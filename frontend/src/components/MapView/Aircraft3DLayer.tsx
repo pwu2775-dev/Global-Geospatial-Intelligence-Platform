@@ -19,12 +19,13 @@
  *    因此航向天然正确，无需先求"北向在屏幕上指向何方"。
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap, aircraftBandColor } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import type { AircraftPosition } from "../../types";
+import { useReconcile } from "../../hooks/useReconcile";
 import {
   type ProjectionSnapshot, hexToRGB01, lngLatToMercXY, projectToSphere,
   projectTileFor3D_JS, clipToContainerPx, snapshotProjection,
@@ -442,24 +443,23 @@ export default function Aircraft3DLayer() {
     return () => { map.off("idle", onIdle); };
   }, [map, active, terrain3d]);
 
-  // 图层增删
+  // 图层增删：add 内部自行判断 active，故幂等且可安全交给中央调度器；
+  // active 本身是 add 的依赖，切换时 add 引用变化会触发调度器立即重跑一次。
+  const add = useCallback(() => {
+    if (!map || !map.isStyleLoaded() || !active) return;
+    if (map.getLayer(AC3D_LAYER_ID)) return;
+    try {
+      map.addLayer(buildAircraftLayer(
+        () => dataRef.current, () => showStemsRef.current, pdRef,
+      ) as any);
+    } catch { /* */ }
+  }, [map, active]);
+  useReconcile(map, add);
+
   useEffect(() => {
     if (!map) return;
-    const add = () => {
-      if (!map.isStyleLoaded() || !active) return;
-      if (map.getLayer(AC3D_LAYER_ID)) return;
-      try {
-        map.addLayer(buildAircraftLayer(
-          () => dataRef.current, () => showStemsRef.current, pdRef,
-        ) as any);
-      } catch { /* */ }
-    };
-    const remove = () => { try { if (map.getLayer(AC3D_LAYER_ID)) map.removeLayer(AC3D_LAYER_ID); } catch { /* */ } };
-    if (!active) { remove(); return; }
-    add();
-    map.on("styledata", add);
-    map.on("idle", add);
-    return () => { map.off("styledata", add); map.off("idle", add); remove(); };
+    if (!active) { try { if (map.getLayer(AC3D_LAYER_ID)) map.removeLayer(AC3D_LAYER_ID); } catch { /* */ } }
+    return () => { try { if (map.getLayer(AC3D_LAYER_ID)) map.removeLayer(AC3D_LAYER_ID); } catch { /* */ } };
   }, [map, active]);
 
   useEffect(() => { if (map && active) map.triggerRepaint(); }, [map, active, acShowStems]);

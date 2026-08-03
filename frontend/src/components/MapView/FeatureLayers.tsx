@@ -14,6 +14,7 @@ import { useMapStore } from "../../store/mapStore";
 import { esc, safeUrl } from "../../utils/html";
 import { STATIC_LAYERS, STATIC_POPUP_NOTE } from "../../utils/layerFreshness";
 import { showSharedPopup } from "../../utils/sharedPopup";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -274,11 +275,10 @@ export default function FeatureLayers() {
     }
   }, [map]);
 
+  useReconcile(map, reconcile);
+
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);
 
     // 点击弹窗 + 悬停指针
     const handlers: Array<[string, (e: maplibregl.MapLayerMouseEvent) => void]> = [];
@@ -301,8 +301,6 @@ export default function FeatureLayers() {
     }
 
     return () => {
-      map.off("styledata", reconcile);
-      map.off("idle", reconcile);
       for (const [id, h] of handlers) map.off("click", id, h);
       for (const def of DEFS) {
         try {

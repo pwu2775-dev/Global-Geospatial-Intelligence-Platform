@@ -9,6 +9,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -74,18 +75,15 @@ export default function PortsLayer() {
     }
   }, [map]);
 
+  useReconcile(map, reconcile);
+
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);   // 自愈：底图/地形重载后补绘
     return () => {
-      map.off("styledata", reconcile);
-      map.off("idle", reconcile);
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(PORT_SRC)) map.removeSource(PORT_SRC); } catch { /* */ }
     };
-  }, [map, reconcile]);
+  }, [map]);
 
   useEffect(() => { reconcile(); }, [on, reconcile]);
 

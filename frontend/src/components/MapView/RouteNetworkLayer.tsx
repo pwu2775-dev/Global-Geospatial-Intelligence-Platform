@@ -6,6 +6,7 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -67,17 +68,14 @@ export default function RouteNetworkLayer() {
     }
   }, [map]);
 
+  useReconcile(map, reconcile);
+
   useEffect(() => {
     if (!map) return;
-    reconcile();
-    map.on("styledata", reconcile);
-    map.on("idle", reconcile);   // 仅"补建缺失图层"，幂等，无 setData → 不会死循环
     return () => {
-      map.off("styledata", reconcile);
-      map.off("idle", reconcile);
       for (const net of NETS) { try { removeNet(map, net.id); } catch { /* */ } }
     };
-  }, [map, reconcile]);
+  }, [map]);
 
   useEffect(() => { reconcile(); }, [activeIds, reconcile]);
 
