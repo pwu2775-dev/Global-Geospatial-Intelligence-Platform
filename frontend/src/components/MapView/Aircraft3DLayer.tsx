@@ -9,10 +9,14 @@
  *    只有放大到区域/城市级并压低视角，离地悬浮才会显现。竖直连线（星下点连线）
  *    因此比卫星那边更有价值，它是真实比例下判读高度的主要手段。
  *
- * 2) 航向。图标必须指向航行方向，而球面上"正北"的屏幕方向随位置而变（墨卡托下
- *    恒为屏幕正上方，球面下则不然）。做法：每架航空器额外携带一个"其正北方向微偏点"，
- *    在顶点着色器里把两点一起投影，由二者的屏幕位移得到该点处的真实北向，
- *    再叠加航向角旋转贴图采样坐标。这样无论地球怎么转，机头指向都是对的。
+ * 2) 姿态。图标是**平贴地面的贴片**，随俯仰透视压缩，而非正对相机的广告牌。
+ *    这里不能用 gl.POINTS —— 点精灵在 WebGL 中恒为屏幕对齐的方块，压低视角时
+ *    会出现"飞机竖起来面向观察者"的错误观感。二维符号层用的是
+ *    icon-rotation-alignment:"map"（icon-pitch-alignment 默认 auto 随之亦为 map），
+ *    故此处改为在航空器所处的局部切平面内构造四边形（两个三角形），复现同样行为。
+ *
+ *    偏移量直接在墨卡托空间构造。墨卡托是保角投影，局部方位角与球面方位角一致，
+ *    因此航向天然正确，无需先求"北向在屏幕上指向何方"。
  */
 
 import { useEffect, useRef } from "react";
@@ -36,6 +40,8 @@ const AC3D_LAYER_ID = "ggip-aircraft3d";
 const MAX_LABELS = 60;
 /** 低于此缩放级别不出标注：全球视角下真实高度不足一像素，标注只会糊成一片。 */
 const LABEL_MIN_ZOOM = 6;
+/** 图标目标屏幕边长（CSS 像素），与二维符号层观感对齐（24px 图标 × icon-size 0.8）。 */
+const ICON_PX = 22;
 
 interface AcDatum {
   id: string;              // icao24
@@ -100,50 +106,47 @@ void main() {
   fragColor = vec4(v_color.rgb, v_color.a * (1.0 - smoothstep(0.6, 1.0, d)));
 }`;
 
-// 机型图标：投影本体点与其"正北微偏点"，由二者屏幕位移求出该处的真实北向
+// 机型图标：在航空器所处的局部切平面内构造一个四边形（两个三角形），平贴于地面。
+//
+// 不能用 gl.POINTS：点精灵在 WebGL 中恒为屏幕对齐的方块，永远正对相机——俯仰视角下
+// 会出现"飞机竖着面向观察者"的错误观感。二维符号层用的是 icon-rotation-alignment:"map"
+// （icon-pitch-alignment 默认 auto 随之亦为 map），图标平贴地面并随俯仰透视压缩，
+// 此处必须复现同样的行为。
+//
+// 另一个好处：偏移量直接在墨卡托空间构造，而墨卡托是**保角**投影，
+// 局部方位角与球面方位角一致，故航向天然正确——不再需要先求"北向在屏幕上的方向"。
 const PLANE_VS = `
 in vec2 a_pos;        // 航空器所在的 mercator XY
-in vec2 a_posNorth;   // 沿正北微偏一点的 mercator XY（用于求球面上的北向）
-in float a_northSign; // 高纬时改用南偏点，此处为 -1 以翻转方向
 in float a_elev;
-in float a_heading;   // 度
-in float a_size;
+in float a_heading;   // 度，0=正北，顺时针
+in vec2 a_corner;     // 图标自身坐标系下的角点 (右, 前)，取值 ±0.5
+in float a_scale;     // 相对倍率（选中时放大）
 in vec3 a_color;
 in float a_alpha;
-uniform vec2 u_viewport;   // 帧缓冲像素尺寸
+uniform float u_iconMerc;   // 图标边长，mercator 单位（按缩放级别换算自像素尺寸）
+out vec2 v_uv;
 out vec4 v_color;
-out vec2 v_fwd;            // 机头在屏幕空间的单位方向（x 右，y 下）
 void main() {
-  vec4 p  = projectTileFor3D(a_pos,      a_elev);
-  vec4 pN = projectTileFor3D(a_posNorth, a_elev);
-  gl_Position = p;
-  gl_PointSize = a_size;
-  v_color = vec4(a_color, a_alpha);
-
-  // NDC 位移 → 像素位移（y 轴翻转：NDC 向上为正，屏幕向下为正）
-  vec2 ndc  = p.xy  / max(p.w,  1e-6);
-  vec2 ndcN = pN.xy / max(pN.w, 1e-6);
-  vec2 northPx = (ndcN - ndc) * u_viewport * vec2(0.5, -0.5) * a_northSign;
-
-  vec2 n = length(northPx) > 1e-6 ? normalize(northPx) : vec2(0.0, -1.0);
-  vec2 e = vec2(-n.y, n.x);              // 北向顺时针转 90° = 东向（屏幕 y 朝下）
   float h = radians(a_heading);
-  v_fwd = n * cos(h) + e * sin(h);       // 航向角自北起顺时针
+  float ch = cos(h), sh = sin(h);
+  vec2 c = a_corner * (u_iconMerc * a_scale);
+  // 局部切平面 → 墨卡托：x 轴朝东，y 轴朝南
+  //   机头方向(前) = (sin h, -cos h)，机身右侧 = (cos h, sin h)
+  vec2 off = vec2(c.x * ch + c.y * sh,
+                  c.x * sh - c.y * ch);
+  gl_Position = projectTileFor3D(a_pos + off, a_elev);
+  // 贴图机头朝上（v=0 为顶边），故前向 +0.5 对应 v=0
+  v_uv = vec2(a_corner.x + 0.5, 0.5 - a_corner.y);
+  v_color = vec4(a_color, a_alpha);
 }`;
 const PLANE_FS = `
 uniform sampler2D u_tex;
-in vec4 v_color; in vec2 v_fwd;
+in vec2 v_uv; in vec4 v_color;
 out vec4 fragColor;
 void main() {
-  // 贴图自身朝上(0,-1)，需映射到屏幕方向 v_fwd。
-  // 以 (机头方向, 其右手方向) 为正交基，把片元偏移分解回贴图坐标。
-  vec2 f = v_fwd;
-  vec2 r = vec2(-f.y, f.x);              // 机头方向顺时针 90° = 机身右侧
-  vec2 c = gl_PointCoord - 0.5;
-  vec2 uv = vec2(dot(c, r), -dot(c, f)) + 0.5;
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
-  vec4 t = texture(u_tex, uv);
+  vec4 t = texture(u_tex, v_uv);
   if (t.a < 0.04) discard;
+  // 贴图 RGB 承载明暗：白色机身被染成高度分级色，黑色描边保持为黑
   fragColor = vec4(v_color.rgb * t.rgb, t.a * v_color.a);
 }`;
 
@@ -165,15 +168,24 @@ function buildAircraftLayer(
   const BUF_KEYS = [
     "linePos", "lineElev", "lineColor", "lineAlpha",
     "dotPos", "dotSize", "dotColor", "dotAlpha",
-    "plPos", "plPosN", "plNSign", "plElev", "plHeading", "plSize", "plColor", "plAlpha",
+    "plPos", "plElev", "plHeading", "plCorner", "plScale", "plColor", "plAlpha",
   ];
+
+  /** 图标四边形的 6 个顶点，坐标为 (右, 前)，取值 ±0.5 */
+  const QUAD: [number, number][] = [
+    [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5],
+    [-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5],
+  ];
+
+  let mapRef: maplibregl.Map | null = null;
 
   const layer: any = {
     id: AC3D_LAYER_ID,
     type: "custom",
     renderingMode: "3d",
 
-    onAdd(_map: unknown, gl: WebGL2RenderingContext) {
+    onAdd(m: maplibregl.Map, gl: WebGL2RenderingContext) {
+      mapRef = m;   // 每帧需据当前缩放把图标像素尺寸换算成 mercator 单位
       tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, makePlaneTexture());
@@ -233,21 +245,24 @@ function buildAircraftLayer(
       if (ps.plane && counts.plane) {
         gl.useProgram(ps.plane);
         setProjectionUniforms(gl, ps.plane, pd);
-        const uVp = gl.getUniformLocation(ps.plane, "u_viewport");
-        if (uVp) gl.uniform2f(uVp, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        // 图标目标像素尺寸 → mercator 单位。整个世界宽度在当前缩放下占
+        // 512·2^zoom 像素（MapLibre 的 zoom 约定），故 N 像素 = N/(512·2^zoom) mercator。
+        // 与纬度无关：墨卡托空间内的等尺寸即屏幕上的等尺寸。
+        const zoom = mapRef?.getZoom() ?? 3;
+        const uIcon = gl.getUniformLocation(ps.plane, "u_iconMerc");
+        if (uIcon) gl.uniform1f(uIcon, ICON_PX / (512 * Math.pow(2, zoom)));
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
         const uTex = gl.getUniformLocation(ps.plane, "u_tex");
         if (uTex) gl.uniform1i(uTex, 0);
         bindAttr(gl, ps.plane, bufs.plPos!, "a_pos", 2);
-        bindAttr(gl, ps.plane, bufs.plPosN!, "a_posNorth", 2);
-        bindAttr(gl, ps.plane, bufs.plNSign!, "a_northSign", 1);
         bindAttr(gl, ps.plane, bufs.plElev!, "a_elev", 1);
         bindAttr(gl, ps.plane, bufs.plHeading!, "a_heading", 1);
-        bindAttr(gl, ps.plane, bufs.plSize!, "a_size", 1);
+        bindAttr(gl, ps.plane, bufs.plCorner!, "a_corner", 2);
+        bindAttr(gl, ps.plane, bufs.plScale!, "a_scale", 1);
         bindAttr(gl, ps.plane, bufs.plColor!, "a_color", 3);
         bindAttr(gl, ps.plane, bufs.plAlpha!, "a_alpha", 1);
-        gl.drawArrays(gl.POINTS, 0, counts.plane);
+        gl.drawArrays(gl.TRIANGLES, 0, counts.plane);
       }
     },
 
@@ -260,7 +275,7 @@ function buildAircraftLayer(
       variants.clear();
       for (const b of Object.values(bufs)) if (b) gl.deleteBuffer(b);
       if (tex) gl.deleteTexture(tex);
-      tex = null; bufs = {};
+      tex = null; bufs = {}; mapRef = null;
     },
   };
 
@@ -271,28 +286,26 @@ function buildAircraftLayer(
 
   function rebuild(gl: WebGL2RenderingContext, data: AcDatum[]) {
     const n = data.length;
-    counts = { line: n * 2, dot: n, plane: n };
+    const V = QUAD.length;               // 每架航空器 6 个顶点（两个三角形）
+    counts = { line: n * 2, dot: n, plane: n * V };
 
     const lPos = new Float32Array(n * 4), lElev = new Float32Array(n * 2),
       lColor = new Float32Array(n * 6), lAlpha = new Float32Array(n * 2);
     const dPos = new Float32Array(n * 2), dSize = new Float32Array(n),
       dColor = new Float32Array(n * 3), dAlpha = new Float32Array(n);
-    const pPos = new Float32Array(n * 2), pPosN = new Float32Array(n * 2),
-      pNSign = new Float32Array(n), pElev = new Float32Array(n), pHead = new Float32Array(n),
-      pSize = new Float32Array(n), pColor = new Float32Array(n * 3), pAlpha = new Float32Array(n);
+    const pPos = new Float32Array(n * V * 2), pElev = new Float32Array(n * V),
+      pHead = new Float32Array(n * V), pCorner = new Float32Array(n * V * 2),
+      pScale = new Float32Array(n * V), pColor = new Float32Array(n * V * 3),
+      pAlpha = new Float32Array(n * V);
 
-    // gl_PointSize 以帧缓冲像素计，需按设备像素比放大，否则高 DPI 屏上图标只有一半大
+    // 地面点仍用点精灵（圆点从任何角度看都一样，无朝向问题）；
+    // gl_PointSize 以帧缓冲像素计，需按设备像素比放大。
     const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
 
     for (let i = 0; i < n; i++) {
       const d = data[i];
       const [mx, my] = lngLatToMercXY(d.lon, d.lat);
       const [r, g, b] = hexToRGB01(d.color);
-
-      // 正北微偏点：接近墨卡托纬度上限时改取南偏点并翻转符号
-      const EPS = 0.02;
-      const northward = d.lat + EPS < 84.5;
-      const [nx, ny] = lngLatToMercXY(d.lon, d.lat + (northward ? EPS : -EPS));
 
       // 竖直连线：地面 → 航空器真实高度
       lPos[i * 4] = mx; lPos[i * 4 + 1] = my; lPos[i * 4 + 2] = mx; lPos[i * 4 + 3] = my;
@@ -309,24 +322,28 @@ function buildAircraftLayer(
       dColor[i * 3] = r; dColor[i * 3 + 1] = g; dColor[i * 3 + 2] = b;
       dAlpha[i] = d.sel ? 200 / 255 : 90 / 255;
 
-      // 机型图标
-      pPos[i * 2] = mx; pPos[i * 2 + 1] = my;
-      pPosN[i * 2] = nx; pPosN[i * 2 + 1] = ny;
-      pNSign[i] = northward ? 1 : -1;
-      pElev[i] = d.elev;
-      pHead[i] = d.heading;
-      pSize[i] = (d.sel ? 30 : 20) * dpr;
-      pColor[i * 3] = r; pColor[i * 3 + 1] = g; pColor[i * 3 + 2] = b;
-      pAlpha[i] = d.sel ? 1 : 0.92;
+      // 机型图标：同一架的 6 个顶点共享位置/航向/颜色，只有角点不同
+      const scale = d.sel ? 1.5 : 1;
+      const alpha = d.sel ? 1 : 0.92;
+      for (let v = 0; v < V; v++) {
+        const k = i * V + v;
+        pPos[k * 2] = mx; pPos[k * 2 + 1] = my;
+        pElev[k] = d.elev;
+        pHead[k] = d.heading;
+        pCorner[k * 2] = QUAD[v][0]; pCorner[k * 2 + 1] = QUAD[v][1];
+        pScale[k] = scale;
+        pColor[k * 3] = r; pColor[k * 3 + 1] = g; pColor[k * 3 + 2] = b;
+        pAlpha[k] = alpha;
+      }
     }
 
     upload(gl, "linePos", lPos); upload(gl, "lineElev", lElev);
     upload(gl, "lineColor", lColor); upload(gl, "lineAlpha", lAlpha);
     upload(gl, "dotPos", dPos); upload(gl, "dotSize", dSize);
     upload(gl, "dotColor", dColor); upload(gl, "dotAlpha", dAlpha);
-    upload(gl, "plPos", pPos); upload(gl, "plPosN", pPosN); upload(gl, "plNSign", pNSign);
-    upload(gl, "plElev", pElev); upload(gl, "plHeading", pHead);
-    upload(gl, "plSize", pSize); upload(gl, "plColor", pColor); upload(gl, "plAlpha", pAlpha);
+    upload(gl, "plPos", pPos); upload(gl, "plElev", pElev); upload(gl, "plHeading", pHead);
+    upload(gl, "plCorner", pCorner); upload(gl, "plScale", pScale);
+    upload(gl, "plColor", pColor); upload(gl, "plAlpha", pAlpha);
   }
 
   return layer;
