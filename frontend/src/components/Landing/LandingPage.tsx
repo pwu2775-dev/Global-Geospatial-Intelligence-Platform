@@ -362,8 +362,8 @@ export default function LandingPage() {
                 muted loop playsInline preload="metadata" autoPlay
                 poster="/media/landing-loop.jpg"
               >
-                <source src="/media/landing-loop.webm" type="video/webm" />
-                <source src="/media/landing-loop.mp4" type="video/mp4" />
+                <source src="/media/landing-loop.optimized.webm" type="video/webm" />
+                <source src="/media/landing-loop.optimized.mp4" type="video/mp4" />
               </video>
             ) : (
               <div className="ggipl-film-media ggipl-film-poster" />
