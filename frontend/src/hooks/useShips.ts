@@ -24,13 +24,21 @@ export function useShips() {
     try {
       const b = map.getBounds();
       const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
-      const [live, stats] = await Promise.all([
+      const [liveResult, statsResult] = await Promise.allSettled([
         fetchLiveShips(bbox, 6000, ctrl.signal),
         fetchShipStats(),
       ]);
       if (ctrl.signal.aborted) return;
-      setShips(live.ships);
-      setShipStats(stats);
+      if (liveResult.status === "fulfilled") {
+        setShips(liveResult.value.ships);
+      } else {
+        throw liveResult.reason;
+      }
+      if (statsResult.status === "fulfilled") {
+        setShipStats(statsResult.value);
+      } else {
+        console.warn("Ship stats fetch:", statsResult.reason);
+      }
     } catch (err: any) {
       if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
       console.warn("Ship fetch:", err);
