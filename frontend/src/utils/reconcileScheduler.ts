@@ -20,10 +20,12 @@
  */
 
 import type maplibregl from "maplibre-gl";
+import { isMapActive, registerMapDisposer } from "./mapLifecycle";
 
 interface Registry {
   callbacks: Set<() => void>;
-  scheduled: boolean;
+  scheduledFrame: number | null;
+  disposed: boolean;
   onStyleData: () => void;
   onIdle: () => void;
 }
@@ -35,21 +37,39 @@ function ensureRegistry(map: maplibregl.Map): Registry {
   if (reg) return reg;
 
   const runAll = () => {
-    reg!.scheduled = false;
+    reg!.scheduledFrame = null;
+    if (reg!.disposed || !isMapActive(map)) return;
     for (const cb of reg!.callbacks) {
       try { cb(); } catch (e) { console.warn("[reconcileScheduler]", e); }
     }
   };
   const schedule = () => {
-    if (reg!.scheduled) return;
-    reg!.scheduled = true;
-    requestAnimationFrame(runAll);
+    if (reg!.disposed || !isMapActive(map) || reg!.scheduledFrame !== null) return;
+    reg!.scheduledFrame = requestAnimationFrame(runAll);
   };
 
-  reg = { callbacks: new Set(), scheduled: false, onStyleData: schedule, onIdle: schedule };
+  reg = {
+    callbacks: new Set(),
+    scheduledFrame: null,
+    disposed: false,
+    onStyleData: schedule,
+    onIdle: schedule,
+  };
   registries.set(map, reg);
   map.on("styledata", reg.onStyleData);
   map.on("idle", reg.onIdle);
+  registerMapDisposer(map, () => {
+    if (reg!.disposed) return;
+    reg!.disposed = true;
+    if (reg!.scheduledFrame !== null) {
+      cancelAnimationFrame(reg!.scheduledFrame);
+      reg!.scheduledFrame = null;
+    }
+    map.off("styledata", reg!.onStyleData);
+    map.off("idle", reg!.onIdle);
+    reg!.callbacks.clear();
+    registries.delete(map);
+  });
   return reg;
 }
 
@@ -61,7 +81,9 @@ function ensureRegistry(map: maplibregl.Map): Registry {
  * 因合批而只跑一次、也包括横跨多帧的重复调用）结果必须一致。
  */
 export function registerReconciler(map: maplibregl.Map, callback: () => void): () => void {
+  if (!isMapActive(map)) return () => {};
   const reg = ensureRegistry(map);
+  if (reg.disposed) return () => {};
   reg.callbacks.add(callback);
   // 与批处理路径同样保护：某一个图层的回调出错不该连带阻断其他图层的注册/挂载。
   try { callback(); } catch (e) { console.warn("[reconcileScheduler]", e); }

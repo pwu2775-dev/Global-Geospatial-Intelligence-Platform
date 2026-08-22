@@ -9,29 +9,36 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { disposeMap } from "./mapLifecycle";
 import { registerReconciler } from "./reconcileScheduler";
 
 /** 最小 fake map：只需 on/off 能记录并可手动触发即可，不依赖真实 MapLibre 内部实现。 */
 function fakeMap() {
   const handlers: Record<string, Set<() => void>> = { styledata: new Set(), idle: new Set() };
   return {
-    on(evt: string, cb: () => void) { handlers[evt]?.add(cb); },
-    off(evt: string, cb: () => void) { handlers[evt]?.delete(cb); },
+    on: vi.fn((evt: string, cb: () => void) => { handlers[evt]?.add(cb); }),
+    off: vi.fn((evt: string, cb: () => void) => { handlers[evt]?.delete(cb); }),
     fire(evt: "styledata" | "idle") { for (const cb of [...handlers[evt]]) cb(); },
   } as any;
 }
 
 describe("registerReconciler", () => {
   let rafCallbacks: FrameRequestCallback[];
+  let cancelRaf: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     rafCallbacks = [];
+    cancelRaf = vi.fn();
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       rafCallbacks.push(cb);
       return rafCallbacks.length;
     });
+    vi.stubGlobal("cancelAnimationFrame", cancelRaf);
   });
-  afterEach(() => { vi.unstubAllGlobals(); });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   const flushRaf = () => {
     const pending = rafCallbacks; rafCallbacks = [];
@@ -105,12 +112,11 @@ describe("registerReconciler", () => {
     registerReconciler(map, bad);
     registerReconciler(map, good);
     bad.mockClear(); good.mockClear();
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
 
     map.fire("idle");
     expect(() => flushRaf()).not.toThrow();
     expect(good).toHaveBeenCalledTimes(1);
-    warnSpy.mockRestore();
   });
 
   it("不同 map 实例的调度互相独立", () => {
@@ -124,5 +130,26 @@ describe("registerReconciler", () => {
     flushRaf();
     expect(cbA).toHaveBeenCalledTimes(1);
     expect(cbB).toHaveBeenCalledTimes(0);
+  });
+
+  it("地图销毁时取消待执行帧、解绑监听器并阻止后续 reconcile", () => {
+    const map = fakeMap();
+    const cb = vi.fn();
+    registerReconciler(map, cb);
+    cb.mockClear();
+
+    map.fire("styledata");
+    disposeMap(map);
+
+    expect(cancelRaf).toHaveBeenCalledWith(1);
+    expect(map.off).toHaveBeenCalledWith("styledata", expect.any(Function));
+    expect(map.off).toHaveBeenCalledWith("idle", expect.any(Function));
+
+    // 测试桩仍保留已取消 callback，模拟最差时序；执行也不能再访问 reconciler。
+    flushRaf();
+    map.fire("styledata");
+    map.fire("idle");
+    flushRaf();
+    expect(cb).not.toHaveBeenCalled();
   });
 });
