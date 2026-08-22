@@ -54,7 +54,7 @@ vi.mock("maplibre-gl", () => {
 import MapView from "./MapView";
 
 describe("MapView teardown", () => {
-  it("先排空子组件 disposer，再清除父引用，最后 remove MapLibre", () => {
+  it("排空 disposer 后等本轮所有 React cleanup 完成，再 remove MapLibre", async () => {
     mockState.instances.length = 0;
     mockState.calls.length = 0;
     const onMapReady = vi.fn((map: any) => {
@@ -67,7 +67,11 @@ describe("MapView teardown", () => {
 
     view.unmount();
 
-    expect(mockState.calls).toEqual(["child", "ready:null", "remove"]);
+    // 当前 React 卸载调用栈内，兄弟 cleanup 仍可安全使用 MapLibre style。
+    expect(mockState.calls).toEqual(["child", "ready:null"]);
     expect(onMapReady).toHaveBeenLastCalledWith(null);
+
+    await Promise.resolve();
+    expect(mockState.calls).toEqual(["child", "ready:null", "remove"]);
   });
 });

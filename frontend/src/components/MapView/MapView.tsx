@@ -294,7 +294,9 @@ export default function MapView({ onMapReady }: MapViewProps) {
       disposeMap(m);
       onMapReady?.(null);
       mapRef.current = null;
-      m.remove();
+      // React 不保证父子/兄弟 effect cleanup 的先后。等当前卸载调用栈结束，
+      // 让所有仍持有 map 的 cleanup 在 style 尚有效时完成，再唯一销毁实例。
+      queueMicrotask(() => m.remove());
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
