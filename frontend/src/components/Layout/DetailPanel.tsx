@@ -81,7 +81,10 @@ function AircraftView({ props }: { props: Record<string, any> }) {
   useEffect(() => {
     setMeta(null);
     const icao = String(props.icao24 || "");
-    if (icao) fetchAircraftMeta(icao).then(setMeta).catch(() => {});
+    if (!icao) return;
+    const controller = new AbortController();
+    fetchAircraftMeta(icao, controller.signal).then(setMeta).catch(() => {});
+    return () => controller.abort();
   }, [props.icao24]);
 
   const alt = props.altitude != null ? `${Math.round(props.altitude).toLocaleString()} m` : "—";
@@ -131,7 +134,9 @@ function ShipView({ mmsi }: { mmsi: number }) {
   const track = useDataStore((s) => s.selectedTrack);
   useEffect(() => {
     setD(null);
-    fetchShipDetail(mmsi).then(setD).catch(() => {});
+    const controller = new AbortController();
+    fetchShipDetail(mmsi, controller.signal).then(setD).catch(() => {});
+    return () => controller.abort();
   }, [mmsi]);
 
   if (!d) return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>加载船舶数据…</div>;
@@ -284,8 +289,14 @@ function AirportView({ props }: { props: Record<string, any> }) {
   useEffect(() => {
     setRwy(null);
     if (!ident) return;
-    apiClient.get<{ runways: Runway[] }>(`/places/airports/${encodeURIComponent(ident)}/runways`)
-      .then((r) => setRwy(r.data.runways || [])).catch(() => setRwy([]));
+    const controller = new AbortController();
+    apiClient.get<{ runways: Runway[] }>(
+      `/places/airports/${encodeURIComponent(ident)}/runways`,
+      { signal: controller.signal },
+    ).then((r) => setRwy(r.data.runways || [])).catch(() => {
+      if (!controller.signal.aborted) setRwy([]);
+    });
+    return () => controller.abort();
   }, [ident]);
 
   const elevM = props.elev_ft != null && props.elev_ft !== ""
@@ -492,12 +503,19 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
   const [place, setPlace] = useState<{ display_name: string; address: Record<string, string> } | null>(null);
   useEffect(() => {
     setCur(null); setFc(null); setAq(null); setMarine(null); setTerrain(null); setPlace(null);
-    fetchCurrentWeather(lat, lon).then(setCur).catch(() => {});
-    fetchWeatherForecast(lat, lon, 48).then(setFc).catch(() => {});
-    fetchAirQuality(lat, lon).then((r) => setAq(r.current)).catch(() => {});
-    fetchMarine(lat, lon).then((r) => setMarine(r.current)).catch(() => {});
-    apiClient.get("/osint/point-terrain", { params: { lat, lon } }).then((r) => setTerrain(r.data)).catch(() => {});
-    apiClient.get("/places/reverse", { params: { lat, lon, language: "zh" } }).then((r) => setPlace(r.data)).catch(() => setPlace(null));
+    const controller = new AbortController();
+    const currentKey = `${lat}:${lon}`;
+    const stillCurrent = () => !controller.signal.aborted && currentKey === `${lat}:${lon}`;
+    fetchCurrentWeather(lat, lon).then((value) => { if (stillCurrent()) setCur(value); }).catch(() => {});
+    fetchWeatherForecast(lat, lon, 48).then((value) => { if (stillCurrent()) setFc(value); }).catch(() => {});
+    fetchAirQuality(lat, lon).then((r) => { if (stillCurrent()) setAq(r.current); }).catch(() => {});
+    fetchMarine(lat, lon).then((r) => { if (stillCurrent()) setMarine(r.current); }).catch(() => {});
+    apiClient.get("/osint/point-terrain", { params: { lat, lon }, signal: controller.signal })
+      .then((r) => { if (stillCurrent()) setTerrain(r.data); }).catch(() => {});
+    apiClient.get("/places/reverse", { params: { lat, lon, language: "zh" }, signal: controller.signal })
+      .then((r) => { if (stillCurrent()) setPlace(r.data); })
+      .catch(() => { if (stillCurrent()) setPlace(null); });
+    return () => controller.abort();
   }, [lat, lon]);
 
   const addr = place?.address || {};

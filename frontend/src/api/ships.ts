@@ -23,8 +23,8 @@ export async function fetchShipStats(): Promise<ShipStats> {
   return response.data;
 }
 
-export async function fetchShipDetail(mmsi: number): Promise<ShipDetail> {
-  const response = await apiClient.get<ShipDetail>(`/ships/${mmsi}`);
+export async function fetchShipDetail(mmsi: number, signal?: AbortSignal): Promise<ShipDetail> {
+  const response = await apiClient.get<ShipDetail>(`/ships/${mmsi}`, { signal });
   return response.data;
 }
 

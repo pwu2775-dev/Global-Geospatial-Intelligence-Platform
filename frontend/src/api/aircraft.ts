@@ -41,7 +41,7 @@ export async function fetchAircraftStats(): Promise<AircraftStats> {
   return response.data;
 }
 
-export async function fetchAircraftMeta(icao24: string): Promise<AircraftMeta> {
-  const response = await apiClient.get<AircraftMeta>(`/aircraft/${icao24}/metadata`);
+export async function fetchAircraftMeta(icao24: string, signal?: AbortSignal): Promise<AircraftMeta> {
+  const response = await apiClient.get<AircraftMeta>(`/aircraft/${icao24}/metadata`, { signal });
   return response.data;
 }
