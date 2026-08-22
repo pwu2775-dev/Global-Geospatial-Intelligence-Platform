@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
+from geoalchemy2.shape import to_shape
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -301,9 +302,10 @@ async def get_current_weather(
         db_weather = None
 
     if db_weather is not None:
+        location = to_shape(db_weather.location) if db_weather.location else None
         return CurrentWeatherResponse(
-            latitude=db_weather.location.y if db_weather.location else 0,
-            longitude=db_weather.location.x if db_weather.location else 0,
+            latitude=location.y if location else 0,
+            longitude=location.x if location else 0,
             city_name=db_weather.city_name,
             country_code=db_weather.country_code,
             temperature_2m=db_weather.temperature_2m,
