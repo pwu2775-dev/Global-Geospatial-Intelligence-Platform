@@ -20,7 +20,9 @@ export default defineConfig({
         },
     },
     build: {
-        sourcemap: true,
+        // Keep production source private by default. Enable hidden maps explicitly for
+        // a future error-monitoring upload pipeline instead of serving public .map files.
+        sourcemap: false,
         outDir: "dist",
     },
 });
