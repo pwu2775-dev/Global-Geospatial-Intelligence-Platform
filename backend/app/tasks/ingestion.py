@@ -23,6 +23,7 @@ from app.core.celery_app import celery_app
 from app.core.redis import redis_client
 from app.models.aircraft import AircraftPosition
 from app.models.weather import WeatherPoint
+from app.tasks.cleanup import cleanup_old_weather
 from app.services.openmeteo import DEFAULT_CITIES, openmeteo_client
 from app.services.opensky import opensky_client
 
@@ -43,9 +44,14 @@ def setup_periodic_tasks(sender, **kwargs):
         name="fetch-openmeteo-weather",
     )
     sender.add_periodic_task(
-        300.0,  # every 5 minutes
+        300.0,
         cleanup_old_positions.s(),
         name="cleanup-old-positions",
+    )
+    sender.add_periodic_task(
+        crontab(hour=3, minute=15),
+        cleanup_old_weather.s(),
+        name="cleanup-old-weather",
     )
 
 
@@ -53,7 +59,12 @@ def setup_periodic_tasks(sender, **kwargs):
     name="fetch_opensky_states",
     bind=True,
     max_retries=3,
-    default_retry_delay=30,
+    autoretry_for=(Exception,),
+    retry_backoff=30,
+    retry_backoff_max=300,
+    retry_jitter=True,
+    soft_time_limit=120,
+    time_limit=150,
 )
 def fetch_opensky_states(self):
     """Fetch current aircraft states from OpenSky and store in PostGIS."""
@@ -127,7 +138,12 @@ def fetch_opensky_states(self):
     name="fetch_openmeteo_weather",
     bind=True,
     max_retries=3,
-    default_retry_delay=60,
+    autoretry_for=(Exception,),
+    retry_backoff=60,
+    retry_backoff_max=600,
+    retry_jitter=True,
+    soft_time_limit=180,
+    time_limit=210,
 )
 def fetch_openmeteo_weather(self):
     """Fetch weather data for all monitored cities and store in PostGIS."""
