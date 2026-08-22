@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import AsyncGenerator
 
 import pytest
@@ -12,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.database import Base, get_db
 
-# Use a test database URL (override in CI)
-TEST_DATABASE_URL = "postgresql+asyncpg://ggip_user:ggip_secret@localhost:5432/ggip_test"
+# Integration tests run only when the caller explicitly provides an isolated database.
+TEST_DATABASE_URL = os.getenv("GGIP_TEST_DATABASE_URL")
 
 
 @pytest.fixture(scope="session")
@@ -26,7 +27,9 @@ def event_loop():
 
 @pytest_asyncio.fixture
 async def test_engine():
-    """Create a test database engine."""
+    """Create a test database engine when an isolated PostGIS URL is configured."""
+    if not TEST_DATABASE_URL:
+        pytest.skip("set GGIP_TEST_DATABASE_URL to run PostGIS integration tests")
     engine = create_async_engine(TEST_DATABASE_URL, echo=False)
 
     # Create all tables
