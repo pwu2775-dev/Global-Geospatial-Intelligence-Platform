@@ -249,7 +249,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
     const store = useMapStore.getState();
     let viewFrame: number | null = null;
     let cursorFrame: number | null = null;
-    const writeView = () => {
+    const writeCameraAltitude = () => {
       const c = m.getCenter();
       const z = m.getZoom();
       // 相机视点海拔（米）：cameraToCenterDistance(px) × 米/像素 × cos(俯仰)
@@ -258,11 +258,20 @@ export default function MapView({ onMapReady }: MapViewProps) {
       const distPx = 1.5 * h; // 0.5 / tan(fov/2)，默认 fov≈36.87° → 1.5
       const alt = distPx * mpp * Math.cos((m.getPitch() * Math.PI) / 180);
       useMapStore.getState().setCameraAltitude(Number.isFinite(alt) ? alt : 0);
-      setViewport({ longitude: c.lng, latitude: c.lat, zoom: z, bearing: m.getBearing(), pitch: m.getPitch() });
+    };
+    const persistViewport = () => {
+      const c = m.getCenter();
+      setViewport({
+        longitude: c.lng,
+        latitude: c.lat,
+        zoom: m.getZoom(),
+        bearing: m.getBearing(),
+        pitch: m.getPitch(),
+      });
     };
     const onMapMove = () => {
       if (viewFrame !== null) return;
-      viewFrame = requestAnimationFrame(() => { viewFrame = null; writeView(); });
+      viewFrame = requestAnimationFrame(() => { viewFrame = null; writeCameraAltitude(); });
     };
     const onMouseMove = (e: maplibregl.MapMouseEvent) => {
       if (cursorFrame !== null) return;
@@ -274,9 +283,10 @@ export default function MapView({ onMapReady }: MapViewProps) {
     const onMouseOut = () => store.setCursor(null);
 
     m.on("move", onMapMove);
+    m.on("moveend", persistViewport);
     m.on("mousemove", onMouseMove);
     m.on("mouseout", onMouseOut);
-    writeView();
+    writeCameraAltitude();
 
     mapRef.current = m;
     setMapObj(m);
@@ -289,6 +299,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
       if (viewFrame !== null) cancelAnimationFrame(viewFrame);
       if (cursorFrame !== null) cancelAnimationFrame(cursorFrame);
       m.off("move", onMapMove);
+      m.off("moveend", persistViewport);
       m.off("mousemove", onMouseMove);
       m.off("mouseout", onMouseOut);
       disposeMap(m);

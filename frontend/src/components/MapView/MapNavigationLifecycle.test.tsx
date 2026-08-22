@@ -3,6 +3,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { registerMapDisposer } from "../../utils/mapLifecycle";
+import { useMapStore } from "../../store/mapStore";
 
 const mockState = vi.hoisted(() => ({
   instances: [] as any[],
@@ -26,6 +27,9 @@ vi.mock("maplibre-gl", () => {
     off(event: string, handler: (...args: any[]) => void) {
       this.handlers.get(event)?.delete(handler);
       return this;
+    }
+    fire(event: string, payload?: any) {
+      for (const handler of [...(this.handlers.get(event) ?? [])]) handler(payload);
     }
     getCanvas() { return this.canvas; }
     getContainer() { return this.canvas; }
@@ -54,6 +58,29 @@ vi.mock("maplibre-gl", () => {
 import MapView from "./MapView";
 
 describe("MapView teardown", () => {
+  it("拖动中不持久化 viewport，只在 moveend 写入一次", async () => {
+    mockState.instances.length = 0;
+    const original = useMapStore.getState().setViewport;
+    const setViewport = vi.fn();
+    useMapStore.setState({ setViewport });
+
+    const view = render(<MapView />);
+    const map = mockState.instances[0];
+    setViewport.mockClear();
+
+    map.fire("move");
+    map.fire("move");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(setViewport).not.toHaveBeenCalled();
+
+    map.fire("moveend");
+    expect(setViewport).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    await Promise.resolve();
+    useMapStore.setState({ setViewport: original });
+  });
+
   it("排空 disposer 后等本轮所有 React cleanup 完成，再 remove MapLibre", async () => {
     mockState.instances.length = 0;
     mockState.calls.length = 0;
