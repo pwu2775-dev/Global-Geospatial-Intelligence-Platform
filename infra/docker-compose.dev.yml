@@ -16,7 +16,4 @@ services:
     environment:
       - VITE_API_BASE_URL=http://localhost:8000/api/v1
 
-  # Exclude production nginx in dev
-  nginx:
-    profiles:
-      - disabled
+  # The base stack has no production proxy; development override only enables reload/debug.

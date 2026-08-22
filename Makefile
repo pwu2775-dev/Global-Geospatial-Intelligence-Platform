@@ -123,7 +123,11 @@ frontend-build:
 # ---- Cleanup ----
 
 clean:
-	docker compose -f infra/docker-compose.yml down -v
+	docker compose -f infra/docker-compose.yml down --remove-orphans
+
+# Destructive: remove local database/Redis volumes explicitly.
+destroy-data:
+	docker compose -f infra/docker-compose.yml down -v --remove-orphans
 
 clean-all:
-	docker compose -f infra/docker-compose.yml down -v --rmi all --remove-orphans
+	docker compose -f infra/docker-compose.yml down --rmi all --remove-orphans
