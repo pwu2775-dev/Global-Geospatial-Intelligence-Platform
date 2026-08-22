@@ -9,9 +9,9 @@ from geoalchemy2 import functions as geo_func
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.aircraft import AircraftPosition, AircraftTrack
+from app.models.aircraft import AircraftPosition
 from app.models.geo import Infrastructure, POI
-from app.models.weather import WeatherGrid, WeatherPoint
+from app.models.weather import WeatherPoint
 
 logger = logging.getLogger(__name__)
 
@@ -74,24 +74,34 @@ class GeoService:
         return result.scalar_one_or_none()
 
     async def get_aircraft_stats(self) -> dict:
-        """Get aggregate statistics about current aircraft data."""
+        """Aggregate the latest snapshot for each recently seen aircraft."""
         cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
+        latest = (
+            select(
+                AircraftPosition.icao24.label("icao24"),
+                AircraftPosition.origin_country.label("origin_country"),
+                AircraftPosition.altitude.label("altitude"),
+                func.row_number()
+                .over(
+                    partition_by=AircraftPosition.icao24,
+                    order_by=AircraftPosition.last_contact.desc(),
+                )
+                .label("rn"),
+            )
+            .where(AircraftPosition.last_contact >= cutoff)
+            .subquery("aircraft_latest")
+        )
 
         total_result = await self.session.execute(
-            select(func.count(AircraftPosition.id)).where(
-                AircraftPosition.last_contact >= cutoff
-            )
+            select(func.count()).select_from(latest).where(latest.c.rn == 1)
         )
         total_online = total_result.scalar() or 0
 
         country_result = await self.session.execute(
-            select(
-                AircraftPosition.origin_country,
-                func.count(AircraftPosition.id),
-            )
-            .where(AircraftPosition.last_contact >= cutoff)
-            .group_by(AircraftPosition.origin_country)
-            .order_by(func.count(AircraftPosition.id).desc())
+            select(latest.c.origin_country, func.count())
+            .where(latest.c.rn == 1)
+            .group_by(latest.c.origin_country)
+            .order_by(func.count().desc())
             .limit(20)
         )
         by_country = {
@@ -99,12 +109,9 @@ class GeoService:
         }
 
         alt_result = await self.session.execute(
-            select(
-                func.avg(AircraftPosition.altitude),
-                func.max(AircraftPosition.altitude),
-            ).where(
-                AircraftPosition.altitude.isnot(None),
-                AircraftPosition.last_contact >= cutoff,
+            select(func.avg(latest.c.altitude), func.max(latest.c.altitude)).where(
+                latest.c.rn == 1,
+                latest.c.altitude.isnot(None),
             )
         )
         avg_alt, max_alt = alt_result.one()
