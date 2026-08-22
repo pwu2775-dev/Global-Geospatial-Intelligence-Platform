@@ -340,6 +340,15 @@ export default function LandingPage() {
     { label: "在轨航天器", value: stats.sats, unit: "个", live: true },
     { label: "数据图层", value: stats.layers, unit: "层", live: false },
   ];
+  const resolvedStats = Object.values(stats).filter((value) => value !== null);
+  const healthyStats = resolvedStats.filter((value) => value !== -1).length;
+  const systemState = resolvedStats.length === 0
+    ? { label: "SYSTEM CHECKING", color: "var(--text-faint)" }
+    : healthyStats === 0
+      ? { label: "SYSTEM OFFLINE", color: "var(--red)" }
+      : healthyStats < resolvedStats.length
+        ? { label: "SYSTEM DEGRADED", color: "var(--accent-warm, #d8a840)" }
+        : { label: "SYSTEM ONLINE", color: "var(--live)" };
 
   return (
     <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-body)" }}>
@@ -348,7 +357,7 @@ export default function LandingPage() {
         <header className="ggipl-hud">
           <span>GGIP <b>//</b> GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM</span>
           <span className="ggipl-hud-r">
-            <span><span className="ggipl-led" /> SYSTEM ONLINE</span>
+            <span style={{ color: systemState.color }}><span className="ggipl-led" style={{ background: systemState.color, boxShadow: `0 0 7px ${systemState.color}` }} /> {systemState.label}</span>
             <span>{clock.toISOString().slice(11, 19)} UTC</span>
           </span>
         </header>
