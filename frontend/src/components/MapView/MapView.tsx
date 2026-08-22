@@ -7,6 +7,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import type { AircraftPosition } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
+import { disposeMap } from "../../utils/mapLifecycle";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
@@ -152,7 +153,7 @@ function aircraftToGeoJSON(list: AircraftPosition[]): GeoJSON.FeatureCollection 
 
 // ── 组件 ──────────────────────────────────────────────────────────────────────
 
-interface MapViewProps { onMapReady?: (map: maplibregl.Map) => void; }
+interface MapViewProps { onMapReady?: (map: maplibregl.Map | null) => void; }
 
 export default function MapView({ onMapReady }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -246,7 +247,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
 
     // 节流视口写回 store（避免每帧 setState 触发 React 重渲染 → 卡顿）
     const store = useMapStore.getState();
-    let rafPending = false;
+    let viewFrame: number | null = null;
+    let cursorFrame: number | null = null;
     const writeView = () => {
       const c = m.getCenter();
       const z = m.getZoom();
@@ -258,24 +260,23 @@ export default function MapView({ onMapReady }: MapViewProps) {
       useMapStore.getState().setCameraAltitude(Number.isFinite(alt) ? alt : 0);
       setViewport({ longitude: c.lng, latitude: c.lat, zoom: z, bearing: m.getBearing(), pitch: m.getPitch() });
     };
-    m.on("move", () => {
-      if (rafPending) return;
-      rafPending = true;
-      requestAnimationFrame(() => { rafPending = false; writeView(); });
-    });
-    writeView();
-
-    // 鼠标实时坐标（节流）
-    let cursorPending = false;
-    m.on("mousemove", (e) => {
-      if (cursorPending) return;
-      cursorPending = true;
-      requestAnimationFrame(() => {
-        cursorPending = false;
+    const onMapMove = () => {
+      if (viewFrame !== null) return;
+      viewFrame = requestAnimationFrame(() => { viewFrame = null; writeView(); });
+    };
+    const onMouseMove = (e: maplibregl.MapMouseEvent) => {
+      if (cursorFrame !== null) return;
+      cursorFrame = requestAnimationFrame(() => {
+        cursorFrame = null;
         store.setCursor([e.lngLat.lng, e.lngLat.lat]);
       });
-    });
-    m.on("mouseout", () => store.setCursor(null));
+    };
+    const onMouseOut = () => store.setCursor(null);
+
+    m.on("move", onMapMove);
+    m.on("mousemove", onMouseMove);
+    m.on("mouseout", onMouseOut);
+    writeView();
 
     mapRef.current = m;
     setMapObj(m);
@@ -285,8 +286,14 @@ export default function MapView({ onMapReady }: MapViewProps) {
     return () => {
       cleanupNavRef.current?.();
       cleanupNavRef.current = null;
+      if (viewFrame !== null) cancelAnimationFrame(viewFrame);
+      if (cursorFrame !== null) cancelAnimationFrame(cursorFrame);
+      m.off("move", onMapMove);
+      m.off("mousemove", onMouseMove);
+      m.off("mouseout", onMouseOut);
+      disposeMap(m);
+      onMapReady?.(null);
       mapRef.current = null;
-      setMapObj(null);
       m.remove();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
