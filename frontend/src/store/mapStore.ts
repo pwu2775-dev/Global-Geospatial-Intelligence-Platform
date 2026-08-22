@@ -4,6 +4,23 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Basemap, MapLayer } from "../types";
 
+const WEATHER_MODE_IDS = new Set([
+  "weather-temp",
+  "weather-precip",
+  "weather-clouds",
+  "weather-pressure",
+]);
+
+/** Keep only the last enabled weather mode while preserving unrelated layer order. */
+export function normalizeActiveLayers(ids: Iterable<string>): string[] {
+  const ordered = Array.from(ids);
+  let lastWeather: string | null = null;
+  for (const id of ordered) {
+    if (WEATHER_MODE_IDS.has(id)) lastWeather = id;
+  }
+  return ordered.filter((id) => !WEATHER_MODE_IDS.has(id) || id === lastWeather);
+}
+
 interface MapState {
   // Viewport
   longitude: number;
@@ -154,12 +171,15 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     if (current.has(id)) {
       current.delete(id);
     } else {
+      if (WEATHER_MODE_IDS.has(id)) {
+        for (const weatherId of WEATHER_MODE_IDS) current.delete(weatherId);
+      }
       current.add(id);
     }
     set({ activeLayerIds: current });
   },
 
-  setActiveLayers: (ids) => set({ activeLayerIds: new Set(ids) }),
+  setActiveLayers: (ids) => set({ activeLayerIds: new Set(normalizeActiveLayers(ids)) }),
 
   setLoading: (loading) => set({ loading }),
 
@@ -192,9 +212,9 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     return {
       ...current,
       ...p,
-      activeLayerIds: new Set<string>(
+      activeLayerIds: new Set<string>(normalizeActiveLayers(
         Array.isArray(p._layers) ? p._layers : Array.from(current.activeLayerIds)
-      ),
+      )),
     };
   },
 }));
