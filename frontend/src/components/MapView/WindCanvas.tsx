@@ -15,6 +15,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
+import { useTrailingRequest } from "../../hooks/useTrailingRequest";
 
 interface GridPoint {
   lat: number; lon: number;
@@ -93,13 +94,11 @@ export default function WindCanvas() {
   const canvasRef  = useRef<HTMLCanvasElement>(null);
   const animRef    = useRef<number>(0);
   const gridRef    = useRef<GridData | null>(null);
-  const loadingRef = useRef(false);
   const resetRef   = useRef(0);
 
   // 拉取风场网格
-  const fetchGrid = useCallback(async () => {
-    if (!map || !showWind || loadingRef.current) return;
-    loadingRef.current = true;
+  const runFetchGrid = useCallback(async () => {
+    if (!map || !showWind) return;
     try {
       const b = map.getBounds();
       const pad = 0.5;
@@ -114,10 +113,9 @@ export default function WindCanvas() {
       resetRef.current++; // 新数据 → 重新撒点
     } catch (e) {
       console.warn("风场网格:", e);
-    } finally {
-      loadingRef.current = false;
     }
   }, [map, showWind]);
+  const fetchGrid = useTrailingRequest(runFetchGrid);
 
   usePolling(fetchGrid, 600_000, { enabled: !!map && showWind, immediate: false });
 

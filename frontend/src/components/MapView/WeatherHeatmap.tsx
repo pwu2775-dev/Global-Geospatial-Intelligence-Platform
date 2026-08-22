@@ -11,6 +11,7 @@ import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
+import { useTrailingRequest } from "../../hooks/useTrailingRequest";
 
 interface GridPoint {
   lat: number; lon: number;
@@ -230,7 +231,6 @@ export default function WeatherHeatmap() {
     showClouds ? "cloud_cover" :
     showPressure ? "pressure_msl" : null;
 
-  const pendingRef = useRef(false);
   const specRef = useRef<RenderSpec | null>(null);
 
   // 结构性、幂等：只在图层缺失时按 specRef 缓存的"最近一次有效渲染结果"原样重建
@@ -257,9 +257,8 @@ export default function WeatherHeatmap() {
   // 变化 / moveend / 定时轮询触发，不挂到中央调度器上——canvas-grid 兜底模式下
   // render 会 removeSource+addSource 整体重建（比 setData 更重），若加 idle
   // 会形成刷新死循环，这正是此前必须写"故意不加 idle"警告注释的原因。
-  const fetchAndRender = useCallback(async () => {
-    if (!map || !activeMode || pendingRef.current) return;
-    pendingRef.current = true;
+  const runFetchAndRender = useCallback(async () => {
+    if (!map || !activeMode) return;
 
     try {
       const b = map.getBounds();
@@ -301,10 +300,9 @@ export default function WeatherHeatmap() {
       specRef.current = { kind: "image", dataUrl, bbox: gridBbox, opacity };
     } catch (e) {
       console.warn("WeatherHeatmap fetch:", e);
-    } finally {
-      pendingRef.current = false;
     }
   }, [map, activeMode]);
+  const fetchAndRender = useTrailingRequest(runFetchAndRender);
 
   // 定时刷新入口（实际实现随 activeMode 变化，故经 ref 传递）
   const renderRef = useRef<(() => void) | null>(null);

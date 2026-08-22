@@ -9,6 +9,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
+import { useTrailingRequest } from "../../hooks/useTrailingRequest";
 
 interface GridPoint { lat: number; lon: number; wind_u: number; wind_v: number; wind_speed: number; }
 interface GridData { bbox: number[]; cols: number; rows: number; points: GridPoint[]; ranges: { wind_speed: number[] }; }
@@ -54,12 +55,10 @@ export default function OceanCurrentCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<number>(0);
   const gridRef = useRef<GridData | null>(null);
-  const loadingRef = useRef(false);
   const resetRef = useRef(0);
 
-  const fetchGrid = useCallback(async () => {
-    if (!map || !show || loadingRef.current) return;
-    loadingRef.current = true;
+  const runFetchGrid = useCallback(async () => {
+    if (!map || !show) return;
     try {
       const b = map.getBounds();
       const pad = 0.5;
@@ -71,8 +70,8 @@ export default function OceanCurrentCanvas() {
       gridRef.current = resp.data;
       resetRef.current++;
     } catch (e) { console.warn("海流网格:", e); }
-    finally { loadingRef.current = false; }
   }, [map, show]);
+  const fetchGrid = useTrailingRequest(runFetchGrid);
 
   usePolling(fetchGrid, 600_000, { enabled: !!map && show, immediate: false });
 
