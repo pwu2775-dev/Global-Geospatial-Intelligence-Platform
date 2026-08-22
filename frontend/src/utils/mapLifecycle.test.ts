@@ -70,12 +70,28 @@ describe("mapLifecycle", () => {
     expect(isMapActive(map)).toBe(false);
   });
 
+  it("dispose 中 disposer 执行期间处于 disposing 阶段且不再活跃", () => {
+    const map = createMap();
+    registerMapDisposer(map, () => {
+      expect(getMapPhase(map)).toBe("disposing");
+      expect(isMapActive(map)).toBe(false);
+    });
+
+    disposeMap(map);
+
+    expect(getMapPhase(map)).toBe("disposed");
+  });
+
   it("dispose 中注册的 disposer 立即执行且不会漏掉", () => {
     const map = createMap();
     const calls: string[] = [];
     registerMapDisposer(map, () => {
       calls.push("a");
-      registerMapDisposer(map, () => calls.push("nested"));
+      registerMapDisposer(map, () => {
+        expect(getMapPhase(map)).toBe("disposing");
+        expect(isMapActive(map)).toBe(false);
+        calls.push("nested");
+      });
     });
     registerMapDisposer(map, () => calls.push("b"));
 
