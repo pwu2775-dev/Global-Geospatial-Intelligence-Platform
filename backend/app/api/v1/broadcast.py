@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, Query
@@ -44,6 +44,9 @@ _FREETV_URLS = [
 ]
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
+_MAX_PLAYLIST_BYTES = 128 * 1024
+_SHOUTCAST_PLAYLIST_HOST = "yp.shoutcast.com"
+_SHOUTCAST_PLAYLIST_PATH = "/sbin/tunein-station.pls"
 
 _cache: dict[str, tuple[float, object]] = {}
 
@@ -227,26 +230,68 @@ async def shoutcast_search(
     return {"stations": out, "enabled": True}
 
 
-@router.get("/stream/resolve")
-async def stream_resolve(url: str = Query(..., max_length=800)):
-    """解析播放列表(.pls/.m3u)为首个直连流地址（Shoutcast/部分电台需要）。"""
+def _is_allowed_playlist_url(url: str) -> bool:
+    """Only accept the exact Shoutcast tune-in URL emitted by this service."""
     try:
-        async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as client:
-            r = await client.get(url)
-            r.raise_for_status()
-            text = r.text
-    except httpx.HTTPError:
-        return {"url": None}
-    direct = None
+        parsed = urlsplit(url)
+        return (
+            parsed.scheme.lower() in {"http", "https"}
+            and parsed.hostname == _SHOUTCAST_PLAYLIST_HOST
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.port is None
+            and parsed.path == _SHOUTCAST_PLAYLIST_PATH
+            and parsed.fragment == ""
+            and re.fullmatch(r"id=[0-9]+", parsed.query) is not None
+        )
+    except ValueError:
+        return False
+
+
+def _is_http_stream_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        return parsed.scheme.lower() in {"http", "https"} and parsed.hostname is not None
+    except ValueError:
+        return False
+
+
+def _first_stream_url(text: str) -> str | None:
+    """Return the first HTTP(S) stream in a PLS/M3U document."""
     for line in text.splitlines():
         line = line.strip()
-        if line.lower().startswith("file") and "=" in line:      # .pls: File1=http://...
-            direct = line.split("=", 1)[1].strip()
-            break
-        if line and not line.startswith("#") and line.lower().startswith("http"):  # .m3u
-            direct = line
-            break
-    return {"url": direct}
+        if not line or line.startswith("#"):
+            continue
+        candidate = line.split("=", 1)[1].strip() if re.match(r"(?i)^file[0-9]*=", line) else line
+        if _is_http_stream_url(candidate):
+            return candidate
+    return None
+
+
+@router.get("/stream/resolve")
+async def stream_resolve(url: str = Query(..., max_length=800)):
+    """Resolve a trusted Shoutcast playlist without acting as a general URL proxy."""
+    if not _is_allowed_playlist_url(url):
+        return {"url": None}
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=15,
+            headers=_UA,
+            follow_redirects=False,
+        ) as client:
+            async with client.stream("GET", url) as response:
+                response.raise_for_status()
+                body = bytearray()
+                async for chunk in response.aiter_bytes(chunk_size=8192):
+                    body.extend(chunk)
+                    if len(body) > _MAX_PLAYLIST_BYTES:
+                        return {"url": None}
+    except (httpx.HTTPError, ValueError):
+        return {"url": None}
+
+    text = body.decode("utf-8", errors="replace")
+    return {"url": _first_stream_url(text)}
 
 
 # ── 电视直播（iptv-org / GitHub IPTV）─────────────────────────────────────────
