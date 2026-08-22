@@ -1,0 +1,126 @@
+/** Heavy map workspace, loaded only after desktop users enter the map. */
+
+import { useState } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import ErrorBoundary from "../common/ErrorBoundary";
+import MediaPlayer from "../Broadcast/MediaPlayer";
+import Header from "../Layout/Header";
+import Sidebar from "../Layout/Sidebar";
+import DetailPanel from "../Layout/DetailPanel";
+import StatusBar from "../Layout/StatusBar";
+import { useAircraft } from "../../hooks/useAircraft";
+import { useShips } from "../../hooks/useShips";
+import { useCyclones } from "../../hooks/useCyclones";
+import MapView, { MapContext } from "./MapView";
+import GlobeFX from "./GlobeFX";
+import LoadingIndicator from "./LoadingIndicator";
+import WeatherLayer from "./WeatherLayer";
+import WindCanvas from "./WindCanvas";
+import OceanCurrentCanvas from "./OceanCurrentCanvas";
+import WaveCanvas from "./WaveCanvas";
+import TideLayer from "./TideLayer";
+import WeatherHeatmap from "./WeatherHeatmap";
+import CycloneLayer from "./CycloneLayer";
+import AirportsLayer from "./AirportsLayer";
+import PortsLayer from "./PortsLayer";
+import ShipLayer from "./ShipLayer";
+import TerrainLayer from "./TerrainLayer";
+import GraticuleLayer from "./GraticuleLayer";
+import TerminatorLayer from "./TerminatorLayer";
+import RouteNetworkLayer from "./RouteNetworkLayer";
+import PowerGridLayer from "./PowerGridLayer";
+import ConflictLayer from "./ConflictLayer";
+import WeatherAlertsLayer from "./WeatherAlertsLayer";
+import ChokepointLayer from "./ChokepointLayer";
+import RadioStationLayer from "./RadioStationLayer";
+import HFReceiverLayer from "./HFReceiverLayer";
+import HumanitarianLayers from "./HumanitarianLayers";
+import InfraExtraLayers from "./InfraExtraLayers";
+import BuildingsLayer from "./BuildingsLayer";
+import OverpassLayer from "./OverpassLayer";
+import BoundariesLayer from "./BoundariesLayer";
+import OsintRasterLayers from "./OsintRasterLayers";
+import OsintFeedLayers from "./OsintFeedLayers";
+import FeatureLayers from "./FeatureLayers";
+import AirspaceLayer from "./AirspaceLayer";
+import MilitaryAircraftLayer from "./MilitaryAircraftLayer";
+import SatelliteLayer from "./SatelliteLayer";
+import Satellites3DLayer from "./Satellites3DLayer";
+import Aircraft3DLayer from "./Aircraft3DLayer";
+import MapInteractions from "./MapInteractions";
+import MapDiagnostics from "./MapDiagnostics";
+import SpatialQuery from "./SpatialQuery";
+import MeasureToolbar from "./MeasureToolbar";
+import ScaleBar from "./ScaleBar";
+import LegendBar from "./LegendBar";
+
+function DataDrivers() {
+  useAircraft();
+  useShips();
+  useCyclones();
+  return null;
+}
+
+export default function MapWorkspace() {
+  const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
+
+  return (
+    <MapContext.Provider value={mapInstance}>
+      <div style={{ width: "100vw", height: "100vh", overflow: "hidden", background: "var(--bg-0)" }}>
+        <Header />
+        <MapView onMapReady={setMapInstance} />
+        <GlobeFX />
+        <MapDiagnostics />
+        <DataDrivers />
+
+        <ErrorBoundary variant="layers" label="数据图层">
+          <MapInteractions />
+          <SpatialQuery />
+          <TerrainLayer />
+          <GraticuleLayer />
+          <TerminatorLayer />
+          <RouteNetworkLayer />
+          <PowerGridLayer />
+          <InfraExtraLayers />
+          <BuildingsLayer />
+          <OverpassLayer />
+          <BoundariesLayer />
+          <ConflictLayer />
+          <WeatherAlertsLayer />
+          <ChokepointLayer />
+          <RadioStationLayer />
+          <HFReceiverLayer />
+          <HumanitarianLayers />
+          <OsintRasterLayers />
+          <OsintFeedLayers />
+          <FeatureLayers />
+          <AirspaceLayer />
+          <MilitaryAircraftLayer />
+          <SatelliteLayer />
+          <Satellites3DLayer />
+          <Aircraft3DLayer />
+          <WindCanvas />
+          <OceanCurrentCanvas />
+          <WaveCanvas />
+          <TideLayer />
+          <WeatherHeatmap />
+          <CycloneLayer />
+          <WeatherLayer />
+          <AirportsLayer />
+          <PortsLayer />
+          <ShipLayer />
+        </ErrorBoundary>
+
+        <LegendBar />
+        <MeasureToolbar />
+        <Sidebar />
+        <DetailPanel />
+        <LoadingIndicator />
+        <MediaPlayer />
+        <ScaleBar />
+        <StatusBar />
+      </div>
+    </MapContext.Provider>
+  );
+}
