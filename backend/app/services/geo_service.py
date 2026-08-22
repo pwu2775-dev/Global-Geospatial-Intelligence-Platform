@@ -126,25 +126,38 @@ class GeoService:
 
     # ---- Weather Queries ----
 
-    async def get_weather_near_point(
-        self, lat: float, lon: float, max_age_hours: int = 3
-    ) -> WeatherPoint | None:
-        """Get the most recent weather observation near a point."""
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
-
-        stmt = (
+    @staticmethod
+    def weather_near_point_statement(
+        lat: float,
+        lon: float,
+        cutoff,
+        max_distance_km: float,
+    ):
+        point = geo_func.ST_SetSRID(geo_func.ST_MakePoint(lon, lat), 4326)
+        max_distance_degrees = max_distance_km / 111.32
+        return (
             select(WeatherPoint)
-            .where(WeatherPoint.observation_time >= cutoff)
+            .where(
+                WeatherPoint.observation_time >= cutoff,
+                geo_func.ST_DWithin(WeatherPoint.location, point, max_distance_degrees),
+            )
             .order_by(
-                geo_func.ST_Distance(
-                    WeatherPoint.location,
-                    geo_func.ST_SetSRID(
-                        geo_func.ST_MakePoint(lon, lat), 4326
-                    ),
-                )
+                geo_func.ST_Distance(WeatherPoint.location, point),
+                WeatherPoint.observation_time.desc(),
             )
             .limit(1)
         )
+
+    async def get_weather_near_point(
+        self,
+        lat: float,
+        lon: float,
+        max_age_hours: int = 3,
+        max_distance_km: float = 100,
+    ) -> WeatherPoint | None:
+        """Get the newest nearby observation within a bounded distance."""
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+        stmt = self.weather_near_point_statement(lat, lon, cutoff, max_distance_km)
 
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
