@@ -7,6 +7,7 @@ and provide RainViewer's latest radar timestamp.
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from datetime import datetime, timezone
@@ -614,21 +615,87 @@ async def telegram():
                              "meta": {"source": "Telegram 公开频道", "count": len(feats), "realtime": True}})
 
 
-# ── 工具集成：Overpass(任意 OSM 查询) / OSRM(路线规划) ──────────────────────────
+# ── 工具集成：Overpass(受限 OSM 查询) / OSRM(路线规划) ───────────────────────────
+
+_OVERPASS_MAX_QUERY_LENGTH = 4096
+_OVERPASS_MAX_SELECTORS = 12
+_OVERPASS_MAX_SPAN_DEGREES = 3.0
+_OVERPASS_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+_OVERPASS_SELECTOR = re.compile(
+    r"(?is)^(node|way|relation)"
+    r"(?P<filters>(?:\[[^\[\]\r\n]+\])+?)"
+    r"\(\s*(?P<s>-?\d+(?:\.\d+)?)\s*,\s*(?P<w>-?\d+(?:\.\d+)?)\s*,"
+    r"\s*(?P<n>-?\d+(?:\.\d+)?)\s*,\s*(?P<e>-?\d+(?:\.\d+)?)\s*\)$"
+)
+_OVERPASS_ENVELOPE = re.compile(
+    r"(?is)^\[out:json\]\[timeout:(?P<timeout>\d+)\];\s*"
+    r"\(\s*(?P<body>.*?)\s*\);\s*out\s+geom;$"
+)
+_overpass_slots = asyncio.Semaphore(2)
+
+
+def _validate_overpass_query(query: str) -> str | None:
+    """Allow tagged bbox selectors only; reject global/recursive Overpass programs."""
+    if not query:
+        return "查询为空"
+    if len(query) > _OVERPASS_MAX_QUERY_LENGTH:
+        return "查询过长"
+
+    envelope = _OVERPASS_ENVELOPE.fullmatch(query.strip())
+    if envelope is None:
+        return "查询格式仅支持 [out:json][timeout:N];(...);out geom;"
+    if int(envelope.group("timeout")) > 30:
+        return "timeout 不得超过 30 秒"
+
+    selectors = [part.strip() for part in envelope.group("body").split(";") if part.strip()]
+    if not selectors or len(selectors) > _OVERPASS_MAX_SELECTORS:
+        return f"selector 数量必须为 1-{_OVERPASS_MAX_SELECTORS}"
+
+    for selector in selectors:
+        match = _OVERPASS_SELECTOR.fullmatch(selector)
+        if match is None or re.search(r"(?i)\b(?:around|area|bbox|id|newer|user|uid)\s*:", match.group("filters")):
+            return "selector 必须是带标签过滤和显式 bbox 的 node/way/relation"
+        try:
+            south, west, north, east = (
+                float(match.group(name)) for name in ("s", "w", "n", "e")
+            )
+        except ValueError:
+            return "bbox 无效"
+        if not (-90 <= south < north <= 90 and -180 <= west < east <= 180):
+            return "bbox 无效"
+        if north - south > _OVERPASS_MAX_SPAN_DEGREES or east - west > _OVERPASS_MAX_SPAN_DEGREES:
+            return "查询范围过大"
+    return None
+
 
 @router.post("/overpass")
 async def overpass(payload: dict = Body(...)):
-    """Overpass API 代理（对标 overpass-turbo）：执行任意 Overpass QL，返回 GeoJSON。
-    前端把 {{bbox}} 替换为当前视野后提交。"""
+    """Execute a bounded tagged-bbox Overpass query and return GeoJSON."""
     q = ((payload or {}).get("query") or "").strip()
-    if not q or len(q) > 12000:
-        return client_error({"type": "FeatureCollection", "features": [], "error": "查询为空或过长"})
+    validation_error = _validate_overpass_query(q)
+    if validation_error:
+        return client_error(
+            {"type": "FeatureCollection", "features": [], "error": validation_error}
+        )
     try:
-        async with httpx.AsyncClient(timeout=90) as client:
-            r = await client.post("https://overpass-api.de/api/interpreter",
-                                  data={"data": q}, headers={"User-Agent": "GGIP/1.0"})
-            r.raise_for_status()
-            data = r.json()
+        async with _overpass_slots:
+            async with httpx.AsyncClient(timeout=35) as client:
+                async with client.stream(
+                    "POST",
+                    "https://overpass-api.de/api/interpreter",
+                    data={"data": q},
+                    headers={"User-Agent": "GGIP/1.0"},
+                ) as response:
+                    response.raise_for_status()
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=65536):
+                        body.extend(chunk)
+                        if len(body) > _OVERPASS_MAX_RESPONSE_BYTES:
+                            return upstream_error(
+                                {"type": "FeatureCollection", "features": [], "error": "Overpass 响应过大"},
+                                status=502,
+                            )
+            data = httpx.Response(200, content=bytes(body)).json()
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
     feats = []
