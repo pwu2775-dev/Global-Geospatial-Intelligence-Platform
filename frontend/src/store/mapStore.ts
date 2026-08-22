@@ -5,8 +5,8 @@ import { persist } from "zustand/middleware";
 import type { Basemap, MapLayer } from "../types";
 
 const WEATHER_MODE_IDS = new Set([
-  "weather-temp",
-  "weather-precip",
+  "weather-temperature",
+  "weather-precipitation",
   "weather-clouds",
   "weather-pressure",
 ]);
