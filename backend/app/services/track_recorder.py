@@ -11,6 +11,7 @@ import asyncio
 import logging
 import time
 from collections import deque
+from datetime import datetime, timedelta, timezone
 
 from geoalchemy2.shape import to_shape
 from sqlalchemy import select
@@ -31,6 +32,7 @@ class AircraftTrackRecorder:
         self._task: asyncio.Task | None = None
         self._running = False
         self._interval = 15
+        self._watermark: datetime | None = None
 
     def start(self) -> None:
         if self._task:
@@ -65,11 +67,27 @@ class AircraftTrackRecorder:
 
     async def _sample(self) -> None:
         now = time.time()
+        cutoff = self._watermark or datetime.now(timezone.utc) - timedelta(hours=1)
+        # Keep a small overlap so rows sharing a boundary timestamp cannot be missed;
+        # the per-track timestamp guard below removes duplicates.
+        query_from = cutoff - timedelta(seconds=1)
+        stmt = (
+            select(AircraftPosition)
+            .where(AircraftPosition.last_contact > query_from)
+            .order_by(AircraftPosition.last_contact.asc(), AircraftPosition.id.asc())
+        )
         async with async_session_factory() as db:
-            rows = (await db.execute(select(AircraftPosition))).scalars().all()
+            rows = (await db.execute(stmt)).scalars().all()
+
+        newest = self._watermark
         for p in rows:
             if p.location is None or not p.icao24:
                 continue
+            observed = p.last_contact or datetime.now(timezone.utc)
+            if observed.tzinfo is None:
+                observed = observed.replace(tzinfo=timezone.utc)
+            if newest is None or observed > newest:
+                newest = observed
             try:
                 pt = to_shape(p.location)
                 lon, lat = pt.x, pt.y
@@ -80,9 +98,14 @@ class AircraftTrackRecorder:
             if dq is None:
                 dq = deque(maxlen=_MAXLEN)
                 self._tracks[key] = dq
+            observed_ts = observed.timestamp()
             last = dq[-1] if dq else None
+            if last is not None and observed_ts <= last[3]:
+                continue
             if last is None or abs(last[0] - lon) + abs(last[1] - lat) > _MIN_MOVE:
-                dq.append([lon, lat, p.altitude or 0, now])
+                dq.append([lon, lat, p.altitude or 0, observed_ts])
+        if newest is not None:
+            self._watermark = newest
         # prune stale
         stale = [k for k, dq in self._tracks.items() if dq and now - dq[-1][3] > _STALE]
         for k in stale:
