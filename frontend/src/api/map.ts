@@ -15,10 +15,12 @@ export async function fetchMapStyles(): Promise<MapStylesResponse> {
 
 export async function searchPlaces(
   query: string,
-  limit = 10
+  limit = 10,
+  signal?: AbortSignal,
 ): Promise<PlaceSearchResult[]> {
   const response = await apiClient.get<PlaceSearchResult[]>("/places/search", {
     params: { q: query, limit },
+    signal,
   });
   return response.data;
 }
