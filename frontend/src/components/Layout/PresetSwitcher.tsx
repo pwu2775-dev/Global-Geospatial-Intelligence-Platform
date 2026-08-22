@@ -1,6 +1,6 @@
 /** 地图覆盖预设快捷切换（顶栏）。悬停显示该预设功能概览。 */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 
 const BASE = ["terrain-hillshade"]; // 始终保留的底层（地形阴影）
@@ -45,19 +45,42 @@ export default function PresetSwitcher() {
   const activeLayerIds = useMapStore((s) => s.activeLayerIds);
   const setActiveLayers = useMapStore((s) => s.setActiveLayers);
   const [hover, setHover] = useState<string | null>(null);
+  const [pending, setPending] = useState<Preset | null>(null);
+  const previousRef = useRef<string[] | null>(null);
+
+  const applyPreset = (preset: Preset, mode: "replace" | "merge") => {
+    previousRef.current = Array.from(activeLayerIds);
+    const next = mode === "replace"
+      ? [...BASE, ...preset.layers]
+      : [...activeLayerIds, ...BASE, ...preset.layers];
+    setActiveLayers(Array.from(new Set(next)));
+    setPending(null);
+  };
+
+  const undo = () => {
+    if (!previousRef.current) return;
+    setActiveLayers(previousRef.current);
+    previousRef.current = null;
+  };
 
   // 判断某预设是否正是当前激活组合（其全部图层都开启）
   const isActive = (p: Preset) => p.layers.every((l) => activeLayerIds.has(l));
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+      {previousRef.current && (
+        <button onClick={undo} title="撤销最近一次预设操作" style={{
+          fontSize: 10, padding: "3px 7px", cursor: "pointer", border: "1px solid var(--border-2)",
+          background: "transparent", color: "var(--text-3)",
+        }}>撤销</button>
+      )}
       {PRESETS.map((p) => {
         const active = isActive(p);
         return (
           <div key={p.id} style={{ position: "relative" }}
             onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover(null)}>
             <button
-              onClick={() => setActiveLayers([...BASE, ...p.layers])}
+              onClick={() => setPending(p)}
               style={{
                 fontSize: 11, padding: "3px 8px", cursor: "pointer",
                 border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
@@ -93,6 +116,19 @@ export default function PresetSwitcher() {
           </div>
         );
       })}
+      {pending && (
+        <div role="dialog" aria-label="选择预设应用方式" style={{
+          position: "absolute", top: 38, right: 12, zIndex: 80, padding: 10,
+          background: "var(--bg-1)", border: "1px solid var(--border-strong)", boxShadow: "var(--shadow)",
+        }}>
+          <div style={{ fontSize: 11, color: "var(--text-1)", marginBottom: 7 }}>应用「{pending.label}」预设</div>
+          <div style={{ display: "flex", gap: 5 }}>
+            <button onClick={() => applyPreset(pending, "merge")} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>叠加现有图层</button>
+            <button onClick={() => applyPreset(pending, "replace")} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>替换现有图层</button>
+            <button onClick={() => setPending(null)} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>取消</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
