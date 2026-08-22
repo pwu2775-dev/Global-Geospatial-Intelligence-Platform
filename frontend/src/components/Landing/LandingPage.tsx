@@ -1,12 +1,11 @@
 /**
- * 登录页 / 首页 —— 地理气象设计风格，经纬网背景元素，现代化情报系统美学。
- *  - 项目介绍 / 功能特色
- *  - 实时数据总量计数（航班/船舶/在轨航天器/数据图层）
- *  - 「进入地图」按钮
+ * 登录页 / 首页 —— 非对称控制台布局：左列简报（标题/进入/计数），右侧无边框
+ * 循环视频（城市航拍/太空/自然），下方地形等高线与雷达式静态航班点缀，
+ * 底部一整行核心能力条 + 数据源页脚。整屏不滚动（窄屏降级为可滚动单列）。
  * 无登录功能。配色沿用全局变量（近黑 + 白强调 + 磷光绿在线）。
  */
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import apiClient from "../../api/client";
 import { useUIStore } from "../../store/uiStore";
 
@@ -28,11 +27,23 @@ function useCountUp(target: number | null, dur = 1200): number {
   return n;
 }
 
-// 真实地形 → 三维侧视地形块（斜投影分层山脊，前覆后，含景深立体感）
-function lerpColor(a: number[], b: number[], t: number): string {
-  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+function usePrefersReducedMotion(): boolean {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduce(mq.matches);
+    const onChange = () => setReduce(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return reduce;
 }
-// 分形噪声地形（fBm）→ 高分辨率高程场，产生密集平滑流动的矢量等高线
+
+/* ══════════════════════════════════════════════════════════════
+   地形：分形高程 → Marching Squares → Canvas（静态，仅在尺寸变化时重绘）
+   ══════════════════════════════════════════════════════════════ */
+const T_C = 260, T_R = 230, T_SEED = 11, T_SC = 0.05, T_LEVELS = 28;
+
 function vnoise(x: number, y: number, seed: number): number {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const h = (a: number, b: number) => {
@@ -49,237 +60,233 @@ function fbm(x: number, y: number, seed: number): number {
   for (let o = 0; o < 6; o++) { val += amp * vnoise(x * freq, y * freq, seed + o * 97); amp *= 0.5; freq *= 2; }
   return val;
 }
-function genTerrain(): number[][] {
-  const C = 180, R = 130, SEED = 11, SC = 0.05;
+function genGrid(): number[][] {
   let g: number[][] = [];
-  for (let r = 0; r < R; r++) {
+  for (let r = 0; r < T_R; r++) {
     const row: number[] = [];
-    for (let c = 0; c < C; c++) row.push(fbm(c * SC, r * SC, SEED));   // 线性，不锐化
+    for (let c = 0; c < T_C; c++) row.push(fbm(c * T_SC, r * T_SC, T_SEED));
     g.push(row);
   }
-  // 多遍盒式模糊：抹掉孤立尖峰，得到平缓连绵的地形
   for (let pass = 0; pass < 2; pass++) {
     const ng: number[][] = g.map((row) => row.slice());
-    for (let r = 1; r < R - 1; r++) for (let c = 1; c < C - 1; c++) {
+    for (let r = 1; r < T_R - 1; r++) for (let c = 1; c < T_C - 1; c++) {
       let s = 0;
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) s += g[r + dr][c + dc];
       ng[r][c] = s / 9;
     }
     g = ng;
   }
-  return g.map((row) => row.map((v) => v * 1000));
+  return g;
 }
-// Marching Squares：在阈值 T 提取等高线段（网格坐标 col,row）
-function isoSegments(g: number[][], T: number): number[][][] {
-  const rows = g.length, cols = g[0].length, segs: number[][][] = [];
-  const ip = (x0: number, y0: number, v0: number, x1: number, y1: number, v1: number) => {
-    const t = (T - v0) / ((v1 - v0) || 1e-9);
-    return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
-  };
-  for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) {
-    const tl = g[r][c], tr = g[r][c + 1], br = g[r + 1][c + 1], bl = g[r + 1][c];
-    let idx = 0; if (tl > T) idx |= 8; if (tr > T) idx |= 4; if (br > T) idx |= 2; if (bl > T) idx |= 1;
-    if (idx === 0 || idx === 15) continue;
-    const top = () => ip(c, r, tl, c + 1, r, tr);
-    const right = () => ip(c + 1, r, tr, c + 1, r + 1, br);
-    const bottom = () => ip(c + 1, r + 1, br, c, r + 1, bl);
-    const left = () => ip(c, r + 1, bl, c, r, tl);
-    if (idx === 5) { segs.push([top(), right()]); segs.push([bottom(), left()]); continue; }
-    if (idx === 10) { segs.push([left(), top()]); segs.push([bottom(), right()]); continue; }
-    const M: Record<number, (() => number[])[]> = {
-      1: [left, bottom], 2: [bottom, right], 3: [left, right], 4: [top, right],
-      6: [top, bottom], 7: [left, top], 8: [left, top], 9: [top, bottom],
-      11: [top, right], 12: [left, right], 13: [bottom, right], 14: [left, bottom],
-    };
-    const e = M[idx]; if (e) segs.push([e[0](), e[1]()]);
-  }
-  return segs;
-}
-// 等距三维矢量等高线（密集平滑，矢量地形图风格，琥珀色）+ 高程标注
-function TerrainContour3D({ profiles }: { profiles: number[][] }) {
-  const { conts, labels } = useMemo(() => {
-    const rows = profiles.length;
-    if (rows < 2 || !profiles[0]?.length) return { conts: [], labels: [] };
-    const cols = profiles[0].length;
-    let mn = Infinity, mx = -Infinity;
-    for (const row of profiles) for (const e of row) { if (e < mn) mn = e; if (e > mx) mx = e; }
-    const span = (mx - mn) || 1;
-    // 等距斜视投影（原角度）：对称菱形 → 居中；底角出血到屏幕底以下 → 底部不留空
-    const SX = 5.1, SY = 1.7, HZ = 155, CX = 720, CY = 732;
-    const cx0 = (cols - 1) / 2, cy0 = (rows - 1) / 2;
-    const proj = (gx: number, gy: number, e: number): [number, number] => {
-      const dx = gx - cx0, dy = gy - cy0;
-      return [CX + (dx - dy) * SX, CY + (dx + dy) * SY - ((e - mn) / span) * HZ];
-    };
-    const LEVELS = 34, LABEL_EVERY = 4;
-    const out: { d: string; ln: number }[] = [];
-    const labels: { x: number; y: number; angle: number; value: number; ln: number }[] = [];
-    for (let l = 1; l < LEVELS; l++) {
-      const ln = l / LEVELS, T = mn + span * ln;
-      const segs = isoSegments(profiles, T);
-      if (!segs.length) continue;
-      const ps = segs.map((s) => [proj(s[0][0], s[0][1], T), proj(s[1][0], s[1][1], T)] as [number[], number[]]);
-      out.push({ d: ps.map(([a, b]) => `M${a[0].toFixed(1)},${a[1].toFixed(1)} L${b[0].toFixed(1)},${b[1].toFixed(1)}`).join(" "), ln });
-      // 在等高线上嵌入高程数字（每隔几层，沿线取若干点）
-      if (l % LABEL_EVERY === 0 && ps.length > 10) {
-        const value = Math.round(((T - mn) / span) * 760 + 40);
-        const sorted = ps.slice().sort((a, b) => a[0][0] - b[0][0]);
-        for (const frac of [0.28, 0.62, 0.85]) {
-          const [a, b] = sorted[Math.floor(sorted.length * frac)];
-          let angle = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-          if (angle > 90) angle -= 180; else if (angle < -90) angle += 180;
-          labels.push({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, angle, value, ln });
-        }
+// 热路径：每格都会跑，循环体里不建闭包（260×230×28 层 ≈ 170 万次进入）
+function isoSegments(g: number[][], T: number): Float32Array {
+  const out: number[] = [];
+  for (let r = 0; r < T_R - 1; r++) {
+    const g0 = g[r], g1 = g[r + 1];
+    for (let c = 0; c < T_C - 1; c++) {
+      const tl = g0[c], tr = g0[c + 1], br = g1[c + 1], bl = g1[c];
+      let idx = 0;
+      if (tl > T) idx |= 8;
+      if (tr > T) idx |= 4;
+      if (br > T) idx |= 2;
+      if (bl > T) idx |= 1;
+      if (idx === 0 || idx === 15) continue;
+      const tX = c + (T - tl) / ((tr - tl) || 1e-9), tY = r;
+      const rX = c + 1, rY = r + (T - tr) / ((br - tr) || 1e-9);
+      const bX = c + 1 - (T - br) / ((bl - br) || 1e-9), bY = r + 1;
+      const lX = c, lY = r + 1 - (T - bl) / ((tl - bl) || 1e-9);
+      switch (idx) {
+        case 1: case 14: out.push(lX, lY, bX, bY); break;
+        case 2: case 13: out.push(bX, bY, rX, rY); break;
+        case 3: case 12: out.push(lX, lY, rX, rY); break;
+        case 4: case 11: out.push(tX, tY, rX, rY); break;
+        case 6: case 9: out.push(tX, tY, bX, bY); break;
+        case 7: case 8: out.push(lX, lY, tX, tY); break;
+        case 5: out.push(tX, tY, rX, rY, bX, bY, lX, lY); break;
+        case 10: out.push(lX, lY, tX, tY, bX, bY, rX, rY); break;
       }
     }
-    return { conts: out, labels };
-  }, [profiles]);
+  }
+  return new Float32Array(out);
+}
+function mixColor(a: number[], b: number[], t: number): string {
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+}
+interface TerrainLevel { ln: number; segs: Float32Array; alt: number; }
+function buildTerrainLevels(): TerrainLevel[] {
+  const g = genGrid();
+  let mn = Infinity, mx = -Infinity;
+  for (let r = 0; r < T_R; r++) for (let c = 0; c < T_C; c++) {
+    if (g[r][c] < mn) mn = g[r][c];
+    if (g[r][c] > mx) mx = g[r][c];
+  }
+  const span = (mx - mn) || 1;
+  const out: TerrainLevel[] = [];
+  for (let l = 1; l < T_LEVELS; l++) {
+    const ln = l / T_LEVELS;
+    const segs = isoSegments(g, mn + span * ln);
+    if (segs.length) out.push({ ln, segs, alt: Math.round(ln * 7600 + 400) });
+  }
+  return out;
+}
+
+function TerrainCanvas() {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const levels = useMemo(() => buildTerrainLevels(), []);
+
+  useEffect(() => {
+    const wrap = wrapRef.current, canvas = canvasRef.current;
+    if (!wrap || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const draw = () => {
+      const rect = wrap.getBoundingClientRect();
+      const W = Math.max(1, rect.width), H = Math.max(1, rect.height);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      // 投影参数由容器尺寸推导：菱形必定盖满整条带，两端不缺角
+      const SX = W / 220, SY = H / 160, HZ = H * 0.42, CX = W / 2, CY = H * 0.62;
+      const cx0 = (T_C - 1) / 2, cy0 = (T_R - 1) / 2;
+
+      ctx.lineCap = "round";
+      for (let i = 0; i < levels.length; i++) {
+        const L = levels[i], s = L.segs, lift = Math.pow(L.ln, 1.45), zoff = L.ln * HZ;
+        ctx.beginPath();
+        for (let k = 0; k < s.length; k += 4) {
+          const dxa = s[k] - cx0, dya = s[k + 1] - cy0;
+          const dxb = s[k + 2] - cx0, dyb = s[k + 3] - cy0;
+          ctx.moveTo(CX + (dxa - dya) * SX, CY + (dxa + dya) * SY - zoff);
+          ctx.lineTo(CX + (dxb - dyb) * SX, CY + (dxb + dyb) * SY - zoff);
+        }
+        ctx.strokeStyle = mixColor([56, 27, 11], [250, 200, 132], lift);
+        ctx.globalAlpha = 0.13 + 0.5 * lift;
+        ctx.lineWidth = 0.45 + lift * 0.65;
+        ctx.stroke();
+
+        if (i % 5 === 4 && s.length > 400) {
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = mixColor([150, 100, 60], [255, 226, 176], lift);
+          ctx.strokeStyle = "#0a0a0a"; ctx.lineWidth = 2.6;
+          ctx.font = "6.5px monospace";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          for (let q = 1; q <= 4; q++) {
+            const kk = (Math.floor(s.length / 16 * q) * 4) % s.length;
+            const ax = CX + ((s[kk] - cx0) - (s[kk + 1] - cy0)) * SX, ay = CY + ((s[kk] - cx0) + (s[kk + 1] - cy0)) * SY - zoff;
+            const bx = CX + ((s[kk + 2] - cx0) - (s[kk + 3] - cy0)) * SX, by = CY + ((s[kk + 2] - cx0) + (s[kk + 3] - cy0)) * SY - zoff;
+            let ang = Math.atan2(by - ay, bx - ax);
+            if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+            ctx.save();
+            ctx.translate((ax + bx) / 2, (ay + by) / 2); ctx.rotate(ang);
+            ctx.strokeText(String(L.alt), 0, 0); ctx.fillText(String(L.alt), 0, 0);
+            ctx.restore();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+    };
+
+    draw();
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(draw);
+    });
+    ro.observe(wrap);
+    return () => { ro.disconnect(); cancelAnimationFrame(raf); };
+  }, [levels]);
+
   return (
-    <g>
-      {conts.map((c, i) => (
-        <path key={i} d={c.d} fill="none" stroke={lerpColor([122, 60, 22], [248, 184, 108], c.ln)}
-          strokeWidth={0.45 + c.ln * 0.5} strokeOpacity={0.3 + 0.5 * c.ln} strokeLinecap="round" strokeLinejoin="round" />
-      ))}
-      {labels.map((L, i) => (
-        <text key={"lb" + i} transform={`translate(${L.x.toFixed(1)},${L.y.toFixed(1)}) rotate(${L.angle.toFixed(1)})`}
-          fontSize="7" fontFamily="monospace" fill={lerpColor([210, 140, 82], [255, 218, 156], L.ln)}
-          stroke="#0a0a0a" strokeWidth="2.4" paintOrder="stroke" textAnchor="middle" dominantBaseline="central"
-          style={{ letterSpacing: "0.06em", opacity: 0.92 }}>
-          {L.value}
-        </text>
-      ))}
-    </g>
+    <div className="ggipl-terrain" ref={wrapRef} aria-hidden>
+      <canvas ref={canvasRef} />
+    </div>
   );
 }
 
-// 航迹 + 方形追踪框 + 数据标签（静态态势，真实感航迹）
-const PLANE = "M0,-9 L1.6,-3 L8,2 L8,4 L1.6,2.2 L1.6,6 L4,8 L4,9 L0,8 L-4,9 L-4,8 L-1.6,6 L-1.6,2.2 L-8,4 L-8,2 L-1.6,-3 Z";
+/* ══════════════════════════════════════════════════════════════
+   航班：二次雷达 / ATC 显示画法（静态，不闪烁）
+     · 航迹 = 离散历史点迹（越旧越小越淡），巡航段近乎直线，仅带轻微转弯
+     · 机头前方一条速度矢量线（预测位置）
+   ══════════════════════════════════════════════════════════════ */
+const PLANE_PATH = "M0,-9 L1.6,-3 L8,2 L8,4 L1.6,2.2 L1.6,6 L4,8 L4,9 L0,8 L-4,9 L-4,8 L-1.6,6 L-1.6,2.2 L-8,4 L-8,2 L-1.6,-3 Z";
 
-// 方形追踪框（四角括号）路径
-function trackBox(x: number, y: number, h: number, a: number): string {
-  const L = x - h, R = x + h, T = y - h, B = y + h;
-  return `M${L},${T + a} L${L},${T} L${L + a},${T} M${R - a},${T} L${R},${T} L${R},${T + a}` +
-    ` M${R},${B - a} L${R},${B} L${R - a},${B} M${L + a},${B} L${L},${B} L${L},${B - a}`;
-}
-
-// 平滑航迹：二次贝塞尔曲线（流畅，无抖动），逐段渐隐
-function trackPoints(sx: number, sy: number, ex: number, ey: number, n = 44): [number, number][] {
-  const cx = (sx + ex) / 2 + (sy - ey) * 0.16, cy = (sy + ey) / 2 + (ex - sx) * 0.16;
+function historyPoints(x: number, y: number, hdgDeg: number, len: number, bend: number, n: number): [number, number][] {
+  const rad = hdgDeg * Math.PI / 180, dx = Math.sin(rad), dy = -Math.cos(rad);
+  const sx = x - dx * len, sy = y - dy * len;
+  const cx = (sx + x) / 2 - dy * bend, cy = (sy + y) / 2 + dx * bend;
   const pts: [number, number][] = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n, mt = 1 - t;
-    pts.push([mt * mt * sx + 2 * mt * t * cx + t * t * ex, mt * mt * sy + 2 * mt * t * cy + t * t * ey]);
+    const t = i / n, m = 1 - t;
+    pts.push([m * m * sx + 2 * m * t * cx + t * t * x, m * m * sy + 2 * m * t * cy + t * t * y]);
   }
   return pts;
 }
+function bracketPath(L: number, T: number, R: number, B: number, a: number): string {
+  return `M${L},${T + a} L${L},${T} L${L + a},${T}` +
+    ` M${R - a},${T} L${R},${T} L${R},${T + a}` +
+    ` M${R},${B - a} L${R},${B} L${R - a},${B}` +
+    ` M${L + a},${B} L${L},${B} L${L},${B - a}`;
+}
 
-function Flight({ x, y, hdg, callsign, alt, spd, track, labelSide, color }: {
-  x: number; y: number; hdg: number; callsign: string; alt: string; spd: string;
-  track: [number, number]; labelSide: "left" | "right"; color: string;
-}) {
-  const [sx, sy] = track;
-  const pts = trackPoints(sx, sy, x, y);
-  const lx = labelSide === "left" ? x - 124 : x + 18;
-  const ly = y - 26;
+interface FlightSpec {
+  x: number; y: number; hdg: number; cs: string; alt: string; spd: string;
+  len: number; bend: number; vec: number; ly: number; color: string;
+}
+const FLIGHTS: FlightSpec[] = [
+  // ly 相对机位：数据块摆在速度矢量指向的另一侧，避免压住矢量线
+  { x: 210, y: 90, hdg: 116, cs: "CCA1532", alt: "11,277 m", spd: "842 km/h", len: 168, bend: 11, vec: 34, ly: -74, color: "#44ff88" },
+  { x: 390, y: 205, hdg: 74, cs: "AFR277", alt: "9,449 m", spd: "788 km/h", len: 150, bend: -8, vec: 30, ly: 26, color: "#f8b86c" },
+];
+
+function FlightMark({ f }: { f: FlightSpec }) {
+  const PLOTS = 9;
+  const pts = useMemo(() => historyPoints(f.x, f.y, f.hdg, f.len, f.bend, PLOTS), [f]);
+  const rad = f.hdg * Math.PI / 180, vx = Math.sin(rad), vy = -Math.cos(rad);
+  const ex = f.x + vx * f.vec, ey = f.y + vy * f.vec;
+  const w = 128, h = 47, lx = f.x + 24, ly = f.y + f.ly;
+  const ay = ly + h / 2 < f.y ? ly + h : ly;
+
   return (
     <g>
-      {/* 渐隐航迹（尾淡头亮）*/}
-      {pts.slice(1).map((p, i) => {
-        const t = (i + 1) / pts.length;
-        return <line key={i} x1={pts[i][0]} y1={pts[i][1]} x2={p[0]} y2={p[1]}
-          stroke={color} strokeOpacity={(0.04 + 0.5 * t).toFixed(3)} strokeWidth={(0.5 + 1.0 * t).toFixed(2)} strokeLinecap="round" />;
+      {/* 极淡连线：只交代航迹走向，不抢点迹 */}
+      <path d={"M" + pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join("L")}
+        fill="none" stroke={f.color} strokeOpacity="0.09" strokeWidth="0.8" />
+      {/* 离散点迹：最旧最小最淡 */}
+      {pts.map(([px, py], i) => {
+        const t = i / (PLOTS - 1), s = 1.3 + 1.1 * t;
+        return <rect key={i} x={px - s / 2} y={py - s / 2} width={s} height={s} fill={f.color} fillOpacity={0.1 + 0.45 * t * t} />;
       })}
-      {/* 历史航点 ping */}
-      {pts.filter((_, i) => i % 9 === 0).map((p, i, arr) => (
-        <circle key={i} cx={p[0]} cy={p[1]} r={1.3} fill={color} fillOpacity={(0.12 + 0.4 * (i / arr.length)).toFixed(3)} />
-      ))}
-      {/* 方形追踪框 + 航向短线 */}
-      <path d={trackBox(x, y, 12, 5)} fill="none" stroke={color} strokeWidth="1.4" />
-      <line x1={x} y1={y - 12} x2={x} y2={y - 19} stroke={color} strokeWidth="1" strokeOpacity="0.7" />
-      <g transform={`translate(${x},${y}) rotate(${hdg}) scale(0.62)`}><path d={PLANE} fill={color} /></g>
-      {/* 标签连接线 + 数据框 */}
-      <line x1={labelSide === "left" ? lx + 110 : lx} y1={ly + 20} x2={labelSide === "left" ? x - 12 : x + 12} y2={y} stroke={color} strokeWidth="0.6" strokeOpacity="0.4" />
-      <g transform={`translate(${lx},${ly})`} style={{ fontFamily: "monospace" }}>
-        <rect x="0" y="0" width="110" height="46" fill="rgba(8,12,18,0.72)" stroke={color} strokeOpacity="0.55" strokeWidth="0.8" />
-        <text x="7" y="15" fontSize="11" fontWeight="700" fill={color}>{callsign}</text>
-        <text x="7" y="28" fontSize="9" fill="#9fb3c8">ALT {alt}</text>
-        <text x="7" y="39" fontSize="9" fill="#9fb3c8">SPD {spd} · HDG {String(hdg).padStart(3, "0")}°</text>
+      {/* 速度矢量：机头正前方，末端一道短横表示预测位置 */}
+      <line x1={f.x + vx * 14} y1={f.y + vy * 14} x2={ex} y2={ey} stroke={f.color} strokeWidth="1" strokeOpacity="0.5" />
+      <line x1={ex - vy * 3} y1={ey + vx * 3} x2={ex + vy * 3} y2={ey - vx * 3} stroke={f.color} strokeWidth="1" strokeOpacity="0.5" />
+      {/* 四角括号锁定框 + 机型 */}
+      <path d={bracketPath(f.x - 13, f.y - 13, f.x + 13, f.y + 13, 5)} fill="none" stroke={f.color} strokeWidth="1.4" strokeOpacity="0.85" />
+      <g transform={`translate(${f.x},${f.y}) rotate(${f.hdg}) scale(0.6)`}><path d={PLANE_PATH} fill={f.color} /></g>
+      {/* 引出线 + 数据牌 */}
+      <line x1={f.x + 10} y1={f.y + (ay < f.y ? -10 : 10)} x2={lx} y2={ay} stroke={f.color} strokeWidth="0.7" strokeOpacity="0.4" />
+      <circle cx={lx} cy={ay} r="1.6" fill={f.color} />
+      <rect x={lx} y={ly} width={w} height={h} fill="rgba(8,11,16,0.55)" />
+      <path d={bracketPath(lx, ly, lx + w, ly + h, 8)} fill="none" stroke={f.color} strokeWidth="1" strokeOpacity="0.7" />
+      <g fontFamily="monospace">
+        <text x={lx + 9} y={ly + 16} fontSize="11.5" fontWeight="700" fill={f.color} letterSpacing="0.06em">{f.cs}</text>
+        <text x={lx + 9} y={ly + 29} fontSize="9" fill="#9aa6b2">ALT {f.alt}</text>
+        <text x={lx + 9} y={ly + 41} fontSize="9" fill="#9aa6b2">SPD {f.spd} · HDG {String(f.hdg).padStart(3, "0")}°</text>
       </g>
     </g>
   );
 }
 
-// 综合背景：经纬网 + 真实地形剖面 + 球体弧 + 航班追踪
-function LandingBackdrop() {
-  // 本地分形地形（高分辨率，密集平滑等高线，不依赖会限流的接口）
-  const profiles = useMemo(() => genTerrain(), []);
-
+function FlightTracks() {
   return (
-    <div aria-hidden style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }}>
-      {/* 极淡点阵网格（替代生硬线网，柔和不突兀） */}
-      <div style={{ position: "absolute", inset: "-60px", animation: "ggipGridDrift 60s linear infinite alternate" }}>
-        <svg width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
-          <defs>
-            <pattern id="ggip-dots" width="40" height="40" patternUnits="userSpaceOnUse">
-              <circle cx="1" cy="1" r="1" fill="#3b82f6" fillOpacity="0.13" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#ggip-dots)" />
-        </svg>
-      </div>
-
-      {/* 主场景（等比裁切铺满）：等高线 + 球体弧 + 航班 */}
-      <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice"
-        style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-        <defs>
-          <radialGradient id="ggip-vig" cx="50%" cy="44%" r="62%">
-            <stop offset="0%" stopColor="#0a0a0a" stopOpacity="0" />
-            <stop offset="62%" stopColor="#0a0a0a" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#0a0a0a" stopOpacity="0.92" />
-          </radialGradient>
-          <radialGradient id="ggip-globe-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#1c3e72" stopOpacity="0.25" />
-            <stop offset="55%" stopColor="#13294a" stopOpacity="0.10" />
-            <stop offset="100%" stopColor="#0a0a0a" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="ggip-tfade" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0a0a0a" stopOpacity="1" />
-            <stop offset="42%" stopColor="#0a0a0a" stopOpacity="1" />
-            <stop offset="100%" stopColor="#0a0a0a" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        {/* 三维分层等高线（喜马拉雅·珠峰，立体地形模型） */}
-        {profiles.length > 0 && <TerrainContour3D profiles={profiles} />}
-        {/* 顶部渐隐：把菱形后半（戳到上方的远角/远峰）整体没入黑暗，仅留前方立体山体 */}
-        <rect x="0" y="170" width="1440" height="430" fill="url(#ggip-tfade)" />
-
-        {/* 经纬线框地球（右上角柔和点缀 + 辉光） */}
-        <g transform="translate(1335,200)">
-          <circle r="380" fill="url(#ggip-globe-glow)" />
-          <g fill="none" stroke="#5a9bd8" opacity="0.34">
-            <circle r="320" strokeWidth="0.9" strokeOpacity="0.55" />
-            {[-0.84, -0.56, -0.28, 0, 0.28, 0.56, 0.84].map((s, i) => {
-              const rx = 320 * Math.sqrt(1 - s * s);
-              return <ellipse key={"la" + i} cy={(s * 320).toFixed(1)} rx={rx.toFixed(1)} ry={(rx * 0.3).toFixed(1)} strokeWidth="0.55" strokeOpacity="0.4" />;
-            })}
-            {[0, 0.4, 0.72, 0.93].map((c, i) => {
-              const rx = 320 * Math.cos(c * Math.PI / 2);
-              return <ellipse key={"lo" + i} rx={Math.max(1, rx).toFixed(1)} ry="320" strokeWidth="0.55" strokeOpacity="0.36" />;
-            })}
-          </g>
-        </g>
-
-        {/* 静态航班追踪（仅保留左侧两个） */}
-        <Flight x={430} y={270} hdg={118} callsign="CCA1532" alt="11,277m" spd="842km/h" track={[110, 95]} labelSide="right" color="#44ff88" />
-        <Flight x={300} y={470} hdg={64} callsign="AFR277" alt="9,449m" spd="788km/h" track={[80, 560]} labelSide="right" color="#e0b020" />
-
-        {/* 暗角，确保中部文字可读 */}
-        <rect width="1440" height="900" fill="url(#ggip-vig)" />
+    <div className="ggipl-flights" aria-hidden>
+      <svg viewBox="0 0 620 300" preserveAspectRatio="xMidYMid meet">
+        {FLIGHTS.map((f) => <FlightMark key={f.cs} f={f} />)}
       </svg>
-
-      {/* 扫描线 */}
-      <div style={{ position: "absolute", left: 0, right: 0, height: 2, background: "linear-gradient(90deg, transparent, rgba(68,255,136,0.45), transparent)", animation: "ggipScan 7s linear infinite" }} />
     </div>
   );
 }
@@ -294,16 +301,17 @@ const ICON: Record<string, string> = {
 };
 
 const FEATURES: { icon: string; title: string; desc: string }[] = [
-  { icon: "track", title: "实时态势追踪", desc: "航班 ADS-B、船舶 AIS、在轨航天器 SGP4，三维真实高度分层渲染" },
-  { icon: "infra", title: "全球基础设施", desc: "电网/油气/通信/供水(OpenInfraMap)、海底光缆、数据中心、核设施" },
-  { icon: "conflict", title: "冲突与安全", desc: "实时战线(DeepStateMap)、全球冲突区、军事设施、僵尸网络 C2" },
-  { icon: "weather", title: "气象与环境", desc: "风场/温度/降水/台风、空气质量、极光带、官方天气预警" },
-  { icon: "osint", title: "OSINT 信源", desc: "GDELT 新闻、Telegram 地理情报、公共摄像头、互联网中断、OFAC 制裁检索" },
-  { icon: "tools", title: "专业测量分析", desc: "测距测面、人群估算、路线规划、地形剖面、点位地质、OSM 即时查询" },
+  { icon: "track", title: "实时态势追踪", desc: "航班 ADS-B · 船舶 AIS · 在轨航天器 SGP4" },
+  { icon: "infra", title: "全球基础设施", desc: "电网 · 油气 · 海底光缆 · 数据中心 · 核设施" },
+  { icon: "conflict", title: "冲突与安全", desc: "实时战线 · 冲突区 · 军事设施 · 僵尸网络 C2" },
+  { icon: "weather", title: "气象与环境", desc: "风场 · 降水 · 台风 · 空气质量 · 官方预警" },
+  { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索" },
+  { icon: "tools", title: "专业测量分析", desc: "测距测面 · 路线规划 · 地形剖面 · OSM 查询" },
 ];
 
 export default function LandingPage() {
   const setView = useUIStore((s) => s.setView);
+  const reduceMotion = usePrefersReducedMotion();
   const [stats, setStats] = useState<{ aircraft: number | null; ships: number | null; sats: number | null; layers: number | null }>({
     aircraft: null, ships: null, sats: null, layers: null,
   });
@@ -332,109 +340,76 @@ export default function LandingPage() {
   ];
 
   return (
-    <div style={{
-      position: "fixed", inset: 0, overflowY: "auto", background: "var(--bg)",
-      color: "var(--text)", fontFamily: "var(--font-body)",
-    }}>
-      <LandingBackdrop />
+    <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-body)" }}>
+      <style>{LANDING_CSS}</style>
+      <div className="ggipl-page">
+        <header className="ggipl-hud">
+          <span>GGIP <b>//</b> GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM</span>
+          <span className="ggipl-hud-r">
+            <span><span className="ggipl-led" /> SYSTEM ONLINE</span>
+            <span>{clock.toISOString().slice(11, 19)} UTC</span>
+          </span>
+        </header>
 
-      {/* 顶部 HUD 条 */}
-      <div style={{
-        position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center",
-        padding: "10px 18px", borderBottom: "1px solid var(--border)", fontFamily: "var(--font-mono)",
-        fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.08em",
-      }}>
-        <span>GGIP // GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM</span>
-        <span style={{ display: "flex", gap: 14 }}>
-          <span><span style={{ color: "var(--live)" }}>●</span> SYSTEM ONLINE</span>
-          <span>{clock.toISOString().slice(11, 19)} UTC</span>
-        </span>
-      </div>
-
-      {/* 主体 */}
-      <div style={{ position: "relative", maxWidth: 1040, margin: "0 auto", padding: "0 24px 60px" }}>
-        {/* Hero */}
-        <div style={{ textAlign: "center", paddingTop: "9vh", animation: "ggipFadeUp 0.7s ease both" }}>
-          <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: "0.35em", color: "var(--accent-cyan)", marginBottom: 16 }}>
-            实 时 · 全 球 · 多 源 情 报
+        <main className="ggipl-stage">
+          {/* 右侧无边框循环影像：左缘模糊 + 同色渐变羽化融入背景 */}
+          <div className="ggipl-film" aria-hidden>
+            <video
+              className="ggipl-film-media"
+              muted loop playsInline preload="auto"
+              autoPlay={!reduceMotion}
+              poster="/media/landing-loop.jpg"
+            >
+              <source src="/media/landing-loop.webm" type="video/webm" />
+              <source src="/media/landing-loop.mp4" type="video/mp4" />
+            </video>
+            <div className="ggipl-film-blur ggipl-fb1" />
+            <div className="ggipl-film-blur ggipl-fb2" />
+            <div className="ggipl-film-blur ggipl-fb3" />
+            <div className="ggipl-film-fade" />
           </div>
-          <h1 style={{
-            fontSize: "clamp(34px, 6vw, 60px)", fontWeight: 800, lineHeight: 1.05, margin: 0,
-            letterSpacing: "-0.01em",
-          }}>
-            全球地理空间<span style={{ color: "var(--live)" }}>情报平台</span>
-          </h1>
-          <p style={{ maxWidth: 620, margin: "18px auto 0", fontSize: 15, lineHeight: 1.7, color: "var(--text-secondary)" }}>
-            汇聚航空、海事、航天、能源、气象、冲突与开源情报，于一张 WebGL 地图上实现全球态势的实时感知、专业测量与多维分析。
-          </p>
 
-          <div style={{ marginTop: 30, display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-            <button onClick={() => setView("map")} style={{
-              padding: "13px 34px", cursor: "pointer", fontSize: 15, fontWeight: 700,
-              border: "1px solid var(--live)", color: "#0a0a0a", background: "var(--live)",
-              letterSpacing: "0.05em", display: "flex", alignItems: "center", gap: 10,
-            }}>
-              进入地图
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 8 H12 M8 4 L12 8 L8 12" /></svg>
-            </button>
+          <TerrainCanvas />
+          <FlightTracks />
+
+          <div className="ggipl-brief">
+            <div className="ggipl-eyebrow ggipl-rise">实 时 · 全 球 · 多 源 情 报</div>
+            <h1 className="ggipl-h1 ggipl-rise ggipl-d1">全球地理空间<span className="ggipl-live">情报平台</span></h1>
+            <div className="ggipl-h1sub ggipl-rise ggipl-d1">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · 无需登录</div>
+            <p className="ggipl-lede ggipl-rise ggipl-d2">
+              汇聚航空、海事、航天、能源、气象、冲突与开源情报，于一张 WebGL 地图上实现全球态势的实时感知、专业测量与多维分析。
+            </p>
+            <div className="ggipl-actions ggipl-rise ggipl-d2">
+              <button className="ggipl-btn" onClick={() => setView("map")}>
+                进入地图
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 8 H12 M8 4 L12 8 L8 12" /></svg>
+              </button>
+              <button className="ggipl-btn ggipl-btn-g" onClick={() => document.querySelector(".ggipl-rail")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" })}>
+                数据源与覆盖
+              </button>
+            </div>
+            <div className="ggipl-counters ggipl-rise ggipl-d3">
+              {counters.map((c) => <Counter key={c.label} {...c} />)}
+            </div>
           </div>
-        </div>
+        </main>
 
-        {/* 实时数据总量 */}
-        <div style={{
-          marginTop: 48, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 1,
-          background: "var(--border)", border: "1px solid var(--border)", animation: "ggipFadeUp 0.7s 0.15s ease both",
-        }}>
-          {counters.map((c) => <Counter key={c.label} {...c} />)}
-        </div>
-        <div style={{ fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-faint)", marginTop: 6, textAlign: "right" }}>
-          <span style={{ color: "var(--live)" }}>●</span> 实时获取 · 数据随接入实况变化
-        </div>
-
-        {/* 功能特色 */}
-        <div style={{ marginTop: 44 }}>
-          <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: "0.2em", color: "var(--text-dim)", marginBottom: 14, display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ width: 24, height: 1, background: "var(--accent-cyan)" }} />核 心 能 力
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12 }}>
-            {FEATURES.map((f, i) => (
-              <div key={f.title} style={{
-                border: "1px solid var(--border)", background: "var(--surface)", padding: "16px 16px",
-                display: "flex", gap: 13, animation: `ggipFadeUp 0.6s ${0.2 + i * 0.06}s ease both`,
-                transition: "border-color 0.15s, background 0.15s",
-              }}
-                onMouseEnter={(e) => { e.currentTarget.style.borderColor = "var(--live)"; e.currentTarget.style.background = "var(--surface-hover)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.background = "var(--surface)"; }}
-              >
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.4" style={{ flexShrink: 0, marginTop: 2 }}>
-                  <path d={ICON[f.icon]} />
-                </svg>
+        <div className="ggipl-rail">
+          <div className="ggipl-caps">
+            {FEATURES.map((f) => (
+              <div key={f.title} className="ggipl-cap">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5"><path d={ICON[f.icon]} /></svg>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>{f.title}</div>
-                  <div style={{ fontSize: 12, lineHeight: 1.6, color: "var(--text-dim)" }}>{f.desc}</div>
+                  <h3>{f.title}</h3>
+                  <p>{f.desc}</p>
                 </div>
               </div>
             ))}
           </div>
-        </div>
-
-        {/* 覆盖 / 信源 */}
-        <div style={{
-          marginTop: 28, display: "flex", flexWrap: "wrap", gap: "8px 28px", justifyContent: "center",
-          fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-muted)",
-        }}>
-          {["全球 7 万+ 机场", "3800+ 港口", "270 万公里输电网", "60+ 数据图层", "OSM 即时查询", "OSRM 路线规划"].map((t) => (
-            <span key={t}><span style={{ color: "var(--accent-cyan)" }}>▪</span> {t}</span>
-          ))}
-        </div>
-
-        {/* 页脚 */}
-        <div style={{
-          marginTop: 40, paddingTop: 16, borderTop: "1px solid var(--border)",
-          fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-faint)", lineHeight: 1.8,
-        }}>
-          数据来源：OpenStreetMap · OpenInfraMap · Open-Meteo · USGS · NASA · NOAA SWPC · OpenSky · OurAirports · NGA · GDELT · abuse.ch · OpenSanctions · DeepStateMap · Macrostrat · OSRM(FOSSGIS)
-          <div style={{ marginTop: 4 }}>GGIP · 仅供研究与态势感知展示用途 · 公开开源数据</div>
+          <div className="ggipl-foot">
+            <span>数据来源 OpenStreetMap · OpenInfraMap · Open-Meteo · USGS · NASA · NOAA SWPC · OpenSky · OurAirports · NGA · GDELT · abuse.ch · OpenSanctions · DeepStateMap · Macrostrat · OSRM</span>
+            <span>GGIP · 仅供研究与态势感知展示 · 公开开源数据</span>
+          </div>
         </div>
       </div>
     </div>
@@ -445,17 +420,179 @@ function Counter({ label, value, unit, live }: { label: string; value: number | 
   const n = useCountUp(value != null && value >= 0 ? value : 0);
   const unavailable = value != null && value < 0;
   return (
-    <div style={{ background: "var(--surface)", padding: "18px 16px", textAlign: "center" }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 5 }}>
-        <span style={{ fontFamily: "var(--font-mono)", fontSize: 30, fontWeight: 800, color: value == null || unavailable ? "var(--text-faint)" : "var(--live)", lineHeight: 1 }}>
+    <div className="ggipl-ct">
+      <div className="ggipl-ct-n">
+        <span style={{ color: value == null || unavailable ? "var(--text-faint)" : "var(--live)" }}>
           {value == null ? "····" : unavailable ? "—" : n.toLocaleString()}
         </span>
-        {!unavailable && <span style={{ fontSize: 11, color: "var(--text-dim)" }}>{unit}</span>}
+        {!unavailable && <span className="ggipl-ct-u">{unit}</span>}
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 7, letterSpacing: "0.06em", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
-        {live && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--live)", animation: "ggipPulse 2s ease infinite" }} />}
+      <div className="ggipl-ct-l">
+        {live && <i />}
         {label}
       </div>
     </div>
   );
 }
+
+const LANDING_CSS = `
+.ggipl-page {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+:focus-visible { outline: 1px solid var(--live); outline-offset: 3px; }
+
+.ggipl-hud {
+  position: relative; z-index: 8;
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  padding: 10px clamp(20px, 4vw, 80px);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono); font-size: 10px;
+  letter-spacing: 0.1em; color: var(--text-dim);
+}
+.ggipl-hud b { font-weight: 400; color: var(--text-secondary); }
+.ggipl-hud-r { display: flex; gap: 18px; align-items: center; }
+.ggipl-led {
+  display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--live); box-shadow: 0 0 7px var(--live);
+  animation: ggipPulse 2.4s ease-in-out infinite;
+}
+
+.ggipl-stage {
+  position: relative; overflow: hidden;
+  display: flex; align-items: flex-start;
+  padding: clamp(18px, 6vh, 70px) clamp(20px, 4vw, 80px) 0;
+}
+
+.ggipl-film { position: absolute; top: 0; right: 0; bottom: 0; left: 42%; z-index: 1; }
+.ggipl-film-media {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover; display: block; background: #04060c;
+}
+.ggipl-film-blur { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.ggipl-fb1 { left: 0; width: 13%; backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
+.ggipl-fb2 { left: 13%; width: 9%; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.ggipl-fb3 { left: 22%; width: 8%; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.ggipl-film-fade {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg,
+      #0a0a0a 0%, rgba(10,10,10,0.93) 10%, rgba(10,10,10,0.62) 22%,
+      rgba(10,10,10,0.28) 34%, rgba(10,10,10,0.06) 46%, rgba(10,10,10,0) 56%),
+    linear-gradient(180deg,
+      #0a0a0a 0%, rgba(10,10,10,0.5) 8%, rgba(10,10,10,0) 24%,
+      rgba(10,10,10,0) 76%, rgba(10,10,10,0.45) 94%, rgba(10,10,10,0.82) 100%);
+}
+
+.ggipl-terrain {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  height: min(40%, 360px); pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 40%);
+          mask-image: linear-gradient(180deg, transparent 0%, #000 40%);
+}
+.ggipl-terrain canvas { width: 100%; height: 100%; display: block; }
+
+.ggipl-flights {
+  position: absolute; z-index: 4; pointer-events: none;
+  left: 34%; top: 13%; width: min(38%, 620px); height: 30%;
+}
+.ggipl-flights svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+.ggipl-brief { position: relative; z-index: 5; width: min(52%, 700px); }
+
+.ggipl-eyebrow {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.44em;
+  color: var(--accent-cyan); display: flex; align-items: center; gap: 12px;
+  margin-bottom: clamp(12px, 2vh, 22px);
+}
+.ggipl-eyebrow::before { content: ""; width: 26px; height: 1px; background: var(--accent-cyan); opacity: .7; }
+
+.ggipl-h1 {
+  margin: 0;
+  font-size: clamp(30px, min(4.6vw, 7.4vh), 62px);
+  font-weight: 800; line-height: 1.04; letter-spacing: -0.015em;
+}
+.ggipl-h1 .ggipl-live { color: var(--live); }
+
+.ggipl-h1sub {
+  margin-top: clamp(10px, 1.6vh, 16px); padding-top: clamp(9px, 1.4vh, 14px);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.24em;
+  color: var(--text-muted);
+}
+.ggipl-lede {
+  margin: clamp(12px, 2.2vh, 22px) 0 0; max-width: 540px;
+  font-size: clamp(13px, 1.6vh, 15px); line-height: 1.8; color: var(--text-secondary);
+}
+
+.ggipl-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: clamp(16px, 3vh, 30px); }
+.ggipl-btn {
+  font-family: var(--font-body); font-size: 14px; font-weight: 700; letter-spacing: .06em;
+  padding: 12px 28px; cursor: pointer;
+  border: 1px solid var(--live); background: var(--live); color: #0a0a0a;
+  display: inline-flex; align-items: center; gap: 10px;
+  transition: box-shadow .18s, transform .18s;
+}
+.ggipl-btn:hover { box-shadow: 0 0 0 1px var(--live), 0 0 24px rgba(68,255,136,.32); transform: translateY(-1px); }
+.ggipl-btn-g { border-color: var(--border-strong); background: none; color: var(--text-secondary); font-weight: 500; }
+.ggipl-btn-g:hover { border-color: var(--text-dim); color: var(--text); box-shadow: none; }
+
+.ggipl-counters { margin-top: clamp(18px, 3.2vh, 34px); display: flex; flex-wrap: wrap; gap: 0 clamp(18px, 2.6vw, 40px); }
+.ggipl-ct { padding-right: clamp(18px, 2.6vw, 40px); border-right: 1px solid var(--border); }
+.ggipl-ct:last-child { border-right: 0; padding-right: 0; }
+.ggipl-ct-n {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: clamp(19px, 2.5vh, 27px); font-weight: 800; line-height: 1;
+}
+.ggipl-ct-u { font-size: 10px; color: var(--text-dim); margin-left: 3px; font-family: var(--font-body); font-weight: 400; }
+.ggipl-ct-l { margin-top: 8px; font-size: 11px; color: var(--text-dim); letter-spacing: .05em; display: flex; align-items: center; gap: 6px; }
+.ggipl-ct-l i { width: 5px; height: 5px; border-radius: 50%; background: var(--live); animation: ggipPulse 2.4s ease-in-out infinite; }
+
+.ggipl-rail { position: relative; z-index: 8; background: rgba(10,10,10,.86); backdrop-filter: blur(8px); }
+.ggipl-caps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.ggipl-cap {
+  padding: clamp(9px, 1.5vh, 15px) clamp(10px, 1.3vw, 20px);
+  border-right: 1px solid var(--border-subtle);
+  display: flex; gap: 10px; align-items: flex-start;
+  transition: background .16s, box-shadow .16s;
+}
+.ggipl-cap:last-child { border-right: 0; }
+/* 描边用 inset 阴影而不是 border，避免 hover 时挤动网格 */
+.ggipl-cap:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--live); }
+.ggipl-cap svg { flex: 0 0 auto; margin-top: 1px; }
+.ggipl-cap h3 { margin: 0 0 3px; font-size: 12.5px; font-weight: 700; color: var(--text); line-height: 1.3; }
+.ggipl-cap p { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--text-muted); }
+
+.ggipl-foot {
+  padding: 8px clamp(20px, 4vw, 80px) 10px; border-top: 1px solid var(--border);
+  font-family: var(--font-mono); font-size: 9px; color: var(--text-faint); line-height: 1.7;
+  display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+}
+.ggipl-foot span { color: var(--text-muted); }
+
+.ggipl-rise { animation: ggipFadeUp .75s cubic-bezier(.22,.8,.28,1) both; }
+.ggipl-d1 { animation-delay: .07s; } .ggipl-d2 { animation-delay: .15s; }
+.ggipl-d3 { animation-delay: .23s; } .ggipl-d4 { animation-delay: .33s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ggipl-page *, .ggipl-page *::before, .ggipl-page *::after { animation: none !important; transition: none !important; }
+}
+
+@media (max-width: 1200px) {
+  .ggipl-flights { left: 30%; width: min(46%, 560px); }
+}
+@media (max-width: 900px) {
+  .ggipl-page { height: auto; min-height: 100dvh; }
+  .ggipl-stage { padding-bottom: 260px; }
+  .ggipl-brief { width: 100%; }
+  .ggipl-film { left: 0; opacity: .45; }
+  .ggipl-film-fade { background: linear-gradient(180deg, rgba(10,10,10,.7) 0%, rgba(10,10,10,.5) 40%, #0a0a0a 100%); }
+  .ggipl-film-blur { display: none; }
+  .ggipl-flights { left: 4%; width: 92%; top: auto; bottom: 190px; height: 150px; }
+  .ggipl-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ggipl-cap { border-bottom: 1px solid var(--border-subtle); }
+}
+`;
