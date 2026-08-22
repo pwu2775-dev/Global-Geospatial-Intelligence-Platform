@@ -28,7 +28,7 @@ function useCountUp(target: number | null, dur = 1200): number {
 }
 
 function usePrefersReducedMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
+  const [reduce, setReduce] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReduce(mq.matches);
@@ -312,6 +312,8 @@ const FEATURES: { icon: string; title: string; desc: string }[] = [
 export default function LandingPage() {
   const setView = useUIStore((s) => s.setView);
   const reduceMotion = usePrefersReducedMotion();
+  const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  const showVideo = !reduceMotion && !saveData;
   const [stats, setStats] = useState<{ aircraft: number | null; ships: number | null; sats: number | null; layers: number | null }>({
     aircraft: null, ships: null, sats: null, layers: null,
   });
@@ -354,15 +356,18 @@ export default function LandingPage() {
         <main className="ggipl-stage">
           {/* 右侧无边框循环影像：左缘模糊 + 同色渐变羽化融入背景 */}
           <div className="ggipl-film" aria-hidden>
-            <video
-              className="ggipl-film-media"
-              muted loop playsInline preload="auto"
-              autoPlay={!reduceMotion}
-              poster="/media/landing-loop.jpg"
-            >
-              <source src="/media/landing-loop.webm" type="video/webm" />
-              <source src="/media/landing-loop.mp4" type="video/mp4" />
-            </video>
+            {showVideo ? (
+              <video
+                className="ggipl-film-media"
+                muted loop playsInline preload="metadata" autoPlay
+                poster="/media/landing-loop.jpg"
+              >
+                <source src="/media/landing-loop.webm" type="video/webm" />
+                <source src="/media/landing-loop.mp4" type="video/mp4" />
+              </video>
+            ) : (
+              <div className="ggipl-film-media ggipl-film-poster" />
+            )}
             <div className="ggipl-film-blur ggipl-fb1" />
             <div className="ggipl-film-blur ggipl-fb2" />
             <div className="ggipl-film-blur ggipl-fb3" />
@@ -471,6 +476,9 @@ const LANDING_CSS = `
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   object-fit: cover; display: block; background: #04060c;
+}
+.ggipl-film-poster {
+  background: #04060c url("/media/landing-loop.jpg") center / cover no-repeat;
 }
 .ggipl-film-blur { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .ggipl-fb1 { left: 0; width: 13%; backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
