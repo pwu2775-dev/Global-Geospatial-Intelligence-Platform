@@ -10,6 +10,7 @@ import {
   useBroadcastStore, PLAYER_MIN_W, PLAYER_MIN_H, PLAYER_MAX_W, PLAYER_MAX_H,
 } from "../../store/broadcastStore";
 import apiClient from "../../api/client";
+import { resolveUnlessCancelled } from "../../utils/asyncCancellation";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -69,7 +70,11 @@ export default function MediaPlayer() {
       const isHls = /\.m3u8(\?|$)/i.test(url);
       if (isHls) {
         try {
-          const HlsMod = (await import("hls.js")).default;
+          const HlsMod = await resolveUnlessCancelled(
+            import("hls.js").then((mod) => mod.default),
+            () => cancelled,
+          );
+          if (!HlsMod) return;
           if (HlsMod.isSupported()) {
             hls = new HlsMod({ lowLatencyMode: false, enableWorker: true, maxBufferLength: 20 });
             hls.loadSource(url);
