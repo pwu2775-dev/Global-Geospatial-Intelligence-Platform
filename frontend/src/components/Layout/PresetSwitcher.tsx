@@ -1,6 +1,6 @@
 /** 地图覆盖预设快捷切换（顶栏）。悬停显示该预设功能概览。 */
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 
 const BASE = ["terrain-hillshade"]; // 始终保留的底层（地形阴影）
@@ -47,6 +47,29 @@ export default function PresetSwitcher() {
   const [hover, setHover] = useState<string | null>(null);
   const [pending, setPending] = useState<Preset | null>(null);
   const previousRef = useRef<string[] | null>(null);
+  // 弹层内首个按钮 + 触发它的预设按钮，用于开合时的焦点交接
+  const firstDialogBtnRef = useRef<HTMLButtonElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const closePending = useCallback(() => {
+    setPending(null);
+    // 关闭后把焦点还给触发它的预设按钮，键盘用户不会掉回文档开头
+    triggerRef.current?.focus();
+  }, []);
+
+  // 弹层打开时把焦点移入，并支持 Escape 关闭
+  useEffect(() => {
+    if (!pending) return;
+    firstDialogBtnRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closePending();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pending, closePending]);
 
   const applyPreset = (preset: Preset, mode: "replace" | "merge") => {
     previousRef.current = Array.from(activeLayerIds);
@@ -54,7 +77,7 @@ export default function PresetSwitcher() {
       ? [...BASE, ...preset.layers]
       : [...activeLayerIds, ...BASE, ...preset.layers];
     setActiveLayers(Array.from(new Set(next)));
-    setPending(null);
+    closePending();
   };
 
   const undo = () => {
@@ -80,7 +103,9 @@ export default function PresetSwitcher() {
           <div key={p.id} style={{ position: "relative" }}
             onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover(null)}>
             <button
-              onClick={() => setPending(p)}
+              onClick={(e) => { triggerRef.current = e.currentTarget; setPending(p); }}
+              aria-haspopup="dialog"
+              aria-expanded={pending?.id === p.id}
               style={{
                 fontSize: 11, padding: "3px 8px", cursor: "pointer",
                 border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
@@ -117,15 +142,15 @@ export default function PresetSwitcher() {
         );
       })}
       {pending && (
-        <div role="dialog" aria-label="选择预设应用方式" style={{
+        <div role="dialog" aria-modal="true" aria-label="选择预设应用方式" style={{
           position: "absolute", top: 38, right: 12, zIndex: 80, padding: 10,
           background: "var(--bg-1)", border: "1px solid var(--border-strong)", boxShadow: "var(--shadow)",
         }}>
           <div style={{ fontSize: 11, color: "var(--text-1)", marginBottom: 7 }}>应用「{pending.label}」预设</div>
           <div style={{ display: "flex", gap: 5 }}>
-            <button onClick={() => applyPreset(pending, "merge")} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>叠加现有图层</button>
+            <button ref={firstDialogBtnRef} onClick={() => applyPreset(pending, "merge")} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>叠加现有图层</button>
             <button onClick={() => applyPreset(pending, "replace")} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>替换现有图层</button>
-            <button onClick={() => setPending(null)} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>取消</button>
+            <button onClick={closePending} style={{ fontSize: 10, padding: "5px 9px", cursor: "pointer" }}>取消</button>
           </div>
         </div>
       )}

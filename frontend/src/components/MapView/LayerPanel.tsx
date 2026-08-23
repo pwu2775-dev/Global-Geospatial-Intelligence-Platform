@@ -203,11 +203,11 @@ function StatusNote({ st }: { st: LayerStatus }) {
 }
 
 /** 图层前置条件提示：在打开开关前就告诉用户为什么可能没有数据。 */
-function RequirementNote({ layerId, zoom, projection }: { layerId: string; zoom: number; projection: string }) {
+function RequirementNote({ layerId, zoom, projection, id }: { layerId: string; zoom: number; projection: string; id?: string }) {
   const notices = requirementNotices(layerId, zoom, projection);
   if (!notices.length) return null;
   return (
-    <div style={{ marginTop: 4, display: "flex", flexDirection: "column", gap: 2 }}>
+    <div id={id} style={{ marginTop: 4, display: "flex", flexDirection: "column", gap: 2 }}>
       {notices.map((n, i) => {
         // blocked 复用面板既有的 empty 语义色，与 StatusNote 保持一致
         const color = n.level === "blocked" ? "var(--elevated)" : "var(--text-faint)";
@@ -356,15 +356,21 @@ export default function LayerPanel() {
         return (
         <div key={group} style={{ marginBottom: 4 }}>
           {/* 分组标题（可折叠；搜索时强制展开，点击不生效——避免"点了却没反应"的困惑） */}
-          <div
+          <button
+            type="button"
             onClick={() => { if (!q) setCollapsedGroups((c) => ({ ...c, [group]: !collapsed })); }}
+            aria-expanded={!collapsed}
+            aria-controls={`layergroup-${group.replace(/\s+/g, "-")}`}
             style={{
               display: "flex", alignItems: "center", gap: 6,
               padding: "6px 0", cursor: q ? "default" : "pointer", userSelect: "none",
+              width: "100%", appearance: "none", margin: 0,
+              background: "none", border: "none",
               borderBottom: "1px solid var(--border)",
+              boxSizing: "border-box", color: "inherit", font: "inherit", textAlign: "left",
             }}
           >
-            <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="var(--text-dim)" strokeWidth="1.4"
+            <svg aria-hidden="true" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="var(--text-dim)" strokeWidth="1.4"
               style={{ transform: collapsed ? "rotate(-90deg)" : "none", transition: "transform 0.12s", flexShrink: 0 }}>
               <path d="M2,3.5 L5,6.5 L8,3.5" />
             </svg>
@@ -383,11 +389,11 @@ export default function LayerPanel() {
               </span>
             )}
             {activeCount > 0 && (
-              <span style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{activeCount}</span>
+              <span title="该组内已开启的图层数" style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{activeCount}</span>
             )}
-          </div>
+          </button>
 
-          {!collapsed && <div style={{
+          {!collapsed && <div id={`layergroup-${group.replace(/\s+/g, "-")}`} style={{
             padding: "2px 0 8px",
             display: "grid",
             gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
@@ -402,6 +408,8 @@ export default function LayerPanel() {
             const showOpacity = on && OPACITY_LAYERS.has(layer.id);
             const op = layerOpacity[layer.id] ?? DEFAULT_OPACITY[layer.id] ?? 1;
             const st = on ? layerStatusMap[layer.id] : undefined;
+            const reqId = `layer-req-${layer.id}`;
+            const hasReqNotices = requirementNotices(layer.id, zoom, projection).length > 0;
             // 带展开控件（透明度/卫星设置）的项跨整行，避免双排时高度错位留白
             const spanFull = showOpacity
               || (layer.id === "space-satellites" && on)
@@ -432,13 +440,14 @@ export default function LayerPanel() {
                     )}
                   </div>
                   <div className="toggle-switch" style={{ flexShrink: 0 }}>
-                    <input type="checkbox" checked={on} onChange={() => toggleLayer(layer.id)} />
+                    <input type="checkbox" checked={on} onChange={() => toggleLayer(layer.id)}
+                      aria-describedby={hasReqNotices ? reqId : undefined} />
                     <span className="toggle-slider" />
                   </div>
                 </label>
 
                 {st && <StatusNote st={st} />}
-                <RequirementNote layerId={layer.id} zoom={zoom} projection={projection} />
+                <RequirementNote layerId={layer.id} zoom={zoom} projection={projection} id={reqId} />
 
                 {showOpacity && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
