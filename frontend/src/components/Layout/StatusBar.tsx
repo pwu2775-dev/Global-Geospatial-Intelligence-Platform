@@ -4,6 +4,7 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useLayerStatusStore } from "../../store/layerStatusStore";
 import { LAYER_ZH } from "../MapView/LayerPanel";
+import { freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
 
 export default function StatusBar() {
   const { wsConnected, lastAircraftUpdate, lastWeatherUpdate } = useDataStore();
@@ -71,15 +72,15 @@ export default function StatusBar() {
           </>
         )}
         {lastAircraftUpdate && (
-          <span>
+          <span title="按数据新鲜度着色：绿=5分钟内 · 琥珀=30分钟内 · 红=更旧">
             <span style={{ color: "var(--text-3)" }}>航班 </span>
-            <span style={{ color: "var(--text-1)" }}>{fmtTime(lastAircraftUpdate)}</span>
+            <span style={{ color: FRESHNESS_COLOR[freshness(lastAircraftUpdate)] }}>{fmtTime(lastAircraftUpdate)}</span>
           </span>
         )}
         {lastWeatherUpdate && (
-          <span>
+          <span title="按数据新鲜度着色：绿=5分钟内 · 琥珀=30分钟内 · 红=更旧">
             <span style={{ color: "var(--text-3)" }}>气象 </span>
-            <span style={{ color: "var(--text-1)" }}>{fmtTime(lastWeatherUpdate)}</span>
+            <span style={{ color: FRESHNESS_COLOR[freshness(lastWeatherUpdate)] }}>{fmtTime(lastWeatherUpdate)}</span>
           </span>
         )}
         <span style={{ color: "var(--border)" }}>|</span>

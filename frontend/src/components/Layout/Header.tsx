@@ -2,13 +2,10 @@ import { useEffect, useState } from "react";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import PresetSwitcher from "./PresetSwitcher";
+import { ageText, freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
 
 function formatAge(iso: string | null, now: number): string {
-  if (!iso) return "尚无成功数据";
-  const seconds = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
-  if (seconds < 60) return `更新于 ${seconds} 秒前`;
-  if (seconds < 3600) return `更新于 ${Math.floor(seconds / 60)} 分钟前`;
-  return `更新于 ${Math.floor(seconds / 3600)} 小时前`;
+  return iso ? `更新于 ${ageText(iso, now)}` : "尚无成功数据";
 }
 
 function CursorReadout() {
@@ -31,12 +28,19 @@ function DataChannelStatus() {
     const id = window.setInterval(() => setNow(Date.now()), 5000);
     return () => window.clearInterval(id);
   }, []);
+  // 通道连接状态与数据新鲜度是两个独立维度：通道连着不代表数据就新鲜
+  // （可能连上了但上游一直没推送新数据），因此分开配色，不共用一个颜色。
+  const fresh = freshness(lastAircraftUpdate, now);
   return (
     <div title={wsConnected ? "WebSocket 传输通道已连接；数据仍以最近成功更新时间为准" : "WebSocket 未连接；HTTP 轮询仍可能可用"}
       style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10 }}>
       <span style={{ display: "inline-block", width: 5, height: 5, background: wsConnected ? "var(--green)" : "var(--red)" }}/>
       <span style={{ color: wsConnected ? "var(--green)" : "var(--text-3)", letterSpacing: "0.04em" }}>
-        {wsConnected ? "通道已连接" : "通道未连接"} · {formatAge(lastAircraftUpdate, now)}
+        {wsConnected ? "通道已连接" : "通道未连接"}
+      </span>
+      <span style={{ color: "var(--text-faint)" }}>·</span>
+      <span style={{ color: FRESHNESS_COLOR[fresh], letterSpacing: "0.04em" }}>
+        {formatAge(lastAircraftUpdate, now)}
       </span>
     </div>
   );

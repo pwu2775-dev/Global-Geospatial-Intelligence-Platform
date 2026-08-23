@@ -232,3 +232,15 @@ export function freshness(
   if (seconds <= 30 * 60) return "recent";
   return "stale";
 }
+
+/**
+ * 新鲜度分级配色，全项目唯一定义处。独立于连接状态等其它维度——
+ * 通道连着不代表数据就新鲜（可能连上了但上游一直没推送新数据），
+ * 不要把这个颜色和连接状态的颜色混用。
+ */
+export const FRESHNESS_COLOR: Record<Freshness, string> = {
+  live: "var(--live)",
+  recent: "var(--elevated)",
+  stale: "var(--critical)",
+  unknown: "var(--text-3)",
+};
