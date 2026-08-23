@@ -164,8 +164,11 @@ function StatusDot({ st }: { st: LayerStatus }) {
     <span
       title={st.message || ui.label}
       style={{
-        width: 5, height: 5, flexShrink: 0, background: ui.color, borderRadius: "50%",
-        // 加载中用呼吸效果与静态状态区分开
+        width: 5, height: 5, flexShrink: 0, borderRadius: "50%",
+        // error 与 empty 颜色相近（红/琥珀），色弱用户不易区分——error 额外加一圈
+        // 描边做形状区分，不完全依赖颜色本身。loading 用呼吸效果区分于静态状态。
+        background: ui.color,
+        boxShadow: st.state === "error" ? `0 0 0 1.5px ${ui.color}33, 0 0 0 2.5px var(--bg-1)` : undefined,
         animation: st.state === "loading" ? "ggipPulse 1.2s ease-in-out infinite" : undefined,
       }}
     />

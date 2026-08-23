@@ -196,16 +196,6 @@ html, body, #root {
 }
 
 /* ── 登录页(首页)动效 ─────────────────────────────────────────────── */
-@keyframes ggipScan {
-  0%   { transform: translateY(-100%); opacity: 0; }
-  10%  { opacity: 0.6; }
-  90%  { opacity: 0.6; }
-  100% { transform: translateY(100%); opacity: 0; }
-}
-@keyframes ggipGridDrift {
-  from { transform: translate(0, 0); }
-  to   { transform: translate(-80px, -80px); }
-}
 @keyframes ggipFadeUp {
   from { opacity: 0; transform: translateY(16px); }
   to   { opacity: 1; transform: translateY(0); }

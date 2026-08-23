@@ -163,9 +163,11 @@ export default class ErrorBoundary extends Component<Props, State> {
             <button
               onClick={() => window.location.reload()}
               style={{
+                // 主操作用高对比中性色区分优先级，不借用"系统健康/数据实时"的绿色——
+                // 那个颜色在这个崩溃页面上会传达错误的信号。
                 padding: "7px 16px", cursor: "pointer", fontSize: 11, fontWeight: 700, fontFamily: MONO,
-                border: "1px solid var(--live, #44ff88)", background: "rgba(68,255,136,0.10)",
-                color: "var(--live, #44ff88)",
+                border: "1px solid var(--text, #e8e8e8)", background: "var(--text, #e8e8e8)",
+                color: "var(--bg, #0a0a0a)",
               }}
             >
               重新载入
