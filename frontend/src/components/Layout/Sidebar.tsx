@@ -205,7 +205,7 @@ function DataRow({ label, value, unit }: { label: string; value: string | number
 function WeatherPanel({ w }: { w: CurrentWeather | null }) {
   if (!w) return (
     <div style={{ color: "var(--text-3)", fontSize: 11, padding: "12px 0", lineHeight: 1.8 }}>
-      启用气象图层后，点击城市节点查看详细数据。
+      点击地图空白处打开位置检查器，选择"查看该点气象"即可显示详细数据。
     </div>
   );
 
@@ -275,6 +275,8 @@ function altColor(a: number, ground: boolean): string {
 
 function AircraftPanel() {
   const aircraft = useDataStore((s) => s.aircraft);
+  const truncated = useDataStore((s) => s.aircraftTruncated);
+  const matched = useDataStore((s) => s.aircraftMatched);
   const setSelected = useDataStore((s) => s.setSelected);
   const flyTo = useMapStore((s) => s.flyTo);
   const zoom = useMapStore((s) => s.zoom);
@@ -342,6 +344,16 @@ function AircraftPanel() {
           </div>
         ))}
       </div>
+
+      {truncated && (
+        <div style={{
+          fontSize: 9, lineHeight: 1.5, color: "var(--elevated)",
+          borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 10,
+        }}>
+          当前视野密度过高，已达显示上限——实际约 {matched?.toLocaleString() ?? "更多"} 架，
+          仅加载前 {aircraft.length.toLocaleString()} 架，非完整目标集合。
+        </div>
+      )}
 
       <div className="section-label">按注册国分布</div>
       <div style={{ marginBottom: 12 }}>
@@ -475,7 +487,7 @@ export default function Sidebar() {
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   };
-  const { shipStats, currentWeather } = useDataStore();
+  const { shipStats, currentWeather, ships, shipsTruncated, shipsMatched } = useDataStore();
   const setView = useUIStore((s) => s.setView);
   const showScaleBar = useMapStore((s) => s.showScaleBar);
   const setShowScaleBar = useMapStore((s) => s.setShowScaleBar);
@@ -679,6 +691,19 @@ export default function Sidebar() {
                         </div>
                       </div>
                     </div>
+
+                    <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: shipsTruncated ? 4 : 12 }}>
+                      当前视野已加载 {ships.length.toLocaleString()} 艘
+                    </div>
+                    {shipsTruncated && (
+                      <div style={{
+                        fontSize: 9, lineHeight: 1.5, color: "var(--elevated)",
+                        borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 12,
+                      }}>
+                        当前视野密度过高，已达显示上限——实际约 {shipsMatched?.toLocaleString() ?? "更多"} 艘，
+                        仅加载前 {ships.length.toLocaleString()} 艘，非完整目标集合。
+                      </div>
+                    )}
 
                     <div className="section-label">按类型分布</div>
                     {Object.entries(shipStats.by_type)

@@ -3,9 +3,12 @@
 import apiClient from "./client";
 import type { ShipPosition, ShipStats, ShipDetail } from "../types";
 
-interface LiveShipsResponse {
+export interface LiveShipsResponse {
   ships: ShipPosition[];
   count: number;
+  /** bbox 内命中数（截断前），可能大于 count——用于向用户披露密集海域被截断。 */
+  matched: number;
+  truncated: boolean;
   connected: boolean;
 }
 

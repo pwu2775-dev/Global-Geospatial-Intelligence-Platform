@@ -30,7 +30,10 @@ export function useShips() {
       ]);
       if (ctrl.signal.aborted) return;
       if (liveResult.status === "fulfilled") {
-        setShips(liveResult.value.ships);
+        setShips(liveResult.value.ships, {
+          truncated: liveResult.value.truncated,
+          matched: liveResult.value.matched,
+        });
       } else {
         throw liveResult.reason;
       }

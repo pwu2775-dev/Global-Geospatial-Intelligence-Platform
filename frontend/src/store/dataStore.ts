@@ -11,11 +11,17 @@ interface DataState {
   selectedAircraft: AircraftPosition | null;
   aircraftStats: AircraftStats | null;
   lastAircraftUpdate: string | null;
+  // 当前视野内目标数是否被 limit 截断——密集空域会静默丢弃超出部分，
+  // 不披露的话地图看起来"就是全部"，实际不是。
+  aircraftTruncated: boolean;
+  aircraftMatched: number | null;
 
   // Ship data
   ships: ShipPosition[];
   shipStats: ShipStats | null;
   lastShipUpdate: string | null;
+  shipsTruncated: boolean;
+  shipsMatched: number | null;
 
   // Weather data
   currentWeather: CurrentWeather | null;
@@ -52,10 +58,10 @@ interface DataState {
   setSelectedSat: (s: SatelliteInfo | null) => void;
   setSat3d: (s: DataState["sat3d"]) => void;
   setOverpass: (fc: GeoJSON.FeatureCollection | null) => void;
-  setAircraft: (aircraft: AircraftPosition[]) => void;
+  setAircraft: (aircraft: AircraftPosition[], disclosure?: { truncated: boolean; matched: number | null }) => void;
   setSelectedAircraft: (aircraft: AircraftPosition | null) => void;
   setAircraftStats: (stats: AircraftStats) => void;
-  setShips: (ships: ShipPosition[]) => void;
+  setShips: (ships: ShipPosition[], disclosure?: { truncated: boolean; matched: number | null }) => void;
   setShipStats: (stats: ShipStats) => void;
   setCurrentWeather: (weather: CurrentWeather | null) => void;
   setWsConnected: (connected: boolean) => void;
@@ -68,10 +74,14 @@ export const useDataStore = create<DataState>((set) => ({
   selectedAircraft: null,
   aircraftStats: null,
   lastAircraftUpdate: null,
+  aircraftTruncated: false,
+  aircraftMatched: null,
 
   ships: [],
   shipStats: null,
   lastShipUpdate: null,
+  shipsTruncated: false,
+  shipsMatched: null,
 
   currentWeather: null,
   lastWeatherUpdate: null,
@@ -94,17 +104,25 @@ export const useDataStore = create<DataState>((set) => ({
   setSat3d: (sat3d) => set({ sat3d }),
   setOverpass: (overpass) => set({ overpass }),
 
-  setAircraft: (aircraft) =>
+  setAircraft: (aircraft, disclosure) =>
     set({
       aircraft,
       lastAircraftUpdate: new Date().toISOString(),
+      aircraftTruncated: disclosure?.truncated ?? false,
+      aircraftMatched: disclosure?.matched ?? null,
     }),
 
   setSelectedAircraft: (selectedAircraft) => set({ selectedAircraft }),
 
   setAircraftStats: (stats) => set({ aircraftStats: stats }),
 
-  setShips: (ships) => set({ ships, lastShipUpdate: new Date().toISOString() }),
+  setShips: (ships, disclosure) =>
+    set({
+      ships,
+      lastShipUpdate: new Date().toISOString(),
+      shipsTruncated: disclosure?.truncated ?? false,
+      shipsMatched: disclosure?.matched ?? null,
+    }),
 
   setShipStats: (shipStats) => set({ shipStats }),
 
@@ -122,7 +140,11 @@ export const useDataStore = create<DataState>((set) => ({
     set({
       aircraft: [],
       selectedAircraft: null,
+      aircraftTruncated: false,
+      aircraftMatched: null,
       ships: [],
+      shipsTruncated: false,
+      shipsMatched: null,
       currentWeather: null,
       error: null,
     }),

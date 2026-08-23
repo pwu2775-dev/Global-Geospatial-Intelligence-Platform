@@ -23,14 +23,25 @@ describe("useShips independent data paths", () => {
 
   it("统计失败时仍提交成功的实时船位", async () => {
     const ships = [{ mmsi: "123" }];
-    mocks.fetchLiveShips.mockResolvedValue({ ships });
+    mocks.fetchLiveShips.mockResolvedValue({ ships, matched: 1, truncated: false });
     mocks.fetchShipStats.mockRejectedValue(new Error("stats offline"));
     vi.spyOn(console, "warn").mockImplementation(() => {});
     renderHook(() => useShips());
 
     await act(async () => { await mocks.callback?.(); });
 
-    expect(mocks.setShips).toHaveBeenCalledWith(ships);
+    expect(mocks.setShips).toHaveBeenCalledWith(ships, { truncated: false, matched: 1 });
     expect(mocks.setShipStats).not.toHaveBeenCalled();
+  });
+
+  it("密集海域截断时把 truncated/matched 一并透传给 store", async () => {
+    const ships = [{ mmsi: "1" }, { mmsi: "2" }];
+    mocks.fetchLiveShips.mockResolvedValue({ ships, matched: 4000, truncated: true });
+    mocks.fetchShipStats.mockResolvedValue({});
+    renderHook(() => useShips());
+
+    await act(async () => { await mocks.callback?.(); });
+
+    expect(mocks.setShips).toHaveBeenCalledWith(ships, { truncated: true, matched: 4000 });
   });
 });

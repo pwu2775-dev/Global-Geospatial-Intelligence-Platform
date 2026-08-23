@@ -30,14 +30,14 @@ export function useAircraft() {
         const b = map.getBounds();
         bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
       }
-      const [positions, stats] = await Promise.all([
+      const [live, stats] = await Promise.all([
         fetchLiveAircraft(bbox, 3000, ctrl.signal),
         fetchAircraftStats().catch(() => null),
       ]);
       if (ctrl.signal.aborted) return;
       // HTTP 200 响应是当前视野的权威快照；空数组必须清除旧目标。
       // 只有请求失败时才保留上一批数据，不能把“成功为空”伪装成陈旧目标仍在线。
-      setAircraft(positions);
+      setAircraft(live.aircraft, { truncated: live.truncated, matched: live.matched });
       if (stats) setAircraftStats(stats);
       setError(null);
     } catch (err: any) {

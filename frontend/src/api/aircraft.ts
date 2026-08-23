@@ -3,11 +3,18 @@
 import apiClient from "./client";
 import type { AircraftPosition, AircraftStats, AircraftTrack, AircraftMeta } from "../types";
 
+export interface LiveAircraftResult {
+  aircraft: AircraftPosition[];
+  /** bbox 内命中数（截断前）；后端未返回该头时为 null（如无 bbox 的全球查询）。 */
+  matched: number | null;
+  truncated: boolean;
+}
+
 export async function fetchLiveAircraft(
   bbox?: string,
   limit = 1000,
   signal?: AbortSignal,
-): Promise<AircraftPosition[]> {
+): Promise<LiveAircraftResult> {
   const params: Record<string, string | number> = { limit };
   if (bbox) params.bbox = bbox;
   const response = await apiClient.get<AircraftPosition[]>("/aircraft/live", {
@@ -15,7 +22,13 @@ export async function fetchLiveAircraft(
     timeout: 25000,
     signal,
   });
-  return response.data;
+  // 密集空域截断披露：后端用响应头传递（避免改动 body 形状），见 aircraft.py。
+  const matchedHeader = response.headers["x-total-matched"];
+  return {
+    aircraft: response.data,
+    matched: matchedHeader != null ? Number(matchedHeader) : null,
+    truncated: response.headers["x-truncated"] === "true",
+  };
 }
 
 export async function fetchAircraftDetail(
