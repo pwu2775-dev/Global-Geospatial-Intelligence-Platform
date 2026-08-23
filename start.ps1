@@ -68,6 +68,43 @@ if (-not (Test-Path (Join-Path $Root ".env"))) {
     Write-Warn2 "根目录缺少 .env（可从 .env.example 复制）。缺少 API 密钥时部分图层将不可用，但地图仍可运行。"
 }
 
+# 数据库探测：Alembic 是唯一建表权威（compose 的 postgres 容器只跑扩展初始化脚本），
+# 所以本地直跑 uvicorn 前必须自己补一次 alembic upgrade head。连不上 DB 就跳过，
+# 不阻断纯前端/无 DB 依赖接口的本地检查。
+$dbReady = $false
+if (-not $NoBackend) {
+    Write-Head "数据库探测"
+    Push-Location $Backend
+    python -c "
+import asyncio, sys
+sys.path.insert(0, '.')
+from app.config import settings
+from sqlalchemy.ext.asyncio import create_async_engine
+
+async def main():
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with engine.connect():
+            pass
+    finally:
+        await engine.dispose()
+
+asyncio.run(main())
+" 2>$null
+    $probeOk = $?
+    $global:LASTEXITCODE = 0   # 探测失败是预期分支，不应污染脚本整体退出码
+    if ($probeOk) {
+        Write-Ok "数据库可连接，执行 alembic upgrade head ..."
+        python -m alembic upgrade head
+        if ($?) { $dbReady = $true; Write-Ok "迁移已是最新" }
+        else { Write-Warn2 "alembic upgrade head 失败，DB 相关接口可能报错，其余功能不受影响" }
+        $global:LASTEXITCODE = 0
+    } else {
+        Write-Warn2 "无法连接数据库，跳过迁移（纯前端/无 DB 依赖接口不受影响）"
+    }
+    Pop-Location
+}
+
 # --- 启动后端 ---------------------------------------------------------------
 if (-not $NoBackend) {
     Write-Head "启动后端  http://localhost:$Port"
@@ -93,5 +130,9 @@ Write-Host " 已启动。访问地址：" -ForegroundColor White
 Write-Host "   前端界面    http://localhost:5173"            -ForegroundColor Green
 Write-Host "   API 文档    http://localhost:$Port/docs"       -ForegroundColor Green
 Write-Host "   健康检查    http://localhost:$Port/api/v1/health" -ForegroundColor Green
+if (-not $NoBackend) {
+    if ($dbReady) { Write-Host "   数据库      已连接 · 迁移已是最新" -ForegroundColor Green }
+    else { Write-Host "   数据库      未连接（部分接口不可用，地图核心功能不受影响）" -ForegroundColor Yellow }
+}
 Write-Host "`n 停止：关闭弹出的两个窗口，或运行  .\stop.ps1" -ForegroundColor DarkGray
 Write-Host "============================================================" -ForegroundColor DarkGray
