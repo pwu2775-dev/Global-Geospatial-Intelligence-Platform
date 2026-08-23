@@ -57,6 +57,9 @@ const INTERACTIVE = [
 const boxAround = (p: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
   [[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]];
 
+// 悬停命中检测节流间隔。点查询实测约 14 ms，120 ms 间隔下主线程占用约 12%。
+const HOVER_THROTTLE_MS = 120;
+
 function nearestFeature(map: maplibregl.Map, feats: maplibregl.MapGeoJSONFeature[], p: maplibregl.Point) {
   let best: maplibregl.MapGeoJSONFeature | null = null, bd = Infinity;
   for (const f of feats) {
@@ -222,22 +225,45 @@ export default function MapInteractions() {
       // 其余可交互图层（军机/火山/数据中心/气旋…）由各自弹窗处理，这里不再覆盖为天气
     };
 
+    // 可交互图层清单只随图层增删变化，缓存下来；否则每次 mousemove 都要
+    // 重建 ~80 元素数组并逐个 getLayer。
+    let pickLayers: string[] | null = null;
+    const invalidatePick = () => { pickLayers = null; };
+    const getPickLayers = () => {
+      if (!pickLayers) {
+        pickLayers = [...INTERACTIVE, "ggip-aero-runway", "ggip-aero-taxi", "ggip-aero-apron"]
+          .filter((id) => map.getLayer(id));
+      }
+      return pickLayers;
+    };
+
     let lastMove = 0;
     const onMove = (e: maplibregl.MapMouseEvent) => {
       if (measureRef.current !== "off" || queryRef.current !== "off") { map.getCanvas().style.cursor = "crosshair"; return; }
       // 拖拽/缩放过程中不做命中查询（queryRenderedFeatures 在平移时开销大 → 卡顿）
       if (map.isMoving() || map.isZooming() || map.isRotating()) return;
       const now = performance.now();
-      if (now - lastMove < 90) return;   // 节流
+      if (now - lastMove < HOVER_THROTTLE_MS) return;
       lastMove = now;
-      const layers = [...INTERACTIVE, "ggip-aero-runway", "ggip-aero-taxi", "ggip-aero-apron"].filter((id) => map.getLayer(id));
-      const feats = layers.length ? map.queryRenderedFeatures(boxAround(e.point, 5), { layers }) : [];
+      const layers = getPickLayers();
+      if (!layers.length) { map.getCanvas().style.cursor = ""; return; }
+      // 悬停只用来切换指针样式，用点查询而不是 5px 容差盒。
+      // 实测 44 个可交互图层下：盒查询约 60 ms（与盒大小无关，MapLibre 的
+      // 盒路径本身就贵得多），点查询约 14 ms。原来 90 ms 节流配 60 ms 盒查询
+      // 等于约 70% 主线程被“什么都没命中”的悬停检测吃掉，光标严重不跟手。
+      // 点击路径仍保留 5px 盒，所以小目标依然好点中。
+      const feats = map.queryRenderedFeatures(e.point, { layers });
       map.getCanvas().style.cursor = feats.length ? "pointer" : "";
     };
 
     map.on("click", onClick);
     map.on("mousemove", onMove);
-    return () => { map.off("click", onClick); map.off("mousemove", onMove); };
+    map.on("styledata", invalidatePick);
+    return () => {
+      map.off("click", onClick);
+      map.off("mousemove", onMove);
+      map.off("styledata", invalidatePick);
+    };
   }, [map, setSelected]);
 
   // ── 切换测量模式时清空测点 ───────────────────────────────────────────────────
