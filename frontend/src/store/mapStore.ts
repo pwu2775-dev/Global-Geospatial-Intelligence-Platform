@@ -77,6 +77,10 @@ interface MapState {
   cursor: [number, number] | null;
   cameraAltitude: number;
 
+  // 天气热力图当前实际使用的色阶范围（后端按当前视口数据动态归一化，
+  // 不是固定量纲）。图例读这个而不是写死的数字，否则图例会撒谎。
+  weatherRanges: Record<string, [number, number]> | null;
+
   // Actions
   setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
   setBasemaps: (basemaps: Basemap[]) => void;
@@ -99,6 +103,7 @@ interface MapState {
   setShowScaleBar: (v: boolean) => void;
   setCursor: (c: [number, number] | null) => void;
   setCameraAltitude: (m: number) => void;
+  setWeatherRanges: (r: Record<string, [number, number]> | null) => void;
   flyTo: (lat: number, lon: number, zoom?: number) => void;
 }
 
@@ -135,11 +140,13 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   flyTarget: null,
   cursor: null,
   cameraAltitude: 0,
+  weatherRanges: null,
 
   setViewport: (viewport) => set(viewport),
 
   setCursor: (cursor) => set({ cursor }),
   setCameraAltitude: (cameraAltitude) => set({ cameraAltitude }),
+  setWeatherRanges: (weatherRanges) => set({ weatherRanges }),
 
   setMeasureMode: (measureMode) => set({ measureMode, queryMode: "off" }),
 

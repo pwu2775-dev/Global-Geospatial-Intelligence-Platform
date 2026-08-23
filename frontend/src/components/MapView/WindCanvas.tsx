@@ -26,7 +26,8 @@ interface GridData {
   bbox: number[];
   cols: number; rows: number;
   points: GridPoint[];
-  ranges: { wind_speed: number[] };
+  // 后端始终返回全部气象量的 range（不止 wind_speed），供图例复用。
+  ranges: Record<string, number[]>;
 }
 
 // ── 可调参数 ───────────────────────────────────────────────────────────────────
@@ -90,6 +91,7 @@ function sampleWind(grid: GridData, lon: number, lat: number): [number, number, 
 export default function WindCanvas() {
   const map      = useMap();
   const showWind = useMapStore((s) => s.activeLayerIds.has("weather-wind"));
+  const setWeatherRanges = useMapStore((s) => s.setWeatherRanges);
 
   const canvasRef  = useRef<HTMLCanvasElement>(null);
   const animRef    = useRef<number>(0);
@@ -111,10 +113,13 @@ export default function WindCanvas() {
       });
       gridRef.current = resp.data;
       resetRef.current++; // 新数据 → 重新撒点
+      // 图例读实时范围而不是写死的数字（同一份 /weather/grid 响应，
+      // 与 WeatherHeatmap 共用同一个 store 字段）。
+      setWeatherRanges(resp.data.ranges as Record<string, [number, number]>);
     } catch (e) {
       console.warn("风场网格:", e);
     }
-  }, [map, showWind]);
+  }, [map, showWind, setWeatherRanges]);
   const fetchGrid = useTrailingRequest(runFetchGrid);
 
   usePolling(fetchGrid, 600_000, { enabled: !!map && showWind, immediate: false });

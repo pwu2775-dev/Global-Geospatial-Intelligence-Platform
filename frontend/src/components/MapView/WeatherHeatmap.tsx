@@ -219,6 +219,7 @@ type RenderSpec =
 export default function WeatherHeatmap() {
   const map = useMap();
   const activeIds = useMapStore((s) => s.activeLayerIds);
+  const setWeatherRanges = useMapStore((s) => s.setWeatherRanges);
 
   const showTemp     = activeIds.has("weather-temperature");
   const showPrecip   = activeIds.has("weather-precipitation");
@@ -282,6 +283,10 @@ export default function WeatherHeatmap() {
       // requested. The image must be geo-placed at the server bbox or it skews.
       const { points, cols, rows, ranges, bbox: gridBbox } = resp.data;
       if (!points.length || !map.isStyleLoaded()) return;
+
+      // 图例读这份实时范围，而不是写死的数字——后端按当前视口数据动态
+      // 归一化色阶，固定标签在不同区域/时刻会撒谎。
+      setWeatherRanges(ranges as Record<string, [number, number]>);
 
       const rangeKey =
         activeMode === "temperature_2m" ? "temperature"  :

@@ -3,6 +3,32 @@
 import { useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 
+// 配置了该密钥时，温度/降水/云量/气压改用 OpenWeatherMap 官方栅格瓦片
+// （temp_new/precipitation_new/...），不再走后端 /weather/grid 的按视口
+// 归一化色阶——那套动态范围此时根本不适用，图例不能显示它。
+// OWM 官方色阶未经我们验证，不在这里编造具体数值，只诚实标注来源。
+const OWM_KEY = ((import.meta as any).env?.VITE_OPENWEATHER_API_KEY ?? "").trim();
+
+/**
+ * 天气热力图（温度/降水/云量/气压）的色阶范围由后端按当前视口数据动态
+ * 归一化，不是固定量纲——同一种颜色在华北平原和撒哈拉沙漠代表的实际数值
+ * 不一样。图例必须读实时范围，写死的数字会撒谎。
+ */
+function liveRange(
+  weatherRanges: Record<string, [number, number]> | null,
+  key: string,
+  unit: string,
+  digits = 0,
+): [string, string] {
+  // 只有走 OWM 官方瓦片的四种量（温度/降水/云量/气压）才受影响——风场
+  // 一直是我们自己按视口取数渲染的粒子动画，不经过 OWM，实时范围照常适用。
+  if (OWM_KEY && key !== "wind_speed") return ["OpenWeatherMap", "官方图层色阶"];
+  const r = weatherRanges?.[key];
+  if (!r) return ["—", "加载中…"];
+  const [lo, hi] = r;
+  return [`${lo.toFixed(digits)}${unit}`, `${hi.toFixed(digits)}${unit}`];
+}
+
 const WIND_STOPS = [
   "#111878","#0646c8","#0578ff","#14b4dc","#46dc96","#8cf050",
   "#dcf028","#ffbe00","#ff7800","#dc1e00","#a00050",
@@ -52,6 +78,7 @@ const Plane = ({ c }: { c: string }) =>
 
 export default function LegendBar() {
   const ids = useMapStore((s) => s.activeLayerIds);
+  const weatherRanges = useMapStore((s) => s.weatherRanges);
   const [collapsed, setCollapsed] = useState(false);
   const has = (id: string) => ids.has(id);
 
@@ -92,10 +119,15 @@ export default function LegendBar() {
       <Item swatch={<Bar c="#7fdfff" dash />} label="轨道地面轨迹" />
     </Section>);
 
-  if (has("weather-wind")) sections.push(<Section key="w" title="风速"><Grad stops={WIND_STOPS} labels={["静风", "60+ km/h"]} /></Section>);
-  if (has("weather-temperature")) sections.push(<Section key="t" title="温度"><Grad stops={TEMP_STOPS} labels={["-30°C", "+50°C"]} /></Section>);
-  if (has("weather-precipitation")) sections.push(<Section key="p" title="降水"><Grad stops={PRECIP_STOPS} labels={["弱", "强"]} /></Section>);
+  if (has("weather-wind")) sections.push(
+    <Section key="w" title="风速（本视野当前范围）"><Grad stops={WIND_STOPS} labels={liveRange(weatherRanges, "wind_speed", " km/h")} /></Section>);
+  if (has("weather-temperature")) sections.push(
+    <Section key="t" title="温度（本视野当前范围）"><Grad stops={TEMP_STOPS} labels={liveRange(weatherRanges, "temperature", "°C")} /></Section>);
+  if (has("weather-precipitation")) sections.push(
+    <Section key="p" title="降水（本视野当前范围）"><Grad stops={PRECIP_STOPS} labels={liveRange(weatherRanges, "precipitation", " mm")} /></Section>);
   if (has("weather-clouds")) sections.push(<Section key="c" title="云量"><Grad stops={CLOUD_STOPS} labels={["晴", "100%"]} /></Section>);
+  if (has("weather-pressure")) sections.push(
+    <Section key="pr" title="气压（本视野当前范围）"><Grad stops={PRECIP_STOPS} labels={liveRange(weatherRanges, "pressure", " hPa")} /></Section>);
   if (has("osint-radar")) sections.push(<Section key="r" title="降水雷达"><Grad stops={PRECIP_STOPS} labels={["小雨", "暴雨"]} /></Section>);
 
   if (has("weather-cyclones")) sections.push(
@@ -114,7 +146,7 @@ export default function LegendBar() {
     <Section key="v" title="火山"><Item swatch={<Dot c="#e0533a" stroke="#ffc24d" />} label="全新世火山" /></Section>);
 
   if (has("osint-population")) sections.push(
-    <Section key="pop" title="人口密度"><Grad stops={["#2040ff", "#20c0c0", "#80e040", "#ffd000", "#ff2000"]} labels={["低", "高"]} /></Section>);
+    <Section key="pop" title="人口密度（人/km²，NASA SEDAC 分级色阶）"><Grad stops={["#2040ff", "#20c0c0", "#80e040", "#ffd000", "#ff2000"]} labels={["低", "高"]} /></Section>);
   if (has("energy-wind") || has("energy-solar") || has("energy-thermal")) sections.push(
     <Section key="en" title="能源设施">
       {has("energy-wind") && <Item swatch={<Dot c="#6cc0ff" />} label="风电" />}
@@ -144,7 +176,11 @@ export default function LegendBar() {
       <Item swatch={<Dot c="#ff6a00" />} label="阿里/腾讯/华为" />
     </Section>);
   if (has("strategic-nuclear")) sections.push(
-    <Section key="nu" title="核电站"><Item swatch={<Dot c="#ffe600" />} label="圆圈大小=装机容量" /></Section>);
+    <Section key="nu" title="核电站">
+      <Item swatch={<Dot c="#ffe600" />} label="圆圈大小 = 装机容量" />
+      <Item swatch={<span style={{ width: 6, height: 6, borderRadius: "50%", border: "1px solid #ffe600", display: "inline-block" }} />} label="小圈 ≈ 1 000 MW" />
+      <Item swatch={<span style={{ width: 11, height: 11, borderRadius: "50%", border: "1px solid #ffe600", display: "inline-block" }} />} label="大圈 ≈ 8 000 MW" />
+    </Section>);
 
   if (has("routes-air")) sections.push(<Section key="ra" title="航空航线"><Item swatch={<Bar c="#46a8e0" />} label="OpenFlights" /></Section>);
   if (has("routes-sea")) sections.push(<Section key="rs" title="海运航线"><Item swatch={<Bar c="#44ddaa" />} label="主要走廊" /></Section>);
