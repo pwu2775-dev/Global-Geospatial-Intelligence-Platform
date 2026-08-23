@@ -74,8 +74,16 @@ if (-not (Test-Path (Join-Path $Root ".env"))) {
 $dbReady = $false
 if (-not $NoBackend) {
     Write-Head "数据库探测"
+    # 探测/迁移预期会在无 DB 时失败——Windows PowerShell 有个经典坑：
+    # $ErrorActionPreference = "Stop" 会把原生命令写到 stderr 的内容转成
+    # 终止性错误，即使用 2>$null 重定向也压不住（转换发生在重定向生效之前）。
+    # 这里临时切到 Continue，并用 try/finally 保证无论如何都会 Pop-Location
+    # 和恢复原设置，不把用户留在 backend 目录里。
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     Push-Location $Backend
-    python -c "
+    try {
+        python -c "
 import asyncio, sys
 sys.path.insert(0, '.')
 from app.config import settings
@@ -90,19 +98,21 @@ async def main():
         await engine.dispose()
 
 asyncio.run(main())
-" 2>$null
-    $probeOk = $?
-    $global:LASTEXITCODE = 0   # 探测失败是预期分支，不应污染脚本整体退出码
-    if ($probeOk) {
-        Write-Ok "数据库可连接，执行 alembic upgrade head ..."
-        python -m alembic upgrade head
-        if ($?) { $dbReady = $true; Write-Ok "迁移已是最新" }
-        else { Write-Warn2 "alembic upgrade head 失败，DB 相关接口可能报错，其余功能不受影响" }
-        $global:LASTEXITCODE = 0
-    } else {
-        Write-Warn2 "无法连接数据库，跳过迁移（纯前端/无 DB 依赖接口不受影响）"
+" 2>$null 1>$null
+        $probeOk = ($LASTEXITCODE -eq 0)
+        if ($probeOk) {
+            Write-Ok "数据库可连接，执行 alembic upgrade head ..."
+            python -m alembic upgrade head
+            if ($LASTEXITCODE -eq 0) { $dbReady = $true; Write-Ok "迁移已是最新" }
+            else { Write-Warn2 "alembic upgrade head 失败，DB 相关接口可能报错，其余功能不受影响" }
+        } else {
+            Write-Warn2 "无法连接数据库，跳过迁移（纯前端/无 DB 依赖接口不受影响）"
+        }
+    } finally {
+        $global:LASTEXITCODE = 0   # 探测/迁移失败是预期分支，不应污染脚本整体退出码
+        Pop-Location
+        $ErrorActionPreference = $prevEAP
     }
-    Pop-Location
 }
 
 # --- 启动后端 ---------------------------------------------------------------
