@@ -1,5 +1,10 @@
 /**
- * 空间查询：矩形框选 / 圆形半径选 → 统计区内实体 + 密度热力图。
+ * 可见要素统计：矩形框选 / 圆形半径选 / 多边形 → 统计区内「当前已渲染」的实体 + 密度热力图。
+ *
+ * 重要边界：统计基于 map.queryRenderedFeatures()，只能覆盖当前缩放级别下已加载、
+ * 可见并实际绘制到画布上的要素，不是该区域的完整数据集（未做后端空间查询）。
+ * 缩放、平移、图层开关都会改变统计结果，因此 UI 上必须明确标注该口径与统计时的 zoom。
+ *
  * 结果面板位于屏幕下方中部（左右侧栏之间）。
  */
 
@@ -71,6 +76,7 @@ interface Result {
   ac: { n: number; avgAlt: number; maxAlt: number; avgSpd: number } | null;
   shipBy: [string, number][];
   density: number;  // 目标/万 km²
+  zoom: number;     // 统计发生时的地图缩放级别（结果只在该 zoom 下成立）
 }
 
 export default function SpatialQuery() {
@@ -205,7 +211,7 @@ export default function SpatialQuery() {
     }
 
     setShape(s);
-    setResult({ counts, total, area, heat: heatPts.length, ac, shipBy, density });
+    setResult({ counts, total, area, heat: heatPts.length, ac, shipBy, density, zoom: map.getZoom() });
   }, [map, drawShape]);
 
   // 按住拖动框选（实时预览）：查询模式下禁用地图平移，鼠标按下→拖动→松开完成
@@ -287,7 +293,7 @@ export default function SpatialQuery() {
     }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderBottom: "1px solid var(--border)" }}>
         <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-hi)" }}>
-          空间查询 {queryMode === "rect" ? "· 矩形" : queryMode === "radius" ? "· 半径" : queryMode === "polygon" ? "· 多边形" : ""}
+          可见要素统计 {queryMode === "rect" ? "· 矩形" : queryMode === "radius" ? "· 半径" : queryMode === "polygon" ? "· 多边形" : ""}
         </span>
         <div style={{ display: "flex", gap: 8 }}>
           {result && <span onClick={clearAll} style={{ fontSize: 10, color: "var(--text-dim)", cursor: "pointer" }}>清除</span>}
@@ -303,6 +309,8 @@ export default function SpatialQuery() {
               <span style={{ color: "var(--text-dim)" }}>合计 <b style={{ color: "var(--live)", fontFamily: "var(--font-mono)" }}>{result.total}</b></span>
               <span style={{ color: "var(--text-dim)" }}>面积 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtArea(result.area)}</b></span>
               <span style={{ color: "var(--text-dim)" }}>密度 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{result.density.toFixed(1)}</b>/万km²</span>
+              {/* 统计口径依赖缩放级别，必须与数字一同展示 */}
+              <span style={{ color: "var(--text-dim)" }}>统计缩放 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{result.zoom.toFixed(1)}</b></span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1px 14px" }}>
               {result.counts.map(([label, n]) => (
@@ -329,6 +337,12 @@ export default function SpatialQuery() {
               </div>
             )}
             {result.heat > 0 && <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>密度热力基于 {result.heat} 个航空/船舶目标</div>}
+            {/* 固定口径说明：避免把「渲染要素统计」误读为「完整数据集空间分析」 */}
+            <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 9, lineHeight: 1.5, color: "var(--text-faint)" }}>
+              统计口径：仅计入当前缩放级别（Z{result.zoom.toFixed(1)}）下已加载并实际渲染的要素；<br />
+              放大、缩小或平移地图会改变统计结果；<br />
+              该结果不等于所选区域的完整数据集。
+            </div>
           </>
         )}
       </div>
