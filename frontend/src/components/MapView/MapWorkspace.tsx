@@ -15,7 +15,6 @@ import { useCyclones } from "../../hooks/useCyclones";
 import MapView, { MapContext } from "./MapView";
 import GlobeFX from "./GlobeFX";
 import LoadingIndicator from "./LoadingIndicator";
-import WeatherLayer from "./WeatherLayer";
 import WindCanvas from "./WindCanvas";
 import OceanCurrentCanvas from "./OceanCurrentCanvas";
 import WaveCanvas from "./WaveCanvas";
@@ -106,7 +105,6 @@ export default function MapWorkspace() {
           <TideLayer />
           <WeatherHeatmap />
           <CycloneLayer />
-          <WeatherLayer />
           <AirportsLayer />
           <PortsLayer />
           <ShipLayer />

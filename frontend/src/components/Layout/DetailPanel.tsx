@@ -504,6 +504,7 @@ const AQI_LEVEL = (aqi: number): [string, string] => {
 };
 
 function WeatherView({ lat, lon }: { lat: number; lon: number }) {
+  const setCurrentWeather = useDataStore((s) => s.setCurrentWeather);
   const [cur, setCur] = useState<CurrentWeather | null>(null);
   const [fc, setFc]   = useState<ForecastResponse | null>(null);
   const [aq, setAq]   = useState<Record<string, number | null> | null>(null);
@@ -515,7 +516,13 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
     const controller = new AbortController();
     const currentKey = `${lat}:${lon}`;
     const stillCurrent = () => !controller.signal.aborted && currentKey === `${lat}:${lon}`;
-    fetchCurrentWeather(lat, lon).then((value) => { if (stillCurrent()) setCur(value); }).catch(() => {});
+    fetchCurrentWeather(lat, lon).then((value) => {
+      if (!stillCurrent()) return;
+      setCur(value);
+      // 保持侧边栏"气象"标签页（WeatherPanel）与详情面板同步——两者此前
+      // 各自独立取数，删掉旧的全球城市标签层后，这是唯一还会调用它的入口。
+      setCurrentWeather(value);
+    }).catch(() => {});
     fetchWeatherForecast(lat, lon, 48).then((value) => { if (stillCurrent()) setFc(value); }).catch(() => {});
     fetchAirQuality(lat, lon).then((r) => { if (stillCurrent()) setAq(r.current); }).catch(() => {});
     fetchMarine(lat, lon).then((r) => { if (stillCurrent()) setMarine(r.current); }).catch(() => {});
