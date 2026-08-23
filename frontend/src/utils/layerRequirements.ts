@@ -1,0 +1,89 @@
+/**
+ * 图层前置条件登记表。
+ *
+ * 很多图层在条件不满足时打开开关会「毫无反应」（无数据、无报错），
+ * 这里把散落在各图层组件里的条件集中登记，供图层面板做事前提示。
+ */
+
+/** 前端环境变量形式的凭据依赖。 */
+export type EnvKey = "VITE_MAPTILER_API_KEY" | "VITE_OPENWEATHER_API_KEY";
+
+export interface LayerRequirement {
+  /** 缺少该前端环境变量时，图层完全不出数据（硬依赖）。 */
+  requiresEnvKey?: EnvKey;
+  /** 缺少该前端环境变量时，功能降级但仍可用（软依赖）。 */
+  degradesWithoutEnvKey?: EnvKey;
+  /** 低于该缩放级别时不请求/不渲染数据。 */
+  minZoom?: number;
+  /**
+   * 该图层的三维表现（真实轨道/飞行高度）仅在球面投影下生效。
+   * 注意这不是「没有数据」——墨卡托下有 2D 回退图层，只是失去高度维度。
+   */
+  degradesOutsideGlobe?: boolean;
+  /** 依赖后端凭据，前端无法探测，只能固定提示。 */
+  requiresServerCredential?: string;
+}
+
+/**
+ * 只登记「不满足时用户会感到困惑」的条件。
+ * 纯粹的 minzoom 样式细节（标注在某级别才出现）不登记，避免噪音。
+ */
+export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
+  "terrain-contours": { requiresEnvKey: "VITE_MAPTILER_API_KEY", minZoom: 9 },
+  "infrastructure-buildings": { minZoom: 15 },
+  "grid-mgrs": { minZoom: 7 },
+  "broadcast-hfsdr": { minZoom: 5 },
+  "broadcast-radio": { minZoom: 6 },
+  "weather-temperature": { degradesWithoutEnvKey: "VITE_OPENWEATHER_API_KEY" },
+  "weather-precipitation": { degradesWithoutEnvKey: "VITE_OPENWEATHER_API_KEY" },
+  "weather-clouds": { degradesWithoutEnvKey: "VITE_OPENWEATHER_API_KEY" },
+  "weather-pressure": { degradesWithoutEnvKey: "VITE_OPENWEATHER_API_KEY" },
+  "conflict-events": { requiresServerCredential: "ACLED 凭据" },
+  "osint-humanitarian": { requiresServerCredential: "ReliefWeb appname" },
+  "space-satellites": { degradesOutsideGlobe: true },
+  aircraft: { degradesOutsideGlobe: true },
+};
+
+/** 一条待展示的提示。level=blocked 表示当前完全不会出数据。 */
+export interface RequirementNotice {
+  level: "blocked" | "degraded";
+  text: string;
+}
+
+function hasEnv(name: EnvKey): boolean {
+  const env = (import.meta as any).env ?? {};
+  return !!env[name];
+}
+
+/**
+ * 求出某图层当前未满足的前置条件。
+ * @param layerId 图层 ID
+ * @param zoom 当前缩放级别
+ * @param projection 当前投影
+ */
+export function requirementNotices(
+  layerId: string,
+  zoom: number,
+  projection: string,
+): RequirementNotice[] {
+  const req = LAYER_REQUIREMENTS[layerId];
+  if (!req) return [];
+  const out: RequirementNotice[] = [];
+
+  if (req.requiresEnvKey && !hasEnv(req.requiresEnvKey)) {
+    out.push({ level: "blocked", text: `未配置 ${req.requiresEnvKey}，该图层无数据` });
+  }
+  if (req.degradesWithoutEnvKey && !hasEnv(req.degradesWithoutEnvKey)) {
+    out.push({ level: "degraded", text: "未配置 OpenWeather 密钥，当前为后端插值场而非实测栅格" });
+  }
+  if (req.requiresServerCredential) {
+    out.push({ level: "degraded", text: `需服务端配置 ${req.requiresServerCredential}，未配置时为空` });
+  }
+  if (req.degradesOutsideGlobe && projection !== "globe") {
+    out.push({ level: "degraded", text: "当前为平面投影，显示 2D 位置，无真实高度" });
+  }
+  if (req.minZoom != null && zoom < req.minZoom) {
+    out.push({ level: "blocked", text: `需放大到 ${req.minZoom} 级以上才加载（当前 ${zoom.toFixed(1)}）` });
+  }
+  return out;
+}

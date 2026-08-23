@@ -6,6 +6,7 @@ import { useMapLayers } from "../../hooks/useMapLayers";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 import { freshnessOf } from "../../utils/layerFreshness";
 import { layerMatchesQuery } from "../../utils/layerSearch";
+import { requirementNotices } from "../../utils/layerRequirements";
 
 // 分组显示顺序
 const GROUP_ORDER = ["Real-time", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
@@ -201,6 +202,34 @@ function StatusNote({ st }: { st: LayerStatus }) {
   );
 }
 
+/** 图层前置条件提示：在打开开关前就告诉用户为什么可能没有数据。 */
+function RequirementNote({ layerId, zoom, projection }: { layerId: string; zoom: number; projection: string }) {
+  const notices = requirementNotices(layerId, zoom, projection);
+  if (!notices.length) return null;
+  return (
+    <div style={{ marginTop: 4, display: "flex", flexDirection: "column", gap: 2 }}>
+      {notices.map((n, i) => {
+        // blocked 复用面板既有的 empty 语义色，与 StatusNote 保持一致
+        const color = n.level === "blocked" ? "var(--elevated)" : "var(--text-faint)";
+        return (
+          <div
+            key={i}
+            style={{
+              fontSize: 9,
+              lineHeight: 1.5,
+              color,
+              borderLeft: `2px solid ${color}`,
+              paddingLeft: 6,
+            }}
+          >
+            {n.text}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function LayerPanel() {
   useMapLayers();
   const layerStatusMap = useLayerStatusStore((s) => s.status);
@@ -208,7 +237,9 @@ export default function LayerPanel() {
     satStyle, setSatStyle, satSelStyle, setSatSelStyle,
     satShowStems, setSatShowStems, satShowStemDistance, setSatShowStemDistance,
     acShowStems, setAcShowStems, acShowStemAlt, setAcShowStemAlt } = useMapStore();
-  const isGlobe = useMapStore((s) => s.projection) === "globe";
+  const zoom = useMapStore((s) => s.zoom);
+  const projection = useMapStore((s) => s.projection);
+  const isGlobe = projection === "globe";
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(loadCollapsedGroups);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
@@ -407,6 +438,7 @@ export default function LayerPanel() {
                 </label>
 
                 {st && <StatusNote st={st} />}
+                <RequirementNote layerId={layer.id} zoom={zoom} projection={projection} />
 
                 {showOpacity && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
