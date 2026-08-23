@@ -1,0 +1,79 @@
+import { describe, it, expect } from "vitest";
+import { requirementNotices, LAYER_REQUIREMENTS } from "./layerRequirements";
+
+// 本机 .env 可能真的配了密钥，所以密钥探测一律显式注入，
+// 否则同一份测试在配了/没配密钥的机器上结论相反。
+const noKeys = () => false;
+const allKeys = () => true;
+
+describe("requirementNotices", () => {
+  it("未登记的图层不产生任何提示", () => {
+    expect(requirementNotices("admin-countries", 3, "mercator", noKeys)).toEqual([]);
+  });
+
+  it("配置了密钥的图层不再提示密钥缺失", () => {
+    const n = requirementNotices("terrain-contours", 12, "mercator", allKeys);
+    expect(n).toEqual([]);
+  });
+
+  it("缩放不足时给出 blocked 提示并带上当前缩放", () => {
+    const n = requirementNotices("infrastructure-buildings", 12, "mercator", noKeys);
+    expect(n).toHaveLength(1);
+    expect(n[0].level).toBe("blocked");
+    expect(n[0].text).toContain("15");
+    expect(n[0].text).toContain("12.0");
+  });
+
+  it("缩放达标后不再提示缩放", () => {
+    expect(requirementNotices("infrastructure-buildings", 15, "mercator", noKeys)).toEqual([]);
+  });
+
+  it("缩放边界取「低于则提示」，等于阈值即放行", () => {
+    expect(requirementNotices("grid-mgrs", 6.9, "mercator", noKeys)).toHaveLength(1);
+    expect(requirementNotices("grid-mgrs", 7, "mercator", noKeys)).toHaveLength(0);
+  });
+
+  it("缺少硬依赖密钥时标为 blocked", () => {
+    const n = requirementNotices("terrain-contours", 12, "mercator", noKeys);
+    const blocked = n.filter((x) => x.level === "blocked");
+    expect(blocked.some((x) => x.text.includes("VITE_MAPTILER_API_KEY"))).toBe(true);
+  });
+
+  it("同一图层可同时给出密钥与缩放两条提示", () => {
+    // terrain-contours 既需要 MapTiler 密钥，又需要放大到 9 级
+    expect(requirementNotices("terrain-contours", 3, "mercator", noKeys)).toHaveLength(2);
+  });
+
+  it("缺少软依赖密钥时只标为 degraded，不算不可用", () => {
+    const n = requirementNotices("weather-temperature", 5, "mercator", noKeys);
+    expect(n).toHaveLength(1);
+    expect(n[0].level).toBe("degraded");
+  });
+
+  it("服务端凭据依赖恒为 degraded（前端无法探测是否已配置）", () => {
+    const n = requirementNotices("conflict-events", 5, "mercator", noKeys);
+    expect(n).toHaveLength(1);
+    expect(n[0].level).toBe("degraded");
+    expect(n[0].text).toContain("ACLED");
+  });
+
+  it("平面投影下三维图层是 degraded 而非 blocked（存在 2D 回退）", () => {
+    const n = requirementNotices("space-satellites", 5, "mercator", noKeys);
+    expect(n).toHaveLength(1);
+    expect(n[0].level).toBe("degraded");
+  });
+
+  it("球面投影下三维图层无提示", () => {
+    expect(requirementNotices("space-satellites", 5, "globe", noKeys)).toEqual([]);
+    expect(requirementNotices("aircraft", 5, "globe", noKeys)).toEqual([]);
+  });
+
+  it("登记表里的 minZoom 均为合法缩放级别", () => {
+    for (const [id, req] of Object.entries(LAYER_REQUIREMENTS)) {
+      if (req.minZoom != null) {
+        expect(req.minZoom, id).toBeGreaterThan(0);
+        expect(req.minZoom, id).toBeLessThanOrEqual(24);
+      }
+    }
+  });
+});

@@ -50,6 +50,7 @@ export interface RequirementNotice {
   text: string;
 }
 
+/** 默认的环境变量探测。测试可通过参数注入替代实现。 */
 function hasEnv(name: EnvKey): boolean {
   const env = (import.meta as any).env ?? {};
   return !!env[name];
@@ -60,20 +61,22 @@ function hasEnv(name: EnvKey): boolean {
  * @param layerId 图层 ID
  * @param zoom 当前缩放级别
  * @param projection 当前投影
+ * @param envHas 密钥探测函数；默认读 import.meta.env，测试可注入以摆脱本机 .env 影响
  */
 export function requirementNotices(
   layerId: string,
   zoom: number,
   projection: string,
+  envHas: (name: EnvKey) => boolean = hasEnv,
 ): RequirementNotice[] {
   const req = LAYER_REQUIREMENTS[layerId];
   if (!req) return [];
   const out: RequirementNotice[] = [];
 
-  if (req.requiresEnvKey && !hasEnv(req.requiresEnvKey)) {
+  if (req.requiresEnvKey && !envHas(req.requiresEnvKey)) {
     out.push({ level: "blocked", text: `未配置 ${req.requiresEnvKey}，该图层无数据` });
   }
-  if (req.degradesWithoutEnvKey && !hasEnv(req.degradesWithoutEnvKey)) {
+  if (req.degradesWithoutEnvKey && !envHas(req.degradesWithoutEnvKey)) {
     out.push({ level: "degraded", text: "未配置 OpenWeather 密钥，当前为后端插值场而非实测栅格" });
   }
   if (req.requiresServerCredential) {

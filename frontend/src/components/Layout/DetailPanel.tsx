@@ -9,7 +9,7 @@ import Meteogram from "./Meteogram";
 import apiClient from "../../api/client";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import type { AircraftMeta, ShipDetail, CurrentWeather, ForecastResponse, RadioStation, TvChannel } from "../../types";
-import { coord } from "../../utils/entityFormat";
+import { coord, observedAt, ageText } from "../../utils/entityFormat";
 
 const WX_ZH: Record<number, string> = {
   0:"晴",1:"晴间多云",2:"多云",3:"阴",45:"雾",48:"雨凇雾",
@@ -117,12 +117,16 @@ function AircraftView({ props }: { props: Record<string, any> }) {
       <Row label="航向" value={hdg} />
       <Row label="升降率" value={vr} />
       <Row label="应答机" value={props.squawk} />
+      <Row label="观测时间" value={observedAt(props.last_contact)} />
 
       <SectionTitle>趋势图表</SectionTitle>
       <Sparkline values={track?.alt} color="#48a8d8" unit="m" label="高度 (m)" />
       <Sparkline values={track?.spd} color="#44ff88" unit="km/h" label="地速 (km/h)" />
 
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        数据时效：{ageText(props.last_contact)}
+      </div>
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 2 }}>
         注册信息来自 OpenSky · 航迹为服务端连续记录 + 实时延伸
       </div>
     </div>
@@ -166,12 +170,16 @@ function ShipView({ mmsi }: { mmsi: number }) {
       <Row label="航向" value={cog} />
       <Row label="目的港" value={d.destination} />
       <Row label="ETA" value={d.eta} />
-      <Row label="位置" value={d.latitude != null ? `${d.latitude.toFixed(3)}, ${d.longitude.toFixed(3)}` : null} />
+      <Row label="位置" value={coord(d.latitude, d.longitude)} />
+      <Row label="观测时间" value={observedAt(d.ts * 1000)} />
 
       <SectionTitle>航速趋势</SectionTitle>
       <Sparkline values={track?.spd} color="#44ddaa" unit="kn" label="航速 (kn)" />
 
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
+        数据时效：{ageText(d.ts * 1000)}
+      </div>
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 2 }}>
         数据来自 AISStream · 航迹为服务端连续记录 + 实时延伸
       </div>
     </div>
@@ -191,7 +199,7 @@ function CycloneView({ name }: { name: string }) {
 
       <SectionTitle>当前状态</SectionTitle>
       <Row label="当前风速" value={cyc.windspeed != null ? `${cyc.windspeed} km/h` : null} />
-      <Row label="峰值风速" value={cyc.maxwind ? `${cyc.maxwind} km/h` : null} />
+      <Row label="峰值风速" value={cyc.maxwind != null ? `${cyc.maxwind} km/h` : null} />
       <Row label="风暴状态" value={cyc.status} />
       <Row label="告警级别" value={cyc.alert} />
       <Row label="当前位置" value={cyc.lat != null ? `${cyc.lat.toFixed(2)}°, ${cyc.lon!.toFixed(2)}°` : null} />
@@ -446,7 +454,7 @@ function HFSdrView({ props }: { props: Record<string, any> }) {
       <SectionTitle>接收机状态</SectionTitle>
       <Row label="站点名称" value={p.name || null} />
       <Row label="天线" value={p.antenna || null} />
-      <Row label="信噪比" value={p.snr ? `${p.snr} dB` : null} />
+      <Row label="信噪比" value={p.snr != null ? `${p.snr} dB` : null} />
       <Row label="可收频段" value={`${p.band_lo_khz} - ${p.band_hi_khz} kHz`} />
       <Row label="梅登黑德网格" value={p.grid || null} />
       <Row label="海拔" value={p.asl != null ? `${p.asl} m` : null} />
@@ -563,6 +571,7 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
           <Row label="气压" value={cur.pressure_msl != null ? `${Math.round(cur.pressure_msl)} hPa` : null} />
           <Row label="云量" value={cur.cloud_cover != null ? `${cur.cloud_cover}%` : null} />
           <Row label="降水" value={cur.precipitation != null ? `${cur.precipitation.toFixed(1)} mm` : null} />
+          <Row label="观测时间" value={observedAt(cur?.observation_time)} />
         </>
       )}
 
