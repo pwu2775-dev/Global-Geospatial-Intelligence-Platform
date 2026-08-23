@@ -189,12 +189,9 @@ export default function MapInteractions() {
       // 三维地球上刚点中了自定义 WebGL 图层里的航天器/航空器 → 让位，不要覆盖为天气
       if (!f && (Date.now() - satPick.t < 350 || Date.now() - acPick.t < 350)) return;
       if (!f) {
-        // 电台图层开启时，点击空白城市区域 → 右侧列出本地可收听/观看节目
-        if (useMapStore.getState().activeLayerIds.has("broadcast-radio")) {
-          setSelected({ kind: "broadcast", lat: e.lngLat.lat, lon: e.lngLat.lng });
-          return;
-        }
-        setSelected({ kind: "weather", lat: e.lngLat.lat, lon: e.lngLat.lng });
+        // 空白处统一进入位置检查器，由用户显式选择要查什么，
+        // 不再因 broadcast-radio 图层是否开启而产生不同结果。
+        setSelected({ kind: "location", lat: e.lngLat.lat, lon: e.lngLat.lng });
         return;
       }
       const id = f.layer.id;

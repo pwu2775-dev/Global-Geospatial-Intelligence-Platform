@@ -9,6 +9,7 @@ import Meteogram from "./Meteogram";
 import apiClient from "../../api/client";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import type { AircraftMeta, ShipDetail, CurrentWeather, ForecastResponse, RadioStation, TvChannel } from "../../types";
+import { coord } from "../../utils/entityFormat";
 
 const WX_ZH: Record<number, string> = {
   0:"晴",1:"晴间多云",2:"多云",3:"阴",45:"雾",48:"雨凇雾",
@@ -745,11 +746,72 @@ function BroadcastView({ lat, lon }: { lat: number; lon: number }) {
   );
 }
 
+const inspectorBtn: React.CSSProperties = {
+  textAlign: "left",
+  padding: "8px 10px",
+  fontSize: 12,
+  color: "inherit",
+  font: "inherit",
+  background: "rgba(255,255,255,0.04)",
+  border: "1px solid var(--border-2)",
+  borderRadius: 3,
+  cursor: "pointer",
+};
+
+/**
+ * 位置检查器：空白处点击的统一入口。
+ *
+ * 此前空白点击会因 broadcast-radio 图层是否开启而分别落到广播或天气，
+ * 同一个动作产生两种结果且用户无法预判。改为固定展示坐标 + 显式动作列表。
+ */
+function LocationView({ lat, lon }: { lat: number; lon: number }) {
+  const setSelected = useDataStore((s) => s.setSelected);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+
+  const copyCoord = async () => {
+    try {
+      await navigator.clipboard.writeText(`${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div>
+        <div style={{ fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.08em" }}>坐标</div>
+        <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, marginTop: 2 }}>
+          {coord(lat, lon, 5)}
+        </div>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <button type="button" onClick={() => setSelected({ kind: "weather", lat, lon })} style={inspectorBtn}>
+          查看该点气象
+        </button>
+        <button type="button" onClick={() => setSelected({ kind: "broadcast", lat, lon })} style={inspectorBtn}>
+          该地区广播电视
+        </button>
+        <button type="button" onClick={copyCoord} style={inspectorBtn}>
+          {copied ? "坐标已复制" : "复制坐标"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function DetailPanel() {
   const selected = useDataStore((s) => s.selected);
   const setSelected = useDataStore((s) => s.setSelected);
 
-  const panelWidth = selected ? (selected.kind === "weather" ? 344 : 300) : 0;
+  const panelWidth = selected ? (selected.kind === "weather" || selected.kind === "location" ? 344 : 300) : 0;
   // 发布面板宽度给右侧工具栏/地图控件,使其打开时左移避让
   useEffect(() => {
     document.documentElement.style.setProperty("--right-panel-w", `${panelWidth}px`);
@@ -766,13 +828,14 @@ export default function DetailPanel() {
     selected.kind === "airport"  ? "机场详情" :
     selected.kind === "port"     ? "港口详情" :
     selected.kind === "broadcast" ? "广播电视" :
-    selected.kind === "hfsdr"    ? "短波接收站" : "气象详情";
+    selected.kind === "hfsdr"    ? "短波接收站" :
+    selected.kind === "location" ? "位置检查器" : "气象详情";
 
   return (
     <div style={{
       position: "absolute",
       top: "var(--header-h)", right: 0, bottom: "var(--status-h)",
-      width: selected.kind === "weather" ? 344 : 300, zIndex: 16,
+      width: selected.kind === "weather" || selected.kind === "location" ? 344 : 300, zIndex: 16,
       background: "var(--bg-1)", borderLeft: "1px solid var(--border)",
       backdropFilter: "blur(20px)",
       display: "flex", flexDirection: "column",
@@ -801,6 +864,7 @@ export default function DetailPanel() {
         {selected.kind === "weather" && <WeatherView lat={selected.lat} lon={selected.lon} />}
         {selected.kind === "broadcast" && <BroadcastView lat={selected.lat} lon={selected.lon} />}
         {selected.kind === "hfsdr" && <HFSdrView props={selected.props as Record<string, any>} />}
+        {selected.kind === "location" && <LocationView lat={selected.lat} lon={selected.lon} />}
       </div>
     </div>
   );

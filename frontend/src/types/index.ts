@@ -195,6 +195,7 @@ export type Selected =
   | { kind: "port"; props: Record<string, unknown> }
   | { kind: "broadcast"; lat: number; lon: number; place?: string }
   | { kind: "hfsdr"; props: Record<string, unknown> }
+  | { kind: "location"; lat: number; lon: number }
   | null;
 
 // ---- Broadcast (radio / TV) ----
