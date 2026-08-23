@@ -29,7 +29,12 @@ class PlaceSearchResult(BaseModel):
     lat: float
     lon: float
     category: Optional[str] = None
+    place_type: Optional[str] = None
     importance: Optional[float] = None
+    # [min_lat, max_lat, min_lon, max_lon]; present when the source can express
+    # an extent (country/city/...), lets the client fit-to-bounds instead of
+    # always flying to a fixed zoom around a single point.
+    bbox: Optional[list[float]] = None
 
 
 class ReverseGeocodeResult(BaseModel):

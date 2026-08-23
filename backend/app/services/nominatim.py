@@ -28,6 +28,7 @@ class GeocodingResult:
     importance: float | None
     osm_id: int | None
     address: dict
+    bbox: list[float] | None = None
 
 
 class NominatimClient:
@@ -57,24 +58,55 @@ class NominatimClient:
         query: str,
         limit: int = 10,
         language: str = "en",
+        viewbox: tuple[float, float, float, float] | None = None,
+        bounded: bool = False,
     ) -> list[GeocodingResult]:
         """Forward geocoding: search for a place by name.
 
         Args:
             query: Place name or address to search for.
             limit: Maximum number of results.
-            language: Preferred language for results.
+            language: Preferred language for results (Nominatim accepts a
+                comma-separated fallback chain, e.g. "zh-CN,zh,en").
+            viewbox: Optional (min_lon, min_lat, max_lon, max_lat) — biases
+                ranking toward this area, or hard-restricts to it when
+                ``bounded`` is true.
+            bounded: When true with a viewbox set, only return results
+                inside that box ("仅当前视图" 检索).
 
         Returns:
             List of GeocodingResult objects.
         """
-        params = {
+        params: dict[str, str | int] = {
             "q": query,
             "format": "jsonv2",
             "limit": limit,
             "accept-language": language,
         }
+        if viewbox is not None:
+            min_lon, min_lat, max_lon, max_lat = viewbox
+            # Nominatim's viewbox corners are left,top,right,bottom.
+            params["viewbox"] = f"{min_lon},{max_lat},{max_lon},{min_lat}"
+            if bounded:
+                params["bounded"] = 1
 
+        results = await self._raw_search(params)
+
+        # Fuzzy fallback: a literal 0-result search on a name that only
+        # differs by punctuation/spacing (common with pasted addresses or
+        # CJK text with stray full-width spaces) shouldn't dead-end the
+        # search — retry once with a normalized query before giving up.
+        # Skipped for coordinate-looking queries (handled client-side) and
+        # already-normalized queries (avoid a pointless duplicate request).
+        if not results:
+            normalized = " ".join(query.replace(",", " ").split())
+            if normalized and normalized != query:
+                params["q"] = normalized
+                results = await self._raw_search(params)
+
+        return results
+
+    async def _raw_search(self, params: dict[str, str | int]) -> list[GeocodingResult]:
         try:
             response = await self.client.get(
                 f"{self.BASE_URL}/search", params=params
@@ -84,6 +116,13 @@ class NominatimClient:
 
             results: list[GeocodingResult] = []
             for item in data:
+                bbox_raw = item.get("boundingbox")
+                bbox = None
+                if bbox_raw and len(bbox_raw) == 4:
+                    try:
+                        bbox = [float(v) for v in bbox_raw]
+                    except (TypeError, ValueError):
+                        bbox = None
                 results.append(
                     GeocodingResult(
                         display_name=item.get("display_name", ""),
@@ -94,11 +133,12 @@ class NominatimClient:
                         importance=item.get("importance"),
                         osm_id=item.get("osm_id"),
                         address=item.get("address", {}),
+                        bbox=bbox,
                     )
                 )
             return results
         except httpx.HTTPError as e:
-            logger.error("Nominatim search error for '%s': %s", query, e)
+            logger.error("Nominatim search error: %s", e)
             return []
         except Exception as e:
             logger.exception("Unexpected error in Nominatim search: %s", e)

@@ -235,10 +235,30 @@ def _location_xy(location) -> tuple[float, float]:
 async def search_places(
     q: str = Query(min_length=1, description="Place name or address to search for"),
     limit: int = Query(default=10, ge=1, le=50),
-    language: str = Query(default="en"),
+    language: str = Query(
+        default="en", description="Accept-Language chain, e.g. 'zh-CN,zh,en'"
+    ),
+    viewbox: str | None = Query(
+        default=None,
+        description="min_lon,min_lat,max_lon,max_lat — biases or (with bounded=1) restricts results to this area",
+    ),
+    bounded: bool = Query(
+        default=False, description="Hard-restrict to viewbox (仅当前视图检索) instead of just biasing ranking"
+    ),
 ):
     """Search for a place by name using Nominatim geocoding."""
-    results = await nominatim_client.search(q, limit=limit, language=language)
+    box: tuple[float, float, float, float] | None = None
+    if viewbox:
+        parts = viewbox.split(",")
+        if len(parts) == 4:
+            try:
+                box = tuple(float(p) for p in parts)  # type: ignore[assignment]
+            except ValueError:
+                box = None
+
+    results = await nominatim_client.search(
+        q, limit=limit, language=language, viewbox=box, bounded=bounded and box is not None
+    )
 
     if not results:
         return []
@@ -249,7 +269,9 @@ async def search_places(
             lat=r.lat,
             lon=r.lon,
             category=f"{r.category}/{r.type}" if r.category and r.type else None,
+            place_type=r.type,
             importance=r.importance,
+            bbox=r.bbox,
         )
         for r in results
     ]
