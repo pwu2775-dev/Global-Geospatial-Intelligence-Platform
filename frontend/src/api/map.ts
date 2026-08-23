@@ -13,13 +13,30 @@ export async function fetchMapStyles(): Promise<MapStylesResponse> {
   return response.data;
 }
 
+export interface SearchPlacesOptions {
+  limit?: number;
+  signal?: AbortSignal;
+  /** Accept-Language 回退链，如 "zh-CN,zh,en"。 */
+  language?: string;
+  /** [min_lon, min_lat, max_lon, max_lat]：有此值时用于结果排序偏向或硬限定。 */
+  viewbox?: [number, number, number, number];
+  /** true 时把 viewbox 当硬限定（仅当前视图检索），否则只作排序偏向。 */
+  bounded?: boolean;
+}
+
 export async function searchPlaces(
   query: string,
-  limit = 10,
-  signal?: AbortSignal,
+  opts: SearchPlacesOptions = {},
 ): Promise<PlaceSearchResult[]> {
+  const { limit = 10, signal, language, viewbox, bounded } = opts;
   const response = await apiClient.get<PlaceSearchResult[]>("/places/search", {
-    params: { q: query, limit },
+    params: {
+      q: query,
+      limit,
+      language,
+      viewbox: viewbox?.join(","),
+      bounded: bounded && viewbox ? true : undefined,
+    },
     signal,
   });
   return response.data;

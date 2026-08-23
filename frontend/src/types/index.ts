@@ -257,7 +257,10 @@ export interface PlaceSearchResult {
   lat: number;
   lon: number;
   category: string | null;
+  place_type: string | null;
   importance: number | null;
+  /** [min_lat, max_lat, min_lon, max_lon]，仅部分结果（国家/城市等区域）提供。 */
+  bbox: [number, number, number, number] | null;
 }
 
 export interface ReverseGeocodeResult {
