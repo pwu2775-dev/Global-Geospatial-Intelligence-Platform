@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -27,7 +27,7 @@ def parse_bbox(bbox: str) -> tuple[float, float, float, float]:
         raise HTTPException(
             status_code=400,
             detail="Invalid bbox format. Use: min_lon,min_lat,max_lon,max_lat",
-        )
+        ) from None
 
     # Validate ranges
     if min_lon < -180 or min_lon > 180:

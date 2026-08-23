@@ -21,7 +21,7 @@ async def get_live_ships(
             raise ValueError
         min_lon, min_lat, max_lon, max_lat = parts
     except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid bbox")
+        raise HTTPException(status_code=400, detail="Invalid bbox") from None
 
     ships = ais_service.get_ships_in_bbox(min_lon, min_lat, max_lon, max_lat, limit)
     return {

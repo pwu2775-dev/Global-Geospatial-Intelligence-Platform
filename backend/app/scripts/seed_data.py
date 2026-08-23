@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from geoalchemy2.shape import from_shape
 from shapely.geometry import Point
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.core.database import async_session_factory
 from app.models.aircraft import AircraftPosition
 

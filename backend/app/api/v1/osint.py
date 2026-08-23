@@ -243,7 +243,7 @@ async def air_quality():
         if isinstance(arr, dict):
             arr = [arr]
         feats = []
-        for c, res in zip(cities, arr):
+        for c, res in zip(cities, arr, strict=False):
             cur = res.get("current", {})
             if cur.get("pm2_5") is None:
                 continue

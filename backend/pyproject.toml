@@ -1,0 +1,17 @@
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+# 只选真正指向缺陷的规则集：pyflakes(F)、语法/运行时错误(E4/E9)、bugbear(B)。
+# 刻意不启用 E701/E702 等排版规则——本项目大量使用紧凑单行守卫，
+# 强制换行只会制造与缺陷无关的巨大 diff。
+select = ["E4", "E9", "F", "B"]
+# B008：FastAPI 的 Depends()/Query() 必须写在默认参数里，是框架惯例而非缺陷。
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+filterwarnings = ["ignore::DeprecationWarning"]

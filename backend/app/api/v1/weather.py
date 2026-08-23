@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import time
 from datetime import datetime, timezone
@@ -20,7 +21,9 @@ from app.schemas.weather import (
 )
 from app.services.geo_service import GeoService
 from app.services.openmeteo import openmeteo_client
-from app.api.v1._errors import client_error, upstream_error
+from app.api.v1._errors import upstream_error
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/weather", tags=["weather"])
 
@@ -78,7 +81,7 @@ def _synthetic_samples(all_lats: list[float], all_lons: list[float]) -> list[dic
     NEVER swirls in fake circles. Flagged via source="synthetic-fallback".
     """
     samples: list[dict] = []
-    for lat, lon in zip(all_lats, all_lons):
+    for lat, lon in zip(all_lats, all_lons, strict=True):
         alat = abs(lat)
         rlon = math.radians(lon)
 
@@ -137,7 +140,7 @@ async def get_weather_grid(
             raise ValueError
         min_lon, min_lat, max_lon, max_lat = parts
     except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid bbox. Use: min_lon,min_lat,max_lon,max_lat")
+        raise HTTPException(status_code=400, detail="Invalid bbox. Use: min_lon,min_lat,max_lon,max_lat") from None
 
     # Clamp, then snap outward to a coarse grid so nearby viewports share cache.
     min_lon = max(-180, min(min_lon, 180))
@@ -213,6 +216,9 @@ async def _build_grid(key, min_lon, min_lat, max_lon, max_lat):
     source = "open-meteo"
 
     if bulk_data is None:
+        logger.warning(
+            "Open-Meteo grid fetch failed for %s, falling back: %s", key, last_exc
+        )
         # Prefer stale cache for this region if we ever had real data.
         if key in _grid_cache:
             return _grid_cache[key][1]
@@ -255,7 +261,6 @@ async def _build_grid(key, min_lon, min_lat, max_lon, max_lat):
     # Find min/max for each variable (for colormap normalization)
     temps = [s["temperature_2m"] for s in samples if s["temperature_2m"] is not None]
     precip = [s["precipitation"] for s in samples if s["precipitation"] is not None]
-    clouds = [s["cloud_cover"] for s in samples if s["cloud_cover"] is not None]
     pressures = [s["pressure_msl"] for s in samples if s["pressure_msl"] is not None]
 
     response_data = {
@@ -423,7 +428,7 @@ async def marine_grid(bbox: str = Query(description="min_lon,min_lat,max_lon,max
             raise ValueError
         min_lon, min_lat, max_lon, max_lat = parts
     except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid bbox")
+        raise HTTPException(status_code=400, detail="Invalid bbox") from None
     min_lon = max(-180, min(min_lon, 180)); max_lon = max(-180, min(max_lon, 180))
     min_lat = max(-90, min(min_lat, 90)); max_lat = max(-90, min(max_lat, 90))
     min_lon, min_lat, max_lon, max_lat = _snap_bbox(min_lon, min_lat, max_lon, max_lat)

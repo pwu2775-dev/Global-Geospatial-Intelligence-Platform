@@ -1,4 +1,4 @@
-.PHONY: help dev up down build logs shell ps test clean
+.PHONY: help dev up down build logs shell ps test check check-backend check-frontend lint format clean destroy-data clean-all
 
 # Default target
 help:
@@ -22,9 +22,12 @@ help:
 	@echo "  db-connect     Connect to PostgreSQL CLI"
 	@echo ""
 	@echo "Testing & Quality:"
-	@echo "  test           Run backend tests"
-	@echo "  lint           Run linter"
-	@echo "  format         Format code"
+	@echo "  check          Run the full local gate (no Docker required)"
+	@echo "  check-backend  ruff + pytest"
+	@echo "  check-frontend typecheck + vitest + build + bundle budget"
+	@echo "  test           Run backend tests inside the container"
+	@echo "  lint           Run backend ruff + frontend typecheck"
+	@echo "  format         Format backend code"
 	@echo ""
 	@echo "Database:"
 	@echo "  db-migrate     Run Alembic migrations"
@@ -87,16 +90,30 @@ db-connect:
 
 # ---- Testing ----
 
+# 容器内跑后端测试（需要先 make up）
 test:
 	docker compose -f infra/docker-compose.yml exec backend pytest -v
 
+# 本地全量门禁：不依赖 Docker，Windows/macOS/Linux 均可直接执行。
+# PostGIS 集成测试默认跳过，设置 GGIP_TEST_DATABASE_URL 后才会运行。
+check: check-backend check-frontend
+
+check-backend:
+	cd backend && python -m ruff check .
+	cd backend && python -m pytest -q
+
+check-frontend:
+	cd frontend && npm run typecheck
+	cd frontend && npm test
+	cd frontend && npm run build
+	cd frontend && npm run check:bundle
+
 lint:
-	cd backend && ruff check app/
-	cd frontend && npx eslint src/
+	cd backend && python -m ruff check .
+	cd frontend && npm run typecheck
 
 format:
-	cd backend && ruff format app/
-	cd frontend && npx prettier --write src/
+	cd backend && python -m ruff format app/
 
 # ---- Database ----
 

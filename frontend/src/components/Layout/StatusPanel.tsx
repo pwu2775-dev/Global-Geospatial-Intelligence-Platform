@@ -1,6 +1,6 @@
 /** 外部服务实时状态/延迟监控面板。 */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import APIRouter
-from app.api.v1._errors import client_error, upstream_error
+from app.api.v1._errors import upstream_error
 
 router = APIRouter(prefix="/routes", tags=["routes"])
 

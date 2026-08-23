@@ -127,7 +127,7 @@ async def fred_indicators():
     async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
         results = await asyncio.gather(*[_fred_one(client, s[0], key) for s in FRED_SERIES])
     out = []
-    for (sid, name, unit, group), res in zip(FRED_SERIES, results):
+    for (sid, name, unit, group), res in zip(FRED_SERIES, results, strict=True):
         if not res:
             continue
         out.append({"id": sid, "name": name, "unit": unit, "group": group, **res})
@@ -181,7 +181,7 @@ async def eia_energy():
     async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
         results = await asyncio.gather(*[_eia_one(client, r, s, key) for r, s, *_ in EIA_SERIES])
     out = []
-    for (route, sid, name, unit, _f), res in zip(EIA_SERIES, results):
+    for (_route, sid, name, unit, _f), res in zip(EIA_SERIES, results, strict=True):
         if not res:
             continue
         out.append({"id": sid, "name": name, "unit": unit, **res})

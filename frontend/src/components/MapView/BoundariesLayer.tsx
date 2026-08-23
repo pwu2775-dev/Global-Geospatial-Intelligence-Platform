@@ -6,7 +6,6 @@
  */
 
 import { useEffect, useRef, useCallback } from "react";
-import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
