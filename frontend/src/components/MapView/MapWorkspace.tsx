@@ -22,6 +22,7 @@ import TideLayer from "./TideLayer";
 import WeatherHeatmap from "./WeatherHeatmap";
 import CycloneLayer from "./CycloneLayer";
 import AirportsLayer from "./AirportsLayer";
+import SearchResultMarker from "./SearchResultMarker";
 import PortsLayer from "./PortsLayer";
 import ShipLayer from "./ShipLayer";
 import TerrainLayer from "./TerrainLayer";
@@ -108,6 +109,7 @@ export default function MapWorkspace() {
           <AirportsLayer />
           <PortsLayer />
           <ShipLayer />
+          <SearchResultMarker />
         </ErrorBoundary>
 
         <LegendBar />

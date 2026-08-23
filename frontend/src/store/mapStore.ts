@@ -81,6 +81,10 @@ interface MapState {
   // 不是固定量纲）。图例读这个而不是写死的数字，否则图例会撒谎。
   weatherRanges: Record<string, [number, number]> | null;
 
+  // 地点搜索选中的结果——飞过去/拉伸镜头之后地图上如果什么都不画，
+  // 用户在一堆同名地名标签里根本认不出真正命中的是哪个点。
+  searchMarker: { lat: number; lon: number; label: string } | null;
+
   // Actions
   setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
   setBasemaps: (basemaps: Basemap[]) => void;
@@ -104,6 +108,7 @@ interface MapState {
   setCursor: (c: [number, number] | null) => void;
   setCameraAltitude: (m: number) => void;
   setWeatherRanges: (r: Record<string, [number, number]> | null) => void;
+  setSearchMarker: (m: { lat: number; lon: number; label: string } | null) => void;
   flyTo: (lat: number, lon: number, zoom?: number) => void;
 }
 
@@ -141,12 +146,14 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   cursor: null,
   cameraAltitude: 0,
   weatherRanges: null,
+  searchMarker: null,
 
   setViewport: (viewport) => set(viewport),
 
   setCursor: (cursor) => set({ cursor }),
   setCameraAltitude: (cameraAltitude) => set({ cameraAltitude }),
   setWeatherRanges: (weatherRanges) => set({ weatherRanges }),
+  setSearchMarker: (searchMarker) => set({ searchMarker }),
 
   setMeasureMode: (measureMode) => set({ measureMode, queryMode: "off" }),
 

@@ -6,13 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   searchPlaces: vi.fn(),
   flyTo: vi.fn(),
+  setSearchMarker: vi.fn(),
   fitBounds: vi.fn(),
   getBounds: vi.fn(),
 }));
 
 vi.mock("../../api/map", () => ({ searchPlaces: mocks.searchPlaces }));
 vi.mock("../../store/mapStore", () => ({
-  useMapStore: (selector?: any) => (selector ? selector({ flyTo: mocks.flyTo }) : { flyTo: mocks.flyTo }),
+  useMapStore: (selector?: any) => {
+    const state = { flyTo: mocks.flyTo, setSearchMarker: mocks.setSearchMarker };
+    return selector ? selector(state) : state;
+  },
 }));
 vi.mock("../MapView/MapView", () => ({
   useMap: () => ({ getBounds: mocks.getBounds, fitBounds: mocks.fitBounds }),
@@ -116,12 +120,33 @@ describe("SearchBox 坐标直接定位", () => {
     expect(mocks.flyTo).toHaveBeenCalledWith(31.2, 121.5, 14);
   });
 
+  it("选中坐标选项会在地图上放置命中标记", () => {
+    mocks.searchPlaces.mockResolvedValue([]);
+    render(<SearchBox />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "31.2, 121.5" } });
+    fireEvent.click(screen.getByText(/识别为坐标/));
+    expect(mocks.setSearchMarker).toHaveBeenCalledWith(
+      expect.objectContaining({ lat: 31.2, lon: 121.5 }),
+    );
+  });
+
   it("非坐标文本不出现坐标选项", async () => {
     mocks.searchPlaces.mockResolvedValue([place("Shanghai")]);
     render(<SearchBox />);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "shanghai" } });
     expect(screen.queryByText(/识别为坐标/)).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  });
+
+  it("清空搜索框会撤下地图上的命中标记", () => {
+    mocks.searchPlaces.mockResolvedValue([]);
+    render(<SearchBox />);
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "31.2, 121.5" } });
+    fireEvent.click(screen.getByText(/识别为坐标/));
+    mocks.setSearchMarker.mockClear();
+    fireEvent.change(input, { target: { value: "" } });
+    expect(mocks.setSearchMarker).toHaveBeenCalledWith(null);
   });
 });
 
@@ -183,6 +208,9 @@ describe("SearchBox 区域结果定位", () => {
 
     expect(mocks.fitBounds).toHaveBeenCalled();
     expect(mocks.flyTo).not.toHaveBeenCalled();
+    expect(mocks.setSearchMarker).toHaveBeenCalledWith(
+      expect.objectContaining({ lat: 1, lon: 2, label: "France" }),
+    );
   });
 
   it("bbox 跨度很小（POI 量级）时仍用固定缩放飞过去", async () => {

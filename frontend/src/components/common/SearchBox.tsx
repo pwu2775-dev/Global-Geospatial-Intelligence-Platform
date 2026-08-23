@@ -43,6 +43,7 @@ export default function SearchBox() {
   const generationRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const flyTo = useMapStore((s) => s.flyTo);
+  const setSearchMarker = useMapStore((s) => s.setSearchMarker);
   const map = useMap();
 
   const coordResult = useMemo(() => parseCoordinateQuery(query), [query]);
@@ -58,6 +59,8 @@ export default function SearchBox() {
     if (trimmed.length < 2) {
       setResults([]); setLoading(false); setError("");
       if (!coordResult) setIsOpen(false);
+      // 搜索框清空即视为"不再关注某个搜索结果"，地图上的命中标记一并撤下。
+      if (!trimmed) setSearchMarker(null);
       return;
     }
 
@@ -109,6 +112,7 @@ export default function SearchBox() {
 
   const selectCoord = (c: ParsedCoordinate) => {
     flyTo(c.lat, c.lon, 14);
+    setSearchMarker({ lat: c.lat, lon: c.lon, label: c.label });
     setQuery(c.label);
     setIsOpen(false);
   };
@@ -125,6 +129,9 @@ export default function SearchBox() {
     } else {
       flyTo(place.lat, place.lon, 12);
     }
+    // 结果分布在一堆同名的底图城市标签里，飞过去/拉伸镜头之后如果什么都不画，
+    // 用户根本认不出真正命中的是哪个点——地图上必须留一个我们自己画的标记。
+    setSearchMarker({ lat: place.lat, lon: place.lon, label: place.display_name });
     setQuery(place.display_name);
     setIsOpen(false);
   };
