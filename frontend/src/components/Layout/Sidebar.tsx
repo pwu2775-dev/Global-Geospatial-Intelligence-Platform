@@ -284,18 +284,21 @@ function AircraftPanel() {
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const [q, setQ] = useState("");
 
-  if (!aircraft.length) {
+  // 这份列表严格限定在"当前地图视野"内——移动地图后旧目标不是消失了，只是
+  // 飞出了视野范围。之前 aircraft.length===0 时会把整个面板（含用户刚打的
+  // 筛选词输入框）换成一段说明文字，输入框跟着一起从视觉上消失，看起来像
+  // 出了故障。现在筛选框恒定可见，且明确区分"这片视野真的没有目标"与
+  // "你搜的目标飞出视野了"两种情况。
+  if (!activeLayerIds.has("aircraft")) {
     return (
       <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.8, paddingTop: 4 }}>
-        当前视野内暂无航班数据。请移动/放大到有航班的区域。
-        {!activeLayerIds.has("aircraft") && (
-          <div style={{ marginTop: 10 }}>
-            <button onClick={() => toggleLayer("aircraft")} style={{
-              padding: "6px 12px", cursor: "pointer", fontSize: 11,
-              border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)",
-            }}>启用航班图层</button>
-          </div>
-        )}
+        航班图层未开启。
+        <div style={{ marginTop: 10 }}>
+          <button onClick={() => toggleLayer("aircraft")} style={{
+            padding: "6px 12px", cursor: "pointer", fontSize: 11,
+            border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)",
+          }}>启用航班图层</button>
+        </div>
       </div>
     );
   }
@@ -355,24 +358,35 @@ function AircraftPanel() {
         </div>
       )}
 
-      <div className="section-label">按注册国分布</div>
-      <div style={{ marginBottom: 12 }}>
-        {Object.entries(byCountry).sort(([, a], [, b]) => b - a).slice(0, 8).map(([country, count]) => (
-          <div key={country} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px solid var(--border-2)", fontSize: 11 }}>
-            <span style={{ color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{country}</span>
-            <span style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--text-1)" }}>{count}</span>
+      {aircraft.length > 0 && (
+        <>
+          <div className="section-label">按注册国分布</div>
+          <div style={{ marginBottom: 12 }}>
+            {Object.entries(byCountry).sort(([, a], [, b]) => b - a).slice(0, 8).map(([country, count]) => (
+              <div key={country} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px solid var(--border-2)", fontSize: 11 }}>
+                <span style={{ color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{country}</span>
+                <span style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--text-1)" }}>{count}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
       <div className="section-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span>航班列表</span><span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{list.length}</span>
+        <span>航班列表 · 当前视野</span><span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{list.length}</span>
       </div>
       <input
         value={q} onChange={(e) => setQ(e.target.value)} placeholder="按呼号 / ICAO24 过滤…"
         style={{ width: "100%", boxSizing: "border-box", padding: "6px 8px", margin: "6px 0 4px", fontSize: 11,
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }}
       />
+      {list.length === 0 && (
+        <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7, padding: "8px 2px" }}>
+          {ql
+            ? `未找到匹配「${q}」的目标——可能已飞出当前视野，或已降落/信号丢失。清空筛选词可查看视野内全部目标。`
+            : "当前视野内暂无航班数据。请移动/放大到有航班的区域。"}
+        </div>
+      )}
       <div>
         {list.map((a) => (
           <div key={a.icao24} onClick={() => open(a)} style={{
