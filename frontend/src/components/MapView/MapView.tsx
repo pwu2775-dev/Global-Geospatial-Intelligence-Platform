@@ -162,10 +162,15 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const currentBM = useRef("carto-dark");
   const cleanupNavRef = useRef<(() => void) | null>(null);
 
-  const { longitude, latitude, zoom, activeBasemapId, activeLayerIds, setViewport } = useMapStore();
+  const longitude = useMapStore((s) => s.longitude);
+  const latitude = useMapStore((s) => s.latitude);
+  const zoom = useMapStore((s) => s.zoom);
+  const activeBasemapId = useMapStore((s) => s.activeBasemapId);
+  const activeLayerIds = useMapStore((s) => s.activeLayerIds);
+  const setViewport = useMapStore((s) => s.setViewport);
   const flyTarget = useMapStore((s) => s.flyTarget);
   const projection = useMapStore((s) => s.projection);
-  const { aircraft } = useDataStore();
+  const aircraft = useDataStore((s) => s.aircraft);
   const showAircraft = activeLayerIds.has("aircraft");
 
   // 飞向目标（搜索、点击气旋列表等触发）
