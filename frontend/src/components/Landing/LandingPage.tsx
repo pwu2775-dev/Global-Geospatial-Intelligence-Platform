@@ -301,10 +301,10 @@ const ICON: Record<string, string> = {
 };
 
 const FEATURES: { icon: string; title: string; desc: string }[] = [
-  { icon: "track", title: "实时态势追踪", desc: "航班 ADS-B · 船舶 AIS · 在轨航天器 SGP4" },
-  { icon: "infra", title: "全球基础设施", desc: "电网 · 油气 · 海底光缆 · 数据中心 · 核设施" },
-  { icon: "conflict", title: "冲突与安全", desc: "实时战线 · 冲突区 · 军事设施 · 僵尸网络 C2" },
-  { icon: "weather", title: "气象与环境", desc: "风场 · 降水 · 台风 · 空气质量 · 官方预警" },
+  { icon: "track", title: "准实时目标追踪", desc: "航班 ADS-B · 船舶 AIS · 在轨航天器 SGP4" },
+  { icon: "infra", title: "基础设施图层", desc: "电网 · 油气 · 海底光缆 · 数据中心 · 核设施" },
+  { icon: "conflict", title: "冲突与安全", desc: "战线态势 · 冲突区 · 军事设施 · 僵尸网络 C2" },
+  { icon: "weather", title: "气象与环境", desc: "风场 · 降水 · 台风 · 空气质量 · 美国官方预警" },
   { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索" },
   { icon: "tools", title: "专业测量分析", desc: "测距测面 · 路线规划 · 地形剖面 · OSM 查询" },
 ];
@@ -335,10 +335,10 @@ export default function LandingPage() {
   }, []);
 
   const counters = [
-    { label: "在线航班", value: stats.aircraft, unit: "架", live: true },
-    { label: "在线船舶", value: stats.ships, unit: "艘", live: true },
+    { label: "追踪中航班", value: stats.aircraft, unit: "架", live: true },
+    { label: "追踪中船舶", value: stats.ships, unit: "艘", live: true },
     { label: "在轨航天器", value: stats.sats, unit: "个", live: true },
-    { label: "数据图层", value: stats.layers, unit: "层", live: false },
+    { label: "可用图层", value: stats.layers, unit: "层", live: false },
   ];
   const resolvedStats = Object.values(stats).filter((value) => value !== null);
   const healthyStats = resolvedStats.filter((value) => value !== -1).length;
@@ -387,11 +387,11 @@ export default function LandingPage() {
           <FlightTracks />
 
           <div className="ggipl-brief">
-            <div className="ggipl-eyebrow ggipl-rise">实 时 · 全 球 · 多 源 情 报</div>
+            <div className="ggipl-eyebrow ggipl-rise">多 源 汇 聚 · 公 开 情 报</div>
             <h1 className="ggipl-h1 ggipl-rise ggipl-d1">全球地理空间<span className="ggipl-live">情报平台</span></h1>
             <div className="ggipl-h1sub ggipl-rise ggipl-d1">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · 无需登录</div>
             <p className="ggipl-lede ggipl-rise ggipl-d2">
-              汇聚航空、海事、航天、能源、气象、冲突与开源情报，于一张 WebGL 地图上实现全球态势的实时感知、专业测量与多维分析。
+              汇聚航空、海事、航天、能源、气象、冲突与开源情报，在一张 WebGL 地图上并置呈现。航班与船舶取自准实时公开信源，设施、航线与边界为静态汇编，部分图层仅覆盖特定国家或地区。
             </p>
             <div className="ggipl-actions ggipl-rise ggipl-d2">
               <button className="ggipl-btn" onClick={() => setView("map")}>
@@ -405,19 +405,22 @@ export default function LandingPage() {
             <div className="ggipl-counters ggipl-rise ggipl-d3">
               {counters.map((c) => <Counter key={c.label} {...c} />)}
             </div>
+            <p className="ggipl-ct-note ggipl-rise ggipl-d3">
+              以上为本次打开页面时向各统计接口取得的一次快照：航班、船舶来自 ADS-B 与 AIS 公开信源，在轨航天器按选定星组的 TLE 推算，可用图层为当前可加载的叠加图层数；显示「—」表示该接口未启用或暂不可达。
+            </p>
           </div>
         </main>
 
         <div className="ggipl-rail">
           <div className="ggipl-caps">
             {FEATURES.map((f) => (
-              <div key={f.title} className="ggipl-cap">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5"><path d={ICON[f.icon]} /></svg>
-                <div>
-                  <h3>{f.title}</h3>
-                  <p>{f.desc}</p>
-                </div>
-              </div>
+              <button key={f.title} type="button" className="ggipl-cap" onClick={() => setView("map")}>
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5" aria-hidden><path d={ICON[f.icon]} /></svg>
+                <span className="ggipl-cap-body">
+                  <span className="ggipl-cap-t">{f.title}</span>
+                  <span className="ggipl-cap-d">{f.desc}</span>
+                </span>
+              </button>
             ))}
           </div>
           <div className="ggipl-foot">
@@ -567,12 +570,21 @@ const LANDING_CSS = `
 .ggipl-ct-u { font-size: 10px; color: var(--text-dim); margin-left: 3px; font-family: var(--font-body); font-weight: 400; }
 .ggipl-ct-l { margin-top: 8px; font-size: 11px; color: var(--text-dim); letter-spacing: .05em; display: flex; align-items: center; gap: 6px; }
 .ggipl-ct-l i { width: 5px; height: 5px; border-radius: 50%; background: var(--live); animation: ggipPulse 2.4s ease-in-out infinite; }
+.ggipl-ct-note {
+  margin: clamp(9px, 1.4vh, 14px) 0 0; max-width: 540px;
+  font-family: var(--font-mono); font-size: 9.5px; line-height: 1.65;
+  color: var(--text-faint);
+}
 
 .ggipl-rail { position: relative; z-index: 8; background: rgba(10,10,10,.86); backdrop-filter: blur(8px); }
 .ggipl-caps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+/* 能力卡是真按钮（点击进入地图），因此需要完整重置浏览器默认按钮样式 */
 .ggipl-cap {
+  -webkit-appearance: none; appearance: none;
+  margin: 0; width: 100%; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
   padding: clamp(9px, 1.5vh, 15px) clamp(10px, 1.3vw, 20px);
-  border-right: 1px solid var(--border-subtle);
+  border: 0; border-right: 1px solid var(--border-subtle);
   display: flex; gap: 10px; align-items: flex-start;
   transition: background .16s, box-shadow .16s;
 }
@@ -580,8 +592,9 @@ const LANDING_CSS = `
 /* 描边用 inset 阴影而不是 border，避免 hover 时挤动网格 */
 .ggipl-cap:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--live); }
 .ggipl-cap svg { flex: 0 0 auto; margin-top: 1px; }
-.ggipl-cap h3 { margin: 0 0 3px; font-size: 12.5px; font-weight: 700; color: var(--text); line-height: 1.3; }
-.ggipl-cap p { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--text-muted); }
+.ggipl-cap-body { display: block; }
+.ggipl-cap-t { display: block; margin: 0 0 3px; font-size: 12.5px; font-weight: 700; color: var(--text); line-height: 1.3; }
+.ggipl-cap-d { display: block; margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--text-muted); }
 
 .ggipl-foot {
   padding: 8px clamp(20px, 4vw, 80px) 10px; border-top: 1px solid var(--border);
