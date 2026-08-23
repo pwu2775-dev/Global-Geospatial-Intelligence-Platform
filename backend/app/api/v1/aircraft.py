@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 from geoalchemy2.shape import to_shape
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -86,7 +86,7 @@ async def _fetch_tile(client, clat: float, clon: float) -> list:
     return []
 
 
-async def _fetch_adsb_region(min_lon, min_lat, max_lon, max_lat, limit) -> list:
+async def _fetch_adsb_region(min_lon, min_lat, max_lon, max_lat) -> list:
     """Dense real-time aircraft for a bbox via community ADS-B (airplanes.live /
     adsb.lol). Tiles onto a fixed 5° grid; cached tiles are used instantly and
     only a small budget of NEW tiles is fetched per request, so panning/zoom is
@@ -134,7 +134,9 @@ async def _fetch_adsb_region(min_lon, min_lat, max_lon, max_lat, limit) -> list:
         now = time.time()
         for k in [k for k, v in _tile_cache.items() if now - v[0] > _TILE_TTL]:
             _tile_cache.pop(k, None)
-    return list(seen.values())[:limit]
+    # 不在这里截断——把完整匹配集交给调用方，让它既能截断又能知道
+    # 截断前有多少条，从而向前端披露"这不是全部"（避免密集空域看起来完整）。
+    return list(seen.values())
 
 
 def _location_xy(location) -> tuple[float, float]:
@@ -170,6 +172,7 @@ def _to_response(p: AircraftPosition) -> AircraftPositionResponse:
 
 @router.get("/live", response_model=list[AircraftPositionResponse])
 async def get_live_aircraft(
+    response: Response,
     bbox: str | None = Query(
         default=None,
         description="Bounding box: min_lon,min_lat,max_lon,max_lat",
@@ -179,7 +182,13 @@ async def get_live_aircraft(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get live aircraft positions. Optionally filter by bounding box."""
+    """Get live aircraft positions. Optionally filter by bounding box.
+
+    Sets X-Total-Matched / X-Truncated response headers (not the JSON body,
+    to avoid a breaking shape change) so the client can tell a dense-airspace
+    view apart from "this is genuinely everything" — silently truncating a
+    packed bbox to `limit` with no signal would look complete when it isn't.
+    """
     service = GeoService(db)
 
     if bbox:
@@ -200,7 +209,10 @@ async def get_live_aircraft(
     # use it (even if momentarily sparse) — the global OpenSky DB is empty over
     # much of Asia and would make aircraft vanish.
     if bbox:
-        return (await _fetch_adsb_region(min_lon, min_lat, max_lon, max_lat, limit))[:limit]
+        matched = await _fetch_adsb_region(min_lon, min_lat, max_lon, max_lat)
+        response.headers["X-Total-Matched"] = str(len(matched))
+        response.headers["X-Truncated"] = "true" if len(matched) > limit else "false"
+        return matched[:limit]
 
     # No bbox (rare) → global DB (OpenSky-backed)
     positions = await service.get_aircraft_in_bbox(

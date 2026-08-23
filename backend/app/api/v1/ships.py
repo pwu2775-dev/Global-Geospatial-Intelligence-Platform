@@ -23,10 +23,12 @@ async def get_live_ships(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid bbox") from None
 
-    ships = ais_service.get_ships_in_bbox(min_lon, min_lat, max_lon, max_lat, limit)
+    ships, matched = ais_service.get_ships_in_bbox(min_lon, min_lat, max_lon, max_lat, limit)
     return {
         "ships": ships,
         "count": len(ships),
+        "matched": matched,
+        "truncated": matched > len(ships),
         "connected": ais_service.connected,
     }
 

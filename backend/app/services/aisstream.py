@@ -64,17 +64,21 @@ class AISService:
     def get_ships_in_bbox(
         self, min_lon: float, min_lat: float, max_lon: float, max_lat: float,
         limit: int = 3000,
-    ) -> list[dict]:
+    ) -> tuple[list[dict], int]:
+        """Returns (ships capped at `limit`, total matches before capping).
+
+        The second value lets the caller tell the client a dense strait/port
+        was silently truncated apart from "this genuinely is everything" —
+        without it a packed bbox looks complete when it isn't.
+        """
         now = time.time()
-        out: list[dict] = []
+        matched: list[dict] = []
         for s in self._ships.values():
             if s["latitude"] is None or now - s["ts"] > _STALE_SECONDS:
                 continue
             if min_lat <= s["latitude"] <= max_lat and min_lon <= s["longitude"] <= max_lon:
-                out.append({k: s[k] for k in self._SLIM_KEYS})  # exclude heavy trail
-                if len(out) >= limit:
-                    break
-        return out
+                matched.append({k: s[k] for k in self._SLIM_KEYS})  # exclude heavy trail
+        return matched[:limit], len(matched)
 
     def get_ship(self, mmsi: int) -> dict | None:
         s = self._ships.get(mmsi)

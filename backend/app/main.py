@@ -63,6 +63,9 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # 自定义响应头默认不在浏览器 CORS 安全清单里，不显式暴露前端读不到——
+        # X-Total-Matched/X-Truncated 用于向前端披露密集目标被截断（见 aircraft.py）。
+        expose_headers=["X-Total-Matched", "X-Truncated"],
     )
 
     # Mount routers
