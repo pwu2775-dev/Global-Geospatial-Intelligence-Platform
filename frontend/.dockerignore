@@ -3,5 +3,3 @@ dist/
 coverage/
 *.log
 .env*
-public/media/landing-loop.mp4
-public/media/landing-loop.webm
