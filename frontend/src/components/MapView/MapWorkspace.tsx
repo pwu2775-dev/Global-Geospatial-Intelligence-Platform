@@ -23,6 +23,7 @@ import WeatherHeatmap from "./WeatherHeatmap";
 import CycloneLayer from "./CycloneLayer";
 import AirportsLayer from "./AirportsLayer";
 import SearchResultMarker from "./SearchResultMarker";
+import WaybackDateGrid from "./WaybackDateGrid";
 import PortsLayer from "./PortsLayer";
 import ShipLayer from "./ShipLayer";
 import TerrainLayer from "./TerrainLayer";
@@ -110,6 +111,7 @@ export default function MapWorkspace() {
           <PortsLayer />
           <ShipLayer />
           <SearchResultMarker />
+          <WaybackDateGrid />
         </ErrorBoundary>
 
         <LegendBar />

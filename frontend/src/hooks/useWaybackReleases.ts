@@ -8,8 +8,11 @@ import { useEffect, useState } from "react";
 
 export interface WaybackRelease {
   releaseNum: number;
-  date: string; // YYYY-MM-DD，从 itemTitle 解析
+  date: string; // YYYY-MM-DD，从 itemTitle 解析（发布批次日期，不是拍摄日期）
   title: string;
+  // 该批次对应的 Esri 影像元数据服务——查某一点"实际拍摄日期"要用这个，
+  // 每个批次版本不同，不能全用最新那个查旧批次。
+  metadataLayerUrl: string;
 }
 
 const CONFIG_URL = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json";
@@ -22,9 +25,14 @@ function parseDate(title: string): string {
 async function fetchReleases(): Promise<WaybackRelease[]> {
   const res = await fetch(CONFIG_URL);
   if (!res.ok) throw new Error(`wayback config ${res.status}`);
-  const data: Record<string, { itemTitle: string }> = await res.json();
+  const data: Record<string, { itemTitle: string; metadataLayerUrl: string }> = await res.json();
   return Object.entries(data)
-    .map(([releaseNum, v]) => ({ releaseNum: Number(releaseNum), date: parseDate(v.itemTitle), title: v.itemTitle }))
+    .map(([releaseNum, v]) => ({
+      releaseNum: Number(releaseNum),
+      date: parseDate(v.itemTitle),
+      title: v.itemTitle,
+      metadataLayerUrl: v.metadataLayerUrl,
+    }))
     .sort((a, b) => (a.date < b.date ? 1 : -1)); // 新→旧
 }
 

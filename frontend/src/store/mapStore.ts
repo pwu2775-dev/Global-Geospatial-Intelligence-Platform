@@ -70,6 +70,11 @@ interface MapState {
   // 右下角比例尺开关
   showScaleBar: boolean;
 
+  // 启用更大缩放等级——默认上限已对齐各栅格源真实可用的最深分辨率（Esri 系
+  // z19，超过这一级服务端只返回占位空白图），开启后进一步放宽到 z22，
+  // 允许在没有更细瓦片时继续数字放大（清晰度会下降，用户明确要更贴近观察时用）。
+  maxZoomExtended: boolean;
+
   // Imperative fly target (MapView watches this to animate the camera)
   flyTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
 
@@ -88,6 +93,11 @@ interface MapState {
   // 历史卫星影像（Esri Wayback）当前选中的发布批次号；null 表示还没加载到发布列表，
   // 用最新一批做兜底渲染。不持久化——每次进来都从最新历史影像开始看。
   waybackReleaseNum: number | null;
+
+  // 历史影像"确切拍摄日期"网格开关——Wayback 的发布日期只是"这一批瓦片打包发布的
+  // 日期"，同一批里不同区域实际拍摄时间可能差好几年（老区域没更新，沿用旧底片）。
+  // 开了之后按屏幕格子逐格查询 Esri 影像元数据服务，标出这一片视野里各处真实拍摄日期。
+  showWaybackDates: boolean;
 
   // Actions
   setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
@@ -109,11 +119,13 @@ interface MapState {
   setAcShowStems: (v: boolean) => void;
   setAcShowStemAlt: (v: boolean) => void;
   setShowScaleBar: (v: boolean) => void;
+  setMaxZoomExtended: (v: boolean) => void;
   setCursor: (c: [number, number] | null) => void;
   setCameraAltitude: (m: number) => void;
   setWeatherRanges: (r: Record<string, [number, number]> | null) => void;
   setSearchMarker: (m: { lat: number; lon: number; label: string } | null) => void;
   setWaybackReleaseNum: (n: number | null) => void;
+  setShowWaybackDates: (v: boolean) => void;
   flyTo: (lat: number, lon: number, zoom?: number) => void;
 }
 
@@ -147,12 +159,14 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   acShowStems: true,
   acShowStemAlt: false,
   showScaleBar: true,
+  maxZoomExtended: false,
   flyTarget: null,
   cursor: null,
   cameraAltitude: 0,
   weatherRanges: null,
   searchMarker: null,
   waybackReleaseNum: null,
+  showWaybackDates: false,
 
   setViewport: (viewport) => set(viewport),
 
@@ -161,6 +175,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setWeatherRanges: (weatherRanges) => set({ weatherRanges }),
   setSearchMarker: (searchMarker) => set({ searchMarker }),
   setWaybackReleaseNum: (waybackReleaseNum) => set({ waybackReleaseNum }),
+  setShowWaybackDates: (showWaybackDates) => set({ showWaybackDates }),
 
   setMeasureMode: (measureMode) => set({ measureMode, queryMode: "off" }),
 
@@ -178,6 +193,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setAcShowStems: (acShowStems) => set({ acShowStems }),
   setAcShowStemAlt: (acShowStemAlt) => set({ acShowStemAlt }),
   setShowScaleBar: (showScaleBar) => set({ showScaleBar }),
+  setMaxZoomExtended: (maxZoomExtended) => set({ maxZoomExtended }),
 
   setBasemaps: (basemaps) => set({ basemaps }),
 
@@ -225,6 +241,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     acShowStems: s.acShowStems,
     acShowStemAlt: s.acShowStemAlt,
     showScaleBar: s.showScaleBar,
+    maxZoomExtended: s.maxZoomExtended,
     _layers: Array.from(s.activeLayerIds),
   }) as any,
   // Set 无法直接 JSON 化：恢复时由数组重建

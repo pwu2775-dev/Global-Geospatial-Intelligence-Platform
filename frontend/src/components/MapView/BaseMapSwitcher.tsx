@@ -33,6 +33,8 @@ function WaybackReleasePicker() {
   const { releases, loading, error } = useWaybackReleases();
   const releaseNum = useMapStore((s) => s.waybackReleaseNum);
   const setReleaseNum = useMapStore((s) => s.setWaybackReleaseNum);
+  const showDates = useMapStore((s) => s.showWaybackDates);
+  const setShowDates = useMapStore((s) => s.setShowWaybackDates);
 
   // 批次列表到位后，若还没选过日期，默认落到最新一批（releases[0] 已按日期新→旧排序）。
   useEffect(() => {
@@ -49,20 +51,29 @@ function WaybackReleasePicker() {
     return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 2px" }}>历史批次列表拉取失败，暂显示最新影像。</div>;
   }
 
+  // 拖拽方向要符合直觉：左=更早，右=更近。releases 本身是新→旧排好序的（idx 0 最新），
+  // 滑块位置 pos 反过来，0 在最左＝最旧的一批，方便一拖到底就看到"最早能看到的样子"。
+  const oldest = releases[releases.length - 1];
+  const newest = releases[0];
+  const pos = idx >= 0 ? releases.length - 1 - idx : releases.length - 1;
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "6px 2px 2px" }}>
-      <select
-        value={releaseNum ?? releases[0].releaseNum}
-        onChange={(e) => setReleaseNum(Number(e.target.value))}
-        style={{
-          width: "100%", padding: "6px 8px", fontSize: 11, cursor: "pointer",
-          background: "var(--bg-2, #10161f)", color: "var(--text-1)", border: "1px solid var(--border-2)",
-        }}
-      >
-        {releases.map((r) => (
-          <option key={r.releaseNum} value={r.releaseNum}>{r.date}</option>
-        ))}
-      </select>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 2px 2px" }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--accent-hi)", textAlign: "center" }}>
+        {current?.date ?? newest.date}
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={releases.length - 1}
+        value={pos}
+        onChange={(e) => setReleaseNum(releases[releases.length - 1 - Number(e.target.value)].releaseNum)}
+        style={{ width: "100%", cursor: "pointer", accentColor: "var(--accent, #44ff88)" }}
+      />
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)" }}>
+        <span>{oldest.date}</span>
+        <span>{newest.date}</span>
+      </div>
       <div style={{ display: "flex", gap: 4 }}>
         <button
           disabled={idx < 0 || idx >= releases.length - 1}
@@ -92,6 +103,13 @@ function WaybackReleasePicker() {
           第 {releases.length - idx} / {releases.length} 批 · 部分区域影像可到亚米级，具体分辨率随地区而异
         </div>
       )}
+      <label style={{
+        display: "flex", alignItems: "center", gap: 6, cursor: "pointer", padding: "4px 2px 0",
+        fontSize: 10, color: "var(--text-2)",
+      }}>
+        <input type="checkbox" checked={showDates} onChange={(e) => setShowDates(e.target.checked)} />
+        显示各处实际拍摄日期（发布日期≠拍摄日期，同批次内不同区域可能差好几年）
+      </label>
     </div>
   );
 }

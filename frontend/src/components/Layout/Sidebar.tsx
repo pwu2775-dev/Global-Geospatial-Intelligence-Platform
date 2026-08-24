@@ -505,6 +505,8 @@ export default function Sidebar() {
   const setView = useUIStore((s) => s.setView);
   const showScaleBar = useMapStore((s) => s.showScaleBar);
   const setShowScaleBar = useMapStore((s) => s.setShowScaleBar);
+  const maxZoomExtended = useMapStore((s) => s.maxZoomExtended);
+  const setMaxZoomExtended = useMapStore((s) => s.setMaxZoomExtended);
 
   const handleTabClick = (id: Tab) => {
     if (collapsed) { setCollapsed(false); setActiveTab(id); }
@@ -674,6 +676,21 @@ export default function Sidebar() {
                     </div>
                     <div className="toggle-switch" style={{ flexShrink: 0 }}>
                       <input type="checkbox" checked={showScaleBar} onChange={() => setShowScaleBar(!showScaleBar)} />
+                      <span className="toggle-slider" />
+                    </div>
+                  </label>
+                  <label style={{
+                    display: "flex", alignItems: "center", justifyContent: "space-between",
+                    cursor: "pointer", gap: 10, padding: "6px 0",
+                  }}>
+                    <div>
+                      <div style={{ fontSize: 12, color: "var(--text-1)" }}>启用更大缩放等级</div>
+                      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>
+                        超出瓦片真实分辨率后继续放大（清晰度会下降）
+                      </div>
+                    </div>
+                    <div className="toggle-switch" style={{ flexShrink: 0 }}>
+                      <input type="checkbox" checked={maxZoomExtended} onChange={() => setMaxZoomExtended(!maxZoomExtended)} />
                       <span className="toggle-slider" />
                     </div>
                   </label>

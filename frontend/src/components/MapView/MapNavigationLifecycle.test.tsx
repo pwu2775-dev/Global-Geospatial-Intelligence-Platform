@@ -42,6 +42,7 @@ vi.mock("maplibre-gl", () => {
     getLayer() { return undefined; }
     addControl() { return this; }
     setProjection() { return this; }
+    setMaxZoom() { return this; }
     scrollZoom = { setZoomRate: vi.fn(), setWheelZoomRate: vi.fn() };
     remove() { mockState.calls.push("remove"); }
   }

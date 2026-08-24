@@ -75,6 +75,13 @@ const RASTER_CONFIGS: Record<string, { tiles: string[]; attribution: string; max
 // 瓦片 URL 里的批次号是运行时状态（用户选的日期），不能塞进静态 RASTER_CONFIGS，
 // 单独处理。26334 只是列表加载完成前的兜底批次（2026-08-05 发布，永久可访问，
 // 并不是"过期就失效"，纯粹为了首帧不空白）。
+// 底图缩放上限：19 是 Esri 系栅格（卫星影像/Wayback）真实存在瓦片的最深等级——
+// 实测 z20 起服务端只返回占位空白图，此前写死 18 会在到达这一级真实分辨率前
+// 就把用户卡住，白白损失一整级已有数据。「启用更大缩放等级」开关放宽到 22，
+// 供用户在没有更细瓦片时仍能继续数字放大（会模糊，是可接受的取舍，非默认行为）。
+const BASE_MAX_ZOOM = 19;
+const EXTENDED_MAX_ZOOM = 22;
+
 const WAYBACK_ID = "esri-wayback";
 const WAYBACK_FALLBACK_RELEASE = 26334;
 const WAYBACK_ATTRIBUTION = "Esri, Maxar, Earthstar Geographics (Wayback)";
@@ -195,6 +202,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const flyTarget = useMapStore((s) => s.flyTarget);
   const projection = useMapStore((s) => s.projection);
   const waybackReleaseNum = useMapStore((s) => s.waybackReleaseNum);
+  const maxZoomExtended = useMapStore((s) => s.maxZoomExtended);
   const aircraft = useDataStore((s) => s.aircraft);
   const showAircraft = activeLayerIds.has("aircraft");
 
@@ -218,7 +226,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
       center: [longitude, latitude],
       zoom,
       minZoom: 1,
-      maxZoom: 18,
+      maxZoom: maxZoomExtended ? EXTENDED_MAX_ZOOM : BASE_MAX_ZOOM,
       maxPitch: 85,               // 放平到接近地平线（谷歌地球式低空贴地观察；默认仅 60）
       renderWorldCopies: false,
       attributionControl: false,
@@ -354,6 +362,11 @@ export default function MapView({ onMapReady }: MapViewProps) {
       mapRef.current.setStyle(STYLE_URLS[activeBasemapId] || DEFAULT_STYLE, { diff: false });
     }
   }, [activeBasemapId, mapObj]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 缩放上限开关实时生效，不需要刷新页面。
+  useEffect(() => {
+    mapRef.current?.setMaxZoom(maxZoomExtended ? EXTENDED_MAX_ZOOM : BASE_MAX_ZOOM);
+  }, [maxZoomExtended, mapObj]);
 
   // 历史影像批次切换（仍停留在 Wayback 底图上时，选了新日期要重新拉图）——
   // 复用同一套"整体重建样式"逻辑，理由同上（source 创建后 tiles 模板不可变）。
