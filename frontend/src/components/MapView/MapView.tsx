@@ -71,8 +71,26 @@ const RASTER_CONFIGS: Record<string, { tiles: string[]; attribution: string; max
   },
 };
 
-function buildRasterStyle(id: string): maplibregl.StyleSpecification {
-  const cfg = RASTER_CONFIGS[id];
+// Esri World Imagery Wayback：按发布批次的历史高清影像（部分区域亚米级）。
+// 瓦片 URL 里的批次号是运行时状态（用户选的日期），不能塞进静态 RASTER_CONFIGS，
+// 单独处理。26334 只是列表加载完成前的兜底批次（2026-08-05 发布，永久可访问，
+// 并不是"过期就失效"，纯粹为了首帧不空白）。
+const WAYBACK_ID = "esri-wayback";
+const WAYBACK_FALLBACK_RELEASE = 26334;
+const WAYBACK_ATTRIBUTION = "Esri, Maxar, Earthstar Geographics (Wayback)";
+
+function isRasterBasemap(id: string): boolean {
+  return id === WAYBACK_ID || !!RASTER_CONFIGS[id];
+}
+
+function buildRasterStyle(id: string, waybackReleaseNum?: number | null): maplibregl.StyleSpecification {
+  const cfg = id === WAYBACK_ID
+    ? {
+        tiles: [`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${waybackReleaseNum ?? WAYBACK_FALLBACK_RELEASE}/{z}/{y}/{x}`],
+        attribution: WAYBACK_ATTRIBUTION,
+        maxzoom: 19,
+      }
+    : RASTER_CONFIGS[id];
   return {
     version: 8,
     sources: { rt: { type: "raster", tiles: cfg.tiles, tileSize: 256, attribution: cfg.attribution, maxzoom: cfg.maxzoom ?? 19 } },
@@ -176,6 +194,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const setViewport = useMapStore((s) => s.setViewport);
   const flyTarget = useMapStore((s) => s.flyTarget);
   const projection = useMapStore((s) => s.projection);
+  const waybackReleaseNum = useMapStore((s) => s.waybackReleaseNum);
   const aircraft = useDataStore((s) => s.aircraft);
   const showAircraft = activeLayerIds.has("aircraft");
 
@@ -191,7 +210,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
     if (!containerRef.current || mapRef.current) return;
 
     let style: string | maplibregl.StyleSpecification = STYLE_URLS[currentBM.current] || DEFAULT_STYLE;
-    if (RASTER_CONFIGS[currentBM.current]) style = buildRasterStyle(currentBM.current);
+    if (isRasterBasemap(currentBM.current)) style = buildRasterStyle(currentBM.current, waybackReleaseNum);
 
     const m = new maplibregl.Map({
       container: containerRef.current,
@@ -326,15 +345,22 @@ export default function MapView({ onMapReady }: MapViewProps) {
   useEffect(() => {
     if (!mapRef.current || activeBasemapId === currentBM.current) return;
     currentBM.current = activeBasemapId;
-    if (RASTER_CONFIGS[activeBasemapId]) {
+    if (isRasterBasemap(activeBasemapId)) {
       // 各栅格源的 maxzoom 不同（Esri 19 / Sentinel-2 15 / GIBS 9），
       // source 的 maxzoom 只在创建时生效、setTiles() 不会更新它，
       // 故栅格间切换一律整体重建样式，避免越界请求导致瓦片 404。
-      mapRef.current.setStyle(buildRasterStyle(activeBasemapId), { diff: false });
+      mapRef.current.setStyle(buildRasterStyle(activeBasemapId, waybackReleaseNum), { diff: false });
     } else {
       mapRef.current.setStyle(STYLE_URLS[activeBasemapId] || DEFAULT_STYLE, { diff: false });
     }
-  }, [activeBasemapId, mapObj]);
+  }, [activeBasemapId, mapObj]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 历史影像批次切换（仍停留在 Wayback 底图上时，选了新日期要重新拉图）——
+  // 复用同一套"整体重建样式"逻辑，理由同上（source 创建后 tiles 模板不可变）。
+  useEffect(() => {
+    if (!mapRef.current || currentBM.current !== WAYBACK_ID) return;
+    mapRef.current.setStyle(buildRasterStyle(WAYBACK_ID, waybackReleaseNum), { diff: false });
+  }, [waybackReleaseNum]);
 
   // 投影切换：平面墨卡托 ↔ 三维地球（切底图后样式重载需重新应用）
   useEffect(() => {

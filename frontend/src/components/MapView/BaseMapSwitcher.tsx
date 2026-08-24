@@ -1,6 +1,8 @@
 /** 底图切换器 */
 
+import { useEffect } from "react";
 import { useMapStore } from "../../store/mapStore";
+import { useWaybackReleases } from "../../hooks/useWaybackReleases";
 
 const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
 
@@ -21,9 +23,78 @@ const BASEMAPS = [
   // 无需密钥的额外高质量卫星源
   { id: "eox-s2cloudless", name: "卫星影像·无云合成" },   // Sentinel-2，~10m，全球无云年度合成
   { id: "gibs-truecolor",  name: "卫星影像·近实时" },     // NASA GIBS，含真实云层，逐日更新
+  { id: "esri-wayback",    name: "历史影像·Wayback" },    // Esri 历史发布批次，部分区域亚米级
   { id: "bing-satellite",  name: "卫星影像·Bing" },       // Microsoft，需 BING_MAPS_API_KEY
   { id: "osm-standard",   name: "OpenStreetMap" },
 ];
+
+/** Wayback 批次选择——发布批次列表 + 上一批/下一批步进，出现在"历史影像·Wayback"下方。 */
+function WaybackReleasePicker() {
+  const { releases, loading, error } = useWaybackReleases();
+  const releaseNum = useMapStore((s) => s.waybackReleaseNum);
+  const setReleaseNum = useMapStore((s) => s.setWaybackReleaseNum);
+
+  // 批次列表到位后，若还没选过日期，默认落到最新一批（releases[0] 已按日期新→旧排序）。
+  useEffect(() => {
+    if (releaseNum == null && releases.length > 0) setReleaseNum(releases[0].releaseNum);
+  }, [releases, releaseNum, setReleaseNum]);
+
+  const idx = releases.findIndex((r) => r.releaseNum === releaseNum);
+  const current = idx >= 0 ? releases[idx] : null;
+
+  if (loading) {
+    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 2px" }}>加载历史批次列表…</div>;
+  }
+  if (error || releases.length === 0) {
+    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 2px" }}>历史批次列表拉取失败，暂显示最新影像。</div>;
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "6px 2px 2px" }}>
+      <select
+        value={releaseNum ?? releases[0].releaseNum}
+        onChange={(e) => setReleaseNum(Number(e.target.value))}
+        style={{
+          width: "100%", padding: "6px 8px", fontSize: 11, cursor: "pointer",
+          background: "var(--bg-2, #10161f)", color: "var(--text-1)", border: "1px solid var(--border-2)",
+        }}
+      >
+        {releases.map((r) => (
+          <option key={r.releaseNum} value={r.releaseNum}>{r.date}</option>
+        ))}
+      </select>
+      <div style={{ display: "flex", gap: 4 }}>
+        <button
+          disabled={idx < 0 || idx >= releases.length - 1}
+          onClick={() => idx >= 0 && idx < releases.length - 1 && setReleaseNum(releases[idx + 1].releaseNum)}
+          style={{
+            flex: 1, padding: "4px 6px", fontSize: 10, cursor: "pointer",
+            background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)",
+            opacity: idx < 0 || idx >= releases.length - 1 ? 0.4 : 1,
+          }}
+        >
+          ← 更早
+        </button>
+        <button
+          disabled={idx <= 0}
+          onClick={() => idx > 0 && setReleaseNum(releases[idx - 1].releaseNum)}
+          style={{
+            flex: 1, padding: "4px 6px", fontSize: 10, cursor: "pointer",
+            background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)",
+            opacity: idx <= 0 ? 0.4 : 1,
+          }}
+        >
+          更近 →
+        </button>
+      </div>
+      {current && (
+        <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.02em" }}>
+          第 {releases.length - idx} / {releases.length} 批 · 部分区域影像可到亚米级，具体分辨率随地区而异
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function BaseMapSwitcher() {
   const { activeBasemapId, setActiveBasemap } = useMapStore();
@@ -33,31 +104,33 @@ export default function BaseMapSwitcher() {
       {BASEMAPS.map((bm) => {
         const active = activeBasemapId === bm.id;
         return (
-          <button
-            key={bm.id}
-            onClick={() => setActiveBasemap(bm.id)}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              width: "100%",
-              padding: "6px 9px",
-              border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
-              cursor: "pointer",
-              fontSize: 11,
-              fontWeight: active ? 700 : 400,
-              background: active ? "var(--accent-dim)" : "transparent",
-              color: active ? "var(--accent-hi)" : "var(--text-2)",
-              textAlign: "left",
-              transition: "all 0.1s",
-              letterSpacing: "0.02em",
-            }}
-          >
-            <span>{bm.name}</span>
-            {active && (
-              <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em" }}>激活</span>
-            )}
-          </button>
+          <div key={bm.id}>
+            <button
+              onClick={() => setActiveBasemap(bm.id)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                width: "100%",
+                padding: "6px 9px",
+                border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
+                cursor: "pointer",
+                fontSize: 11,
+                fontWeight: active ? 700 : 400,
+                background: active ? "var(--accent-dim)" : "transparent",
+                color: active ? "var(--accent-hi)" : "var(--text-2)",
+                textAlign: "left",
+                transition: "all 0.1s",
+                letterSpacing: "0.02em",
+              }}
+            >
+              <span>{bm.name}</span>
+              {active && (
+                <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em" }}>激活</span>
+              )}
+            </button>
+            {active && bm.id === "esri-wayback" && <WaybackReleasePicker />}
+          </div>
         );
       })}
     </div>

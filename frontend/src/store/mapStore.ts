@@ -85,6 +85,10 @@ interface MapState {
   // 用户在一堆同名地名标签里根本认不出真正命中的是哪个点。
   searchMarker: { lat: number; lon: number; label: string } | null;
 
+  // 历史卫星影像（Esri Wayback）当前选中的发布批次号；null 表示还没加载到发布列表，
+  // 用最新一批做兜底渲染。不持久化——每次进来都从最新历史影像开始看。
+  waybackReleaseNum: number | null;
+
   // Actions
   setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
   setBasemaps: (basemaps: Basemap[]) => void;
@@ -109,6 +113,7 @@ interface MapState {
   setCameraAltitude: (m: number) => void;
   setWeatherRanges: (r: Record<string, [number, number]> | null) => void;
   setSearchMarker: (m: { lat: number; lon: number; label: string } | null) => void;
+  setWaybackReleaseNum: (n: number | null) => void;
   flyTo: (lat: number, lon: number, zoom?: number) => void;
 }
 
@@ -147,6 +152,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   cameraAltitude: 0,
   weatherRanges: null,
   searchMarker: null,
+  waybackReleaseNum: null,
 
   setViewport: (viewport) => set(viewport),
 
@@ -154,6 +160,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setCameraAltitude: (cameraAltitude) => set({ cameraAltitude }),
   setWeatherRanges: (weatherRanges) => set({ weatherRanges }),
   setSearchMarker: (searchMarker) => set({ searchMarker }),
+  setWaybackReleaseNum: (waybackReleaseNum) => set({ waybackReleaseNum }),
 
   setMeasureMode: (measureMode) => set({ measureMode, queryMode: "off" }),
 
