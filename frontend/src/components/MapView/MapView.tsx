@@ -25,6 +25,12 @@ const STYLE_URLS: Record<string, string> = {
 if (MAPTILER_KEY) {
   STYLE_URLS["maptiler-satellite"] = `https://api.maptiler.com/maps/hybrid/style.json?key=${MAPTILER_KEY}`;
   STYLE_URLS["maptiler-terrain"]   = `https://api.maptiler.com/maps/outdoor-v2/style.json?key=${MAPTILER_KEY}`;
+  // CartoDB 的免费矢量底图（basemaps.cartocdn.com）不保证路网/POI 随 OSM 同步刷新——
+  // 官方定位是低流量演示用途，实测滞后可达数月。有密钥时改用 MapTiler：数据同样来自
+  // OSM，但矢量瓦片按周级节奏重新构建，路网明显更新。id 和面板文案不变，只换数据源。
+  STYLE_URLS["carto-dark"]     = `https://api.maptiler.com/maps/streets-v2-dark/style.json?key=${MAPTILER_KEY}`;
+  STYLE_URLS["carto-positron"] = `https://api.maptiler.com/maps/streets-v2-light/style.json?key=${MAPTILER_KEY}`;
+  STYLE_URLS["carto-voyager"]  = `https://api.maptiler.com/maps/voyager-v2/style.json?key=${MAPTILER_KEY}`;
 }
 
 // GIBS 影像通常次日才就绪，取昨日 UTC 日期
