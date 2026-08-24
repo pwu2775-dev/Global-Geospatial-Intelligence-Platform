@@ -765,12 +765,13 @@ function BroadcastView({ lat, lon }: { lat: number; lon: number }) {
 const inspectorBtn: React.CSSProperties = {
   textAlign: "left",
   padding: "8px 10px",
-  fontSize: 12,
-  color: "inherit",
+  fontSize: 11,
+  letterSpacing: "0.02em",
+  color: "var(--text-2)",
   font: "inherit",
-  background: "rgba(255,255,255,0.04)",
+  background: "var(--bg-2)",
   border: "1px solid var(--border-2)",
-  borderRadius: 3,
+  transition: "all 0.1s",
   cursor: "pointer",
 };
 
