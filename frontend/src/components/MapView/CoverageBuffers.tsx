@@ -86,15 +86,37 @@ export default function CoverageBuffers() {
     const layerActive = activeLayerIds.has(toggleLayer) && !!map.getLayer(queryLayer);
     const rendered = layerActive ? map.queryRenderedFeatures(undefined, { layers: [queryLayer] }) : [];
 
+    // 实测发现：通信数据中心这类设施，OSM/OpenInfraMap 里相当一部分是按建筑
+    // 轮廓（Polygon）标的，不是点——之前这里只认 Point/MultiPoint，导致 64 个
+    // 渲染要素里 63 个建筑轮廓被直接跳过，只剩 1 个真点，统计出来的设施数量
+    // 跟屏幕上实际看到的密密麻麻的点完全对不上。补上 Polygon/MultiPolygon：
+    // 用外环顶点的简单平均近似质心，作为该设施的缓冲区圆心——不追求精确
+    // 面积质心，这本来就是"以直线距离画个圈"的粗略示意，简单平均足够。
     const seen = new Set<string>();
     const points: { lon: number; lat: number }[] = [];
-    for (const f of rendered) {
-      if (f.geometry.type !== "Point") continue;
-      const [lon, lat] = f.geometry.coordinates as [number, number];
+    const addPoint = (lon: number, lat: number) => {
       const key = `${lon.toFixed(5)},${lat.toFixed(5)}`;
-      if (seen.has(key)) continue;
+      if (seen.has(key)) return;
       seen.add(key);
       points.push({ lon, lat });
+    };
+    const addRingCentroid = (ring: number[][]) => {
+      if (ring.length === 0) return;
+      let sx = 0, sy = 0;
+      for (const [x, y] of ring) { sx += x; sy += y; }
+      addPoint(sx / ring.length, sy / ring.length);
+    };
+    for (const f of rendered) {
+      if (f.geometry.type === "Point") {
+        const [lon, lat] = f.geometry.coordinates as [number, number];
+        addPoint(lon, lat);
+      } else if (f.geometry.type === "MultiPoint") {
+        for (const [lon, lat] of f.geometry.coordinates as [number, number][]) addPoint(lon, lat);
+      } else if (f.geometry.type === "Polygon") {
+        addRingCentroid((f.geometry.coordinates as number[][][])[0]);
+      } else if (f.geometry.type === "MultiPolygon") {
+        for (const poly of f.geometry.coordinates as number[][][][]) addRingCentroid(poly[0]);
+      }
     }
 
     const features: GeoJSON.Feature[] = [];
