@@ -11,6 +11,7 @@ import SanctionsPanel from "./SanctionsPanel";
 import EconomyPanel from "../Economy/EconomyPanel";
 import OverpassPanel from "./OverpassPanel";
 import StatusPanel from "./StatusPanel";
+import AnalysisPanel from "../Analysis/AnalysisPanel";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useUIStore } from "../../store/uiStore";
@@ -414,7 +415,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "economy" | "sanctions" | "status" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "economy" | "sanctions" | "analysis" | "status" | "appearance";
 
 const TABS: { id: Tab; label: string; svgPath: string }[] = [
   {
@@ -452,6 +453,10 @@ const TABS: { id: Tab; label: string; svgPath: string }[] = [
   {
     id: "sanctions", label: "制裁",
     svgPath: "M6,1 a5,5 0 1,0 0.01,0 M2.5,2.5 L9.5,9.5",
+  },
+  {
+    id: "analysis", label: "分析",
+    svgPath: "M1,13 L1,1 M1,13 L13,13 M3.5,13 L3.5,7 M7,13 L7,4 M10.5,13 L10.5,9",
   },
   {
     id: "status", label: "状态",
@@ -762,6 +767,8 @@ export default function Sidebar() {
             {activeTab === "economy" && <EconomyPanel />}
 
             {activeTab === "sanctions" && <SanctionsPanel />}
+
+            {activeTab === "analysis" && <AnalysisPanel />}
 
             {activeTab === "status" && <StatusPanel />}
 

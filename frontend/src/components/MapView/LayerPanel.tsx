@@ -69,6 +69,8 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-outbreaks":       { name: "疾病暴发", desc: "WHO疫情通报·按国名解析落图" },
   "osint-population":      { name: "人口密度", desc: "NASA SEDAC 全球人口栅格" },
   "osint-landcover":       { name: "地表覆盖", desc: "MODIS 土地覆盖分类(NASA GIBS)" },
+  "osint-ndvi":            { name: "植被指数 NDVI", desc: "MODIS 8日合成·反映植被覆盖/长势" },
+  "osint-landcover-10m":   { name: "地表覆盖 10m(含农作物)", desc: "Sentinel-2 10m·含耕地/林地/草地等11类" },
   "strategic-cables":      { name: "海底光缆", desc: "全球海缆路由" },
   "strategic-datacenters": { name: "数据中心", desc: "超大规模云区域" },
   "strategic-nuclear":     { name: "核电站", desc: "主要核电站" },
@@ -142,10 +144,12 @@ function loadCollapsedGroups(): Record<string, boolean> {
 // 这些栅格叠加层提供透明度调节
 const OPACITY_LAYERS = new Set([
   "osint-satellite", "osint-fires", "osint-radar", "osint-population", "osint-landcover",
+  "osint-ndvi", "osint-landcover-10m",
   "infrastructure-railways", "infrastructure-seamarks",
 ]);
 const DEFAULT_OPACITY: Record<string, number> = {
   "osint-satellite": 1.0, "osint-fires": 0.9, "osint-radar": 0.7, "osint-population": 0.75, "osint-landcover": 0.75,
+  "osint-ndvi": 0.8, "osint-landcover-10m": 0.75,
   "infrastructure-railways": 0.85, "infrastructure-seamarks": 0.9,
 };
 

@@ -35,6 +35,9 @@ const GIBS = (layer: string, ext: string, level: number) =>
 // 海冰浓度(AMSR2)更新有延迟，取 2 天前更稳
 const SEA_ICE_DATE = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
+// NDVI 是 8 天合成产品，处理发布本身有延迟，往前多退几天避免刚好落在"还没发布"的窗口
+const NDVI_DATE = new Date(Date.now() - 16 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
 const RASTERS: RasterDef[] = [
   { id: "osint-satellite", defaultOpacity: 1.0, maxzoom: 9, attribution: "NASA GIBS",
     tiles: () => [GIBS("MODIS_Terra_CorrectedReflectance_TrueColor", "jpg", 9)] },
@@ -55,6 +58,15 @@ const RASTERS: RasterDef[] = [
   // 海冰浓度（NASA GIBS / AMSR2 12km,近实时,无需密钥;两极海冰范围）
   { id: "weather-sea-ice", defaultOpacity: 0.85, maxzoom: 6, attribution: "NASA GIBS / AMSR2 Sea Ice",
     tiles: () => [`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/AMSRU2_Sea_Ice_Concentration_12km/default/${SEA_ICE_DATE}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`] },
+  // 植被指数（NASA GIBS / MODIS NDVI 8日合成,250m,无需密钥；用于判断植被覆盖/长势）
+  { id: "osint-ndvi", defaultOpacity: 0.8, maxzoom: 8, attribution: "NASA GIBS / MODIS NDVI",
+    tiles: () => [`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDVI_8Day/default/${NDVI_DATE}/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png`] },
+  // 10m 地表覆盖（Esri/Impact Observatory/Microsoft，Sentinel-2 年度分类，含 Crops/Trees/Rangeland 等11类，
+  // 无需密钥；比上面 osint-landcover 的 500m MODIS 分类精细一个数量级，可用于粗估农作物覆盖范围）
+  { id: "osint-landcover-10m", defaultOpacity: 0.75, maxzoom: 13,
+    attribution: "Esri / Impact Observatory / Microsoft — Sentinel-2 10m Land Cover",
+    tiles: () => ["https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/exportImage" +
+      "?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image"] },
 ];
 
 const sId = (id: string) => `${id}-rsrc`;
