@@ -11,13 +11,15 @@ import asyncio
 import re
 import time
 from datetime import datetime, timezone
+from typing import Literal
 from urllib.parse import quote
 
 import httpx
-from fastapi import APIRouter, Body, Query
+from fastapi import APIRouter, Body, HTTPException, Query
 
 from app.api.v1 import osint_data as D
 from app.api.v1._errors import client_error, upstream_error
+from app.services import ooni as ooni_service
 
 
 def _parse_trackdate(s):
@@ -31,6 +33,36 @@ def _parse_trackdate(s):
     return dt.strftime("%m-%d %H:%M"), dt > datetime.now(timezone.utc)
 
 router = APIRouter(prefix="/osint", tags=["osint"])
+
+_OONI_WINDOW = Literal["24h", "7d", "30d"]
+_OONI_CATEGORY = Literal["web", "im", "circumvention"]
+
+
+@router.get("/ooni/countries")
+async def ooni_countries(
+    window: _OONI_WINDOW = "7d",
+    category: _OONI_CATEGORY = "web",
+):
+    """OONI 国家级网络测量聚合。异常不等于平台自行确认的封锁。"""
+    try:
+        return await ooni_service.fetch_countries(window, category)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"OONI upstream unavailable: {exc}") from exc
+
+
+@router.get("/ooni/country/{cc}")
+async def ooni_country(
+    cc: str,
+    window: _OONI_WINDOW = "7d",
+    category: _OONI_CATEGORY = "web",
+):
+    """OONI 单国每日趋势、ASN 与测试类型下钻。"""
+    if not re.fullmatch(r"[A-Za-z]{2}", cc):
+        raise HTTPException(status_code=422, detail="country code must be ISO alpha-2")
+    try:
+        return await ooni_service.fetch_country_detail(cc.upper(), window, category)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"OONI upstream unavailable: {exc}") from exc
 
 _WIND = D.WIND
 _SOLAR = D.SOLAR
