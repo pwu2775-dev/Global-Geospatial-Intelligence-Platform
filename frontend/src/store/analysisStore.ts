@@ -1,6 +1,9 @@
 /** 统计分析工具（密度分析 / 设施覆盖分析）的开关、参数与实时统计结果。 */
 
 import { create } from "zustand";
+import type {
+  OoniCategory, OoniCountriesResponse, OoniCountryDetail, OoniDetailTab, OoniWindow,
+} from "../api/ooni";
 
 export type DensitySource = "ships" | "aircraft" | "both";
 export type CoverageFacility = "substations" | "telecom";
@@ -40,6 +43,30 @@ interface AnalysisState {
   setCoverageFacility: (v: CoverageFacility) => void;
   setCoverageRadiusKm: (v: number) => void;
   setCoverageStats: (v: CoverageStats | null) => void;
+
+  ooniEnabled: boolean;
+  ooniWindow: OoniWindow;
+  ooniCategory: OoniCategory;
+  ooniSelectedCountry: string | null;
+  ooniActiveDetailTab: OoniDetailTab;
+  ooniCountries: OoniCountriesResponse | null;
+  ooniCountryDetail: OoniCountryDetail | null;
+  ooniLoading: boolean;
+  ooniDetailLoading: boolean;
+  ooniError: string | null;
+  ooniDetailError: string | null;
+  setOoniEnabled: (v: boolean) => void;
+  setOoniWindow: (v: OoniWindow) => void;
+  setOoniCategory: (v: OoniCategory) => void;
+  setOoniSelectedCountry: (v: string | null) => void;
+  setOoniActiveDetailTab: (v: OoniDetailTab) => void;
+  setOoniCountries: (v: OoniCountriesResponse | null) => void;
+  setOoniCountryDetail: (v: OoniCountryDetail | null) => void;
+  setOoniLoading: (v: boolean) => void;
+  setOoniDetailLoading: (v: boolean) => void;
+  setOoniError: (v: string | null) => void;
+  setOoniDetailError: (v: string | null) => void;
+  resetOoni: () => void;
 }
 
 export const useAnalysisStore = create<AnalysisState>((set) => ({
@@ -60,4 +87,43 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
   setCoverageFacility: (coverageFacility) => set({ coverageFacility }),
   setCoverageRadiusKm: (coverageRadiusKm) => set({ coverageRadiusKm }),
   setCoverageStats: (coverageStats) => set({ coverageStats }),
+
+  ooniEnabled: false,
+  ooniWindow: "7d",
+  ooniCategory: "web",
+  ooniSelectedCountry: null,
+  ooniActiveDetailTab: "asn",
+  ooniCountries: null,
+  ooniCountryDetail: null,
+  ooniLoading: false,
+  ooniDetailLoading: false,
+  ooniError: null,
+  ooniDetailError: null,
+  setOoniEnabled: (ooniEnabled) => set(ooniEnabled ? { ooniEnabled } : {
+    ooniEnabled, ooniSelectedCountry: null, ooniCountryDetail: null,
+    ooniDetailError: null, ooniDetailLoading: false,
+  }),
+  setOoniWindow: (ooniWindow) => set({
+    ooniWindow, ooniSelectedCountry: null, ooniCountryDetail: null,
+  }),
+  setOoniCategory: (ooniCategory) => set({
+    ooniCategory, ooniSelectedCountry: null, ooniCountryDetail: null,
+  }),
+  setOoniSelectedCountry: (ooniSelectedCountry) => set({
+    ooniSelectedCountry, ooniCountryDetail: null, ooniDetailError: null,
+  }),
+  setOoniActiveDetailTab: (ooniActiveDetailTab) => set({ ooniActiveDetailTab }),
+  setOoniCountries: (ooniCountries) => set({ ooniCountries }),
+  setOoniCountryDetail: (ooniCountryDetail) => set({ ooniCountryDetail }),
+  setOoniLoading: (ooniLoading) => set({ ooniLoading }),
+  setOoniDetailLoading: (ooniDetailLoading) => set({ ooniDetailLoading }),
+  setOoniError: (ooniError) => set({ ooniError }),
+  setOoniDetailError: (ooniDetailError) => set({ ooniDetailError }),
+  resetOoni: () => set({
+    ooniEnabled: false, ooniWindow: "7d", ooniCategory: "web",
+    ooniSelectedCountry: null, ooniActiveDetailTab: "asn",
+    ooniCountries: null, ooniCountryDetail: null,
+    ooniLoading: false, ooniDetailLoading: false,
+    ooniError: null, ooniDetailError: null,
+  }),
 }));
