@@ -55,7 +55,7 @@ def test_build_query_rejects_unknown_category():
 
 - [ ] **步骤 2：运行测试确认失败**
 
-运行：`python -m pytest backend/tests/test_ooni_service.py -q`  
+运行：`python -m pytest backend/tests/test_ooni_service.py -q`
 预期：FAIL，`app.services.ooni` 尚不存在。
 
 - [ ] **步骤 3：实现最小服务**
@@ -75,7 +75,7 @@ CATEGORY_TESTS = {
 
 - [ ] **步骤 4：运行测试确认通过**
 
-运行：`python -m pytest backend/tests/test_ooni_service.py -q`  
+运行：`python -m pytest backend/tests/test_ooni_service.py -q`
 预期：全部 PASS。
 
 - [ ] **步骤 5：提交**
@@ -93,7 +93,7 @@ git commit -m "feat(网络分析): 增加 OONI 聚合服务与统计口径"
 
 - [ ] **步骤 2：运行测试确认失败**
 
-运行：`python -m pytest backend/tests/test_ooni_service.py -q`  
+运行：`python -m pytest backend/tests/test_ooni_service.py -q`
 预期：OONI 路由不存在或断言失败。
 
 - [ ] **步骤 3：实现路由与登记**
@@ -117,7 +117,7 @@ async def ooni_country(cc: str, ...):
 
 - [ ] **步骤 4：运行后端测试**
 
-运行：`python -m pytest backend/tests/test_ooni_service.py backend/tests/test_geo_service_stats.py -q`  
+运行：`python -m pytest backend/tests/test_ooni_service.py backend/tests/test_geo_service_stats.py -q`
 预期：全部 PASS。
 
 - [ ] **步骤 5：提交**
@@ -135,7 +135,7 @@ git commit -m "feat(API): 提供 OONI 国家总览与下钻接口"
 
 - [ ] **步骤 2：运行测试确认失败**
 
-运行：`npm test -- --run src/store/analysisStore.test.ts src/api/ooni.test.ts`（目录 `frontend`）  
+运行：`npm test -- --run src/store/analysisStore.test.ts src/api/ooni.test.ts`（目录 `frontend`）
 预期：缺少模块/字段而 FAIL。
 
 - [ ] **步骤 3：实现类型、store 与 API**
@@ -148,7 +148,7 @@ hook 使用 effect 内 `AbortController`；参数变化取消旧请求；只允�
 
 - [ ] **步骤 5：运行测试和类型检查**
 
-运行：`npm test -- --run src/store/analysisStore.test.ts src/api/ooni.test.ts && npm run typecheck`  
+运行：`npm test -- --run src/store/analysisStore.test.ts src/api/ooni.test.ts && npm run typecheck`
 预期：PASS，TypeScript 0 errors。
 
 - [ ] **步骤 6：提交**
@@ -166,7 +166,7 @@ git commit -m "feat(网络分析): 增加 OONI 前端状态与可取消请求"
 
 - [ ] **步骤 2：运行测试确认失败**
 
-运行：`npm test -- --run src/utils/ooni.test.ts`  
+运行：`npm test -- --run src/utils/ooni.test.ts`
 预期：模块不存在。
 
 - [ ] **步骤 3：实现纯函数**
@@ -183,7 +183,7 @@ git commit -m "feat(网络分析): 增加 OONI 前端状态与可取消请求"
 
 - [ ] **步骤 6：运行测试和类型检查**
 
-运行：`npm test -- --run src/utils/ooni.test.ts src/components/MapView/MapNavigationLifecycle.test.tsx && npm run typecheck`  
+运行：`npm test -- --run src/utils/ooni.test.ts src/components/MapView/MapNavigationLifecycle.test.tsx && npm run typecheck`
 预期：全部 PASS。
 
 - [ ] **步骤 7：提交**
@@ -217,7 +217,7 @@ ASN/测试类型/域名页签；支持按测量量/异常率排序；域名不�
 
 - [ ] **步骤 6：验证前端**
 
-运行：`npm test -- --run && npm run typecheck && npm run build`  
+运行：`npm test -- --run && npm run typecheck && npm run build`
 预期：全套测试、类型检查和生产构建通过。
 
 - [ ] **步骤 7：提交**
@@ -231,12 +231,12 @@ git commit -m "feat(分析面板): 增加 OONI 趋势与网络下钻"
 
 - [ ] **步骤 1：运行完整后端测试**
 
-运行：`python -m pytest backend/tests -q`  
+运行：`python -m pytest backend/tests -q`
 预期：全部 PASS；若环境依赖型既有测试失败，记录精确失败并确认与本改动无关。
 
 - [ ] **步骤 2：运行完整前端验证**
 
-运行：`npm test -- --run && npm run typecheck && npm run build`（目录 `frontend`）  
+运行：`npm test -- --run && npm run typecheck && npm run build`（目录 `frontend`）
 预期：全部 PASS。
 
 - [ ] **步骤 3：启动真实应用**
