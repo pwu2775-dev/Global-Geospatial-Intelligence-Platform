@@ -56,6 +56,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-gdelt":           { name: "全球新闻热点", desc: "GDELT 地理新闻事件(24h)" },
   "osint-airquality":      { name: "空气质量", desc: "PM2.5/US AQI·主要城市(Open-Meteo)" },
   "osint-cyber":           { name: "僵尸网络C2", desc: "abuse.ch 活跃C2服务器·已定位" },
+  "osint-ooni":            { name: "网络干预测量", desc: "OONI 国家级异常与已确认测量聚合" },
   "weather-alerts":        { name: "天气预警(美NWS)", desc: "官方活跃预警·仅美国" },
   "space-aurora":          { name: "极光带", desc: "NOAA SWPC OVATION 预报" },
   "osint-cctv":            { name: "公共摄像头", desc: "交通监控·TfL/WSDOT/LTA/NDW" },

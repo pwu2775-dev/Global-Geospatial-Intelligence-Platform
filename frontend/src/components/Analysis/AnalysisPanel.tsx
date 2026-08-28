@@ -5,6 +5,9 @@
  */
 
 import { useAnalysisStore, type DensitySource, type CoverageFacility } from "../../store/analysisStore";
+import { useMapStore } from "../../store/mapStore";
+import type { OoniCategory, OoniCounts, OoniDetailTab, OoniWindow } from "../../api/ooni";
+import OoniTrendChart from "./OoniTrendChart";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -154,11 +157,117 @@ function CoverageSection() {
   );
 }
 
+function OoniKpis({ counts, countryCount, asnCount }: { counts: OoniCounts; countryCount?: number; asnCount?: number }) {
+  const rate = counts.anomaly_rate == null ? "—" : `${(counts.anomaly_rate * 100).toFixed(1)}%`;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", background: "var(--bg-2)", marginTop: 8 }}>
+      {[
+        [countryCount != null ? countryCount.toLocaleString() : counts.valid_count.toLocaleString(), countryCount != null ? "有数据国家" : "有效测量"],
+        [asnCount != null ? asnCount.toLocaleString() : (counts.anomaly_count + counts.confirmed_count).toLocaleString(), asnCount != null ? "覆盖 ASN" : "异常测量"],
+        [rate, "异常率"],
+      ].map(([value, label], index) => (
+        <div key={label} style={{ padding: "7px 6px", borderRight: index < 2 ? "1px solid var(--border-2)" : "none", minWidth: 0 }}>
+          <div style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", fontSize: 14, fontWeight: 700 }}>{value}</div>
+          <div style={{ color: "var(--text-3)", fontSize: 8, marginTop: 2 }}>{label}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const OONI_CATEGORY: [OoniCategory, string][] = [["web", "网站"], ["im", "即时通信"], ["circumvention", "规避工具"]];
+const OONI_WINDOW: [OoniWindow, string][] = [["24h", "24小时"], ["7d", "7天"], ["30d", "30天"]];
+const OONI_TABS: [OoniDetailTab, string][] = [["asn", "ASN"], ["tests", "测试类型"], ["domains", "受影响域名"]];
+
+function rankRows<T extends OoniCounts>(rows: T[]) {
+  return [...rows].sort((a, b) => (b.anomaly_rate ?? -1) - (a.anomaly_rate ?? -1) || b.valid_count - a.valid_count);
+}
+
+function OoniSection() {
+  const active = useMapStore((s) => s.activeLayerIds.has("osint-ooni"));
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const window = useAnalysisStore((s) => s.ooniWindow);
+  const category = useAnalysisStore((s) => s.ooniCategory);
+  const selected = useAnalysisStore((s) => s.ooniSelectedCountry);
+  const tab = useAnalysisStore((s) => s.ooniActiveDetailTab);
+  const overview = useAnalysisStore((s) => s.ooniCountries);
+  const detail = useAnalysisStore((s) => s.ooniCountryDetail);
+  const loading = useAnalysisStore((s) => s.ooniLoading);
+  const detailLoading = useAnalysisStore((s) => s.ooniDetailLoading);
+  const error = useAnalysisStore((s) => s.ooniError);
+  const detailError = useAnalysisStore((s) => s.ooniDetailError);
+  const setWindow = useAnalysisStore((s) => s.setOoniWindow);
+  const setCategory = useAnalysisStore((s) => s.setOoniCategory);
+  const setSelected = useAnalysisStore((s) => s.setOoniSelectedCountry);
+  const setTab = useAnalysisStore((s) => s.setOoniActiveDetailTab);
+
+  const tableRows = detail ? tab === "asn" ? rankRows(detail.asns) : tab === "tests" ? rankRows(detail.tests) : rankRows(detail.domains.items) : [];
+  const rowName = (row: any) => tab === "asn" ? `AS${row.probe_asn}` : tab === "tests" ? row.test_name : row.domain;
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <div className="section-label">网络干预分析</div>
+      <Toggle label="显示 OONI 国家聚合" sub="国家级公开测量；异常不等于已确认封锁" checked={active} onChange={() => toggleLayer("osint-ooni")} />
+      {active && <>
+        <div style={{ display: "flex", gap: 1, marginTop: 8 }}>
+          {OONI_WINDOW.map(([id, label]) => <button key={id} onClick={() => setWindow(id)} style={segBtn(window === id)}>{label}</button>)}
+        </div>
+        <div style={{ display: "flex", gap: 1, marginTop: 6 }}>
+          {OONI_CATEGORY.map(([id, label]) => <button key={id} onClick={() => setCategory(id)} style={segBtn(category === id)}>{label}</button>)}
+        </div>
+
+        {loading && !overview ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>正在聚合 OONI 测量…</div> : null}
+        {error ? <Hint text={error} /> : null}
+        {overview ? <>
+          {overview.meta.stale && <Hint text="OONI 上游暂不可用，当前展示最近一次缓存数据" />}
+          {!selected && <>
+            <OoniKpis counts={overview.totals} countryCount={overview.totals.country_count} />
+            <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginTop: 7 }}>
+              点击地图国家面查看 ASN、测试类型与趋势。{overview.totals.low_sample_country_count} 个国家样本不足，不参与风险着色。
+            </div>
+          </>}
+        </> : null}
+
+        {selected && <div style={{ marginTop: 9 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>{selected} · 国家下钻</span>
+            <button onClick={() => setSelected(null)} style={{ border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 9, padding: "3px 6px" }}>返回全球</button>
+          </div>
+          {detailLoading && !detail ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>正在加载国家详情…</div> : null}
+          {detailError ? <Hint text={detailError} /> : null}
+          {detail ? <>
+            <OoniKpis counts={detail.totals} asnCount={detail.asns.length} />
+            <OoniTrendChart rows={detail.daily} />
+            <div style={{ display: "flex", gap: 1, marginTop: 8 }}>
+              {OONI_TABS.map(([id, label]) => <button key={id} onClick={() => setTab(id)} style={segBtn(tab === id)}>{label}</button>)}
+            </div>
+            {tab === "domains" && !detail.domains.available ? <Hint text={detail.domains.reason || "当前没有可用的域名聚合"} /> :
+              <div style={{ border: "1px solid var(--border-2)", marginTop: 6, maxHeight: 160, overflowY: "auto" }} role="table" aria-label={`OONI ${OONI_TABS.find(([id]) => id === tab)?.[1]}排名`}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 58px 48px", gap: 5, padding: "5px 6px", fontSize: 8, color: "var(--text-3)", borderBottom: "1px solid var(--border-2)" }}><span>项目</span><span>有效</span><span>异常率</span></div>
+                {tableRows.slice(0, 20).map((row: any) => <div key={rowName(row)} style={{ display: "grid", gridTemplateColumns: "1fr 58px 48px", gap: 5, padding: "5px 6px", fontSize: 9, borderBottom: "1px solid var(--border)" }}>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }} title={rowName(row)}>{rowName(row)}</span>
+                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-3)" }}>{row.valid_count.toLocaleString()}</span>
+                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{row.anomaly_rate == null ? "—" : `${(row.anomaly_rate * 100).toFixed(1)}%`}</span>
+                </div>)}
+              </div>}
+          </> : null}
+        </div>}
+
+        <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
+          异常可能由网络故障、探针环境或测量误差造成；“已确认”仅采用 OONI 数据状态，GGIP 不自行归因。
+          <div style={{ marginTop: 4 }}><a href="https://ooni.org/data/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>数据：OONI</a> · <a href="https://github.com/ooni/license/tree/master/data" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>CC BY-NC-SA 4.0</a></div>
+        </div>
+      </>}
+    </div>
+  );
+}
+
 export default function AnalysisPanel() {
   return (
     <div>
       <DensitySection />
       <CoverageSection />
+      <OoniSection />
     </div>
   );
 }
