@@ -26,6 +26,7 @@ import SearchResultMarker from "./SearchResultMarker";
 import WaybackDateGrid from "./WaybackDateGrid";
 import DensityGrid from "./DensityGrid";
 import CoverageBuffers from "./CoverageBuffers";
+import OoniCountryLayer from "./OoniCountryLayer";
 import PortsLayer from "./PortsLayer";
 import ShipLayer from "./ShipLayer";
 import TerrainLayer from "./TerrainLayer";
@@ -116,6 +117,7 @@ export default function MapWorkspace() {
           <WaybackDateGrid />
           <DensityGrid />
           <CoverageBuffers />
+          <OoniCountryLayer />
         </ErrorBoundary>
 
         <LegendBar />
