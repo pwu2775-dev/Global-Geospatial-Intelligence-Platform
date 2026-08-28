@@ -51,6 +51,7 @@ const EXPLICIT: Record<string, string> = {
   "ggip-weather-heatmap": "weather-temperature",
   // OSINT
   "ggip-quakes": "osint-quakes",
+  "ggip-ooni-countries-src": "osint-ooni",
   // 航运 / 广电
   "ggip-chokepoint-src": "routes-chokepoints",
   "broadcast-radio-src": "broadcast-radio",
@@ -102,6 +103,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/osint/earthquakes": ["osint-quakes"],
   "/osint/mil-aircraft": ["mil-aircraft"],
   "/osint/cyclones": ["weather-cyclones"],
+  "/osint/ooni/countries": ["osint-ooni"],
   "/osint/buildings": ["infrastructure-buildings"],
   "/osint/radar": ["osint-radar"],
   "/space/satellites": ["space-satellites"],

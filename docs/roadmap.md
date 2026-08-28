@@ -164,13 +164,16 @@
 - [ ] 时空关联分析（跨源关联：某时空窗口内共现的船/机/事件）
 - [x] 设施覆盖分析（电网/通信设施服务半径评估）— 2026-08-27，`CoverageBuffers.tsx`
 
-### P2.5 — 网络安全 / 空间分析扩展（用户已提出，信源待核实）
-> 用户点名参照 digitalattackmap.com（DDoS 攻击可视化）、cybermap.kaspersky.com
-> （威胁地图）、gsma.com/coverage（移动网络覆盖）。**下一步先核实这些具体信源
-> 是否有免费可调用的公开接口**（很可能都没有——这三个基本是商业可视化产品，
-> 不像 abuse.ch/GDELT 那样提供开放 API），再决定图层/分析功能怎么设计。
-> 已有的同类信源可复用：`osint-cyber`（abuse.ch Feodo 僵尸网络 C2）、
-> `osint-gdelt`（GDELT 新闻热点），见 [[osiris-opengrid-data-endpoints]]。
+### P2.5 — 网络安全 / 空间分析扩展
+> 已完成点名信源核查：Digital Attack Map 未提供开放 API/再分发许可；Kaspersky
+> Cyberthreat Live Map 只明确提供 Widget，未提供开放数据 API；GSMA Coverage 未确认
+> 有免费且允许第三方再展示的官方接口。因此三者不抓取内部接口、不接入原生图层。
+> 已有 `osint-cyber`（abuse.ch Feodo C2）和 `osint-outages`（IODA 中断）继续保留。
+
+- [x] OONI 网络干预测量：国家异常率聚合图、24h/7d/30d、网站/即时通信/规避工具、ASN/测试类型/趋势下钻 — 2026-08-28
+- [x] OONI 方法学与许可披露：异常≠确认封锁、低样本不着色、CC BY-NC-SA 4.0 署名 — 2026-08-28
+- [ ] OONI 与 IODA 中断事件时空关联（后续分析能力）
+- [ ] 网络覆盖/速率图层（改查 Ookla Open Data / M-Lab 等可合法调用信源，并评估数据处理管线）
 
 ### P3 — 地缘经济延伸（基础已完成，可继续深化）
 > 「经济」面板已落地，以下为可选的进一步整合。
