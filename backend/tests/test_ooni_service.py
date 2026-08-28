@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services.ooni import (
     build_aggregation_params,
+    collapse_daily,
     merge_buckets,
     normalize_bucket,
     window_bounds,
@@ -65,13 +66,29 @@ def test_merge_buckets_sums_status_counts_and_keeps_dimensions():
     }]
 
 
+def test_collapse_daily_merges_hourly_buckets_by_utc_date():
+    rows = [
+        {"measurement_start_day": "2026-08-27T00:00:00", "ok_count": 10,
+         "anomaly_count": 2, "measurement_count": 12},
+        {"measurement_start_day": "2026-08-27T13:00:00", "ok_count": 5,
+         "confirmed_count": 1, "measurement_count": 6},
+        {"measurement_start_day": "2026-08-28T00:00:00", "ok_count": 3,
+         "measurement_count": 3},
+    ]
+
+    out = collapse_daily(rows)
+
+    assert [row["measurement_start_day"] for row in out] == ["2026-08-27", "2026-08-28"]
+    assert out[0]["valid_count"] == 18
+
+
 def test_window_bounds_are_utc_and_cover_requested_window():
     now = datetime(2026, 8, 28, 12, 30, tzinfo=UTC)
 
     since, until = window_bounds("7d", now)
 
-    assert since == "2026-08-21T12:30:00Z"
-    assert until == "2026-08-28T12:30:00Z"
+    assert since == "2026-08-21"
+    assert until == "2026-08-28"
 
 
 def test_build_query_uses_only_supported_categories():
@@ -82,7 +99,7 @@ def test_build_query_uses_only_supported_categories():
 
     assert params[0]["test_name"] == "web_connectivity"
     assert params[0]["axis_x"] == "probe_cc"
-    assert params[0]["since"] == "2026-08-21T12:30:00Z"
+    assert params[0]["since"] == "2026-08-21"
 
     with pytest.raises(ValueError, match="unsupported category"):
         build_aggregation_params("7d", "arbitrary", axis_x="probe_cc")

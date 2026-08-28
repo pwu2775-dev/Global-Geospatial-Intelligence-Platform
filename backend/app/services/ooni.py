@@ -69,14 +69,26 @@ def merge_buckets(rows: Iterable[dict[str, Any]], dimensions: tuple[str, ...]) -
     return [normalize_bucket(row) for row in merged.values()]
 
 
+def collapse_daily(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse OONI hourly measurement_start_day buckets into UTC calendar days."""
+    dated = []
+    for row in rows:
+        value = row.get("measurement_start_day")
+        if not isinstance(value, str) or len(value) < 10:
+            continue
+        dated.append({**row, "measurement_start_day": value[:10]})
+    out = merge_buckets(dated, ("measurement_start_day",))
+    out.sort(key=lambda row: row["measurement_start_day"])
+    return out
+
+
 def window_bounds(window: str, now: datetime | None = None) -> tuple[str, str]:
     days = WINDOW_DAYS.get(window)
     if days is None:
         raise ValueError(f"unsupported window: {window}")
-    end = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
+    end = (now or datetime.now(UTC)).astimezone(UTC)
     start = end - timedelta(days=days)
-    fmt = lambda value: value.isoformat().replace("+00:00", "Z")
-    return fmt(start), fmt(end)
+    return start.date().isoformat(), end.date().isoformat()
 
 
 def build_aggregation_params(
@@ -193,9 +205,7 @@ async def fetch_country_detail(cc: str, window: str, category: str) -> dict[str,
             )
         daily_batches = results[:len(daily_queries)]
         breakdown_batches = results[len(daily_queries):]
-        daily = merge_buckets(
-            (row for batch in daily_batches for row in batch), ("measurement_start_day",)
-        )
+        daily = collapse_daily(row for batch in daily_batches for row in batch)
         breakdown = merge_buckets(
             (row for batch in breakdown_batches for row in batch), ("probe_asn", "test_name")
         )
