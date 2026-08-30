@@ -61,9 +61,10 @@ export default function MapDiagnostics() {
       if (e?.dataType !== "source" || !e?.isSourceLoaded) return;
       const id = layerIdForSource(e?.sourceId);
       if (!id) return;
-      // 失败态由下一次 dataloading→data 的完整成功周期清除，避免瞬时抖动
+      // 错误的解除时机（粘滞窗口）统一由 layerStatusStore 把关：
+      // 瓦片源"部分成功部分失败"时若立即回落 ok/empty，提示行会秒级翻转、列表上下跳动
       const prev = useLayerStatusStore.getState().status[id];
-      if (prev?.state === "error" && Date.now() - prev.at < 1500) return;
+      if (prev?.state === "error") return;
 
       // 区分"信源正常但此处没有要素"与"信源挂了" —— 前者不该标红
       let count = -1;

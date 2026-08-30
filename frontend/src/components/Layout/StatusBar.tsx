@@ -7,8 +7,15 @@ import { LAYER_ZH } from "../MapView/LayerPanel";
 import { freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
 
 export default function StatusBar() {
-  const { wsConnected, lastAircraftUpdate, lastWeatherUpdate } = useDataStore();
-  const { longitude, latitude, zoom, bearing, pitch } = useMapStore();
+  // 精确选择器：状态栏整库订阅 mapStore 时会随 cursor（每次鼠标移动）60Hz 重渲染
+  const wsConnected = useDataStore((s) => s.wsConnected);
+  const lastAircraftUpdate = useDataStore((s) => s.lastAircraftUpdate);
+  const lastWeatherUpdate = useDataStore((s) => s.lastWeatherUpdate);
+  const longitude = useMapStore((s) => s.longitude);
+  const latitude = useMapStore((s) => s.latitude);
+  const zoom = useMapStore((s) => s.zoom);
+  const bearing = useMapStore((s) => s.bearing);
+  const pitch = useMapStore((s) => s.pitch);
   const cameraAltitude = useMapStore((s) => s.cameraAltitude);
   const layerStatusMap = useLayerStatusStore((s) => s.status);
   const failing = Object.entries(layerStatusMap).filter(([, s]) => s.state === "error");

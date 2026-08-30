@@ -47,19 +47,63 @@ function put(
   });
 }
 
-export const useLayerStatusStore = create<LayerStatusStore>((set) => ({
+/**
+ * 错误粘滞窗口：error 之后短时间内的 ok/empty 一律忽略，错误须"持续成功"才解除。
+ *
+ * 背景（侧栏上下闪烁的根因）：瓦片/轮询源在"部分请求成功、部分失败"时（本地代理
+ * 间歇拦截外部域名、GIBS 超出 maxzoom 的 404、上游偶发 5xx 等），error↔ok 会以
+ * 秒级反复翻转——图层面板里该图层的错误提示行随之不停出现/消失，列表整体上下
+ * 跳动。粘滞窗口保证只要错误还在持续发生就保持 error 展示，不再闪。
+ *
+ * lastErrorAt 是旁路时间表：markError 即使因去重不触发重渲染，也持续刷新该时间，
+ * 使"持续失败"的图层不会因第一次错误的时间戳太老而被提前解除。
+ */
+const ERROR_STICKY_MS = 8000;
+const lastErrorAt = new Map<string, number>();
+const lastEmptyAt = new Map<string, number>();
+
+/** 提示行（error/empty）在粘滞窗口内不允许被 ok 清除——否则轮询图层的
+ * 「无要素/正常」会以轮询周期反复翻转，图层面板整列上下跳动。 */
+const inNoteStickyWindow = (id: string) => {
+  const now = Date.now();
+  const errAt = lastErrorAt.get(id);
+  if (errAt !== undefined && now - errAt < ERROR_STICKY_MS) return true;
+  const emptyAt = lastEmptyAt.get(id);
+  return emptyAt !== undefined && now - emptyAt < ERROR_STICKY_MS;
+};
+
+export const useLayerStatusStore = create<LayerStatusStore>((set, get) => ({
   status: {},
-  markLoading: (id) => put(set, id, { state: "loading" }),
-  markOk: (id) => put(set, id, { state: "ok" }),
-  markEmpty: (id, message) => put(set, id, { state: "empty", message }),
-  markError: (id, message) => put(set, id, { state: "error", message }),
-  clear: (id) =>
+  markLoading: (id) => {
+    // error/empty 提示行已可见时不回落 loading：loading 本身无提示行，
+    // 会让提示行闪没再闪回（每次轮询抖一次）
+    const prev = get().status[id];
+    if (prev && (prev.state === "error" || prev.state === "empty")) return;
+    put(set, id, { state: "loading" });
+  },
+  markOk: (id) => {
+    if (inNoteStickyWindow(id)) return;
+    put(set, id, { state: "ok" });
+  },
+  markEmpty: (id, message) => {
+    if (lastErrorAt.has(id) && Date.now() - (lastErrorAt.get(id) as number) < ERROR_STICKY_MS) return;
+    lastEmptyAt.set(id, Date.now());
+    put(set, id, { state: "empty", message });
+  },
+  markError: (id, message) => {
+    lastErrorAt.set(id, Date.now());
+    put(set, id, { state: "error", message });
+  },
+  clear: (id) => {
+    lastErrorAt.delete(id);
+    lastEmptyAt.delete(id);
     set((s) => {
       if (!(id in s.status)) return {};
       const next = { ...s.status };
       delete next[id];
       return { status: next };
-    }),
+    });
+  },
 }));
 
 /** 非组件上下文（MapLibre 事件回调、axios 拦截器）中的直接入口。 */

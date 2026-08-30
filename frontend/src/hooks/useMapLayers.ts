@@ -5,7 +5,11 @@ import { fetchMapLayers } from "../api/map";
 import { useMapStore } from "../store/mapStore";
 
 export function useMapLayers() {
-  const { setBasemaps, setAvailableLayers, setLoading } = useMapStore();
+  // 精确选择器：zustand action 引用稳定，effect 仍只跑一次；
+  // 整库订阅则会在 cursor 等瞬时字段变化时连带重渲染调用方（LayerPanel）
+  const setBasemaps = useMapStore((s) => s.setBasemaps);
+  const setAvailableLayers = useMapStore((s) => s.setAvailableLayers);
+  const setLoading = useMapStore((s) => s.setLoading);
 
   useEffect(() => {
     const load = async () => {
