@@ -76,8 +76,22 @@ function Sparkline({ values, color, unit, label }: { values: number[] | undefine
 }
 
 // ── 飞机 ──────────────────────────────────────────────────────────────────────
+// adsbdb.com 机型/运营方/照片增强（后端代理并缓存；found:false 或失败静默不加）
+interface AdsbdbAircraft {
+  type?: string | null;
+  icao_type?: string | null;
+  manufacturer?: string | null;
+  registration?: string | null;
+  registered_owner?: string | null;
+  registered_owner_country_name?: string | null;
+  url_photo?: string | null;
+  url_photo_thumbnail?: string | null;
+}
+
 function AircraftView({ props }: { props: Record<string, any> }) {
   const [meta, setMeta] = useState<AircraftMeta | null>(null);
+  const [ad, setAd] = useState<AdsbdbAircraft | null>(null);
+  const [photoOk, setPhotoOk] = useState(true);
   const track = useDataStore((s) => s.selectedTrack);
   useEffect(() => {
     setMeta(null);
@@ -88,11 +102,28 @@ function AircraftView({ props }: { props: Record<string, any> }) {
     return () => controller.abort();
   }, [props.icao24]);
 
+  useEffect(() => {
+    setAd(null);
+    setPhotoOk(true);
+    const icao = String(props.icao24 || "").trim();
+    if (!icao) return;
+    const controller = new AbortController();
+    apiClient.get(`/aircraft/${encodeURIComponent(icao)}/adsbdb`, { signal: controller.signal })
+      .then((r) => {
+        if (controller.signal.aborted) return;
+        if (r.data?.found && r.data.aircraft) setAd(r.data.aircraft as AdsbdbAircraft);
+      })
+      .catch(() => { /* adsbdb 增强失败静默 */ });
+    return () => controller.abort();
+  }, [props.icao24]);
+
   const alt = props.altitude != null ? `${Math.round(props.altitude).toLocaleString()} m` : "—";
   const spd = props.velocity != null ? `${Math.round(props.velocity * 3.6)} km/h` : "—";
   const hdg = props.heading != null ? `${Math.round(props.heading)}°` : "—";
   const vr  = props.vertical_rate != null && props.vertical_rate !== ""
     ? `${Number(props.vertical_rate) > 0.5 ? "↑" : Number(props.vertical_rate) < -0.5 ? "↓" : "→"} ${Math.abs(Number(props.vertical_rate)).toFixed(1)} m/s` : "—";
+  const adPhoto = ad?.url_photo_thumbnail || ad?.url_photo || null;
+  const adOwner = ad ? [ad.registered_owner, ad.registered_owner_country_name].filter(Boolean).join(" · ") : "";
 
   return (
     <div>
@@ -103,6 +134,15 @@ function AircraftView({ props }: { props: Record<string, any> }) {
         {Number(props.on_ground) ? "● 地面" : "● 飞行中"}
       </div>
 
+      {ad && photoOk && adPhoto && (
+        <img src={adPhoto} alt=""
+          onError={() => setPhotoOk(false)}
+          style={{
+            width: "100%", display: "block", objectFit: "cover", maxHeight: 160,
+            margin: "8px 0 2px", border: "1px solid var(--border-2)",
+          }} />
+      )}
+
       <SectionTitle>机体信息</SectionTitle>
       <Row label="ICAO24" value={String(props.icao24).toUpperCase()} />
       <Row label="注册号" value={meta?.registration} />
@@ -110,6 +150,12 @@ function AircraftView({ props }: { props: Record<string, any> }) {
       <Row label="制造商" value={meta?.manufacturer} />
       <Row label="运营商" value={meta?.operator} />
       <Row label="注册国" value={props.country} />
+      {ad && (
+        <>
+          <Row label="机型全称" value={ad.type || null} />
+          <Row label="注册运营方" value={adOwner || null} />
+        </>
+      )}
 
       <SectionTitle>实时状态</SectionTitle>
       <Row label="高度" value={alt} />
@@ -129,6 +175,11 @@ function AircraftView({ props }: { props: Record<string, any> }) {
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 2 }}>
         注册信息来自 OpenSky · 航迹为服务端连续记录 + 实时延伸
       </div>
+      {ad && (
+        <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 2 }}>
+          机型全称/运营方/照片来自 adsbdb.com
+        </div>
+      )}
     </div>
   );
 }
@@ -292,6 +343,134 @@ function AirportAtc({ icao }: { icao: string }) {
   );
 }
 
+// ── 机场近期到离港（OpenSky，经后端代理）───────────────────────────────────────
+interface AirportFlight {
+  icao24: string;
+  firstSeen?: number | null;
+  lastSeen?: number | null;
+  estDepartureAirport?: string | null;
+  estArrivalAirport?: string | null;
+  callsign?: string | null;
+}
+interface AirportFlightsResp {
+  enabled: boolean;
+  note?: string;
+  airport?: string;
+  arrivals?: AirportFlight[];
+  departures?: AirportFlight[];
+}
+
+// 毫秒 epoch → 本地时间（OpenSky 时间戳为秒，后端已统一转 ms）
+function fmtFlightTime(ms: unknown): string {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  return new Date(n).toLocaleString("zh-CN", {
+    hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function AirportFlights({ icao }: { icao: string }) {
+  const [tab, setTab] = useState<"arr" | "dep">("arr");
+  const [data, setData] = useState<AirportFlightsResp | null>(null);
+
+  useEffect(() => {
+    setData(null);
+    setTab("arr");
+    if (!icao) return;
+    const controller = new AbortController();
+    apiClient.get<AirportFlightsResp>("/aircraft/airport-flights", {
+      params: { airport: icao },
+      timeout: 60000,
+      signal: controller.signal,
+    }).then((r) => { if (!controller.signal.aborted) setData(r.data ?? null); })
+      .catch(() => { if (!controller.signal.aborted) setData({ enabled: false, note: "近期到离港数据暂时不可用（接口异常或超时）。" }); });
+    return () => controller.abort();
+  }, [icao]);
+
+  const list = (tab === "arr" ? data?.arrivals : data?.departures) ?? [];
+
+  return (
+    <>
+      <SectionTitle>近期到离港</SectionTitle>
+      {data === null && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>查询到离港航班…</div>}
+      {data && !data.enabled && (
+        <div style={{
+          fontSize: 10, lineHeight: 1.6, color: "var(--elevated)",
+          borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginTop: 6,
+        }}>
+          {data.note || "该数据源未启用。"}
+        </div>
+      )}
+      {data?.enabled && (
+        <>
+          <div style={{ display: "flex", gap: 1, marginBottom: 4 }}>
+            <button onClick={() => setTab("arr")} style={{
+              flex: 1, padding: "5px 4px", fontSize: 10.5, cursor: "pointer", font: "inherit",
+              fontWeight: tab === "arr" ? 700 : 400,
+              border: `1px solid ${tab === "arr" ? "var(--accent)" : "var(--border-2)"}`,
+              background: tab === "arr" ? "var(--accent-dim)" : "transparent",
+              color: "var(--text-2)",
+            }}>
+              到达{data.arrivals?.length ? ` (${data.arrivals.length})` : ""}
+            </button>
+            <button onClick={() => setTab("dep")} style={{
+              flex: 1, padding: "5px 4px", fontSize: 10.5, cursor: "pointer", font: "inherit",
+              fontWeight: tab === "dep" ? 700 : 400,
+              border: `1px solid ${tab === "dep" ? "var(--accent)" : "var(--border-2)"}`,
+              background: tab === "dep" ? "var(--accent-dim)" : "transparent",
+              color: "var(--text-2)",
+            }}>
+              出发{data.departures?.length ? ` (${data.departures.length})` : ""}
+            </button>
+          </div>
+          {list.length === 0 && (
+            <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
+              近期无{tab === "arr" ? "到达" : "出发"}记录。
+            </div>
+          )}
+          {list.slice(0, 12).map((f, i) => {
+            // 到达看起飞机场、出发看目的机场（estArrivalAirport 缺失时退回对端字段）
+            const peer = tab === "arr"
+              ? f.estDepartureAirport
+              : (f.estArrivalAirport ?? f.estDepartureAirport);
+            const t = f.lastSeen ?? f.firstSeen;
+            return (
+              <div key={`${f.icao24}-${t ?? "t"}-${i}`} style={{
+                padding: "6px 0", borderBottom: "1px solid var(--border-subtle)",
+              }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                  <span style={{
+                    fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700,
+                    color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                  }}>
+                    {f.callsign || String(f.icao24 || "").toUpperCase()}
+                  </span>
+                  <span style={{
+                    fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 600,
+                    color: "var(--accent-hi)", flexShrink: 0,
+                  }}>
+                    {peer || "—"}
+                  </span>
+                </div>
+                <div style={{
+                  fontSize: 9, color: "var(--text-faint)", marginTop: 1, fontFamily: "var(--font-mono)",
+                  display: "flex", justifyContent: "space-between", gap: 8,
+                }}>
+                  <span>{String(f.icao24 || "").toUpperCase()}</span>
+                  <span>{tab === "arr" ? "到达" : "离场"} {fmtFlightTime(t)}</span>
+                </div>
+              </div>
+            );
+          })}
+          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>
+            数据来自 OpenSky Network · 对端机场为推算值，可能缺失
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 function AirportView({ props }: { props: Record<string, any> }) {
   const [rwy, setRwy] = useState<Runway[] | null>(null);
   const ident = String(props.ident || "");
@@ -356,6 +535,8 @@ function AirportView({ props }: { props: Record<string, any> }) {
           </div>
         ))
       )}
+
+      {ident && <AirportFlights icao={ident} />}
 
       {ident && <AirportAtc icao={ident} />}
 
@@ -503,6 +684,22 @@ const AQI_LEVEL = (aqi: number): [string, string] => {
   return ["严重污染", "#a01030"];
 };
 
+function uvLabel(v: unknown): string | null {
+  if (v == null) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  const level = n < 3 ? "低" : n < 6 ? "中" : n < 8 ? "高" : n < 11 ? "很高" : "极端";
+  return n.toFixed(1) + " · " + level;
+}
+
+function capeLabel(v: unknown): string | null {
+  if (v == null) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  const level = n < 300 ? "弱" : n < 1000 ? "中等" : n < 2500 ? "较强" : "强";
+  return n.toFixed(0) + " J/kg · 雷暴潜势" + level;
+}
+
 function WeatherView({ lat, lon }: { lat: number; lon: number }) {
   const setCurrentWeather = useDataStore((s) => s.setCurrentWeather);
   const [cur, setCur] = useState<CurrentWeather | null>(null);
@@ -510,9 +707,12 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
   const [aq, setAq]   = useState<Record<string, number | null> | null>(null);
   const [marine, setMarine] = useState<Record<string, number | null> | null>(null);
   const [terrain, setTerrain] = useState<any>(null);
+  const [wxExtra, setWxExtra] = useState<any>(null);
+  const [hydro, setHydro] = useState<any>(null);
   const [place, setPlace] = useState<{ display_name: string; address: Record<string, string> } | null>(null);
   useEffect(() => {
-    setCur(null); setFc(null); setAq(null); setMarine(null); setTerrain(null); setPlace(null);
+    setCur(null); setFc(null); setAq(null); setMarine(null); setTerrain(null);
+    setWxExtra(null); setHydro(null); setPlace(null);
     const controller = new AbortController();
     const currentKey = `${lat}:${lon}`;
     const stillCurrent = () => !controller.signal.aborted && currentKey === `${lat}:${lon}`;
@@ -526,8 +726,13 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
     fetchWeatherForecast(lat, lon, 48).then((value) => { if (stillCurrent()) setFc(value); }).catch(() => {});
     fetchAirQuality(lat, lon).then((r) => { if (stillCurrent()) setAq(r.current); }).catch(() => {});
     fetchMarine(lat, lon).then((r) => { if (stillCurrent()) setMarine(r.current); }).catch(() => {});
-    apiClient.get("/osint/point-terrain", { params: { lat, lon }, signal: controller.signal })
-      .then((r) => { if (stillCurrent()) setTerrain(r.data); }).catch(() => {});
+    apiClient.get("/weather/location-detail", { params: { lat, lon }, signal: controller.signal })
+      .then((r) => {
+        if (!stillCurrent()) return;
+        setTerrain(r.data?.terrain ?? null);
+        setWxExtra(r.data?.weather_extra ?? null);
+        setHydro(r.data?.hydrology ?? null);
+      }).catch(() => {});
     apiClient.get("/places/reverse", { params: { lat, lon, language: "zh" }, signal: controller.signal })
       .then((r) => { if (stillCurrent()) setPlace(r.data); })
       .catch(() => { if (stillCurrent()) setPlace(null); });
@@ -578,6 +783,15 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
           <Row label="气压" value={cur.pressure_msl != null ? `${Math.round(cur.pressure_msl)} hPa` : null} />
           <Row label="云量" value={cur.cloud_cover != null ? `${cur.cloud_cover}%` : null} />
           <Row label="降水" value={cur.precipitation != null ? `${cur.precipitation.toFixed(1)} mm` : null} />
+          <Row label="降水概率" value={wxExtra?.precipitation_probability != null ? `${wxExtra.precipitation_probability}%` : null} />
+          <Row label="露点" value={wxExtra?.dew_point != null ? `${Math.round(wxExtra.dew_point)}°C` : null} />
+          <Row label="能见度" value={wxExtra?.visibility != null ? `${(wxExtra.visibility / 1000).toFixed(wxExtra.visibility >= 10000 ? 0 : 1)} km` : null} />
+          <Row label="UV 指数" value={uvLabel(wxExtra?.uv_index)} />
+          <Row label="雷暴能量" value={capeLabel(wxExtra?.cape)} />
+          <Row label="日出/日落" value={wxExtra?.sunrise && wxExtra?.sunset ? `${String(wxExtra.sunrise).slice(11, 16)} / ${String(wxExtra.sunset).slice(11, 16)}` : null} />
+          <Row label="昼长" value={wxExtra?.daylight_hours != null ? `${wxExtra.daylight_hours} h` : null} />
+          <Row label="今日温度极值" value={wxExtra?.today_tmax != null ? `${Math.round(wxExtra.today_tmax)}° / ${wxExtra.today_tmin != null ? Math.round(wxExtra.today_tmin) + "°" : "—"}` : null} />
+          <Row label="今日风/雨" value={wxExtra?.today_wind_max != null ? `${wxExtra.today_wind_max.toFixed(0)} km/h · ${wxExtra.today_precip_sum != null ? wxExtra.today_precip_sum.toFixed(1) + " mm" : "—"}` : null} />
           <Row label="观测时间" value={observedAt(cur?.observation_time)} />
         </>
       )}
@@ -609,22 +823,79 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
         </>
       )}
 
-      {terrain && (terrain.elevation != null || terrain.geology) && (
+      {terrain && (terrain.elevation != null || (terrain.units?.length ?? 0) > 0) && (
         <>
           <SectionTitle>地形 / 地质</SectionTitle>
           <Row label="海拔高程" value={terrain.elevation != null ? `${Math.round(terrain.elevation).toLocaleString()} m` : null} />
-          {terrain.geology && (
+          {(terrain.units || []).length > 0 && (
             <>
-              <Row label="地质单元" value={terrain.geology.name} />
-              <Row label="岩性" value={terrain.geology.lithology} />
-              <Row label="地质年代" value={terrain.geology.period || null} />
-              <Row label="年龄(Ma)" value={terrain.geology.age_top != null ? `${terrain.geology.age_top} – ${terrain.geology.age_bottom}` : null} />
-              {terrain.geology.comments && (
-                <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4, lineHeight: 1.5 }}>{terrain.geology.comments}</div>
-              )}
+              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px" }}>
+                地层柱 · 由新到老（Ma = 距今百万年，越下越深）
+              </div>
+              {(terrain.units || []).map((u: any, i: number) => {
+                const span = (Number(u.age_bottom) || 0) - (Number(u.age_top) || 0);
+                const bandH = Math.min(60, 26 + (Math.min(Math.max(span, 0), 300) / 300) * 34);
+                return (
+                  <div key={i} style={{ display: "flex", marginBottom: 2, border: "1px solid var(--border-2)", background: "var(--bg-2)" }}>
+                    <div style={{ width: 9, flexShrink: 0, background: u.color || "#5a6470", opacity: 0.9 }} title={u.color ? `Macrostrat 标准色 ${u.color}` : undefined} />
+                    <div style={{ flex: 1, minWidth: 0, padding: "4px 7px", height: bandH }}>
+                      <div style={{ fontSize: 10, color: "var(--text-1)", lineHeight: 1.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={u.name}>
+                        {u.name}{i === 0 ? "（表层）" : ""}
+                      </div>
+                      <div style={{ fontSize: 9, color: "var(--text-dim)", lineHeight: 1.4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {[u.lithology !== "—" ? u.lithology : "", u.period, u.age_top != null ? `${u.age_top}–${u.age_bottom} Ma` : ""].filter(Boolean).join(" · ")}
+                      </div>
+                      {i === 0 && u.comments && u.comments !== "—" && (
+                        <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={u.comments}>{u.comments}</div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4, lineHeight: 1.5 }}>
+                地层按地质年代堆叠（非精确米深）· 数据 <a href={"https://macrostrat.org/map/#/z=12/x=" + lon.toFixed(3) + "/y=" + lat.toFixed(3) + "/bedrock/lines/"} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>Macrostrat (CC-BY)</a>
+              </div>
             </>
           )}
-          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4 }}>高程 Open-Meteo · 地质 Macrostrat (CC-BY)</div>
+          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4, lineHeight: 1.5 }}>
+            高程 Open-Meteo · 地质 <a href={"https://macrostrat.org/map/#/z=12/x=" + lon.toFixed(3) + "/y=" + lat.toFixed(3) + "/bedrock/lines/"} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>Macrostrat (CC-BY)</a>
+          </div>
+        </>
+      )}
+
+      {hydro?.available && (
+        <>
+          <SectionTitle>河流与洪水</SectionTitle>
+          <Row label="当前流量" value={hydro.current != null ? hydro.current + " m³/s" : null} />
+          <Row label="近3日均值" value={hydro.past_mean != null ? hydro.past_mean + " m³/s" : null} />
+          <Row label="未来5日峰值" value={hydro.forecast_max != null ? hydro.forecast_max + " m³/s" : null} />
+          {(() => {
+            const arr: number[] = hydro.discharge || [];
+            if (!arr.length) return null;
+            const max = Math.max(...arr, 0.01);
+            return (
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 34, margin: "6px 0 2px" }}>
+                {arr.map((v: number, i: number) => (
+                  <div key={i} title={String((hydro.time || [])[i] ?? "") + "：" + v + " m³/s"}
+                    style={{ flex: 1, height: Math.max(4, (v / max) * 100) + "%", background: i < 3 ? "var(--text-faint)" : "var(--accent)", opacity: 0.7 }} />
+                ))}
+              </div>
+            );
+          })()}
+          <div style={{ fontSize: 9, color: "var(--text-faint)", marginBottom: 4 }}>左灰=过去3天 · 右绿=预报5天</div>
+          {(() => {
+            const cur = hydro.current, mean = hydro.past_mean;
+            if (cur == null || mean == null || mean === 0) return null;
+            const ratio = cur / mean;
+            const trend = ratio >= 1.5 ? "当前流量明显高于近3日均值，关注上游来水与预报涨幅"
+              : ratio >= 0.8 ? "当前流量接近近3日均值" : "当前流量低于近3日均值";
+            const surge = hydro.forecast_max != null && hydro.forecast_max > cur * 1.8
+              ? "；集合预报峰值 " + hydro.forecast_max + " m³/s，存在明显涨水过程" : "";
+            return <div style={{ fontSize: 9, lineHeight: 1.5, color: "var(--elevated)", borderLeft: "2px solid var(--elevated)", paddingLeft: 6 }}>{trend}{surge}</div>;
+          })()}
+          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4, lineHeight: 1.5 }}>
+            径流预估 GloFAS (Copernicus) · 网格均值口径，不替代官方水文预报 · 无河流覆盖处不显示
+          </div>
         </>
       )}
 
@@ -828,7 +1099,41 @@ export default function DetailPanel() {
   const selected = useDataStore((s) => s.selected);
   const setSelected = useDataStore((s) => s.setSelected);
 
-  const panelWidth = selected ? (selected.kind === "weather" || selected.kind === "location" ? 344 : 300) : 0;
+  // 拖拽调宽（与左侧边栏同款交互）：单一宽度持久化；未设置时按类别给默认
+  // （气象/位置检查器 344，实体详情 300）
+  const [storedW, setStoredW] = useState<number>(() => {
+    const v = Number(localStorage.getItem("ggip-detail-w"));
+    return v >= 300 && v <= 640 ? v : 0;
+  });
+  const [resizing, setResizing] = useState(false);
+  const defaultW = selected ? (selected.kind === "weather" || selected.kind === "location" ? 344 : 300) : 300;
+  const panelWidth = selected ? (storedW || defaultW) : 0;
+
+  useEffect(() => {
+    if (storedW) localStorage.setItem("ggip-detail-w", String(storedW));
+  }, [storedW]);
+
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setResizing(true);
+    const sx = e.clientX, startW = panelWidth;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "ew-resize";
+    const move = (ev: MouseEvent) => {
+      // 面板在右侧：向左拖 = 变宽
+      setStoredW(Math.max(300, Math.min(640, startW - (ev.clientX - sx))));
+    };
+    const up = () => {
+      setResizing(false);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
   // 发布面板宽度给右侧工具栏/地图控件,使其打开时左移避让
   useEffect(() => {
     document.documentElement.style.setProperty("--right-panel-w", `${panelWidth}px`);
@@ -852,12 +1157,26 @@ export default function DetailPanel() {
     <div style={{
       position: "absolute",
       top: "var(--header-h)", right: 0, bottom: "var(--status-h)",
-      width: selected.kind === "weather" || selected.kind === "location" ? 344 : 300, zIndex: 16,
-      background: "var(--bg-1)", borderLeft: "1px solid var(--border)",
-      backdropFilter: "blur(20px)",
+      width: panelWidth, zIndex: 16,
+      background: "#0c0c0c", borderLeft: "1px solid var(--border)",
+      // 实色无 backdrop-filter：与左侧边栏同理（Firefox 毛玻璃叠 WebGL 会抖动闪烁）
+      transition: resizing ? "none" : "width 0.18s ease",
       display: "flex", flexDirection: "column",
       animation: "fadeSlideIn 0.18s ease",
     }}>
+      {/* 左缘拖拽手柄：向左拖 = 变宽 */}
+      <div
+        onMouseDown={startResize}
+        title="拖动调整面板宽度"
+        style={{
+          position: "absolute", top: 0, left: 0, bottom: 0, width: 6,
+          cursor: "ew-resize", zIndex: 5,
+          background: resizing ? "var(--accent)" : "transparent",
+          transition: "background 0.12s",
+        }}
+        onMouseEnter={(e) => { if (!resizing) e.currentTarget.style.background = "var(--border-strong, var(--border))"; }}
+        onMouseLeave={(e) => { if (!resizing) e.currentTarget.style.background = "transparent"; }}
+      />
       <div style={{
         display: "flex", alignItems: "center", justifyContent: "space-between",
         padding: "8px 12px", borderBottom: "1px solid var(--border)", flexShrink: 0,

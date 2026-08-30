@@ -67,6 +67,9 @@ const RASTERS: RasterDef[] = [
     attribution: "Esri / Impact Observatory / Microsoft — Sentinel-2 10m Land Cover",
     tiles: () => ["https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/exportImage" +
       "?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image"] },
+  // 夜光/光污染（NASA GIBS / VIIRS Black Marble 2016 年度合成，无需密钥；城市灯光分布即光污染直观图）
+  { id: "night-lights", defaultOpacity: 0.9, maxzoom: 8, attribution: "NASA GIBS / VIIRS Black Marble",
+    tiles: () => ["https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png"] },
 ];
 
 const sId = (id: string) => `${id}-rsrc`;

@@ -40,6 +40,10 @@ import ChokepointLayer from "./ChokepointLayer";
 import RadioStationLayer from "./RadioStationLayer";
 import HFReceiverLayer from "./HFReceiverLayer";
 import HumanitarianLayers from "./HumanitarianLayers";
+import DisasterLayers from "./DisasterLayers";
+import TransportLayers from "./TransportLayers";
+import GeologyLayer from "./GeologyLayer";
+import AstroLayer from "./AstroLayer";
 import InfraExtraLayers from "./InfraExtraLayers";
 import BuildingsLayer from "./BuildingsLayer";
 import OverpassLayer from "./OverpassLayer";
@@ -96,6 +100,10 @@ export default function MapWorkspace() {
           <RadioStationLayer />
           <HFReceiverLayer />
           <HumanitarianLayers />
+          <DisasterLayers />
+          <TransportLayers />
+          <GeologyLayer />
+          <AstroLayer />
           <OsintRasterLayers />
           <OsintFeedLayers />
           <FeatureLayers />

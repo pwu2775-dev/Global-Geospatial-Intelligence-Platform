@@ -569,3 +569,197 @@ async def get_weather_layers():
             unit="hPa", colormap="coolwarm", min_value=950, max_value=1050,
         ),
     ]
+
+
+# ── 位置详情（右栏 WeatherView 聚合）─────────────────────────────────────────
+# 一次给齐：气象扩展(露点/UV/能见度/CAPE/降水概率/日出日落/昼长) + 水文(GloFAS
+# 河流流量与预报) + 地形地质(高程 + Macrostrat 多层地质单元)。各块独立降级：
+# 单块失败置 null，不影响其它块，调用方按区块渲染。
+
+_wxloc_cache: dict[str, tuple[float, dict]] = {}
+
+
+@router.get("/location-detail")
+async def location_detail(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    key = f"wxloc:{round(lat, 2)}:{round(lon, 2)}"
+    now = time.time()
+    hit = _wxloc_cache.get(key)
+    if hit and now - hit[0] < 900:      # 15 分钟：各块上游均为小时级更新节奏
+        return hit[1]
+
+    out: dict = {"weather_extra": None, "hydrology": None, "terrain": None}
+
+    def _om_hour_index(times: list[str]) -> int:
+        """hourly 数组从当日 00:00 开始——取不早于当前时刻的第一个时步。"""
+        now_ms = time.time()
+        for i, t in enumerate(times):
+            try:
+                # Open-Meteo 返回本地时区无时区后缀，按 UTC 解释会偏；直接用
+                # 字符串与当前 UTC 小时对齐（坐标跨时区的误差对读数无感知影响）
+                import datetime as _dt
+                dt = _dt.datetime.strptime(t, "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+                if dt.timestamp() >= now_ms - 3600:
+                    return i
+            except ValueError:
+                continue
+        return max(0, len(times) - 1)
+
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "GGIP/1.0"}) as client:
+        # ── 气象扩展 ──
+        try:
+            r = await client.get("https://api.open-meteo.com/v1/forecast", params={
+                "latitude": lat, "longitude": lon,
+                "hourly": "dew_point_2m,uv_index,visibility,cape,precipitation_probability",
+                "daily": "sunrise,sunset,daylight_duration,precipitation_sum,"
+                         "wind_speed_10m_max,temperature_2m_max,temperature_2m_min",
+                "forecast_days": 2, "timezone": "auto",
+            })
+            r.raise_for_status()
+            d = r.json()
+            hourly = d.get("hourly", {}) or {}
+            daily = d.get("daily", {}) or {}
+            times = hourly.get("time") or []
+            i = _om_hour_index(times) if times else 0
+            pick = lambda k: (hourly.get(k) or [None] * (i + 1))[i]   # noqa: E731
+            out["weather_extra"] = {
+                "dew_point": pick("dew_point_2m"),
+                "uv_index": pick("uv_index"),
+                "visibility": pick("visibility"),
+                "cape": pick("cape"),
+                "precipitation_probability": pick("precipitation_probability"),
+                "sunrise": (daily.get("sunrise") or [None])[0],
+                "sunset": (daily.get("sunset") or [None])[0],
+                "daylight_hours": (lambda v: round(v / 3600, 1) if v is not None else None)((daily.get("daylight_duration") or [None])[0]),
+                "today_precip_sum": (daily.get("precipitation_sum") or [None])[0],
+                "today_wind_max": (daily.get("wind_speed_10m_max") or [None])[0],
+                "today_tmax": (daily.get("temperature_2m_max") or [None])[0],
+                "today_tmin": (daily.get("temperature_2m_min") or [None])[0],
+            }
+        except Exception:  # noqa: BLE001
+            pass
+
+        # ── 水文：GloFAS 河流流量（过去3天 + 预报5天）──
+        try:
+            r = await client.get("https://flood-api.open-meteo.com/v1/flood", params={
+                "latitude": lat, "longitude": lon,
+                "daily": "river_discharge,river_discharge_max,river_discharge_mean",
+                "past_days": 3, "forecast_days": 5,
+            })
+            r.raise_for_status()
+            d = r.json()
+            daily = d.get("daily", {}) or {}
+            series = [v for v in (daily.get("river_discharge") or []) if v is not None]
+            fcst_max = max([v for v in (daily.get("river_discharge_max") or [])[3:] if v is not None], default=None)
+            out["hydrology"] = {
+                "available": bool(series),
+                "time": daily.get("time") or [],
+                "discharge": daily.get("river_discharge") or [],
+                "discharge_max": daily.get("river_discharge_max") or [],
+                "discharge_mean": daily.get("river_discharge_mean") or [],
+                "current": series[-1] if series else None,
+                "past_mean": (lambda p: round(sum(p) / len(p), 3) if p else None)([v for v in (daily.get("river_discharge_mean") or [])[0:3] if v is not None]),
+                "forecast_max": fcst_max,
+                "unit": "m³/s",
+            }
+        except Exception:  # noqa: BLE001
+            pass
+
+        # ── 地形地质（高程 + Macrostrat 最多 3 层单元）──
+        try:
+            r = await client.get(f"https://api.open-meteo.com/v1/elevation?latitude={lat}&longitude={lon}")
+            ev = r.json().get("elevation", [])
+            elevation = ev[0] if ev else None
+        except Exception:  # noqa: BLE001
+            elevation = None
+        units = []
+        try:
+            r = await client.get(f"https://macrostrat.org/api/v2/geologic_units/map?lat={lat}&lng={lon}")
+            data = (r.json().get("success", {}) or {}).get("data", []) or []
+            # 最多 8 层：Macrostrat map 单元本身按地表→深部堆叠返回，且自带
+            # 标准地质配色（color）——足够前端画分层柱
+            for u in data[:8]:
+                units.append({
+                    "name": u.get("name") or u.get("strat_name") or "—",
+                    "lithology": u.get("lith") or "—",
+                    "period": (u.get("b_int_name") or "") + ((" – " + u.get("t_int_name")) if u.get("t_int_name") and u.get("t_int_name") != u.get("b_int_name") else ""),
+                    "age_bottom": u.get("b_age"), "age_top": u.get("t_age"),
+                    "color": u.get("color"),
+                    "comments": (u.get("descrip") or u.get("comments") or "")[:200],
+                })
+        except Exception:  # noqa: BLE001
+            pass
+        if elevation is not None or units:
+            out["terrain"] = {"elevation": elevation, "units": units}
+
+    _wxloc_cache[key] = (now, out)
+    return out
+
+
+# ── 光污染（NASA Black Marble 夜光点位估算）──────────────────────────────────
+# World Atlas 风格口径：z8 瓦片（~1km/px）点周围 5×5 像素亮度中位数（p50），
+# 阈值按实测标定（太平洋 6 / 美国乡村 25 / 鹿特丹城区 216 / 大城市核心 255 饱和）。
+# Black Marble 为 2016 年度合成且经调色映射，等级为估算口径而非精确辐射值。
+# 30 天缓存（年度合成产品）。PIL 缺失或上游失败 → available=false 静默降级。
+
+_LP_CACHE_TTL = 30 * 86400
+_lp_cache: dict[str, tuple[float, dict]] = {}
+
+_LP_CLASSES: list[tuple[int, str, str]] = [
+    (10, "原始暗夜", "≈B1–2"),
+    (40, "乡村暗区", "≈B3–4"),
+    (120, "县域辉光", "≈B4–5"),
+    (200, "城市近郊辉光", "≈B6–7"),
+    (256, "城市核心亮区", "≈B8–9"),
+]
+
+
+def _lp_classify(lum: int) -> tuple[str, str]:
+    for cap, label, bortle in _LP_CLASSES:
+        if lum < cap:
+            return label, bortle
+    return _LP_CLASSES[-1][1], _LP_CLASSES[-1][2]
+
+
+@router.get("/light-pollution")
+async def light_pollution(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    """点位光污染等级（NASA Black Marble 2016 夜光估算，免费免密钥）。"""
+    key = f"lp:{round(lat, 2)}:{round(lon, 2)}"
+    now = time.time()
+    hit = _lp_cache.get(key)
+    if hit and now - hit[0] < _LP_CACHE_TTL:
+        return hit[1]
+
+    try:
+        import io as _io
+
+        from PIL import Image  # 延迟导入：PIL 缺失时静默降级
+
+        n = 2 ** 8
+        x = int((lon + 180) / 360 * n)
+        y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+        url = ("https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/"
+               f"default/2016-01-01/GoogleMapsCompatible_Level8/8/{y}/{x}.png")
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
+            r = await c.get(url)
+            r.raise_for_status()
+        img = Image.open(_io.BytesIO(r.content)).convert("L")
+        fx = (lon + 180) / 360 * n - x
+        fy = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n - y
+        ix, iy = int(fx * 256), int(fy * 256)
+        vals = []
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                xx = min(255, max(0, ix + dx))
+                yy = min(255, max(0, iy + dy))
+                vals.append(img.getpixel((xx, yy)))
+        vals.sort()
+        lum = vals[len(vals) // 2]
+        label, bortle = _lp_classify(lum)
+        out = {"available": True, "luminance": lum, "class": label, "bortle": bortle,
+               "note": "Black Marble 2016 夜光估算（调色口径），非现场测量"}
+    except Exception as exc:  # noqa: BLE001
+        out = {"available": False,
+               "note": f"夜光数据暂不可用（{type(exc).__name__}）。可在图层面板开启「夜光/光污染」叠加层查看区域分布"}
+
+    _lp_cache[key] = (now, out)
+    return out

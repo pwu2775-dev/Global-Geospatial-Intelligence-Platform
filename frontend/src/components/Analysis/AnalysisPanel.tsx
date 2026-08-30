@@ -4,10 +4,13 @@
  * 这里只是控制它们的参数并把计算结果如实、完整地念出来。
  */
 
+import { LayoutGrid, Radar, Network } from "lucide-react";
 import { useAnalysisStore, type DensitySource, type CoverageFacility } from "../../store/analysisStore";
 import { useMapStore } from "../../store/mapStore";
 import type { OoniCategory, OoniCounts, OoniDetailTab, OoniWindow } from "../../api/ooni";
 import OoniTrendChart from "./OoniTrendChart";
+import TransportSection from "./TransportSection";
+import AstroSection from "./AstroSection";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -60,7 +63,7 @@ function DensitySection() {
 
   return (
     <div>
-      <div className="section-label">密度分析</div>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><LayoutGrid size={12} strokeWidth={1.8} />密度分析</div>
       <Toggle label="显示密度网格" sub="按真实公里数切网格，统计当前视野内的目标密度" checked={enabled} onChange={setEnabled} />
 
       {enabled && (
@@ -115,7 +118,7 @@ function CoverageSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label">设施覆盖分析</div>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Radar size={12} strokeWidth={1.8} />设施覆盖分析</div>
       <Toggle label="显示服务半径缓冲区" sub="示意性几何缓冲，非官方公布的真实服务范围" checked={enabled} onChange={setEnabled} />
 
       {enabled && (
@@ -206,7 +209,7 @@ function OoniSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label">网络干预分析</div>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Network size={12} strokeWidth={1.8} />网络干预分析</div>
       <Toggle label="显示 OONI 国家聚合" sub="国家级公开测量；异常不等于已确认封锁" checked={active} onChange={() => toggleLayer("osint-ooni")} />
       {active && <>
         <div style={{ display: "flex", gap: 1, marginTop: 8 }}>
@@ -268,6 +271,8 @@ export default function AnalysisPanel() {
       <DensitySection />
       <CoverageSection />
       <OoniSection />
+      <TransportSection />
+      <AstroSection />
     </div>
   );
 }
