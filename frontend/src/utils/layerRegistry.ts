@@ -117,6 +117,8 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/transport/trains/finland": ["trains-fi"],
   "/transport/road/tms": ["road-tms"],
   "/transport/ports/disruptions": ["transport-disruptions"],
+  "/osint/eonet": ["osint-eonet"],
+  "/osint/firms": ["osint-firms"],
   "/recon/ipintel": ["osint-recon"],
   "/recon/ssl": ["osint-recon"],
   "/recon/dns": ["osint-recon"],

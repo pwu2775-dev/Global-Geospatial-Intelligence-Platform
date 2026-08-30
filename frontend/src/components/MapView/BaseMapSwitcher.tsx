@@ -28,6 +28,8 @@ const BASEMAPS = [
   { id: "gibs-truecolor",  name: "卫星影像·近实时",   note: "近实时真彩（约 T-1 日）· 含真实云层，最细仅 z9，只宜宏观判读" },
   { id: "esri-wayback",    name: "历史影像·Wayback", note: "历史发布批次 · 可回溯灾前状态，发布日期≠拍摄日期" },
   { id: "bing-satellite",  name: "卫星影像·Bing",     note: "多日期影像镶嵌 · 采集日期随区域不定" },
+  { id: "gsi-pale",        name: "日本·淡色地図",     note: "国土地理院 GSI 淡色地図 · 日本区域最权威参考底图" },
+  { id: "gsi-photo",       name: "日本·航空写真",     note: "国土地理院 GSI 航空写真（无缝） · 日本区域高清影像" },
   { id: "osm-standard",    name: "OpenStreetMap", note: "矢量参考底图 · 社区编辑，更新随区域" },
 ];
 

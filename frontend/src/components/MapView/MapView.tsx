@@ -70,6 +70,17 @@ const RASTER_CONFIGS: Record<string, { tiles: string[]; attribution: string; max
     tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
     attribution: "© OpenStreetMap contributors",
   },
+  // 日本国土地理院（GSI）瓦片：淡色地図 + 航空写真（免密钥，需署名，日本区域最权威）
+  "gsi-pale": {
+    tiles: ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
+    attribution: "© 国土地理院 (GSI Japan)",
+    maxzoom: 18,
+  },
+  "gsi-photo": {
+    tiles: ["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg"],
+    attribution: "© 国土地理院 (GSI Japan)",
+    maxzoom: 18,
+  },
 };
 
 // Esri World Imagery Wayback：按发布批次的历史高清影像（部分区域亚米级）。

@@ -18,6 +18,7 @@ import httpx
 from fastapi import APIRouter, Body, HTTPException, Query
 
 from app.api.v1 import osint_data as D
+from app.config import settings
 from app.api.v1._errors import client_error, upstream_error
 from app.services import ooni as ooni_service
 
@@ -365,9 +366,79 @@ async def gdelt_news():
 
 # ── 批次四：CCTV / 互联网中断 / 海事要冲 / 制裁检索 / Telegram ────────────────────
 
+
+# ── CCTV 追加机构的解析器（纯函数，便于单测；端点均为各机构公开 API，
+#    来源参考 OSIRIS 开源实现的同名机构接口） ────────────────────────────────
+
+def _cctv_taiwan(cams: list) -> list:
+    """台湾交通部公路局 THB：快照 = html 页面地址 + /snapshot（直出 JPEG）。"""
+    out = []
+    for c in cams or []:
+        lat, lon = c.get("gisy"), c.get("gisx")
+        page = (c.get("html") or "").rstrip("/")
+        if not lat or not lon or not page:
+            continue
+        out.append((c.get("stakenumber") or "THB Camera", lon, lat,
+                    f"{page}/snapshot", "THB 台湾公路局", "Taiwan"))
+    return out
+
+
+def _cctv_newzealand(xml_text: str) -> list:
+    """新西兰 NZTA trafficnz：XML，相机位置取 journey 起点经纬度。"""
+    out = []
+    for block in re.findall(r"<camera>(.*?)</camera>", xml_text or "", re.S):
+        def g(tag: str, _block: str = block) -> str | None:
+            m = re.search(rf"<{tag}>(.*?)</{tag}>", _block, re.S)
+            return m.group(1).strip() if m else None
+        lat, lon, img = g("startLatitude"), g("startLongitude"), g("imageUrl")
+        if not lat or not lon or not img:
+            continue
+        try:
+            lat, lon = float(lat), float(lon)
+        except ValueError:
+            continue
+        desc = (g("description") or "NZ Camera")[:70]
+        hw = g("highway") or ""
+        out.append((f"{hw} {desc}".strip(), lon, lat,
+                    f"https://trafficnz.info{img}", "NZTA 新西兰", "New Zealand"))
+    return out
+
+
+def _cctv_oregon(items: dict) -> list:
+    """俄勒冈 ODOT TripCheck：Esri 风格 JSON，快照 = RoadCams/cams/<filename>。"""
+    out = []
+    for f in (items or {}).get("features") or []:
+        a = f.get("attributes") or {}
+        lat, lon, fn = a.get("latitude"), a.get("longitude"), a.get("filename")
+        if not lat or not lon or not fn:
+            continue
+        out.append((a.get("title") or "ODOT Camera", lon, lat,
+                    f"https://tripcheck.com/RoadCams/cams/{fn}", "ODOT 俄勒冈", "Oregon"))
+    return out
+
+
+_CCTV_MI_COORD = re.compile(r"lat=(-?\d+\.\d+)&lon=(-?\d+\.\d+)")
+_CCTV_MI_SRC = re.compile(r'src="([^"]+)"')
+
+
+def _cctv_michigan(cams: list) -> list:
+    """密歇根 MiDrive：坐标藏在 county 字段的链接（lat=..&lon=..）里，正则提取。"""
+    out = []
+    for c in cams or []:
+        m = _CCTV_MI_COORD.search(c.get("county") or "")
+        src = _CCTV_MI_SRC.search(c.get("image") or "")
+        if not m or not src:
+            continue
+        name = f"{(c.get('route') or '').strip()}{(c.get('location') or '').strip()}".strip()
+        out.append((name[:80] or "MiDrive Camera", float(m.group(2)), float(m.group(1)),
+                    src.group(1), "MiDrive 密歇根", "Michigan"))
+    return out
+
+
 @router.get("/cctv")
 async def cctv():
-    """公共交通摄像头汇聚(伦敦TfL / 华盛顿WSDOT / 新加坡LTA / 荷兰NDW)。GeoJSON 点(含快照URL)。"""
+    """公共交通摄像头汇聚(伦敦TfL / 华盛顿WSDOT / 新加坡LTA / 荷兰NDW /
+    台湾THB / 新西兰NZTA / 俄勒冈ODOT / 密歇根MiDrive)。GeoJSON 点(含快照URL)。"""
     key, now = "cctv", time.time()
     if key in _cache and now - _cache[key][0] < 300:
         return _cache[key][1]
@@ -416,9 +487,27 @@ async def cctv():
             out.append((c.get("name", "NL Camera"), lon, lat, c.get("imageUrl"), "RWS 荷兰", "Netherlands"))
         return out
 
+    async def taiwan(client):
+        r = await client.get("https://thbapp.thb.gov.tw/services/cctv/thb")
+        return _cctv_taiwan(r.json())
+
+    async def newzealand(client):
+        r = await client.get("https://trafficnz.info/service/traffic/rest/4/cameras/all")
+        return _cctv_newzealand(r.text)
+
+    async def oregon(client):
+        r = await client.get("https://www.tripcheck.com/Scripts/map/data/cctvinventory.js")
+        return _cctv_oregon(r.json())
+
+    async def michigan(client):
+        r = await client.get("https://mdotjboss.state.mi.us/MiDrive/camera/list",
+                             headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+        return _cctv_michigan(r.json())
+
     import asyncio
     async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"}) as client:
         results = await asyncio.gather(tfl(client), wsdot(client), singapore(client), ndw(client),
+                                       taiwan(client), newzealand(client), oregon(client), michigan(client),
                                        return_exceptions=True)
     for res in results:
         if isinstance(res, Exception):
@@ -428,6 +517,124 @@ async def cctv():
                           "properties": {"name": name, "feed_url": img, "source": source, "city": city}})
     return _store(key, now, {"type": "FeatureCollection", "features": feats,
                              "meta": {"source": "公共交通摄像头(多源)", "count": len(feats), "realtime": True}})
+
+
+# ── NASA EONET 自然事件（野火/风暴/火山/冰山等；免密钥，借鉴 OSIRIS 同款信源） ──
+
+_EONET_CATEGORY_ZH = {
+    "Wildfires": "野火", "Severe Storms": "强风暴", "Volcanoes": "火山",
+    "Sea and Lake Ice": "海/湖冰", "Floods": "洪水", "Earthquakes": "地震",
+    "Drought": "干旱", "Dust and Haze": "沙尘/霾", "Landslides": "滑坡",
+    "Snow": "降雪", "Water Color": "水色异常", "Temperature Extremes": "极端温度",
+    "Manmade": "人为事件",
+}
+
+
+def _normalize_eonet(payload: dict) -> dict:
+    """EONET v3 events → GeoJSON。多几何取最新一个；Polygon 取环均值作代表点。"""
+    feats = []
+    for ev in (payload or {}).get("events") or []:
+        geoms = ev.get("geometry") or []
+        if not geoms:
+            continue
+        g = geoms[-1]
+        gt, coords = g.get("type"), g.get("coordinates")
+        date = g.get("date")
+        if gt == "Point" and isinstance(coords, list) and len(coords) >= 2:
+            lon, lat = float(coords[0]), float(coords[1])
+        elif gt == "Polygon" and coords:
+            ring = coords[0] or []
+            if not ring:
+                continue
+            # 用 bbox 中点作代表点（首尾闭合的重复顶点会带偏算术平均）
+            xs = [float(c[0]) for c in ring]
+            ys = [float(c[1]) for c in ring]
+            lon = (min(xs) + max(xs)) / 2
+            lat = (min(ys) + max(ys)) / 2
+        else:
+            continue
+        cats = ev.get("categories") or [{}]
+        cat = (cats[0] or {}).get("title") or "Unknown"
+        feats.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]},
+            "properties": {
+                "title": ev.get("title"),
+                "category": cat,
+                "category_zh": _EONET_CATEGORY_ZH.get(cat, cat),
+                "date": date,
+                "link": next((sd.get("url") for sd in ev.get("sources") or [] if sd.get("url")), None),
+            },
+        })
+    return {"type": "FeatureCollection", "features": feats,
+            "meta": {"source": "NASA EONET v3 (open events)", "count": len(feats), "realtime": True}}
+
+
+@router.get("/eonet")
+async def eonet():
+    """NASA EONET 自然事件（open 状态，野火/风暴/火山/冰山/沙尘等）。GeoJSON 点。"""
+    key, now = "eonet", time.time()
+    if key in _cache and now - _cache[key][0] < 900:
+        return _cache[key][1]
+    try:
+        async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "GGIP/1.0"}) as client:
+            r = await client.get("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=300")
+            r.raise_for_status()
+            payload = r.json()
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(status_code=502, detail=f"EONET 不可达：{e!r}"[:120]) from e
+    out = _normalize_eonet(payload)
+    return _store(key, now, out)
+
+
+# ── NASA FIRMS 活动火点（VIIRS/SUOMI NRT；需免费 FIRMS_MAP_KEY） ────────────────
+
+@router.get("/firms")
+async def firms(
+    west: float = Query(-180), south: float = Query(-60),
+    east: float = Query(180), north: float = Query(75),
+    day: int = Query(1, ge=1, le=7),
+):
+    """NASA FIRMS 近实时活动火点（VIIRS_SNPP_NRT）。需免费 FIRMS_MAP_KEY；未配置时 enabled=false。"""
+    if not settings.firms_map_key:
+        return {"type": "FeatureCollection", "features": [], "enabled": False,
+                "note": "未配置 FIRMS_MAP_KEY。免费申请：https://firms.modaps.eosdis.nasa.gov/api/map_key/ ，填入根目录 .env 即可启用。"}
+    # 面积护栏：FIRMS area API 对查询范围有限制，钳制到合理 bbox
+    west, east = max(-180.0, west), min(180.0, east)
+    south, north = max(-90.0, south), min(90.0, north)
+    if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+        raise HTTPException(status_code=400, detail="bbox 无效")
+    key, now = f"firms:{west:.0f}:{south:.0f}:{east:.0f}:{north:.0f}:{day}", time.time()
+    if key in _cache and now - _cache[key][0] < 300:
+        return _cache[key][1]
+    url = (f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{settings.firms_map_key}"
+           f"/VIIRS_SNPP_NRT/{west},{south},{east},{north}/{day}")
+    try:
+        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "GGIP/1.0"}) as client:
+            r = await client.get(url)
+            r.raise_for_status()
+            text = r.text
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=502, detail=f"FIRMS 不可达：{e!r}"[:120]) from e
+    rows = [ln.split(",") for ln in text.strip().splitlines() if ln.strip()]
+    feats = []
+    for row in rows[1:]:  # 首行表头：latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight
+        if len(row) < 10:
+            continue
+        try:
+            lat, lon = float(row[0]), float(row[1])
+            bright = float(row[2]) if row[2] else None
+        except ValueError:
+            continue
+        feats.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {"bright": bright, "acq_date": row[5],
+                           "acq_time": row[6], "confidence": row[9], "daynight": row[13] if len(row) > 13 else ""},
+        })
+    return _store(key, now, {"type": "FeatureCollection", "features": feats,
+                             "enabled": True,
+                             "meta": {"source": "NASA FIRMS VIIRS_SNPP_NRT", "count": len(feats), "realtime": True}})
 
 
 _COUNTRY_CENTROIDS = {

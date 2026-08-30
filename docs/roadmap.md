@@ -368,6 +368,25 @@
 | 项目 | 与 GGIP 的关系 | 可借鉴点 |
 |------|---------------|---------|
 | **OSIRIS** | 高度同源（电网图层已借鉴） | RECON 工具箱是唯一全新品类；其余数据源基本已覆盖 |
+
+**2026-08-30 二次对照（用户提交 OSIRIS 仓库与 doboku-map 链接后的增量落地）**：
+逐源核对 OSIRIS（~8.1k 星，MIT，Next.js+MapLibre）数据面后确认与 GGIP 重叠度 ~95%
+（OpenSky/USGS/SWPC/NVD/OpenSanctions/blockstream/Blockscout/0xB10C 制裁地址/
+Telegram/GDACS/新闻流/冲突区/广电流 均已有等价实现）。本轮实际新增：
+- **NASA EONET v3** 自然事件图层（osint-eonet，open 事件免密钥，Point 取最新几何、
+  Polygon 取 bbox 中点为代表点，按类别着色 + 中文弹窗 + 来源链接）
+- **CCTV 扩源 +4400 摄像头**：台湾 THB（快照=页面地址+/snapshot）、新西兰 NZTA
+  （XML，位置取 journey 起点）、俄勒冈 ODOT（Esri JSON，快照=RoadCams/cams/<filename>）、
+  密歇根 MiDrive（坐标藏在 county 字段链接里正则提取，需浏览器 UA）；合计 8 机构
+  实测 5315 路。香港 data.gov.hk 在本网络不可达（000）未接
+- **NASA FIRMS 活动火点**（osint-firms，VIIRS_SNPP_NRT，视口感知 60s 轮询，
+  需免费 FIRMS_MAP_KEY，未配置时 enabled=false + 申请指引；无密钥环境未能实测，
+  首配密钥后建议对照核实——与 EIA 同款注意事项）
+- **国土地理院 GSI 日本底图**（gsi-pale 淡色地図 / gsi-photo 航空写真，免密钥需署名，
+  maxzoom 18）——doboku-map 的合法可用部分
+- **不接入**：doboku-map（日本土木项目进度图）本身——人工整编数据、无 API、无明示
+  再分发许可；其底层为 MLIT/各事业者公开资料，若日后做日本基建专题应从一次资料自建
+- OSIRIS 独有的端口扫描（SCANNER_URL/KEY）维持不做（主动探测合规边界，同 RECON 决策）
 | **Crucix** | 纯聚合型情报终端（27 源） | KiwiSDR（已引入）、ACLED/ReliefWeb/WHO、经济指标；**Sweep Delta 增量模式**最值得学 |
 | **Free-TV/IPTV** | 同类 M3U 播放列表 | 已作为 iptv-org 的补充/兜底源引入 |
 

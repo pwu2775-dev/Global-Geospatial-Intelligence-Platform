@@ -1,11 +1,11 @@
-/** OSINT 矢量信源 — USGS 地震（按震级着色/缩放，点击详情）。 */
+/** OSINT 矢量信源 — USGS 地震 + NASA EONET 自然事件（按类别着色，点击详情）。 */
 
 import { useCallback, useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
-import { row } from "../../utils/html";
+import { row, esc, safeUrl } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 
@@ -14,6 +14,15 @@ const Q_LYR = "ggip-quakes-layer";
 const POPUP_OWNER = "osint-quakes";
 
 export default function OsintFeedLayers() {
+  return (
+    <>
+      <QuakesLayer />
+      <EonetLayer />
+    </>
+  );
+}
+
+function QuakesLayer() {
   const map = useMap();
   const showQuakes = useMapStore((s) => s.activeLayerIds.has("osint-quakes"));
   // 取数只写 dataRef，ensure() 幂等建图层，交给 useReconcile（styledata/idle 兜底）。
@@ -95,6 +104,93 @@ export default function OsintFeedLayers() {
     };
     map.on("click", Q_LYR, onClick);
     return () => { map.off("click", Q_LYR, onClick); closeSharedPopup(POPUP_OWNER); };
+  }, [map]);
+
+  return null;
+}
+
+
+// ── NASA EONET 自然事件（野火/风暴/火山/冰山/沙尘…；免密钥） ──────────────────────
+
+const E_SRC = "ggip-eonet";
+const E_LYR = "ggip-eonet-lyr";
+const E_OWNER = "osint-eonet";
+
+const E_CAT_COLOR: Record<string, string> = {
+  "野火": "#ff6a3a", "强风暴": "#4ad0e6", "火山": "#d0503a", "海/湖冰": "#9ad0ff",
+  "洪水": "#4a90d8", "地震": "#f8d040", "干旱": "#e0c060", "沙尘/霾": "#d0a860",
+  "滑坡": "#8a7a5a", "降雪": "#ffffff", "水色异常": "#40b8a0", "极端温度": "#ff4040",
+};
+
+function EonetLayer() {
+  const map = useMap();
+  const on = useMapStore((s) => s.activeLayerIds.has("osint-eonet"));
+  const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
+
+  const ensure = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    if (!on || !dataRef.current) {
+      if (!on) {
+        if (map.getLayer(E_LYR)) map.removeLayer(E_LYR);
+        if (map.getSource(E_SRC)) map.removeSource(E_SRC);
+      }
+      return;
+    }
+    const src = map.getSource(E_SRC) as maplibregl.GeoJSONSource | undefined;
+    if (src) { src.setData(dataRef.current); return; }
+    map.addSource(E_SRC, { type: "geojson", data: dataRef.current });
+    map.addLayer({
+      id: E_LYR, type: "circle", source: E_SRC,
+      paint: {
+        "circle-radius": 5,
+        "circle-color": ["get", "color"],
+        "circle-opacity": 0.6,
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": 0.7,
+        "circle-stroke-opacity": 0.6,
+      },
+    } as any);
+  }, [map]);
+
+  useReconcile(map, ensure);
+  useEffect(() => { ensure(); }, [on, ensure]);
+
+  useEffect(() => {
+    if (!map || !on) return;
+    let alive = true;
+    apiClient.get("/osint/eonet")
+      .then((r) => {
+        if (!alive) return;
+        const fc = r.data as GeoJSON.FeatureCollection;
+        for (const f of fc.features) {
+          const pr = f.properties as any;
+          f.properties = { ...pr, color: E_CAT_COLOR[pr.category_zh] ?? "#9ad0ff" };
+        }
+        dataRef.current = fc;
+        ensure();
+      })
+      .catch(() => { /* 拦截器已标红 */ });
+    return () => { alive = false; };
+  }, [map, on, ensure]);
+
+  useEffect(() => {
+    if (!map) return;
+    const onClick = (e: maplibregl.MapLayerMouseEvent) => {
+      const f = e.features?.[0]; if (!f) return;
+      const p = f.properties as any;
+      const link = p.link ? safeUrl(p.link) : null;
+      showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+        `
+          <div class="ggip-popup-inner">
+            <div class="popup-title">${esc(p.title)}</div>
+            <div class="row"><span class="label">类别</span><span class="val">${esc(p.category_zh)}（${esc(p.category)}）</span></div>
+            <div class="row"><span class="label">日期</span><span class="val">${esc(p.date ? String(p.date).slice(0, 10) : "—")}</span></div>
+            ${link ? `<div class="row"><span class="label">来源</span><span class="val"><a href="${link}" target="_blank" rel="noreferrer">NASA EONET</a></span></div>` : ""}
+          </div>`,
+        E_OWNER, { offset: 10, maxWidth: "280px" });
+    };
+    map.on("click", E_LYR, onClick);
+    return () => { map.off("click", E_LYR, onClick); closeSharedPopup(E_OWNER); };
   }, [map]);
 
   return null;

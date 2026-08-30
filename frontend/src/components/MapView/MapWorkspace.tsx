@@ -45,6 +45,7 @@ import TransportLayers from "./TransportLayers";
 import GeologyLayer from "./GeologyLayer";
 import AstroLayer from "./AstroLayer";
 import ReconLayers from "./ReconLayers";
+import FirmsLayer from "./FirmsLayer";
 import InfraExtraLayers from "./InfraExtraLayers";
 import BuildingsLayer from "./BuildingsLayer";
 import OverpassLayer from "./OverpassLayer";
@@ -106,6 +107,7 @@ export default function MapWorkspace() {
           <GeologyLayer />
           <AstroLayer />
           <ReconLayers />
+          <FirmsLayer />
           <OsintRasterLayers />
           <OsintFeedLayers />
           <FeatureLayers />

@@ -159,6 +159,24 @@ async def get_map_layers():
                 "max_zoom": 19,
                 "requires_key": "BING_MAPS_API_KEY",
             },
+            {
+                "id": "gsi-pale",
+                "name": "GSI Japan Pale (国土地理院 淡色地図)",
+                "type": "raster",
+                "url": "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",
+                "attribution": "© 国土地理院 (Geospatial Information Authority of Japan)",
+                "min_zoom": 2,
+                "max_zoom": 18,
+            },
+            {
+                "id": "gsi-photo",
+                "name": "GSI Japan Aerial (国土地理院 航空写真)",
+                "type": "raster",
+                "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg",
+                "attribution": "© 国土地理院 (Geospatial Information Authority of Japan)",
+                "min_zoom": 2,
+                "max_zoom": 18,
+            },
         ],
         "overlays": [
             {
@@ -341,6 +359,8 @@ async def get_map_layers():
             {"id": "osint-cctv", "name": "Public CCTV", "description": "Public traffic cameras (TfL/WSDOT/LTA/NDW)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-outages", "name": "Internet Outages", "description": "IODA internet outage events (24h)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-telegram", "name": "Telegram OSINT", "description": "Geoparsed public Telegram channels", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-eonet", "name": "Natural Events (NASA EONET)", "description": "Open natural events: wildfires, storms, volcanoes, sea ice, dust (NASA EONET v3)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-firms", "name": "Active Fire Hotspots (NASA FIRMS)", "description": "VIIRS near-real-time fire hotspots, viewport-scoped (requires free FIRMS_MAP_KEY)", "type": "geojson", "enabled_by_default": False, "requires_key": "FIRMS_MAP_KEY"},
             {"id": "osint-recon", "name": "RECON Geo Results", "description": "Geo pins from RECON toolbox (DNS resolve / IP intel / WHOIS registrant country); city-level estimates, country-level for registrants", "type": "geojson", "enabled_by_default": False},
             {
                 "id": "strategic-cables",
