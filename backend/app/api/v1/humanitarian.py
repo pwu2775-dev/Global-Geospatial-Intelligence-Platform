@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import re
 import time
@@ -19,6 +20,7 @@ import time
 import httpx
 from fastapi import APIRouter, Query
 
+from app.api.v1._errors import client_error, upstream_error
 from app.config import settings
 
 router = APIRouter(prefix="/humanitarian", tags=["humanitarian"])
@@ -314,4 +316,207 @@ async def who_outbreaks(limit: int = Query(60, ge=1, le=200)):
            "mapped": sum(1 for o in out if o["lat"] is not None),
            "source": "WHO Disease Outbreak News"}
     _cache[key] = (now, res)
+    return res
+
+
+# ── OSM 灾情范围（社区制图）────────────────────────────────────────────────────
+# OSM 社区沿用 2015 尼泊尔地震起形成的惯例，用 damage:event / damage:type /
+# damage:date 标签标注灾害范围与受损对象。这是"社区制图范围"：不是官方灾情边界，
+# 也不含伤亡与损毁统计——数字类结论仍需 ReliefWeb / 官方通报核实。查询由服务端
+# 按受控模板构造（与 /osint/overpass 同思路），调用方只能给 bbox，不能注入 QL。
+
+# 多镜像容错（项目既定模式，同 Radio-Browser）：主站在本项目目标用户的常见网络
+# 环境（本地代理按 SNI 拦截）下经常不可达，kumi 镜像次之，mail.ru 镜像最稳但慢
+# （实测 3° bbox 的查询 30-60 秒）。记住最近一次成功的镜像，后续请求优先走它。
+_OVERPASS_MIRRORS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+]
+_overpass_ok_mirror: str | None = None
+# mail.ru 慢：实测 0.5° geom 查询 50 秒。读超时必须覆盖 QL 的服务端 timeout(50s)
+# 加传输时间，否则镜像还在算、我们这边先断了。
+_OVERPASS_TIMEOUT = httpx.Timeout(75.0, connect=10.0)
+_DISASTER_MAX_SPAN_DEGREES = 3.0
+_DISASTER_MAX_ELEMENTS = 8000
+_disaster_slots = asyncio.Semaphore(1)      # 对公共 Overpass 保持礼貌，单并发
+# 同 key 单飞：慢镜像下一次查询 45-120s，信号量只有一槽——同一 bbox 的并发请求
+# 若各自排队执行，后来者要等"前面所有查询"跑完才轮到自己（前端 120s 超时必死，
+# 且被 axios 放弃的请求仍占着槽位继续跑）。合并为等待同一个任务即可。
+_disaster_inflight: dict[str, "asyncio.Future[dict]"] = {}
+
+
+def _build_disaster_query(south: float, west: float, north: float, east: float) -> str:
+    bbox = f"({south},{west},{north},{east})"
+    return (
+        "[out:json][timeout:50];("
+        f'nwr["damage:event"]{bbox};'
+        f'nwr["damage:type"]{bbox};'
+        f'nwr["damage:date"]{bbox};'
+        ");out geom;"
+    )
+
+
+async def _fetch_overpass_elements(query: str) -> list[dict]:
+    """按镜像顺序尝试，成功后记住可用镜像；全部失败抛出最后一个异常（上游 502）。"""
+    global _overpass_ok_mirror
+    order = ([_overpass_ok_mirror] if _overpass_ok_mirror else []) + [
+        m for m in _OVERPASS_MIRRORS if m != _overpass_ok_mirror
+    ]
+    last_exc: Exception | None = None
+    async with _disaster_slots:
+        for url in order:
+            try:
+                async with httpx.AsyncClient(timeout=_OVERPASS_TIMEOUT, headers=_UA) as c:
+                    r = await c.post(url, data={"data": query})
+                    r.raise_for_status()
+                    data = r.json()
+                _overpass_ok_mirror = url
+                elements = data.get("elements")
+                return elements if isinstance(elements, list) else []
+            except (httpx.HTTPError, ValueError) as exc:
+                last_exc = exc
+                continue
+    raise last_exc or httpx.HTTPError("Overpass 无可用镜像")
+
+
+def _disaster_properties(tags: dict, el_type: str, el_id: int) -> dict:
+    return {
+        "osm_type": el_type,
+        "osm_id": el_id,
+        "name": tags.get("name") or "",
+        "event": tags.get("damage:event") or "",
+        "dtype": tags.get("damage:type") or tags.get("hazard") or "",
+        "date": tags.get("damage:date") or tags.get("damage:from") or "",
+        "note": tags.get("description") or tags.get("note") or "",
+        "source": "OSM 社区制图",
+    }
+
+
+def _way_coords(member: dict) -> list[list[float]] | None:
+    coords = [
+        [g["lon"], g["lat"]]
+        for g in (member.get("geometry") or [])
+        if g.get("lon") is not None and g.get("lat") is not None
+    ]
+    return coords if len(coords) >= 2 else None
+
+
+def _disaster_features(elements: list[dict]) -> list[dict]:
+    """Overpass elements → GeoJSON。
+
+    关系（multipolygon）的闭合成员拼接为 MultiPolygon，未闭合成员（受损路段等）
+    汇总为一条 MultiLineString——一个关系至多产出面/线两个要素，避免成片的
+    重复属性要素干扰点击命中。
+    """
+    feats: list[dict] = []
+    seen: set[tuple[str, int]] = set()
+    # 配额截断前先按 关系→way→node 排序：Overpass 返回顺序是 node/way 在前、
+    # relation 在后，密集灾区直接截断会把"灾害范围关系本身"砍掉
+    type_order = {"relation": 0, "way": 1, "node": 2}
+    ordered = sorted(
+        elements,
+        key=lambda e: type_order.get(e.get("type"), 3),
+    )
+    for el in ordered[:_DISASTER_MAX_ELEMENTS]:
+        key = (el.get("type"), el.get("id"))
+        if key in seen:
+            continue
+        seen.add(key)
+        el_type, el_id = key
+        tags = el.get("tags") or {}
+        props = _disaster_properties(tags, el_type, el_id)
+
+        if el_type == "node" and el.get("lat") is not None:
+            feats.append({"type": "Feature",
+                          "geometry": {"type": "Point", "coordinates": [el["lon"], el["lat"]]},
+                          "properties": props})
+        elif el_type == "way":
+            coords = _way_coords(el)
+            if coords is None:
+                continue
+            closed = coords[0] == coords[-1] and len(coords) >= 4
+            feats.append({"type": "Feature",
+                          "geometry": ({"type": "Polygon", "coordinates": [coords]} if closed
+                                       else {"type": "LineString", "coordinates": coords}),
+                          "properties": props})
+        elif el_type == "relation":
+            rings: list[list[list[float]]] = []
+            lines: list[list[list[float]]] = []
+            for m in el.get("members") or []:
+                if m.get("type") != "way":
+                    continue
+                coords = _way_coords(m)
+                if coords is None:
+                    continue
+                if coords[0] == coords[-1] and len(coords) >= 4:
+                    rings.append(coords)
+                else:
+                    lines.append(coords)
+            if rings:
+                feats.append({"type": "Feature",
+                              "geometry": {"type": "MultiPolygon", "coordinates": [[r] for r in rings]},
+                              "properties": props})
+            if lines:
+                feats.append({"type": "Feature",
+                              "geometry": {"type": "MultiLineString", "coordinates": lines},
+                              "properties": props})
+    return feats
+
+
+@router.get("/osm-disaster")
+async def osm_disaster(
+    south: float = Query(..., ge=-90, le=90),
+    west: float = Query(..., ge=-180, le=180),
+    north: float = Query(..., ge=-90, le=90),
+    east: float = Query(..., ge=-180, le=180),
+):
+    """OSM 社区灾害标注（damage:* 标签）→ GeoJSON。
+
+    返回"社区制图范围"（面/受损路段/标记点），不含伤亡统计；
+    空结果属于正常状态（该区域没有社区灾害标注），不是数据源故障。
+    """
+    if north <= south or east <= west:
+        return client_error({"type": "FeatureCollection", "features": [],
+                             "error": "bbox 无效（north/south、east/west 需南小于北、西小于东）"})
+    # 浮点容差：前端 bbox 由视口中心 ±1.5° 计算，跨度常是 3.0000000000000036
+    if north - south > _DISASTER_MAX_SPAN_DEGREES + 1e-6 or east - west > _DISASTER_MAX_SPAN_DEGREES + 1e-6:
+        return client_error({"type": "FeatureCollection", "features": [],
+                             "error": "查询范围过大（对角跨度不得超过 3°），请放大视野"})
+
+    key = f"hum:disaster:{round(south, 2)}:{round(west, 2)}:{round(north, 2)}:{round(east, 2)}"
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 600:      # 社区编辑节奏远慢于此，10 分钟足够
+        return hit[1]
+
+    fut = _disaster_inflight.get(key)
+    if fut is None:
+        fut = asyncio.ensure_future(_load_disaster(
+            key, _build_disaster_query(south, west, north, east),
+            south, west, north, east))
+        _disaster_inflight[key] = fut
+        fut.add_done_callback(lambda _key=key: _disaster_inflight.pop(_key, None))
+    try:
+        # shield：即使发起请求的客户端断连，查询也照常完成并入缓存，供后续请求命中
+        return await asyncio.shield(fut)
+    except (httpx.HTTPError, ValueError) as exc:
+        # 上游失败必须返回 5xx：200+空集合会被前端当成"该区域没有灾害标注"静默渲染，
+        # 用户无从得知是网络不可达（见 _errors.py 的统一约定）
+        return upstream_error({
+            "type": "FeatureCollection", "features": [],
+            "meta": {"count": 0, "source": "OSM 社区制图 (Overpass API)",
+                     "error": f"Overpass 暂不可达（已尝试全部镜像）: {exc}"}},
+            status=502)
+
+
+async def _load_disaster(
+    key: str, query: str, south: float, west: float, north: float, east: float,
+) -> dict:
+    elements = await _fetch_overpass_elements(query)
+    feats = _disaster_features(elements)
+    res = {"type": "FeatureCollection", "features": feats,
+           "meta": {"count": len(feats), "source": "OSM 社区制图 (Overpass API)",
+                    "bbox": [south, west, north, east]}}
+    _cache[key] = (time.time(), res)
     return res

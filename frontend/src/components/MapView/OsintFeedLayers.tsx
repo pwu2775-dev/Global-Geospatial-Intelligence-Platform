@@ -1,12 +1,13 @@
 /** OSINT 矢量信源 — USGS 地震（按震级着色/缩放，点击详情）。 */
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { useReconcile } from "../../hooks/useReconcile";
 
 const Q_SRC = "ggip-quakes";
 const Q_LYR = "ggip-quakes-layer";
@@ -15,37 +16,69 @@ const POPUP_OWNER = "osint-quakes";
 export default function OsintFeedLayers() {
   const map = useMap();
   const showQuakes = useMapStore((s) => s.activeLayerIds.has("osint-quakes"));
+  // 取数只写 dataRef，ensure() 幂等建图层，交给 useReconcile（styledata/idle 兜底）。
+  // 此前 ensure() 直接在 .then() 里调、且以响应那一刻的 isStyleLoaded() 为门——
+  // 样式重载期间响应到达会被静默丢弃，且无任何事件再补救（灾害图层同款缺陷）。
+  const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const stateRef = useRef({ showQuakes });
+  stateRef.current = { showQuakes };
 
+  const ensure = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    if (!stateRef.current.showQuakes || !dataRef.current) {
+      if (!stateRef.current.showQuakes) {
+        if (map.getLayer(Q_LYR)) map.removeLayer(Q_LYR);
+        if (map.getSource(Q_SRC)) map.removeSource(Q_SRC);
+      }
+      return;
+    }
+    const src = map.getSource(Q_SRC) as maplibregl.GeoJSONSource | undefined;
+    if (src) { src.setData(dataRef.current); return; }
+    map.addSource(Q_SRC, { type: "geojson", data: dataRef.current });
+    map.addLayer({
+      id: Q_LYR, type: "circle", source: Q_SRC,
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["get", "mag"], 2, 3, 5, 8, 7, 16, 9, 28],
+        "circle-color": ["interpolate", ["linear"], ["get", "mag"],
+          2.5, "#f8d040", 4.5, "#f89020", 6, "#f8503a", 7.5, "#d0203a"],
+        "circle-opacity": 0.55,
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": 0.6,
+        "circle-stroke-opacity": 0.6,
+      },
+    });
+  }, [map]);
+
+  useReconcile(map, ensure);
+  useEffect(() => { ensure(); }, [showQuakes, ensure]);
+
+  // 取数与开关解耦：开着就拉（保持每次激活都取最新 24h 数据），数据到达后 ensure()
+  useEffect(() => {
+    if (!map || !showQuakes) return;
+    let alive = true;
+    apiClient.get("/osint/earthquakes", { params: { period: "day", min_mag: 2.5 } })
+      .then((r) => {
+        if (!alive) return;
+        // USGS GeoJSON → 注入扁平属性
+        const fc = r.data as GeoJSON.FeatureCollection;
+        for (const f of fc.features) {
+          const pr = f.properties as any;
+          const g = f.geometry as GeoJSON.Point;
+          f.properties = { mag: pr.mag ?? 0, place: pr.place, time: pr.time, depth: g.coordinates?.[2] };
+        }
+        dataRef.current = fc;
+        ensure();
+      })
+      .catch(() => { /* 拦截器已标红 */ });
+    return () => { alive = false; };
+  }, [map, showQuakes, ensure]);
+
+  // 点击处理器只注册这一次，与 ensure() 的调用时机（数据到达才建图层）解耦；
+  // 此前把它注册在 ensure() 内部，每次 showQuakes 关闭再打开都会重新建图层、
+  // 重新注册一个新的 onClick，而 remove() 从不调用 map.off("click", ...)——
+  // 旧的监听器从未被移除，来回切换开关会不断累积。
   useEffect(() => {
     if (!map) return;
-    let alive = true;
-    const remove = () => {
-      if (map.getLayer(Q_LYR)) map.removeLayer(Q_LYR);
-      if (map.getSource(Q_SRC)) map.removeSource(Q_SRC);
-    };
-
-    const ensure = (data: GeoJSON.FeatureCollection) => {
-      if (!map.isStyleLoaded()) return;
-      if (map.getSource(Q_SRC)) { (map.getSource(Q_SRC) as maplibregl.GeoJSONSource).setData(data); return; }
-      map.addSource(Q_SRC, { type: "geojson", data });
-      map.addLayer({
-        id: Q_LYR, type: "circle", source: Q_SRC,
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["get", "mag"], 2, 3, 5, 8, 7, 16, 9, 28],
-          "circle-color": ["interpolate", ["linear"], ["get", "mag"],
-            2.5, "#f8d040", 4.5, "#f89020", 6, "#f8503a", 7.5, "#d0203a"],
-          "circle-opacity": 0.55,
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 0.6,
-          "circle-stroke-opacity": 0.6,
-        },
-      });
-    };
-
-    // 点击处理器只注册这一次，与 ensure() 的调用时机（数据到达才建图层）解耦；
-    // 此前把它注册在 ensure() 内部，每次 showQuakes 关闭再打开都会重新建图层、
-    // 重新注册一个新的 onClick，而 remove() 从不调用 map.off("click", ...)——
-    // 旧的监听器从未被移除，来回切换开关会不断累积。
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
@@ -61,27 +94,8 @@ export default function OsintFeedLayers() {
         POPUP_OWNER, { offset: 10, maxWidth: "260px" });
     };
     map.on("click", Q_LYR, onClick);
-
-    if (showQuakes) {
-      apiClient.get("/osint/earthquakes", { params: { period: "day", min_mag: 2.5 } })
-        .then((r) => {
-          if (!alive) return;
-          // USGS GeoJSON → 注入扁平属性
-          const fc = r.data as GeoJSON.FeatureCollection;
-          for (const f of fc.features) {
-            const pr = f.properties as any;
-            const g = f.geometry as GeoJSON.Point;
-            f.properties = { mag: pr.mag ?? 0, place: pr.place, time: pr.time, depth: g.coordinates?.[2] };
-          }
-          ensure(fc);
-        })
-        .catch(() => {});
-    } else {
-      remove();
-    }
-
-    return () => { alive = false; map.off("click", Q_LYR, onClick); remove(); closeSharedPopup(POPUP_OWNER); };
-  }, [map, showQuakes]);
+    return () => { map.off("click", Q_LYR, onClick); closeSharedPopup(POPUP_OWNER); };
+  }, [map]);
 
   return null;
 }

@@ -329,6 +329,9 @@ export default function MapView({ onMapReady }: MapViewProps) {
     mapRef.current = m;
     setMapObj(m);
     currentBM.current = activeBasemapId;
+    // 调试句柄：控制台可直接检查图层/源状态（如图层开关开了却看不到数据时，
+    // __ggipMap.getSource(id)/getLayer(id)/querySourceFeatures 可一查到底）
+    (window as unknown as Record<string, unknown>).__ggipMap = m;
     onMapReady?.(m);
 
     return () => {
@@ -343,6 +346,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
       disposeMap(m);
       onMapReady?.(null);
       mapRef.current = null;
+      (window as unknown as Record<string, unknown>).__ggipMap = null;
       // React 不保证父子/兄弟 effect cleanup 的先后。等当前卸载调用栈结束，
       // 让所有仍持有 map 的 cleanup 在 style 尚有效时完成，再唯一销毁实例。
       queueMicrotask(() => m.remove());
