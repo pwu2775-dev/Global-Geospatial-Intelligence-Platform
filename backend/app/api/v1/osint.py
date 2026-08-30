@@ -695,7 +695,8 @@ def _validate_overpass_query(query: str) -> str | None:
             return "bbox 无效"
         if not (-90 <= south < north <= 90 and -180 <= west < east <= 180):
             return "bbox 无效"
-        if north - south > _OVERPASS_MAX_SPAN_DEGREES or east - west > _OVERPASS_MAX_SPAN_DEGREES:
+        # 浮点容差：前端 bbox 常由视口导出，跨度可能算出 3.0000000000000036
+        if north - south > _OVERPASS_MAX_SPAN_DEGREES + 1e-6 or east - west > _OVERPASS_MAX_SPAN_DEGREES + 1e-6:
             return "查询范围过大"
     return None
 

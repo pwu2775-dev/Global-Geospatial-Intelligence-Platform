@@ -9,7 +9,7 @@ import { layerMatchesQuery } from "../../utils/layerSearch";
 import { requirementNotices } from "../../utils/layerRequirements";
 
 // 分组显示顺序
-const GROUP_ORDER = ["Real-time", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
+const GROUP_ORDER = ["Real-time", "Road", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
 
 // 卫星类别（多选）
 const SAT_GROUPS: { id: string; name: string }[] = [
@@ -68,6 +68,15 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "conflict-events":       { name: "武装冲突事件", desc: "ACLED战斗/爆炸/抗议·含伤亡(需免费凭据)" },
   "osint-humanitarian":    { name: "人道主义危机", desc: "ReliefWeb联合国灾害通报(需免费appname)" },
   "osint-outbreaks":       { name: "疾病暴发", desc: "WHO疫情通报·按国名解析落图" },
+  "osint-disaster-extents":{ name: "灾害范围(OSM)", desc: "社区制图damage标注·非官方边界·免密钥" },
+  "transport-ports":       { name: "港口在港船舶", desc: "PortWatch卫星AIS·全球2000+港·日级估算" },
+  "transit-nl":            { name: "荷兰公交车辆(实时)", desc: "OVapi GTFS-RT·列车/地铁/电车/公交·30s刷新" },
+  "trains-fi":             { name: "芬兰列车(实时)", desc: "Digitraffic·行车控制系统级位置·30s刷新" },
+  "road-tms":              { name: "道路交通传感器", desc: "芬兰TMS·车速/流量·120s刷新" },
+  "transport-disruptions": { name: "港口中断事件", desc: "PortWatch气旋/洪水事件·按警报级别着色" },
+  "geology-macrostrat":    { name: "全球地质图", desc: "Macrostrat基岩单元·标准地质配色·配合右栏地层柱" },
+  "night-lights":          { name: "夜光/光污染", desc: "Black Marble城市灯光·年度合成·观星参考" },
+  "astro-subpoints":       { name: "天体星下点", desc: "太阳/月亮正下位置·本地历算·实时" },
   "osint-population":      { name: "人口密度", desc: "NASA SEDAC 全球人口栅格" },
   "osint-landcover":       { name: "地表覆盖", desc: "MODIS 土地覆盖分类(NASA GIBS)" },
   "osint-ndvi":            { name: "植被指数 NDVI", desc: "MODIS 8日合成·反映植被覆盖/长势" },
@@ -112,6 +121,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
 
 const GROUP_ZH: Record<string, string> = {
   "Real-time":      "实时数据",
+  "Road":           "道路交通",
   "Conflict":       "冲突态势",
   "Military":       "军事情报",
   "Space":          "航天",
@@ -197,7 +207,10 @@ function StaticBadge() {
 }
 
 function StatusNote({ st }: { st: LayerStatus }) {
-  if (st.state !== "error" && st.state !== "empty") return null;
+  // 只内联展示 error。「无要素」（empty）同样有提示行——但 empty 是轮询图层
+  // 最常见的翻转态（视野里有目标↔没目标），内联会让整列上下跳动；
+  // 其信息保留在状态点的悬停提示里（StatusDot title）。
+  if (st.state !== "error") return null;
   const ui = STATE_UI[st.state];
   return (
     <div style={{
@@ -241,10 +254,26 @@ function RequirementNote({ layerId, zoom, projection, id }: { layerId: string; z
 export default function LayerPanel() {
   useMapLayers();
   const layerStatusMap = useLayerStatusStore((s) => s.status);
-  const { availableLayers, activeLayerIds, toggleLayer, layerOpacity, setLayerOpacity, satGroups, setSatGroups,
-    satStyle, setSatStyle, satSelStyle, setSatSelStyle,
-    satShowStems, setSatShowStems, satShowStemDistance, setSatShowStemDistance,
-    acShowStems, setAcShowStems, acShowStemAlt, setAcShowStemAlt } = useMapStore();
+  // 精确选择器：整库订阅会让面板在 cursor（每次鼠标移动）等瞬时字段变化时全树重渲染
+  const availableLayers = useMapStore((s) => s.availableLayers);
+  const activeLayerIds = useMapStore((s) => s.activeLayerIds);
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const layerOpacity = useMapStore((s) => s.layerOpacity);
+  const setLayerOpacity = useMapStore((s) => s.setLayerOpacity);
+  const satGroups = useMapStore((s) => s.satGroups);
+  const setSatGroups = useMapStore((s) => s.setSatGroups);
+  const satStyle = useMapStore((s) => s.satStyle);
+  const setSatStyle = useMapStore((s) => s.setSatStyle);
+  const satSelStyle = useMapStore((s) => s.satSelStyle);
+  const setSatSelStyle = useMapStore((s) => s.setSatSelStyle);
+  const satShowStems = useMapStore((s) => s.satShowStems);
+  const setSatShowStems = useMapStore((s) => s.setSatShowStems);
+  const satShowStemDistance = useMapStore((s) => s.satShowStemDistance);
+  const setSatShowStemDistance = useMapStore((s) => s.setSatShowStemDistance);
+  const acShowStems = useMapStore((s) => s.acShowStems);
+  const setAcShowStems = useMapStore((s) => s.setAcShowStems);
+  const acShowStemAlt = useMapStore((s) => s.acShowStemAlt);
+  const setAcShowStemAlt = useMapStore((s) => s.setAcShowStemAlt);
   const zoom = useMapStore((s) => s.zoom);
   const projection = useMapStore((s) => s.projection);
   const isGlobe = projection === "globe";
@@ -262,7 +291,15 @@ export default function LayerPanel() {
 
   const groups: Record<string, typeof availableLayers> = {};
   for (const layer of availableLayers) {
-    const group = layer.id.startsWith("conflict-")
+    const group = layer.id.startsWith("road-")
+      ? "Road"
+      : layer.id.startsWith("geology-")
+      ? "Environment"
+      : layer.id.startsWith("geology-") || layer.id === "night-lights"
+      ? "Environment"
+      : layer.id.startsWith("astro-")
+      ? "Space"
+      : layer.id.startsWith("conflict-")
       ? "Conflict"
       : layer.id.startsWith("mil-")
       ? "Military"

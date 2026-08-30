@@ -195,6 +195,125 @@ export default function LegendBar() {
       {has("grid-mgrs") && <Item swatch={<Bar c="#6f9a72" dash />} label="MGRS 方格" />}
     </Section>);
 
+  // ── 冲突与人道事件（ACLED / ReliefWeb / WHO，配色取自 HumanitarianLayers）──
+  if (has("conflict-events") || has("osint-humanitarian") || has("osint-outbreaks")) sections.push(
+    <Section key="hum" title="冲突与人道事件">
+      {has("conflict-events") && <>
+        <Item swatch={<Dot c="#e8443a" />} label="武装冲突（大小=伤亡数）" />
+        <Item swatch={<Dot c="#ff8c20" />} label="爆炸/远程打击" />
+        <Item swatch={<Dot c="#b02a5a" />} label="针对平民的暴力" />
+        <Item swatch={<Dot c="#3f8ce8" />} label="抗议" />
+        <Item swatch={<Dot c="#9a5ce0" />} label="骚乱" />
+      </>}
+      {has("osint-humanitarian") && <>
+        <Item swatch={<Dot c="#ff5c3a" />} label="人道预警（ReliefWeb）" />
+        <Item swatch={<Dot c="#f0a830" />} label="持续危机" />
+      </>}
+      {has("osint-outbreaks") && <Item swatch={<Dot c="#2fc4a8" stroke="#d8fff5" />} label="疾病暴发（WHO）" />}
+    </Section>);
+
+  // ── 冲突态势（战线颜色为 DeepStateMap 自带语义；冲突区为资料自带配色）──
+  if (has("conflict-frontlines") || has("conflict-zones")) sections.push(
+    <Section key="cz" title="冲突态势">
+      {has("conflict-frontlines") && <Item swatch={<span style={{ width: 12, height: 9, background: "#e23b3b", opacity: 0.5, display: "inline-block", border: "1px solid #e23b3b" }} />} label="战线/占领区（DeepStateMap）" />}
+      {has("conflict-zones") && <Item swatch={<span style={{ width: 12, height: 9, background: "#c0392b", opacity: 0.28, display: "inline-block", border: "1px solid #c0392b" }} />} label="冲突/紧张区（静态汇编）" />}
+    </Section>);
+
+  // ── 灾害范围（OSM 社区制图，配色取自 DisasterLayers）──
+  if (has("osint-disaster-extents")) sections.push(
+    <Section key="dis" title="灾害范围（OSM 社区制图）">
+      <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(255,106,58,0.25)", border: "1px solid #ff8a55", display: "inline-block" }} />} label="标注范围（非官方边界）" />
+      <Item swatch={<Bar c="#ff8a55" />} label="受损路段" />
+      <Item swatch={<Dot c="#ff5c3a" stroke="#ffd0c0" />} label="标注点" />
+    </Section>);
+
+  // ── 交通实时（配色取自 TransportLayers）──
+  if (has("transport-ports") || has("transit-nl") || has("trains-fi")) sections.push(
+    <Section key="tr" title="交通实时">
+      {has("transport-ports") && <Item swatch={<Dot c="#40b8f0" stroke="#bfe8ff" />} label="港口（大小=在港船舶）" />}
+      {has("transit-nl") && <Item swatch={<Dot c="#ffb040" stroke="#3a2408" />} label="荷兰公交车辆" />}
+      {has("trains-fi") && <Item swatch={<Dot c="#48e0a0" stroke="#062a1c" />} label="芬兰列车" />}
+    </Section>);
+
+  if (has("astro-subpoints")) sections.push(
+    <Section key="astro" title="天体星下点">
+      <Item swatch={<Dot c="#ffd60a" stroke="#7a5c00" />} label="太阳" />
+      <Item swatch={<Dot c="#e8f0ff" stroke="#3a4452" />} label="月亮" />
+    </Section>);
+
+  // ── 道路交通传感器（配色取自 RoadTmsLayer 按均速分档）──
+  if (has("road-tms")) sections.push(
+    <Section key="rtd" title="道路交通（TMS 平均车速）">
+      <Grad stops={["#ff3b30", "#ff9500", "#ffd60a", "#30d158"]} labels={["0 拥堵", "100+ 畅通"]} />
+      <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 2 }}>km/h · 芬兰路网（Digitraffic）</div>
+    </Section>);
+
+  // ── 港口中断事件（按警报级别着色，取自 DisruptionsLayer）──
+  if (has("transport-disruptions")) sections.push(
+    <Section key="pdis" title="港口中断事件（PortWatch）">
+      <Item swatch={<Dot c="#ff453a" />} label="红色警报（气旋/地震等）" />
+      <Item swatch={<Dot c="#ff9500" />} label="橙色警报" />
+      <Item swatch={<Dot c="#ffd60a" />} label="其他警报" />
+    </Section>);
+
+  // ── 网络情报（配色取自 OoniCountryLayer / FeatureLayers）──
+  if (has("osint-ooni") || has("osint-cyber") || has("osint-outages") || has("osint-gdelt") || has("osint-telegram")) sections.push(
+    <Section key="net" title="网络情报">
+      {has("osint-ooni") && <>
+        <Grad stops={["#12382f", "#1b5a49", "#706124", "#7c472f", "#9b4435"]} labels={["异常率 0%", "≥15%"]} />
+        <Item swatch={<Dot c="#26353d" />} label="无数据/样本不足" />
+      </>}
+      {has("osint-cyber") && <Item swatch={<Dot c="#ff3b3b" stroke="#ff9a9a" />} label="僵尸网络 C2（abuse.ch）" />}
+      {has("osint-outages") && <Item swatch={<Dot c="#ff6a3a" />} label="互联网中断（IODA）" />}
+      {has("osint-gdelt") && <Item swatch={<Dot c="#4ad0e6" stroke="#bdf0fa" />} label="全球新闻热点（GDELT）" />}
+      {has("osint-telegram") && <Grad stops={["#4ad0e6", "#e0a020", "#e23b3b"]} labels={["风险 1", "10"]} />}
+    </Section>);
+
+  // ── 空气质量（US AQI 分级，step 色阶取自 FeatureLayers）──
+  if (has("osint-airquality")) sections.push(
+    <Section key="aq" title="空气质量（主要城市）">
+      <Grad stops={["#44ff88", "#c8f048", "#ffd040", "#ff8040", "#ff4040", "#a040c0"]} labels={["US AQI 优", "严重"]} />
+    </Section>);
+
+  // ── 基础设施：机场/港口（配色取自 AirportsLayer / PortsLayer）──
+  if (has("infrastructure-airports") || has("infrastructure-ports")) sections.push(
+    <Section key="ap" title="机场 / 港口">
+      {has("infrastructure-airports") && <Item swatch={<Dot c="#4f9ec8" stroke="#bfe6ff" />} label="机场（按规模分级）" />}
+      {has("infrastructure-ports") && <>
+        <Item swatch={<Dot c="#1fd17a" stroke="#eafff2" />} label="大型港（z2 起）" />
+        <Item swatch={<Dot c="#33c884" />} label="中型港（z5 起）" />
+        <Item swatch={<Dot c="#4cc888" />} label="小型港（z7 起）" />
+      </>}
+    </Section>);
+
+  // ── 卫星栅格叠加（GIBS 等栅格无统一点色，仅列来源不编造色阶）──
+  if (has("night-lights") || has("geology-macrostrat") || has("osint-fires") || has("osint-satellite") || has("osint-ndvi") || has("osint-landcover") || has("osint-landcover-10m") || has("weather-sea-ice")) sections.push(
+    <Section key="ras" title="地质与卫星叠加">
+      {has("geology-macrostrat") && <Item swatch={<span style={{ width: 12, height: 9, background: "linear-gradient(90deg,#E36956,#99C08D,#812B92)", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="基岩地质单元（Macrostrat 标准配色）" />}
+      {has("night-lights") && <Item swatch={<span style={{ width: 12, height: 9, background: "linear-gradient(90deg,#0c0c14,#3a3a20,#ffd060)", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="夜光亮度（Black Marble）" />}
+      {has("osint-satellite") && <Item swatch={<span style={{ width: 12, height: 9, background: "#1a2a1a", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="真彩影像（NASA GIBS）" />}
+      {has("osint-fires") && <Item swatch={<span style={{ width: 12, height: 9, background: "#2a1a1a", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="热异常/火点（VIIRS）" />}
+      {has("osint-ndvi") && <Item swatch={<span style={{ width: 12, height: 9, background: "#1a2a10", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="植被指数 NDVI" />}
+      {has("osint-landcover") && <Item swatch={<span style={{ width: 12, height: 9, background: "#2a2a10", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="地表覆盖分类" />}
+      {has("osint-landcover-10m") && <Item swatch={<span style={{ width: 12, height: 9, background: "#102a2a", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="地表覆盖 10m（Sentinel-2）" />}
+      {has("weather-sea-ice") && <Item swatch={<span style={{ width: 12, height: 9, background: "#d8ecf4", border: "1px solid var(--border-2)", display: "inline-block" }} />} label="海冰浓度（AMSR2）" />}
+    </Section>);
+
+  // ── 气象告警/潮汐（配色取自 WeatherAlertsLayer / TideLayer）──
+  if (has("weather-alerts")) sections.push(
+    <Section key="wa" title="天气预警（美 NWS）">
+      <Grad stops={["#e0c92e", "#e0902e", "#e0301e", "#b10026"]} labels={["注意", "紧急"]} />
+    </Section>);
+  if (has("weather-tides")) sections.push(
+    <Section key="td" title="潮汐站（美国）"><Item swatch={<Dot c="#38d6e0" stroke="#06212a" />} label="NOAA 验潮站" /></Section>);
+
+  // ── 行政区划（配色取自 BoundariesLayer）──
+  if (has("admin-countries") || has("admin-provinces")) sections.push(
+    <Section key="adm" title="行政区划（Natural Earth）">
+      {has("admin-countries") && <Item swatch={<Bar c="#c8d6e6" />} label="国界" />}
+      {has("admin-provinces") && <Item swatch={<Bar c="#9fb8d0" dash />} label="省/州界" />}
+    </Section>);
+
   if (sections.length === 0) return null;
 
   return (
