@@ -8,6 +8,7 @@ import { useDataStore } from "../../store/dataStore";
 import type { AircraftPosition } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
 import { disposeMap } from "../../utils/mapLifecycle";
+import { skyForProjection } from "../../utils/mapSky";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
@@ -220,6 +221,12 @@ export default function MapView({ onMapReady }: MapViewProps) {
     let style: string | maplibregl.StyleSpecification = STYLE_URLS[currentBM.current] || DEFAULT_STYLE;
     if (isRasterBasemap(currentBM.current)) style = buildRasterStyle(currentBM.current, waybackReleaseNum);
 
+    // sky 属于样式：必须随样式注入且任何 setStyle 都要重新带上。若留空，
+    // 球面投影下 MapLibre 内置默认大气的地平线梯度在高倾角下会出现水平
+    // 条纹伪影（且事后 setSky 补偿会被 isStyleLoaded() 门饿死——栅格瓦片
+    // 流式加载期间该门长期为 false）
+    if (typeof style !== "string") (style as any).sky = skyForProjection(useMapStore.getState().projection);
+
     const m = new maplibregl.Map({
       container: containerRef.current,
       style,
@@ -238,6 +245,9 @@ export default function MapView({ onMapReady }: MapViewProps) {
     });
     // 初始投影（平面 / 三维地球）
     try { m.setProjection({ type: useMapStore.getState().projection } as any); } catch { /* */ }
+    // URL 样式无法内联 sky：构造后立即尝试设置（样式未就绪时可能抛错，
+    // 由 GlobeFX 的调度器兜底重试）；内联样式已带 sky，此处幂等
+    try { m.setSky(skyForProjection(useMapStore.getState().projection) as any); } catch { /* */ }
 
     // 滚轮缩放朝向光标、平滑连续（谷歌地球式）
     try { m.scrollZoom.setZoomRate(1 / 200); m.scrollZoom.setWheelZoomRate(1 / 200); } catch { /* */ }
@@ -361,7 +371,10 @@ export default function MapView({ onMapReady }: MapViewProps) {
       // 各栅格源的 maxzoom 不同（Esri 19 / Sentinel-2 15 / GIBS 9），
       // source 的 maxzoom 只在创建时生效、setTiles() 不会更新它，
       // 故栅格间切换一律整体重建样式，避免越界请求导致瓦片 404。
-      mapRef.current.setStyle(buildRasterStyle(activeBasemapId, waybackReleaseNum), { diff: false });
+      const spec = buildRasterStyle(activeBasemapId, waybackReleaseNum);
+      // setStyle 会清掉 sky（条纹伪影根因，见 utils/mapSky.ts 头注），随 spec 重新注入
+      (spec as any).sky = skyForProjection(useMapStore.getState().projection);
+      mapRef.current.setStyle(spec, { diff: false });
     } else {
       mapRef.current.setStyle(STYLE_URLS[activeBasemapId] || DEFAULT_STYLE, { diff: false });
     }
