@@ -62,6 +62,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-cctv":            { name: "公共摄像头", desc: "交通监控·TfL/WSDOT/LTA/NDW" },
   "osint-outages":         { name: "互联网中断", desc: "IODA 断网事件(24h)" },
   "osint-telegram":        { name: "Telegram情报", desc: "公开频道地理解析+风险评分" },
+  "osint-recon":           { name: "RECON定位结果", desc: "网络情报查询落图 pin(DNS/IP情报/WHOIS)" },
   "routes-chokepoints":    { name: "海运要冲", desc: "战略海峡+实时AIS船数" },
   "broadcast-radio":       { name: "广播电台", desc: "全球电台点·点击收听(Radio-Browser)" },
   "broadcast-hfsdr":       { name: "短波接收站", desc: "全球KiwiSDR短波接收机·点击远程调谐" },

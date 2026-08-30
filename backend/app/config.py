@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     # Bing Maps Aerial imagery (free Basic key; tiles proxied server-side —
     # MapLibre has no native quadkey tile-URL scheme, so a backend translator is required)
     bing_maps_api_key: str = ""
+    # NVD CVE 检索（免密钥 5 次/30s；免费申请 key 后带 header 调用并解除限流）
+    nvd_api_key: str = ""
+    # RECON 工具 SSRF 防护：默认拒绝私有/保留地址目标；仅排查自有资产时显式放开
+    recon_allow_private: bool = False
 
     # Ingestion intervals (seconds)
     opensky_ingest_interval: int = 10

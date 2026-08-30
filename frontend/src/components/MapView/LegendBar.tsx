@@ -71,6 +71,8 @@ function Item({ swatch, label }: { swatch: React.ReactNode; label: string }) {
 }
 const Dot = ({ c, stroke }: { c: string; stroke?: string }) =>
   <span style={{ width: 9, height: 9, borderRadius: "50%", background: c, border: stroke ? `1px solid ${stroke}` : "none", display: "inline-block" }} />;
+const Ring = ({ c }: { c: string }) =>
+  <span style={{ width: 10, height: 10, borderRadius: "50%", background: `${c}1f`, border: `1.5px solid ${c}`, display: "inline-block" }} />;
 const Bar = ({ c, dash }: { c: string; dash?: boolean }) =>
   <span style={{ width: 12, height: 0, borderTop: `2px ${dash ? "dashed" : "solid"} ${c}`, display: "inline-block" }} />;
 const Plane = ({ c }: { c: string }) =>
@@ -257,7 +259,7 @@ export default function LegendBar() {
     </Section>);
 
   // ── 网络情报（配色取自 OoniCountryLayer / FeatureLayers）──
-  if (has("osint-ooni") || has("osint-cyber") || has("osint-outages") || has("osint-gdelt") || has("osint-telegram")) sections.push(
+  if (has("osint-ooni") || has("osint-cyber") || has("osint-outages") || has("osint-gdelt") || has("osint-telegram") || has("osint-recon")) sections.push(
     <Section key="net" title="网络情报">
       {has("osint-ooni") && <>
         <Grad stops={["#12382f", "#1b5a49", "#706124", "#7c472f", "#9b4435"]} labels={["异常率 0%", "≥15%"]} />
@@ -267,6 +269,11 @@ export default function LegendBar() {
       {has("osint-outages") && <Item swatch={<Dot c="#ff6a3a" />} label="互联网中断（IODA）" />}
       {has("osint-gdelt") && <Item swatch={<Dot c="#4ad0e6" stroke="#bdf0fa" />} label="全球新闻热点（GDELT）" />}
       {has("osint-telegram") && <Grad stops={["#4ad0e6", "#e0a020", "#e23b3b"]} labels={["风险 1", "10"]} />}
+      {has("osint-recon") && <>
+        <Item swatch={<Dot c="#4dd0ff" stroke="#04121a" />} label="RECON：IP 情报 / DNS 解析（城市级）" />
+        <Item swatch={<Dot c="#37e0a0" stroke="#04121a" />} label="RECON：证书主机（城市级）" />
+        <Item swatch={<Ring c="#b48cff" />} label="RECON：WHOIS 注册地（国家级，空心环）" />
+      </>}
     </Section>);
 
   // ── 空气质量（US AQI 分级，step 色阶取自 FeatureLayers）──

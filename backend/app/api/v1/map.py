@@ -341,6 +341,7 @@ async def get_map_layers():
             {"id": "osint-cctv", "name": "Public CCTV", "description": "Public traffic cameras (TfL/WSDOT/LTA/NDW)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-outages", "name": "Internet Outages", "description": "IODA internet outage events (24h)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-telegram", "name": "Telegram OSINT", "description": "Geoparsed public Telegram channels", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-recon", "name": "RECON Geo Results", "description": "Geo pins from RECON toolbox (DNS resolve / IP intel / WHOIS registrant country); city-level estimates, country-level for registrants", "type": "geojson", "enabled_by_default": False},
             {
                 "id": "strategic-cables",
                 "name": "Submarine Cables",

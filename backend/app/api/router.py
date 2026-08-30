@@ -13,6 +13,7 @@ from app.api.v1.humanitarian import router as humanitarian_router
 from app.api.v1.map import router as map_router
 from app.api.v1.osint import router as osint_router
 from app.api.v1.places import router as places_router
+from app.api.v1.recon import router as recon_router
 from app.api.v1.routes_net import router as routes_net_router
 from app.api.v1.ships import router as ships_router
 from app.api.v1.space import router as space_router
@@ -36,4 +37,5 @@ api_v1_router.include_router(routes_net_router)
 api_v1_router.include_router(osint_router)
 api_v1_router.include_router(space_router)
 api_v1_router.include_router(transport_router)
+api_v1_router.include_router(recon_router)
 api_v1_router.include_router(status_router)
