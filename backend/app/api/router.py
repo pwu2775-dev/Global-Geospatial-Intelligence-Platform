@@ -17,6 +17,7 @@ from app.api.v1.routes_net import router as routes_net_router
 from app.api.v1.ships import router as ships_router
 from app.api.v1.space import router as space_router
 from app.api.v1.status import router as status_router
+from app.api.v1.transport import router as transport_router
 from app.api.v1.weather import router as weather_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
@@ -34,4 +35,5 @@ api_v1_router.include_router(ships_router)
 api_v1_router.include_router(routes_net_router)
 api_v1_router.include_router(osint_router)
 api_v1_router.include_router(space_router)
+api_v1_router.include_router(transport_router)
 api_v1_router.include_router(status_router)

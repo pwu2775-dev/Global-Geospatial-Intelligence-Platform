@@ -33,12 +33,52 @@ function distKm(lat1: number, lon1: number, lat2: number, lon2: number): number 
   return Math.sqrt(dx * dx + dy * dy) * 111.32;
 }
 
+// 日度通行统计（/transport/chokepoints/daily，TTL 12h）：仅用于弹窗增强。
+interface DailyChokepoint {
+  n_total: number; n_container: number; n_tanker: number;
+  capacity: number; utilization: number; date: string;
+}
+// 静态要冲名与日度表 portname 的归一化匹配键：小写去空格
+const normName = (s: unknown): string => String(s ?? "").toLowerCase().replace(/\s+/g, "");
+
 export default function ChokepointLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("routes-chokepoints"));
   const onRef = useRef(on); onRef.current = on;
   const ships = useDataStore((s) => s.ships);
   const baseRef = useRef<GeoJSON.Feature[]>([]);   // 静态要冲要素
+  // 日度通行统计（激活时拉一次）：按归一化名称匹配到点击的要冲，弹窗追加读数。
+  // 端点失败静默（弹窗少几行即可），不进图层面板标红。
+  const dailyRef = useRef<Map<string, DailyChokepoint> | null>(null);
+
+  useEffect(() => {
+    if (!on || dailyRef.current) return;
+    let cancelled = false;
+    fetch(`${API}/transport/chokepoints/daily`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: any) => {
+        if (cancelled || !d || !Array.isArray(d.chokepoints)) return;
+        const m = new Map<string, DailyChokepoint>();
+        for (const c of d.chokepoints) {
+          if (!c || !c.name) continue;
+          const entry = {
+            n_total: Number(c.n_total) || 0,
+            n_container: Number(c.n_container) || 0,
+            n_tanker: Number(c.n_tanker) || 0,
+            capacity: Number(c.capacity) || 0,
+            utilization: Number(c.utilization) || 0,
+            date: String(d.date ?? ""),
+          };
+          m.set(normName(c.name), entry);
+          // 现有要冲图层要素用中文名——后端随附 name_zh 别名键
+          if (c.name_zh) m.set(normName(c.name_zh), entry);
+        }
+        if (m.size > 0) dailyRef.current = m;
+      })
+      .catch(() => { /* 日度统计失败静默 */ });
+    return () => { cancelled = true; };
+  }, [on]);
+
   // 注入实时船舶计数后写入数据源
   const refreshData = useCallback(() => {
     if (!map || !map.getSource(SRC)) return;
@@ -113,12 +153,20 @@ export default function ChokepointLayer() {
       if (ms.measureMode !== "off" || ms.queryMode !== "off") return;
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      // 日度统计按名称匹配（匹配不到就不追加这几行）
+      const daily = dailyRef.current?.get(normName(p.name));
       showSharedPopup(map, e.lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
           row("风险等级", RISK_ZH[p.risk] ?? p.risk) +
           row("通行量", p.traffic) +
           row("实时船舶", `${p.live ?? 0} 艘(120km内)`) +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">要冲位置静态 · 船舶数实时 AIS</div></div>`,
+          (daily ? (
+            row("日度通行", `${daily.n_total.toLocaleString()} 艘`) +
+            row("容量利用", `${(daily.utilization * 100).toFixed(1)}%${daily.utilization > 1 ? "（超容量）" : ""}`) +
+            row("其中集装箱/油轮", `${daily.n_container.toLocaleString()} / ${daily.n_tanker.toLocaleString()} 艘`) +
+            row("数据日期", daily.date || "—")
+          ) : "") +
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">要冲位置静态 · 船舶数实时 AIS${daily ? " · 通行量为日度统计" : ""}</div></div>`,
         POPUP_OWNER, { offset: 10, maxWidth: "260px" });
     };
     map.on("click", DOT, onClick);

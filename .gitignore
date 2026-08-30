@@ -57,5 +57,9 @@ dump/
 # 第三方参考仓库（自带 .git 的克隆，仅供本地查阅，不纳入版本控制）
 _reference/
 
-# Claude Code 本地设置
+# Claude Code / 会话工具产物
 .claude/settings.local.json
+.claude/worktrees/
+.superpowers/
+output/
+.cache/

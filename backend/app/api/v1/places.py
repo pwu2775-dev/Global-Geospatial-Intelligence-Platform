@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import time
+from pathlib import Path
 
 import httpx
 from geoalchemy2.shape import to_shape
@@ -24,6 +25,43 @@ from app.services.geo_service import GeoService
 from app.services.nominatim import nominatim_client
 
 router = APIRouter(prefix="/places", tags=["places"])
+
+# 数据集磁盘缓存：NGA WPI / OurAirports 都是月/周级更新的准静态数据，且上游
+# 在部分网络下间歇性不可达——成功构建后落盘，进程重启（含 uvicorn --reload）
+# 直接读盘，不再依赖当次下载成功。
+_CACHE_DIR = Path(__file__).resolve().parents[3] / ".cache"
+
+
+def _disk_save(name: str, body: bytes) -> None:
+    try:
+        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        (_CACHE_DIR / name).write_bytes(body)
+    except OSError:
+        pass    # 磁盘不可写只影响下次冷启动，不阻塞当前请求
+
+
+def _disk_load(name: str) -> bytes | None:
+    try:
+        return (_CACHE_DIR / name).read_bytes()
+    except OSError:
+        return None
+
+
+async def _download_with_retry(url: str, attempts: int = 3) -> bytes:
+    # 项目既定做法：外部拉取带重试。全部失败抛最后一次异常。
+    last_exc: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+                r = await client.get(url)
+            r.raise_for_status()
+            return r.content
+        except (httpx.HTTPError, ValueError) as exc:
+            last_exc = exc
+            if attempt < attempts - 1:
+                await asyncio.sleep(1.5 * (attempt + 1))
+    assert last_exc is not None
+    raise last_exc
 
 # ── OurAirports global dataset (~80k airports + runways) ─────────────────────
 # Free CC0 data, refreshed weekly. Built into a GeoJSON FeatureCollection once
@@ -50,13 +88,25 @@ def _f(v: str):
 
 async def _build_airports() -> None:
     """Download + parse OurAirports CSV → cached GeoJSON + runway index."""
-    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-        ar, rr = await asyncio.gather(
-            client.get(f"{_OURAIRPORTS}/airports.csv"),
-            client.get(f"{_OURAIRPORTS}/runways.csv"),
-        )
-    ar.raise_for_status()
-    rr.raise_for_status()
+    try:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+            ar, rr = await asyncio.gather(
+                client.get(f"{_OURAIRPORTS}/airports.csv"),
+                client.get(f"{_OURAIRPORTS}/runways.csv"),
+            )
+        ar.raise_for_status()
+        rr.raise_for_status()
+    except (httpx.HTTPError, ValueError):
+        # 上游失败：回退上次成功构建的磁盘缓存（若从未成功过则仍抛错 → 502 标红）
+        disk = _disk_load("ourairports.json")
+        if disk is None:
+            raise
+        payload = json.loads(disk)
+        _ap_cache["major"] = payload["major"].encode("utf-8")
+        _ap_cache["full"] = payload["full"].encode("utf-8")
+        _ap_cache["runways"] = payload["runways"]
+        _ap_cache["ts"] = time.time()
+        return
 
     # runways indexed by airport ident
     runways: dict[str, list] = {}
@@ -106,6 +156,14 @@ async def _build_airports() -> None:
     _ap_cache["full"] = _dump(feats)
     _ap_cache["runways"] = runways
     _ap_cache["ts"] = time.time()
+    try:
+        _disk_save("ourairports.json", json.dumps({
+            "major": json.loads(_ap_cache["major"]),
+            "full": json.loads(_ap_cache["full"]),
+            "runways": _ap_cache["runways"],
+        }, separators=(",", ":")).encode("utf-8"))
+    except (OSError, ValueError, TypeError, KeyError):
+        pass    # 落盘失败不阻塞当前响应
 
 
 async def _ensure_airports():
@@ -159,10 +217,17 @@ def _wpi_field(row: dict, name: str):
 
 
 async def _build_ports() -> None:
-    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-        r = await client.get(_WPI_URL)
-    r.raise_for_status()
-    text = r.content.decode("utf-8-sig", errors="replace")
+    try:
+        raw = await _download_with_retry(_WPI_URL)
+    except (httpx.HTTPError, ValueError) as exc:
+        cached = _disk_load("wpi-ports.geojson")
+        if cached is None:
+            raise RuntimeError(f"NGA WPI 下载失败（已重试3次）: {exc}") from exc
+        # 磁盘缓存存的是构建后的 FeatureCollection，直接复用，无需再解析 CSV
+        _port_cache["body"] = cached
+        _port_cache["ts"] = time.time()
+        return
+    text = raw.decode("utf-8-sig", errors="replace")
 
     feats = []
     for row in csv.DictReader(io.StringIO(text)):
@@ -194,9 +259,11 @@ async def _build_ports() -> None:
             },
         })
 
-    _port_cache["body"] = json.dumps({"type": "FeatureCollection", "features": feats},
-                                     separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps({"type": "FeatureCollection", "features": feats},
+                         separators=(",", ":")).encode("utf-8")
+    _port_cache["body"] = encoded
     _port_cache["ts"] = time.time()
+    _disk_save("wpi-ports.geojson", encoded)
 
 
 async def _ensure_ports():

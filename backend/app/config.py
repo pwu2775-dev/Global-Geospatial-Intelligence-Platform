@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # External APIs
     opensky_username: str = ""
     opensky_password: str = ""
+    # OpenSky OAuth2 client（机场到/离港航班端点；在 opensky-network.org/api
+    # 免费注册 client_credentials 应用后填入，留空则该端点返回 enabled=false）
+    opensky_client_id: str = ""
+    opensky_client_secret: str = ""
     openmeteo_base_url: str = "https://api.open-meteo.com/v1"
     nominatim_base_url: str = "https://nominatim.openstreetmap.org"
     nominatim_user_agent: str = "GGIP/1.0"

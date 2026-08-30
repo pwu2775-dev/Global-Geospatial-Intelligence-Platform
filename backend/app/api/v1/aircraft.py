@@ -13,6 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1._errors import upstream_error
+from app.config import settings
 from app.core.database import get_db
 from app.models.aircraft import AircraftPosition
 from app.schemas.aircraft import (
@@ -33,6 +35,21 @@ _tile_cache: dict[str, tuple[float, list]] = {}
 _TILE_TTL = 25
 _adsb_sem = asyncio.Semaphore(6)
 _ADSB_HOSTS = ("https://api.airplanes.live", "https://api.adsb.lol")
+
+# adsbdb.com 注册/机型/照片等静态档案：按 icao24 缓存 7 天（数据几乎不变）
+_adsbdb_cache: dict[str, tuple[float, dict]] = {}
+_ADSBDB_TTL = 7 * 86400
+
+# OpenSky 机场到/离港航班（昨日 UTC 整天窗口）：按机场缓存 10 分钟
+_flights_cache: dict[str, tuple[float, dict]] = {}
+_FLIGHTS_TTL = 600
+# OAuth2 client_credentials token：缓存至过期前 60s（value=(过期时刻, token)）
+_opensky_token: dict[str, tuple[float, str]] = {}
+_OPENSKY_TOKEN_URL = (
+    "https://auth.opensky-network.org/auth/realms/opensky-network"
+    "/protocol/openid-connect/token"
+)
+_OPENSKY_API = "https://opensky-network.org/api"
 
 
 def _adsb_to_response(a: dict) -> AircraftPositionResponse | None:
@@ -235,6 +252,122 @@ async def get_aircraft_stats(
     service = GeoService(db)
     stats = await service.get_aircraft_stats()
     return AircraftStatsResponse(**stats)
+
+
+def _yesterday_utc_window(now: datetime | None = None) -> tuple[int, int]:
+    """昨日 UTC 整天的 [begin, end) epoch 秒（OpenSky 要求查询间隔 ≤ 2 天）。"""
+    day0 = (now or datetime.now(timezone.utc)).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    begin = day0 - timedelta(days=1)
+    return int(begin.timestamp()), int(day0.timestamp())
+
+
+async def _get_opensky_token(client: httpx.AsyncClient) -> str:
+    """OAuth2 client_credentials 获取访问令牌，缓存至过期前 60 秒。"""
+    hit = _opensky_token.get("token")
+    if hit and time.time() < hit[0]:
+        return hit[1]
+    r = await client.post(_OPENSKY_TOKEN_URL, data={
+        "grant_type": "client_credentials",
+        "client_id": settings.opensky_client_id,
+        "client_secret": settings.opensky_client_secret,
+    })
+    r.raise_for_status()
+    body = r.json()
+    token = body["access_token"]
+    expires_in = int(body.get("expires_in") or 1800)
+    _opensky_token["token"] = (time.time() + expires_in - 60, token)
+    return token
+
+
+@router.get("/{icao24}/adsbdb")
+async def get_aircraft_adsbdb(icao24: str):
+    """Enrichment: registration / type / owner / photo from adsbdb.com (7-day cache).
+
+    详情面板增强数据源：任何失败都返回 {"found": false}（200），
+    不走 502 —— 增强信息缺失不应让详情面板整体报错。
+    """
+    icao = icao24.lower().strip()
+    now = time.time()
+    hit = _adsbdb_cache.get(icao)
+    if hit and now - hit[0] < _ADSBDB_TTL:
+        return hit[1]
+
+    try:
+        async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "GGIP/1.0"}) as client:
+            r = await client.get(f"https://api.adsbdb.com/v0/aircraft/{icao}")
+        if r.status_code == 404:
+            out = {"found": False}          # 上游明确答复：查无此机
+        elif r.status_code == 200:
+            resp = r.json().get("response")
+            aircraft = resp.get("aircraft") if isinstance(resp, dict) else None
+            out = {"found": True, "aircraft": aircraft} if aircraft else {"found": False}
+        else:
+            out = {"found": False, "note": f"adsbdb 返回 HTTP {r.status_code}"}
+    except (httpx.HTTPError, ValueError) as exc:
+        return {"found": False, "note": f"adsbdb 暂不可达: {exc}"}   # 瞬态失败不缓存 7 天
+
+    _adsbdb_cache[icao] = (now, out)
+    return out
+
+
+@router.get("/airport-flights")
+async def get_airport_flights(
+    airport: str = Query(..., min_length=3, max_length=8,
+                         description="ICAO 机场四字码，如 VHHH"),
+):
+    """机场昨日 UTC 整天的到/离港航班（OpenSky API，OAuth2 client_credentials）。
+
+    需在 .env 配置 OPENSKY_CLIENT_ID/SECRET（opensky-network.org/api 免费注册）；
+    未配置时返回 enabled=false，前端据此隐藏该面板而不是报错。
+    """
+    airport = airport.strip().upper()
+    now = time.time()
+    hit = _flights_cache.get(airport)
+    if hit and now - hit[0] < _FLIGHTS_TTL:
+        return hit[1]
+
+    if not (settings.opensky_client_id and settings.opensky_client_secret):
+        return {
+            "enabled": False,
+            "note": ("未配置 OPENSKY_CLIENT_ID/SECRET。OpenSky 机场到离港需 OAuth2："
+                     "https://opensky-network.org/api 免费注册后填入 .env"),
+        }
+
+    begin, end = _yesterday_utc_window()
+    try:
+        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "GGIP/1.0"}) as client:
+            token = await _get_opensky_token(client)
+            auth = {"Authorization": f"Bearer {token}"}
+            params = {"airport": airport, "begin": begin, "end": end}
+            ra, rd = await asyncio.gather(
+                client.get(f"{_OPENSKY_API}/flights/arrival", params=params, headers=auth),
+                client.get(f"{_OPENSKY_API}/flights/departure", params=params, headers=auth),
+            )
+            ra.raise_for_status()
+            rd.raise_for_status()
+            arrivals_raw = ra.json()
+            departures_raw = rd.json()
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        return upstream_error({
+            "enabled": True, "airport": airport,
+            "window": {"begin": begin, "end": end},
+            "arrivals": [], "departures": [],
+            "meta": {"source": "OpenSky Network", "error": f"OpenSky 暂不可达: {exc}"},
+        }, status=502)
+
+    # 双向过滤：arrivals 只留落地为本场的，departures 只留从本场起飞的
+    res = {
+        "enabled": True,
+        "airport": airport,
+        "window": {"begin": begin, "end": end},
+        "arrivals": [f for f in arrivals_raw or []
+                     if (f.get("estArrivalAirport") or "").upper() == airport],
+        "departures": [f for f in departures_raw or []
+                       if (f.get("estDepartureAirport") or "").upper() == airport],
+    }
+    _flights_cache[airport] = (now, res)
+    return res
 
 
 @router.get("/{icao24}")

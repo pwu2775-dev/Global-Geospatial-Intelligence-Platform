@@ -2,8 +2,21 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pytest
 from httpx import AsyncClient
+
+from app.api.v1.aircraft import _yesterday_utc_window
+
+
+@pytest.mark.asyncio
+async def test_yesterday_utc_window_is_full_previous_day():
+    """机场航班查询窗口 = 昨日 UTC 整天，epoch 秒、时长恰为 24h（≤2 天限制内）。"""
+    begin, end = _yesterday_utc_window(datetime(2026, 8, 30, 15, 30, tzinfo=timezone.utc))
+    assert begin == int(datetime(2026, 8, 29, tzinfo=timezone.utc).timestamp())
+    assert end == int(datetime(2026, 8, 30, tzinfo=timezone.utc).timestamp())
+    assert end - begin == 86400
 
 
 @pytest.mark.asyncio
