@@ -1,6 +1,11 @@
 /** 左侧可折叠控制面板 */
 
 import { useState, useRef, useEffect } from "react";
+import {
+  Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp,
+  Shield, FlaskConical, Activity, Palette, Home,
+  type LucideIcon,
+} from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
 import BroadcastPanel from "../Broadcast/BroadcastPanel";
 import AppearancePanel from "../Appearance/AppearancePanel";
@@ -417,54 +422,54 @@ function AircraftPanel() {
 
 type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "economy" | "sanctions" | "analysis" | "status" | "appearance";
 
-const TABS: { id: Tab; label: string; svgPath: string }[] = [
+const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "layers", label: "图层",
-    svgPath: "M2,4 L10,4 M2,8 L10,8 M2,12 L10,12 M0,4 L1,4 M0,8 L1,8 M0,12 L1,12",
+    icon: Layers,
   },
   {
     id: "search", label: "搜索",
-    svgPath: "M5.5,5.5 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 M8,8 L11,11",
+    icon: Search,
   },
   {
     id: "osm", label: "OSM",
-    svgPath: "M2,2 L10,2 L10,10 L2,10 Z M6,2 L6,10 M2,6 L10,6",
+    icon: Map,
   },
   {
     id: "aircraft", label: "航班",
-    svgPath: "M6,-1 L7.5,3 L13,6 L13,7.5 L7.5,6.5 L8.5,11 L6,10.5 L3.5,11 L4.5,6.5 L-1,7.5 L-1,6 L4.5,3 Z",
+    icon: Plane,
   },
   {
     id: "ships", label: "船舶",
-    svgPath: "M2,7 L10,7 L9,10 L3,10 Z M6,7 L6,3 L8,4 M1,12 Q6,14 11,12",
+    icon: Ship,
   },
   {
     id: "weather", label: "气象",
-    svgPath: "M3,8 a4,4 0 0,1 8,0 M7,8 L7,2 M4.5,4.5 L3,3 M9.5,4.5 L11,3",
+    icon: CloudSun,
   },
   {
     id: "broadcast", label: "广电",
-    svgPath: "M2,6 L9,3 M9,3 L9.8,5 M3,6.5 L10.5,6.5 L10.5,11.5 L3,11.5 Z M5,11.5 L5,13 M8.5,11.5 L8.5,13 M4.2,8 a1,1 0 1,0 0.01,0",
+    icon: RadioTower,
   },
   {
     id: "economy", label: "经济",
-    svgPath: "M1,11 L1,1 M1,11 L11.5,11 M2.5,8.5 L5,5.5 L7,7.5 L11,2.5 M8.5,2.5 L11,2.5 L11,5",
+    icon: TrendingUp,
   },
   {
     id: "sanctions", label: "制裁",
-    svgPath: "M6,1 a5,5 0 1,0 0.01,0 M2.5,2.5 L9.5,9.5",
+    icon: Shield,
   },
   {
     id: "analysis", label: "分析",
-    svgPath: "M1,13 L1,1 M1,13 L13,13 M3.5,13 L3.5,7 M7,13 L7,4 M10.5,13 L10.5,9",
+    icon: FlaskConical,
   },
   {
     id: "status", label: "状态",
-    svgPath: "M0,8 L3,8 L4.5,3 L7,11 L8.5,6 L10,8 L12,8",
+    icon: Activity,
   },
   {
     id: "appearance", label: "外观",
-    svgPath: "M6,1 a5,5 0 1,0 0,10 a2.5,2.5 0 0,1 0,-5 a1.6,1.6 0 0,0 0,-3.2 M3,4.2 a0.7,0.7 0 1,0 0.01,0 M8.8,4 a0.7,0.7 0 1,0 0.01,0 M9.4,6.6 a0.7,0.7 0 1,0 0.01,0",
+    icon: Palette,
   },
 ];
 
@@ -506,7 +511,13 @@ export default function Sidebar() {
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   };
-  const { shipStats, currentWeather, ships, shipsTruncated, shipsMatched } = useDataStore();
+  // 精确选择器：整库订阅会让侧栏在 dataStore 任意字段变化时（船舶/航班每次轮询、
+  // 卫星每 1.2s 推算）全树重渲染，是面板抖动/闪烁的推手之一
+  const shipStats = useDataStore((s) => s.shipStats);
+  const currentWeather = useDataStore((s) => s.currentWeather);
+  const ships = useDataStore((s) => s.ships);
+  const shipsTruncated = useDataStore((s) => s.shipsTruncated);
+  const shipsMatched = useDataStore((s) => s.shipsMatched);
   const setView = useUIStore((s) => s.setView);
   const showScaleBar = useMapStore((s) => s.showScaleBar);
   const setShowScaleBar = useMapStore((s) => s.setShowScaleBar);
@@ -558,9 +569,11 @@ export default function Sidebar() {
         flexShrink: 0,
         display: "flex",
         flexDirection: "column",
-        background: "var(--bg-1)",
+        // 实色 + 无 backdrop-filter：Firefox/WebRender 对「blur 叠加持续重绘的
+        // WebGL 画布」存在闪烁类渲染缺陷，侧栏逐帧重采样毛玻璃会出现上下明暗
+        // 抖动（--bg-1 本就 96% 不透明，改实色视觉上几乎无差）
+        background: "#0c0c0c",
         borderRight: "1px solid var(--border)",
-        backdropFilter: "blur(20px)",
       }}>
         {TABS.map((tab) => (
           <button
@@ -569,10 +582,7 @@ export default function Sidebar() {
             onClick={() => handleTabClick(tab.id)}
             style={tabBtnStyle(!collapsed && activeTab === tab.id)}
           >
-            <svg width="14" height="14" viewBox="-2 -2 16 16" fill="none"
-              stroke="currentColor" strokeWidth="1.2" strokeLinecap="square">
-              <path d={tab.svgPath} />
-            </svg>
+            <tab.icon size={15} strokeWidth={1.5} absoluteStrokeWidth />
             <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{tab.label}</span>
           </button>
         ))}
@@ -591,9 +601,7 @@ export default function Sidebar() {
           onMouseEnter={(e) => { e.currentTarget.style.color = "var(--accent-hi)"; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-3)"; }}
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="square">
-            <path d="M2 7 L8 2 L14 7 M4 6 L4 13 L12 13 L12 6" />
-          </svg>
+          <Home size={14} strokeWidth={1.5} absoluteStrokeWidth />
           <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>首页</span>
         </button>
 
@@ -627,9 +635,8 @@ export default function Sidebar() {
           position: "relative",
           display: "flex",
           flexDirection: "column",
-          background: "var(--bg-1)",
+          background: "#0c0c0c",
           borderRight: "1px solid var(--border)",
-          backdropFilter: "blur(20px)",
           overflow: "hidden",
         }}>
           {/* 面板标题 */}
@@ -652,8 +659,9 @@ export default function Sidebar() {
             </span>
           </div>
 
-          {/* 内容区 */}
-          <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
+          {/* 内容区。scrollbar-gutter: stable——内容高度在临界值附近时，滚动条的
+              出现/消失会改变可用宽度引发回流跳动（Firefox 上尤为明显），固定预留槽位。 */}
+          <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px", scrollbarGutter: "stable" }}>
 
             {activeTab === "layers" && (
               <>

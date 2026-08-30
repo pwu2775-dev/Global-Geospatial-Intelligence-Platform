@@ -45,6 +45,40 @@
 11. **三个小问题** — `OsintFeedLayers` 点击监听器累积（开关切换从不 `off` 旧的）；
     删除三个确认无引用的死组件（`InfoPopup`/`AircraftLayer`/`InfrastructureLayer`）；
     `uiStore.view` 补持久化（此前刷新即退回首页，而地图设置全都存了）
+12a. **灾害图层四缺陷的全库同类排查**（2026-08-30）— 按「geometry-type 过滤器漏
+    Multi\* / 取数拿 isStyleLoaded() 当门 / bbox 浮点尾数撞后端硬限 / 慢上游单槽
+    信号量堆积」四类模式扫全库，结论与修复：
+    ① 过滤器：其余使用点要么已含 Multi\*（ConflictLayer 的 match 写法），要么数据源
+    不可能产出 Multi 几何（自绘测量/经纬网/Overpass 后端归一化只产出 Point/Line/
+    Polygon），无同类问题；
+    ② 响应时样式门（同类主缺陷）：HumanitarianLayers（ACLED/ReliefWeb/WHO 三子层）
+    与 OsintFeedLayers（地震）都在 .then() 里内联建图层、以响应那一刻的
+    isStyleLoaded() 为门——图层开关持久化的页面在样式就绪前挂载时数据被静默丢弃
+    且无事件补救，HumanitarianLayers 还没接 useReconcile（切底图后图层不重建）。
+    两者均重写为「取数只写 ref + ensure() 幂等挂载交给 useReconcile」的项目约定
+    模式，点击处理器保留与图层创建解耦的一次性注册；
+    ③ bbox 浮点尾数：OverpassPanel 已用 toFixed(5) 量化安全；/osint/overpass 校验器
+    补 1e-6 容差（与 /humanitarian/osm-disaster 一致）；
+    12b. **侧栏抖动第二次修复（用户录屏取证）**（2026-08-30）— 首轮修复后用户录屏
+    显示图层列表仍在剧烈跳动：逐帧监测（zustand 订阅 + scrollHeight 记录，95s 零
+    误报）确认抖动源是 **empty↔ok 状态提示行以轮询周期翻转**（航班/输电网等轮询
+    图层的「无要素/正常」提示反复出现消失，行高随之变化）——首轮只粘滞了 error，
+    empty↔ok 未堵。修复：① empty 同样 8s 粘滞（lastEmptyAt，ok 在窗口内被拒）；
+    ② error/empty 可见时 markLoading 不回落 loading（loading 无提示行，会让提示
+    行闪没再闪回）；③ 「无要素」不再内联展示（信息保留在状态点悬停提示），只有
+    error 内联（红/可操作，本身有粘滞）。另：/transport 三层加 10s 自动重试
+    （5xx/网络错误，4xx 不重试）——PortWatch 上游间歇 502 时曾挂红不恢复。
+    ④ 信号量堆积：仅 disaster 端点构成（自动重试 × 慢镜像），已单飞；aircraft
+    （6 槽快速上游）与用户手动 Overpass（无自动重询循环）不构成，不改。
+12. **左侧边栏上下闪烁**（2026-08-29）— 三个叠加机制，逐一修复：
+    ① 图层状态 `error↔ok` 秒级翻转（瓦片源"部分成功部分失败"时，如本地代理间歇拦截、
+    GIBS 超出 maxzoom 的 404），图层面板的状态提示行不停出现/消失、列表整体跳动 →
+    `layerStatusStore` 引入 8 秒错误粘滞窗口（旁路时间表持续刷新，持续失败期间保持
+    error；`clear` 解除），MapDiagnostics/axios 拦截器两条路径统一收口，附回归测试；
+    ② 侧栏内容区滚动条在内容高度临界时出现/消失引发回流跳动 → `scrollbar-gutter: stable`；
+    ③ Sidebar/LayerPanel/BaseMapSwitcher/StatusBar/useMapLayers 整库订阅 store →
+    精确选择器，cursor（每次鼠标移动）等瞬时字段不再触发侧栏全树 60Hz 重渲染
+    （审计 P1-FE-02 在侧栏的遗留清零）
 
 ### 待修复（按优先级）
 
@@ -90,6 +124,122 @@
 - [x] **地表覆盖类图层扩充**（2026-08-27）— NDVI 植被指数（NASA GIBS）、10m 高精度地表覆盖
       含农作物分类（Esri/Impact Observatory/Microsoft Sentinel-2）
 - [x] **密度分析 / 设施覆盖分析**（2026-08-27，见下方 P2 第 2/4 项）— 独立「分析」侧栏面板
+- [x] **交通实时信源三图层**（2026-08-30，新路由 `/transport`）— 按调研结论接入：
+      ① `transport-ports` 港口在港船舶（PortWatch/IMF 免费开源，卫星 AIS 口径，
+      全球 ~1400 港，日级估算，12h 缓存；注意 GeoJSON 分页标志在 properties 下）；
+      ② `transit-nl` 荷兰全国列车/地铁/电车/公交实时位置（OVapi GTFS-RT protobuf，
+      **2014 版字段号 FeedEntity.vehicle=4**，自带最小 wire-format 解码器避免引
+      protobuf 依赖，30s 可见性感知轮询）；③ `trains-fi` 芬兰列车实时位置
+      （Digitraffic/Fintraffic，来自行车控制系统，免密钥，30s 轮询）。
+      本轮只做图层；分析面板与独立数据面板待后续。机场通行率：FAA 源在本网络
+      直连/代理均不可达、AviationStack 免费层限额不可用——**待接入**；
+      中国高铁/地铁实时位置无合法公开信源（12306/亿通行均为逆向或合作渠道）。
+      信源可达性实测：本网络代理白名单放行了 services9.arcgis.com、gtfs.ovapi.nl、
+      rata.digitraffic.fi；overpass/FAA/其他 GTFS-RT 源均被拦。
+- [x] **右栏位置详情扩展：气象增量 + 水文 + 多层地质**（2026-08-30）— 新聚合端点
+      `/weather/location-detail`（各块独立降级，15min 缓存）：① 气象扩展——露点/降水
+      概率/能见度/UV 指数/雷暴能量 CAPE/日出日落/昼长/今日极值（Open-Meteo hourly+
+      daily，取当前时步）；② **水文**——GloFAS 河流流量（过去3天+预报5天序列、当前
+      流量、近3日均值、集合预报峰值 + 迷你趋势条形与涨水提示文案，flood-api.open-
+      meteo.com 免密钥）；③ 地质升级为**最多 3 层地质单元**（表层+下伏，含岩性/年代/
+      描述）+ Macrostrat 地图深链。右栏 WeatherView 已切换到该端点（旧
+      /osint/point-terrain 端点保留未删）。
+      **地层柱升级（2026-08-30）**：地质区块从平面列表改为分层柱状图——Macrostrat
+      map 单元本身按地表→深部堆叠且自带标准地质配色（color 字段），后端截断
+      3→8 层并下发 color；前端每层一条色带（带高按年代跨度加权 26–60px），
+      由新到老堆叠、首层标「表层」，口径注明按地质年代堆叠非精确米深。
+      实测：堪萨斯 3 层/香港 1 层均正常。
+      **全球地质图叠加层（2026-08-30）**：点位的 Macrostrat 覆盖有边界（香港仅 1 个
+      制图单元，depth/scale 参数实测均无更多数据），补了区域视角——新图层
+      `geology-macrostrat`：Macrostrat 全球地质矢量瓦片（tiles.macrostrat.org/
+      v2/carto/{z}/{x}/{y}，MVT 无扩展名，compilation=carto|maps），source-layer
+      "units"，要素自带 color（标准地质配色）直接 fill；压在地名标注之下，
+      maxzoom 12 由 MapLibre 过缩放；刻意纯视觉无点击（面覆盖全部陆地，注册
+      点击会破坏空白点击→位置检查器）。路径发现的捷径：故意打错 compilation
+      让 FastAPI 422 回显合法枚举值。
+      **右栏天文与观星区块（2026-08-30）**：① 月相（本地历算：月龄/照亮%/八相，
+      合朔邻近线性模型残差归零处理）；② 晨昏蒙影三级（民用/航海/天文，Wikipedia
+      日出方程标准实现，±2 分钟级，高纬极昼自动隐藏）；③ 光污染点位（NASA
+      Black Marble 夜光瓦片 PIL 采样 5×5 p50，实测标定阈值分级 ≈B1–9，30 天缓存
+      ——两个标定坑：GIBS URL 是 {z}/{y}/{x} 而非 {z}/{x}/{y}；点采样会落在
+      水面须区域中位数）；④ 观星评估（月照×光污染组合文案）。新增 utils/
+      astronomy.ts（月相+NOAA 太阳算法，6 项测试）与 night-lights 夜光叠加图层
+      （环境天象组）。精确点位 Bortle 属估算口径，已在面板注明。
+      **天文图层 + 分析面板融入（2026-08-30 续）**：① `astro-subpoints` 天体星下点
+      图层（太阳/月亮正下位置实时标记，纯本地历算 60s 刷新——月亮用「太阳黄经+
+      360×相位比例」复用已验证组件，避开 Meeus 月球级数；**坑：天文摄动系数是
+      度值，与弧度制的 q/g 混用会把黄经甩出 25°**——第一版系数忘乘 RAD）；
+      ② 分析面板新增「天文与光污染分析」区块（AstroSection）：视野中心光污染
+      等级（Black Marble 点位估算，30d 缓存）、今晚天文暗窗时长、未来 30 天月照
+      曲线（暗色=新月窗）、未来主相位日期、观星指数（Bortle×月照加权 1–5）与
+      观星建议文案；视野移动 800ms 防抖自动重算 + 120s 轮询。实测青藏点 B3–4
+      与香港 B8–9 对照正确。
+      **lucide-react 专业图标库引入（2026-08-30）**：npm registry 本网络可达
+      （lucide-react 1.37.0，树摇 ESM，ISC 许可）。落地：① 侧栏 12 个标签图标
+      （Layers/Search/Map/Plane/Ship/CloudSun/RadioTower/TrendingUp/Shield/
+      FlaskConical/Activity/Palette，替换手绘 svgPath，15px stroke 1.5 与原
+      视觉尺寸对齐，absoluteStrokeWidth 保持视觉线宽）；② 分析面板五个区块
+      标题小图标（LayoutGrid/Radar/Network/TrainFront/MoonStar）；③ 首页按钮
+      Home。lucide 按图标 tree-shake，初始 bundle 无增长（224.1 KiB 持平），
+      bundle 门禁通过。实测巴黎点位：塞纳河 1.32 m³/s（近3日均值
+      2.03、集合峰值 5.89）、3 层地质单元、全气象扩展字段有值。
+      **第二批接入（2026-08-30，五项并行落地）**：
+      ① 咽喉要道日度通行（`/transport/chokepoints/daily`，PortWatch
+      Daily_Chokepoints_Data×数据库按 portid join，28 要冲、日级滞后约 7 天、
+      容量利用率=n_total/capacity）——ChokepointLayer 弹窗增强（按名 join，
+      后端随附 name_zh 中文别名，9/10 配对；Dover vs 丹麦海峡地理存疑不强行配）；
+      ② `road-tms` 道路交通传感器层（Digitraffic TMS，503 站车速/流量，
+      `/transport/road/tms`，120s 轮询，按均速分档着色）——新增「道路交通」分组；
+      ③ `transport-disruptions` 港口中断事件层（PortWatch disruptions_database，
+      132 事件 Polygon 影响面按警报级别着色，DESC 取 300）；
+      ④ 机场到离港（`/aircraft/airport-flights`，OpenSky OAuth2 client_credentials
+      ——**匿名已 403，需免费注册 OAuth2 应用填 OPENSKY_CLIENT_ID/SECRET**，
+      未配置时优雅降级显示申请指引；昨日 UTC 窗口，arrivals+departures）；
+      ⑤ 飞机详情增强（`/aircraft/{icao24}/adsbdb`，7 天缓存，404=unknown 不缓存）：
+      照片 + 机型全称 + 注册运营方。子代理分工：1 侦察 + 2 实现（后端/前端文件集
+      不相交）+ 主代理集成验证。
+      **右栏详情面板可拖拽调宽（2026-08-30）**：与左侧边栏同款交互——左缘 6px
+      拖拽手柄（向左拖=变宽，300–640px 钳制，拖拽时禁用宽度过渡），单一宽度
+      localStorage 持久化（ggip-detail-w），未设置时按类别默认（气象/位置 344、
+      实体详情 300），--right-panel-w 照常发布供地图控件避让；右栏背景同步改
+      实色去 backdrop-filter（与左侧防抖一致）。实测合成拖拽 344→464 精确跟随。
+      备注：Meteogram 气象图仍为固定宽（面板加宽后左对齐留白，可后续改自适应）。
+      **图例核对与更新（2026-08-30）**：LegendBar 补齐 12 个缺失区块（冲突与人道事件/
+      冲突态势/灾害范围/交通实时/道路交通/港口中断/网络情报/空气质量/机场港口/
+      卫星栅格叠加/天气预警与潮汐/行政区划），全部使用图层实现里的真实配色（逐个
+      从组件 paint 定义核实，栅格叠加类只列来源不编造色阶）；全平台 84 图层与前后端
+      实现逐一对照审计——零孤儿条目。机场到离港说明：OpenSky 该端点强制 OAuth2
+      （匿名 403），.env 填 OPENSKY_CLIENT_ID/SECRET（免费注册）后即出数据。坑：OVapi/TMS 的 `/data` 404 陷阱（正确路径
+      `stations/data`）；PortWatch 日度层 geometry 全 null 须 join 主表（geojson
+      分页标志在 properties 下）；chokepoints_database 的 outFields 用 `lon` 非
+      `long`（后者上游 400）；OpenSky flights 仅 OAuth2。      统计面板：「分析」面板新增「交通实时」区块（components/Analysis/TransportSection.tsx，
+      纯统计在 utils/transportStats.ts 配 5 项测试）——港口通行（KPI + 船舶数分档 +
+      Top10 港口排行可点击 flyTo）、荷兰公交（运营方分布条形）、芬兰列车（速度分布
+      分档），30s 可见性感知轮询、与图层开关互不依赖；数据面板（独立侧栏页）不做，
+      已有统计口径经弹窗+分析面板覆盖。
+- [x] **灾害事件同步与影像时效语义**（2026-08-29）— 起因：2026-08-26 中尼边境泥石流
+      灾害未能在平台同步灾情与灾后影像（OSM 社区已标注 `damage:*` 关系，但平台只做了
+      搜索定位；底图把多日期镶嵌/年度合成统称"卫星影像"）。本轮落地：
+      ① `osint-disaster-extents` 图层——OSM 社区灾情范围（受控 Overpass 查询，
+      bbox 跨度 ≤3°，免密钥），面/受损路段/标记点三类渲染；
+      ② 点击弹出灾害事件卡片——固定声明"社区制图范围，非官方灾情边界"，附
+      范围内已加载建筑暴露参考（非损毁清单）与 OSM 要素链接；
+      ③ 底图切换器逐源标注产品类别与时效（多日期镶嵌 / Sentinel-2 2025 年度合成
+      属灾前参考 / GIBS 近实时仅 z9 / Wayback 历史批次，发布日期≠拍摄日期）。
+      新增后端端点 `/humanitarian/osm-disaster`。端到端实测（2026-08-30）：中尼泥石流
+      relation 21288070 的 MultiPolygon 范围与 1700+ 受损路段/设施可正确返回。
+      网络实况：本项目常见网络环境下 overpass-api.de / kumi 镜像均不可达，仅
+      maps.mail.ru 镜像可达但慢（3° bbox 30-60 秒）且间歇 504——后端已做多镜像
+      容错（记住可用镜像）+ 75s 超时 + 上游失败 502 标红；前端拉取 120s 超时、
+      加载态、平移不中断进行中的查询、空结果显示"信源正常，暂无标注"。
+      首日联调修复的四个隐蔽缺陷（2026-08-30）：① 图层渲染过滤器只写了
+      Polygon/LineString，而灾害关系是 MultiPolygon/MultiLineString，主范围整个
+      被滤掉；② 取数以 isStyleLoaded() 为门——图层开关持久化恢复时组件在样式
+      就绪前挂载，早退后无事件再触发，永远不取数；③ 视口中心 ±1.5° 的 bbox 带
+      浮点尾数（跨度 3.0000000000000036）被后端 3° 硬限拒成 400 → 前端取整到
+      0.01°、后端加 1e-6 容差；④ 慢镜像下同一 bbox 的并发请求各自排队跑完整
+      查询，把单槽信号量堵死（前端 120s 超时必死）→ 后端同 key 单飞合并。
+      附调试句柄 `window.__ggipMap`（控制台可直接检查源/图层状态）。
 
 ---
 
@@ -161,8 +311,12 @@
 
 - [ ] 轨迹速度分析（沿航迹的速度剖面图）
 - [x] 密度分析（船舶/航班密度网格，非气象类）— 2026-08-27，`DensityGrid.tsx`
+- [x] 区域画像 / 跨源邻近：选区内当前渲染要素的类型多样性、重心离散、四象限、面状设施代表点和 25km 邻近关系 — 2026-08-29，`SpatialQuery.tsx`
 - [ ] 时空关联分析（跨源关联：某时空窗口内共现的船/机/事件）
 - [x] 设施覆盖分析（电网/通信设施服务半径评估）— 2026-08-27，`CoverageBuffers.tsx`
+- [ ] 灾后遥感判读：公开 Sentinel-2 场景目录接入（按采集日期/云量检索灾后场景，
+      灾前/灾后同区域对照）——无云合成与 Wayback 批次均不能替代逐场景影像
+- [ ] 搜索命中灾害事件 → 自动展开灾害范围图层并展示事件卡片（当前需手动开图层）
 
 ### P2.5 — 网络安全 / 空间分析扩展
 > 已完成点名信源核查：Digital Attack Map 未提供开放 API/再分发许可；Kaspersky
