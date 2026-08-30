@@ -36,6 +36,10 @@ interface MapState {
   // Map projection: 平面墨卡托 / 三维地球
   projection: "mercator" | "globe";
 
+  // 三维视效开关（仅球面投影生效；外观面板可切换）
+  globeAtmosphere: boolean;   // 大气辉光（球缘蓝色渐晕 + 近地平线雾）
+  globeStarfield: boolean;    // 星空（自定义 WebGL 点层，随视角旋转）
+
   // Layers
   activeLayerIds: Set<string>;
   availableLayers: MapLayer[];
@@ -104,6 +108,8 @@ interface MapState {
   setBasemaps: (basemaps: Basemap[]) => void;
   setActiveBasemap: (id: string) => void;
   setProjection: (p: "mercator" | "globe") => void;
+  setGlobeAtmosphere: (v: boolean) => void;
+  setGlobeStarfield: (v: boolean) => void;
   setAvailableLayers: (layers: MapLayer[]) => void;
   toggleLayer: (id: string) => void;
   setActiveLayers: (ids: string[]) => void;
@@ -140,6 +146,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   activeBasemapId: "carto-dark",
   basemaps: [],
   projection: "mercator",
+  globeAtmosphere: true,
+  globeStarfield: true,
 
   activeLayerIds: new Set(["aircraft", "terrain-hillshade"]),
   availableLayers: [],
@@ -201,6 +209,9 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
 
   setProjection: (projection) => set({ projection }),
 
+  setGlobeAtmosphere: (globeAtmosphere) => set({ globeAtmosphere }),
+  setGlobeStarfield: (globeStarfield) => set({ globeStarfield }),
+
   setAvailableLayers: (layers) => set({ availableLayers: layers }),
 
   toggleLayer: (id) => {
@@ -232,6 +243,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     bearing: s.bearing, pitch: s.pitch,
     activeBasemapId: s.activeBasemapId,
     projection: s.projection,
+    globeAtmosphere: s.globeAtmosphere,
+    globeStarfield: s.globeStarfield,
     layerOpacity: s.layerOpacity,
     satGroups: s.satGroups,
     satStyle: s.satStyle,

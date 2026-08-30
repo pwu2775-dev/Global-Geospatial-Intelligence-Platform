@@ -2,9 +2,35 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, DEFAULTS, type ThemeMode } from "../../store/appearanceStore";
+import { useMapStore } from "../../store/mapStore";
+
+function FxRow({ label, desc, on, onChange }: { label: string; desc: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+      <div>
+        <div style={{ fontSize: 11, color: "var(--text-1)" }}>{label}</div>
+        <div style={{ fontSize: 9, color: "var(--text-3)" }}>{desc}</div>
+      </div>
+      <button onClick={() => onChange(!on)} title={on ? "点击关闭" : "点击开启"} style={{
+        flexShrink: 0, width: 34, height: 18, borderRadius: 9, cursor: "pointer", position: "relative",
+        border: `1px solid ${on ? "var(--live)" : "var(--border-2)"}`,
+        background: on ? "rgba(40,200,120,0.25)" : "var(--bg-2)",
+      }}>
+        <span style={{
+          position: "absolute", top: 1.5, left: on ? 17 : 2, width: 13, height: 13,
+          borderRadius: "50%", background: on ? "var(--live)" : "var(--text-3)", transition: "left 0.12s",
+        }} />
+      </button>
+    </div>
+  );
+}
 
 export default function AppearancePanel() {
   const { theme, accent, font, zoom, setTheme, setAccent, setFont, setZoom, reset } = useAppearanceStore();
+  const atmosphere = useMapStore((s) => s.globeAtmosphere);
+  const starfield = useMapStore((s) => s.globeStarfield);
+  const setGlobeAtmosphere = useMapStore((s) => s.setGlobeAtmosphere);
+  const setGlobeStarfield = useMapStore((s) => s.setGlobeStarfield);
   const [showPicker, setShowPicker] = useState(false);
 
   const isDefault = theme === DEFAULTS.theme && accent.toLowerCase() === DEFAULTS.accent
@@ -12,6 +38,14 @@ export default function AppearancePanel() {
 
   return (
     <div style={{ fontSize: 12 }}>
+      {/* 三维视效（球面投影） */}
+      <div className="section-label">三维视效（三维地球）</div>
+      <FxRow label="大气辉光" desc="球缘蓝色渐晕与近地平线雾" on={atmosphere} onChange={setGlobeAtmosphere} />
+      <FxRow label="星空" desc="随视角旋转的天球星点" on={starfield} onChange={setGlobeStarfield} />
+      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
+        晨昏线（夜半球变暗）请在 图层 → 环境天象 → 晨昏线 中开关。
+      </div>
+
       {/* 主题 */}
       <div className="section-label">主题</div>
       <div style={{ display: "flex", gap: 1, marginBottom: 16 }}>

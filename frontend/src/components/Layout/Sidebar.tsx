@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp,
-  Shield, FlaskConical, Activity, Palette, Home,
+  Shield, FlaskConical, Activity, Palette, Home, Radar,
   type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -13,6 +13,7 @@ import ATCPanel from "../ATC/ATCPanel";
 import BaseMapSwitcher from "../MapView/BaseMapSwitcher";
 import SearchBox from "../common/SearchBox";
 import SanctionsPanel from "./SanctionsPanel";
+import ReconPanel from "../Recon/ReconPanel";
 import EconomyPanel from "../Economy/EconomyPanel";
 import OverpassPanel from "./OverpassPanel";
 import StatusPanel from "./StatusPanel";
@@ -44,6 +45,7 @@ function GoogleEarthButton() {
       setActiveBasemap(GE_SAT_BM);
       const ids = new Set(activeLayerIds);
       ids.add("terrain-3d"); ids.add("terrain-hillshade");
+      ids.add("env-terminator");   // 夜半球变暗 + 金色晨昏线——谷歌地球的标志性感
       setActiveLayers([...ids]);
     } else {
       const p = prev.current;
@@ -67,7 +69,7 @@ function GoogleEarthButton() {
         fontWeight: 700, fontSize: 12, letterSpacing: "0.04em",
         transition: "all 0.12s",
       }}
-      title="一键切换：三维地球 + 卫星影像 + 三维地形 + 大气/星空"
+      title="一键切换：三维地球 + 卫星影像 + 三维地形 + 大气/星空/晨昏线"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
         <circle cx="12" cy="12" r="9" />
@@ -420,7 +422,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "economy" | "sanctions" | "analysis" | "status" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "economy" | "sanctions" | "recon" | "analysis" | "status" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -458,6 +460,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "sanctions", label: "制裁",
     icon: Shield,
+  },
+  {
+    id: "recon", label: "情报",
+    icon: Radar,
   },
   {
     id: "analysis", label: "分析",
@@ -775,6 +781,7 @@ export default function Sidebar() {
             {activeTab === "economy" && <EconomyPanel />}
 
             {activeTab === "sanctions" && <SanctionsPanel />}
+            {activeTab === "recon" && <ReconPanel />}
 
             {activeTab === "analysis" && <AnalysisPanel />}
 

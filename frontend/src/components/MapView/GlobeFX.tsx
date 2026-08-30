@@ -5,30 +5,21 @@
  *      · 放在图层栈最底层 → 不透明的地球表面按绘制顺序自动遮挡其后的星星（地球挡星）
  *      · 星点固定在天球上，按相机的方位角/俯仰/中心实时旋转 → 随视角变化（有视差，不再是死贴一层膜）
  * 性能：~1200 个 gl.POINTS，加法混合，单 draw call，开销极低。
+ *
+ * 天空/大气配置本体在 utils/mapSky.ts：MapView 构造器与栅格底图 setStyle
+ * 都会直接注入（sky 随样式走），这里只是投影切换时的实时兜底。
  */
 
 import { useEffect, useCallback } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { usePolling } from "../../hooks/usePolling";
+import { skyForProjection } from "../../utils/mapSky";
 
 const STAR_LAYER_ID = "ggip-starfield";
 
-// 大气/天空配置（球缘亮蓝辉光，越靠近地表越淡）
-const GLOBE_SKY: any = {
-  "sky-color": "#03060f",
-  "sky-horizon-blend": 0.5,
-  "horizon-color": "#4a90d8",
-  "horizon-fog-blend": 0.7,
-  "fog-color": "#0a1c38",
-  "fog-ground-blend": 0.12,
-  "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1.0, 4, 0.7, 9, 0.12, 13, 0.0],
-};
-// 平面模式：深色天空，避免俯仰时出现浅蓝天空带（与暗色主题冲突）
-const FLAT_SKY: any = {
-  "sky-color": "#0a0a0f", "horizon-color": "#0a0a0f", "fog-color": "#0a0a0f",
-  "atmosphere-blend": 0,
-};
+
 
 // ── 3×3 行主序旋转工具（最终转列主序上传） ─────────────────────────────────────
 type M3 = number[][];
@@ -77,7 +68,7 @@ void main() {
 }`;
 
 function buildStarLayer(getState: () => { lng: number; lat: number; bearing: number; pitch: number }) {
-  const N = 1200;
+  const N = 2200;
   const dirs = new Float32Array(N * 3);
   const sizes = new Float32Array(N);
   const bright = new Float32Array(N);
@@ -89,8 +80,8 @@ function buildStarLayer(getState: () => { lng: number; lat: number; bearing: num
     dirs[i * 3] = sp * Math.cos(theta);
     dirs[i * 3 + 1] = sp * Math.sin(theta);
     dirs[i * 3 + 2] = Math.cos(phi);
-    sizes[i] = Math.random() < 0.07 ? 2.4 + Math.random() * 1.0 : 0.7 + Math.random() * 1.1;
-    bright[i] = 0.32 + Math.random() * 0.68;
+    sizes[i] = Math.random() < 0.09 ? 2.6 + Math.random() * 1.4 : 0.9 + Math.random() * 1.2;
+    bright[i] = 0.45 + Math.random() * 0.55;
   }
 
   let prog: WebGLProgram | null = null;
@@ -148,7 +139,7 @@ function buildStarLayer(getState: () => { lng: number; lat: number; bearing: num
       gl.uniformMatrix3fv(uRot, false, colMajor(rot));
       gl.uniform1f(uFocal, 1.5 * H);                 // 焦距≈相机到中心距离（与 0.6 视场一致）
       gl.uniform2f(uHalf, W / 2, H / 2);
-      gl.uniform1f(uPsize, Math.max(1, H / 820));
+      gl.uniform1f(uPsize, Math.max(1, H / 720));
 
       gl.drawArrays(gl.POINTS, 0, N);
     },
@@ -166,21 +157,34 @@ function buildStarLayer(getState: () => { lng: number; lat: number; bearing: num
 export default function GlobeFX() {
   const map = useMap();
   const projection = useMapStore((s) => s.projection);
+  const atmosphere = useMapStore((s) => s.globeAtmosphere);
+  const starfield = useMapStore((s) => s.globeStarfield);
   const isGlobe = projection === "globe";
 
   // 大气层（setSky）：结构性、幂等，交给中央调度器统一处理 map 生命周期
   // 就绪后的兜底重试（此前"星空/大气层有时候不显示"就是这类竞态的一个实例，
   // 当时的修法是手动加 idle；现在整个应用共用一对 styledata/idle 监听器）。
   const applySky = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
-    try { map.setSky(isGlobe ? GLOBE_SKY : FLAT_SKY); } catch { /* */ }
-  }, [map, isGlobe]);
+    // 刻意不做 isStyleLoaded() 门：栅格底图瓦片流式加载期间该门长期为 false，
+    // 事件驱动的重试会被饿死（2026-08-30 条纹伪影根因）。改为幂等自愈——
+    // 期望的 sky-color 已在位就跳过，被 setStyle 清掉/尚未设置就补设。
+    // 大气开关关闭 = 深空黑幕（无辉光无雾），与平面模式同款配色。
+    if (!map) return;
+    const want = skyForProjection(isGlobe && atmosphere ? "globe" : "mercator");
+    try {
+      if (map.getStyle()?.sky?.["sky-color"] === want["sky-color"]) return;
+      map.setSky(want as any);
+    } catch { /* 样式未就绪：下次轮询/事件再试 */ }
+  }, [map, isGlobe, atmosphere]);
   useReconcile(map, applySky);
+  // 流式加载期 styledata/idle 可能长时间不来（卫星瓦片慢），轮询兜底收敛；
+  // applySky 幂等（sky-color 一致即跳过），1s 一次开销可忽略
+  usePolling(applySky, 1000);
 
   // 星空：场景内自定义图层，置于栈底 → 地球表面（不透明）按绘制顺序遮挡其后星点
   const addStars = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
-    if (!isGlobe) {
+    if (!isGlobe || !starfield) {
       try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
       return;
     }
@@ -190,11 +194,19 @@ export default function GlobeFX() {
         const c = map.getCenter();
         return { lng: c.lng, lat: c.lat, bearing: map.getBearing(), pitch: map.getPitch() };
       };
+      // 插到 background 图层之后、其余图层之前：暗色矢量样式的 background 是
+      // 全屏纯色底，插在它前面会被整块盖掉（卫星底图无 background 不受影响）；
+      // 不透明的地球表面仍按绘制顺序自然遮挡球背后的星点
       const ls = map.getStyle().layers ?? [];
-      const before = ls.length ? ls[0].id : undefined;  // 插到最底层（背景/地球表面之前）
+      let before: string | undefined;
+      for (const l of ls) {
+        if (l.type === "background") continue;
+        before = l.id;
+        break;
+      }
       map.addLayer(buildStarLayer(getState) as any, before);
     } catch { /* */ }
-  }, [map, isGlobe]);
+  }, [map, isGlobe, starfield]);
   useReconcile(map, addStars);
 
   useEffect(() => {
