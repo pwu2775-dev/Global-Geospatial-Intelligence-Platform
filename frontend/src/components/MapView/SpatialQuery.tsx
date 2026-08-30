@@ -12,6 +12,12 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import {
+  analyzeRegionPoints,
+  nearestCrossSourcePairs,
+  spatialPointsFromFeature,
+  type SpatialAnalysisPoint,
+} from "../../utils/spatialAnalysis";
 
 const SHAPE_SRC = "ggip-query-shape";
 const SHAPE_FILL = "ggip-query-fill";
@@ -19,22 +25,40 @@ const SHAPE_LINE = "ggip-query-line";
 const HEAT_SRC = "ggip-query-heat";
 const HEAT_LYR = "ggip-query-heat-layer";
 
-// 可统计的矢量图层（GeoJSON）：[layerId, 标签, 去重键]
-const COUNT_LAYERS: [string, string, string][] = [
-  ["ggip-aircraft-layer", "民航航班", "icao24"],
-  ["ggip-mil-ac-layer", "军用航空器", "hex"],
-  ["ggip-ships-layer", "船舶(航行)", "mmsi"],
-  ["ggip-ships-layer-stopped", "船舶(锚泊)", "mmsi"],
-  ["ggip-sats-layer", "在轨航天器", "norad"],
-  ["ggip-quakes-layer", "地震", "_c"],
+// 可统计的当前已渲染图层：[layerId, 标签, 去重键]。
+// 同一业务实体由点/面双重渲染时按业务键跨图层去重，避免区域统计重复计数。
+const COUNT_LAYERS: [string, string, string, string?][] = [
+  ["ggip-aircraft-layer", "民航航班", "icao24", "callsign"],
+  ["ggip-mil-ac-layer", "军用航空器", "hex", "callsign"],
+  ["ggip-ships-layer", "船舶(航行)", "mmsi", "name"],
+  ["ggip-ships-layer-stopped", "船舶(锚泊)", "mmsi", "name"],
+  ["ggip-sats-layer", "在轨航天器", "norad", "name"],
+  ["ggip-quakes-layer", "地震", "_c", "place"],
   ["osint-volcanoes-flyr", "火山", "Volcano_Name"],
+  ["osint-cyber-flyr", "僵尸网络 C2", "ip"],
+  ["osint-outages-flyr", "互联网中断", "_c", "country"],
+  ["osint-gdelt-flyr", "新闻热点", "url", "name"],
+  ["ggip-acled-layer", "冲突事件", "id", "event_type"],
+  ["ggip-reliefweb-layer", "人道事件", "id", "title"],
+  ["ggip-who-layer", "疫情事件", "id", "title"],
   ["strategic-datacenters-flyr", "数据中心", "name"],
   ["strategic-nuclear-flyr", "核电站", "name"],
   ["mil-bases-flyr", "军事基地", "name"],
   ["mil-nuclear-flyr", "军事核设施", "name"],
   ["space-launch-flyr", "航天发射场", "name"],
+  ["oim-sub-pt", "变电站", "_feature", "name"],
+  ["oim-plant-pt", "电厂", "_feature", "name"],
+  ["oim-tel-dc", "通信数据中心", "_feature", "name"],
+  ["oim-water-pt", "供水设施", "_feature", "name"],
+  ["oim-petro-well", "油气井", "_feature", "name"],
+  ["ggip-op-pt", "OSM 查询点", "id", "name"],
+  ["ggip-op-fill", "OSM 查询面", "id", "name"],
 ];
 const HEAT_LAYERS = ["ggip-aircraft-layer", "ggip-mil-ac-layer", "ggip-ships-layer", "ggip-ships-layer-stopped"];
+const NEARBY_THRESHOLD_KM = 25;
+const NEARBY_PAIR_LIMIT = 12;
+
+const SOURCE_LABEL: Record<string, string> = Object.fromEntries(COUNT_LAYERS.map(([, label]) => [label, label]));
 
 const toRad = (x: number) => (x * Math.PI) / 180;
 function haversine(a: number[], b: number[]): number {
@@ -75,8 +99,11 @@ interface Result {
   counts: [string, number][]; total: number; area: number; heat: number;
   ac: { n: number; avgAlt: number; maxAlt: number; avgSpd: number } | null;
   shipBy: [string, number][];
-  density: number;  // 目标/万 km²
-  zoom: number;     // 统计发生时的地图缩放级别（结果只在该 zoom 下成立）
+  density: number;
+  zoom: number;
+  perimeter: number;
+  region: ReturnType<typeof analyzeRegionPoints>;
+  links: ReturnType<typeof nearestCrossSourcePairs>;
 }
 
 export default function SpatialQuery() {
@@ -97,16 +124,32 @@ export default function SpatialQuery() {
   }, [map]);
 
   // 选区 → 多边形 + 面积
-  const shapeToPoly = (s: Shape): { poly: number[][]; area: number } => {
+  const shapeToPoly = (s: Shape): { poly: number[][]; area: number; center: [number, number]; perimeter: number } => {
     if (s.type === "rect") {
       const [aw, ae] = [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0])];
       const [as_, an] = [Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
-      return { poly: [[aw, as_], [ae, as_], [ae, an], [aw, an], [aw, as_]], area: haversine([aw, as_], [ae, as_]) * haversine([aw, as_], [aw, an]) };
+      const horizontal = haversine([aw, as_], [ae, as_]);
+      const vertical = haversine([aw, as_], [aw, an]);
+      return {
+        poly: [[aw, as_], [ae, as_], [ae, an], [aw, an], [aw, as_]],
+        area: horizontal * vertical,
+        center: [(aw + ae) / 2, (as_ + an) / 2],
+        perimeter: 2 * (horizontal + vertical),
+      };
     }
     if (s.type === "polygon") {
       const poly = [...s.pts];
-      if (poly.length > 1) poly.push(poly[0]);   // 闭合
-      return { poly, area: ringArea(s.pts) };
+      if (poly.length > 1) poly.push(poly[0]);
+      const perimeter = poly.slice(1).reduce((sum, point, index) => sum + haversine(poly[index], point), 0);
+      return {
+        poly,
+        area: ringArea(s.pts),
+        center: [
+          s.pts.reduce((sum, point) => sum + point[0], 0) / s.pts.length,
+          s.pts.reduce((sum, point) => sum + point[1], 0) / s.pts.length,
+        ],
+        perimeter,
+      };
     }
     const r = haversine(s.c, s.edge);
     const poly: number[][] = [];
@@ -116,7 +159,7 @@ export default function SpatialQuery() {
       const dLng = (r * Math.sin(ang)) / (111320 * Math.cos(toRad(s.c[1])));
       poly.push([s.c[0] + dLng, s.c[1] + dLat]);
     }
-    return { poly, area: Math.PI * r * r };
+    return { poly, area: Math.PI * r * r, center: [s.c[0], s.c[1]], perimeter: 2 * Math.PI * r };
   };
 
   // 实时绘制选区（拖动预览，不统计）
@@ -134,7 +177,7 @@ export default function SpatialQuery() {
   // 绘制选区 + 运行统计
   const runQuery = useCallback((s: Shape) => {
     if (!map || !map.isStyleLoaded()) return;
-    const { area } = shapeToPoly(s);
+    const { area, center, perimeter, poly } = shapeToPoly(s);
     drawShape(s);
 
     // 屏幕查询框
@@ -155,32 +198,35 @@ export default function SpatialQuery() {
     const layersPresent = COUNT_LAYERS.filter(([id]) => map.getLayer(id));
     const feats = layersPresent.length ? map.queryRenderedFeatures(box, { layers: layersPresent.map(([id]) => id) }) : [];
 
-    const inCircle = (coord: number[]) =>
+    const containsCoord = (coord: number[]) =>
       s.type === "circle" ? haversine(s.c, coord) <= haversine(s.c, s.edge)
-        : s.type === "polygon" ? pip(coord, s.pts) : true;
+        : pip(coord, poly);
     const seen: Record<string, Set<string>> = {};
+    const analysisPoints: SpatialAnalysisPoint[] = [];
     const heatPts: number[][] = [];
     let altSum = 0, altN = 0, altMax = 0, spdSum = 0, spdN = 0;
     const shipByMap: Record<string, number> = {};
     for (const f of feats) {
-      if (f.geometry.type !== "Point") continue;
-      const coord = (f.geometry as GeoJSON.Point).coordinates;
-      if (!inCircle(coord)) continue;
       const lid = f.layer.id;
       const def = COUNT_LAYERS.find(([id]) => id === lid); if (!def) continue;
-      const keyField = def[2];
-      const p = f.properties as any;
-      const key = keyField === "_c" ? `${coord[0].toFixed(3)},${coord[1].toFixed(3)}` : String(p?.[keyField] ?? `${coord[0]},${coord[1]}`);
-      const isNew = !seen[lid]?.has(key);
-      (seen[lid] ||= new Set()).add(key);
-      if (HEAT_LAYERS.includes(lid)) heatPts.push(coord);
-      if (isNew) {
+      const [,, keyField, labelField] = def;
+      const normalized = spatialPointsFromFeature(f as GeoJSON.Feature, def[1], keyField, labelField);
+      for (const point of normalized) {
+        const coord = [point.lon, point.lat];
+        if (!containsCoord(coord)) continue;
+        const key = keyField === "_c" ? `${coord[0].toFixed(3)},${coord[1].toFixed(3)}` : point.id ?? `${coord[0]},${coord[1]}`;
+        const isNew = !seen[lid]?.has(key);
+        (seen[lid] ||= new Set()).add(key);
+        if (HEAT_LAYERS.includes(lid) && f.geometry.type === "Point") heatPts.push(coord);
+        if (!isNew) continue;
+        analysisPoints.push(point);
+        const p = f.properties as Record<string, unknown> | null;
         if (lid === "ggip-aircraft-layer") {
-          const alt = Number(p.altitude), vel = Number(p.velocity);
+          const alt = Number(p?.altitude), vel = Number(p?.velocity);
           if (Number.isFinite(alt)) { altSum += alt; altN++; altMax = Math.max(altMax, alt); }
           if (Number.isFinite(vel)) { spdSum += vel * 3.6; spdN++; }
         } else if (lid === "ggip-ships-layer" || lid === "ggip-ships-layer-stopped") {
-          const t = String(p.type_name || "未知"); shipByMap[t] = (shipByMap[t] || 0) + 1;
+          const type = String(p?.type_name || "未知"); shipByMap[type] = (shipByMap[type] || 0) + 1;
         }
       }
     }
@@ -191,7 +237,9 @@ export default function SpatialQuery() {
     const total = counts.reduce((s2, [, n]) => s2 + n, 0);
     const ac = altN > 0 ? { n: altN, avgAlt: altSum / altN, maxAlt: altMax, avgSpd: spdN > 0 ? spdSum / spdN : 0 } : null;
     const shipBy = Object.entries(shipByMap).sort(([, a], [, b]) => b - a) as [string, number][];
-    const density = area > 0 ? (total * 1e10) / area : 0;  // 个/万 km²
+    const density = area > 0 ? (total * 1e10) / area : 0;
+    const region = analyzeRegionPoints(analysisPoints, center);
+    const links = nearestCrossSourcePairs(analysisPoints, NEARBY_THRESHOLD_KM, NEARBY_PAIR_LIMIT);
 
     // 密度热力
     if (map.getLayer(HEAT_LYR)) map.removeLayer(HEAT_LYR);
@@ -211,7 +259,10 @@ export default function SpatialQuery() {
     }
 
     setShape(s);
-    setResult({ counts, total, area, heat: heatPts.length, ac, shipBy, density, zoom: map.getZoom() });
+    setResult({
+      counts, total, area, heat: heatPts.length, ac, shipBy, density, zoom: map.getZoom(),
+      perimeter, region, links,
+    });
   }, [map, drawShape]);
 
   // 按住拖动框选（实时预览）：查询模式下禁用地图平移，鼠标按下→拖动→松开完成
@@ -309,6 +360,7 @@ export default function SpatialQuery() {
               <span style={{ color: "var(--text-dim)" }}>合计 <b style={{ color: "var(--live)", fontFamily: "var(--font-mono)" }}>{result.total}</b></span>
               <span style={{ color: "var(--text-dim)" }}>面积 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtArea(result.area)}</b></span>
               <span style={{ color: "var(--text-dim)" }}>密度 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{result.density.toFixed(1)}</b>/万km²</span>
+              <span style={{ color: "var(--text-dim)" }}>周长 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{result.perimeter >= 1000 ? `${(result.perimeter / 1000).toFixed(1)}km` : `${result.perimeter.toFixed(0)}m`}</b></span>
               {/* 统计口径依赖缩放级别，必须与数字一同展示 */}
               <span style={{ color: "var(--text-dim)" }}>统计缩放 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{result.zoom.toFixed(1)}</b></span>
             </div>
@@ -336,6 +388,35 @@ export default function SpatialQuery() {
                 &nbsp; {result.shipBy.map(([t, n]) => `${t} ${n}`).join(" · ")}
               </div>
             )}
+            {result.region.total > 0 && (
+              <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>区域画像</span>
+                <span> · 类型 {result.region.sourceCount} · 有效多样性 {result.region.diversity.toFixed(1)}</span>
+                {result.region.dominant && <span> · 主导 {SOURCE_LABEL[result.region.dominant.source]} {Math.round(result.region.dominant.share * 100)}%</span>}
+                <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
+                  重心离散：平均 {result.region.meanDistanceKm.toFixed(1)}km · 最远 {result.region.maxDistanceKm.toFixed(1)}km
+                </div>
+                <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
+                  象限（以选区中心）：西北 {result.region.quadrants.nw} · 东北 {result.region.quadrants.ne} · 西南 {result.region.quadrants.sw} · 东南 {result.region.quadrants.se}
+                </div>
+              </div>
+            )}
+
+            {result.links.totalWithinThreshold > 0 && (
+              <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>跨源邻近</span>
+                <span> · {NEARBY_THRESHOLD_KM}km 内 {result.links.totalWithinThreshold} 对</span>
+                <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
+                  {result.links.sourcePairCounts.slice(0, 3).map(([pair, count]) => `${pair} ${count}`).join(" · ")}
+                </div>
+                <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
+                  最近：{result.links.pairs.slice(0, 3).map((pair) => `${SOURCE_LABEL[pair.sourceA]}↔${SOURCE_LABEL[pair.sourceB]} ${pair.distanceKm.toFixed(1)}km`).join(" · ")}
+                  {result.links.totalWithinThreshold > result.links.pairs.length && `（仅列出最近 ${result.links.pairs.length} 对）`}
+                </div>
+                <div style={{ marginTop: 2, fontSize: 9, color: "var(--text-faint)" }}>邻近仅表示空间距离关系，不代表事件因果、归因或风险结论。</div>
+              </div>
+            )}
+
             {result.heat > 0 && <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>密度热力基于 {result.heat} 个航空/船舶目标</div>}
             {/* 固定口径说明：避免把「渲染要素统计」误读为「完整数据集空间分析」 */}
             <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 9, lineHeight: 1.5, color: "var(--text-faint)" }}>
