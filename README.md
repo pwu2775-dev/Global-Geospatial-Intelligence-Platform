@@ -2,13 +2,13 @@
 
 **Global Geospatial Intelligence Platform**
 
-基于全球开放数据源的地理空间态势感知与可视化平台。以近黑色军工级界面呈现实时航空、海事、气象、能源基础设施、太空、开源情报（OSINT）与广播电视等多域信息，全部叠加于统一的 2D/3D 地球底图之上。
+基于全球开放数据源的地理空间态势感知与可视化平台。以近黑色军工级界面呈现实时航空、海事、交通、气象海洋、能源基础设施、太空、开源情报（OSINT）、网络情报（RECON）与广播电视等多域信息，全部叠加于统一的 2D/3D 地球底图之上。
 
 ---
 
 ## 概述
 
-GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现多域态势。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL + deck.gl 渲染大量动态图层。界面为纯中文、军工/情报系统风格，无第三方账号即可运行核心功能（部分高级图层需免费 API 密钥）。
+GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现多域态势。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS 5（含原生自定义 WebGL 图层）渲染 90+ 动态图层。界面为纯中文、军工/情报系统风格，无第三方账号即可运行核心功能（部分高级图层需免费 API 密钥）。
 
 - 前端：`http://localhost:5173`
 - 后端 API 与文档：`http://localhost:8000/docs`
@@ -22,13 +22,18 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   以及两个免密钥高质量卫星源——**Sentinel-2 无云合成**（EOX，~10m 分辨率，非商用）与
   **NASA GIBS 近实时真彩**（含真实云层，逐日更新）；有 MapTiler 密钥时另有 HD 卫星/地形；
   **Bing Maps 卫星影像**（Microsoft，需免费密钥，后端代理转换 quadkey 瓦片地址）
+- **历史卫星影像**（Esri Wayback，约 195+ 历史发布批次，可逐格标注真实拍摄日期）
 - 2D 平面与 3D 球面（globe）投影；类 Google Earth 导航（右键拖动缩放、按住中键旋转/俯仰）
-- 场景化星空、晨昏线（终结线）、经纬网 / UTM / MGRS 军用格网
-- 精细专业比例尺、图例条、测量工具（距离/面积）、空间范围查询
+- **一键「谷歌地球模式」**：三维地球 + 卫星影像 + 三维地形 + 大气辉光/星空/晨昏线组合；
+  大气辉光与星空在「外观 → 三维视效」有独立开关
+- 真实太阳位置晨昏线（夜半球变暗）、经纬网 / UTM / MGRS 军用格网
+- 精细专业比例尺、图例条、测量工具（距离/面积）、空间范围查询、密度/覆盖等分析工具
 - 地名搜索与逆地理编码（Nominatim 代理）
 
 **航空**
-- 实时航班（ADS-B / OpenSky），点击查看机型、航向、高度、速度
+- 实时航班（ADS-B / OpenSky），点击查看机型、航向、高度、速度；
+  机型详情增强（adsbdb：照片 / 机型全称 / 注册运营方）
+- 机场到/离港航班列表（OpenSky OAuth2，需免费注册 client_credentials）
 - 军机图层、机场与空域图层、航路网络与航线
 - 服务端航迹录制（track recorder），支持轨迹查看
 - ATC 空管板块：LiveATC 实时音频频道（并发探测机场 mount）+ VATSIM 在线管制席位（呼号/频率/ATIS 文本，可检索、点击试听）
@@ -37,11 +42,20 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 船舶 AIS 实时位置（AISStream，需密钥）
 - 港口、航道咽喉要道（chokepoints）、海运航线、海图航标（seamarks）
 
+**交通实时**
+- 全球港口在港船舶与中断事件（PortWatch/IMF）、咽喉要道日度通行
+- 荷兰全国列车/地铁/有轨电车/公交实时位置（OVapi GTFS-RT，内置最小 protobuf 解码器）
+- 芬兰铁路实时列车位置 + 公路 TMS 交通传感器（Digitraffic/Fintraffic）
+- 分析面板「交通实时」统计：港口通行排行（可点击定位）、公交运营方分布、列车速度分布
+
 **气象与海洋**
 - 气象覆盖瓦片（云/降水/温度/气压，OpenWeatherMap）
 - 风场粒子动画、海流粒子动画、波浪粒子动画
 - 天气预警、气象图（Meteogram）、热力图
 - 海冰范围（NASA GIBS）、潮汐站与实时潮位（NOAA CO-OPS）、气旋/台风路径
+- **右栏位置详情**（点击地图任意点）：气象增量（露点/UV/能见度/CAPE/日出日落等）、
+  河流与洪水（GloFAS 流量序列 + 涨水提示）、分层地质柱（Macrostrat，按地质年代堆叠）、
+  光污染等级（Black Marble 估算）与天文信息（月相/晨昏蒙影/观星指数）
 
 **能源与基础设施**
 - 电网：输电线、变电站、发电厂（火/风/光），油气管线（OpenInfraMap 瓦片）
@@ -49,8 +63,12 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 铁路、供水、电信、战略设施（海缆、数据中心、核设施、离岸平台、油气）
 
 **开源情报（OSINT）图层**
-- 火点、地震、火山、空气质量、人口、土地覆盖
+- 火点、地震、火山、空气质量、人口、土地覆盖（含 NDVI 与 Sentinel-2 10m 农作物分类）
 - GDELT 事件、冲突区与战线、雷达、CCTV、网络威胁、断电、Telegram 信源
+- OONI 网络干预测量（国家级异常聚合，24h/7d/30d + ASN/趋势下钻）
+- OSM 社区灾害范围（damage:* 标注，非官方边界口径）
+- 全球地质图（Macrostrat 基岩单元，标准地质配色）、夜光/光污染（Black Marble）、
+  天体星下点（太阳/月亮正下位置，本地历算实时）
 
 **经济 / 金融**（独立「经济」面板）
 - 美国财政部：联邦债务总额与各期限国债平均利率（免密钥）
@@ -58,6 +76,15 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - UN Comtrade：战略商品（石油/钢铁/谷物/武器等 11 类）贸易流按需查询（免密钥）
 - FRED：22 项美国宏观指标，按利率/通胀/就业/增长/货币/风险分组（需免费密钥）
 - EIA：WTI / Brent 原油与亨利港天然气价格（需免费密钥）
+
+**网络情报（RECON，「情报」面板）**——全部被动查询、免密钥，可地理定位的结果一键落图
+- DNS 解析（DoH，A/AAAA/MX/NS/TXT/CNAME/SOA）
+- IP 情报（地理/ASN/运营方，城市级估算口径）
+- WHOIS / RDAP（域名与 IP 注册信息，注册国可打国家级定位）
+- SSL/TLS 证书链检查（有效期/SAN/自签名与主机名不匹配告警）
+- CVE 漏洞检索（NVD API 2.0）
+- 加密钱包追踪（BTC / ETH 余额与近期交易）+ OFAC 制裁地址自动比对
+- 制裁名单检索面板（OpenSanctions OFAC SDN，按姓名/别名）
 
 **人道主义与冲突事件**
 - ACLED 武装冲突事件（战斗/爆炸/针对平民的暴力/抗议/骚乱，按类型着色、按伤亡数缩放）
@@ -77,6 +104,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 
 **外观与个性化**
 - 外观菜单：亮/暗主题、强调色（页面内取色器）、字体、页面缩放、一键恢复默认
+- 三维视效开关：大气辉光、星空（独立开/关并持久化）；晨昏线为常规图层开关
 
 ---
 
@@ -85,8 +113,9 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 | 层级 | 技术 |
 |------|------|
 | 前端 | React 18 + TypeScript + Vite |
-| 地图 | MapLibre GL JS 5 + deck.gl 9 + satellite.js + mgrs |
+| 地图 | MapLibre GL JS 5（球面投影 + 原生自定义 WebGL 图层）+ satellite.js + mgrs |
 | 播放 | hls.js（HLS/.m3u8 音视频流） |
+| 图标 | lucide-react（树摇 ESM） |
 | 状态 | Zustand（含 persist 持久化） |
 | 后端 | Python 3.11+ + FastAPI + Uvicorn |
 | 空间/数据 | SQLAlchemy(async) + GeoAlchemy2 + Shapely + httpx |
@@ -113,8 +142,9 @@ Global Geospatial Intelligence Platform/
 │   │   ├── api/
 │   │   │   ├── router.py      路由聚合
 │   │   │   ├── websocket.py   WebSocket + Redis pub/sub
-│   │   │   └── v1/            aircraft/atc/broadcast/weather/map/
-│   │   │                     places/ships/routes/osint/space/status
+│   │   │   └── v1/            aircraft/atc/broadcast/hfradio/weather/map/
+│   │   │                     places/ships/routes_net/osint/space/transport/
+│   │   │                     recon/economy/humanitarian/status
 │   │   ├── services/          opensky/openmeteo/aisstream/nominatim/
 │   │   │                     track_recorder ...
 │   │   ├── models/ schemas/    SQLAlchemy 模型与 Pydantic schema
@@ -127,12 +157,13 @@ Global Geospatial Intelligence Platform/
 │   └── src/
 │       ├── App.tsx main.tsx
 │       ├── components/
-│       │   ├── MapView/       全部地图图层与交互（40+ 组件）
-│       │   ├── Layout/        Header/Sidebar/StatusBar/DetailPanel ...
-│       │   ├── Broadcast/     广电面板与浮动播放器
-│       │   ├── ATC/ Appearance/ Landing/ common/
-│       ├── store/            mapStore/dataStore/broadcastStore/
-│       │                    appearanceStore/uiStore
+│       │   ├── MapView/       全部地图图层与交互（60+ 组件）
+│       │   ├── Layout/        Sidebar（13 面板）/Header/StatusBar/DetailPanel
+│       │   ├── Recon/         RECON 网络情报面板
+│       │   ├── Analysis/      密度/覆盖/交通/天文分析区块
+│       │   ├── Broadcast/ Economy/ ATC/ Appearance/ Landing/ common/
+│       ├── store/            mapStore/reconStore/dataStore/broadcastStore/
+│       │                    analysisStore/appearanceStore/uiStore
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -210,6 +241,9 @@ Copy-Item .env.example .env
 | `EIA_API_KEY` | 经济面板的原油 / 天然气价格 | eia.gov/opendata/register.php |
 | `BING_MAPS_API_KEY` | Bing Maps 卫星影像底图 | bingmapsportal.com |
 | `OPENSKY_USERNAME` / `OPENSKY_PASSWORD` | 提升航班数据限额（留空为匿名） | opensky-network.org |
+| `OPENSKY_CLIENT_ID` / `OPENSKY_CLIENT_SECRET` | 机场到/离港航班列表（OAuth2，留空则该端点降级） | opensky-network.org/api |
+| `NVD_API_KEY` | RECON 的 CVE 检索提额（免密钥限 5 次/30 秒） | nvd.nist.gov/developers/request-an-api-key |
+| `BING_MAPS_API_KEY` 之外的 `RECON_ALLOW_PRIVATE` | RECON 允许探测自有内网资产（默认拒绝私网） | —— |
 
 ---
 
@@ -219,18 +253,20 @@ Copy-Item .env.example .env
 
 | 分组 | 前缀 | 说明 |
 |------|------|------|
-| 航空 | `/api/v1/aircraft` | 实时航班、单机详情、历史轨迹、统计 |
+| 航空 | `/api/v1/aircraft` | 实时航班、单机详情（含 adsbdb 机型）、历史轨迹、机场到/离港、统计 |
 | 空管 | `/api/v1/atc` | `/airport`（LiveATC 音频）、`/vatsim`（在线管制席位） |
 | 广电 | `/api/v1/broadcast` | 电台搜索/附近/热门、Shoutcast、流解析、电视频道（iptv-org + Free-TV） |
 | 短波 | `/api/v1/hf` | `/receivers`（KiwiSDR 接收站）、`/nearby`、`/bands`（频率速查表） |
-| 人道 | `/api/v1/humanitarian` | `/acled`（武装冲突事件）、`/reliefweb`（灾害）、`/who`（疾病暴发） |
+| 人道 | `/api/v1/humanitarian` | `/acled`（武装冲突事件）、`/reliefweb`（灾害）、`/who`（疾病暴发）、`/osm-disaster`（OSM 灾情范围） |
 | 经济 | `/api/v1/economy` | `/treasury`、`/worldbank`、`/trade`（免密钥）、`/fred`、`/energy`（需密钥） |
-| 气象 | `/api/v1/weather` | 当前/预报、海洋网格、海冰、潮汐站与潮位、图层 |
+| 气象 | `/api/v1/weather` | 当前/预报、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution` |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式 |
 | 地点 | `/api/v1/places` | 地名搜索、逆地理编码、附近 POI |
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情 |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
-| 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突等 |
+| 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索等 |
+| 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器 |
+| 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对） |
 | 太空 | `/api/v1/space` | 卫星、发射场、极光 |
 | 状态 | `/api/v1/status` | 服务健康、外部数据源可用性 |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
@@ -239,7 +275,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network、Open-Meteo（含 marine、air-quality）、NASA GIBS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CARTO / ESRI 底图等。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CARTO / ESRI / MapTiler / Bing 底图等。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 
@@ -249,6 +285,7 @@ OpenStreetMap / Overpass、OpenSky Network、Open-Meteo（含 marine、air-quali
 - **广播电台“no available server”**：Radio-Browser 主机偶发不可用，后端已内置多镜像（de2/de1/fr1/nl1/at1）容错。
 - **ATC 席位点击无声**：VATSIM 席位为语音网络（AFV），本身无音频流；点击时会尝试匹配该机场的 LiveATC 音频，LiveATC 以美国及主要机场覆盖为主，其余仅提供频率与 ATIS 文本。
 - **数据库相关报错**：PostGIS/Redis 未启动时后端会降级运行，地图核心功能不受影响。
+- **三维地球看不到星空/大气**：在侧栏「外观 → 三维视效」确认大气辉光与星空开关已开启；星空仅球面投影可见，且需要视野中有球面之外的天区（缩小视图）。晨昏线在「图层 → 环境天象 → 晨昏线」。「谷歌地球模式」会自动打开全套组合。
 
 ---
 

@@ -275,14 +275,32 @@
   默认关闭或加显式确认，避免被当作攻击工具。
 
 任务拆解：
-- [ ] DNS 查询（A/AAAA/MX/NS/TXT/CNAME）— 免密钥
-- [ ] WHOIS 查询（域名/IP 注册信息）
-- [ ] SSL/TLS 证书链检查
-- [ ] IP 情报（地理位置/ASN/信誉）
-- [ ] CVE 漏洞查询（NVD API，免密钥）
-- [ ] 加密钱包追踪（BTC via blockstream.info、ETH via Blockscout，均免密钥）
-      + 自动比对 OFAC 制裁地址列表（`0xB10C/ofac-sanctioned-digital-currency-addresses`）
-- [ ] （可选、需谨慎）端口扫描 — 仅限自有资产，需显式确认
+- [x] DNS 查询（A/AAAA/MX/NS/TXT/CNAME/SOA）— 2026-08-30，DoH JSON API（dns.google 主
+      /cloudflare-dns.com 兜底，记住可用镜像）。**不走本地解析器**：本机代理 fake-ip 模式下
+      系统解析返回 198.18.0.0/15，不能用于定位（dnspython 实测踩坑后改 DoH）
+- [x] WHOIS 查询（域名/IP 注册信息）— 2026-08-30，RDAP（rdap.org，跟随重定向）为主，
+      原生 43 端口 whois 兜底（IANA bootstrap + 常见 TLD 表）；RDAP 注册人字段大量被
+      注册局脱敏，仅注册商/日期/NS 可靠（面板注明）
+- [x] SSL/TLS 证书链检查 — 2026-08-30，直连 443/8443（端口白名单）取真实证书链，
+      cryptography 解析 leaf+链；先标准验证、失败换不验证上下文重取并回传原因；
+      过期/临期/自签名/主机名不匹配出 warnings
+- [x] IP 情报（地理位置/ASN/ISP）— 2026-08-30，ipwho.is 主 / ip-api.com（免费层仅 http）
+      兜底；城市级估算口径
+- [x] CVE 漏洞查询（NVD API 2.0 keywordSearch）— 2026-08-30，免密钥滑动窗限流
+      5 次/30s（429 提示），可配 NVD_API_KEY 解除；cvssV3Severity 服务端过滤
+- [x] 加密钱包追踪（BTC via blockstream.info、ETH via Blockscout，均免密钥）
+      + 自动比对 OFAC 制裁地址列表 — 2026-08-30，清单取 0xB10C lists 分支
+      （jsDelivr 双镜像，24h 缓存），命中红牌标注
+- [ ] （可选、需谨慎）端口扫描 — 本轮明确不做：主动探测类需要成熟的用途声明与
+      确认流，单独设计；SSRF 防护口子（RECON_ALLOW_PRIVATE）已为自有资产 SSL 检查预留
+- [x] **地图可视化集成（本轮硬性要求）** — 2026-08-30，新侧栏「情报」页
+      （components/Recon/ReconPanel.tsx，与制裁面板同设计语言）+ 查询产生的有坐标
+      结果「定位」打到 `osint-recon` 图层（ReconLayers.tsx，安全模式）：IP 情报/DNS
+      A·AAAA 城市级（青/绿实心点）、WHOIS 注册国国家级（紫空心环），点击弹窗注明
+      估算口径；首个 pin 自动激活图层；CVE/钱包无地理属性不编造坐标。设计规格：
+      docs/superpowers/specs/2026-08-30-recon-toolbox-design.md；端到端实测：
+      DNS(github.com→真实 A 记录)/IP 情报(GitHub·法兰克福·AS36459)/RDAP(MarkMonitor)/
+      SSL(Sectigo·31 天)/NVD/BTC(创世地址 57.43 BTC)/ETH(vitalik)/SSRF 拦截 400 全通过
 
 ### P1 — 高价值补充
 
@@ -366,6 +384,36 @@
   做地名解析。注意**长名优先匹配**（否则 "Congo" 会抢占 "Democratic Republic of the Congo"），
   且**国家质心纬度可能为 0**（刚果金为 `[0, 25]`），判空必须用 `!= null` 而非真值判断。
 - **外部信源文本进入 popup 前必须转义**，防止 HTML 注入。
+- **三维地球视效增强（2026-08-30）**：① 星空在暗色矢量底图下不可见——星层此前插在
+  样式最底层，而 carto 系样式的 `background` 图层是全屏纯色底，直接把星点盖掉
+  （卫星底图无 background 层故 GE 模式不受影响）；改为插到第一个非 background
+  图层之前。② 星星加亮加密（1200→2200，亮度/尺寸上调）。③ 谷歌地球模式一键
+  组合加入晨昏线（env-terminator，夜半球变暗+金色晨昏线），配合卫星影像与
+  大气辉光，全球视角接近 Google Earth 观感（无头 Chrome 截图对照验证）。
+  官方大气示例只设 atmosphere-blend、其余默认的姿势与我们的自定义配色在
+  低缩放下观感等同，配色维持现状。④ 用户要求独立开关：新增「外观 → 三维视效」
+  （大气辉光/星空两个持久化开关，mapStore.globeAtmosphere/globeStarfield，
+  关=深空黑幕无辉光；GlobeFX 按开关门控），晨昏线本就有图层开关
+  （图层 → 环境天象 → 晨昏线），面板附指引。无头验证：OFF 无辉光无星、
+  UI 实时开启 1s 内生效并持久化。
+- **球面投影高倾角的水平条纹伪影（2026-08-30 已修）**：sky 未设置时 MapLibre
+  内置默认大气的地平线梯度在高倾角球面下出现明显横向条纹；而应用自己的天空
+  配置（GlobeFX setSky）被 `isStyleLoaded()` 门饿死——栅格底图 `setStyle`
+  会清掉 sky，重设又赶不上卫星瓦片流式加载期间该门长期为 false。修复三层：
+  ① 新增 `utils/mapSky.ts` 共享配置；② MapView 构造器的初始内联样式与栅格
+  底图 `setStyle` spec 均直接注入 sky（URL 矢量样式构造后立即 setSky 尝试）；
+  ③ GlobeFX 的 applySky 改为幂等自愈（比较 sky-color 不一致才 setSky，
+  无 isStyleLoaded 门）+ `usePolling` 1s 兜底收敛。无头 Chrome 对照实验定因：
+  sky=null 必现条纹，`triggerRepaint` 不清除，任意显式 setSky 即消失。
+  排除项：地形、自定义 WebGL 图层（星空/卫星/航空器）均与条纹无关。
+  另：**调试浏览器面板折叠 → 页面 document.hidden → rAF 全局暂停 → MapLibre
+  冻结**，症状与样式加载失败几乎一致，远程验证前先查 document.hidden。
+- **GUI 自动化验证的大坑：浏览器面板折叠 = 页面 document.hidden → Chromium 暂停
+  requestAnimationFrame** → MapLibre 渲染循环冻结（isStyleLoaded 永 false、
+  styledata/idle 零事件、canvas 停在残帧），图层的 useReconcile 兜底全部失效，
+  症状极像样式加载失败/调度器损坏。2026-08-30 RECON 验证时为此空转了近半小时：
+  「地图坏了」其实是「页签被隐藏」。以后浏览器验证前先查 `document.hidden`，
+  面板不可见时一切渲染结论无效。
 - **经济类信源的认证现状**（实测）：FRED、EIA 均需免费密钥；
   **US Treasury FiscalData、World Bank、UN Comtrade public preview 三者免密钥**，
   故「经济」面板在零配置下即有真实内容。
