@@ -118,6 +118,14 @@ export default function SearchBox() {
   };
 
   const selectPlace = (place: PlaceSearchResult) => {
+    // 必须在飞行结束后才启用灾害图层：否则 DisasterLayers 会在旧视口发请求，
+    // moveend 到达时又会被在途请求挡住，最终只留下陈旧 bbox 的结果。
+    const enableDisasterAfterMove = () => {
+      const store = useMapStore.getState();
+      if (!place.is_disaster || store.activeLayerIds.has("osint-disaster-extents")) return;
+      store.toggleLayer("osint-disaster-extents");
+    };
+    if (place.is_disaster && map) map.once("moveend", enableDisasterAfterMove);
     if (place.bbox && map) {
       const [minLat, maxLat, minLon, maxLon] = place.bbox;
       const span = Math.max(maxLat - minLat, maxLon - minLon);
@@ -129,6 +137,9 @@ export default function SearchBox() {
     } else {
       flyTo(place.lat, place.lon, 12);
     }
+    // 极少数地图实现可能不发 moveend（例如没有可执行的动画）；此时仍保证开启，
+    // 但真实 MapLibre 飞行路径只会在上方的 moveend 回调开启。
+    if (place.is_disaster && !map) enableDisasterAfterMove();
     // 结果分布在一堆同名的底图城市标签里，飞过去/拉伸镜头之后如果什么都不画，
     // 用户根本认不出真正命中的是哪个点——地图上必须留一个我们自己画的标记。
     setSearchMarker({ lat: place.lat, lon: place.lon, label: place.display_name });
@@ -251,6 +262,7 @@ export default function SearchBox() {
                 </div>
                 <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2, letterSpacing: "0.04em" }}>
                   {resultTypeLabel(place.place_type, place.category)} · {place.lat.toFixed(4)}, {place.lon.toFixed(4)}
+                  {place.is_disaster && <span style={{ marginLeft: 6, color: "#ff8a55", border: "1px solid #9b4b32", padding: "1px 3px" }}>灾害标注</span>}
                 </div>
               </button>
             );

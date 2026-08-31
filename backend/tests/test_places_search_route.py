@@ -99,3 +99,25 @@ async def test_search_response_includes_bbox_and_place_type(search_client, captu
     body = resp.json()
     assert body[0]["bbox"] == [39.4, 40.4, 115.9, 116.9]
     assert body[0]["place_type"] == "city"
+
+
+@pytest.mark.asyncio
+async def test_search_response_includes_disaster_tags(search_client, monkeypatch):
+    async def fake_search(*_args, **_kwargs):
+        return [GeocodingResult(
+            display_name="Rasuwa, Nepal", lat=28.1, lon=85.3, category="place", type="village",
+            importance=0.5, osm_id=2, address={},
+            hazard_tags={"hazard": "landslide", "damage:event": "2026 Nepal Floods", "damage:date": "2026-08-26"},
+        )]
+
+    monkeypatch.setattr(nominatim_client, "search", fake_search)
+    body = (await search_client.get("/api/v1/places/search", params={"q": "Rasuwa"})).json()[0]
+    assert body["is_disaster"] is True
+    assert body["hazard_tags"]["damage:event"] == "2026 Nepal Floods"
+
+
+@pytest.mark.asyncio
+async def test_search_response_keeps_non_disaster_result_compatible(search_client, capture_search):
+    body = (await search_client.get("/api/v1/places/search", params={"q": "beijing"})).json()[0]
+    assert body["is_disaster"] is False
+    assert body["hazard_tags"] is None

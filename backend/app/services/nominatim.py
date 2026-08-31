@@ -29,6 +29,7 @@ class GeocodingResult:
     osm_id: int | None
     address: dict
     bbox: list[float] | None = None
+    hazard_tags: dict[str, str] | None = None
 
 
 class NominatimClient:
@@ -82,6 +83,7 @@ class NominatimClient:
             "format": "jsonv2",
             "limit": limit,
             "accept-language": language,
+            "extratags": 1,
         }
         if viewbox is not None:
             min_lon, min_lat, max_lon, max_lat = viewbox
@@ -123,6 +125,12 @@ class NominatimClient:
                         bbox = [float(v) for v in bbox_raw]
                     except (TypeError, ValueError):
                         bbox = None
+                extra = item.get("extratags")
+                hazard_tags = {
+                    key: str(extra[key])
+                    for key in ("hazard", "damage:event", "damage:type", "damage:date")
+                    if isinstance(extra, dict) and extra.get(key) not in (None, "")
+                } or None
                 results.append(
                     GeocodingResult(
                         display_name=item.get("display_name", ""),
@@ -134,6 +142,7 @@ class NominatimClient:
                         osm_id=item.get("osm_id"),
                         address=item.get("address", {}),
                         bbox=bbox,
+                        hazard_tags=hazard_tags,
                     )
                 )
             return results

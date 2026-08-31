@@ -261,6 +261,18 @@ export interface PlaceSearchResult {
   importance: number | null;
   /** [min_lat, max_lat, min_lon, max_lon]，仅部分结果（国家/城市等区域）提供。 */
   bbox: [number, number, number, number] | null;
+  /** Nominatim extratags 中的灾害语义；有值时搜索会自动展开 OSM 灾害范围。 */
+  is_disaster: boolean;
+  hazard_tags: Record<string, string> | null;
+}
+
+export interface Sentinel2Scene {
+  id: string;
+  captured_at: string;
+  cloud_cover: number | null;
+  thumbnail_url: string | null;
+  geometry: GeoJSON.Geometry;
+  attribution: string;
 }
 
 export interface ReverseGeocodeResult {

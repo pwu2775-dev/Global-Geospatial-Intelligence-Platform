@@ -9,17 +9,21 @@ const mocks = vi.hoisted(() => ({
   setSearchMarker: vi.fn(),
   fitBounds: vi.fn(),
   getBounds: vi.fn(),
+  once: vi.fn(),
+  toggleLayer: vi.fn(),
+  activeLayerIds: new Set<string>(),
 }));
 
 vi.mock("../../api/map", () => ({ searchPlaces: mocks.searchPlaces }));
 vi.mock("../../store/mapStore", () => ({
-  useMapStore: (selector?: any) => {
-    const state = { flyTo: mocks.flyTo, setSearchMarker: mocks.setSearchMarker };
+  useMapStore: Object.assign((selector?: any) => {
+    const state = { flyTo: mocks.flyTo, setSearchMarker: mocks.setSearchMarker,
+      activeLayerIds: mocks.activeLayerIds, toggleLayer: mocks.toggleLayer };
     return selector ? selector(state) : state;
-  },
+  }, { getState: () => ({ activeLayerIds: mocks.activeLayerIds, toggleLayer: mocks.toggleLayer }) }),
 }));
 vi.mock("../MapView/MapView", () => ({
-  useMap: () => ({ getBounds: mocks.getBounds, fitBounds: mocks.fitBounds }),
+  useMap: () => ({ getBounds: mocks.getBounds, fitBounds: mocks.fitBounds, once: mocks.once }),
 }));
 
 import SearchBox from "./SearchBox";
@@ -46,6 +50,25 @@ describe("SearchBox request lifecycle", () => {
     mocks.getBounds.mockReturnValue(bounds());
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+  it("灾害标注只在地图飞行结束后自动开启图层", async () => {
+    let onMoveEnd!: () => void;
+    mocks.activeLayerIds.clear();
+    mocks.toggleLayer.mockImplementation(() => mocks.activeLayerIds.add("osint-disaster-extents"));
+    mocks.once.mockImplementation((_event, callback) => { onMoveEnd = callback; });
+    mocks.searchPlaces.mockResolvedValue([place("Rasuwa", {
+      is_disaster: true, hazard_tags: { hazard: "landslide", "damage:event": "2026 Nepal Floods" },
+    })]);
+    render(<SearchBox />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "rasuwa" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(screen.getByText("灾害标注")).toBeTruthy();
+    fireEvent.click(screen.getByRole("option"));
+    expect(mocks.once).toHaveBeenCalledWith("moveend", expect.any(Function));
+    expect(mocks.toggleLayer).not.toHaveBeenCalled();
+    onMoveEnd();
+    expect(mocks.toggleLayer).toHaveBeenCalledWith("osint-disaster-extents");
+  });
 
   it("输入后等待 300ms 才搜索", async () => {
     mocks.searchPlaces.mockResolvedValue([place("Shanghai")]);

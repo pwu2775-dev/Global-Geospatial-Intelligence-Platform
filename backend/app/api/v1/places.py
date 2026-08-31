@@ -339,6 +339,8 @@ async def search_places(
             place_type=r.type,
             importance=r.importance,
             bbox=r.bbox,
+            is_disaster=bool(r.hazard_tags),
+            hazard_tags=r.hazard_tags,
         )
         for r in results
     ]

@@ -35,6 +35,8 @@ class PlaceSearchResult(BaseModel):
     # an extent (country/city/...), lets the client fit-to-bounds instead of
     # always flying to a fixed zoom around a single point.
     bbox: Optional[list[float]] = None
+    is_disaster: bool = False
+    hazard_tags: Optional[dict[str, str]] = None
 
 
 class ReverseGeocodeResult(BaseModel):
