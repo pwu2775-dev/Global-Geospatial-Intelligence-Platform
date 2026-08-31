@@ -22,6 +22,7 @@ describe("layerIdForSource", () => {
     expect(layerIdForSource("tide-src")).toBe("weather-tides");
     expect(layerIdForSource("bld-src")).toBe("infrastructure-buildings");
     expect(layerIdForSource("ggip-ooni-countries-src")).toBe("osint-ooni");
+    expect(layerIdForSource("ggip-sentinel2-scenes")).toBe("osint-sentinel2-scenes");
   });
 
   it("显式表优先于后缀推导", () => {
@@ -58,6 +59,7 @@ describe("endpointToLayerIds", () => {
     expect(endpointToLayerIds("/humanitarian/who")).toEqual(["osint-outbreaks"]);
     expect(endpointToLayerIds("/space/satellites")).toEqual(["space-satellites"]);
     expect(endpointToLayerIds("/osint/ooni/countries?window=7d")).toEqual(["osint-ooni"]);
+    expect(endpointToLayerIds("/humanitarian/sentinel2-scenes")).toEqual(["osint-sentinel2-scenes"]);
   });
 
   it("共用端点牵连多个图层 —— 一次失败要全部标红", () => {

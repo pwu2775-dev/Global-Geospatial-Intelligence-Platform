@@ -480,6 +480,7 @@ async def get_map_layers():
             {"id": "osint-humanitarian", "name": "Humanitarian Crises", "description": "ReliefWeb (UN OCHA) disasters and crises (needs free appname)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-outbreaks", "name": "Disease Outbreaks", "description": "WHO Disease Outbreak News, geoparsed to country centroids", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-disaster-extents", "name": "Disaster Extents (OSM)", "description": "Community-mapped damage extents (landslide/flood); not official boundaries, no casualty data", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-sentinel2-scenes", "name": "Sentinel-2 Scene Footprints", "description": "Per-scene acquisition time, cloud cover and footprints from Element 84 Earth Search", "type": "geojson", "enabled_by_default": False},
             {"id": "transport-ports", "name": "Ports In-Port Vessels", "description": "Vessels currently in 2000+ ports worldwide (PortWatch/IMF, satellite AIS, daily estimate)", "type": "geojson", "enabled_by_default": False},
             {"id": "transit-nl", "name": "NL Transit Vehicles (live)", "description": "Netherlands trains/metro/trams/buses real-time positions (OVapi GTFS-RT)", "type": "geojson", "enabled_by_default": False},
             {"id": "trains-fi", "name": "Finland Trains (live)", "description": "Finnish railways real-time train positions (Digitraffic/Fintraffic)", "type": "geojson", "enabled_by_default": False},

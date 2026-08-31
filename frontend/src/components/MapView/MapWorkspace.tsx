@@ -41,6 +41,7 @@ import RadioStationLayer from "./RadioStationLayer";
 import HFReceiverLayer from "./HFReceiverLayer";
 import HumanitarianLayers from "./HumanitarianLayers";
 import DisasterLayers from "./DisasterLayers";
+import Sentinel2SceneLayer from "./Sentinel2SceneLayer";
 import TransportLayers from "./TransportLayers";
 import GeologyLayer from "./GeologyLayer";
 import AstroLayer from "./AstroLayer";
@@ -103,6 +104,7 @@ export default function MapWorkspace() {
           <HFReceiverLayer />
           <HumanitarianLayers />
           <DisasterLayers />
+          <Sentinel2SceneLayer />
           <TransportLayers />
           <GeologyLayer />
           <AstroLayer />

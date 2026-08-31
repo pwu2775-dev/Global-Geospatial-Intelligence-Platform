@@ -16,6 +16,8 @@ import asyncio
 import html
 import re
 import time
+from datetime import datetime, time as datetime_time, timezone
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Query
@@ -27,6 +29,14 @@ router = APIRouter(prefix="/humanitarian", tags=["humanitarian"])
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
 _cache: dict[str, tuple[float, object]] = {}
+
+# Earth Search 的检索、缩略图和 Sentinel COG 均为公开只读资源；这里仍按域名白名单
+# 过滤 STAC 资产，避免把不受信任的 asset href 直接交给浏览器。
+_SENTINEL_STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search"
+_SENTINEL_ALLOWED_HOSTS = ("earth-search.aws.element84.com", "sentinel-cogs.s3.us-west-2.amazonaws.com")
+_SENTINEL_MAX_SPAN_DEGREES = 3.0
+_SENTINEL_CACHE_SECONDS = 900
+_sentinel_inflight: dict[str, "asyncio.Future[dict]"] = {}
 
 # 国名词典（含官方名/通用名/别名 + 质心坐标），用于 WHO 标题地名解析与国名归一
 _COUNTRIES_URLS = [
@@ -317,6 +327,126 @@ async def who_outbreaks(limit: int = Query(60, ge=1, le=200)):
            "source": "WHO Disease Outbreak News"}
     _cache[key] = (now, res)
     return res
+
+
+# ── Sentinel-2 逐场景目录 ──────────────────────────────────────────────────────
+
+def _sentinel_datetime(value: str, *, end: bool) -> str | None:
+    """将日期或 ISO 8601 时间规范为 UTC；日期末端含当天完整时间。"""
+    try:
+        raw = value.strip()
+        if len(raw) == 10:
+            parsed = datetime.combine(datetime.fromisoformat(raw).date(), datetime_time.max if end else datetime_time.min)
+        else:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        else:
+            parsed = parsed.astimezone(timezone.utc)
+        return parsed.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    except ValueError:
+        return None
+
+
+def _safe_sentinel_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or parsed.hostname not in _SENTINEL_ALLOWED_HOSTS:
+        return None
+    return value
+
+
+def _sentinel_scene(feature: dict) -> dict | None:
+    props = feature.get("properties") or {}
+    captured_at = props.get("datetime") or props.get("start_datetime")
+    geometry = feature.get("geometry")
+    scene_id = feature.get("id")
+    if not isinstance(scene_id, str) or not isinstance(captured_at, str) or not isinstance(geometry, dict):
+        return None
+    cloud = props.get("eo:cloud_cover")
+    try:
+        cloud_cover = float(cloud) if cloud is not None else None
+    except (TypeError, ValueError):
+        cloud_cover = None
+    assets = feature.get("assets") or {}
+    thumbnail = _safe_sentinel_url((assets.get("thumbnail") or {}).get("href"))
+    return {
+        "id": scene_id,
+        "captured_at": captured_at,
+        "cloud_cover": cloud_cover,
+        "thumbnail_url": thumbnail,
+        "geometry": geometry,
+        "attribution": "Copernicus Sentinel 数据（经 Element 84 Earth Search）",
+    }
+
+
+async def _fetch_sentinel_catalogue(payload: dict) -> dict:
+    async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as client:
+        response = await client.post(_SENTINEL_STAC_SEARCH_URL, json=payload)
+        response.raise_for_status()
+        result = response.json()
+    if not isinstance(result, dict):
+        raise ValueError("Sentinel-2 STAC 响应格式无效")
+    return result
+
+
+async def _load_sentinel_scenes(key: str, payload: dict, bbox: list[float]) -> dict:
+    catalogue = await _fetch_sentinel_catalogue(payload)
+    scenes = [scene for feature in (catalogue.get("features") or [])
+              if isinstance(feature, dict) and (scene := _sentinel_scene(feature)) is not None]
+    scenes.sort(key=lambda scene: scene["captured_at"], reverse=True)
+    result = {
+        "scenes": scenes,
+        "meta": {
+            "count": len(scenes), "bbox": bbox,
+            "source": "Element 84 Earth Search STAC · sentinel-2-l2a",
+            "attribution": "Copernicus Sentinel 数据（经 Element 84 Earth Search）",
+        },
+    }
+    _cache[key] = (time.time(), result)
+    return result
+
+
+@router.get("/sentinel2-scenes")
+async def sentinel2_scenes(
+    south: float = Query(..., ge=-90, le=90),
+    west: float = Query(..., ge=-180, le=180),
+    north: float = Query(..., ge=-90, le=90),
+    east: float = Query(..., ge=-180, le=180),
+    start: str = Query(..., min_length=10, max_length=35),
+    end: str = Query(..., min_length=10, max_length=35),
+    max_cloud: float = Query(40, ge=0, le=100),
+):
+    """按真实采集时刻与场景云量检索 Sentinel-2 L2A（非无云合成/发布批次）。"""
+    if north <= south or east <= west:
+        return client_error({"scenes": [], "error": "bbox 无效（north/south、east/west 需南小于北、西小于东）"})
+    if north - south > _SENTINEL_MAX_SPAN_DEGREES + 1e-6 or east - west > _SENTINEL_MAX_SPAN_DEGREES + 1e-6:
+        return client_error({"scenes": [], "error": "查询范围过大（对角跨度不得超过 3°），请缩小区域"})
+    start_at, end_at = _sentinel_datetime(start, end=False), _sentinel_datetime(end, end=True)
+    if not start_at or not end_at or start_at > end_at:
+        return client_error({"scenes": [], "error": "日期范围无效，请使用 ISO 8601 日期或时间"})
+
+    bbox = [west, south, east, north]
+    payload = {
+        "collections": ["sentinel-2-l2a"], "bbox": bbox,
+        "datetime": f"{start_at}/{end_at}", "limit": 100,
+        "query": {"eo:cloud_cover": {"lte": max_cloud}},
+    }
+    key = f"hum:sentinel2:{','.join(f'{value:.3f}' for value in bbox)}:{start_at}:{end_at}:{max_cloud:.1f}"
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < _SENTINEL_CACHE_SECONDS:
+        return hit[1]
+    future = _sentinel_inflight.get(key)
+    if future is None:
+        future = asyncio.ensure_future(_load_sentinel_scenes(key, payload, bbox))
+        _sentinel_inflight[key] = future
+        future.add_done_callback(lambda _key=key: _sentinel_inflight.pop(_key, None))
+    try:
+        return await asyncio.shield(future)
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({"scenes": [], "meta": {"count": 0,
+                              "error": f"Sentinel-2 场景目录暂不可达：{exc}"}})
 
 
 # ── OSM 灾情范围（社区制图）────────────────────────────────────────────────────

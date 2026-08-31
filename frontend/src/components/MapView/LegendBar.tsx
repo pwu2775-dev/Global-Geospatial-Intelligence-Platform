@@ -229,6 +229,11 @@ export default function LegendBar() {
       <Item swatch={<Dot c="#ff5c3a" stroke="#ffd0c0" />} label="标注点" />
     </Section>);
 
+  if (has("osint-sentinel2-scenes")) sections.push(
+    <Section key="s2" title="Sentinel-2 场景足迹">
+      <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(90,174,214,0.08)", border: "1px dashed #7bc8e8", display: "inline-block" }} />} label="已检索场景覆盖范围" />
+    </Section>);
+
   // ── 交通实时（配色取自 TransportLayers）──
   if (has("transport-ports") || has("transit-nl") || has("trains-fi")) sections.push(
     <Section key="tr" title="交通实时">

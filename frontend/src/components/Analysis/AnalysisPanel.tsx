@@ -4,9 +4,15 @@
  * 这里只是控制它们的参数并把计算结果如实、完整地念出来。
  */
 
-import { LayoutGrid, Radar, Network } from "lucide-react";
+import { useState } from "react";
+import { LayoutGrid, Radar, Network, Satellite } from "lucide-react";
 import { useAnalysisStore, type DensitySource, type CoverageFacility } from "../../store/analysisStore";
 import { useMapStore } from "../../store/mapStore";
+import { useSentinel2Store } from "../../store/sentinel2Store";
+import { useMap } from "../MapView/MapView";
+import apiClient from "../../api/client";
+import { safeUrl } from "../../utils/html";
+import type { Sentinel2Scene } from "../../types";
 import type { OoniCategory, OoniCounts, OoniDetailTab, OoniWindow } from "../../api/ooni";
 import OoniTrendChart from "./OoniTrendChart";
 import TransportSection from "./TransportSection";
@@ -50,6 +56,77 @@ function Hint({ text }: { text: string }) {
       {text}
     </div>
   );
+}
+
+function dateDaysAgo(days: number) {
+  const value = new Date();
+  value.setUTCDate(value.getUTCDate() - days);
+  return value.toISOString().slice(0, 10);
+}
+
+function geometryBounds(geometry: GeoJSON.Geometry): [[number, number], [number, number]] | null {
+  const values: [number, number][] = [];
+  const visit = (value: unknown) => {
+    if (!Array.isArray(value)) return;
+    if (typeof value[0] === "number" && typeof value[1] === "number") values.push([value[0], value[1]]);
+    else value.forEach(visit);
+  };
+  visit((geometry as GeoJSON.Geometry & { coordinates?: unknown }).coordinates);
+  if (!values.length) return null;
+  return [[Math.min(...values.map((p) => p[0])), Math.min(...values.map((p) => p[1]))],
+    [Math.max(...values.map((p) => p[0])), Math.max(...values.map((p) => p[1]))]];
+}
+
+function Sentinel2Section() {
+  const map = useMap();
+  const scenes = useSentinel2Store((s) => s.scenes);
+  const setScenes = useSentinel2Store((s) => s.setScenes);
+  const active = useMapStore((s) => s.activeLayerIds.has("osint-sentinel2-scenes"));
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const [start, setStart] = useState(() => dateDaysAgo(14));
+  const [end, setEnd] = useState(() => dateDaysAgo(0));
+  const [maxCloud, setMaxCloud] = useState(40);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [beforeId, setBeforeId] = useState<string | null>(null);
+  const [afterId, setAfterId] = useState<string | null>(null);
+
+  const search = async () => {
+    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    const bounds = map.getBounds();
+    setLoading(true); setError("");
+    try {
+      const { data } = await apiClient.get<{ scenes: Sentinel2Scene[] }>("/humanitarian/sentinel2-scenes", {
+        params: { south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast(), start, end, max_cloud: maxCloud },
+      });
+      setScenes(data.scenes || []);
+      if (!active) toggleLayer("osint-sentinel2-scenes");
+    } catch (err: any) {
+      setScenes([]);
+      setError(err?.response?.status >= 500 ? "Sentinel-2 场景目录暂不可达，未将空结果当作无影像。" : "检索参数无效，请检查日期范围与当前视口。");
+    } finally { setLoading(false); }
+  };
+  const selected = (id: string | null) => scenes.find((scene) => scene.id === id) ?? null;
+  const before = selected(beforeId), after = selected(afterId);
+  const choose = (scene: Sentinel2Scene) => {
+    if (!beforeId || beforeId === scene.id) setBeforeId(scene.id);
+    else if (!afterId || afterId === scene.id) setAfterId(scene.id);
+    else setBeforeId(scene.id);
+  };
+  return <div style={{ marginTop: 20 }}>
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />灾后 Sentinel-2 场景</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>按真实采集时刻与场景云量检索；不是年度无云合成或 Wayback 发布批次。</div>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}><label style={{ fontSize: 9, color: "var(--text-3)" }}>开始<input aria-label="Sentinel-2 开始日期" type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label><label style={{ fontSize: 9, color: "var(--text-3)" }}>结束<input aria-label="Sentinel-2 结束日期" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label></div>
+    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginTop: 7 }}><span>最大云量</span><span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{maxCloud}%</span></div>
+    <input aria-label="Sentinel-2 最大云量" type="range" min={0} max={100} step={5} value={maxCloud} onChange={(e) => setMaxCloud(Number(e.target.value))} style={{ width: "100%", accentColor: "var(--accent-hi)" }} />
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? "正在检索逐场景目录…" : "检索当前视口场景"}</button>
+    {error && <Hint text={error} />}
+    {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；若近期没有低云场景，结果会在此明确显示为零。</div>}
+    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>命中 {scenes.length} 景。点击卡片依次选取灾前、灾后对照；足迹已在地图中显示。</div>}
+    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => choose(scene)}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={`${scene.id} 缩略图`} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>无缩略图</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "#7bc8e8", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>云量 {scene.cloud_cover == null ? "未知" : `${scene.cloud_cover.toFixed(1)}%`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={(e) => { e.stopPropagation(); const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>定位</button></div>)}</div>}
+    {(before || after) && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 5 }}>灾前 / 灾后缩略图对照</div><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>{([["灾前", before], ["灾后", after]] as const).map(([label, scene]) => <div key={label} style={{ border: "1px solid var(--border-2)", padding: 5, minWidth: 0 }}><div style={{ fontSize: 9, color: "var(--text-3)" }}>{label}</div>{scene ? <><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 9, margin: "3px 0" }}>{new Date(scene.captured_at).toLocaleDateString()} · 云量 {scene.cloud_cover == null ? "未知" : `${scene.cloud_cover.toFixed(1)}%`}</div>{scene.thumbnail_url && <img src={safeUrl(scene.thumbnail_url)} alt={`${label}场景缩略图`} style={{ width: "100%", height: 70, objectFit: "cover" }} />}</> : <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>点击场景卡片选择</div>}</div>)}</div></div>}
+    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "场景足迹图层已开启。" : "检索后自动显示场景足迹。"} Copernicus Sentinel 数据（经 Element 84 Earth Search）。</div>
+  </div>;
 }
 
 function DensitySection() {
@@ -271,6 +348,7 @@ export default function AnalysisPanel() {
       <DensitySection />
       <CoverageSection />
       <OoniSection />
+      <Sentinel2Section />
       <TransportSection />
       <AstroSection />
     </div>

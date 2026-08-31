@@ -28,6 +28,7 @@ const EXPLICIT: Record<string, string> = {
   "ggip-reliefweb": "osint-humanitarian",
   "ggip-who": "osint-outbreaks",
   "ggip-disaster": "osint-disaster-extents",
+  "ggip-sentinel2-scenes": "osint-sentinel2-scenes",
   // 军事
   "ggip-mil-ac": "mil-aircraft",
   // 航天
@@ -112,6 +113,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/humanitarian/reliefweb": ["osint-humanitarian"],
   "/humanitarian/who": ["osint-outbreaks"],
   "/humanitarian/osm-disaster": ["osint-disaster-extents"],
+  "/humanitarian/sentinel2-scenes": ["osint-sentinel2-scenes"],
   "/transport/ports/activity": ["transport-ports"],
   "/transport/transit/vehicles": ["transit-nl"],
   "/transport/trains/finland": ["trains-fi"],

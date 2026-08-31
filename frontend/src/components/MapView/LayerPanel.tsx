@@ -72,6 +72,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-humanitarian":    { name: "人道主义危机", desc: "ReliefWeb联合国灾害通报(需免费appname)" },
   "osint-outbreaks":       { name: "疾病暴发", desc: "WHO疫情通报·按国名解析落图" },
   "osint-disaster-extents":{ name: "灾害范围(OSM)", desc: "社区制图damage标注·非官方边界·免密钥" },
+  "osint-sentinel2-scenes": { name: "Sentinel-2 场景足迹", desc: "逐场景采集日期与云量·分析面板检索" },
   "transport-ports":       { name: "港口在港船舶", desc: "PortWatch卫星AIS·全球2000+港·日级估算" },
   "transit-nl":            { name: "荷兰公交车辆(实时)", desc: "OVapi GTFS-RT·列车/地铁/电车/公交·30s刷新" },
   "trains-fi":             { name: "芬兰列车(实时)", desc: "Digitraffic·行车控制系统级位置·30s刷新" },
