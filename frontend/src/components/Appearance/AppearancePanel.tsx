@@ -29,8 +29,10 @@ export default function AppearancePanel() {
   const { theme, accent, font, zoom, setTheme, setAccent, setFont, setZoom, reset } = useAppearanceStore();
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
+  const advancedFx = useMapStore((s) => s.globeAdvancedFx);
   const setGlobeAtmosphere = useMapStore((s) => s.setGlobeAtmosphere);
   const setGlobeStarfield = useMapStore((s) => s.setGlobeStarfield);
+  const setGlobeAdvancedFx = useMapStore((s) => s.setGlobeAdvancedFx);
   const [showPicker, setShowPicker] = useState(false);
 
   const isDefault = theme === DEFAULTS.theme && accent.toLowerCase() === DEFAULTS.accent
@@ -42,8 +44,10 @@ export default function AppearancePanel() {
       <div className="section-label">三维视效（三维地球）</div>
       <FxRow label="大气辉光" desc="球缘蓝色渐晕与近地平线雾" on={atmosphere} onChange={setGlobeAtmosphere} />
       <FxRow label="星空" desc="随视角旋转的天球星点" on={starfield} onChange={setGlobeStarfield} />
+      <FxRow label="高级视觉效果" desc="更密星空+银河带+闪烁、更细腻大气渐变、晨昏线暮光渐变带" on={advancedFx} onChange={setGlobeAdvancedFx} />
       <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
-        晨昏线（夜半球变暗）请在 图层 → 环境天象 → 晨昏线 中开关。
+        高级视觉效果依赖大气辉光/星空/晨昏线三项开关分别生效；晨昏线（夜半球变暗）
+        请在 图层 → 环境天象 → 晨昏线 中开关。星点更密、持续闪烁重绘对低配设备有一定开销。
       </div>
 
       {/* 主题 */}

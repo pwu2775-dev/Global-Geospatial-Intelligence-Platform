@@ -39,6 +39,7 @@ interface MapState {
   // 三维视效开关（仅球面投影生效；外观面板可切换）
   globeAtmosphere: boolean;   // 大气辉光（球缘蓝色渐晕 + 近地平线雾）
   globeStarfield: boolean;    // 星空（自定义 WebGL 点层，随视角旋转）
+  globeAdvancedFx: boolean;   // 高级视觉效果（更密星空+银河带+闪烁、更细腻大气渐变、晨昏线渐变过渡带）
 
   // Layers
   activeLayerIds: Set<string>;
@@ -110,6 +111,7 @@ interface MapState {
   setProjection: (p: "mercator" | "globe") => void;
   setGlobeAtmosphere: (v: boolean) => void;
   setGlobeStarfield: (v: boolean) => void;
+  setGlobeAdvancedFx: (v: boolean) => void;
   setAvailableLayers: (layers: MapLayer[]) => void;
   toggleLayer: (id: string) => void;
   setActiveLayers: (ids: string[]) => void;
@@ -148,6 +150,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   projection: "mercator",
   globeAtmosphere: true,
   globeStarfield: true,
+  globeAdvancedFx: false,
 
   activeLayerIds: new Set(["aircraft", "terrain-hillshade"]),
   availableLayers: [],
@@ -211,6 +214,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
 
   setGlobeAtmosphere: (globeAtmosphere) => set({ globeAtmosphere }),
   setGlobeStarfield: (globeStarfield) => set({ globeStarfield }),
+  setGlobeAdvancedFx: (globeAdvancedFx) => set({ globeAdvancedFx }),
 
   setAvailableLayers: (layers) => set({ availableLayers: layers }),
 
@@ -245,6 +249,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     projection: s.projection,
     globeAtmosphere: s.globeAtmosphere,
     globeStarfield: s.globeStarfield,
+    globeAdvancedFx: s.globeAdvancedFx,
     layerOpacity: s.layerOpacity,
     satGroups: s.satGroups,
     satStyle: s.satStyle,

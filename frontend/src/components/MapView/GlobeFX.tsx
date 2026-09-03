@@ -10,12 +10,13 @@
  * 都会直接注入（sky 随样式走），这里只是投影切换时的实时兜底。
  */
 
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { usePolling } from "../../hooks/usePolling";
 import { skyForProjection } from "../../utils/mapSky";
+import { buildStarField } from "../../utils/starfieldGen";
 
 const STAR_LAYER_ID = "ggip-starfield";
 
@@ -41,54 +42,53 @@ const VERT = `
 attribute vec3 a_dir;
 attribute float a_size;
 attribute float a_bright;
+attribute vec3 a_tint;
+attribute float a_phase;
 uniform mat3 u_rot;
 uniform float u_focal;   // 焦距（设备像素）
 uniform vec2 u_half;     // 视口半宽高（设备像素）
 uniform float u_psize;   // 点尺寸缩放
+uniform float u_time;    // 秒，用于闪烁
+uniform float u_twinkle; // 闪烁强度：0=关闭（基础模式），>0=高级模式
 varying float v_b;
+varying vec3 v_tint;
 void main() {
   vec3 v = u_rot * a_dir;
   // 相机朝 -z 方向看；v.z>=0 的星点在相机背后，剔除
-  if (v.z >= -0.04) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; v_b = 0.0; return; }
+  if (v.z >= -0.04) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; v_b = 0.0; v_tint = vec3(0.0); return; }
   float px = (v.x / -v.z) * u_focal;
   float py = (v.y / -v.z) * u_focal;
   gl_Position = vec4(px / u_half.x, py / u_half.y, 0.9999, 1.0);
   gl_PointSize = a_size * u_psize;
-  v_b = a_bright;
+  float twinkle = 1.0 + sin(u_time * 1.7 + a_phase) * 0.22 * u_twinkle;
+  v_b = a_bright * twinkle;
+  v_tint = a_tint;
 }`;
 
 const FRAG = `
 precision mediump float;
 varying float v_b;
+varying vec3 v_tint;
 void main() {
   vec2 c = gl_PointCoord - 0.5;
   float d = length(c);
   float a = smoothstep(0.5, 0.0, d) * v_b;
-  gl_FragColor = vec4(vec3(0.86, 0.91, 1.0) * a, a);
+  gl_FragColor = vec4(v_tint * a, a);
 }`;
 
-function buildStarLayer(getState: () => { lng: number; lat: number; bearing: number; pitch: number }) {
-  const N = 2200;
-  const dirs = new Float32Array(N * 3);
-  const sizes = new Float32Array(N);
-  const bright = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    // 球面均匀采样
-    const u = Math.random(), w = Math.random();
-    const theta = 2 * Math.PI * u, phi = Math.acos(2 * w - 1);
-    const sp = Math.sin(phi);
-    dirs[i * 3] = sp * Math.cos(theta);
-    dirs[i * 3 + 1] = sp * Math.sin(theta);
-    dirs[i * 3 + 2] = Math.cos(phi);
-    sizes[i] = Math.random() < 0.09 ? 2.6 + Math.random() * 1.4 : 0.9 + Math.random() * 1.2;
-    bright[i] = 0.45 + Math.random() * 0.55;
-  }
+function buildStarLayer(getState: () => { lng: number; lat: number; bearing: number; pitch: number }, advanced: boolean) {
+  const field = buildStarField(advanced);
+  const N = field.count;
+  const { dirs, sizes, bright, tint, phase } = field;
 
   let prog: WebGLProgram | null = null;
   let bDir: WebGLBuffer | null = null, bSize: WebGLBuffer | null = null, bBright: WebGLBuffer | null = null;
-  let aDir = -1, aSize = -1, aBright = -1;
+  let bTint: WebGLBuffer | null = null, bPhase: WebGLBuffer | null = null;
+  let aDir = -1, aSize = -1, aBright = -1, aTint = -1, aPhase = -1;
   let uRot: WebGLUniformLocation | null = null, uFocal: WebGLUniformLocation | null = null;
   let uHalf: WebGLUniformLocation | null = null, uPsize: WebGLUniformLocation | null = null;
+  let uTime: WebGLUniformLocation | null = null, uTwinkle: WebGLUniformLocation | null = null;
+  const t0 = performance.now();
 
   const compile = (gl: WebGLRenderingContext, type: number, src: string) => {
     const s = gl.createShader(type)!;
@@ -109,13 +109,19 @@ function buildStarLayer(getState: () => { lng: number; lat: number; bearing: num
       aDir = gl.getAttribLocation(prog, "a_dir");
       aSize = gl.getAttribLocation(prog, "a_size");
       aBright = gl.getAttribLocation(prog, "a_bright");
+      aTint = gl.getAttribLocation(prog, "a_tint");
+      aPhase = gl.getAttribLocation(prog, "a_phase");
       uRot = gl.getUniformLocation(prog, "u_rot");
       uFocal = gl.getUniformLocation(prog, "u_focal");
       uHalf = gl.getUniformLocation(prog, "u_half");
       uPsize = gl.getUniformLocation(prog, "u_psize");
+      uTime = gl.getUniformLocation(prog, "u_time");
+      uTwinkle = gl.getUniformLocation(prog, "u_twinkle");
       bDir = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bDir); gl.bufferData(gl.ARRAY_BUFFER, dirs, gl.STATIC_DRAW);
       bSize = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bSize); gl.bufferData(gl.ARRAY_BUFFER, sizes, gl.STATIC_DRAW);
       bBright = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bBright); gl.bufferData(gl.ARRAY_BUFFER, bright, gl.STATIC_DRAW);
+      bTint = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bTint); gl.bufferData(gl.ARRAY_BUFFER, tint, gl.STATIC_DRAW);
+      bPhase = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bPhase); gl.bufferData(gl.ARRAY_BUFFER, phase, gl.STATIC_DRAW);
     },
     render(gl: WebGLRenderingContext) {
       if (!prog) return;
@@ -135,11 +141,15 @@ function buildStarLayer(getState: () => { lng: number; lat: number; bearing: num
       gl.bindBuffer(gl.ARRAY_BUFFER, bDir); gl.enableVertexAttribArray(aDir); gl.vertexAttribPointer(aDir, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, bSize); gl.enableVertexAttribArray(aSize); gl.vertexAttribPointer(aSize, 1, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, bBright); gl.enableVertexAttribArray(aBright); gl.vertexAttribPointer(aBright, 1, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bTint); gl.enableVertexAttribArray(aTint); gl.vertexAttribPointer(aTint, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bPhase); gl.enableVertexAttribArray(aPhase); gl.vertexAttribPointer(aPhase, 1, gl.FLOAT, false, 0, 0);
 
       gl.uniformMatrix3fv(uRot, false, colMajor(rot));
       gl.uniform1f(uFocal, 1.5 * H);                 // 焦距≈相机到中心距离（与 0.6 视场一致）
       gl.uniform2f(uHalf, W / 2, H / 2);
       gl.uniform1f(uPsize, Math.max(1, H / 720));
+      gl.uniform1f(uTime, (performance.now() - t0) / 1000);
+      gl.uniform1f(uTwinkle, advanced ? 1.0 : 0.0);
 
       gl.drawArrays(gl.POINTS, 0, N);
 
@@ -156,6 +166,8 @@ function buildStarLayer(getState: () => { lng: number; lat: number; bearing: num
       if (bDir) gl.deleteBuffer(bDir);
       if (bSize) gl.deleteBuffer(bSize);
       if (bBright) gl.deleteBuffer(bBright);
+      if (bTint) gl.deleteBuffer(bTint);
+      if (bPhase) gl.deleteBuffer(bPhase);
       if (prog) gl.deleteProgram(prog);
       prog = null;
     },
@@ -168,6 +180,7 @@ export default function GlobeFX() {
   const projection = useMapStore((s) => s.projection);
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
+  const advancedFx = useMapStore((s) => s.globeAdvancedFx);
   const isGlobe = projection === "globe";
 
   // 大气层（setSky）：结构性、幂等，交给中央调度器统一处理 map 生命周期
@@ -179,25 +192,31 @@ export default function GlobeFX() {
     // 期望的 sky-color 已在位就跳过，被 setStyle 清掉/尚未设置就补设。
     // 大气开关关闭 = 深空黑幕（无辉光无雾），与平面模式同款配色。
     if (!map) return;
-    const want = skyForProjection(isGlobe && atmosphere ? "globe" : "mercator");
+    const want = skyForProjection(isGlobe && atmosphere ? "globe" : "mercator", advancedFx);
     try {
       if (map.getStyle()?.sky?.["sky-color"] === want["sky-color"]) return;
       map.setSky(want as any);
     } catch { /* 样式未就绪：下次轮询/事件再试 */ }
-  }, [map, isGlobe, atmosphere]);
+  }, [map, isGlobe, atmosphere, advancedFx]);
   useReconcile(map, applySky);
   // 流式加载期 styledata/idle 可能长时间不来（卫星瓦片慢），轮询兜底收敛；
   // applySky 幂等（sky-color 一致即跳过），1s 一次开销可忽略
   usePolling(applySky, 1000);
 
   // 星空：场景内自定义图层，置于栈底 → 地球表面（不透明）按绘制顺序遮挡其后星点
+  const builtAdvancedRef = useRef<boolean | null>(null);
   const addStars = useCallback(() => {
     if (!map || !map.isStyleLoaded()) return;
     if (!isGlobe || !starfield) {
       try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
+      builtAdvancedRef.current = null;
       return;
     }
-    if (map.getLayer(STAR_LAYER_ID)) return;   // 已存在则不重复插入
+    // 高级视效开关变化时星点数量/属性都变了，需要整体重建而非原地更新
+    if (map.getLayer(STAR_LAYER_ID)) {
+      if (builtAdvancedRef.current === advancedFx) return;
+      try { map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
+    }
     try {
       const getState = () => {
         const c = map.getCenter();
@@ -213,10 +232,16 @@ export default function GlobeFX() {
         before = l.id;
         break;
       }
-      map.addLayer(buildStarLayer(getState) as any, before);
+      map.addLayer(buildStarLayer(getState, advancedFx) as any, before);
+      builtAdvancedRef.current = advancedFx;
     } catch { /* */ }
-  }, [map, isGlobe, starfield]);
+  }, [map, isGlobe, starfield, advancedFx]);
   useReconcile(map, addStars);
+  useEffect(() => { addStars(); }, [advancedFx, addStars]);
+
+  // 闪烁需要持续重绘（MapLibre 自定义图层默认只在交互时重绘）；页面不可见时自动暂停
+  usePolling(() => { try { map?.triggerRepaint(); } catch { /* */ } }, 120,
+    { enabled: !!map && isGlobe && starfield && advancedFx, immediate: false });
 
   useEffect(() => {
     if (!map) return;
