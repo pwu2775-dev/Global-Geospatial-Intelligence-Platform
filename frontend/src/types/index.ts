@@ -275,6 +275,18 @@ export interface Sentinel2Scene {
   attribution: string;
 }
 
+export interface ViewshedMeta {
+  observer: { lat: number; lon: number; ground_elevation: number | null; eye_elevation: number };
+  rays: number;
+  samples_per_ray: number;
+  radius_km: number;
+  observer_height_m: number;
+  target_height_m: number;
+  count: number;
+  source: string;
+  note: string;
+}
+
 export interface ReverseGeocodeResult {
   display_name: string;
   address: Record<string, string>;

@@ -4,9 +4,12 @@ import { create } from "zustand";
 import type {
   OoniCategory, OoniCountriesResponse, OoniCountryDetail, OoniDetailTab, OoniWindow,
 } from "../api/ooni";
+import type { ViewshedMeta } from "../types";
 
 export type DensitySource = "ships" | "aircraft" | "both";
 export type CoverageFacility = "substations" | "telecom";
+export type ConflictDomain = "aircraft" | "ships";
+export type ViewshedPrecision = "low" | "medium" | "high";
 
 export interface DensityStats {
   totalPoints: number;
@@ -23,6 +26,20 @@ export interface CoverageStats {
   totalAreaKm2: number; // 各设施独立缓冲区面积之和，重叠部分未去重
   radiusKm: number;
   layerActive: boolean; // 对应底图图层是否已开启；关闭时查询不到设施
+}
+
+export interface ConflictPairSummary {
+  aId: string; aLabel: string;
+  bId: string; bLabel: string;
+  cpaMeters: number;
+  tcpaSeconds: number;
+  midpoint: [number, number];
+}
+
+export interface ConflictStats {
+  scannedCount: number;      // 参与两两比对的目标数（已按当前视野+图层裁剪）
+  pairs: ConflictPairSummary[];
+  overflow: boolean;         // 视野内目标过多（超出两两比对的安全上限），本轮未计算
 }
 
 interface AnalysisState {
@@ -43,6 +60,34 @@ interface AnalysisState {
   setCoverageFacility: (v: CoverageFacility) => void;
   setCoverageRadiusKm: (v: number) => void;
   setCoverageStats: (v: CoverageStats | null) => void;
+
+  conflictEnabled: boolean;
+  conflictDomain: ConflictDomain;
+  conflictMaxCpaKm: number;
+  conflictMaxTcpaMin: number;
+  conflictStats: ConflictStats | null;
+  setConflictEnabled: (v: boolean) => void;
+  setConflictDomain: (v: ConflictDomain) => void;
+  setConflictMaxCpaKm: (v: number) => void;
+  setConflictMaxTcpaMin: (v: number) => void;
+  setConflictStats: (v: ConflictStats | null) => void;
+
+  viewshedEnabled: boolean;
+  viewshedPrecision: ViewshedPrecision;
+  viewshedRadiusKm: number;
+  viewshedObserverHeightM: number;
+  viewshedTargetHeightM: number;
+  viewshedResult: { type: "FeatureCollection"; features: GeoJSON.Feature[]; meta: ViewshedMeta } | null;
+  viewshedLoading: boolean;
+  viewshedError: string | null;
+  setViewshedEnabled: (v: boolean) => void;
+  setViewshedPrecision: (v: ViewshedPrecision) => void;
+  setViewshedRadiusKm: (v: number) => void;
+  setViewshedObserverHeightM: (v: number) => void;
+  setViewshedTargetHeightM: (v: number) => void;
+  setViewshedResult: (v: AnalysisState["viewshedResult"]) => void;
+  setViewshedLoading: (v: boolean) => void;
+  setViewshedError: (v: string | null) => void;
 
   ooniEnabled: boolean;
   ooniWindow: OoniWindow;
@@ -87,6 +132,36 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
   setCoverageFacility: (coverageFacility) => set({ coverageFacility }),
   setCoverageRadiusKm: (coverageRadiusKm) => set({ coverageRadiusKm }),
   setCoverageStats: (coverageStats) => set({ coverageStats }),
+
+  conflictEnabled: false,
+  conflictDomain: "aircraft",
+  conflictMaxCpaKm: 9.3,   // 约 5 海里，民航程序管制常见的横向间隔量级
+  conflictMaxTcpaMin: 15,
+  conflictStats: null,
+  setConflictEnabled: (conflictEnabled) => set({ conflictEnabled }),
+  setConflictDomain: (conflictDomain) => set({ conflictDomain }),
+  setConflictMaxCpaKm: (conflictMaxCpaKm) => set({ conflictMaxCpaKm }),
+  setConflictMaxTcpaMin: (conflictMaxTcpaMin) => set({ conflictMaxTcpaMin }),
+  setConflictStats: (conflictStats) => set({ conflictStats }),
+
+  viewshedEnabled: false,
+  viewshedPrecision: "medium",
+  viewshedRadiusKm: 10,
+  viewshedObserverHeightM: 1.7,
+  viewshedTargetHeightM: 0,
+  viewshedResult: null,
+  viewshedLoading: false,
+  viewshedError: null,
+  setViewshedEnabled: (viewshedEnabled) => set(viewshedEnabled ? { viewshedEnabled } : {
+    viewshedEnabled, viewshedResult: null, viewshedError: null,
+  }),
+  setViewshedPrecision: (viewshedPrecision) => set({ viewshedPrecision }),
+  setViewshedRadiusKm: (viewshedRadiusKm) => set({ viewshedRadiusKm }),
+  setViewshedObserverHeightM: (viewshedObserverHeightM) => set({ viewshedObserverHeightM }),
+  setViewshedTargetHeightM: (viewshedTargetHeightM) => set({ viewshedTargetHeightM }),
+  setViewshedResult: (viewshedResult) => set({ viewshedResult }),
+  setViewshedLoading: (viewshedLoading) => set({ viewshedLoading }),
+  setViewshedError: (viewshedError) => set({ viewshedError }),
 
   ooniEnabled: false,
   ooniWindow: "7d",

@@ -33,6 +33,13 @@ function row(label: string, val: unknown): string {
     `<div class="row"><span class="label">${esc(label, "")}</span><span class="val">${esc(val)}</span></div>`;
 }
 
+/** Launch Library 2 的 net（预计发射时刻，ISO 8601）本地化展示；解析失败原样回显。 */
+function fmtLaunchNet(net: unknown): string {
+  if (net == null) return "";
+  const d = new Date(String(net));
+  return Number.isNaN(d.getTime()) ? String(net) : d.toLocaleString("zh-CN", { hour12: false });
+}
+
 const DEFS: FeatureDef[] = [
   // ── 能源 ──
   {
@@ -152,14 +159,31 @@ const DEFS: FeatureDef[] = [
   },
   // ── 批次四：CCTV / 互联网中断 / Telegram ──
   {
+    // 监控画面：交通局静态快照(kind="snapshot") + 经核实的公开直播摄像头
+    // (kind="live"，YouTube 嵌入)合并为一个图层，靠颜色/弹窗内容区分。
     id: "osint-cctv", endpoint: "/osint/cctv", kind: "circle",
     paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2.5, 10, 5],
-      "circle-color": "#30d0c0", "circle-opacity": 0.75,
-      "circle-stroke-color": "#0a1a1a", "circle-stroke-width": 0.6,
+      "circle-radius": ["case", ["==", ["get", "kind"], "live"],
+        ["interpolate", ["linear"], ["zoom"], 3, 4, 10, 7],
+        ["interpolate", ["linear"], ["zoom"], 4, 2.5, 10, 5]],
+      "circle-color": ["case", ["==", ["get", "kind"], "live"], "#ff5a3c", "#30d0c0"],
+      "circle-opacity": 0.8,
+      "circle-stroke-color": ["case", ["==", ["get", "kind"], "live"], "#ffcbb0", "#0a1a1a"],
+      "circle-stroke-width": ["case", ["==", ["get", "kind"], "live"], 1.2, 0.6],
     },
     cursor: true,
-    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name ?? "摄像头")}</div>${p.feed_url ? `<img src="${safeUrl(p.feed_url)}" referrerpolicy="no-referrer" style="width:100%;max-height:150px;object-fit:cover;margin:4px 0;border:1px solid var(--border)"/>` : ""}${row("城市", p.city)}${row("来源", p.source)}</div>`,
+    popup: (p) => {
+      const isLive = p.kind === "live";
+      const liveBadge = '<span style="display:inline-flex;align-items:center;gap:3px;font-size:8px;font-weight:700;' +
+        'letter-spacing:.04em;color:#ff5a3c;margin-right:5px"><span style="width:5px;height:5px;border-radius:50%;' +
+        'background:#ff5a3c;display:inline-block"></span>LIVE</span>';
+      const media = isLive && p.video_id
+        ? `<iframe src="https://www.youtube.com/embed/${esc(p.video_id)}?autoplay=1&mute=1&modestbranding=1" title="${esc(p.name ?? "直播画面")}" style="width:100%;height:146px;margin:4px 0;border:1px solid var(--border)" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>`
+        : p.feed_url
+        ? `<img src="${safeUrl(p.feed_url)}" referrerpolicy="no-referrer" style="width:100%;max-height:150px;object-fit:cover;margin:4px 0;border:1px solid var(--border)"/>`
+        : "";
+      return `<div class="ggip-popup-inner"><div class="popup-title">${isLive ? liveBadge : ""}${esc(p.name ?? "摄像头")}</div>${media}${row("城市", p.city)}${row("来源", p.source)}${isLive ? '<div style="font-size:9px;color:var(--text-3);margin-top:4px">直播画面归属原始信源(YouTube 官方嵌入)·非本平台运营</div>' : ""}</div>`;
+    },
   },
   {
     id: "osint-outages", endpoint: "/osint/internet-outages", kind: "circle",
@@ -204,6 +228,18 @@ const DEFS: FeatureDef[] = [
     },
     cursor: true,
     popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">▲ ${esc(p.name)}</div>${row("国家/地区", p.country)}${row("运营方", p.operator)}${row("类型", "航天发射场")}</div>`,
+  },
+  {
+    // 与 space-launch（静态发射场设施清单）互补：这里是未来数周的具体发射事件
+    // 时间线（Launch Library 2），不是发射台本身的位置资料。
+    id: "space-launch-events", endpoint: "/space/launches", kind: "circle",
+    paint: {
+      "circle-radius": 6,
+      "circle-color": "#ff9500", "circle-opacity": 0.6,
+      "circle-stroke-color": "#ffd9a0", "circle-stroke-width": 1.4,
+    },
+    cursor: true,
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">▲ ${esc(p.name)}</div>${row("发射窗口", fmtLaunchNet(p.net))}${row("状态", p.status)}${row("运载火箭", p.rocket)}${row("运营方", p.provider)}${row("任务", p.mission_name)}${row("发射台", p.pad_name)}${row("地点", p.location)}<div style="margin-top:5px;font-size:9px;opacity:.55">来源 Launch Library 2 (The Space Devs)</div></div>`,
   },
   {
     id: "mil-nuclear", endpoint: "/osint/nuclear-military", kind: "circle",

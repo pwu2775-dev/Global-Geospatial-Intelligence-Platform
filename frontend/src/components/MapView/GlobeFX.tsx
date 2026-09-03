@@ -142,6 +142,15 @@ function buildStarLayer(getState: () => { lng: number; lat: number; bearing: num
       gl.uniform1f(uPsize, Math.max(1, H / 720));
 
       gl.drawArrays(gl.POINTS, 0, N);
+
+      // 还原 GL 状态——MapLibre 的自定义图层约定：图层不清空自己动过的状态，
+      // 后面所有图层都会继承。这层插在栈底、几乎所有其他图层（含地球本体/地形）
+      // 都在它之后画，之前一直没恢复 depthTest/depthMask/blend，导致地球背面
+      // 因为深度测试关闭而不再被正确遮挡、又叠加加法混合，看起来像"球体透光/
+      // 能看穿到背后星空"（2026-09-03 用户反馈）。
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
     },
     onRemove(_map: unknown, gl: WebGLRenderingContext) {
       if (bDir) gl.deleteBuffer(bDir);

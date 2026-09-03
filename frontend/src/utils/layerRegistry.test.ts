@@ -23,6 +23,8 @@ describe("layerIdForSource", () => {
     expect(layerIdForSource("bld-src")).toBe("infrastructure-buildings");
     expect(layerIdForSource("ggip-ooni-countries-src")).toBe("osint-ooni");
     expect(layerIdForSource("ggip-sentinel2-scenes")).toBe("osint-sentinel2-scenes");
+    expect(layerIdForSource("transport-bikeshare-networks-src")).toBe("transport-bikeshare");
+    expect(layerIdForSource("transport-bikeshare-stations-src")).toBe("transport-bikeshare");
   });
 
   it("显式表优先于后缀推导", () => {
@@ -36,6 +38,10 @@ describe("layerIdForSource", () => {
     expect(layerIdForSource("ggip-aero-src")).toBe("infrastructure-airports");
     expect(layerIdForSource("ggip-sats")).toBe("space-satellites");
     expect(layerIdForSource("ggip-sat-orbit")).toBe("space-satellites");
+  });
+
+  it("FeatureLayers 通用后缀覆盖新增的航天发射事件图层", () => {
+    expect(layerIdForSource("space-launch-events-fsrc")).toBe("space-launch-events");
   });
 
   it("用户交互产生的 source 不进图层面板", () => {
@@ -60,6 +66,10 @@ describe("endpointToLayerIds", () => {
     expect(endpointToLayerIds("/space/satellites")).toEqual(["space-satellites"]);
     expect(endpointToLayerIds("/osint/ooni/countries?window=7d")).toEqual(["osint-ooni"]);
     expect(endpointToLayerIds("/humanitarian/sentinel2-scenes")).toEqual(["osint-sentinel2-scenes"]);
+    expect(endpointToLayerIds("/transport/bikeshare/networks")).toEqual(["transport-bikeshare"]);
+    expect(endpointToLayerIds("/transport/bikeshare/stations?network=abu-dhabi-careem-bike"))
+      .toEqual(["transport-bikeshare"]);
+    expect(endpointToLayerIds("/space/launches?days=14")).toEqual(["space-launch-events"]);
   });
 
   it("共用端点牵连多个图层 —— 一次失败要全部标红", () => {

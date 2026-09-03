@@ -331,6 +331,13 @@
 - [x] 密度分析（船舶/航班密度网格，非气象类）— 2026-08-27，`DensityGrid.tsx`
 - [x] 区域画像 / 跨源邻近：选区内当前渲染要素的类型多样性、重心离散、四象限、面状设施代表点和 25km 邻近关系 — 2026-08-29，`SpatialQuery.tsx`
 - [ ] 时空关联分析（跨源关联：某时空窗口内共现的船/机/事件）
+- [x] 会遇冲突预警（CPA/TCPA）：按当前航向/航速线性外推，找出正在收敛、将在
+      阈值时间内进入危险距离的同域目标对（航班-航班/船舶-船舶），纯本地计算
+      不需新信源 — 2026-09-03，`conflictAnalysis.ts`、`ConflictWarningLayer.tsx`
+- [x] 通视/视域分析（Viewshed/Line-of-Sight）：以地图中心为观察点，按角度环扫
+      判定周边地形逐点可见性（Open-Meteo 免密钥高程 + 地球曲率/折射修正
+      k=0.13），不考虑建筑/植被/大气遮挡 — 2026-09-03，`osint.py`(`/osint/
+      viewshed`)、`ViewshedLayer.tsx`、`AnalysisPanel.tsx`
 - [x] 设施覆盖分析（电网/通信设施服务半径评估）— 2026-08-27，`CoverageBuffers.tsx`
 - [x] 灾后遥感判读：公开 Sentinel-2 场景目录接入（按采集日期/云量检索灾后场景，
       灾前/灾后同区域对照）——无云合成与 Wayback 批次均不能替代逐场景影像 — 2026-08-31，`humanitarian.py`、`Sentinel2SceneLayer.tsx`、`AnalysisPanel.tsx`
@@ -346,6 +353,48 @@
 - [x] OONI 方法学与许可披露：异常≠确认封锁、低样本不着色、CC BY-NC-SA 4.0 署名 — 2026-08-28
 - [ ] OONI 与 IODA 中断事件时空关联（后续分析能力）
 - [ ] 网络覆盖/速率图层（改查 Ookla Open Data / M-Lab 等可合法调用信源，并评估数据处理管线）
+
+### P2.6 — 竞品调研后新增图层
+> 调研 God's Eye View / Lemuriant / IntelMapper 三个同类产品后确认的可借鉴项
+> （Lemuriant 因反爬机制无法调研，仅信源方向可推测，未落地）。
+
+- [x] 全球共享单车实时站点（CityBikes 聚合 800+ 运营商，免密钥；网络中心点一次性加载，
+      点击下钻到具体运营商的实时车辆/空位）— 2026-09-03，`transport.py`、`TransportLayers.tsx`
+- [x] 近期航天发射计划（Launch Library 2，未来 N 天发射事件时间线，与既有静态
+      `space-launch` 发射场清单互补）— 2026-09-03，`space.py`、`FeatureLayers.tsx`
+- [x] 监控画面（图层 `osint-cctv` 扩展）：交通局静态快照（原有 8 源）与经核实的
+      全球公开直播摄像头（11 个，YouTube 官方 iframe 嵌入，`kind` 字段区分
+      snapshot/live）合并为一个图层；直播源逐个通过 YouTube oEmbed API 核实
+      当前仍可正常嵌入且标题相符（发现并排除了 3 个已失效/内容不符/来源不稳定
+      的候选，含 SkylineWebcams 静默替换为"已录制回放"的坑）；不采用 Insecam
+      一类未经同意公开的私人摄像头聚合站 — 2026-09-03，`osint_data.py`
+      （`LIVE_CAMERAS`）、`osint.py`（`/osint/cctv`）、`FeatureLayers.tsx`
+- [x] 监控摄像头独立侧栏面板（图层之外新增侧栏标签"监控"）：汇总全部快照+
+      直播摄像头，支持类型/来源分类、检索、点击定位并弹出图钉、内嵌预览
+      （快照缩略图/直播视频）；快照数据量大（5000+），列表限显前 200 条并提示
+      收窄检索。直播摄像头单独拆出 `GET /osint/cctv/live`（零网络请求的快速
+      通道），避免"直播"分类被同一响应里 10 个交通局上游的可用性拖慢/卡住
+      — 2026-09-03，`CctvPanel.tsx`、`cameraFilter.ts`、`Sidebar.tsx`
+- [x] 新增两个交通局快照信源，参考 OSIRIS(github.com/simplifaisoul/osiris)
+      开源实现移植：香港运输署 CCTV（data.gov.hk 静态 XML 索引，~1000 路，
+      免密钥）、加州 Caltrans CCTV（ArcGIS FeatureServer 查询接口，免密钥，
+      单次查询上限 2000 路，与 OSIRIS 参考实现一致未做分页）— 2026-09-03，
+      `osint.py`（`_cctv_hongkong`/`_cctv_caltrans`）
+- [x] 位置检查器新增"当地时间"卡片：点击地图任意位置显示该点的 IANA 时区、
+      UTC 偏移、每秒滴答的当地时间与日期（星期）。新增 `GET /osint/timezone`，
+      借用 Open-Meteo `timezone=auto` 的时区解析能力（免密钥，不请求任何天气
+      变量）；只缓存时区解析结果，具体时刻由前端用 `Intl.DateTimeFormat` +
+      IANA 时区名现算并每秒刷新（比后端下发一次性时间戳更准，自动处理夏令时）
+      — 2026-09-03，`osint.py`（`/osint/timezone`）、`DetailPanel.tsx`
+      （`LocalClock`）、`timezoneFormat.ts`
+- [x] 时区区划图层（`grid-timezones`，归入"坐标参考系"分组，与经纬网/UTM/MGRS
+      并列）：全球 406 个 IANA 时区边界，面填色按当前 UTC 偏移量分色（渐变
+      UTC-12→UTC+14，`zoneinfo` 现算，随夏令时变化）+ 国际日期变更线（人工
+      整理的近似路径：白令海峡绕开俄罗斯楚科奇半岛、阿留申群岛绕开阿拉斯加
+      西端、赤道附近东偏绕开基里巴斯全境，非权威法律边界，图层说明与图例均
+      标注"近似路径"）。边界数据来自 dejurin/simplified-timezone-boundaries
+      （基于 timezone-boundary-builder 简化，MIT，332KB，jsDelivr 镜像+7天
+      缓存）— 2026-09-03，`osint.py`（`/osint/timezones`）、`TimezoneLayer.tsx`
 
 ### P3 — 地缘经济延伸（基础已完成，可继续深化）
 > 「经济」面板已落地，以下为可选的进一步整合。

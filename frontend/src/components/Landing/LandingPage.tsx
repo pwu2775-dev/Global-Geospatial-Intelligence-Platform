@@ -309,6 +309,28 @@ const FEATURES: { icon: string; title: string; desc: string }[] = [
   { icon: "tools", title: "专业测量分析", desc: "测距测面 · 路线规划 · 地形剖面 · OSM 查询" },
 ];
 
+/**
+ * 影像左缘的渐进模糊层。
+ *
+ * 关键在于「叠加」而不是「并排」：backdrop-filter 模糊的是它下方**已合成**的
+ * 结果，所以这些层从上到下依次加深，有效模糊沿 x 轴连续累积（σ 总 = √Σσᵢ²），
+ * 左缘约 30px、到 40% 处归零。
+ *
+ * 并排切条（无论切多细、是否加透明度羽化）都做不到：每条只对原始画面采样，
+ * 边界处是「blur(a) 的画面」与「blur(b) 的画面」在做溶解，高对比处必然留下
+ * 重影接缝——这正是之前反复出现竖线的原因。
+ *
+ * from/to 为占影像宽度的百分比：from 之前保持满强度，到 to 处淡出为零。
+ */
+const FILM_BLUR_LAYERS = [
+  { blur: 1, from: 26, to: 40 },
+  { blur: 2, from: 21, to: 34 },
+  { blur: 4, from: 16, to: 28 },
+  { blur: 8, from: 11, to: 22 },
+  { blur: 16, from: 6, to: 15 },
+  { blur: 24, from: 2, to: 9 },
+];
+
 export default function LandingPage() {
   const setView = useUIStore((s) => s.setView);
   const reduceMotion = usePrefersReducedMotion();
@@ -377,9 +399,22 @@ export default function LandingPage() {
             ) : (
               <div className="ggipl-film-media ggipl-film-poster" />
             )}
-            <div className="ggipl-film-blur ggipl-fb1" />
-            <div className="ggipl-film-blur ggipl-fb2" />
-            <div className="ggipl-film-blur ggipl-fb3" />
+            {FILM_BLUR_LAYERS.map(({ blur, from, to }) => {
+              const mask = `linear-gradient(90deg, #000 0%, #000 ${((from / to) * 100).toFixed(1)}%, transparent 100%)`;
+              return (
+                <div
+                  key={blur}
+                  className="ggipl-film-blur"
+                  style={{
+                    width: `${to}%`,
+                    backdropFilter: `blur(${blur}px)`,
+                    WebkitBackdropFilter: `blur(${blur}px)`,
+                    maskImage: mask,
+                    WebkitMaskImage: mask,
+                  }}
+                />
+              );
+            })}
             <div className="ggipl-film-fade" />
           </div>
 
@@ -492,10 +527,8 @@ const LANDING_CSS = `
 .ggipl-film-poster {
   background: #04060c url("/media/landing-loop.jpg") center / cover no-repeat;
 }
-.ggipl-film-blur { position: absolute; top: 0; bottom: 0; pointer-events: none; }
-.ggipl-fb1 { left: 0; width: 13%; backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
-.ggipl-fb2 { left: 13%; width: 9%; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.ggipl-fb3 { left: 22%; width: 8%; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+/* 逐层叠加的渐进模糊，宽度/模糊/遮罩由 FILM_BLUR_LAYERS 逐层注入（见该常量注释）。 */
+.ggipl-film-blur { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; }
 .ggipl-film-fade {
   position: absolute; inset: 0; pointer-events: none;
   background:

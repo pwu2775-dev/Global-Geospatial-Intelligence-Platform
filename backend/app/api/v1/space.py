@@ -1,16 +1,33 @@
-"""Space / satellites — Celestrak TLE (orbital elements) by category."""
+"""Space / satellites — Celestrak TLE (orbital elements) by category.
+
+Also: upcoming launch events (Launch Library 2, thespacedevs.com) — a real-time
+schedule of who's launching what and when, distinct from the static launch-site
+facility list in osint.py (/osint/launch-sites). LL2's free tier is strictly
+rate-limited (documented ~15 req/15min without an API key), so the raw upstream
+list is fetched once under a single cache key regardless of the caller's `days`
+window and filtered in memory — never re-fetched per distinct `days` value.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import time
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import APIRouter, Query
+
+from app.api.v1._errors import upstream_error
 
 router = APIRouter(prefix="/space", tags=["space"])
 
 _cache: dict[str, tuple[float, object]] = {}
 _TTL = 6 * 3600  # TLEs update ~daily; cache 6h
+
+_LL2_UPCOMING_URL = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/"
+_LAUNCH_CACHE_KEY = "launches:raw"
+_LAUNCH_TTL = 1800  # 30 分钟：LL2 免费层限流严格，同一批数据服务不同 days 请求
+_launch_inflight: dict[str, "asyncio.Future[dict]"] = {}
 
 # group -> (中文名, 数量上限 None=全部)
 GROUPS: dict[str, tuple[str, int | None]] = {
@@ -77,3 +94,91 @@ async def satellites(groups: str = Query("stations,gnss", description="逗号分
 async def groups():
     """Available satellite categories (id + 中文名)."""
     return {"groups": [{"id": g, "name": n} for g, (n, _) in GROUPS.items()]}
+
+
+# ── 航天发射事件（Launch Library 2）────────────────────────────────────────────
+
+def _launch_feature(item: dict) -> dict | None:
+    pad = item.get("pad") or {}
+    lat_raw, lon_raw = pad.get("latitude"), pad.get("longitude")
+    try:
+        lat, lon = float(lat_raw), float(lon_raw)
+    except (TypeError, ValueError):
+        return None
+    status = item.get("status") or {}
+    provider = item.get("launch_service_provider") or {}
+    rocket = (item.get("rocket") or {}).get("configuration") or {}
+    mission = item.get("mission") or {}
+    location = pad.get("location") or {}
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        "properties": {
+            "id": item.get("id"),
+            "name": item.get("name"),
+            "net": item.get("net"),
+            "status": status.get("name"),
+            "status_abbrev": status.get("abbrev"),
+            "provider": provider.get("name"),
+            "rocket": rocket.get("full_name") or rocket.get("name"),
+            "mission_name": mission.get("name"),
+            "mission_type": mission.get("type"),
+            "pad_name": pad.get("name"),
+            "location": location.get("name"),
+        },
+    }
+
+
+async def _fetch_ll2_upcoming() -> dict:
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "GGIP/1.0"}) as c:
+        r = await c.get(_LL2_UPCOMING_URL, params={"limit": 100, "mode": "normal"})
+        r.raise_for_status()
+        return r.json()
+
+
+async def _load_launches() -> dict:
+    data = await _fetch_ll2_upcoming()
+    feats = [f for item in data.get("results") or [] if (f := _launch_feature(item))]
+    return {"features": feats, "meta": {"count": len(feats), "source": "Launch Library 2 (The Space Devs)"}}
+
+
+@router.get("/launches")
+async def launches(days: int = Query(14, ge=1, le=60, description="未来窗口(天)")):
+    """未来 N 天的航天发射事件(Launch Library 2)。
+
+    与 /osint/launch-sites（静态发射场设施清单）互补：这里是"谁、什么时候、
+    从哪个发射台"的时间线，不是发射场本身的位置资料。上游免费层限流严格，
+    原始结果按单一缓存键保留 30 分钟，不同 days 请求共用同一份数据在内存里过滤，
+    不会为每个 days 取值分别打一次上游。
+    """
+    now = time.time()
+    hit = _cache.get(_LAUNCH_CACHE_KEY)
+    if not (hit and now - hit[0] < _LAUNCH_TTL):
+        future = _launch_inflight.get(_LAUNCH_CACHE_KEY)
+        if future is None:
+            future = asyncio.ensure_future(_load_launches())
+            _launch_inflight[_LAUNCH_CACHE_KEY] = future
+            future.add_done_callback(lambda _k=_LAUNCH_CACHE_KEY: _launch_inflight.pop(_k, None))
+        try:
+            res = await asyncio.shield(future)
+            _cache[_LAUNCH_CACHE_KEY] = (time.time(), res)
+        except (httpx.HTTPError, ValueError) as exc:
+            return upstream_error({
+                "type": "FeatureCollection", "features": [],
+                "meta": {"count": 0, "source": "Launch Library 2 (The Space Devs)",
+                         "error": f"Launch Library 2 暂不可达: {exc}"}})
+    else:
+        res = hit[1]
+
+    cutoff = datetime.now(timezone.utc) + timedelta(days=days)
+    feats = []
+    for f in res["features"]:
+        net = f["properties"].get("net")
+        try:
+            net_dt = datetime.fromisoformat(str(net).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if net_dt <= cutoff:
+            feats.append(f)
+    return {"type": "FeatureCollection", "features": feats,
+            "meta": {"count": len(feats), "days": days, "source": "Launch Library 2 (The Space Devs)"}}

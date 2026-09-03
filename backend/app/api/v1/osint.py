@@ -10,9 +10,11 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from html import unescape
 from typing import Literal
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Body, HTTPException, Query
@@ -417,6 +419,53 @@ def _cctv_oregon(items: dict) -> list:
     return out
 
 
+_HK_BOUNDS = (22.1, 22.6, 113.8, 114.5)  # (minLat, maxLat, minLon, maxLon)
+_HK_TRAILING_KEY_RE = re.compile(r"\s*\[[^\]]*\]\s*$")
+
+
+def _cctv_hongkong(xml_text: str) -> list:
+    """香港运输署 CCTV：data.gov.hk 静态 XML 位置索引(~1000 路，免密钥)。
+    来源参考 OSIRIS(github.com/simplifaisoul/osiris)开源实现的同名信源解析逻辑。"""
+    out = []
+    seen: set[str] = set()
+    for block in re.findall(r"<image>(.*?)</image>", xml_text or "", re.S):
+        def g(tag: str, _block: str = block) -> str | None:
+            m = re.search(rf"<{tag}>(.*?)</{tag}>", _block, re.S)
+            return unescape(m.group(1).strip()) if m else None
+
+        key, url = g("key"), g("url")
+        lat_s, lon_s = g("latitude"), g("longitude")
+        if not key or not url or key in seen or not lat_s or not lon_s:
+            continue
+        try:
+            lat, lon = float(lat_s), float(lon_s)
+        except ValueError:
+            continue
+        min_lat, max_lat, min_lon, max_lon = _HK_BOUNDS
+        if not (min_lat <= lat <= max_lat and min_lon <= lon <= max_lon):
+            continue
+        seen.add(key)
+        desc = _HK_TRAILING_KEY_RE.sub("", g("description") or "")
+        city = g("district") or g("region") or "Hong Kong"
+        out.append((desc or f"HK Camera {key}", lon, lat, url, "运输署 香港", city))
+    return out
+
+
+def _cctv_caltrans(data: dict) -> list:
+    """加州 Caltrans CCTV：ArcGIS FeatureServer 查询接口，免密钥。
+    来源参考 OSIRIS(github.com/simplifaisoul/osiris)开源实现的同名信源解析逻辑。"""
+    out = []
+    for feature in (data or {}).get("features") or []:
+        p = feature.get("attributes") or {}
+        lat, lon, url = p.get("latitude"), p.get("longitude"), p.get("currentImageURL")
+        if not lat or not lon or not url:
+            continue
+        name = p.get("locationName") or "Caltrans"
+        city = p.get("nearbyPlace") or p.get("county") or "California"
+        out.append((name, lon, lat, url, "Caltrans 加州", city))
+    return out
+
+
 _CCTV_MI_COORD = re.compile(r"lat=(-?\d+\.\d+)&lon=(-?\d+\.\d+)")
 _CCTV_MI_SRC = re.compile(r'src="([^"]+)"')
 
@@ -435,10 +484,36 @@ def _cctv_michigan(cams: list) -> list:
     return out
 
 
+def _live_camera_features() -> list:
+    """人工核实的直播摄像头固定清单 → GeoJSON Feature 列表。纯本地数据，不发起
+    任何网络请求——供 /cctv(合并图层)与 /cctv/live(面板快速通道)共用。"""
+    feats = []
+    for name, props, coords in D.LIVE_CAMERAS:
+        lon, lat = coords
+        feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                      "properties": {"name": name, "kind": "live", **props}})
+    return feats
+
+
+@router.get("/cctv/live")
+async def cctv_live():
+    """监控摄像头面板的快速通道：只返回人工核实的直播摄像头(kind="live")，
+    不触发 /cctv 合并端点里那 8 个交通局上游请求——避免面板"直播"分类的加载
+    被无关的、可能缓慢或不可达的交通局接口拖住(2026-09-03，用户反馈直播分类
+    卡在加载中排查后发现)。"""
+    feats = _live_camera_features()
+    return {"type": "FeatureCollection", "features": feats,
+            "meta": {"source": "核实直播源", "count": len(feats), "realtime": True}}
+
+
 @router.get("/cctv")
 async def cctv():
-    """公共交通摄像头汇聚(伦敦TfL / 华盛顿WSDOT / 新加坡LTA / 荷兰NDW /
-    台湾THB / 新西兰NZTA / 俄勒冈ODOT / 密歇根MiDrive)。GeoJSON 点(含快照URL)。"""
+    """监控画面：交通局静态快照(伦敦TfL / 华盛顿WSDOT / 新加坡LTA / 荷兰NDW /
+    台湾THB / 新西兰NZTA / 俄勒冈ODOT / 密歇根MiDrive / 香港运输署 / 加州Caltrans，
+    kind="snapshot") 与经核实的公开直播摄像头(kind="live"，YouTube 嵌入播放)
+    合并为同一图层。直播部分为人工核实的固定清单(见 osint_data.LIVE_CAMERAS)，
+    不依赖上游请求，交通局快照即便全部失败也仍会返回。香港/加州两源解析逻辑
+    参考 OSIRIS(github.com/simplifaisoul/osiris)开源实现。"""
     key, now = "cctv", time.time()
     if key in _cache and now - _cache[key][0] < 300:
         return _cache[key][1]
@@ -504,19 +579,34 @@ async def cctv():
                              headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
         return _cctv_michigan(r.json())
 
+    async def hongkong(client):
+        r = await client.get("https://static.data.gov.hk/td/traffic-snapshot-images/code/Traffic_Camera_Locations_En.xml")
+        return _cctv_hongkong(r.text)
+
+    async def caltrans(client):
+        r = await client.get(
+            "https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/FeatureServer/0/query"
+            "?where=1%3D1&outFields=*&f=json")
+        return _cctv_caltrans(r.json())
+
     import asyncio
     async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"}) as client:
         results = await asyncio.gather(tfl(client), wsdot(client), singapore(client), ndw(client),
                                        taiwan(client), newzealand(client), oregon(client), michigan(client),
+                                       hongkong(client), caltrans(client),
                                        return_exceptions=True)
     for res in results:
         if isinstance(res, Exception):
             continue
         for name, lon, lat, img, source, city in res:
             feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
-                          "properties": {"name": name, "feed_url": img, "source": source, "city": city}})
+                          "properties": {"name": name, "feed_url": img, "source": source, "city": city,
+                                         "kind": "snapshot"}})
+
+    feats.extend(_live_camera_features())
+
     return _store(key, now, {"type": "FeatureCollection", "features": feats,
-                             "meta": {"source": "公共交通摄像头(多源)", "count": len(feats), "realtime": True}})
+                             "meta": {"source": "监控画面(交通局快照+核实直播源)", "count": len(feats), "realtime": True}})
 
 
 # ── NASA EONET 自然事件（野火/风暴/火山/冰山等；免密钥，借鉴 OSIRIS 同款信源） ──
@@ -1090,6 +1180,33 @@ async def route(coords: str = Query(...), profile: str = Query("driving")):
             "profile": prof, "steps": steps}
 
 
+@router.get("/timezone")
+async def timezone_lookup(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    """经纬度 → IANA 时区 + 当地时间。借用 Open-Meteo 的 timezone=auto 解析能力
+    (免密钥，不请求任何天气变量，只要 timezone=auto 就会返回时区解析结果)。
+    只缓存时区解析结果(不随时间变化)，当地时间用缓存的 UTC 偏移量现算，
+    避免返回一个几十分钟前缓存下来的陈旧时间戳。"""
+    key = f"tz:{round(lat, 2)}:{round(lon, 2)}"
+    url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto"
+    try:
+        data = await _cached_get(key, url, ttl=86400)
+    except Exception as exc:  # noqa: BLE001
+        return upstream_error({"error": str(exc)})
+    tz_name = data.get("timezone")
+    offset_s = data.get("utc_offset_seconds")
+    if tz_name is None or offset_s is None:
+        return upstream_error({"error": "时区解析失败：上游未返回 timezone 字段"})
+    # 用固定偏移量构造 tzinfo 而不是"UTC 时刻加偏移量再贴 UTC 标签"——后者数值
+    # 正确但 isoformat() 会错误地带上 "+00:00" 后缀，谎称这是 UTC 时刻。
+    local_now = datetime.now(timezone(timedelta(seconds=offset_s)))
+    return {
+        "timezone": tz_name,
+        "abbreviation": data.get("timezone_abbreviation"),
+        "utc_offset_seconds": offset_s,
+        "local_time": local_now.isoformat(timespec="seconds"),
+    }
+
+
 # ── 专业地理/地质：高程剖面 + 点位地形地质 ──────────────────────────────────────
 
 def _haversine_m(a, b) -> float:
@@ -1143,6 +1260,33 @@ async def elevation(path: str = Query(...), samples: int = Query(80, ge=2, le=10
             "gain": round(gain), "loss": round(loss), "source": "Open-Meteo Elevation"}
 
 
+async def _fetch_elevation_batch(lats: list[float], lons: list[float]) -> list[float | None] | None:
+    """批量取高程(Open-Meteo，免密钥)，按 100 点分块+退避重试+限流间隔。
+    返回顺序与输入一致；整体失败（重试耗尽）返回 None，调用方据此判断 502。"""
+    elevs: list[float | None] = []
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            chunks = list(range(0, len(lats), 100))
+            for ci, k in enumerate(chunks):
+                la = lats[k:k + 100]; lo = lons[k:k + 100]
+                params = {"latitude": ",".join(str(x) for x in la), "longitude": ",".join(str(x) for x in lo)}
+                for attempt in range(3):
+                    try:
+                        r = await client.get("https://api.open-meteo.com/v1/elevation", params=params)
+                        r.raise_for_status()
+                        elevs.extend(r.json().get("elevation", []))
+                        break
+                    except Exception:
+                        if attempt == 2:
+                            return None
+                        await asyncio.sleep(1.2 * (attempt + 1))   # 退避重试
+                if ci < len(chunks) - 1:
+                    await asyncio.sleep(0.4)                        # 限流间隔，避免 429
+    except Exception:  # noqa: BLE001
+        return None
+    return elevs
+
+
 @router.get("/terrain-relief")
 async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=24), cols: int = Query(70, ge=10, le=100)):
     """地形浮雕网格（rows×cols 高程，Open-Meteo），供首页三维侧视地形块。
@@ -1159,33 +1303,129 @@ async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=
     lons = [w + (e - w) * i / (cols - 1) for i in range(cols)]
     grid_lat = [la for la in lats for _ in lons]
     grid_lon = [lo for _ in lats for lo in lons]
-    import asyncio
-    elevs: list = []
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            chunks = list(range(0, len(grid_lat), 100))
-            for ci, k in enumerate(chunks):
-                la = grid_lat[k:k + 100]; lo = grid_lon[k:k + 100]
-                params = {"latitude": ",".join(str(x) for x in la), "longitude": ",".join(str(x) for x in lo)}
-                for attempt in range(3):
-                    try:
-                        r = await client.get("https://api.open-meteo.com/v1/elevation", params=params)
-                        r.raise_for_status()
-                        elevs.extend(r.json().get("elevation", []))
-                        break
-                    except Exception:
-                        if attempt == 2:
-                            raise
-                        await asyncio.sleep(1.2 * (attempt + 1))   # 退避重试
-                if ci < len(chunks) - 1:
-                    await asyncio.sleep(0.4)                        # 限流间隔，避免 429
-    except Exception as exc:  # noqa: BLE001
-        return upstream_error({"rows": [], "error": str(exc)})
+    elevs = await _fetch_elevation_batch(grid_lat, grid_lon)
+    if elevs is None:
+        return upstream_error({"rows": [], "error": "高程获取失败"})
     out_rows = [[(elevs[j * cols + i] if j * cols + i < len(elevs) and elevs[j * cols + i] is not None else 0)
                  for i in range(cols)] for j in range(rows)]
     res = {"rows": out_rows, "bbox": [w, s, e, n]}
     _cache[key] = (now, res)
     return res
+
+
+# ── 通视/视域分析（Viewshed / Line-of-Sight）────────────────────────────────────
+
+_EARTH_R_M = 6371000.0
+_REFRACTION_K = 0.13  # 标准大气折射系数，与专业通视分析工具的默认值一致
+
+_MAX_VIEWSHED_SAMPLES = 3000  # rays × samples_per_ray 上限：Open-Meteo 分块耗时线性增长
+
+
+def _destination_point(lat: float, lon: float, bearing_deg: float, distance_m: float) -> tuple[float, float]:
+    """从 (lat,lon) 沿方位角 bearing_deg（0=正北，顺时针）走 distance_m 米后的坐标（球面大圆）。"""
+    from math import asin, atan2, cos, degrees, radians, sin
+
+    br = radians(bearing_deg)
+    lat1 = radians(lat)
+    lon1 = radians(lon)
+    ang = distance_m / _EARTH_R_M
+    lat2 = asin(sin(lat1) * cos(ang) + cos(lat1) * sin(ang) * cos(br))
+    lon2 = lon1 + atan2(sin(br) * sin(ang) * cos(lat1), cos(ang) - sin(lat1) * sin(lat2))
+    return degrees(lat2), degrees(lon2)
+
+
+def _curvature_drop_m(distance_m: float) -> float:
+    """地球曲率+大气折射修正下降量（米）：标准视线分析公式，k=0.13。"""
+    return (distance_m ** 2) * (1 - _REFRACTION_K) / (2 * _EARTH_R_M)
+
+
+def _ray_visibility(observer_elev_m: float, samples: list[tuple[float, float]]) -> list[bool]:
+    """沿单条射线由近到远的经典地平线扫描：samples=[(distance_m, effective_elevation_m), ...]，
+    effective_elevation_m 已由调用方叠加目标高度、扣除曲率修正。某点相对观察点的仰角
+    (用 (e-observer)/d 的比值代替 atan，保序不改变判定)若创下沿途新高即为可见，
+    否则被更早、角度更陡的地形挡住。允许"挡住之后翻过更高的山脊又重新可见"。"""
+    out: list[bool] = []
+    max_ratio = float("-inf")
+    for d, e in samples:
+        if d <= 0:
+            out.append(True)
+            continue
+        ratio = (e - observer_elev_m) / d
+        visible = ratio >= max_ratio
+        if visible:
+            max_ratio = ratio
+        out.append(visible)
+    return out
+
+
+@router.get("/viewshed")
+async def viewshed(
+    lat: float = Query(...), lon: float = Query(...),
+    radius_km: float = Query(10, gt=0, le=50),
+    rays: int = Query(72, ge=8, le=144),
+    samples_per_ray: int = Query(24, ge=5, le=60),
+    observer_height_m: float = Query(1.7, ge=0, le=200),
+    target_height_m: float = Query(0, ge=0, le=200),
+):
+    """通视/视域分析（Viewshed）：从观察点按角度环扫，判定沿途各采样点是否可见。
+
+    纯地形几何视线判定（Open-Meteo 免密钥高程栅格 + 地球曲率/大气折射修正
+    k=0.13），**不考虑建筑物、植被或大气能见度遮挡**，仅反映裸地地形本身的
+    通视关系——这一局限必须在前端弹窗/说明文字里保留。
+    """
+    if rays * samples_per_ray > _MAX_VIEWSHED_SAMPLES:
+        return client_error({
+            "type": "FeatureCollection", "features": [],
+            "error": f"rays × samples_per_ray 不能超过 {_MAX_VIEWSHED_SAMPLES}，请调小采样密度",
+        })
+
+    radius_m = radius_km * 1000
+    ray_points: list[list[tuple[float, float, float]]] = []
+    for r in range(rays):
+        bearing = 360.0 * r / rays
+        pts = []
+        for s in range(1, samples_per_ray + 1):
+            d = radius_m * s / samples_per_ray
+            plat, plon = _destination_point(lat, lon, bearing, d)
+            pts.append((plat, plon, d))
+        ray_points.append(pts)
+
+    flat_lats = [lat] + [p[0] for ray in ray_points for p in ray]
+    flat_lons = [lon] + [p[1] for ray in ray_points for p in ray]
+
+    elevs = await _fetch_elevation_batch(flat_lats, flat_lons)
+    if elevs is None or len(elevs) < len(flat_lats):
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": "高程数据获取失败"})
+
+    observer_ground = elevs[0] or 0.0
+    observer_elev = observer_ground + observer_height_m
+
+    idx = 1
+    features: list[dict] = []
+    for ray in ray_points:
+        samples: list[tuple[float, float]] = []
+        for (_plat, _plon, d) in ray:
+            e = elevs[idx]; idx += 1
+            effective = (e if e is not None else observer_ground) + target_height_m - _curvature_drop_m(d)
+            samples.append((d, effective))
+        visibilities = _ray_visibility(observer_elev, samples)
+        for (plat, plon, d), (_d, _e), vis in zip(ray, samples, visibilities, strict=True):
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [plon, plat]},
+                "properties": {"visible": vis, "distance_m": round(d)},
+            })
+
+    return {
+        "type": "FeatureCollection", "features": features,
+        "meta": {
+            "observer": {"lat": lat, "lon": lon, "ground_elevation": observer_ground, "eye_elevation": observer_elev},
+            "rays": rays, "samples_per_ray": samples_per_ray, "radius_km": radius_km,
+            "observer_height_m": observer_height_m, "target_height_m": target_height_m,
+            "count": len(features), "source": "Open-Meteo Elevation",
+            "note": "纯地形几何视线判定(含地球曲率/折射修正 k=0.13)，不考虑建筑/植被/大气遮挡",
+        },
+    }
 
 
 @router.get("/point-terrain")
@@ -1237,6 +1477,42 @@ async def boundaries(level: int = Query(0, ge=0, le=1)):
         return await _cached_get_multi(f"boundaries:{level}", urls, ttl=7 * 86400)
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
+
+
+def _tz_offset_seconds(tzid: str | None) -> float | None:
+    """IANA 时区名 → 当前 UTC 偏移秒数(现算，随夏令时变化)。tzid 非法/为空返回 None。"""
+    if not tzid:
+        return None
+    try:
+        offset = datetime.now(ZoneInfo(tzid)).utcoffset()
+    except Exception:  # noqa: BLE001 — 未知时区名（数据源里偶尔混入非标准值）
+        return None
+    return offset.total_seconds() if offset is not None else None
+
+
+@router.get("/timezones")
+async def timezone_boundaries():
+    """全球时区区划边界(简化版 IANA tzid 多边形，406 个)。数据来自
+    dejurin/simplified-timezone-boundaries（基于 evansiroky/timezone-boundary-builder
+    简化而来，MIT 协议），边界几何缓存 7 天；每个要素附带当前 UTC 偏移量
+    (zoneinfo 现算，随夏令时变化，不随边界几何一起缓存)，供前端按偏移量分色。"""
+    urls = [
+        "https://cdn.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
+        "https://fastly.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
+        "https://raw.githubusercontent.com/dejurin/simplified-timezone-boundaries/main/output.geojson",
+    ]
+    try:
+        raw = await _cached_get_multi("tz-boundaries-raw", urls, ttl=7 * 86400)
+    except Exception as exc:  # noqa: BLE001
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
+
+    feats = []
+    for f in raw.get("features") or []:
+        props = dict(f.get("properties") or {})
+        props["utc_offset_seconds"] = _tz_offset_seconds(props.get("tzid"))
+        feats.append({**f, "properties": props})
+    return {"type": "FeatureCollection", "features": feats,
+            "meta": {"source": "simplified-timezone-boundaries", "count": len(feats)}}
 
 
 @router.get("/airspace")

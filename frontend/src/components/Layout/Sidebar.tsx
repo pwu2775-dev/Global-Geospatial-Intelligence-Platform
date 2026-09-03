@@ -3,11 +3,12 @@
 import { useState, useRef, useEffect } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp,
-  Shield, FlaskConical, Activity, Palette, Home, Radar,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv,
   type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
 import BroadcastPanel from "../Broadcast/BroadcastPanel";
+import CctvPanel from "../Surveillance/CctvPanel";
 import AppearancePanel from "../Appearance/AppearancePanel";
 import ATCPanel from "../ATC/ATCPanel";
 import BaseMapSwitcher from "../MapView/BaseMapSwitcher";
@@ -422,7 +423,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "economy" | "sanctions" | "recon" | "analysis" | "status" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "status" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -452,6 +453,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "broadcast", label: "广电",
     icon: RadioTower,
+  },
+  {
+    id: "cctv", label: "监控",
+    icon: Cctv,
   },
   {
     id: "economy", label: "经济",
@@ -777,6 +782,8 @@ export default function Sidebar() {
             {activeTab === "weather" && <><CycloneList /><WeatherPanel w={currentWeather} /></>}
 
             {activeTab === "broadcast" && <BroadcastPanel />}
+
+            {activeTab === "cctv" && <CctvPanel />}
 
             {activeTab === "economy" && <EconomyPanel />}
 

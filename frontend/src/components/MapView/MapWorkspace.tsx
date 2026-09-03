@@ -26,11 +26,14 @@ import SearchResultMarker from "./SearchResultMarker";
 import WaybackDateGrid from "./WaybackDateGrid";
 import DensityGrid from "./DensityGrid";
 import CoverageBuffers from "./CoverageBuffers";
+import ConflictWarningLayer from "./ConflictWarningLayer";
+import ViewshedLayer from "./ViewshedLayer";
 import OoniCountryLayer from "./OoniCountryLayer";
 import PortsLayer from "./PortsLayer";
 import ShipLayer from "./ShipLayer";
 import TerrainLayer from "./TerrainLayer";
 import GraticuleLayer from "./GraticuleLayer";
+import TimezoneLayer from "./TimezoneLayer";
 import TerminatorLayer from "./TerminatorLayer";
 import RouteNetworkLayer from "./RouteNetworkLayer";
 import PowerGridLayer from "./PowerGridLayer";
@@ -90,6 +93,7 @@ export default function MapWorkspace() {
           <SpatialQuery />
           <TerrainLayer />
           <GraticuleLayer />
+          <TimezoneLayer />
           <TerminatorLayer />
           <RouteNetworkLayer />
           <PowerGridLayer />
@@ -131,6 +135,8 @@ export default function MapWorkspace() {
           <WaybackDateGrid />
           <DensityGrid />
           <CoverageBuffers />
+          <ConflictWarningLayer />
+          <ViewshedLayer />
           <OoniCountryLayer />
         </ErrorBoundary>
 

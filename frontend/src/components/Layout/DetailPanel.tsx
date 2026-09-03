@@ -10,6 +10,7 @@ import apiClient from "../../api/client";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import type { AircraftMeta, ShipDetail, CurrentWeather, ForecastResponse, RadioStation, TvChannel } from "../../types";
 import { coord, observedAt, ageText } from "../../utils/entityFormat";
+import { fmtUtcOffset } from "../../utils/timezoneFormat";
 
 const WX_ZH: Record<number, string> = {
   0:"晴",1:"晴间多云",2:"多云",3:"阴",45:"雾",48:"雨凇雾",
@@ -1046,6 +1047,70 @@ const inspectorBtn: React.CSSProperties = {
   cursor: "pointer",
 };
 
+interface TimezoneInfo {
+  timezone: string;
+  abbreviation: string | null;
+  utc_offset_seconds: number;
+}
+
+/** 点击处的 IANA 时区（后端借 Open-Meteo 的 timezone=auto 解析），点位变化即重新查询。 */
+function useTimezone(lat: number, lon: number) {
+  const [tz, setTz] = useState<TimezoneInfo | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    setTz(null); setError("");
+    apiClient.get("/osint/timezone", { params: { lat, lon } })
+      .then((r) => { if (!cancelled) setTz(r.data); })
+      .catch(() => { if (!cancelled) setError("时区信息加载失败"); });
+    return () => { cancelled = true; };
+  }, [lat, lon]);
+  return { tz, error };
+}
+
+/** 每秒滴答的当前时刻——本地时间的显示交给 Intl 用 IANA 时区名现算，
+ * 比后端下发一次性时间戳再自行加偏移更准确（自动处理夏令时）。 */
+function useTick(enabled: boolean) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!enabled) return;
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, [enabled]);
+  return now;
+}
+
+/** 位置检查器里的当地时间/日期/时区卡片。 */
+function LocalClock({ lat, lon }: { lat: number; lon: number }) {
+  const { tz, error } = useTimezone(lat, lon);
+  const now = useTick(!!tz);
+
+  if (error) return <div style={{ fontSize: 11, color: "var(--red)" }}>{error}</div>;
+  if (!tz) return <div style={{ fontSize: 11, color: "var(--text-3)" }}>加载中…</div>;
+
+  let timeStr = "—", dateStr = "";
+  try {
+    timeStr = new Intl.DateTimeFormat("zh-CN", {
+      timeZone: tz.timezone, hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).format(now);
+    dateStr = new Intl.DateTimeFormat("zh-CN", {
+      timeZone: tz.timezone, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short",
+    }).format(now);
+  } catch { /* 极少数无效时区名时保留占位符 */ }
+
+  return (
+    <div>
+      <div style={{ fontFamily: "var(--font-mono)", fontSize: 22, fontWeight: 700, color: "var(--accent-hi)", letterSpacing: "0.02em" }}>
+        {timeStr}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-2)", marginTop: 2 }}>{dateStr}</div>
+      <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 3 }}>
+        {tz.timezone}{tz.abbreviation ? ` · ${tz.abbreviation}` : ""} · {fmtUtcOffset(tz.utc_offset_seconds)}
+      </div>
+    </div>
+  );
+}
+
 /**
  * 位置检查器：空白处点击的统一入口。
  *
@@ -1078,6 +1143,11 @@ function LocationView({ lat, lon }: { lat: number; lon: number }) {
         <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, marginTop: 2 }}>
           {coord(lat, lon, 5)}
         </div>
+      </div>
+
+      <div>
+        <div style={{ fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.08em", marginBottom: 2 }}>当地时间</div>
+        <LocalClock lat={lat} lon={lon} />
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

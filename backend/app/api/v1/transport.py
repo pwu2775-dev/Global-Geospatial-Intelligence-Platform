@@ -13,6 +13,9 @@
 - Digitraffic (Fintraffic)：芬兰铁路实时列车位置 + 公路 TMS 断面传感器
   （5 分钟滑动窗口的各方向平均车速/流量），完全开放；要求 Accept-Encoding: gzip
   与 Digitraffic-User 标识头。
+- CityBikes (citybik.es)：聚合全球 800+ 家共享单车运营商的免密钥公共 API。
+  网络列表只给运营商中心坐标（低频缓存 6h）；具体站点的车辆/空位需按
+  network id 单独请求（2 分钟缓存 + 单飞合并），避免一次性拉取全部运营商。
 
 均免密钥；上游不可达时返回 502（图层面板标红），不静默返回空集合。
 """
@@ -21,20 +24,22 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import struct
 import time
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
-from app.api.v1._errors import upstream_error
+from app.api.v1._errors import client_error, upstream_error
 from app.api.v1.places import _download_with_retry
 
 router = APIRouter(prefix="/transport", tags=["transport"])
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
 _cache: dict[str, tuple[float, object]] = {}
+_bikeshare_inflight: dict[str, "asyncio.Future[dict]"] = {}
 
 _PORTWATCH_URL = (
     "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
@@ -58,6 +63,9 @@ _DIGITRAFFIC_URL = "https://rata.digitraffic.fi/api/v1/train-locations/latest"
 _DIGITRAFFIC_HEADERS = {"Digitraffic-User": "GGIP", **_UA}
 _TMS_STATIONS_URL = "https://tie.digitraffic.fi/api/tms/v1/stations"
 _TMS_DATA_URL = "https://tie.digitraffic.fi/api/tms/v1/stations/data"
+_CITYBIKES_URL = "https://api.citybik.es/v2/networks"
+# CityBikes 的 network id 是 URL 路径段，先校验格式再拼 URL，防止路径注入
+_BIKESHARE_NETWORK_ID_RE = re.compile(r"^[a-z0-9-]{1,80}$")
 
 
 # ── 最小 protobuf wire-format 解码 ────────────────────────────────────────────
@@ -534,3 +542,116 @@ async def ports_disruptions():
            "meta": {"count": len(feats), "source": "PortWatch (IMF)"}}
     _cache[key] = (now, res)
     return res
+
+
+# ── 共享单车（CityBikes 聚合 800+ 运营商） ─────────────────────────────────────
+
+async def _fetch_citybikes(path: str) -> dict:
+    async with httpx.AsyncClient(timeout=30, headers=_UA) as c:
+        r = await c.get(f"{_CITYBIKES_URL}{path}")
+        r.raise_for_status()
+        return r.json()
+
+
+def _bikeshare_network_feature(network: dict) -> dict | None:
+    loc = network.get("location") or {}
+    lat, lon = loc.get("latitude"), loc.get("longitude")
+    network_id = network.get("id")
+    if lat is None or lon is None or not network_id:
+        return None
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        "properties": {
+            "id": network_id,
+            "name": network.get("name") or network_id,
+            "city": loc.get("city"),
+            "country": loc.get("country"),
+            "company": ", ".join(network.get("company") or []) or None,
+        },
+    }
+
+
+@router.get("/bikeshare/networks")
+async def bikeshare_networks():
+    """全球共享单车运营商清单（CityBikes 聚合，仅运营商中心坐标）。
+
+    具体站点的实时车辆/空位数据量太大不能一次性拉全，需要按 network id
+    调用 /bikeshare/stations 单独请求；本列表变化很慢，缓存 6 小时。
+    """
+    key, now = "tr:bike:networks", time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 21600:
+        return hit[1]
+
+    try:
+        data = await _fetch_citybikes("")
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({
+            "type": "FeatureCollection", "features": [],
+            "meta": {"count": 0, "source": "CityBikes (citybik.es)",
+                     "error": f"CityBikes 暂不可达: {exc}"}}, status=502)
+
+    feats = [f for n in data.get("networks") or [] if (f := _bikeshare_network_feature(n))]
+    res = {"type": "FeatureCollection", "features": feats,
+           "meta": {"count": len(feats), "source": "CityBikes (citybik.es)"}}
+    _cache[key] = (now, res)
+    return res
+
+
+def _bikeshare_station_feature(station: dict) -> dict | None:
+    lat, lon = station.get("latitude"), station.get("longitude")
+    if lat is None or lon is None:
+        return None
+    free = station.get("free_bikes")
+    empty = station.get("empty_slots")
+    total = free + empty if isinstance(free, int) and isinstance(empty, int) else None
+    ratio = (free / total) if total else None
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        "properties": {
+            "id": station.get("id"),
+            "name": station.get("name"),
+            "free_bikes": free,
+            "empty_slots": empty,
+            "ratio": ratio,
+        },
+    }
+
+
+async def _load_bikeshare_stations(key: str, network: str) -> dict:
+    data = await _fetch_citybikes(f"/{network}")
+    net = data.get("network") or {}
+    feats = [f for s in net.get("stations") or [] if (f := _bikeshare_station_feature(s))]
+    res = {"type": "FeatureCollection", "features": feats,
+           "meta": {"count": len(feats), "source": "CityBikes (citybik.es)",
+                    "network": network, "network_name": net.get("name")}}
+    _cache[key] = (time.time(), res)
+    return res
+
+
+@router.get("/bikeshare/stations")
+async def bikeshare_stations(network: str = Query(..., min_length=1, max_length=80)):
+    """指定共享单车运营商的实时站点可用车辆/空位（CityBikes）。"""
+    if not _BIKESHARE_NETWORK_ID_RE.fullmatch(network):
+        return client_error({"type": "FeatureCollection", "features": [],
+                             "error": "network 参数格式非法"})
+
+    key, now = f"tr:bike:stations:{network}", time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 120:      # 2 分钟：贴近典型 GBFS 站点刷新节奏
+        return hit[1]
+
+    future = _bikeshare_inflight.get(key)
+    if future is None:
+        future = asyncio.ensure_future(_load_bikeshare_stations(key, network))
+        _bikeshare_inflight[key] = future
+        future.add_done_callback(lambda _key=key: _bikeshare_inflight.pop(_key, None))
+    try:
+        return await asyncio.shield(future)
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({
+            "type": "FeatureCollection", "features": [],
+            "meta": {"count": 0, "source": "CityBikes (citybik.es)", "network": network,
+                     "error": f"CityBikes 暂不可达: {exc}"}}, status=502)

@@ -29,6 +29,9 @@ const EXPLICIT: Record<string, string> = {
   "ggip-who": "osint-outbreaks",
   "ggip-disaster": "osint-disaster-extents",
   "ggip-sentinel2-scenes": "osint-sentinel2-scenes",
+  // 交通 / 共享单车
+  "transport-bikeshare-networks-src": "transport-bikeshare",
+  "transport-bikeshare-stations-src": "transport-bikeshare",
   // 军事
   "ggip-mil-ac": "mil-aircraft",
   // 航天
@@ -109,6 +112,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/osint/buildings": ["infrastructure-buildings"],
   "/osint/radar": ["osint-radar"],
   "/space/satellites": ["space-satellites"],
+  "/space/launches": ["space-launch-events"],
   "/humanitarian/acled": ["conflict-events"],
   "/humanitarian/reliefweb": ["osint-humanitarian"],
   "/humanitarian/who": ["osint-outbreaks"],
@@ -119,6 +123,8 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/transport/trains/finland": ["trains-fi"],
   "/transport/road/tms": ["road-tms"],
   "/transport/ports/disruptions": ["transport-disruptions"],
+  "/transport/bikeshare/networks": ["transport-bikeshare"],
+  "/transport/bikeshare/stations": ["transport-bikeshare"],
   "/osint/eonet": ["osint-eonet"],
   "/osint/firms": ["osint-firms"],
   "/recon/ipintel": ["osint-recon"],

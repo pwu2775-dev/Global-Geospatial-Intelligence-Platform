@@ -8,7 +8,13 @@ from __future__ import annotations
 
 import struct
 
-from app.api.v1.transport import _decode_ovapi_vehicles, _extract_tms_sensor_values, _join_chokepoint_daily
+from app.api.v1.transport import (
+    _bikeshare_network_feature,
+    _bikeshare_station_feature,
+    _decode_ovapi_vehicles,
+    _extract_tms_sensor_values,
+    _join_chokepoint_daily,
+)
 
 
 def varint(value: int) -> bytes:
@@ -193,3 +199,46 @@ def test_extract_tms_missing_direction2_and_empty():
         "speed1": None, "speed2": None, "flow1": None, "flow2": None}
     assert _extract_tms_sensor_values(None) == {
         "speed1": None, "speed2": None, "flow1": None, "flow2": None}
+
+
+# ── 共享单车（CityBikes 聚合） ─────────────────────────────────────────────────
+
+def test_bikeshare_network_feature_normalizes_location_and_company():
+    network = {
+        "id": "abu-dhabi-careem-bike", "name": "Abu Dhabi Careem BIKE",
+        "location": {"latitude": 24.4866, "longitude": 54.3728, "city": "Abu Dhabi", "country": "AE"},
+        "company": ["Careem"],
+    }
+    feat = _bikeshare_network_feature(network)
+    assert feat["geometry"] == {"type": "Point", "coordinates": [54.3728, 24.4866]}
+    assert feat["properties"]["id"] == "abu-dhabi-careem-bike"
+    assert feat["properties"]["city"] == "Abu Dhabi"
+    assert feat["properties"]["company"] == "Careem"
+
+
+def test_bikeshare_network_feature_rejects_missing_coordinates():
+    assert _bikeshare_network_feature({"id": "x", "location": {}}) is None
+
+
+def test_bikeshare_station_feature_computes_ratio():
+    feat = _bikeshare_station_feature({
+        "id": "s1", "name": "AUH - ADIA HQ", "latitude": 24.486, "longitude": 54.35,
+        "free_bikes": 3, "empty_slots": 7,
+    })
+    assert feat["geometry"]["coordinates"] == [54.35, 24.486]
+    assert feat["properties"]["free_bikes"] == 3
+    assert feat["properties"]["empty_slots"] == 7
+    assert feat["properties"]["ratio"] == 0.3
+
+
+def test_bikeshare_station_feature_handles_unknown_capacity():
+    feat = _bikeshare_station_feature({
+        "id": "s2", "name": "Virtual dock", "latitude": 1.0, "longitude": 2.0,
+        "free_bikes": None, "empty_slots": None,
+    })
+    assert feat["properties"]["ratio"] is None
+    assert feat["properties"]["free_bikes"] is None
+
+
+def test_bikeshare_station_feature_rejects_missing_coordinates():
+    assert _bikeshare_station_feature({"id": "s3", "free_bikes": 1}) is None

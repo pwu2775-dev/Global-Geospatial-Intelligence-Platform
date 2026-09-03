@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from app.api.v1.osint import (
-    _cctv_michigan, _cctv_newzealand, _cctv_oregon, _cctv_taiwan, _normalize_eonet,
+    _cctv_caltrans, _cctv_hongkong, _cctv_michigan, _cctv_newzealand, _cctv_oregon,
+    _cctv_taiwan, _normalize_eonet,
 )
 
 
@@ -87,6 +88,70 @@ def test_cctv_oregon():
     name, lon, lat, img, source, city = out[0]
     assert img == "https://tripcheck.com/RoadCams/cams/AstoriaUS101MeglerBrNB_pid392.jpg"
     assert name == "US101 at Astoria" and city == "Oregon"
+
+
+def test_cctv_hongkong_xml():
+    xml = """<?xml version="1.0"?><image_list>
+    <image><key>H429F</key><url>https://tdcctv.data.one.gov.hk/H429F.JPG</url>
+        <latitude>22.2802</latitude><longitude>114.1544</longitude>
+        <description>Connaught Rd Central [H429F]</description><district>Central</district></image>
+    <image><key>DUP</key><url>https://tdcctv.data.one.gov.hk/DUP.JPG</url>
+        <latitude>22.28</latitude><longitude>114.15</longitude>
+        <description>Duplicate key first occurrence</description></image>
+    <image><key>DUP</key><url>https://tdcctv.data.one.gov.hk/DUP2.JPG</url>
+        <latitude>22.28</latitude><longitude>114.15</longitude>
+        <description>Duplicate key should be dropped</description></image>
+    <image><key>OOB</key><url>https://x/OOB.JPG</url>
+        <latitude>39.9</latitude><longitude>116.4</longitude>
+        <description>Outside HK bounding box, must be dropped</description></image>
+    <image><key>BAD</key><url></url><latitude>22.3</latitude><longitude>114.1</longitude>
+        <description>Missing url, must be dropped</description></image>
+    </image_list>"""
+    out = _cctv_hongkong(xml)
+    assert len(out) == 2
+    name, lon, lat, img, source, city = out[0]
+    assert name == "Connaught Rd Central"  # 末尾 [H429F] 被裁掉
+    assert (lon, lat) == (114.1544, 22.2802)
+    assert img == "https://tdcctv.data.one.gov.hk/H429F.JPG"
+    assert source == "运输署 香港" and city == "Central"
+
+
+def test_cctv_hongkong_falls_back_to_city_when_no_district():
+    xml = """<image_list><image><key>K1</key><url>https://x/k1.jpg</url>
+        <latitude>22.33</latitude><longitude>114.16</longitude>
+        <description>No district tag</description></image></image_list>"""
+    out = _cctv_hongkong(xml)
+    assert len(out) == 1
+    assert out[0][5] == "Hong Kong"
+
+
+def test_cctv_caltrans():
+    data = {"features": [
+        {"attributes": {"OBJECTID": 1, "latitude": 38.58, "longitude": -121.49,
+                        "currentImageURL": "https://cwwp2.dot.ca.gov/data/d3/cctv/image/1.jpg",
+                        "locationName": "US-50 at Watt Ave", "nearbyPlace": "Sacramento"}},
+        {"attributes": {"OBJECTID": 2, "latitude": None, "longitude": -122.0,
+                        "currentImageURL": "https://x/2.jpg", "locationName": "Missing lat"}},
+        {"attributes": {"OBJECTID": 3, "latitude": 34.0, "longitude": -118.2,
+                        "currentImageURL": None, "locationName": "Missing image"}},
+    ]}
+    out = _cctv_caltrans(data)
+    assert len(out) == 1
+    name, lon, lat, img, source, city = out[0]
+    assert name == "US-50 at Watt Ave"
+    assert (lon, lat) == (-121.49, 38.58)
+    assert img == "https://cwwp2.dot.ca.gov/data/d3/cctv/image/1.jpg"
+    assert source == "Caltrans 加州" and city == "Sacramento"
+
+
+def test_cctv_caltrans_falls_back_to_county_when_no_nearby_place():
+    data = {"features": [
+        {"attributes": {"OBJECTID": 9, "latitude": 41.0, "longitude": -122.0,
+                        "currentImageURL": "https://x/9.jpg", "locationName": "SR-96",
+                        "county": "Siskiyou"}},
+    ]}
+    out = _cctv_caltrans(data)
+    assert out[0][5] == "Siskiyou"
 
 
 def test_cctv_michigan():

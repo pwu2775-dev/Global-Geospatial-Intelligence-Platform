@@ -200,6 +200,15 @@ export default function MapInteractions() {
       // 三维地球上刚点中了自定义 WebGL 图层里的航天器/航空器 → 让位，不要覆盖为天气
       if (!f && (Date.now() - satPick.t < 350 || Date.now() - acPick.t < 350)) return;
       if (!f) {
+        // 三维地球模式下，点在球体轮廓之外的星空背景上时，MapLibre 仍会给
+        // e.lngLat 算出一个（并不真实存在的）经纬度——不做这个判断就会把点
+        // 击星空当成点了地表某处，弹出位置检查器（2026-09-03 用户反馈）。
+        // isPointOnMapSurface 是 MapLibre 官方提供的"这个屏幕点是否真的落在
+        // 地图/地球表面"判断，globe 模式下落在球体外、或俯仰视角下点在地平线
+        // 以上时都会返回 false，两种情况都不该弹出位置检查器。
+        try {
+          if (!map.transform.isPointOnMapSurface(e.point)) return;
+        } catch { /* 判断本身失败时不影响原有行为，继续按点位置处理 */ }
         // 空白处统一进入位置检查器，由用户显式选择要查什么，
         // 不再因 broadcast-radio 图层是否开启而产生不同结果。
         setSelected({ kind: "location", lat: e.lngLat.lat, lon: e.lngLat.lng });

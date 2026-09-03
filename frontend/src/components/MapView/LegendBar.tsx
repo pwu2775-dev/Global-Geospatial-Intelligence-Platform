@@ -112,6 +112,8 @@ export default function LegendBar() {
     <Section key="mn" title="军事核设施"><Item swatch={<Dot c="#c060ff" stroke="#e0b0ff" />} label="核/武器相关设施" /></Section>);
   if (has("space-launch")) sections.push(
     <Section key="sl" title="航天发射场"><Item swatch={<Dot c="#00d0ff" stroke="#aef0ff" />} label="主要发射场" /></Section>);
+  if (has("space-launch-events")) sections.push(
+    <Section key="sle" title="近期发射计划"><Item swatch={<Dot c="#ff9500" stroke="#ffd9a0" />} label="计划发射事件（Launch Library 2）" /></Section>);
   if (has("space-satellites")) sections.push(
     <Section key="sat" title="在轨航天器">
       <Item swatch={<Dot c="#ff5060" />} label="空间站" />
@@ -263,6 +265,14 @@ export default function LegendBar() {
       <Item swatch={<Dot c="#ffd60a" />} label="其他警报" />
     </Section>);
 
+  // ── 共享单车（配色取自 BikeshareLayer）──
+  if (has("transport-bikeshare")) sections.push(
+    <Section key="bike" title="共享单车（CityBikes）">
+      <Item swatch={<Dot c="#30d67a" stroke="#0c3a20" />} label="运营商（点击下钻站点）" />
+      <Grad stops={["#ff453a", "#ffd60a", "#30d67a"]} labels={["站点空", "站点满"]} />
+      <Item swatch={<Dot c="#5a6470" />} label="容量未知" />
+    </Section>);
+
   // ── 网络情报（配色取自 OoniCountryLayer / FeatureLayers）──
   if (has("osint-ooni") || has("osint-cyber") || has("osint-outages") || has("osint-gdelt") || has("osint-telegram") || has("osint-recon") || has("osint-eonet")) sections.push(
     <Section key="net" title="网络情报">
@@ -321,6 +331,12 @@ export default function LegendBar() {
     <Section key="td" title="潮汐站（美国）"><Item swatch={<Dot c="#38d6e0" stroke="#06212a" />} label="NOAA 验潮站" /></Section>);
 
   // ── 行政区划（配色取自 BoundariesLayer）──
+  if (has("grid-timezones")) sections.push(
+    <Section key="tz" title="时区区划（当前 UTC 偏移）">
+      <Grad stops={["#7a2ce0", "#2c6ce0", "#2ce0c8", "#e0d02c", "#e0662c", "#e02c6c"]} labels={["UTC-12", "UTC+14"]} />
+      <Item swatch={<Bar c="#ffd60a" dash />} label="国际日期变更线（近似路径）" />
+    </Section>);
+
   if (has("admin-countries") || has("admin-provinces")) sections.push(
     <Section key="adm" title="行政区划（Natural Earth）">
       {has("admin-countries") && <Item swatch={<Bar c="#c8d6e6" />} label="国界" />}

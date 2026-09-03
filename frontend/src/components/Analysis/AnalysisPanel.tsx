@@ -5,8 +5,11 @@
  */
 
 import { useState } from "react";
-import { LayoutGrid, Radar, Network, Satellite } from "lucide-react";
-import { useAnalysisStore, type DensitySource, type CoverageFacility } from "../../store/analysisStore";
+import { LayoutGrid, Radar, Network, Satellite, TriangleAlert, Eye } from "lucide-react";
+import {
+  useAnalysisStore,
+  type DensitySource, type CoverageFacility, type ConflictDomain, type ViewshedPrecision,
+} from "../../store/analysisStore";
 import { useMapStore } from "../../store/mapStore";
 import { useSentinel2Store } from "../../store/sentinel2Store";
 import { useMap } from "../MapView/MapView";
@@ -237,6 +240,192 @@ function CoverageSection() {
   );
 }
 
+const CONFLICT_DOMAIN_DEFAULT_CPA_KM: Record<ConflictDomain, number> = { aircraft: 9.3, ships: 1.85 };
+
+function ConflictSection() {
+  const map = useMap();
+  const enabled = useAnalysisStore((s) => s.conflictEnabled);
+  const domain = useAnalysisStore((s) => s.conflictDomain);
+  const maxCpaKm = useAnalysisStore((s) => s.conflictMaxCpaKm);
+  const maxTcpaMin = useAnalysisStore((s) => s.conflictMaxTcpaMin);
+  const stats = useAnalysisStore((s) => s.conflictStats);
+  const setEnabled = useAnalysisStore((s) => s.setConflictEnabled);
+  const setDomain = useAnalysisStore((s) => s.setConflictDomain);
+  const setMaxCpaKm = useAnalysisStore((s) => s.setConflictMaxCpaKm);
+  const setMaxTcpaMin = useAnalysisStore((s) => s.setConflictMaxTcpaMin);
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TriangleAlert size={12} strokeWidth={1.8} />会遇冲突预警</div>
+      <Toggle label="显示 CPA/TCPA 预警" sub="按当前航向/航速线性外推，找出正在收敛的同域目标对" checked={enabled} onChange={setEnabled} />
+
+      {enabled && (
+        <>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>比对对象</div>
+          <div style={{ display: "flex", gap: 1, marginBottom: 8 }}>
+            {([["aircraft", "航班"], ["ships", "船舶"]] as [ConflictDomain, string][]).map(([id, name]) => (
+              <button key={id} onClick={() => { setDomain(id); setMaxCpaKm(CONFLICT_DOMAIN_DEFAULT_CPA_KM[id]); }} style={segBtn(domain === id)}>{name}</button>
+            ))}
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
+            <span>最近会遇距离阈值</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{maxCpaKm.toFixed(1)} km</span>
+          </div>
+          <input type="range" min={0.5} max={30} step={0.5} value={maxCpaKm}
+            onChange={(e) => setMaxCpaKm(Number(e.target.value))}
+            style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
+
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
+            <span>预警时间窗口</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{maxTcpaMin} 分钟</span>
+          </div>
+          <input type="range" min={1} max={60} step={1} value={maxTcpaMin}
+            onChange={(e) => setMaxTcpaMin(Number(e.target.value))}
+            style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 10 }} />
+
+          <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" }}>
+            {!stats ? (
+              <div style={{ fontSize: 10, color: "var(--text-3)" }}>统计中…</div>
+            ) : stats.overflow ? (
+              <Hint text={`当前视野内 ${stats.scannedCount} 个目标，超出两两比对上限——缩小视野或切换比对对象后再看`} />
+            ) : (
+              <>
+                <StatRow label="参与比对目标数" value={`${stats.scannedCount} 个`} />
+                <StatRow label="预警目标对" value={`${stats.pairs.length} 组`} />
+                {stats.pairs.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>当前阈值内没有正在收敛的目标对</div>}
+                {stats.pairs.map((pair) => (
+                  <div key={`${pair.aId}-${pair.bId}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 10, padding: "4px 0", borderTop: "1px solid var(--border-2)" }}>
+                    <div style={{ minWidth: 0, overflow: "hidden" }}>
+                      <div style={{ color: "var(--text-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pair.aLabel} ↔ {pair.bLabel}</div>
+                      <div style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)", marginTop: 1 }}>
+                        {fmtCpa(pair.cpaMeters)} · {Math.round(pair.tcpaSeconds / 60)} 分钟后
+                      </div>
+                    </div>
+                    <button onClick={() => map?.flyTo({ center: pair.midpoint, zoom: Math.max(map.getZoom(), 8), duration: 800 })}
+                      style={{ ...segBtn(false), flex: "none", padding: "3px 6px" }}>定位</button>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+          <Hint text="基于当前航向/航速线性外推，不代表真实避让意图或未来机动；仅供态势参考，不构成飞行/航行安全建议。" />
+        </>
+      )}
+    </div>
+  );
+}
+
+function fmtCpa(meters: number): string {
+  return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters.toFixed(0)} m`;
+}
+
+const VIEWSHED_PRECISION: Record<ViewshedPrecision, { label: string; rays: number; samples: number }> = {
+  low: { label: "低", rays: 36, samples: 16 },
+  medium: { label: "中", rays: 72, samples: 24 },
+  high: { label: "高", rays: 108, samples: 26 },
+};
+
+function ViewshedSection() {
+  const map = useMap();
+  const enabled = useAnalysisStore((s) => s.viewshedEnabled);
+  const precision = useAnalysisStore((s) => s.viewshedPrecision);
+  const radiusKm = useAnalysisStore((s) => s.viewshedRadiusKm);
+  const observerHeightM = useAnalysisStore((s) => s.viewshedObserverHeightM);
+  const targetHeightM = useAnalysisStore((s) => s.viewshedTargetHeightM);
+  const result = useAnalysisStore((s) => s.viewshedResult);
+  const loading = useAnalysisStore((s) => s.viewshedLoading);
+  const error = useAnalysisStore((s) => s.viewshedError);
+  const setEnabled = useAnalysisStore((s) => s.setViewshedEnabled);
+  const setPrecision = useAnalysisStore((s) => s.setViewshedPrecision);
+  const setRadiusKm = useAnalysisStore((s) => s.setViewshedRadiusKm);
+  const setObserverHeightM = useAnalysisStore((s) => s.setViewshedObserverHeightM);
+  const setTargetHeightM = useAnalysisStore((s) => s.setViewshedTargetHeightM);
+  const setResult = useAnalysisStore((s) => s.setViewshedResult);
+  const setLoading = useAnalysisStore((s) => s.setViewshedLoading);
+  const setError = useAnalysisStore((s) => s.setViewshedError);
+
+  const run = async () => {
+    if (!map) { setError("地图尚未就绪"); return; }
+    const { lng, lat } = map.getCenter();
+    const { rays, samples } = VIEWSHED_PRECISION[precision];
+    setLoading(true); setError("");
+    try {
+      const { data } = await apiClient.get("/osint/viewshed", {
+        params: {
+          lat, lon: lng, radius_km: radiusKm, rays, samples_per_ray: samples,
+          observer_height_m: observerHeightM, target_height_m: targetHeightM,
+        },
+        timeout: 40000,
+      });
+      setResult(data);
+    } catch (err: any) {
+      setResult(null);
+      setError(err?.response?.status >= 500 ? "高程信源暂不可达，未把空结果当作无视线遮挡。" : "参数无效或采样密度过高，请调低精度或半径。");
+    } finally { setLoading(false); }
+  };
+
+  const visibleCount = result?.features.filter((f) => (f.properties as any)?.visible).length ?? 0;
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Eye size={12} strokeWidth={1.8} />通视/视域分析</div>
+      <Toggle label="显示视域分析图层" sub="以当前地图中心为观察点，判定周边地形通视范围" checked={enabled} onChange={setEnabled} />
+
+      {enabled && (
+        <>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>采样精度</div>
+          <div style={{ display: "flex", gap: 1, marginBottom: 8 }}>
+            {(Object.keys(VIEWSHED_PRECISION) as ViewshedPrecision[]).map((id) => (
+              <button key={id} onClick={() => setPrecision(id)} style={segBtn(precision === id)}>{VIEWSHED_PRECISION[id].label}</button>
+            ))}
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
+            <span>分析半径</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{radiusKm} km</span>
+          </div>
+          <input type="range" min={1} max={50} step={1} value={radiusKm}
+            onChange={(e) => setRadiusKm(Number(e.target.value))}
+            style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
+
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
+            <span>观察者高度（地面以上）</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{observerHeightM} m</span>
+          </div>
+          <input type="range" min={0} max={100} step={0.1} value={observerHeightM}
+            onChange={(e) => setObserverHeightM(Number(e.target.value))}
+            style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
+
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
+            <span>目标高度（地面以上）</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{targetHeightM} m</span>
+          </div>
+          <input type="range" min={0} max={100} step={0.1} value={targetHeightM}
+            onChange={(e) => setTargetHeightM(Number(e.target.value))}
+            style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
+
+          <button onClick={run} disabled={loading} style={{ ...segBtn(false), width: "100%", marginBottom: 5 }}>
+            {loading ? "正在计算通视范围…" : "以地图中心为观察点运行分析"}
+          </button>
+          {error && <Hint text={error} />}
+
+          {result && (
+            <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 5 }}>
+              <StatRow label="观察点地面高程" value={result.meta.observer.ground_elevation != null ? `${result.meta.observer.ground_elevation.toFixed(0)} m` : "—"} />
+              <StatRow label="观察点视点高程" value={`${result.meta.observer.eye_elevation.toFixed(1)} m`} />
+              <StatRow label="采样点总数" value={`${result.meta.count} 个`} />
+              <StatRow label="可见采样点" value={`${visibleCount} 个（${result.meta.count ? Math.round((visibleCount / result.meta.count) * 100) : 0}%）`} />
+              <StatRow label="分析半径" value={`${result.meta.radius_km} km`} />
+            </div>
+          )}
+          <Hint text="纯地形几何视线判定(含地球曲率/大气折射修正)，不考虑建筑物、植被或大气能见度遮挡；仅显示逐点可见判定结果，不是封闭轮廓——翻过近处山脊后更远处重新可见的地形会单独标出。" />
+        </>
+      )}
+    </div>
+  );
+}
+
 function OoniKpis({ counts, countryCount, asnCount }: { counts: OoniCounts; countryCount?: number; asnCount?: number }) {
   const rate = counts.anomaly_rate == null ? "—" : `${(counts.anomaly_rate * 100).toFixed(1)}%`;
   return (
@@ -347,6 +536,8 @@ export default function AnalysisPanel() {
     <div>
       <DensitySection />
       <CoverageSection />
+      <ConflictSection />
+      <ViewshedSection />
       <OoniSection />
       <Sentinel2Section />
       <TransportSection />

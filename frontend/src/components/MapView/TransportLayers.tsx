@@ -1,24 +1,25 @@
 /**
- * 交通基础设施实时状态图层（五个独立开关）：
+ * 交通基础设施实时状态图层（六个独立开关）：
  *  - transport-ports         全球港口在港船舶数（PortWatch/IMF，卫星 AIS 口径，日级估算）
  *  - transit-nl              荷兰全国列车/地铁/有轨电车/公交车辆实时位置（OVapi GTFS-RT）
  *  - trains-fi               芬兰铁路实时列车位置（Digitraffic/Fintraffic）
  *  - road-tms                芬兰路网 TMS 交通传感器（Digitraffic/Fintraffic，车速/流量）
  *  - transport-disruptions   全球港口运营中断事件区（PortWatch/IMF，气旋/洪水/干旱）
+ *  - transport-bikeshare     全球共享单车运营商 + 按需下钻的实时站点（CityBikes 聚合）
  *
  * 结构约定与 RadioStationLayer 同款：取数只写 dataRef，ensure() 幂等建图层交给
  * useReconcile（styledata/idle 兜底），点击处理器与图层创建时机解耦、只注册一次。
  * 车辆/传感器类图层用 usePolling 周期刷新（页面不可见时自动停表）。
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { useReconcile } from "../../hooks/useReconcile";
 import { usePolling } from "../../hooks/usePolling";
-import { esc } from "../../utils/html";
+import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 
 export const PORTS_SRC = "transport-ports-src", PORTS_LYR = "transport-ports-flyr";
@@ -27,10 +28,15 @@ export const FITRAIN_SRC = "trains-fi-src", FITRAIN_LYR = "trains-fi-flyr";
 export const ROAD_SRC = "road-tms-src", ROAD_LYR = "road-tms-flyr";
 export const DISR_SRC = "transport-disruptions-src";
 export const DISR_FILL = "transport-disruptions-fill", DISR_LINE = "transport-disruptions-line";
-export const TRANSPORT_PICK_LAYERS = [PORTS_LYR, TRANSIT_LYR, FITRAIN_LYR, ROAD_LYR, DISR_FILL, DISR_LINE];
+export const BIKE_NET_SRC = "transport-bikeshare-networks-src", BIKE_NET_LYR = "transport-bikeshare-networks-flyr";
+export const BIKE_STA_SRC = "transport-bikeshare-stations-src", BIKE_STA_LYR = "transport-bikeshare-stations-flyr";
+export const TRANSPORT_PICK_LAYERS = [
+  PORTS_LYR, TRANSIT_LYR, FITRAIN_LYR, ROAD_LYR, DISR_FILL, DISR_LINE, BIKE_NET_LYR, BIKE_STA_LYR,
+];
 
 const OWNER_PORTS = "transport-ports", OWNER_TRANSIT = "transit-nl", OWNER_FITRAIN = "trains-fi";
-const OWNER_ROAD = "road-tms", OWNER_DISR = "transport-disruptions";
+const OWNER_ROAD = "road-tms", OWNER_DISR = "transport-disruptions", OWNER_BIKE = "transport-bikeshare";
+const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 function fmtTime(unix: unknown): string {
   const n = Number(unix);
@@ -559,6 +565,178 @@ function DisruptionsLayer() {
   return null;
 }
 
+// ── 全球共享单车（CityBikes 聚合 800+ 运营商） ─────────────────────────────────
+// 两级下钻：运营商中心点一次性加载（变化很慢，命中后端 6h 缓存）；点击某个运营商
+// 才按需拉取它的实时站点（车辆/空位），单独一层展示——不会一次性拉取全部
+// 800+ 家运营商的站点明细，那既没必要也会把上游打崩。
+
+function bikeStationRatio(ratio: unknown): string {
+  if (ratio == null) return "—";
+  return `${Math.round(Number(ratio) * 100)}%`;
+}
+
+function BikeshareLayer() {
+  const map = useMap();
+  const active = useMapStore((s) => s.activeLayerIds.has("transport-bikeshare"));
+  const networksRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const loadingRef = useRef(false);
+  const retryRef = useRef<number | null>(null);
+  const stationsAbortRef = useRef<AbortController | null>(null);
+  const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
+
+  const load = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    try {
+      const r = await apiClient.get("/transport/bikeshare/networks", { timeout: 30000 });
+      networksRef.current = r.data as GeoJSON.FeatureCollection;
+      ensureRef.current();
+    } catch (err) {
+      const status = (err as { response?: { status?: number } } | null)?.response?.status;
+      if (!(status && status < 500)) {
+        if (retryRef.current != null) window.clearTimeout(retryRef.current);
+        retryRef.current = window.setTimeout(() => loadRef.current(), 10000);
+      }
+    } finally { loadingRef.current = false; }
+  }, []);
+
+  const ensure = useCallback(() => {
+    if (!map || !map.isStyleLoaded()) return;
+    const on = useMapStore.getState().activeLayerIds.has("transport-bikeshare");
+    if (!on) {
+      for (const id of [BIKE_STA_LYR, BIKE_NET_LYR]) if (map.getLayer(id)) map.removeLayer(id);
+      for (const id of [BIKE_STA_SRC, BIKE_NET_SRC]) if (map.getSource(id)) map.removeSource(id);
+      return;
+    }
+    if (!map.getSource(BIKE_NET_SRC)) {
+      map.addSource(BIKE_NET_SRC, { type: "geojson", data: networksRef.current || EMPTY_FC });
+      map.addLayer({
+        id: BIKE_NET_LYR, type: "circle", source: BIKE_NET_SRC,
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3, 8, 6, 14, 9],
+          "circle-color": "#30d67a",
+          "circle-opacity": 0.55,
+          "circle-stroke-color": "#0c3a20",
+          "circle-stroke-width": 1,
+        },
+      });
+    } else if (networksRef.current) {
+      (map.getSource(BIKE_NET_SRC) as maplibregl.GeoJSONSource).setData(networksRef.current);
+    }
+    if (!map.getSource(BIKE_STA_SRC)) {
+      map.addSource(BIKE_STA_SRC, { type: "geojson", data: EMPTY_FC });
+      map.addLayer({
+        id: BIKE_STA_LYR, type: "circle", source: BIKE_STA_SRC,
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 16, 8],
+          // 可用车辆占比：0 红(空)→ 0.4 黄 → 1 绿(满)，无法判断容量给中性灰
+          "circle-color": [
+            "case", ["==", ["get", "ratio"], null], "#5a6470",
+            ["interpolate", ["linear"], ["get", "ratio"], 0, "#ff453a", 0.4, "#ffd60a", 1, "#30d67a"],
+          ],
+          "circle-opacity": 0.9,
+          "circle-stroke-color": "#0a1f12",
+          "circle-stroke-width": 0.8,
+        },
+      } as any);
+    }
+  }, [map]);
+
+  const ensureRef = useRef(ensure);
+  ensureRef.current = ensure;
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  useReconcile(map, ensure);
+  useEffect(() => {
+    if (!map) return;
+    if (active) load();
+    else setSelected(null);
+    ensure();
+  }, [map, active, load, ensure]);
+  useEffect(() => () => {
+    if (retryRef.current != null) { window.clearTimeout(retryRef.current); retryRef.current = null; }
+    stationsAbortRef.current?.abort();
+  }, []);
+
+  // 站点级数据只对"当前选中的运营商"按需拉取，5xx 会话内静默(popup 已在点击处报过错)，
+  // 无需再挂 5xx 自动重试——用户会再次点击或等下一轮轮询。
+  const fetchStations = useCallback(async (id: string): Promise<GeoJSON.FeatureCollection | null> => {
+    stationsAbortRef.current?.abort();
+    const controller = new AbortController();
+    stationsAbortRef.current = controller;
+    try {
+      const r = await apiClient.get("/transport/bikeshare/stations", {
+        params: { network: id }, signal: controller.signal, timeout: 20000,
+      });
+      return r.data as GeoJSON.FeatureCollection;
+    } catch (err: any) {
+      if (controller.signal.aborted || err?.code === "ERR_CANCELED") return null;
+      return null;
+    }
+  }, []);
+
+  // 已选运营商时 60s 静默刷新站点可用性(GBFS 通常分钟级更新)，不重开弹窗打扰用户
+  usePolling(async () => {
+    if (!selected || !map) return;
+    const fc = await fetchStations(selected.id);
+    if (!fc) return;
+    (map.getSource(BIKE_STA_SRC) as maplibregl.GeoJSONSource | undefined)?.setData(fc);
+  }, 60000, { enabled: active && !!selected, immediate: false });
+
+  useEffect(() => {
+    if (!map) return;
+    const onClickNetwork = async (e: maplibregl.MapLayerMouseEvent) => {
+      const f = e.features?.[0]; if (!f) return;
+      const p = f.properties as any;
+      const coord = (f.geometry as GeoJSON.Point).coordinates as [number, number];
+      const id = String(p.id), name = String(p.name ?? id);
+      setSelected({ id, name });
+      showSharedPopup(map, coord,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>${row("城市", p.city)}${row("运营方", p.company)}<div style="margin-top:6px;font-size:10px;color:var(--text-2)">正在加载实时站点…</div></div>`,
+        OWNER_BIKE, { offset: 10, maxWidth: "260px" });
+      const fc = await fetchStations(id);
+      const src = map.getSource(BIKE_STA_SRC) as maplibregl.GeoJSONSource | undefined;
+      if (!fc) {
+        src?.setData(EMPTY_FC);
+        showSharedPopup(map, coord,
+          `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>${row("城市", p.city)}${row("运营方", p.company)}<div style="margin-top:6px;font-size:10px;color:var(--red)">该运营商站点数据暂不可达，请稍后重试</div></div>`,
+          OWNER_BIKE, { offset: 10, maxWidth: "260px" });
+        return;
+      }
+      src?.setData(fc);
+      const total = fc.features.length;
+      const bikes = fc.features.reduce((s, ft) => s + (Number((ft.properties as any)?.free_bikes) || 0), 0);
+      showSharedPopup(map, coord,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>${row("城市", p.city)}${row("运营方", p.company)}${row("站点数", String(total))}${row("当前可用车辆", `约 ${bikes} 辆`)}<div style="margin-top:5px;font-size:9px;opacity:.55">来源 CityBikes (citybik.es) · 放大查看逐站点可用车辆/空位</div></div>`,
+        OWNER_BIKE, { offset: 10, maxWidth: "260px" });
+    };
+    const onClickStation = (e: maplibregl.MapLayerMouseEvent) => {
+      const f = e.features?.[0]; if (!f) return;
+      const p = f.properties as any;
+      showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
+        `
+          <div class="ggip-popup-inner">
+            <div class="popup-title">${esc(p.name || "站点")}</div>
+            <div class="row"><span class="label">可用车辆</span><span class="val">${p.free_bikes ?? "—"}</span></div>
+            <div class="row"><span class="label">空位</span><span class="val">${p.empty_slots ?? "—"}</span></div>
+            <div class="row"><span class="label">可用占比</span><span class="val">${bikeStationRatio(p.ratio)}</span></div>
+            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 CityBikes (citybik.es)</div>
+          </div>`,
+        OWNER_BIKE, { offset: 10, maxWidth: "240px" });
+    };
+    map.on("click", BIKE_NET_LYR, onClickNetwork);
+    map.on("click", BIKE_STA_LYR, onClickStation);
+    return () => {
+      map.off("click", BIKE_NET_LYR, onClickNetwork);
+      map.off("click", BIKE_STA_LYR, onClickStation);
+      closeSharedPopup(OWNER_BIKE);
+    };
+  }, [map, fetchStations]);
+
+  return null;
+}
+
 export default function TransportLayers() {
   return (
     <>
@@ -567,6 +745,7 @@ export default function TransportLayers() {
       <FinlandTrainsLayer />
       <RoadTmsLayer />
       <DisruptionsLayer />
+      <BikeshareLayer />
     </>
   );
 }

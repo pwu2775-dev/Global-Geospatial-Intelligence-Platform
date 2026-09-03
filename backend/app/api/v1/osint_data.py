@@ -202,3 +202,38 @@ CITIES = [
     ("Toronto", 6300000, [-79.38, 43.65]), ("Sydney", 5300000, [151.21, -33.87]),
     ("Berlin", 3700000, [13.4, 52.52]), ("Los Angeles", 3900000, [-118.24, 34.05]),
 ]
+
+# ── 公开监控摄像头视频流(直播) ──────────────────────────────────────────────
+# 与 osint.py 的 /cctv 端点(交通局快照图片汇聚)互补/合并：这里是真正的持续
+# 视频流，而非定时刷新的静态图。全部为经核实的、面向公众/游客/新闻机构自愿
+# 公开运营的直播摄像头(EarthCam/FNN/独立长期直播频道等)，通过 YouTube 官方
+# iframe 嵌入播放——不使用任何未经同意公开的私人/安防摄像头数据源(如 Insecam
+# 一类聚合站，其画面来自被入侵或弱口令的私人设备，存在隐私与合法性问题，
+# 明确排除)。video_id 逐个通过 YouTube oEmbed API 核实其当前仍可正常嵌入且
+# 标题与描述内容相符(曾发现多个 SkylineWebcams 视频 ID 会被静默替换成"已录制
+# 回放"或完全不同的内容、甚至转为 401，故未采用该来源)；source 字段为 oEmbed
+# 返回的真实频道作者名，不是主观推测的运营方。
+LIVE_CAMERAS = [
+    ("纽约·时代广场", {"city": "New York", "country": "USA", "source": "EarthCam",
+     "platform": "youtube", "video_id": "z-jYdOIKcTQ"}, [-73.9855, 40.7580]),
+    ("檀香山·威基基海滩", {"city": "Honolulu", "country": "USA", "source": "EarthCam",
+     "platform": "youtube", "video_id": "z_Dn0wGfGSU"}, [-157.8292, 21.2793]),
+    ("黄石公园·老忠实间歇泉", {"city": "Yellowstone", "country": "USA", "source": "Steve's Outdoor Shenanigans",
+     "platform": "youtube", "video_id": "VJSMy-H_GKE"}, [-110.8282, 44.4605]),
+    ("尼亚加拉大瀑布", {"city": "Niagara Falls", "country": "Canada", "source": "EarthCam",
+     "platform": "youtube", "video_id": "gIv9J38Dax8"}, [-79.0742, 43.0828]),
+    ("伦敦·Abbey Road 斑马线", {"city": "London", "country": "UK", "source": "EarthCam",
+     "platform": "youtube", "video_id": "M3EYAY2MftI"}, [-0.1770, 51.5320]),
+    ("威尼斯·环游直播镜头", {"city": "Venice", "country": "Italy", "source": "I Love You Venice",
+     "platform": "youtube", "video_id": "a1mcaV3Sf9U"}, [12.3388, 45.4341]),
+    ("东京·涩谷十字路口", {"city": "Tokyo", "country": "Japan", "source": "FNN Prime Online",
+     "platform": "youtube", "video_id": "dfVK7ld38Ys"}, [139.7005, 35.6595]),
+    ("拉斯维加斯·贝拉吉奥温室植物园", {"city": "Las Vegas", "country": "USA", "source": "EarthCam",
+     "platform": "youtube", "video_id": "KJuGU7v5oYw"}, [-115.1745, 36.1129]),
+    ("香港·太平山/维多利亚港", {"city": "Hong Kong", "country": "China", "source": "HK360VR",
+     "platform": "youtube", "video_id": "bNOWG3jcOlQ"}, [114.1489, 22.2711]),
+    ("悉尼·海港大桥/歌剧院", {"city": "Sydney", "country": "Australia", "source": "Sydney Live Camera",
+     "platform": "youtube", "video_id": "7pcL-0Wo77U"}, [151.2153, -33.8568]),
+    ("里约热内卢·科帕卡巴纳海滩", {"city": "Rio de Janeiro", "country": "Brazil", "source": "EarthCam",
+     "platform": "youtube", "video_id": "2PJfQY9LUoU"}, [-43.1822, -22.9711]),
+]
