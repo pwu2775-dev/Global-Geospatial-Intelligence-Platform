@@ -85,6 +85,43 @@ async def bing_satellite_tile(z: int, x: int, y: int):
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
 
 
+# ── 天地图"全球境界"官方边界注记瓦片代理 ───────────────────────────────────────
+# 天地图 WMTS 是标准 z/x/y 服务，不像 Bing 需要 quadkey 转换；仍走后端代理是为了
+# 把 TIANDITU_API_KEY 留在服务端，不下发到浏览器网络面板可见的请求里。
+# ibo_w = "全球境界"图层·球面墨卡托投影(w)，与 MapLibre 使用的瓦片坐标系一致。
+_TIANDITU_TILE_URL = "http://t{sub}.tianditu.gov.cn/ibo_w/wmts"
+
+
+@router.get("/tile/tianditu-boundary/{z}/{x}/{y}.png")
+async def tianditu_boundary_tile(z: int, x: int, y: int):
+    """天地图官方"全球境界"边界注记瓦片（需 TIANDITU_API_KEY，未配置时返回 404）。"""
+    key = getattr(settings, "tianditu_api_key", "") or ""
+    if not key:
+        return JSONResponse(
+            {"error": "Tianditu not configured",
+             "note": "未配置 TIANDITU_API_KEY，免费申请：https://console.tianditu.gov.cn/api/key"},
+            status_code=404,
+        )
+    if not (1 <= z <= 18):
+        return JSONResponse({"error": "zoom out of range"}, status_code=400)
+    sub = (x + y) % 8  # t0-t7 任选，按坐标分散请求
+    url = _TIANDITU_TILE_URL.format(sub=sub)
+    params = {
+        "SERVICE": "WMTS", "REQUEST": "GetTile", "VERSION": "1.0.0",
+        "LAYER": "ibo", "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
+        "TILEMATRIX": z, "TILEROW": y, "TILECOL": x, "tk": key,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
+            r = await c.get(url, params=params)
+            if r.status_code != 200 or not r.content:
+                return JSONResponse({"error": "upstream miss"}, status_code=404)
+            return Response(content=r.content, media_type=r.headers.get("content-type", "image/png"),
+                            headers={"Cache-Control": "public, max-age=86400"})
+    except httpx.HTTPError:
+        return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+
+
 @router.get("/layers")
 async def get_map_layers():
     """Get all available map layers with metadata."""
@@ -413,6 +450,8 @@ async def get_map_layers():
             },
             {"id": "admin-countries", "name": "Country Borders", "description": "National boundaries (Natural Earth)", "type": "geojson", "enabled_by_default": False},
             {"id": "admin-provinces", "name": "Provinces/States", "description": "First-level admin boundaries (Natural Earth)", "type": "geojson", "enabled_by_default": False},
+            {"id": "admin-disputed", "name": "Disputed Claims (South China Sea)", "description": "Neutral reference layer — classic nine-dash line only (verified source); not an endorsement of any party's sovereignty claim; the segment China's 2023 standard map added east of Taiwan is not yet included pending a verifiable coordinate source", "type": "geojson", "enabled_by_default": False},
+            {"id": "admin-tianditu-boundary", "name": "Tianditu Official Boundary Overlay", "description": "China's National Geomatics Center (NGCC) official boundary-annotation tiles, as officially published — current government position, not authored by this platform", "type": "raster", "enabled_by_default": False, "requires_key": "TIANDITU_API_KEY"},
             {"id": "conflict-frontlines", "name": "Ukraine Frontline", "description": "Real-time front line (DeepStateMap)", "type": "geojson", "enabled_by_default": False},
             {"id": "conflict-zones", "name": "Conflict Zones", "description": "Global conflict/tension zones (static/semi-static)", "type": "geojson", "enabled_by_default": False},
             {"id": "energy-wind", "name": "Wind Farms", "description": "Major wind power", "type": "geojson", "enabled_by_default": False},

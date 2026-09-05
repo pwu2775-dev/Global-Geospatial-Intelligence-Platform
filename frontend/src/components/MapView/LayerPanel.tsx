@@ -125,6 +125,8 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "grid-timezones":        { name: "时区区划", desc: "全球406个IANA时区·按当前UTC偏移分色+国际日期变更线(近似路径)" },
   "admin-countries":       { name: "国家边界", desc: "全球国界(Natural Earth)" },
   "admin-provinces":       { name: "省/州界", desc: "一级行政区(Natural Earth)" },
+  "admin-disputed":        { name: "南海争议声索线", desc: "中立参考·经典九段线(标注声索方,非官方边界认定)·暂缺2023年新增台湾以东段·默认关闭" },
+  "admin-tianditu-boundary": { name: "官方边界注记(天地图)", desc: "国家基础地理信息中心官方现行边界·非中立参考·需服务端配置TIANDITU_API_KEY" },
 };
 
 const GROUP_ZH: Record<string, string> = {

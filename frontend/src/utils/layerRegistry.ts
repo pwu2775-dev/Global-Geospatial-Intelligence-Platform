@@ -47,6 +47,7 @@ const EXPLICIT: Record<string, string> = {
   // 行政区划
   "ggip-admin0-src": "admin-countries",
   "ggip-admin1-src": "admin-provinces",
+  "ggip-disputed-src": "admin-disputed",
   // 能源 / 管网
   "ggip-oim-power": "energy-grid-lines",
   // 气象
@@ -127,6 +128,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/transport/bikeshare/networks": ["transport-bikeshare"],
   "/transport/bikeshare/stations": ["transport-bikeshare"],
   "/osint/eonet": ["osint-eonet"],
+  "/osint/disputed-boundaries": ["admin-disputed"],
   "/osint/firms": ["osint-firms"],
   "/recon/ipintel": ["osint-recon"],
   "/recon/ssl": ["osint-recon"],

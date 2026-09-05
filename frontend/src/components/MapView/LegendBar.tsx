@@ -343,6 +343,16 @@ export default function LegendBar() {
       {has("admin-provinces") && <Item swatch={<Bar c="#9fb8d0" dash />} label="省/州界" />}
     </Section>);
 
+  if (has("admin-disputed")) sections.push(
+    <Section key="disp" title="争议海域声索线（中立参考·不代表本平台立场）">
+      <Item swatch={<Bar c="#e0a94a" dash />} label="九段线经典版（中国大陆/台湾当局主张·暂缺2023年台湾以东新增段）" />
+    </Section>);
+
+  if (has("admin-tianditu-boundary")) sections.push(
+    <Section key="tdt" title="官方边界注记（天地图·国家基础地理信息中心现行口径）">
+      <Item swatch={<Bar c="#8ec6ff" />} label="含最新南海诸线与陆地边界标注" />
+    </Section>);
+
   if (sections.length === 0) return null;
 
   return (
