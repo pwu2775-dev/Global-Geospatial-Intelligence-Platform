@@ -57,6 +57,11 @@ interface MapState {
   // Spatial query mode (rectangle / radius / polygon selection)
   queryMode: QueryMode;
 
+  // 右键菜单"查询附近要素"：一次性、固定半径的点查询请求（SpatialQuery 消费后
+  // 自行清空）。跟交互式的 queryMode 拖拽选区是两条不同路径——这里不需要用户
+  // 再拖一次，右键点哪就查哪。
+  pointQueryRequest: { lon: number; lat: number } | null;
+
   // Per-layer opacity (display settings)
   layerOpacity: Record<string, number>;
 
@@ -121,6 +126,7 @@ interface MapState {
   setLoading: (loading: boolean) => void;
   setMeasureMode: (m: MeasureMode) => void;
   setQueryMode: (m: QueryMode) => void;
+  setPointQueryRequest: (r: { lon: number; lat: number } | null) => void;
   setLayerOpacity: (id: string, v: number) => void;
   setSatGroups: (g: string[]) => void;
   setSatStyle: (s: "bracket" | "dot" | "cross") => void;
@@ -161,6 +167,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   loading: false,
   measureMode: "off",
   queryMode: "off",
+  pointQueryRequest: null,
   layerOpacity: {},
   satGroups: ["stations", "gnss"],
   satStyle: "bracket",
@@ -194,6 +201,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setMeasureMode: (measureMode) => set({ measureMode, queryMode: "off" }),
 
   setQueryMode: (queryMode) => set({ queryMode, measureMode: "off" }),
+  setPointQueryRequest: (pointQueryRequest) => set({ pointQueryRequest }),
 
   setLayerOpacity: (id, v) =>
     set((s) => ({ layerOpacity: { ...s.layerOpacity, [id]: v } })),

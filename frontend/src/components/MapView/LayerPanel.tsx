@@ -9,7 +9,7 @@ import { layerMatchesQuery } from "../../utils/layerSearch";
 import { requirementNotices } from "../../utils/layerRequirements";
 
 // 分组显示顺序
-const GROUP_ORDER = ["Real-time", "Road", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid"];
+const GROUP_ORDER = ["Real-time", "Road", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid", "Annotations"];
 
 // 卫星类别（多选）
 const SAT_GROUPS: { id: string; name: string }[] = [
@@ -127,6 +127,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "admin-provinces":       { name: "省/州界", desc: "一级行政区(Natural Earth)" },
   "admin-disputed":        { name: "南海争议声索线", desc: "中立参考·经典九段线(标注声索方,非官方边界认定)·暂缺2023年新增台湾以东段·默认关闭" },
   "admin-tianditu-boundary": { name: "官方边界注记(天地图)", desc: "国家基础地理信息中心官方现行边界·非中立参考·需服务端配置TIANDITU_API_KEY" },
+  "user-pins":             { name: "我的图钉", desc: "右键菜单手动添加的标注点·仅存于本机浏览器" },
 };
 
 const GROUP_ZH: Record<string, string> = {
@@ -147,6 +148,7 @@ const GROUP_ZH: Record<string, string> = {
   "Terrain":        "地形地势",
   "Environment":    "环境天象",
   "Grid":           "坐标参考系",
+  "Annotations":    "标注",
 };
 
 // 折叠状态持久化：76 个图层分 16 组，此前每次刷新都会全部重新展开，
@@ -337,7 +339,9 @@ export default function LayerPanel() {
               ? "Terrain"
               : layer.id.startsWith("grid-")
                 ? "Grid"
-                : "Real-time";
+                : layer.id === "user-pins"
+                  ? "Annotations"
+                  : "Real-time";
     if (!groups[group]) groups[group] = [];
     groups[group].push(layer);
   }

@@ -106,11 +106,15 @@ interface Result {
   links: ReturnType<typeof nearestCrossSourcePairs>;
 }
 
+// 右键菜单"查询附近要素"的固定查询半径。
+const POINT_QUERY_RADIUS_M = 5000;
+
 export default function SpatialQuery() {
   const map = useMap();
   const queryMode = useMapStore((s) => s.queryMode);
   const setQueryMode = useMapStore((s) => s.setQueryMode);
   const modeRef = useRef(queryMode); modeRef.current = queryMode;
+  const pointQueryRequest = useMapStore((s) => s.pointQueryRequest);
 
   const [, setShape] = useState<Shape | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -264,6 +268,15 @@ export default function SpatialQuery() {
       perimeter, region, links,
     });
   }, [map, drawShape]);
+
+  // 右键菜单"查询附近要素"：不需要用户再拖一次，直接以固定半径跑一次圆形查询。
+  useEffect(() => {
+    if (!map || !pointQueryRequest) return;
+    const { lon, lat } = pointQueryRequest;
+    const dLon = POINT_QUERY_RADIUS_M / (111320 * Math.cos(toRad(lat)));
+    runQuery({ type: "circle", c: [lon, lat], edge: [lon + dLon, lat] });
+    useMapStore.getState().setPointQueryRequest(null);
+  }, [map, pointQueryRequest, runQuery]);
 
   // 按住拖动框选（实时预览）：查询模式下禁用地图平移，鼠标按下→拖动→松开完成
   useEffect(() => {

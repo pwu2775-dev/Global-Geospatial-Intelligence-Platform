@@ -578,6 +578,13 @@ async def get_map_layers():
                 "type": "geojson",
                 "enabled_by_default": False,
             },
+            {
+                "id": "user-pins",
+                "name": "My Pins",
+                "description": "Manually placed pins (map right-click menu → Add Pin); stored locally in this browser only",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
         ],
     }
 

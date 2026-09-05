@@ -56,6 +56,8 @@ import TransportLayers from "./TransportLayers";
 import GeologyLayer from "./GeologyLayer";
 import AstroLayer from "./AstroLayer";
 import ReconLayers from "./ReconLayers";
+import UserPinsLayer from "./UserPinsLayer";
+import MapContextMenu from "./MapContextMenu";
 import FirmsLayer from "./FirmsLayer";
 import InfraExtraLayers from "./InfraExtraLayers";
 import BuildingsLayer from "./BuildingsLayer";
@@ -99,6 +101,7 @@ export default function MapWorkspace() {
 
         <ErrorBoundary variant="layers" label="数据图层">
           <MapInteractions />
+          <MapContextMenu />
           <SpatialQuery />
           <TerrainLayer />
           <GraticuleLayer />
@@ -124,6 +127,7 @@ export default function MapWorkspace() {
           <GeologyLayer />
           <AstroLayer />
           <ReconLayers />
+          <UserPinsLayer />
           <FirmsLayer />
           <OsintRasterLayers />
           <OsintFeedLayers />

@@ -152,6 +152,16 @@ html, body, #root {
   font-weight: 600; color: var(--text-secondary); font-size: 11px;
   font-family: var(--font-mono); text-align: right;
 }
+.ggip-popup-inner .popup-btn {
+  margin-top: 7px; width: 100%; text-align: center;
+  padding: 5px 8px; font-size: 10px; font-family: var(--font-mono);
+  color: var(--text-2); background: var(--bg-2); border: 1px solid var(--border-2);
+  cursor: pointer;
+}
+.ggip-popup-inner .popup-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* ── 地图右键菜单 ─── */
+.ggip-ctx-item:hover { background: var(--surface-hover); }
 
 /* ── 滚动条 ─── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

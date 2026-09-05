@@ -348,6 +348,11 @@ export default function LegendBar() {
       <Item swatch={<Bar c="#e0a94a" dash />} label="九段线经典版（中国大陆/台湾当局主张·暂缺2023年台湾以东新增段）" />
     </Section>);
 
+  if (has("user-pins")) sections.push(
+    <Section key="pins" title="标注">
+      <Item swatch={<Dot c="#ffd24d" stroke="#3a2a06" />} label="我的图钉（右键菜单添加，仅存于本机浏览器）" />
+    </Section>);
+
   if (has("admin-tianditu-boundary")) sections.push(
     <Section key="tdt" title="官方边界注记（天地图·国家基础地理信息中心现行口径）">
       <Item swatch={<Bar c="#8ec6ff" />} label="含最新南海诸线与陆地边界标注" />

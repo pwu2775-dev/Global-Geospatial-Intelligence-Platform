@@ -66,3 +66,13 @@ export function closeSharedPopup(owner?: string): void {
 export function isSharedPopupOwnedBy(owner: string): boolean {
   return currentOwner === owner;
 }
+
+/**
+ * 弹窗当前的 DOM 容器（若已打开）。用于极少数需要在弹窗内容里挂交互
+ * 元素（如"删除"按钮）的场景——调用方在 showSharedPopup 之后立即取用，
+ * 在其中 querySelector 自己刚写入的元素并挂监听器，不侵入本模块的字符串
+ * 内容契约。
+ */
+export function getSharedPopupElement(): HTMLElement | null {
+  return popup?.getElement() ?? null;
+}
