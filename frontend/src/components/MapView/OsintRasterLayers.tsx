@@ -14,6 +14,8 @@ import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
 
+const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+
 // 昨日 UTC（GIBS 当天影像常未就绪）
 function gibsDate(): string {
   const d = new Date(Date.now() - 24 * 3600 * 1000);
@@ -70,6 +72,12 @@ const RASTERS: RasterDef[] = [
   // 夜光/光污染（NASA GIBS / VIIRS Black Marble 2016 年度合成，无需密钥；城市灯光分布即光污染直观图）
   { id: "night-lights", defaultOpacity: 0.9, maxzoom: 8, attribution: "NASA GIBS / VIIRS Black Marble",
     tiles: () => ["https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png"] },
+  // 天地图官方"全球境界"边界注记（国家基础地理信息中心；需 TIANDITU_API_KEY，
+  // 经后端 /map/tile/tianditu-boundary 代理转发，密钥留在服务端不下发到前端）。
+  // 这是官方现行边界口径的直接展示，不是本平台编制的中立参考数据——与
+  // admin-disputed（南海争议声索线，多方参考）分属两种性质，互不替代。
+  { id: "admin-tianditu-boundary", defaultOpacity: 0.9, maxzoom: 18, attribution: "天地图 / 国家基础地理信息中心",
+    tiles: () => [`${API}/map/tile/tianditu-boundary/{z}/{x}/{y}.png`] },
 ];
 
 const sId = (id: string) => `${id}-rsrc`;
