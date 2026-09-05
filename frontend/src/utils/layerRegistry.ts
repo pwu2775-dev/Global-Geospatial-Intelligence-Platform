@@ -110,6 +110,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/osint/cyclones": ["weather-cyclones"],
   "/osint/ooni/countries": ["osint-ooni"],
   "/osint/buildings": ["infrastructure-buildings"],
+  "/osint/roads3d": ["infrastructure-roads-3d"],
   "/osint/radar": ["osint-radar"],
   "/space/satellites": ["space-satellites"],
   "/space/launches": ["space-launch-events"],

@@ -1155,6 +1155,131 @@ async def buildings(bbox: str = Query(..., description="视野包围盒 w,s,e,n�
     return _store(key, now, out)
 
 
+# ── 三维路网（立交桥/高架/隧道，供 deck.gl PathLayer 叠加渲染） ──────────────────
+
+_ROAD3D_LAYER_HEIGHT_M = 6.0  # OSM layer 每级对应的近似米数（示意性，非精确测绘高程）
+
+_ROAD3D_HIGHWAYS = (
+    "motorway|trunk|primary|secondary|tertiary"
+    "|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link"
+)
+
+_ROAD3D_WIDTHS = {
+    "motorway": 8.0, "motorway_link": 5.0, "trunk": 7.0, "trunk_link": 4.5,
+    "primary": 6.0, "primary_link": 4.0, "secondary": 5.0, "secondary_link": 3.5,
+    "tertiary": 4.5, "tertiary_link": 3.5,
+}
+
+
+def _road3d_elevation(tags: dict) -> float:
+    """从 OSM layer/bridge/tunnel 标签推断可视化高度（米）。
+
+    OSM 的 layer 标签只是相对堆叠层级（通常 -5..5），不是真实测绘高程；这里只求
+    "看得出立交桥在地面路上方跨过、隧道在下方穿过"的示意效果，不是精确到米的
+    真实高度——跟图层里其它"近似"标注（国际日期变更线等）是同一个态度。
+    """
+    layer = None
+    layer_raw = tags.get("layer")
+    if layer_raw is not None:
+        try:
+            layer = int(float(str(layer_raw).split(";")[0].split(",")[0]))
+        except (ValueError, IndexError):
+            layer = None
+    if layer is None:
+        if str(tags.get("bridge", "")).lower() not in ("", "no"):
+            layer = 1
+        elif str(tags.get("tunnel", "")).lower() not in ("", "no"):
+            layer = -1
+        else:
+            layer = 0
+    return layer * _ROAD3D_LAYER_HEIGHT_M
+
+
+def _road3d_width(tags: dict) -> float:
+    """道路可视宽度（米），用于 PathLayer 的 getWidth——按道路等级估算，非实测路宽。
+    刻意比真实路面宽度收窄（2026-09-04：用户反馈按接近真实车道宽度渲染时，
+    互通立交处相邻匝道/上下行车道紧挨在一起会视觉上糊成一大片色块，分不清
+    是几条道——跟"国际日期变更线"一样是示意性效果，宽度往小了取，靠前端叠加
+    的深色描边（casing）区分相邻道路，而不是靠真实路宽本身撑开间距）。"""
+    hw = tags.get("highway", "")
+    if hw in _ROAD3D_WIDTHS:
+        return _ROAD3D_WIDTHS[hw]
+    lanes = tags.get("lanes")
+    if lanes:
+        try:
+            return max(3.0, float(str(lanes).split(";")[0].split(",")[0]) * 2.0)
+        except (ValueError, IndexError):
+            pass
+    return 3.5
+
+
+def _parse_road3d_elements(elements: list[dict]) -> list[dict]:
+    """把 Overpass elements（仅取带展开几何的 way）转成带高度/宽度属性的 LineString features。"""
+    feats: list[dict] = []
+    for el in elements:
+        if el.get("type") != "way" or not el.get("geometry"):
+            continue
+        tags = el.get("tags", {}) or {}
+        coords = [[g["lon"], g["lat"]] for g in el["geometry"] if g.get("lon") is not None and g.get("lat") is not None]
+        if len(coords) < 2:
+            continue
+        feats.append({
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": coords},
+            "properties": {
+                "elevation": round(_road3d_elevation(tags), 1),
+                "width": round(_road3d_width(tags), 1),
+                "highway": tags.get("highway"),
+                "bridge": str(tags.get("bridge", "")).lower() not in ("", "no"),
+                "tunnel": str(tags.get("tunnel", "")).lower() not in ("", "no"),
+                "name": tags.get("name"),
+            },
+        })
+    return feats
+
+
+async def _fetch_overpass_raw(query: str) -> dict:
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.post("https://overpass-api.de/api/interpreter",
+                              data={"data": query}, headers={"User-Agent": "GGIP/1.0"})
+        r.raise_for_status()
+        return r.json()
+
+
+@router.get("/roads3d")
+async def roads3d(bbox: str = Query(..., description="视野包围盒 w,s,e,n（经纬度）")):
+    """OSM 主干道路网络（含桥梁/隧道 layer 推断出的高度），供三维立交渲染。
+    仅街区/城区级范围可查（比建筑物稍宽松——道路比建筑稀疏），过大则拒绝。"""
+    try:
+        w, s, e, n = (float(x) for x in bbox.split(","))
+    except (ValueError, TypeError):
+        return client_error({"type": "FeatureCollection", "features": [], "error": "bbox 无效"})
+    if e < w:
+        w, e = e, w
+    if n < s:
+        s, n = n, s
+    if (e - w) > 0.08 or (n - s) > 0.08:
+        return {"type": "FeatureCollection", "features": [], "note": "范围过大，请放大到城区级别再显示三维路网"}
+
+    key = f"rd3d:{round(w, 3)},{round(s, 3)},{round(e, 3)},{round(n, 3)}"
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 3600:
+        return hit[1]
+
+    q = (f'[out:json][timeout:50];(way["highway"~"^({_ROAD3D_HIGHWAYS})$"]({s},{w},{n},{e});'
+         ");out geom;")
+    try:
+        data = await _fetch_overpass_raw(q)
+    except Exception as exc:  # noqa: BLE001
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
+
+    feats = _parse_road3d_elements(data.get("elements", [])[:6000])
+    out = {"type": "FeatureCollection", "features": feats,
+           "meta": {"count": len(feats), "source": "OpenStreetMap via Overpass"}}
+    return _store(key, now, out)
+
+
 @router.get("/route")
 async def route(coords: str = Query(...), profile: str = Query("driving")):
     """OSRM 路线规划代理（对标 FacilMap 导航）。coords='lon,lat;lon,lat[;...]'。"""

@@ -48,6 +48,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "infrastructure-railways":{ name: "铁路网", desc: "OpenRailwayMap" },
   "infrastructure-seamarks":{ name: "航海标记", desc: "OpenSeaMap" },
   "infrastructure-buildings":{ name: "建筑物(三维)", desc: "OSM 建筑轮廓·拉伸·放大到街区显示" },
+  "infrastructure-roads-3d": { name: "立体路网", desc: "OSM 桥梁/高架/隧道按估算高度立体显示·deck.gl叠加·放大到城区显示" },
   "osint-satellite":       { name: "卫星影像(MODIS)", desc: "NASA GIBS 真彩" },
   "osint-fires":           { name: "活动火点", desc: "VIIRS 热异常" },
   "osint-radar":           { name: "降水雷达", desc: "RainViewer 近实时" },

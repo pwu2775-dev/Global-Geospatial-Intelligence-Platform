@@ -313,6 +313,13 @@ async def get_map_layers():
                 "enabled_by_default": False,
             },
             {
+                "id": "infrastructure-roads-3d",
+                "name": "Road Network (3D)",
+                "description": "OSM bridges/overpasses/tunnels rendered at approximate real height (deck.gl overlay)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
                 "id": "osint-satellite",
                 "name": "Satellite (MODIS)",
                 "description": "NASA GIBS true-color daily imagery",

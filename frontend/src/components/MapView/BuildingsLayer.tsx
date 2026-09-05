@@ -67,7 +67,9 @@ export default function BuildingsLayer() {
     const b = map.getBounds();
     const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
     const id = ++seq.current;
-    apiClient.get("/osint/buildings", { params: { bbox } })
+    // Overpass 对建筑密集城区可能要 15s 以上才回，前端默认 15s 超时会先于
+    // 后端的 60s 耐心把请求掐掉（同类问题见 Road3DLayer.tsx 的注释）
+    apiClient.get("/osint/buildings", { params: { bbox }, timeout: 45000 })
       .then((r) => {
         if (id !== seq.current) return;   // 只用最新一次结果
         const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;

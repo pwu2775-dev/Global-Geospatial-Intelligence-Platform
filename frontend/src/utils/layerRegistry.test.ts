@@ -70,6 +70,7 @@ describe("endpointToLayerIds", () => {
     expect(endpointToLayerIds("/transport/bikeshare/stations?network=abu-dhabi-careem-bike"))
       .toEqual(["transport-bikeshare"]);
     expect(endpointToLayerIds("/space/launches?days=14")).toEqual(["space-launch-events"]);
+    expect(endpointToLayerIds("/osint/roads3d?bbox=116.3,39.8,116.5,40.0")).toEqual(["infrastructure-roads-3d"]);
   });
 
   it("共用端点牵连多个图层 —— 一次失败要全部标红", () => {
