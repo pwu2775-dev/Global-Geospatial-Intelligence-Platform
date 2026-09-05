@@ -4,6 +4,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Basemap, MapLayer } from "../types";
 
+export type MeasureMode = "off" | "distance" | "area" | "crowd" | "route" | "profile";
+export type QueryMode = "off" | "rect" | "radius" | "polygon";
+
 const WEATHER_MODE_IDS = new Set([
   "weather-temperature",
   "weather-precipitation",
@@ -49,10 +52,10 @@ interface MapState {
   loading: boolean;
 
   // Measurement tool mode
-  measureMode: "off" | "distance" | "area" | "crowd" | "route" | "profile";
+  measureMode: MeasureMode;
 
   // Spatial query mode (rectangle / radius / polygon selection)
-  queryMode: "off" | "rect" | "radius" | "polygon";
+  queryMode: QueryMode;
 
   // Per-layer opacity (display settings)
   layerOpacity: Record<string, number>;
@@ -116,8 +119,8 @@ interface MapState {
   toggleLayer: (id: string) => void;
   setActiveLayers: (ids: string[]) => void;
   setLoading: (loading: boolean) => void;
-  setMeasureMode: (m: "off" | "distance" | "area" | "crowd" | "route" | "profile") => void;
-  setQueryMode: (m: "off" | "rect" | "radius" | "polygon") => void;
+  setMeasureMode: (m: MeasureMode) => void;
+  setQueryMode: (m: QueryMode) => void;
   setLayerOpacity: (id: string, v: number) => void;
   setSatGroups: (g: string[]) => void;
   setSatStyle: (s: "bracket" | "dot" | "cross") => void;

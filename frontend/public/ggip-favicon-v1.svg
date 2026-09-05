@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>GGIP favicon concept V1</title>
+  <circle cx="32" cy="32" r="29" fill="#0A0A0A"/>
+  <circle cx="32" cy="32" r="27.5" stroke="#2A2A2A" stroke-width="3"/>
+
+  <!-- Geospatial globe -->
+  <circle cx="32" cy="32" r="18" stroke="#E8E8E8" stroke-width="3"/>
+  <path d="M14 32H50M32 14V50" stroke="#3B82F6" stroke-width="3"/>
+  <path d="M20 20.5C26.6 25 37.4 25 44 20.5M20 43.5C26.6 39 37.4 39 44 43.5" stroke="#3B82F6" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M32 14C24.5 20.5 24.5 43.5 32 50M32 14C39.5 20.5 39.5 43.5 32 50" stroke="#3B82F6" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Directional intelligence marker -->
+  <path d="M32 18L35.6 28.4L46 32L35.6 35.6L32 46L28.4 35.6L18 32L28.4 28.4L32 18Z" fill="#0A0A0A" stroke="#E8E8E8" stroke-width="2.5" stroke-linejoin="miter"/>
+  <circle cx="32" cy="32" r="4" fill="#44FF88"/>
+
+  <!-- Live scan arc and source point -->
+  <path d="M47.5 18.5A22 22 0 0 1 53.7 38.8" stroke="#44FF88" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="52.8" cy="17" r="3.2" fill="#44FF88"/>
+</svg>

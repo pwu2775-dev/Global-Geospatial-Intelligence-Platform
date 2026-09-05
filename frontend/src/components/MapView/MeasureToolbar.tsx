@@ -1,6 +1,142 @@
-/** 测量工具栏 — 测距 / 测面（Google Earth 风格）。 */
+/**
+ * 测量与空间查询工具栏（Google Earth 风格）——早期就有的一组分析工具，此前只是
+ * 光秃秃的图标堆叠 + 浏览器原生 title 提示（出现慢、样式和全局 HUD 完全脱节，
+ * 首次使用的人根本不知道这一排图标是干什么的）。这里改成：
+ *   1. 悬停即时弹出的自定义提示卡（名称 + 一句用法），样式与应用其它读数浮窗一致；
+ *   2. 按功能分两组（测量 / 空间查询），组间留白 + 各自独立描边，而不是一条 1px 分隔线；
+ *   3. 补上 aria-label / aria-pressed，纯图标按钮此前对屏幕阅读器完全不可读。
+ */
 
-import { useMapStore } from "../../store/mapStore";
+import { useState } from "react";
+import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
+
+interface Tool<M extends string> {
+  mode: M;
+  label: string;
+  hint: string;
+  icon: React.ReactNode;
+}
+
+const MEASURE_TOOLS: Tool<MeasureMode>[] = [
+  {
+    mode: "distance", label: "测距", hint: "单击连续打点测量距离，双击完成",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <rect x="1" y="5" width="14" height="6" />
+        <path d="M4 5 L4 8 M7 5 L7 9 M10 5 L10 8 M13 5 L13 9" />
+      </svg>
+    ),
+  },
+  {
+    mode: "area", label: "测面积", hint: "单击圈出多边形（≥3 点）测量面积与周长",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <path d="M3 5 L8 2 L14 6 L11 13 L4 12 Z" />
+      </svg>
+    ),
+  },
+  {
+    mode: "crowd", label: "人群估算", hint: "圈出区域，按密度档位估算聚集人数",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <circle cx="5" cy="5" r="2" /><circle cx="11" cy="5" r="2" />
+        <path d="M2 13 C2 9.5 8 9.5 8 13 M8 13 C8 9.5 14 9.5 14 13" />
+      </svg>
+    ),
+  },
+  {
+    mode: "route", label: "路线规划", hint: "点起点/终点（可多点）规划驾车/步行/骑行路线",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <circle cx="4" cy="12" r="1.6" /><circle cx="12" cy="4" r="1.6" />
+        <path d="M4 10.4 C4 6 12 10 12 5.6" strokeDasharray="2 1.5" />
+      </svg>
+    ),
+  },
+  {
+    mode: "profile", label: "地形剖面", hint: "画一条路径，采样沿线高程绘制剖面图",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <path d="M1 13 L5 6 L8 9 L11 3 L15 13 Z" />
+      </svg>
+    ),
+  },
+];
+
+const QUERY_TOOLS: Tool<QueryMode>[] = [
+  {
+    mode: "rect", label: "矩形框选查询", hint: "按住并拖动框出矩形，统计范围内要素",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
+        <rect x="2.5" y="3.5" width="11" height="9" />
+      </svg>
+    ),
+  },
+  {
+    mode: "radius", label: "圆形半径查询", hint: "按住圆心拖出半径，统计范围内要素",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <circle cx="8" cy="8" r="5.5" strokeDasharray="2 1.5" />
+        <path d="M8 8 L13.5 8" />
+        <circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    ),
+  },
+  {
+    mode: "polygon", label: "多边形圈选查询", hint: "单击添加顶点，双击完成（≥3），统计范围内要素",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
+        <path d="M3 4 L9 2 L14 7 L11 13 L4 11 Z" />
+      </svg>
+    ),
+  },
+];
+
+function ToolButton<M extends string>({
+  tool, active, onClick, roundTop, roundBottom,
+}: { tool: Tool<M>; active: boolean; onClick: () => void; roundTop?: boolean; roundBottom?: boolean }) {
+  const [hover, setHover] = useState(false);
+  return (
+    <div style={{ position: "relative" }}>
+      <button
+        title={tool.label}
+        aria-label={`${tool.label}：${tool.hint}`}
+        aria-pressed={active}
+        onClick={onClick}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        onFocus={() => setHover(true)}
+        onBlur={() => setHover(false)}
+        style={{
+          width: 34, height: 34,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          border: `1px solid ${active ? "var(--live)" : "var(--border)"}`,
+          borderBottom: roundBottom ? undefined : "none",
+          borderTopLeftRadius: roundTop ? 3 : 0, borderTopRightRadius: roundTop ? 3 : 0,
+          borderBottomLeftRadius: roundBottom ? 3 : 0, borderBottomRightRadius: roundBottom ? 3 : 0,
+          background: active ? "rgba(68,255,136,0.14)" : "var(--surface)",
+          color: active ? "var(--live)" : "var(--text-dim)",
+          cursor: "pointer", padding: 0,
+        }}
+      >
+        {tool.icon}
+      </button>
+      {hover && (
+        <div style={{
+          position: "absolute", top: "50%", right: "calc(100% + 8px)", transform: "translateY(-50%)",
+          zIndex: 30, whiteSpace: "nowrap", pointerEvents: "none",
+          background: "var(--bg-1)", border: "1px solid var(--border-strong)",
+          backdropFilter: "blur(20px)", padding: "5px 9px",
+          fontFamily: "var(--font-mono)", fontSize: 10.5,
+          display: "flex", alignItems: "baseline", gap: 8,
+        }}>
+          <span style={{ color: active ? "var(--live)" : "var(--text)", fontWeight: 700 }}>{tool.label}</span>
+          <span style={{ color: "var(--text-3, var(--text-dim))" }}>{tool.hint}</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function MeasureToolbar() {
   const measureMode   = useMapStore((s) => s.measureMode);
@@ -8,116 +144,46 @@ export default function MeasureToolbar() {
   const queryMode    = useMapStore((s) => s.queryMode);
   const setQueryMode = useMapStore((s) => s.setQueryMode);
 
-  const btn = (active: boolean): React.CSSProperties => ({
-    width: 34, height: 34,
-    display: "flex", alignItems: "center", justifyContent: "center",
-    border: "1px solid var(--border)",
-    borderBottom: "none",
-    background: active ? "rgba(68,255,136,0.14)" : "var(--surface)",
-    color: active ? "var(--live)" : "var(--text-dim)",
-    cursor: "pointer", padding: 0,
-  });
-
   return (
     <div style={{
       position: "absolute",
-      top: "calc(var(--header-h) + 96px)",   // 位于导航控件下方
+      // 原生 NavigationControl（缩放+/- 与 visualizePitch 罗盘，共 3 颗按钮）
+      // 挂在 .maplibregl-ctrl-top-right，margin-top: 44px + 3×29px 按钮高度，
+      // 底边在地图坐标系里到 131px；这里留出清晰间隙，不能再压着 96px 那个
+      // 早前就偏小、会被压住一截的旧值。
+      top: "calc(var(--header-h) + 140px)",
       right: "calc(var(--right-panel-w, 0px) + 8px)",  // 右侧面板打开时左移避让
       zIndex: 20,
-      display: "flex", flexDirection: "column",
-      boxShadow: "var(--shadow-sm)",
+      display: "flex", flexDirection: "column", gap: 8,
       transition: "right 0.18s ease",
     }}>
-      <button
-        title="测距"
-        onClick={() => setMeasureMode(measureMode === "distance" ? "off" : "distance")}
-        style={btn(measureMode === "distance")}
-      >
-        {/* 直尺图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-          <rect x="1" y="5" width="14" height="6" transform="rotate(-0 0 0)" />
-          <path d="M4 5 L4 8 M7 5 L7 9 M10 5 L10 8 M13 5 L13 9" />
-        </svg>
-      </button>
-      <button
-        title="测面积"
-        onClick={() => setMeasureMode(measureMode === "area" ? "off" : "area")}
-        style={btn(measureMode === "area")}
-      >
-        {/* 多边形图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-          <path d="M3 5 L8 2 L14 6 L11 13 L4 12 Z" />
-        </svg>
-      </button>
+      {/* 测量：距离 / 面积 / 人群估算 / 路线规划 / 地形剖面 */}
+      <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
+        {MEASURE_TOOLS.map((t, i) => (
+          <ToolButton
+            key={t.mode}
+            tool={t}
+            active={measureMode === t.mode}
+            onClick={() => setMeasureMode(measureMode === t.mode ? "off" : t.mode)}
+            roundTop={i === 0}
+            roundBottom={i === MEASURE_TOOLS.length - 1}
+          />
+        ))}
+      </div>
 
-      <button
-        title="人群估算(MapChecking 式)"
-        onClick={() => setMeasureMode(measureMode === "crowd" ? "off" : "crowd")}
-        style={btn(measureMode === "crowd")}
-      >
-        {/* 人群图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
-          <circle cx="5" cy="5" r="2" /><circle cx="11" cy="5" r="2" />
-          <path d="M2 13 C2 9.5 8 9.5 8 13 M8 13 C8 9.5 14 9.5 14 13" />
-        </svg>
-      </button>
-      <button
-        title="路线规划(导航)"
-        onClick={() => setMeasureMode(measureMode === "route" ? "off" : "route")}
-        style={btn(measureMode === "route")}
-      >
-        {/* 路线图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-          <circle cx="4" cy="12" r="1.6" /><circle cx="12" cy="4" r="1.6" />
-          <path d="M4 10.4 C4 6 12 10 12 5.6" strokeDasharray="2 1.5" />
-        </svg>
-      </button>
-      <button
-        title="地形剖面(高程分析)"
-        onClick={() => setMeasureMode(measureMode === "profile" ? "off" : "profile")}
-        style={btn(measureMode === "profile")}
-      >
-        {/* 剖面/山形图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-          <path d="M1 13 L5 6 L8 9 L11 3 L15 13 Z" />
-        </svg>
-      </button>
-
-      {/* 分隔 */}
-      <div style={{ height: 1, background: "var(--border)" }} />
-
-      <button
-        title="矩形框选查询"
-        onClick={() => setQueryMode(queryMode === "rect" ? "off" : "rect")}
-        style={btn(queryMode === "rect")}
-      >
-        {/* 矩形选框图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
-          <rect x="2.5" y="3.5" width="11" height="9" />
-        </svg>
-      </button>
-      <button
-        title="圆形半径查询"
-        onClick={() => setQueryMode(queryMode === "radius" ? "off" : "radius")}
-        style={btn(queryMode === "radius")}
-      >
-        {/* 半径圆图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-          <circle cx="8" cy="8" r="5.5" strokeDasharray="2 1.5" />
-          <path d="M8 8 L13.5 8" />
-          <circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />
-        </svg>
-      </button>
-      <button
-        title="多边形圈选查询"
-        onClick={() => setQueryMode(queryMode === "polygon" ? "off" : "polygon")}
-        style={{ ...btn(queryMode === "polygon"), borderBottom: "1px solid var(--border)" }}
-      >
-        {/* 多边形选框图标 */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
-          <path d="M3 4 L9 2 L14 7 L11 13 L4 11 Z" />
-        </svg>
-      </button>
+      {/* 空间查询：矩形 / 圆形半径 / 多边形圈选 */}
+      <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
+        {QUERY_TOOLS.map((t, i) => (
+          <ToolButton
+            key={t.mode}
+            tool={t}
+            active={queryMode === t.mode}
+            onClick={() => setQueryMode(queryMode === t.mode ? "off" : t.mode)}
+            roundTop={i === 0}
+            roundBottom={i === QUERY_TOOLS.length - 1}
+          />
+        ))}
+      </div>
     </div>
   );
 }

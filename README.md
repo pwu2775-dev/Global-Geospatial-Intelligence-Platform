@@ -25,9 +25,13 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **历史卫星影像**（Esri Wayback，约 195+ 历史发布批次，可逐格标注真实拍摄日期）
 - 2D 平面与 3D 球面（globe）投影；类 Google Earth 导航（右键拖动缩放、按住中键旋转/俯仰）
 - **一键「谷歌地球模式」**：三维地球 + 卫星影像 + 三维地形 + 大气辉光/星空/晨昏线组合；
-  大气辉光与星空在「外观 → 三维视效」有独立开关
-- 真实太阳位置晨昏线（夜半球变暗）、经纬网 / UTM / MGRS 军用格网
+  大气辉光、星空（银河带走向/色温/闪烁）与晨昏暮光带在「外观 → 三维视效」均有独立开关
+- 真实太阳位置晨昏线（夜半球变暗，含晨昏蒙影带）、经纬网 / UTM / MGRS 军用格网
+- **时区功能**：点击任意点位查看当地实时时间卡片；时区区划图层（按 UTC 偏移着色）；
+  日期变更线
 - 精细专业比例尺、图例条、测量工具（距离/面积）、空间范围查询、密度/覆盖等分析工具
+- **选区区域画像**：框选任意范围，统计当前渲染要素的类型多样性、空间离散度、四象限
+  分布与跨信源邻近关系
 - 地名搜索与逆地理编码（Nominatim 代理）
 
 **航空**
@@ -46,6 +50,10 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 全球港口在港船舶与中断事件（PortWatch/IMF）、咽喉要道日度通行
 - 荷兰全国列车/地铁/有轨电车/公交实时位置（OVapi GTFS-RT，内置最小 protobuf 解码器）
 - 芬兰铁路实时列车位置 + 公路 TMS 交通传感器（Digitraffic/Fintraffic）
+- 全球共享单车网络与站点实时可用车位（CityBikes）
+- **立体路网**：基于 deck.gl `MapboxOverlay` 与 MapLibre 原生图层交错叠加（interleaved），
+  按 OSM 道路标签换算桥梁/隧道高度，呈现真实起伏的三维道路
+- **船舶会遇预警**：基于实时 AIS 航向/航速推算最近会遇点（CPA/TCPA），临近阈值告警
 - 分析面板「交通实时」统计：港口通行排行（可点击定位）、公交运营方分布、列车速度分布
 
 **气象与海洋**
@@ -64,9 +72,12 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 
 **开源情报（OSINT）图层**
 - 火点、地震、火山、空气质量、人口、土地覆盖（含 NDVI 与 Sentinel-2 10m 农作物分类）
-- GDELT 事件、冲突区与战线、雷达、CCTV、网络威胁、断电、Telegram 信源
+- GDELT 事件、冲突区与战线、雷达、网络威胁、断电、Telegram 信源
+- **监控画面**（独立侧栏面板）：多国交通局静态快照聚合（约 10 个信源，含港澳/加州等）+
+  人工核实的直播摄像头（YouTube 官方 iframe 嵌入播放），可筛选/检索/点击弹窗查看
 - OONI 网络干预测量（国家级异常聚合，24h/7d/30d + ASN/趋势下钻）
-- OSM 社区灾害范围（damage:* 标注，非官方边界口径）
+- OSM 社区灾害范围（damage:* 标注，非官方边界口径），搜索命中灾害标注自动展开范围图层
+- **通视视域分析**：任意点位对周边地形的可视范围（射线扫描地形遮蔽）
 - 全球地质图（Macrostrat 基岩单元，标准地质配色）、夜光/光污染（Black Marble）、
   天体星下点（太阳/月亮正下位置，本地历算实时）
 
@@ -93,7 +104,29 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 
 **太空与科研**
 - 卫星轨道（satellite.js 传播）、3D 卫星、发射场、极光带
+- 航天发射事件（近期/计划中，运载火箭与任务信息）
 - 天文台、极地科考站、射电研究站
+
+**灾害与事件推演（模拟）**——独立「模拟」侧栏面板，对假设事件做后果建模：在地图上选取
+作用点，接入该点的实时/历史气象、地形高程与周边人口/设施分布，按公开发表的效应模型
+算出可落图的影响范围；任一外部信源不可用时核心计算仍照常返回，仅标注对应增强项已降级
+- **核打击推演**：火球/冲击波超压环/热辐射烧伤/早期核辐射/放射性沉降羽流，
+  内置真实弹头当量参考库；起爆方式可选空爆（高度可自定义，超出地形遮蔽自动降级为
+  等效地爆）/ 接触地爆；综合评估暴露人口伤亡、政府/军事/警察/消防等关键设施毁伤等级
+  （按地形通视遮蔽折算）、电力/供水/通信基础设施中断状态；范围文字显示可固化，
+  结果支持导出完整 JSON
+- **地震烈度推演**：震源参数 + 地表场地条件（GB/T 17742 烈度标度）推算等震圈与
+  建筑易损性，内置历史地震参考库（唐山/汶川/东日本大地震等）
+- **洪水淹没推演**：基于批量高程网格的静态阈值（bathtub）淹没模型，连通域淹没
+  （被地形阻隔的低洼区不计入），推算淹没面积与受影响聚落/设施
+- **海啸传播推演**：海底地震激发的浅水波传播到达时间圈与沿岸爬高/预警等级估算，
+  内置历史海啸参考库（2004 印度洋、2011 东日本大地震等）
+- **野火蔓延推演**：Alexander/Van Wagner 椭圆蔓延理论，风驱动多时间步火场几何
+  （起火点为椭圆焦点），结合实时/历史风场与沿途聚落/设施影响
+- **风暴影响推演**：简化风廓线模型 + Saffir-Simpson 分级，风圈（34/50/64kt）、
+  风暴潮增水与降水估算，纯计算无外部依赖
+- 以上均基于公开发表的效应标度律/物理模型，用于后果评估与防灾研究，
+  不含任何武器设计信息，非官方预警产品
 
 **广播电视与短波**
 - 广播电台（Radio-Browser，多镜像容错）、Shoutcast
@@ -113,7 +146,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 | 层级 | 技术 |
 |------|------|
 | 前端 | React 18 + TypeScript + Vite |
-| 地图 | MapLibre GL JS 5（球面投影 + 原生自定义 WebGL 图层）+ satellite.js + mgrs |
+| 地图 | MapLibre GL JS 5（球面投影 + 原生自定义 WebGL 图层）+ deck.gl（立体路网叠加）+ satellite.js + mgrs |
 | 播放 | hls.js（HLS/.m3u8 音视频流） |
 | 图标 | lucide-react（树摇 ESM） |
 | 状态 | Zustand（含 persist 持久化） |
@@ -144,8 +177,13 @@ Global Geospatial Intelligence Platform/
 │   │   │   ├── websocket.py   WebSocket + Redis pub/sub
 │   │   │   └── v1/            aircraft/atc/broadcast/hfradio/weather/map/
 │   │   │                     places/ships/routes_net/osint/space/transport/
-│   │   │                     recon/economy/humanitarian/status
+│   │   │                     recon/economy/humanitarian/status/
+│   │   │                     simulation（核打击）+ earthquake_simulation/
+│   │   │                     flood_simulation/tsunami_simulation/
+│   │   │                     wildfire_simulation/storm_simulation
 │   │   ├── services/          opensky/openmeteo/aisstream/nominatim/
+│   │   │                     nuclear_effects/earthquake_effects/flood_effects/
+│   │   │                     tsunami_effects/wildfire_effects/storm_effects/
 │   │   │                     track_recorder ...
 │   │   ├── models/ schemas/    SQLAlchemy 模型与 Pydantic schema
 │   │   ├── core/              database / redis / celery_app
@@ -157,13 +195,16 @@ Global Geospatial Intelligence Platform/
 │   └── src/
 │       ├── App.tsx main.tsx
 │       ├── components/
-│       │   ├── MapView/       全部地图图层与交互（60+ 组件）
-│       │   ├── Layout/        Sidebar（13 面板）/Header/StatusBar/DetailPanel
+│       │   ├── MapView/       全部地图图层与交互（70+ 组件）
+│       │   ├── Layout/        Sidebar（15 面板）/Header/StatusBar/DetailPanel
+│       │   ├── Simulation/    核打击 + 地震/洪水/海啸/野火/风暴推演面板
 │       │   ├── Recon/         RECON 网络情报面板
 │       │   ├── Analysis/      密度/覆盖/交通/天文分析区块
 │       │   ├── Broadcast/ Economy/ ATC/ Appearance/ Landing/ common/
 │       ├── store/            mapStore/reconStore/dataStore/broadcastStore/
-│       │                    analysisStore/appearanceStore/uiStore
+│       │                    analysisStore/appearanceStore/uiStore/
+│       │                    simulationStore/earthquakeStore/floodStore/
+│       │                    tsunamiStore/wildfireStore/stormStore
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -267,15 +308,16 @@ Copy-Item .env.example .env
 | 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索等 |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器 |
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对） |
-| 太空 | `/api/v1/space` | 卫星、发射场、极光 |
-| 状态 | `/api/v1/status` | 服务健康、外部数据源可用性 |
+| 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件 |
+| 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` 五类灾害推演子路由 |
+| 状态 | `/api/v1/status` | 服务健康、39+ 项外部数据源可用性探测 |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 ---
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CARTO / ESRI / MapTiler / Bing 底图等。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块（核打击/地震/洪水/海啸/野火/风暴）基于公开发表的效应标度律自行计算，不依赖额外外部数据源。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 

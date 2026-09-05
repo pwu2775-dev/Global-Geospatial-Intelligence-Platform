@@ -297,7 +297,11 @@ const ICON: Record<string, string> = {
   conflict: "M12 2 L3 7 V12 C3 17 7 21 12 22 C17 21 21 17 21 12 V7 Z M9 12 L15 12 M12 9 L12 15",
   weather: "M7 16 a4 4 0 0 1 0 -8 a5 5 0 0 1 9 2 a3.5 3.5 0 0 1 0 7 H8 M9 20 L8 22 M13 20 L12 22 M17 20 L16 22",
   osint: "M11 4 a7 7 0 1 0 0 14 a7 7 0 0 0 0 -14 M16 16 L21 21 M11 7 V11 L14 13",
+  sim: "M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22 M12 12 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M12 12 m-2.4 0 a2.4 2.4 0 1 0 4.8 0 a2.4 2.4 0 1 0 -4.8 0",
   tools: "M4 18 L10 12 M3 7 L7 3 L10 6 L14 2 L18 6 M14 14 L20 20",
+  recon: "M12 4 C8 8 8 16 12 20 M12 4 C16 8 16 16 12 20 M4 12 H20 M12 4 V20",
+  economy: "M4 21 V11 M10 21 V5 M16 21 V14 M22 21 H2",
+  broadcast: "M12 22 V13 M8.5 16.3 a5 5 0 0 1 7 0 M5 12.8 a10 10 0 0 1 14 0 M1.5 9.3 a15 15 0 0 1 21 0 M12 13 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
 };
 
 const FEATURES: { icon: string; title: string; desc: string }[] = [
@@ -306,7 +310,11 @@ const FEATURES: { icon: string; title: string; desc: string }[] = [
   { icon: "conflict", title: "冲突与安全", desc: "战线态势 · 冲突区 · 军事设施 · 僵尸网络 C2" },
   { icon: "weather", title: "气象与环境", desc: "风场 · 降水 · 台风 · 空气质量 · 美国官方预警" },
   { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索" },
-  { icon: "tools", title: "专业测量分析", desc: "测距测面 · 路线规划 · 地形剖面 · OSM 查询" },
+  { icon: "sim", title: "灾害与事件推演", desc: "核打击 · 地震 · 洪水 · 海啸 · 野火 · 风暴" },
+  { icon: "tools", title: "专业测量与分析", desc: "测距测面 · 密度/覆盖/视域分析 · 地形剖面 · OSM 查询" },
+  { icon: "recon", title: "网络情报 RECON", desc: "DNS/IP 情报 · WHOIS/SSL · CVE 检索 · 加密钱包追踪" },
+  { icon: "economy", title: "经济与金融", desc: "财政部债务 · 世界银行 · 大宗贸易流 · 宏观利率/能源" },
+  { icon: "broadcast", title: "广播电视与短波", desc: "全球电台 · 网络电视 · KiwiSDR 短波接收站" },
 ];
 
 /**
@@ -426,7 +434,7 @@ export default function LandingPage() {
             <h1 className="ggipl-h1 ggipl-rise ggipl-d1">全球地理空间<span className="ggipl-live">情报平台</span></h1>
             <div className="ggipl-h1sub ggipl-rise ggipl-d1">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · 无需登录</div>
             <p className="ggipl-lede ggipl-rise ggipl-d2">
-              汇聚航空、海事、航天、能源、气象、冲突与开源情报，在一张 WebGL 地图上并置呈现。航班与船舶取自准实时公开信源，设施、航线与边界为静态汇编，部分图层仅覆盖特定国家或地区。
+              汇聚航空、海事、航天、能源、气象、冲突与开源情报，并接入核打击、地震、洪水、海啸、野火、风暴等假设事件的后果推演，在一张 WebGL 地图上并置呈现。航班与船舶取自准实时公开信源，设施、航线与边界为静态汇编，部分图层仅覆盖特定国家或地区。
             </p>
             <div className="ggipl-actions ggipl-rise ggipl-d2">
               <button className="ggipl-btn" onClick={() => setView("map")}>
@@ -610,7 +618,9 @@ const LANDING_CSS = `
 }
 
 .ggipl-rail { position: relative; z-index: 8; background: rgba(10,10,10,.86); backdrop-filter: blur(8px); }
-.ggipl-caps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.ggipl-caps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.ggipl-cap:nth-child(5n) { border-right: 0; }
+.ggipl-cap:nth-child(n+6) { border-top: 1px solid var(--border-subtle); }
 /* 能力卡是真按钮（点击进入地图），因此需要完整重置浏览器默认按钮样式 */
 .ggipl-cap {
   -webkit-appearance: none; appearance: none;
@@ -657,5 +667,7 @@ const LANDING_CSS = `
   .ggipl-flights { left: 4%; width: 92%; top: auto; bottom: 190px; height: 150px; }
   .ggipl-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ggipl-cap { border-bottom: 1px solid var(--border-subtle); }
+  .ggipl-cap:nth-child(5n) { border-right: 1px solid var(--border-subtle); }
+  .ggipl-cap:nth-child(2n) { border-right: 0; }
 }
 `;
