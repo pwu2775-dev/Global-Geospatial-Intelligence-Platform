@@ -1,0 +1,42 @@
+import { describe, it, expect } from "vitest";
+import { buildFullTopologyLayout } from "./fullTopologyLayout";
+import type { Svc } from "./statusCategories";
+
+function svc(name: string, category: string, status: Svc["status"]): Svc {
+  return { name, category, status, http: 200, latency_ms: 100 };
+}
+
+describe("buildFullTopologyLayout", () => {
+  it("includes one row per service, sorted by category then name", () => {
+    const layout = buildFullTopologyLayout([svc("USGS 地震", "geo", "up"), svc("Radio-Browser 电台目录", "broadcast", "up")]);
+    expect(layout.rows.map((r) => r.name)).toEqual(["Radio-Browser 电台目录", "USGS 地震"]);
+  });
+
+  it("deduplicates consumers shared across multiple services", () => {
+    // Open-Meteo 气象 和它自己的一个假设变体都指向"风场"——不应该重复出现两次
+    const layout = buildFullTopologyLayout([svc("Open-Meteo 气象", "weather", "up")]);
+    const windCount = layout.consumerRows.filter((c) => c.label === "风场").length;
+    expect(windCount).toBe(1);
+  });
+
+  it("draws one edge per (service, consumer) pair, colored by the service's status", () => {
+    const layout = buildFullTopologyLayout([svc("USGS 地震", "geo", "down")]);
+    expect(layout.edges).toHaveLength(1);
+    expect(layout.edges[0].color).toBe("#ff4444");
+  });
+
+  it("a service with no registered consumer produces zero edges but still gets a row", () => {
+    const layout = buildFullTopologyLayout([svc("某个未核实的信源", "geo", "up")]);
+    expect(layout.rows).toHaveLength(1);
+    expect(layout.edges).toHaveLength(0);
+  });
+
+  it("edge y-coordinates match the row index of the service and the consumer", () => {
+    const layout = buildFullTopologyLayout([
+      svc("Radio-Browser 电台目录", "broadcast", "up"), // row 0 (广播 sorts before 地质)
+      svc("USGS 地震", "geo", "up"), // row 1
+    ]);
+    const edge = layout.edges.find((e) => e.key.startsWith("USGS"))!;
+    expect(edge.serviceRow).toBe(1);
+  });
+});

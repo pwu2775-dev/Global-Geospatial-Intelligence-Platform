@@ -136,8 +136,12 @@ async def earthquakes(
 
 @router.get("/disasters")
 async def disasters():
-    """GDACS global disaster alerts (GeoJSON)."""
-    url = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP"
+    """GDACS global disaster alerts (GeoJSON)。
+
+    注：GDACS 已下线旧版 `geteventlist/MAP`（不带 eventtype 参数直接 400），
+    改用 `geteventlist/SEARCH`，返回结构（FeatureCollection）与旧接口一致。
+    """
+    url = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH"
     try:
         return await _cached_get("gdacs", url, ttl=600)
     except Exception as exc:  # noqa: BLE001

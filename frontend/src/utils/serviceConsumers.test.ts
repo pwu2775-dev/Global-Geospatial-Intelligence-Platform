@@ -1,0 +1,31 @@
+import { describe, it, expect } from "vitest";
+import { SERVICE_CONSUMERS } from "./serviceConsumers";
+
+describe("SERVICE_CONSUMERS", () => {
+  it("every entry lists at least one downstream consumer", () => {
+    for (const [name, consumers] of Object.entries(SERVICE_CONSUMERS)) {
+      expect(consumers.length, `${name} should list at least one consumer`).toBeGreaterThan(0);
+    }
+  });
+
+  it("every consumer has a non-empty label and a recognized kind", () => {
+    const kinds = new Set(["layer", "basemap", "panel", "tool"]);
+    for (const consumers of Object.values(SERVICE_CONSUMERS)) {
+      for (const c of consumers) {
+        expect(c.label.length).toBeGreaterThan(0);
+        expect(kinds.has(c.kind)).toBe(true);
+      }
+    }
+  });
+
+  it("spot-check: USGS earthquakes feeds the earthquake layer", () => {
+    expect(SERVICE_CONSUMERS["USGS 地震"]).toEqual([{ label: "地震", kind: "layer" }]);
+  });
+
+  it("spot-check: a weather-grid source fans out to multiple weather layers", () => {
+    const consumers = SERVICE_CONSUMERS["Open-Meteo 气象"];
+    const labels = consumers.map((c) => c.label);
+    expect(labels).toContain("风场");
+    expect(labels).toContain("温度");
+  });
+});

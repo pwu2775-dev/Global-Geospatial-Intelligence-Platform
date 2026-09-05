@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 
 import httpx
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 
 from app.config import settings
 from app.services.aisstream import ais_service
@@ -19,9 +21,10 @@ _TTL = 20
 # (name, category, url, method)
 def _services() -> list[tuple[str, str, str, str]]:
     svc = [
+        # ── 已有核心信源 ──
         ("Open-Meteo 气象", "weather", "https://api.open-meteo.com/v1/forecast?latitude=0&longitude=0&current=temperature_2m", "GET"),
         ("RainViewer 雷达", "weather", "https://api.rainviewer.com/public/weather-maps.json", "GET"),
-        ("GDACS 灾害/台风", "hazard", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", "GET"),
+        ("GDACS 灾害/台风", "hazard", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH", "GET"),
         ("USGS 地震", "geo", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_day.geojson", "GET"),
         ("Smithsonian 火山", "geo", "https://webservices.volcano.si.edu/geoserver/GVP-VOTW/ows?service=WFS&version=2.0.0&request=GetFeature&typeName=GVP-VOTW:Smithsonian_VOTW_Holocene_Volcanoes&outputFormat=application/json&count=1", "GET"),
         ("adsb.lol 军机", "military", "https://api.adsb.lol/v2/mil", "GET"),
@@ -30,9 +33,70 @@ def _services() -> list[tuple[str, str, str, str]]:
         ("NASA GIBS 卫星", "imagery", "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml", "HEAD"),
         ("Nominatim 搜索", "search", "https://nominatim.openstreetmap.org/search?q=test&format=json&limit=1", "GET"),
         ("CARTO 底图", "basemap", "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json", "GET"),
+
+        # ── 气象增强产品（不同子域名，与 forecast 各自独立可用性） ──
+        ("Open-Meteo 历史归档", "weather", "https://archive-api.open-meteo.com/v1/archive?latitude=0&longitude=0&start_date=2024-01-01&end_date=2024-01-01&daily=temperature_2m_max", "GET"),
+        ("Open-Meteo 海洋浪高", "weather", "https://marine-api.open-meteo.com/v1/marine?latitude=0&longitude=0&current=wave_height", "GET"),
+        ("NWS 气象预警", "weather", "https://api.weather.gov/alerts/active?status=actual&message_type=alert", "GET"),
+
+        # ── 灾害增强信源 ──
+        ("NASA EONET 自然事件", "hazard", "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=1", "GET"),
+        ("NASA FIRMS 火点", "hazard", "https://firms.modaps.eosdis.nasa.gov/api/map_key/", "GET"),
+
+        # ── 地理基础数据/路由 ──
+        ("Overpass API (OSM)", "geo", "https://overpass-api.de/api/interpreter?data=[out:json];out;", "GET"),
+        # 探测坐标不能用 0,0;0,0 —— OSRM 对这个退化(零长度)请求本身返回 400，
+        # 与服务是否可用无关；换两个柏林市内的真实坐标点。
+        ("OSRM 路由", "geo", "https://router.project-osrm.org/route/v1/driving/13.388,52.517;13.397,52.529", "GET"),
+        ("RDAP 注册信息", "geo", "https://rdap.org/ip/1.1.1.1", "GET"),
+        ("IP 地理定位 (ipwho.is)", "geo", "https://ipwho.is/1.1.1.1", "GET"),
+
+        # ── 底图/影像瓦片 ──
+        ("Esri 世界影像", "basemap", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/0/0/0", "HEAD"),
+        ("EOX Sentinel-2 无云底图", "basemap", "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/0/0/0.jpg", "HEAD"),
+        # z0/0/0 这张瓦片在该服务器上不存在(该图层从 z2 起才有数据)，换一张真实存在的瓦片。
+        ("日本国土地理院底图", "basemap", "https://cyberjapandata.gsi.go.jp/xyz/pale/5/28/12.png", "HEAD"),
+
+        # ── 航空增强信源 ──
+        ("airplanes.live 全量ADS-B", "aircraft", "https://api.airplanes.live/v2/point/0/0/1", "GET"),
+        ("VATSIM 网络数据", "aircraft", "https://data.vatsim.net/v3/vatsim-data.json", "HEAD"),
+        # 探测根路径没有意义(该服务器只有具体 mount 路径下才有内容，根路径恒 404)；
+        # 换成 atc.py 实际探测用的同款真实 mount(ATL 塔台)。
+        ("LiveATC 音频流", "aircraft", "https://d.liveatc.net/katl_twr", "HEAD"),
+
+        # ── 广播/电视/电台 ──
+        ("Radio-Browser 电台目录", "broadcast", "https://de1.api.radio-browser.info/json/stats", "GET"),
+        ("iptv-org 频道目录", "broadcast", "https://iptv-org.github.io/api/countries.json", "HEAD"),
+
+        # ── 人道/冲突/OSINT ──
+        # ReliefWeb v2 要求经审批的 appname，探针不能自己编一个（会被当滥用请求 403）——
+        # 未配置时不探测，直接反映"未配置"这个真实状态，与生产端点行为一致。
+        *([("ReliefWeb 灾害目录", "humanitarian",
+            f"https://api.reliefweb.int/v2/disasters?appname={settings.reliefweb_appname}&limit=1", "GET")]
+          if getattr(settings, "reliefweb_appname", "") else []),
+        ("GDELT 事件数据库", "humanitarian", "https://api.gdeltproject.org/api/v2/doc/doc?query=test&mode=pointdata&format=csv&timespan=1h&maxrecords=1", "GET"),
+        ("DeepStateMap 战线", "humanitarian", "https://deepstatemap.live/api/history/last", "GET"),
+        ("OONI 网络审查测量", "humanitarian", "https://api.ooni.io/api/v1/measurements?limit=1", "GET"),
+
+        # ── 交通 ──
+        ("IMF PortWatch 港口", "transport", "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/PortWatch_ports/FeatureServer/1?f=json", "GET"),
+        ("Digitraffic 列车定位", "transport", "https://rata.digitraffic.fi/api/v1/train-locations/latest", "GET"),
+        ("CityBikes 共享单车", "transport", "https://api.citybik.es/v2/networks?fields=id", "GET"),
+
+        # ── 经济 ──
+        ("World Bank 数据", "economy", "https://api.worldbank.org/v2/country?format=json&per_page=1", "GET"),
+
+        # ── 航天 ──
+        ("CelesTrak 卫星轨道", "space", "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle", "GET"),
+        ("The Space Devs 发射计划", "space", "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=1", "GET"),
     ]
     if settings.maptiler_api_key:
         svc.append(("MapTiler 地形/影像", "basemap", f"https://api.maptiler.com/maps/hybrid/style.json?key={settings.maptiler_api_key}", "GET"))
+    # FRED 探针必须带真实密钥——不带 api_key 恒定 400("Variable api_key is not set")，
+    # 跟服务本身是否可用无关；未配置密钥时不探测，直接反映"未配置"。
+    if getattr(settings, "fred_api_key", ""):
+        svc.append(("FRED 经济数据", "economy",
+                    f"https://api.stlouisfed.org/fred/series/observations?series_id=GNPCA&file_type=json&api_key={settings.fred_api_key}", "GET"))
     return svc
 
 
@@ -79,3 +143,36 @@ async def service_status():
     }
     _cache["s"] = (now, payload)
     return payload
+
+
+async def _service_status_stream():
+    """逐个探测完成即产出一条 SSE 事件，不等 ~40 项全部探测完才一次性返回——
+    前端可以边探测边显示，而不是长时间空白后突然刷出一整屏。
+    最后追加一条 event: done，带汇总计数，前端据此知道"已探测完毕"。
+    """
+    up = slow = down = 0
+
+    async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
+        tasks = [asyncio.create_task(_probe(client, *s)) for s in _services()]
+        for coro in asyncio.as_completed(tasks):
+            result = await coro
+            if result["status"] == "up": up += 1
+            elif result["status"] == "slow": slow += 1
+            else: down += 1
+            yield f"data: {json.dumps(result)}\n\n"
+
+    internal = {"name": "AIS 数据流 (AISStream)", "category": "internal",
+                "status": "up" if ais_service.connected else "down", "http": None, "latency_ms": None}
+    if internal["status"] == "up": up += 1
+    else: down += 1
+    yield f"data: {json.dumps(internal)}\n\n"
+
+    summary = {"up": up, "slow": slow, "down": down, "total": up + slow + down}
+    yield f"event: done\ndata: {json.dumps({'summary': summary, 'checked_at': time.time()})}\n\n"
+
+
+@router.get("/services/stream")
+async def service_status_stream():
+    """同一批探测，逐条 SSE 推送（供渐进式加载的信源列表/拓扑视图使用）。"""
+    return StreamingResponse(_service_status_stream(), media_type="text/event-stream",
+                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

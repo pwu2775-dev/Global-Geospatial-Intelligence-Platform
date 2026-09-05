@@ -1,0 +1,47 @@
+/** /status/services 响应的共享类型 + 分类聚合逻辑（供列表视图与拓扑视图复用，避免定义漂移）。 */
+
+export interface Svc {
+  name: string; category: string; status: "up" | "slow" | "down";
+  http: number | null; latency_ms: number | null; error?: string;
+}
+
+export interface StatusResp {
+  services: Svc[];
+  summary: { up: number; slow: number; down: number; total: number };
+  checked_at: number;
+}
+
+export const STATUS_COLOR: Record<string, string> = { up: "#44ff88", slow: "#ffaa00", down: "#ff4444" };
+export const STATUS_LABEL: Record<string, string> = { up: "正常", slow: "缓慢", down: "中断" };
+
+export const CAT_ZH: Record<string, string> = {
+  weather: "气象", hazard: "灾害", geo: "地质", military: "军事", aircraft: "航空",
+  infra: "基础设施", imagery: "影像", search: "搜索", basemap: "底图", internal: "内部",
+  broadcast: "广播电视", humanitarian: "人道/冲突", transport: "交通", economy: "经济", space: "航天",
+};
+
+export interface CategorySummary {
+  category: string;
+  label: string;
+  services: Svc[];
+  worst: Svc["status"];
+}
+
+const RANK: Record<Svc["status"], number> = { up: 0, slow: 1, down: 2 };
+
+/** 按 category 分组，算出组内最严重的状态，按"最差的组优先"排序（方便一眼看出哪里出问题）。 */
+export function summarizeByCategory(services: Svc[]): CategorySummary[] {
+  const map = new Map<string, Svc[]>();
+  for (const s of services) {
+    const list = map.get(s.category);
+    if (list) list.push(s); else map.set(s.category, [s]);
+  }
+  const out: CategorySummary[] = [];
+  for (const [category, list] of map) {
+    let worst: Svc["status"] = "up";
+    for (const s of list) if (RANK[s.status] > RANK[worst]) worst = s.status;
+    out.push({ category, label: CAT_ZH[category] ?? category, services: list, worst });
+  }
+  out.sort((a, b) => RANK[b.worst] - RANK[a.worst] || b.services.length - a.services.length);
+  return out;
+}
