@@ -31,6 +31,7 @@ export interface LayerRequirement {
 export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
   "terrain-contours": { requiresEnvKey: "VITE_MAPTILER_API_KEY", minZoom: 9 },
   "infrastructure-buildings": { minZoom: 15 },
+  "infrastructure-roads-3d": { minZoom: 13 },
   "grid-mgrs": { minZoom: 7 },
   "broadcast-hfsdr": { minZoom: 5 },
   "broadcast-radio": { minZoom: 6 },
