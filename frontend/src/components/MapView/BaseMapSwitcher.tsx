@@ -3,18 +3,23 @@
 import { useEffect } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useWaybackReleases } from "../../hooks/useWaybackReleases";
+import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 
-const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
+const HAS_MAPTILER_KEY = hasAnyMaptilerKey();
 
 const BASEMAPS = [
   // note = 时效/产品语义：把"这是什么产品、数据多新、能不能用于判读近期事件"
   // 讲清楚。此前所有影像源统称"卫星影像"，灾后看灾的用户无法分辨手里的是
   // 多日期镶嵌、年度合成还是近实时帧（2026-08 中尼泥石流案例暴露的缺口）。
-  { id: "carto-dark",     name: "暗色矢量", note: MAPTILER_KEY ? "矢量参考底图 · 路网/地名周级重建" : "矢量参考底图 · 路网/地名可能滞后数月" },
-  { id: "carto-positron", name: "亮色矢量", note: MAPTILER_KEY ? "矢量参考底图 · 路网/地名周级重建" : "矢量参考底图 · 路网/地名可能滞后数月" },
-  { id: "carto-voyager",  name: "巡游矢量", note: MAPTILER_KEY ? "矢量参考底图 · 路网/地名周级重建" : "矢量参考底图 · 路网/地名可能滞后数月" },
+  //
+  // 注：这里只判断"是否配置过密钥"，不代表密钥当前一定有效——密钥失效时
+  // MapView.tsx 的运行时轮询/回退逻辑会在用户点开这两个选项时自动改投到
+  // Esri 免密钥底图，这里不做实时可用性探测，避免为一个次要提示文案增加复杂度。
+  { id: "carto-dark",     name: "暗色矢量", note: HAS_MAPTILER_KEY ? "矢量参考底图 · 路网/地名周级重建" : "矢量参考底图 · 路网/地名可能滞后数月" },
+  { id: "carto-positron", name: "亮色矢量", note: HAS_MAPTILER_KEY ? "矢量参考底图 · 路网/地名周级重建" : "矢量参考底图 · 路网/地名可能滞后数月" },
+  { id: "carto-voyager",  name: "巡游矢量", note: HAS_MAPTILER_KEY ? "矢量参考底图 · 路网/地名周级重建" : "矢量参考底图 · 路网/地名可能滞后数月" },
   // MapTiler 高质量底图（有密钥时优先），否则回退 Esri 栅格
-  ...(MAPTILER_KEY
+  ...(HAS_MAPTILER_KEY
     ? [
         { id: "maptiler-satellite", name: "卫星影像 HD", note: "多日期影像镶嵌 · 采集日期随区域不定，不保证反映近期事件" },
         { id: "maptiler-terrain",   name: "地形晕渲 HD", note: "地形晕渲 · 参考底图" },

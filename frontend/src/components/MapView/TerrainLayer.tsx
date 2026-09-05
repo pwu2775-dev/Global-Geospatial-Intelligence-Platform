@@ -11,8 +11,7 @@ import { useEffect } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
-
-const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
+import { activeMaptilerKey } from "../../utils/maptilerKeys";
 
 const DEM_SRC      = "ggip-dem";
 const HILLSHADE_ID = "ggip-hillshade";
@@ -35,10 +34,11 @@ function awsDemSpec(): maplibregl.RasterDEMSourceSpecification {
 }
 
 function demSourceSpec(): maplibregl.RasterDEMSourceSpecification {
-  if (MAPTILER_KEY) {
+  const key = activeMaptilerKey();
+  if (key) {
     return {
       type: "raster-dem",
-      tiles: [`https://api.maptiler.com/tiles/terrain-rgb-v2/{z}/{x}/{y}.webp?key=${MAPTILER_KEY}`],
+      tiles: [`https://api.maptiler.com/tiles/terrain-rgb-v2/{z}/{x}/{y}.webp?key=${key}`],
       encoding: "mapbox",
       tileSize: 256,
       maxzoom: 12,
@@ -148,7 +148,8 @@ export default function TerrainLayer() {
 
     const apply = () => {
       if (!map) return;
-      if (!showContours || !MAPTILER_KEY) { remove(); return; }
+      const key = activeMaptilerKey();
+      if (!showContours || !key) { remove(); return; }
       // 仅"新建源/层"需要样式就绪；样式加载中时跳过本次，等 idle/styledata 再补建
       if (!map.isStyleLoaded()) return;
 
@@ -156,7 +157,7 @@ export default function TerrainLayer() {
         try {
           map.addSource(CONTOUR_SRC, {
             type: "vector",
-            url: `https://api.maptiler.com/tiles/contours/tiles.json?key=${MAPTILER_KEY}`,
+            url: `https://api.maptiler.com/tiles/contours/tiles.json?key=${key}`,
           });
         } catch { /* */ }
       }

@@ -15,9 +15,9 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { activeMaptilerKey } from "../../utils/maptilerKeys";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
-const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
 
 const SRC_MAJOR = "ggip-ap-src-major";
 const SRC_FULL = "ggip-ap-src-full";
@@ -143,12 +143,14 @@ export default function AirportsLayer() {
       if (map.getSource(SRC_FULL)) map.removeSource(SRC_FULL);
     }
 
-    // ── 跑道/滑行道/机坪（MapTiler aeroway 矢量，需密钥, z11+）──
-    const wantAero = want && !!MAPTILER_KEY;
+    // ── 跑道/滑行道/机坪（MapTiler aeroway 矢量，需密钥, z11+；纯装饰性细节，
+    // 无密钥或密钥失效时静默不显示，不影响机场点位这个核心图层）──
+    const aeroKey = activeMaptilerKey();
+    const wantAero = want && !!aeroKey;
     if (wantAero && !map.getLayer(AERO_RUNWAY)) {
       try {
         if (!map.getSource(AERO_SRC))
-          map.addSource(AERO_SRC, { type: "vector", url: `https://api.maptiler.com/tiles/v3/tiles.json?key=${MAPTILER_KEY}` });
+          map.addSource(AERO_SRC, { type: "vector", url: `https://api.maptiler.com/tiles/v3/tiles.json?key=${aeroKey}` });
         map.addLayer({
           id: AERO_APRON, type: "fill", source: AERO_SRC, "source-layer": "aeroway", minzoom: 11,
           filter: ["in", ["get", "class"], ["literal", ["apron", "helipad"]]],

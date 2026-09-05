@@ -9,29 +9,37 @@ import type { AircraftPosition } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
 import { disposeMap } from "../../utils/mapLifecycle";
 import { skyForProjection } from "../../utils/mapSky";
+import { activeMaptilerKey, advanceMaptilerKey } from "../../utils/maptilerKeys";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
 
-const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
 const DEFAULT_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
-const STYLE_URLS: Record<string, string> = {
-  "carto-dark":    "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-  "carto-positron":"https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
-  "carto-voyager": "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
-};
-if (MAPTILER_KEY) {
-  STYLE_URLS["maptiler-satellite"] = `https://api.maptiler.com/maps/hybrid/style.json?key=${MAPTILER_KEY}`;
-  STYLE_URLS["maptiler-terrain"]   = `https://api.maptiler.com/maps/outdoor-v2/style.json?key=${MAPTILER_KEY}`;
-  // CartoDB 的免费矢量底图（basemaps.cartocdn.com）不保证路网/POI 随 OSM 同步刷新——
-  // 官方定位是低流量演示用途，实测滞后可达数月。有密钥时改用 MapTiler：数据同样来自
-  // OSM，但矢量瓦片按周级节奏重新构建，路网明显更新。id 和面板文案不变，只换数据源。
-  STYLE_URLS["carto-dark"]     = `https://api.maptiler.com/maps/streets-v2-dark/style.json?key=${MAPTILER_KEY}`;
-  STYLE_URLS["carto-positron"] = `https://api.maptiler.com/maps/streets-v2-light/style.json?key=${MAPTILER_KEY}`;
-  STYLE_URLS["carto-voyager"]  = `https://api.maptiler.com/maps/voyager-v2/style.json?key=${MAPTILER_KEY}`;
+/**
+ * 每次调用都现算，而不是模块加载时算一次固定死——密钥可能在运行时被
+ * advanceMaptilerKey() 轮换（见下方 error 监听），必须让下一次取值反映最新密钥。
+ */
+function buildStyleUrls(): Record<string, string> {
+  const key = activeMaptilerKey();
+  const urls: Record<string, string> = {
+    "carto-dark":    "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+    "carto-positron":"https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+    "carto-voyager": "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+  };
+  if (key) {
+    urls["maptiler-satellite"] = `https://api.maptiler.com/maps/hybrid/style.json?key=${key}`;
+    urls["maptiler-terrain"]   = `https://api.maptiler.com/maps/outdoor-v2/style.json?key=${key}`;
+    // CartoDB 的免费矢量底图（basemaps.cartocdn.com）不保证路网/POI 随 OSM 同步刷新——
+    // 官方定位是低流量演示用途，实测滞后可达数月。有密钥时改用 MapTiler：数据同样来自
+    // OSM，但矢量瓦片按周级节奏重新构建，路网明显更新。id 和面板文案不变，只换数据源。
+    urls["carto-dark"]     = `https://api.maptiler.com/maps/streets-v2-dark/style.json?key=${key}`;
+    urls["carto-positron"] = `https://api.maptiler.com/maps/streets-v2-light/style.json?key=${key}`;
+    urls["carto-voyager"]  = `https://api.maptiler.com/maps/voyager-v2/style.json?key=${key}`;
+  }
+  return urls;
 }
 
 // GIBS 影像通常次日才就绪，取昨日 UTC 日期
@@ -229,7 +237,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    let style: string | maplibregl.StyleSpecification = STYLE_URLS[currentBM.current] || DEFAULT_STYLE;
+    let style: string | maplibregl.StyleSpecification = buildStyleUrls()[currentBM.current] || DEFAULT_STYLE;
     if (isRasterBasemap(currentBM.current)) style = buildRasterStyle(currentBM.current, waybackReleaseNum);
 
     // sky 属于样式：必须随样式注入且任何 setStyle 都要重新带上。若留空，
@@ -341,6 +349,39 @@ export default function MapView({ onMapReady }: MapViewProps) {
     };
     const onMouseOut = () => store.setCursor(null);
 
+    // ── MapTiler 密钥自动轮询：底图样式(style.json)本身请求失败(401/403)时，
+    // 说明当前密钥失效/超额，换下一个密钥重建样式；全部密钥都试过后
+    // buildStyleUrls() 自然回退到免密钥的 CARTO 瓦片，而不是让底图整体报废。
+    // 只处理"底图样式"这一类失败——地形/等高线/机场细节等次要图层各自的
+    // MapTiler 请求失败时，只是那个可选图层退化，不牵连整个底图，不在此处理。
+    let retryingKey: string | null = null;
+    const onMapError = (e: any) => {
+      const raw = e?.error instanceof Error ? e.error.message : String(e?.error ?? "");
+      if (!/api\.maptiler\.com/.test(raw)) return;
+      if (!/\((401|403)\)/.test(raw)) return;
+      const failedKey = raw.match(/[?&]key=([^&"\s]+)/)?.[1] ?? null;
+      // 底图之外的图层(地形/等高线/机场)也会用同一个密钥打同一个域名，
+      // 它们的失败不该重复触发换密钥——用"失败的 key 是否还是当前 key"去重。
+      if (failedKey && failedKey !== activeMaptilerKey()) return;
+      if (failedKey && failedKey === retryingKey) return; // 同一个密钥的并发失败只处理一次
+      retryingKey = failedKey;
+      advanceMaptilerKey();
+      const nextUrl = buildStyleUrls()[currentBM.current];
+      if (nextUrl) {
+        mapRef.current?.setStyle(nextUrl, { diff: false });
+      } else {
+        // 密钥已全部耗尽，且当前底图(卫星/地形)只有 MapTiler 一种来源、没有免密钥
+        // 的矢量替代——切到对应的免费栅格底图(Esri)，而不是留在一个报废的样式上。
+        const FREE_FALLBACK: Record<string, string> = {
+          "maptiler-satellite": "esri-satellite",
+          "maptiler-terrain": "esri-terrain",
+        };
+        const fallbackId = FREE_FALLBACK[currentBM.current];
+        if (fallbackId) useMapStore.getState().setActiveBasemap(fallbackId);
+      }
+    };
+    m.on("error", onMapError);
+
     m.on("move", onMapMove);
     m.on("moveend", persistViewport);
     m.on("mousemove", onMouseMove);
@@ -360,6 +401,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
       cleanupNavRef.current = null;
       if (viewFrame !== null) cancelAnimationFrame(viewFrame);
       if (cursorFrame !== null) cancelAnimationFrame(cursorFrame);
+      m.off("error", onMapError);
       m.off("move", onMapMove);
       m.off("moveend", persistViewport);
       m.off("mousemove", onMouseMove);
@@ -387,7 +429,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
       (spec as any).sky = skyForProjection(useMapStore.getState().projection);
       mapRef.current.setStyle(spec, { diff: false });
     } else {
-      mapRef.current.setStyle(STYLE_URLS[activeBasemapId] || DEFAULT_STYLE, { diff: false });
+      mapRef.current.setStyle(buildStyleUrls()[activeBasemapId] || DEFAULT_STYLE, { diff: false });
     }
   }, [activeBasemapId, mapObj]); // eslint-disable-line react-hooks/exhaustive-deps
 
