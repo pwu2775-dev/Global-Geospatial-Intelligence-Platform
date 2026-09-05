@@ -1,101 +1,165 @@
 import { describe, it, expect } from "vitest";
 import {
-  solveLatForElevation, sunElevationDeg,
-  computeElevationBoundary, computeTerminator, computeTwilightBands, TWILIGHT_ELEVATIONS,
+  subsolarPoint, destinationPoint, boundaryLatOnMeridian, computeTerminator, computeTwilightBands, TWILIGHT_ELEVATIONS,
 } from "./terminatorBands";
 
-const D2R = Math.PI / 180;
+/** 两点间球面角距离（度）。 */
+function angularDistanceDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  const p1 = lat1 * D2R, p2 = lat2 * D2R;
+  const cos = Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos((lon1 - lon2) * D2R);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) * R2D;
+}
 
-describe("solveLatForElevation", () => {
-  it("往返一致：解出的纬度代入太阳高度角公式应还原出目标 elev（覆盖多组时角/赤纬/高度角）", () => {
-    const decs = [-20, -10, 0, 10, 20];
-    const has = [-150, -90, -30, 0, 45, 100, 170];
-    const elevs = [0, -6, -12, -18];
+function antisolarOf(now: number): { lat: number; lon: number } {
+  const sun = subsolarPoint(now);
+  return { lat: -sun.lat, lon: ((sun.lon + 180 + 540) % 360) - 180 };
+}
+
+describe("destinationPoint", () => {
+  it("往返一致：从起点出发走 distDeg，落点到起点的实际角距离应等于 distDeg（覆盖多组起点/方位角/距离）", () => {
+    const starts: [number, number][] = [[0, 0], [10, 50], [-15, -120], [23.4, 179], [-23.4, -179], [1, 0]];
+    const bearings = [0, 45, 90, 135, 180, 225, 270, 315, 33];
+    const dists = [72, 78, 84, 90];
     let checked = 0;
-    for (const decDeg of decs) {
-      for (const haDeg of has) {
-        for (const elevDeg of elevs) {
-          const lat = solveLatForElevation(haDeg * D2R, decDeg * D2R, elevDeg * D2R);
-          if (lat === null) continue; // 极区无解，允许
-          const back = sunElevationDeg(lat, haDeg * D2R, decDeg * D2R);
-          expect(back).toBeCloseTo(elevDeg, 3);
+    for (const [lat0, lon0] of starts) {
+      for (const brng of bearings) {
+        for (const d of dists) {
+          const { lat, lon } = destinationPoint(lat0, lon0, brng, d);
+          expect(lat).toBeGreaterThanOrEqual(-90);
+          expect(lat).toBeLessThanOrEqual(90);
+          const back = angularDistanceDeg(lat0, lon0, lat, lon);
+          expect(back).toBeCloseTo(d, 2);
           checked++;
         }
       }
     }
-    expect(checked).toBeGreaterThan(50); // 确保绝大多数组合都真正跑到了断言，不是全被 null 跳过
-  });
-
-  it("elev=0 时与经典晨昏线公式 atan(-cos(ha)/tan(dec)) 一致", () => {
-    const decDeg = 15, haDeg = 40;
-    const lat = solveLatForElevation(haDeg * D2R, decDeg * D2R, 0);
-    const classic = Math.atan(-Math.cos(haDeg * D2R) / Math.tan(decDeg * D2R));
-    expect(lat).not.toBeNull();
-    expect(lat!).toBeCloseTo(classic, 6);
-  });
-
-  it("R 退化为 0（dec=0 且 cos(ha)=0）时返回 null 而不是 NaN", () => {
-    const lat = solveLatForElevation(90 * D2R, 0, 10 * D2R);
-    expect(lat).toBeNull();
+    expect(checked).toBe(starts.length * bearings.length * dists.length);
   });
 });
 
-describe("computeElevationBoundary / computeTerminator", () => {
-  const now = Date.UTC(2026, 8, 3, 6, 0, 0);
+describe("boundaryLatOnMeridian", () => {
+  it("求出的纬度到圆心的角距离恰等于目标半径（覆盖多组满足'capPole 在圈内'前提的圆心/半径/经度组合）", () => {
+    // centerLat 必须让 90-|centerLat| < radiusDeg（capPole 在圈内）才满足二分前提，
+    // 这里用 |centerLat|>=19° 搭配 radii 里最小的 72°（90-19=71<72）保证恒成立
+    const centers: [number, number][] = [[20, 50], [-23.4, -120], [19.5, 179], [-20, -179]];
+    const radii = [72, 78, 84, 90];
+    const lons = [-180, -90, -30, 0, 17, 90, 145, 180];
+    let checked = 0;
+    for (const [centerLat, centerLon] of centers) {
+      const capPole = centerLat >= 0 ? 90 : -90;
+      for (const radiusDeg of radii) {
+        for (const lonDeg of lons) {
+          const lat = boundaryLatOnMeridian(centerLat, centerLon, radiusDeg, lonDeg, capPole);
+          const p1 = lat * Math.PI / 180, p2 = centerLat * Math.PI / 180;
+          const cos = Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos((lonDeg - centerLon) * Math.PI / 180);
+          const d = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+          expect(d).toBeCloseTo(radiusDeg, 2);
+          expect(lat).toBeGreaterThanOrEqual(-90);
+          expect(lat).toBeLessThanOrEqual(90);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(centers.length * radii.length * lons.length);
+  });
+});
 
-  it("生成的多边形闭合、经度覆盖 -180..180", () => {
-    const { night, line } = computeTerminator(now);
-    expect(line.length).toBeGreaterThan(100);
-    expect(night[0]).toEqual(night[night.length - 1]);
-    expect(line[0][0]).toBe(-180);
-    expect(line[line.length - 1][0]).toBe(180);
+describe("subsolarPoint / computeTerminator", () => {
+  it("日下点纬度量级在合理范围内（|lat| <= 23.5°）", () => {
+    const { lat } = subsolarPoint(Date.UTC(2026, 8, 3, 6, 0, 0));
+    expect(Math.abs(lat)).toBeLessThanOrEqual(23.5);
   });
 
-  it("纬度值均在合法范围 [-90,90] 内", () => {
-    const { line } = computeElevationBoundary(now, -18);
+  it("生成的多边形闭合、纬度均合法", () => {
+    const now = Date.UTC(2026, 8, 3, 6, 0, 0);
+    const { night, line } = computeTerminator(now);
+    expect(night[0]).toEqual(night[night.length - 1]);
+    expect(line.length).toBeGreaterThan(100);
     for (const [, lat] of line) {
       expect(lat).toBeGreaterThanOrEqual(-90);
       expect(lat).toBeLessThanOrEqual(90);
     }
   });
+
+  it("回归：晨昏线折线上每个点到日下点的角距离恰为 90°——覆盖两至与春秋分附近（2026-09-04 报告的南极黑色扇形拉丝发生在接近秋分时）", () => {
+    const dates = [
+      Date.UTC(2026, 5, 21, 12, 0, 0),
+      Date.UTC(2026, 11, 21, 12, 0, 0),
+      Date.UTC(2026, 8, 3, 6, 0, 0),
+      Date.UTC(2026, 8, 22, 12, 0, 0),  // 接近秋分（dec≈0）
+      Date.UTC(2026, 2, 20, 12, 0, 0),  // 接近春分（dec≈0）
+    ];
+    for (const now of dates) {
+      const sun = subsolarPoint(now);
+      const { line } = computeTerminator(now);
+      for (const [lon, lat] of line) {
+        const d = angularDistanceDeg(lat, lon, sun.lat, sun.lon);
+        expect(d).toBeCloseTo(90, 1);
+      }
+    }
+  });
 });
 
 describe("computeTwilightBands", () => {
-  const now = Date.UTC(2026, 8, 3, 6, 0, 0);
-
-  it("按 TWILIGHT_ELEVATIONS 顺序返回 4 条带", () => {
+  it("按 TWILIGHT_ELEVATIONS 顺序返回 4 条带，每条带每个点到对日点角距离恰为 90+elevDeg", () => {
+    const now = Date.UTC(2026, 8, 3, 6, 0, 0);
+    const antisolar = antisolarOf(now);
     const bands = computeTwilightBands(now);
     expect(bands.map((b) => b.elevDeg)).toEqual(TWILIGHT_ELEVATIONS);
-  });
-
-  it("固定经线上，各条带边界纬度随 elevDeg 单调变化（elev 越负、边界纬度越靠近夜极）", () => {
-    const bands = computeTwilightBands(now);
-    const lonIdx = 90; // 对应 lon = -180 + 90*2 = 0
-    const lats = TWILIGHT_ELEVATIONS.map((elevDeg) => bands.find((x) => x.elevDeg === elevDeg)!.night[lonIdx][1]);
-    for (let i = 1; i < lats.length; i++) {
-      expect(lats[i]).toBeLessThanOrEqual(lats[i - 1] + 1e-6);
+    for (const b of bands) {
+      const expectedRadius = 90 + b.elevDeg;
+      // 含极点的带最后 3 个点是收尾用的极点闭合段，不参与半径校验；
+      // 不含极点的带（春秋分附近的深阈值带）整个环都是采样点，全部校验
+      const containsPole = b.night.length > 182;
+      const curve = containsPole ? b.night.slice(0, -3) : b.night;
+      for (const [lon, lat] of curve) {
+        const d = angularDistanceDeg(lat, lon, antisolar.lat, antisolar.lon);
+        expect(d).toBeCloseTo(expectedRadius, 1);
+      }
     }
   });
 
-  it("回归：相邻经度采样点之间纬度连续，不出现自相交尖劈（2026-09-04 南极附近黑色扇形拉丝的成因）", () => {
-    // 覆盖两至附近（|dec| 接近极值 23.4°）——原先按方程精确求解 -18°等深阈值时，
-    // 靠近两极的经线可能有两个高度角交点，相邻经度采样在两支间跳变，产生远超
-    // "经度步长 2° 应有的连续曲线变化量"的巨大纬度跳变；改用平移近似后不应再出现。
+  it("回归：接近春秋分（深阈值带可能完全不含极点）时依然生成合法、半径正确的闭合环，不崩溃不出 NaN", () => {
+    // 2026-09-04 用户报告的南极伪影场景：太阳赤纬接近 0，-18°带（半径72°）此时
+    // 到最近极的距离（90°-|dec|，接近 0 时约等于 90°）大于 72°，球冠根本不含极点
     const dates = [
-      Date.UTC(2026, 5, 21, 12, 0, 0),  // 北半球夏至附近，dec≈+23.4°
-      Date.UTC(2026, 11, 21, 12, 0, 0), // 北半球冬至附近，dec≈-23.4°
+      Date.UTC(2026, 8, 22, 12, 0, 0),
+      Date.UTC(2026, 2, 20, 12, 0, 0),
       Date.UTC(2026, 8, 3, 6, 0, 0),
+      Date.UTC(2026, 8, 4, 8, 30, 0),
     ];
     for (const now of dates) {
+      const antisolar = antisolarOf(now);
       const bands = computeTwilightBands(now);
       for (const b of bands) {
-        // 最后 3 个点是收尾的极点闭合段（人为跳到 darkPole），不参与连续性检查
-        const curve = b.night.slice(0, b.night.length - 3);
-        for (let i = 1; i < curve.length; i++) {
-          const dLat = Math.abs(curve[i][1] - curve[i - 1][1]);
-          expect(dLat).toBeLessThan(15); // 经度步长仅 2°，正常曲线相邻点纬度差远小于此
+        expect(b.night.length).toBeGreaterThan(3);
+        for (const [lon, lat] of b.night) {
+          expect(Number.isFinite(lon)).toBe(true);
+          expect(Number.isFinite(lat)).toBe(true);
+          expect(lat).toBeGreaterThanOrEqual(-90 - 1e-6);
+          expect(lat).toBeLessThanOrEqual(90 + 1e-6);
+        }
+        // 首尾闭合
+        expect(b.night[0][0]).toBeCloseTo(b.night[b.night.length - 1][0], 6);
+        expect(b.night[0][1]).toBeCloseTo(b.night[b.night.length - 1][1], 6);
+        // 抽样校验半径（不含极点收尾段的普通采样点，取前几个必然是真实边界点）
+        for (const [lon, lat] of b.night.slice(0, 5)) {
+          const d = angularDistanceDeg(lat, lon, antisolar.lat, antisolar.lon);
+          expect(d).toBeCloseTo(90 + b.elevDeg, 1);
         }
       }
+    }
+  });
+
+  it("固定环上，elev 越负半径越小（90+elevDeg 单调递减）", () => {
+    const bands = computeTwilightBands(Date.UTC(2026, 11, 21, 12, 0, 0)); // 冬至，保证所有带都含极点，几何最规整
+    const now = Date.UTC(2026, 11, 21, 12, 0, 0);
+    const antisolar = antisolarOf(now);
+    for (const b of bands) {
+      const [lon, lat] = b.night[0];
+      const d = angularDistanceDeg(lat, lon, antisolar.lat, antisolar.lon);
+      expect(d).toBeCloseTo(90 + b.elevDeg, 1);
     }
   });
 });

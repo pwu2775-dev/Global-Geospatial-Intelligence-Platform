@@ -1,7 +1,37 @@
 /**
  * 太阳位置与晨昏线/暮光带计算（纯函数，供 TerminatorLayer.tsx 消费）。
- * 基础晨昏线用太阳地平高度角=0°的边界；高级视效额外叠加民用/航海/天文
- * 暮光带（-6°/-12°/-18°），越靠近夜半球中心叠加越深，形成渐变而非硬边。
+ *
+ * 历史教训（2026-09-03/04，两次用户反馈南极附近出现黑色扇形+细亮拉丝，且
+ * 第一次"整体平移"的修复没有解决根本问题）：
+ *
+ * 1）最初"给定经度，代数解太阳高度角=elevDeg 方程求纬度"——方程在每个周期有
+ *    两个数学解，代码固定优先级只取一支，相邻经度采样点在两支间跳变，画出
+ *    自相交的尖劈。
+ * 2）改成对暮光带做"整体平移经典晨昏线"的近似——只是把陡峭区段搬了位置，
+ *    没有换掉真正的问题源头（平移的输入仍然是同一个会有分支歧义的解出来的）。
+ * 3）改成"二分法沿经线求到对日点角距离=90+elevDeg 的纬度"，以为二分法不存在
+ *    分支歧义就稳了——结果引入了一个更隐蔽的前提错误：二分法要求"从夜极扫到
+ *    昼极，途中恰好穿越边界一次"，这要求夜极必须落在球冠内。而地球实际太阳
+ *    赤纬 |dec|≤23.44°时，对日点到最近极的角距离 = 90°−|dec|，**dec 越接近 0
+ *    （春秋分附近）这个距离越接近 90°**——用户两次报告的南极伪影恰好都发生在
+ *    9 月初（接近秋分）！此时 90°+elevDeg（如 -18°暮光对应半径 72°）可能小于
+ *    "到最近极的距离"，即球冠根本不含任何一个极点，"从夜极扫到昼极途中穿越
+ *    一次"的前提直接不成立，二分法会收敛到错误的根。
+ *
+ * 4）改成"不预先判断、方位角扫描后按净经度漂移决定收口方式"——数学上没问题，
+ *    但含极点时用单个任意经度的极点顶点收口，在 MapLibre 球面投影里从这个顶点
+ *    发散出一圈细亮放射线（用户反馈：北极视角下出现"太阳放射状"细线）。原始
+ *    （用了几个月、从未出问题）实现收口用的是固定的 [180,极]/[-180,极] 两个
+ *    角点，怀疑是球面投影的瓦片/裁剪逻辑在反日期线这个"自然"位置收口才稳定，
+ *    换成任意经度就会出问题。
+ *
+ * 现在的正确做法——两段拼接，含极点的那一段沿用原始（验证过稳定的）
+ * "经度从 -180 扫到 180、在 ±180° 收口"结构，只把"怎么求某条经线上的边界纬度"
+ * 换成二分法（无分支歧义，见 boundaryLatOnMeridian）；对不含极点的那一小类
+ * 场景（深阈值暮光带、太阳赤纬接近 0° 的春秋分附近，此时球冠完全不挨着任何一
+ * 极，见下方判定），改用方位角扫描生成一个不含任何极点顶点的普通闭合圆环——
+ * 两段各自处理各自结构上安全的情况，不再有"含极点但收口经度随意"这种两头不
+ * 讨好的中间状态。
  */
 
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
@@ -19,74 +49,120 @@ export function sunEquatorial(j: number) {
   return { ra, dec };
 }
 
-/** 把角度（弧度）归一化到 (-π, π]。 */
-function wrapPi(a: number): number {
-  const twoPi = 2 * Math.PI;
-  let w = ((a + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
-  return w;
+function normLon(lonDeg: number): number {
+  let l = lonDeg % 360;
+  if (l > 180) l -= 360;
+  if (l < -180) l += 360;
+  return l;
 }
 
-/**
- * 给定时角/赤纬，求"太阳地平高度角恰为 elevDeg"的纬度边界。
- * 解 A·sin(lat) + B·cos(lat) = C 形式的方程（A=sin(dec), B=cos(dec)cos(ha), C=sin(elev)），
- * 用 R·sin(lat+phi)=C 的辅助角公式求解；每个周期内有两个数学解
- * （lat+phi = asin(ratio) 或 π-asin(ratio)），只有落在合法纬度范围 [-90°,90°]
- * 内的那一个才是地理纬度——两个候选解都算出来后取落在范围内的那个
- * （2026-09-03：只取第一个候选分支曾在部分经纬组合下算出 |lat|>90° 的非法纬度）。
- * |C/R|>1（该经线上全天不可能达到该高度角，极昼/极夜）时返回 null。
- */
-export function solveLatForElevation(haRad: number, decRad: number, elevRad: number): number | null {
-  const A = Math.sin(decRad), B = Math.cos(decRad) * Math.cos(haRad), C = Math.sin(elevRad);
-  const R = Math.hypot(A, B);
-  if (R < 1e-9) return null;
-  const ratio = C / R;
-  if (ratio < -1 || ratio > 1) return null;
-  const phi = Math.atan2(B, A);
-  const asinR = Math.asin(ratio);
-  const cand1 = wrapPi(asinR - phi);
-  const cand2 = wrapPi(Math.PI - asinR - phi);
-  const halfPi = Math.PI / 2;
-  if (Math.abs(cand1) <= halfPi + 1e-9) return cand1;
-  if (Math.abs(cand2) <= halfPi + 1e-9) return cand2;
-  return null;
-}
-
-/** 太阳地平高度角（度），用于回归校验 solveLatForElevation 的往返一致性。 */
-export function sunElevationDeg(latRad: number, haRad: number, decRad: number): number {
-  const s = Math.sin(latRad) * Math.sin(decRad) + Math.cos(latRad) * Math.cos(decRad) * Math.cos(haRad);
-  return Math.asin(Math.max(-1, Math.min(1, s))) * R2D;
-}
-
-/**
- * 给定"太阳高度角=elevDeg"边界，沿经度采样出闭合的夜侧多边形（含边界折线）。
- * 注意：对深度负值（如 -18°天文暮光），同一经线上纬度方向可能有两个高度角
- * 交点（该经线的高度角曲线在 [-90°,90°] 区间内先降后升/先升后降，两端都在阈值
- * 同侧但中段越过阈值）——solveLatForElevation 每次只按固定优先级取其中一支，
- * 相邻经度采样点之间会在两支之间跳变，画出自相交的尖劈状伪影
- * （2026-09-04 用户反馈：南极附近出现黑色扇形拉丝）。这个函数本身对 elev=0
- * （唯一一次交点，物理上不会有第二支）是安全的，仍用于经典晨昏线；对更深的
- * 暮光阈值改用下方 computeTwilightBands 的"整体平移"近似，不再调用本函数。
- */
-export function computeElevationBoundary(now: number, elevDeg: number): { night: number[][]; line: number[][] } {
+/** 太阳日下点（地面上"太阳在天顶"的位置）。 */
+export function subsolarPoint(now: number): { lat: number; lon: number } {
   const j = julian(now);
   const { ra, dec } = sunEquatorial(j);
   const gst = gmst(j);
-  const decRad = dec * D2R;
-  const line: number[][] = [];
-  for (let lon = -180; lon <= 180; lon += 2) {
-    const ha = (gst * 15 + lon - ra) * D2R;
-    const latRad = solveLatForElevation(ha, decRad, elevDeg * D2R);
-    // 该经线上全天不越过此高度角（极区）：贴到当前夜侧极点，保持多边形闭合不出现缺口
-    const lat = latRad === null ? (dec > 0 ? -90 : 90) : latRad * R2D;
-    line.push([lon, lat]);
-  }
-  const darkPole = dec > 0 ? -90 : 90;
-  const night = [...line, [180, darkPole], [-180, darkPole], line[0]];
-  return { night, line };
+  // 太阳时角=0 处即日下点经度：ha(lon) = gst*15 + lon - ra = 0
+  return { lat: dec, lon: normLon(ra - gst * 15) };
 }
 
-/** 经典晨昏线（elev=0°），保持与既有 terminatorFC 输出一致。 */
-export function computeTerminator(now: number) { return computeElevationBoundary(now, 0); }
+/**
+ * 球面大地测量"起点+方位角(度,自北顺时针)+角距离(度)→终点"标准公式。
+ * 全程只有三角函数与 atan2，没有除以可能趋近 0 的量，对任意输入连续、无分支。
+ */
+export function destinationPoint(latDeg: number, lonDeg: number, bearingDeg: number, distDeg: number): { lat: number; lon: number } {
+  const lat0 = latDeg * D2R, lon0 = lonDeg * D2R, brng = bearingDeg * D2R, d = distDeg * D2R;
+  const sinLat = Math.sin(lat0) * Math.cos(d) + Math.cos(lat0) * Math.sin(d) * Math.cos(brng);
+  const lat = Math.asin(Math.max(-1, Math.min(1, sinLat)));
+  const y = Math.sin(brng) * Math.sin(d) * Math.cos(lat0);
+  const x = Math.cos(d) - Math.sin(lat0) * sinLat;
+  const lon = lon0 + Math.atan2(y, x);
+  return { lat: lat * R2D, lon: normLon(lon * R2D) };
+}
+
+/** 以 (centerLat, centerLon) 为心、角半径 radiusDeg 的边界环，沿方位角 0..360° 采样。 */
+function bearingRing(centerLat: number, centerLon: number, radiusDeg: number, steps = 180): { lat: number; lon: number }[] {
+  const pts: { lat: number; lon: number }[] = [];
+  for (let i = 0; i <= steps; i++) {
+    pts.push(destinationPoint(centerLat, centerLon, (360 * i) / steps, radiusDeg));
+  }
+  return pts;
+}
+
+/** 经度连续展开（跟前一个点差超过 180° 就加/减 360°），避免穿越 ±180° 时被画成横贯全图的直线。 */
+function unwrapLons(pts: { lat: number; lon: number }[]): number[][] {
+  const out: number[][] = [];
+  let prevLon: number | null = null;
+  for (const p of pts) {
+    let lon = p.lon;
+    if (prevLon !== null) {
+      while (lon - prevLon > 180) lon -= 360;
+      while (lon - prevLon < -180) lon += 360;
+    }
+    out.push([lon, p.lat]);
+    prevLon = lon;
+  }
+  return out;
+}
+
+/** 两点间球面角距离的余弦（输入均为角度）。 */
+function greatCircleCos(lat1Deg: number, lon1Deg: number, lat2Deg: number, lon2Deg: number): number {
+  const p1 = lat1Deg * D2R, p2 = lat2Deg * D2R;
+  return Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos((lon1Deg - lon2Deg) * D2R);
+}
+
+/**
+ * 沿固定经线（从 capPole 到 -capPole 的半段大圆弧），二分求"到 (centerLat,
+ * centerLon) 角距离恰为 radiusDeg"的纬度。**调用方必须先确认 capPole 落在半径
+ * radiusDeg 的球冠内、另一极落在外**（在这个前提下，从 capPole 走到对极的
+ * 路上，"是否在球冠内"这个布尔值恰好只翻一次面，二分法保证收敛到唯一交点，
+ * 不存在需要"选分支"的歧义）。
+ */
+export function boundaryLatOnMeridian(centerLat: number, centerLon: number, radiusDeg: number, lonDeg: number, capPole: number): number {
+  const target = Math.cos(radiusDeg * D2R);
+  const farPole = -capPole;
+  let lo = capPole, hi = farPole;
+  for (let i = 0; i < 44; i++) {
+    const mid = (lo + hi) / 2;
+    const f = greatCircleCos(mid, lonDeg, centerLat, centerLon) - target;
+    if (f > 0) lo = mid; else hi = mid;   // lo 端保持"在圈内"(f>0)，hi 端"在圈外"(f<0)
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * 给定"到对日点角距离=radiusDeg"的球冠边界，生成闭合的夜侧多边形 + 边界折线。
+ *
+ * 先判定球冠是否包含离圆心更近的那个极点——对日点到最近极的角距离=90°−|centerLat|，
+ * 小于 radiusDeg 即包含：
+ *  - 包含：复用原始验证过稳定的结构——经度从 -180 扫到 180，在 ±180° 收口
+ *    （每个经度点用二分法求边界纬度，不再有代数解方程的分支歧义）。
+ *  - 不包含（深阈值暮光带在春秋分附近的常见情况）：球冠是一个不挨任何一极的
+ *    普通圆，改用方位角扫描直接生成简单闭合环，完全不引入极点顶点。
+ */
+function capBoundary(now: number, radiusDeg: number): { night: number[][]; line: number[][] } {
+  const sun = subsolarPoint(now);
+  const centerLat = -sun.lat, centerLon = normLon(sun.lon + 180);
+  const capPole = centerLat >= 0 ? 90 : -90;
+  const distToCapPole = 90 - Math.abs(centerLat);
+
+  if (distToCapPole < radiusDeg) {
+    const line: number[][] = [];
+    for (let lon = -180; lon <= 180; lon += 2) {
+      line.push([lon, boundaryLatOnMeridian(centerLat, centerLon, radiusDeg, lon, capPole)]);
+    }
+    const night = [...line, [180, capPole], [-180, capPole], line[0]];
+    return { night, line };
+  }
+
+  const unwrapped = unwrapLons(bearingRing(centerLat, centerLon, radiusDeg));
+  const ring = [...unwrapped, unwrapped[0]];
+  return { night: ring, line: ring };
+}
+
+/** 经典晨昏线（elev=0° ⟺ 到对日点角距离=90°，即夜半球边界大圆）。 */
+export function computeTerminator(now: number): { night: number[][]; line: number[][] } {
+  return capBoundary(now, 90);
+}
 
 export interface TwilightBand { elevDeg: number; night: number[][] }
 
@@ -94,25 +170,11 @@ export interface TwilightBand { elevDeg: number; night: number[][] }
 export const TWILIGHT_ELEVATIONS = [0, -6, -12, -18];
 
 /**
- * 暮光带几何：不对 -6°/-12°/-18° 分别解方程（见 computeElevationBoundary 顶部
- * 注释——深阈值在两极附近会有双解，导致自相交伪影），而是把已验证稳定、
- * 单解安全的经典晨昏线（elev=0）逐点朝夜侧极点方向平移固定纬度数
- * （6°/12°/18°，用 elevDeg 的绝对值近似——纬度差与太阳高度角差并非严格 1:1，
- * 但这里只是装饰性的渐变过渡带，不追求天文精度，与日期变更线一样标注为
- * "近似"）。平移+夹到 [-90,90] 是对已闭合曲线的连续形变，不会产生新的自
- * 相交，从根本上避开了双解问题。
+ * 暮光带几何：高度角 elevDeg 对应的球冠角半径 = 90°+elevDeg（elev 越负、半径
+ * 越小，是精确的天文关系，不是近似）；每条带独立扫描，互不依赖。深阈值的带
+ * 在春秋分附近可能完全不触及任何一极（见文件头注释），此时就是一个不含极点
+ * 的普通闭合圆环，不再强行往极点收口。
  */
 export function computeTwilightBands(now: number): TwilightBand[] {
-  const { line, night: night0 } = computeElevationBoundary(now, 0);
-  const j = julian(now);
-  const { dec } = sunEquatorial(j);
-  const darkPole = dec > 0 ? -90 : 90;
-  const dir = darkPole > 0 ? 1 : -1;
-  return TWILIGHT_ELEVATIONS.map((elevDeg) => {
-    if (elevDeg === 0) return { elevDeg, night: night0 };
-    const shiftDeg = -elevDeg; // 6 / 12 / 18
-    const shifted = line.map(([lon, lat]) => [lon, Math.max(-90, Math.min(90, lat + dir * shiftDeg))]);
-    const night = [...shifted, [180, darkPole], [-180, darkPole], shifted[0]];
-    return { elevDeg, night };
-  });
+  return TWILIGHT_ELEVATIONS.map((elevDeg) => ({ elevDeg, night: capBoundary(now, 90 + elevDeg).night }));
 }
