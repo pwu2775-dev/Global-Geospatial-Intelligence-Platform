@@ -28,6 +28,13 @@ import DensityGrid from "./DensityGrid";
 import CoverageBuffers from "./CoverageBuffers";
 import ConflictWarningLayer from "./ConflictWarningLayer";
 import ViewshedLayer from "./ViewshedLayer";
+import NuclearBlastLayer from "./NuclearBlastLayer";
+import NuclearCloud3DLayer from "./NuclearCloud3DLayer";
+import EarthquakeLayer from "./EarthquakeLayer";
+import FloodLayer from "./FloodLayer";
+import TsunamiLayer from "./TsunamiLayer";
+import WildfireLayer from "./WildfireLayer";
+import StormLayer from "./StormLayer";
 import OoniCountryLayer from "./OoniCountryLayer";
 import PortsLayer from "./PortsLayer";
 import ShipLayer from "./ShipLayer";
@@ -52,8 +59,10 @@ import ReconLayers from "./ReconLayers";
 import FirmsLayer from "./FirmsLayer";
 import InfraExtraLayers from "./InfraExtraLayers";
 import BuildingsLayer from "./BuildingsLayer";
+import Road3DLayer from "./Road3DLayer";
 import OverpassLayer from "./OverpassLayer";
 import BoundariesLayer from "./BoundariesLayer";
+import DisputedBoundariesLayer from "./DisputedBoundariesLayer";
 import OsintRasterLayers from "./OsintRasterLayers";
 import OsintFeedLayers from "./OsintFeedLayers";
 import FeatureLayers from "./FeatureLayers";
@@ -99,8 +108,10 @@ export default function MapWorkspace() {
           <PowerGridLayer />
           <InfraExtraLayers />
           <BuildingsLayer />
+          <Road3DLayer />
           <OverpassLayer />
           <BoundariesLayer />
+          <DisputedBoundariesLayer />
           <ConflictLayer />
           <WeatherAlertsLayer />
           <ChokepointLayer />
@@ -137,6 +148,13 @@ export default function MapWorkspace() {
           <CoverageBuffers />
           <ConflictWarningLayer />
           <ViewshedLayer />
+          <NuclearBlastLayer />
+          <NuclearCloud3DLayer />
+          <EarthquakeLayer />
+          <FloodLayer />
+          <TsunamiLayer />
+          <WildfireLayer />
+          <StormLayer />
           <OoniCountryLayer />
         </ErrorBoundary>
 

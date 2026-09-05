@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket,
   type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -19,14 +19,18 @@ import EconomyPanel from "../Economy/EconomyPanel";
 import OverpassPanel from "./OverpassPanel";
 import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
+import SimulationPanel from "../Simulation/SimulationPanel";
+import SpacePanel from "../Space/SpacePanel";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useUIStore } from "../../store/uiStore";
+import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import type { CurrentWeather } from "../../types";
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
-const MAPTILER_KEY = ((import.meta as any).env?.VITE_MAPTILER_API_KEY ?? "").trim();
-const GE_SAT_BM = MAPTILER_KEY ? "maptiler-satellite" : "esri-satellite";
+// 只判断"是否配置过密钥"，不代表当前一定有效——密钥失效时点进 maptiler-satellite
+// 会被 MapView.tsx 的运行时回退逻辑自动改投到 esri-satellite，此处不做实时探测。
+const GE_SAT_BM = hasAnyMaptilerKey() ? "maptiler-satellite" : "esri-satellite";
 
 function GoogleEarthButton() {
   const projection = useMapStore((s) => s.projection);
@@ -423,7 +427,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "status" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "status" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -473,6 +477,14 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "analysis", label: "分析",
     icon: FlaskConical,
+  },
+  {
+    id: "simulation", label: "模拟",
+    icon: Radiation,
+  },
+  {
+    id: "space", label: "航天",
+    icon: Rocket,
   },
   {
     id: "status", label: "状态",
@@ -791,6 +803,10 @@ export default function Sidebar() {
             {activeTab === "recon" && <ReconPanel />}
 
             {activeTab === "analysis" && <AnalysisPanel />}
+
+            {activeTab === "simulation" && <SimulationPanel />}
+
+            {activeTab === "space" && <SpacePanel />}
 
             {activeTab === "status" && <StatusPanel />}
 

@@ -7,7 +7,9 @@ from fastapi import APIRouter
 from app.api.v1.aircraft import router as aircraft_router
 from app.api.v1.atc import router as atc_router
 from app.api.v1.broadcast import router as broadcast_router
+from app.api.v1.earthquake_simulation import router as earthquake_simulation_router
 from app.api.v1.economy import router as economy_router
+from app.api.v1.flood_simulation import router as flood_simulation_router
 from app.api.v1.hfradio import router as hf_router
 from app.api.v1.humanitarian import router as humanitarian_router
 from app.api.v1.map import router as map_router
@@ -16,10 +18,14 @@ from app.api.v1.places import router as places_router
 from app.api.v1.recon import router as recon_router
 from app.api.v1.routes_net import router as routes_net_router
 from app.api.v1.ships import router as ships_router
+from app.api.v1.simulation import router as simulation_router
 from app.api.v1.space import router as space_router
 from app.api.v1.status import router as status_router
+from app.api.v1.storm_simulation import router as storm_simulation_router
 from app.api.v1.transport import router as transport_router
+from app.api.v1.tsunami_simulation import router as tsunami_simulation_router
 from app.api.v1.weather import router as weather_router
+from app.api.v1.wildfire_simulation import router as wildfire_simulation_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 
@@ -38,4 +44,10 @@ api_v1_router.include_router(osint_router)
 api_v1_router.include_router(space_router)
 api_v1_router.include_router(transport_router)
 api_v1_router.include_router(recon_router)
+api_v1_router.include_router(simulation_router)
+api_v1_router.include_router(earthquake_simulation_router)
+api_v1_router.include_router(flood_simulation_router)
+api_v1_router.include_router(tsunami_simulation_router)
+api_v1_router.include_router(wildfire_simulation_router)
+api_v1_router.include_router(storm_simulation_router)
 api_v1_router.include_router(status_router)
