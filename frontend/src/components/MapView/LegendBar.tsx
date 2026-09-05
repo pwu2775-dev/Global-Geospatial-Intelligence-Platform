@@ -194,7 +194,7 @@ export default function LegendBar() {
 
   if (has("grid-geo") || has("grid-utm") || has("grid-mgrs")) sections.push(
     <Section key="g" title="坐标网格">
-      {has("grid-geo") && <Item swatch={<Bar c="#4a6580" />} label="经纬网" />}
+      {has("grid-geo") && <Item swatch={<Bar c="#6f9bc2" />} label="经纬网" />}
       {has("grid-utm") && <Item swatch={<Bar c="#cc9933" />} label="UTM/MGRS 分区" />}
       {has("grid-mgrs") && <Item swatch={<Bar c="#6f9a72" dash />} label="MGRS 方格" />}
     </Section>);
