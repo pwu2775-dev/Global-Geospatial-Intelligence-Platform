@@ -41,6 +41,7 @@ export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
   "weather-pressure": { degradesWithoutEnvKey: "VITE_OPENWEATHER_API_KEY" },
   "conflict-events": { requiresServerCredential: "ACLED 凭据" },
   "osint-humanitarian": { requiresServerCredential: "ReliefWeb appname" },
+  "admin-tianditu-boundary": { requiresServerCredential: "TIANDITU_API_KEY" },
   "osint-disaster-extents": { minZoom: 7 },
   "space-satellites": { degradesOutsideGlobe: true },
   aircraft: { degradesOutsideGlobe: true },
