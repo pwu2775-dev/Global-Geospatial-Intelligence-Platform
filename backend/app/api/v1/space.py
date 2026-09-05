@@ -25,7 +25,9 @@ _cache: dict[str, tuple[float, object]] = {}
 _TTL = 6 * 3600  # TLEs update ~daily; cache 6h
 
 _LL2_UPCOMING_URL = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/"
+_LL2_PREVIOUS_URL = "https://ll.thespacedevs.com/2.2.0/launch/previous/"
 _LAUNCH_CACHE_KEY = "launches:raw"
+_LAUNCH_PREVIOUS_CACHE_KEY = "launches:previous:raw"
 _LAUNCH_TTL = 1800  # 30 分钟：LL2 免费层限流严格，同一批数据服务不同 days 请求
 _launch_inflight: dict[str, "asyncio.Future[dict]"] = {}
 
@@ -125,6 +127,8 @@ def _launch_feature(item: dict) -> dict | None:
             "mission_type": mission.get("type"),
             "pad_name": pad.get("name"),
             "location": location.get("name"),
+            # 任务图/火箭图，LL2 upcoming 与 previous 两个端点都带这个字段
+            "image": item.get("image"),
         },
     }
 
@@ -136,41 +140,65 @@ async def _fetch_ll2_upcoming() -> dict:
         return r.json()
 
 
+async def _fetch_ll2_previous() -> dict:
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "GGIP/1.0"}) as c:
+        r = await c.get(_LL2_PREVIOUS_URL, params={"limit": 50, "ordering": "-net", "mode": "normal"})
+        r.raise_for_status()
+        return r.json()
+
+
 async def _load_launches() -> dict:
     data = await _fetch_ll2_upcoming()
     feats = [f for item in data.get("results") or [] if (f := _launch_feature(item))]
     return {"features": feats, "meta": {"count": len(feats), "source": "Launch Library 2 (The Space Devs)"}}
 
 
+async def _load_previous_launches() -> dict:
+    data = await _fetch_ll2_previous()
+    feats = [f for item in data.get("results") or [] if (f := _launch_feature(item))]
+    return {"features": feats, "meta": {"count": len(feats), "source": "Launch Library 2 (The Space Devs)"}}
+
+
+async def _get_cached_launches(cache_key: str, loader) -> dict:
+    """两路（upcoming/previous）共用的缓存+并发合流逻辑，独立缓存键互不影响。"""
+    now = time.time()
+    hit = _cache.get(cache_key)
+    if hit and now - hit[0] < _LAUNCH_TTL:
+        return hit[1]
+    future = _launch_inflight.get(cache_key)
+    if future is None:
+        future = asyncio.ensure_future(loader())
+        _launch_inflight[cache_key] = future
+        future.add_done_callback(lambda _k=cache_key: _launch_inflight.pop(_k, None))
+    res = await asyncio.shield(future)
+    _cache[cache_key] = (time.time(), res)
+    return res
+
+
 @router.get("/launches")
-async def launches(days: int = Query(14, ge=1, le=60, description="未来窗口(天)")):
-    """未来 N 天的航天发射事件(Launch Library 2)。
+async def launches(
+    days: int = Query(14, ge=1, le=60, description="窗口(天)：kind=upcoming 时为未来窗口，kind=previous 时为回溯窗口"),
+    kind: str = Query("upcoming", pattern="^(upcoming|previous)$", description="upcoming=即将发射，previous=历史发射"),
+):
+    """航天发射事件时间线(Launch Library 2)，kind=upcoming 即将发射 / kind=previous 历史发射。
 
     与 /osint/launch-sites（静态发射场设施清单）互补：这里是"谁、什么时候、
     从哪个发射台"的时间线，不是发射场本身的位置资料。上游免费层限流严格，
-    原始结果按单一缓存键保留 30 分钟，不同 days 请求共用同一份数据在内存里过滤，
-    不会为每个 days 取值分别打一次上游。
+    upcoming/previous 各自的原始结果按独立缓存键保留 30 分钟，同一路不同 days
+    请求共用同一份数据在内存里过滤，不会为每个 days 取值分别打一次上游。
     """
-    now = time.time()
-    hit = _cache.get(_LAUNCH_CACHE_KEY)
-    if not (hit and now - hit[0] < _LAUNCH_TTL):
-        future = _launch_inflight.get(_LAUNCH_CACHE_KEY)
-        if future is None:
-            future = asyncio.ensure_future(_load_launches())
-            _launch_inflight[_LAUNCH_CACHE_KEY] = future
-            future.add_done_callback(lambda _k=_LAUNCH_CACHE_KEY: _launch_inflight.pop(_k, None))
-        try:
-            res = await asyncio.shield(future)
-            _cache[_LAUNCH_CACHE_KEY] = (time.time(), res)
-        except (httpx.HTTPError, ValueError) as exc:
-            return upstream_error({
-                "type": "FeatureCollection", "features": [],
-                "meta": {"count": 0, "source": "Launch Library 2 (The Space Devs)",
-                         "error": f"Launch Library 2 暂不可达: {exc}"}})
-    else:
-        res = hit[1]
+    cache_key = _LAUNCH_CACHE_KEY if kind == "upcoming" else _LAUNCH_PREVIOUS_CACHE_KEY
+    loader = _load_launches if kind == "upcoming" else _load_previous_launches
+    try:
+        res = await _get_cached_launches(cache_key, loader)
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({
+            "type": "FeatureCollection", "features": [],
+            "meta": {"count": 0, "source": "Launch Library 2 (The Space Devs)",
+                     "error": f"Launch Library 2 暂不可达: {exc}"}})
 
-    cutoff = datetime.now(timezone.utc) + timedelta(days=days)
+    now_utc = datetime.now(timezone.utc)
+    cutoff = now_utc + timedelta(days=days) if kind == "upcoming" else now_utc - timedelta(days=days)
     feats = []
     for f in res["features"]:
         net = f["properties"].get("net")
@@ -178,7 +206,11 @@ async def launches(days: int = Query(14, ge=1, le=60, description="未来窗口(
             net_dt = datetime.fromisoformat(str(net).replace("Z", "+00:00"))
         except ValueError:
             continue
-        if net_dt <= cutoff:
+        in_window = net_dt <= cutoff if kind == "upcoming" else net_dt >= cutoff
+        # previous 只回溯过去，避免上游把还没发生的发射也归进 previous 列表
+        if kind == "previous" and net_dt > now_utc:
+            continue
+        if in_window:
             feats.append(f)
     return {"type": "FeatureCollection", "features": feats,
-            "meta": {"count": len(feats), "days": days, "source": "Launch Library 2 (The Space Devs)"}}
+            "meta": {"count": len(feats), "days": days, "kind": kind, "source": "Launch Library 2 (The Space Devs)"}}

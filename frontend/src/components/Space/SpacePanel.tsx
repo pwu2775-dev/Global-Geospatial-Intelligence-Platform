@@ -1,0 +1,273 @@
+/**
+ * 航天面板 — 独立侧栏标签，汇总发射事件（/space/launches，Launch Library 2）：
+ * 即将发射(upcoming) + 历史发射(previous)，含任务图/火箭图。
+ * 之前这个数据源只接了地图图层（「图层」面板的「航天」分组，橙色圆点），没有
+ * 独立入口——用户点开地图上的点才能看到单条详情，看不到全局列表/统计/检索，
+ * 也完全没有历史发射数据（后端只有 upcoming 一条链路）。
+ * 面板自行拉取数据（不复用地图图层的 GeoJSON source），关闭对应图层不影响本面板。
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import apiClient from "../../api/client";
+import { useMapStore } from "../../store/mapStore";
+
+interface LaunchProps {
+  id: string; name: string; net: string | null;
+  status: string | null; status_abbrev: string | null;
+  provider: string | null; rocket: string | null;
+  mission_name: string | null; mission_type: string | null;
+  pad_name: string | null; location: string | null;
+  image: string | null;
+}
+interface LaunchFeature { type: "Feature"; geometry: { type: "Point"; coordinates: [number, number] }; properties: LaunchProps }
+interface LaunchResp { type: "FeatureCollection"; features: LaunchFeature[]; meta: { count: number; source: string; error?: string } }
+
+type Kind = "upcoming" | "previous";
+
+const KIND_TABS: { id: Kind; label: string }[] = [
+  { id: "upcoming", label: "即将发射" }, { id: "previous", label: "历史发射" },
+];
+
+const DAYS_OPTIONS: { id: number; label: string }[] = [
+  { id: 7, label: "7 天" }, { id: 14, label: "14 天" }, { id: 30, label: "30 天" },
+];
+
+// LL2 status_abbrev 常见取值 → 展示色，未识别的落到默认灰
+const STATUS_COLOR: Record<string, string> = {
+  Go: "#44ff88", TBD: "#ffaa00", TBC: "#ffaa00", Hold: "#ffaa00",
+  "In Flight": "#00d0ff", Success: "#00d0ff", Failure: "#ff4444", "Partial Failure": "#ff8c42",
+};
+
+function fmtNet(net: string | null, kind: Kind): { abs: string; badge: string } {
+  if (!net) return { abs: "时间待定", badge: "" };
+  const d = new Date(net);
+  if (Number.isNaN(d.getTime())) return { abs: "时间待定", badge: "" };
+  const abs = d.toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }) + "（本地时间）";
+  const diffH = Math.abs(d.getTime() - Date.now()) / 3_600_000;
+  const unit = diffH < 24 ? `${Math.max(1, Math.round(diffH))} 小时` : `${Math.floor(diffH / 24)} 天`;
+  const badge = kind === "upcoming" ? `T- ${unit}` : `${unit}前`;
+  return { abs, badge };
+}
+
+export default function SpacePanel() {
+  const flyTo = useMapStore((s) => s.flyTo);
+  const setSearchMarker = useMapStore((s) => s.setSearchMarker);
+
+  const [kind, setKind] = useState<Kind>("upcoming");
+  const [days, setDays] = useState(14);
+  const [data, setData] = useState<LaunchResp | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [provider, setProvider] = useState("");
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  // 切换 upcoming/previous 时之前选的运营方/展开项可能对不上新列表，清空避免误导
+  useEffect(() => { setProvider(""); setExpanded(null); setSearchMarker(null); }, [kind, setSearchMarker]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true); setError("");
+    apiClient.get<LaunchResp>("/space/launches", { params: { days, kind } })
+      .then((r) => { if (!cancelled) setData(r.data); })
+      .catch(() => { if (!cancelled) setError("发射数据加载失败，Launch Library 2 免费层限流较严，请稍后重试"); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [days, kind]);
+
+  useEffect(() => () => setSearchMarker(null), [setSearchMarker]);
+
+  const all = useMemo(() => {
+    const sorted = (data?.features ?? []).slice()
+      .sort((a, b) => (a.properties.net ?? "").localeCompare(b.properties.net ?? ""));
+    // 即将发射：最近的排最前面（升序）；历史发射：最新发生的排最前面（降序）
+    return kind === "upcoming" ? sorted : sorted.reverse();
+  }, [data, kind]);
+
+  const providers = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of all) {
+      const p = f.properties.provider;
+      if (p) counts.set(p, (counts.get(p) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(([, a], [, b]) => b - a).slice(0, 12);
+  }, [all]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return all.filter((f) => {
+      const p = f.properties;
+      if (provider && p.provider !== provider) return false;
+      if (!q) return true;
+      return [p.name, p.mission_name, p.provider, p.rocket, p.pad_name, p.location]
+        .some((v) => v?.toLowerCase().includes(q));
+    });
+  }, [all, provider, query]);
+
+  const open = (f: LaunchFeature) => {
+    const id = f.properties.id ?? f.properties.name;
+    const closing = expanded === id;
+    setExpanded(closing ? null : id);
+    if (closing) { setSearchMarker(null); return; }
+    const [lon, lat] = f.geometry.coordinates;
+    flyTo(lat, lon, 8);
+    setSearchMarker({ lat, lon, label: f.properties.name });
+  };
+
+  return (
+    <div style={{ fontSize: 12 }}>
+      <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
+        航天发射事件时间线（Launch Library 2），点击列表项定位到发射台并查看任务详情/图片。
+      </div>
+
+      <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
+        {KIND_TABS.map((t) => {
+          const sel = kind === t.id;
+          return (
+            <button key={t.id} onClick={() => setKind(t.id)} style={{
+              flex: 1, padding: "7px 4px", cursor: "pointer", fontSize: 11.5, fontWeight: sel ? 700 : 400,
+              border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
+              background: sel ? "var(--accent-dim)" : "transparent",
+              color: sel ? "var(--accent-hi)" : "var(--text-3)",
+            }}>{t.label}</button>
+          );
+        })}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 10 }}>
+        <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
+          <div className="section-label" style={{ marginBottom: 4 }}>窗口内发射数</div>
+          <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
+            {data?.meta.count ?? "—"}
+          </div>
+        </div>
+        <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
+          <div className="section-label" style={{ marginBottom: 4 }}>涉及运营方</div>
+          <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
+            {providers.length}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
+        {DAYS_OPTIONS.map((d) => {
+          const sel = days === d.id;
+          return (
+            <button key={d.id} onClick={() => setDays(d.id)} style={{
+              flex: 1, padding: "6px 4px", cursor: "pointer", fontSize: 11, fontWeight: sel ? 700 : 400,
+              border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
+              background: sel ? "var(--accent-dim)" : "transparent",
+              color: sel ? "var(--accent-hi)" : "var(--text-3)",
+            }}>{kind === "upcoming" ? "未来" : "过去"} {d.label}</button>
+          );
+        })}
+      </div>
+
+      {providers.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 8 }}>
+          <button onClick={() => setProvider("")} style={{
+            fontSize: 10, padding: "2px 8px", cursor: "pointer",
+            border: `1px solid ${provider === "" ? "var(--accent)" : "var(--border-2)"}`,
+            background: provider === "" ? "var(--accent-dim)" : "transparent",
+            color: provider === "" ? "var(--accent-hi)" : "var(--text-3)",
+          }}>全部运营方</button>
+          {providers.map(([p, count]) => {
+            const sel = provider === p;
+            return (
+              <button key={p} onClick={() => setProvider(sel ? "" : p)} style={{
+                fontSize: 10, padding: "2px 8px", cursor: "pointer",
+                border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
+                background: sel ? "var(--accent-dim)" : "transparent",
+                color: sel ? "var(--accent-hi)" : "var(--text-3)",
+              }}>{p} ({count})</button>
+            );
+          })}
+        </div>
+      )}
+
+      <input
+        value={query} onChange={(e) => setQuery(e.target.value)}
+        placeholder="按任务 / 火箭 / 发射场过滤…"
+        style={{
+          width: "100%", boxSizing: "border-box", padding: "6px 8px", marginBottom: 8, fontSize: 11,
+          background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
+        }}
+      />
+
+      {loading && <div style={{ color: "var(--text-3)", fontSize: 11 }}>加载中…</div>}
+      {error && <div style={{ color: "var(--red)", fontSize: 11 }}>{error}</div>}
+      {!loading && !error && data?.meta.error && (
+        <div style={{ color: "var(--red)", fontSize: 11 }}>{data.meta.error}</div>
+      )}
+
+      {!loading && !error && !data?.meta.error && (
+        <>
+          <div className="section-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+            <span>结果</span>
+            <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{filtered.length}</span>
+          </div>
+
+          {filtered.length === 0 && (
+            <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7, padding: "8px 2px" }}>
+              未找到匹配的发射事件。
+            </div>
+          )}
+
+          <div>
+            {filtered.map((f) => {
+              const p = f.properties;
+              const id = p.id ?? p.name;
+              const isExpanded = expanded === id;
+              const { abs, badge } = fmtNet(p.net, kind);
+              const color = (p.status_abbrev && STATUS_COLOR[p.status_abbrev]) ?? "var(--text-3)";
+              return (
+                <div key={id} style={{ borderBottom: "1px solid var(--border-2)" }}>
+                  <div onClick={() => open(f)} style={{
+                    display: "flex", alignItems: "center", gap: 8, padding: "6px 2px", cursor: "pointer",
+                  }}>
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", flexShrink: 0, background: color }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {p.name}
+                      </div>
+                      <div style={{ fontSize: 9, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {[p.provider, p.pad_name].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                      <div style={{ fontSize: 9.5, fontFamily: "var(--font-mono)", fontWeight: 700, color }}>{badge}</div>
+                      <div style={{ fontSize: 8, color: "var(--text-3)" }}>{p.status ?? "—"}</div>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div style={{ padding: "0 2px 10px" }}>
+                      {p.image && (
+                        <img
+                          src={p.image} alt={p.name} referrerPolicy="no-referrer"
+                          style={{ width: "100%", maxHeight: 160, objectFit: "cover", border: "1px solid var(--border)", marginBottom: 6, display: "block" }}
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                        />
+                      )}
+                      <div style={{ fontSize: 10.5, color: "var(--text-2)", lineHeight: 1.8 }}>
+                        <div>发射窗口：{abs}</div>
+                        {p.mission_name && <div>任务：{p.mission_name}{p.mission_type ? `（${p.mission_type}）` : ""}</div>}
+                        {p.rocket && <div>运载火箭：{p.rocket}</div>}
+                        {p.location && <div>发射场：{p.location}</div>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, lineHeight: 1.6 }}>
+        数据源：Launch Library 2（The Space Devs），免费层限流较严，即将发射/历史发射各自缓存 30 分钟；
+        任务图片归属原始信源，非本平台运营。地图上的「图层 → 航天 → 近期发射计划」只展示即将发射一路。
+      </div>
+    </div>
+  );
+}
