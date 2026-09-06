@@ -39,6 +39,27 @@ async def get_ship_stats():
     return ais_service.stats()
 
 
+@router.get("/replay/bounds")
+async def get_ship_replay_bounds():
+    """历史轨迹回放：船舶时间轴可拖拽的范围，取自 AISStream 推流累积的
+    时间采样窗口（约 1 小时滚动窗口，后端重启即清空）。"""
+    bounds = ais_service.get_time_bounds()
+    if bounds is None:
+        return {"available": False}
+    start_ts, end_ts = bounds
+    return {"available": True, "start_ts": start_ts, "end_ts": end_ts}
+
+
+@router.get("/replay/snapshot")
+async def get_ship_replay_snapshot(
+    at: float = Query(..., description="Unix 秒级时间戳"),
+    tolerance: float = Query(60.0, ge=1, le=300, description="每艘船允许的最大数据陈旧秒数"),
+):
+    """历史轨迹回放：重建某一历史时刻全部船舶的位置快照。"""
+    ships = ais_service.snapshot_at(at, tolerance)
+    return {"at": at, "count": len(ships), "ships": ships}
+
+
 @router.get("/{mmsi}/track")
 async def get_ship_track(mmsi: int):
     """Recent track (list of [lon, lat]) for a vessel."""

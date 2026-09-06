@@ -49,6 +49,38 @@ export async function fetchAircraftTrack(
   return response.data;
 }
 
+export interface ReplayBounds {
+  available: boolean;
+  startTs: number | null;
+  endTs: number | null;
+}
+
+export interface ReplaySnapshotItem {
+  icao24: string;
+  lon: number;
+  lat: number;
+  altitude: number | null;
+  heading: number | null;
+  callsign: string | null;
+  velocity: number | null;
+  ts: number;
+}
+
+/** 历史轨迹回放：时间轴当前可拖拽的范围（取自后端内存录制器实际持有的窗口）。 */
+export async function fetchReplayBounds(): Promise<ReplayBounds> {
+  const response = await apiClient.get("/aircraft/replay/bounds");
+  const d = response.data;
+  return d.available
+    ? { available: true, startTs: d.start_ts, endTs: d.end_ts }
+    : { available: false, startTs: null, endTs: null };
+}
+
+/** 历史轨迹回放：某一历史时刻全部航班的位置快照。 */
+export async function fetchReplaySnapshot(at: number, signal?: AbortSignal): Promise<ReplaySnapshotItem[]> {
+  const response = await apiClient.get("/aircraft/replay/snapshot", { params: { at }, signal });
+  return response.data.aircraft ?? [];
+}
+
 export async function fetchAircraftStats(): Promise<AircraftStats> {
   const response = await apiClient.get<AircraftStats>("/aircraft/stats");
   return response.data;

@@ -1,0 +1,125 @@
+/**
+ * 底部历史轨迹回放时间轴——收起时是一颗小按钮（无可回放数据时置灰），
+ * 点击展开为拖拽游标+播放/暂停+倍速+起止时刻的完整控制条。
+ *
+ * 回放范围/播放状态在 replayStore；实际"某时刻画面长什么样"的取数+写入
+ * dataStore 逻辑在 hooks/useAircraftReplay.ts（已挂在 MapWorkspace 的
+ * DataDrivers 里，本组件只管 UI 与用户交互，不发任何网络请求）。
+ */
+
+import { useReplayStore, type ReplaySpeed } from "../../store/replayStore";
+
+const SPEEDS: ReplaySpeed[] = [1, 2, 8];
+
+function fmtClock(ts: number): string {
+  return new Date(ts * 1000).toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+const barStyle: React.CSSProperties = {
+  position: "absolute",
+  bottom: "var(--status-h)",
+  left: "var(--sidebar-w)",
+  right: 0,
+  zIndex: 15,
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  padding: "0 12px",
+  height: 34,
+  background: "rgba(5, 10, 20, 0.92)",
+  borderTop: "1px solid var(--border)",
+  backdropFilter: "blur(12px)",
+  fontFamily: '"JetBrains Mono", "Cascadia Code", "Consolas", monospace',
+  fontSize: 10.5,
+  color: "var(--text-2)",
+};
+
+const btnStyle: React.CSSProperties = {
+  padding: "3px 8px", fontSize: 10, cursor: "pointer",
+  border: "1px solid var(--border-strong)", background: "var(--bg-2)", color: "var(--text-2)",
+};
+
+export default function ReplayTimeline() {
+  const active = useReplayStore((s) => s.active);
+  const available = useReplayStore((s) => s.available);
+  const startTs = useReplayStore((s) => s.startTs);
+  const endTs = useReplayStore((s) => s.endTs);
+  const currentTs = useReplayStore((s) => s.currentTs);
+  const playing = useReplayStore((s) => s.playing);
+  const speed = useReplayStore((s) => s.speed);
+  const enter = useReplayStore((s) => s.enter);
+  const exit = useReplayStore((s) => s.exit);
+  const play = useReplayStore((s) => s.play);
+  const pause = useReplayStore((s) => s.pause);
+  const seek = useReplayStore((s) => s.seek);
+  const setSpeed = useReplayStore((s) => s.setSpeed);
+
+  if (!active) {
+    return (
+      <button
+        onClick={enter}
+        disabled={!available}
+        title={available ? "开启历史轨迹回放（航班/船舶）" : "暂无可回放数据（需先有航班或船舶持续在线一段时间）"}
+        style={{
+          position: "absolute", bottom: "calc(var(--status-h) + 6px)", right: 12, zIndex: 15,
+          padding: "5px 10px", fontSize: 10.5, cursor: available ? "pointer" : "default",
+          border: "1px solid var(--border-strong)",
+          background: "var(--bg-2)",
+          color: available ? "var(--text-1)" : "var(--text-3)",
+          opacity: available ? 1 : 0.55,
+        }}
+      >
+        ◷ 历史回放
+      </button>
+    );
+  }
+
+  if (!available || startTs == null || endTs == null || currentTs == null) {
+    // 回放中途数据源被清空（后端重启/长期静默）——提示并允许退出
+    return (
+      <div style={barStyle}>
+        <span style={{ color: "var(--text-3)" }}>回放数据已失效（录制窗口已清空）</span>
+        <button onClick={exit} style={{ ...btnStyle, marginLeft: "auto" }}>退出回放</button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={barStyle}>
+      <button onClick={exit} style={btnStyle} title="退出回放，恢复实时数据">退出回放</button>
+      <button onClick={playing ? pause : play} style={{ ...btnStyle, minWidth: 32 }}>
+        {playing ? "❚❚" : "▶"}
+      </button>
+      <div style={{ display: "flex", gap: 3 }}>
+        {SPEEDS.map((s) => (
+          <button
+            key={s}
+            onClick={() => setSpeed(s)}
+            style={{
+              ...btnStyle,
+              border: `1px solid ${speed === s ? "var(--accent)" : "var(--border-strong)"}`,
+              background: speed === s ? "var(--accent-dim)" : "var(--bg-2)",
+              color: speed === s ? "var(--accent-hi)" : "var(--text-2)",
+            }}
+          >
+            {s}×
+          </button>
+        ))}
+      </div>
+      <span style={{ color: "var(--text-3)", flexShrink: 0 }}>{fmtClock(startTs)}</span>
+      <input
+        type="range"
+        min={startTs}
+        max={endTs}
+        step={1}
+        value={currentTs}
+        onChange={(e) => seek(Number(e.target.value))}
+        style={{ flex: 1 }}
+      />
+      <span style={{ color: "var(--text-3)", flexShrink: 0 }}>{fmtClock(endTs)}</span>
+      <span style={{ color: "var(--accent-hi)", fontWeight: 700, flexShrink: 0, minWidth: 62, textAlign: "right" }}>
+        {fmtClock(currentTs)}
+      </span>
+    </div>
+  );
+}

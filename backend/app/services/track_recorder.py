@@ -55,6 +55,41 @@ class AircraftTrackRecorder:
         dq = self._tracks.get(icao24.lower())
         return [list(p) for p in dq] if dq else []
 
+    def get_time_bounds(self) -> tuple[float, float] | None:
+        """(earliest first-point ts, latest last-point ts) across all tracked
+        aircraft — tells the replay timeline what range is actually scrubbable."""
+        starts = [dq[0][3] for dq in self._tracks.values() if dq]
+        ends = [dq[-1][3] for dq in self._tracks.values() if dq]
+        if not starts or not ends:
+            return None
+        return min(starts), max(ends)
+
+    def snapshot_at(self, at: float, tolerance: float = 30.0) -> list[dict]:
+        """Reconstruct "where was everyone" at a past instant, for历史轨迹回放.
+
+        For each aircraft, take the most recent recorded point at or before
+        `at`. Skip aircraft with no such point, or whose nearest point is more
+        than `tolerance` seconds stale — otherwise an aircraft last seen long
+        before/after the requested time would render as a permanently frozen
+        "ghost" at the edge of its recorded window.
+        """
+        out: list[dict] = []
+        for icao24, dq in self._tracks.items():
+            best = None
+            for p in dq:
+                if p[3] <= at:
+                    best = p
+                else:
+                    break
+            if best is None or at - best[3] > tolerance:
+                continue
+            out.append({
+                "icao24": icao24, "lon": best[0], "lat": best[1], "altitude": best[2],
+                "heading": best[4], "callsign": best[5], "velocity": best[6],
+                "ts": best[3],
+            })
+        return out
+
     async def _run(self) -> None:
         while self._running:
             try:
@@ -103,7 +138,8 @@ class AircraftTrackRecorder:
             if last is not None and observed_ts <= last[3]:
                 continue
             if last is None or abs(last[0] - lon) + abs(last[1] - lat) > _MIN_MOVE:
-                dq.append([lon, lat, p.altitude or 0, observed_ts])
+                callsign = (p.callsign or "").strip() or None
+                dq.append([lon, lat, p.altitude or 0, observed_ts, p.heading, callsign, p.velocity])
         if newest is not None:
             self._watermark = newest
         # prune stale

@@ -4,6 +4,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { fetchLiveShips, fetchShipStats } from "../api/ships";
 import { useDataStore } from "../store/dataStore";
 import { useMapStore } from "../store/mapStore";
+import { useReplayStore } from "../store/replayStore";
 import { useMap } from "../components/MapView/MapView";
 import { usePolling } from "./usePolling";
 
@@ -13,6 +14,8 @@ export function useShips() {
   const map = useMap();
   const showShips = useMapStore((s) => s.activeLayerIds.has("ships"));
   const { setShips, setShipStats } = useDataStore();
+  // 历史轨迹回放开启时地图显示回放快照（见 useShipReplay），实时轮询让位
+  const replayActive = useReplayStore((s) => s.active);
   // 与航班同理：moveend 会连续触发取数，需取消在途请求以防旧视野结果后到覆盖新数据
   const abortRef = useRef<AbortController | null>(null);
 
@@ -48,10 +51,11 @@ export function useShips() {
     }
   }, [map, setShips, setShipStats]);
 
-  // 图层关闭或页面不可见时都不轮询
-  usePolling(fetchData, POLL_INTERVAL, { enabled: !!map && showShips });
+  // 图层关闭、页面不可见、或回放模式开启时都不轮询
+  usePolling(fetchData, POLL_INTERVAL, { enabled: !!map && showShips && !replayActive });
 
   useEffect(() => {
+    if (replayActive) return; // 回放期间 dataStore.ships 由 useShipReplay 接管
     if (!map || !showShips) {
       setShips([]);
       return;
@@ -62,5 +66,5 @@ export function useShips() {
       map.off("moveend", onMoveEnd);
       abortRef.current?.abort();
     };
-  }, [map, showShips, fetchData, setShips]);
+  }, [map, showShips, fetchData, setShips, replayActive]);
 }

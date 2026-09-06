@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { fetchLiveAircraft, fetchAircraftStats } from "../api/aircraft";
 import { useDataStore } from "../store/dataStore";
+import { useReplayStore } from "../store/replayStore";
 import { useMap } from "../components/MapView/MapView";
 import { usePolling } from "./usePolling";
 
@@ -13,6 +14,9 @@ const POLL_INTERVAL = 12000;
 export function useAircraft() {
   const map = useMap();
   const { setAircraft, setAircraftStats, setWsConnected, setError, aircraft } = useDataStore();
+  // 历史轨迹回放开启时地图显示的是回放快照（见 useAircraftReplay），实时轮询
+  // 必须让位，否则两边都在写 dataStore.aircraft 会互相覆盖、画面来回跳变
+  const replayActive = useReplayStore((s) => s.active);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout>>();
@@ -47,8 +51,10 @@ export function useAircraft() {
     }
   }, [map, setAircraft, setAircraftStats, setError]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 轮询：页面不可见时暂停（ADS-B 12 秒一次，后台标签页照跑纯属浪费配额）
-  usePolling(fetchData, POLL_INTERVAL);
+  // 轮询：页面不可见时暂停（ADS-B 12 秒一次，后台标签页照跑纯属浪费配额）；
+  // 回放模式开启时同样暂停——enabled 从 false 变回 true 的那次会立即补一次
+  // 实时取数（usePolling 的 immediate 语义），退出回放不会残留旧快照
+  usePolling(fetchData, POLL_INTERVAL, { enabled: !replayActive });
 
   // WebSocket（仅作刷新触发）+ 地图移动后重新取数
   useEffect(() => {
@@ -72,7 +78,10 @@ export function useAircraft() {
     connect();
 
     let moveTimer: ReturnType<typeof setTimeout>;
-    const onMoveEnd = () => { clearTimeout(moveTimer); moveTimer = setTimeout(fetchData, 400); };
+    const onMoveEnd = () => {
+      if (useReplayStore.getState().active) return;
+      clearTimeout(moveTimer); moveTimer = setTimeout(fetchData, 400);
+    };
     if (map) map.on("moveend", onMoveEnd);
 
     return () => {

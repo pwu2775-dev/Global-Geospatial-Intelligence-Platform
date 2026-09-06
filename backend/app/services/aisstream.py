@@ -23,6 +23,12 @@ AIS_WS_URL = "wss://stream.aisstream.io/v0/stream"
 _STALE_SECONDS = 1200      # drop vessels not heard from in 20 min
 _MAX_VESSELS = 30000       # cap memory (denser global coverage)
 
+# 历史轨迹回放用的采样节流：AIS 推送到达频率远高于「每 15 秒记一笔」的需求
+# （繁忙海域同一船可能几秒一条），且移动阈值触发的 trail 对锚泊船完全不会
+# 再追加第二个点——回放需要的是"时间轴"，不是"移动轨迹"，故独立于 trail 维护。
+_HISTORY_MIN_INTERVAL = 15   # seconds between recorded history points
+_HISTORY_MAXLEN = 240        # ~1 小时窗口（15s 间隔），与航班录制器同数量级
+
 
 # ── AIS ship-type code → category (中文) ──────────────────────────────────────
 
@@ -89,6 +95,41 @@ class AISService:
     def get_track(self, mmsi: int) -> list[list[float]]:
         s = self._ships.get(mmsi)
         return list(s["trail"]) if s else []
+
+    def get_time_bounds(self) -> tuple[float, float] | None:
+        """(earliest first-point ts, latest last-point ts) across all recorded
+        ship histories — tells the replay timeline what range is scrubbable."""
+        starts = [s["history"][0][2] for s in self._ships.values() if s.get("history")]
+        ends = [s["history"][-1][2] for s in self._ships.values() if s.get("history")]
+        if not starts or not ends:
+            return None
+        return min(starts), max(ends)
+
+    def snapshot_at(self, at: float, tolerance: float = 60.0) -> list[dict]:
+        """Reconstruct "where was every vessel" at a past instant, for历史轨迹回放.
+
+        Same nearest-before-with-tolerance rule as the aircraft track recorder:
+        skip vessels with no recorded point before `at`, or whose nearest point
+        is more than `tolerance` seconds stale, so a vessel last seen long
+        before/after the requested time doesn't render as a frozen "ghost".
+        """
+        out: list[dict] = []
+        for mmsi, s in self._ships.items():
+            hist = s.get("history") or []
+            best = None
+            for p in hist:
+                if p[2] <= at:
+                    best = p
+                else:
+                    break
+            if best is None or at - best[2] > tolerance:
+                continue
+            out.append({
+                "mmsi": mmsi, "lon": best[0], "lat": best[1], "ts": best[2],
+                "heading": best[3], "cog": best[4], "sog": best[5],
+                "name": s.get("name") or "", "type_name": s.get("type_name") or "未知",
+            })
+        return out
 
     def stats(self) -> dict:
         now = time.time()
@@ -180,8 +221,11 @@ class AISService:
                 "imo": None, "callsign": None, "destination": None,
                 "length": None, "width": None, "draught": None, "eta": None,
                 "nav_status": None,
-                # trail of recent [lon, lat]
+                # trail of recent [lon, lat]（既有功能：移动触发，用于画最近航迹线）
                 "trail": [],
+                # 回放用的时间轴采样：[lon, lat, ts, heading, cog, sog]，节流到
+                # 至多每 _HISTORY_MIN_INTERVAL 秒一条，与是否移动无关
+                "history": [],
             }
             self._ships[mmsi] = rec
 
@@ -209,6 +253,15 @@ class AISService:
                 trail.append([lon, lat])
                 if len(trail) > 40:
                     del trail[0: len(trail) - 40]
+
+            # 独立于 trail 的时间节流采样，供历史轨迹回放使用——即便锚泊船
+            # 完全不移动（trail 永远不会追加第二个点），仍按时间定期记录一笔
+            now = time.time()
+            hist = rec["history"]
+            if not hist or now - hist[-1][2] >= _HISTORY_MIN_INTERVAL:
+                hist.append([lon, lat, now, rec["heading"], rec["cog"], rec["sog"]])
+                if len(hist) > _HISTORY_MAXLEN:
+                    del hist[0: len(hist) - _HISTORY_MAXLEN]
 
         elif mtype == "ShipStaticData":
             sd = (msg.get("Message", {}) or {}).get("ShipStaticData", {}) or {}

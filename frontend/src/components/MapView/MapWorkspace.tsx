@@ -12,6 +12,9 @@ import StatusBar from "../Layout/StatusBar";
 import { useAircraft } from "../../hooks/useAircraft";
 import { useShips } from "../../hooks/useShips";
 import { useCyclones } from "../../hooks/useCyclones";
+import { useAircraftReplay } from "../../hooks/useAircraftReplay";
+import { useShipReplay } from "../../hooks/useShipReplay";
+import ReplayTimeline from "./ReplayTimeline";
 import MapView, { MapContext } from "./MapView";
 import GlobeFX from "./GlobeFX";
 import LoadingIndicator from "./LoadingIndicator";
@@ -84,6 +87,8 @@ function DataDrivers() {
   useAircraft();
   useShips();
   useCyclones();
+  useAircraftReplay();
+  useShipReplay();
   return null;
 }
 
@@ -170,6 +175,7 @@ export default function MapWorkspace() {
         <MediaPlayer />
         <ScaleBar />
         <StatusBar />
+        <ReplayTimeline />
       </div>
     </MapContext.Provider>
   );

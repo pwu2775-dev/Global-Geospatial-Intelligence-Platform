@@ -68,6 +68,54 @@ async def test_aircraft_not_found(client: AsyncClient):
     assert response.status_code == 404
 
 
+
+# ── 回放快照端点：纯读内存录制器，不碰数据库，不依赖 client/db_session 夹具 ──
+
+@pytest.mark.asyncio
+async def test_replay_bounds_unavailable_when_no_tracks(monkeypatch):
+    from app.api.v1.aircraft import get_replay_bounds
+    from app.services.track_recorder import track_recorder
+    monkeypatch.setattr(track_recorder, "_tracks", {})
+    assert await get_replay_bounds() == {"available": False}
+
+
+@pytest.mark.asyncio
+async def test_replay_bounds_reflects_recorder_window(monkeypatch):
+    from app.api.v1.aircraft import get_replay_bounds
+    from app.services.track_recorder import track_recorder
+    monkeypatch.setattr(track_recorder, "_tracks", {
+        "abc123": [[120.0, 30.0, 1000, 1000.0, 90.0, "CCA1", 200.0],
+                   [120.1, 30.1, 1000, 1030.0, 90.0, "CCA1", 200.0]],
+    })
+    data = await get_replay_bounds()
+    assert data == {"available": True, "start_ts": 1000.0, "end_ts": 1030.0}
+
+
+@pytest.mark.asyncio
+async def test_replay_snapshot_returns_positions_at_given_time(monkeypatch):
+    from app.api.v1.aircraft import get_replay_snapshot
+    from app.services.track_recorder import track_recorder
+    monkeypatch.setattr(track_recorder, "_tracks", {
+        "abc123": [[120.0, 30.0, 1000, 1000.0, 90.0, "CCA1", 200.0]],
+    })
+    data = await get_replay_snapshot(at=1005, tolerance=30)
+    assert data["count"] == 1
+    assert data["aircraft"][0]["icao24"] == "abc123"
+    assert data["aircraft"][0]["callsign"] == "CCA1"
+
+
+@pytest.mark.asyncio
+async def test_replay_snapshot_excludes_stale_points_beyond_tolerance(monkeypatch):
+    from app.api.v1.aircraft import get_replay_snapshot
+    from app.services.track_recorder import track_recorder
+    monkeypatch.setattr(track_recorder, "_tracks", {
+        "abc123": [[120.0, 30.0, 1000, 1000.0, 90.0, "CCA1", 200.0]],
+    })
+    data = await get_replay_snapshot(at=10000, tolerance=30)
+    assert data["count"] == 0
+    assert data["aircraft"] == []
+
+
 @pytest.mark.asyncio
 async def test_map_layers(client: AsyncClient):
     """Test map layers endpoint returns configured layers."""

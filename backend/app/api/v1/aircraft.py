@@ -254,6 +254,32 @@ async def get_aircraft_stats(
     return AircraftStatsResponse(**stats)
 
 
+@router.get("/replay/bounds")
+async def get_replay_bounds():
+    """历史轨迹回放：时间轴可拖拽的范围，取自内存录制器当前实际持有的窗口
+    （约 45 分钟滚动窗口，后端重启或长期无航班时可能为空）。"""
+    from app.services.track_recorder import track_recorder
+    bounds = track_recorder.get_time_bounds()
+    if bounds is None:
+        return {"available": False}
+    start_ts, end_ts = bounds
+    return {"available": True, "start_ts": start_ts, "end_ts": end_ts}
+
+
+@router.get("/replay/snapshot")
+async def get_replay_snapshot(
+    at: float = Query(..., description="Unix 秒级时间戳"),
+    tolerance: float = Query(30.0, ge=1, le=300, description="每架飞机允许的最大数据陈旧秒数"),
+):
+    """历史轨迹回放：重建某一历史时刻全部航班的位置快照（取自内存录制器，
+    不查数据库）。每架飞机独立取"不晚于该时刻的最近一点"，超出 tolerance
+    仍无合适点的飞机不会出现在结果里——避免早已远离该时刻的飞机被渲染成
+    悬停不动的"幽灵"。"""
+    from app.services.track_recorder import track_recorder
+    aircraft = track_recorder.snapshot_at(at, tolerance)
+    return {"at": at, "count": len(aircraft), "aircraft": aircraft}
+
+
 def _yesterday_utc_window(now: datetime | None = None) -> tuple[int, int]:
     """昨日 UTC 整天的 [begin, end) epoch 秒（OpenSky 要求查询间隔 ≤ 2 天）。"""
     day0 = (now or datetime.now(timezone.utc)).replace(
