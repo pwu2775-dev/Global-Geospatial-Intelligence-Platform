@@ -16,12 +16,18 @@ export interface MosaicResultMeta {
   sourceId: string;
   sourceLabel: string;
   zoom: number;
+  /** 整个选区的逻辑总尺寸（不管是否分块，都是这次导出覆盖的完整像素范围）。 */
   widthPx: number;
   heightPx: number;
   tileCount: number;
   failedTiles: number;
   bbox: MosaicBBox;
   generatedAt: string;
+  format: "jpeg" | "png";
+  /** 超过单文件安全尺寸时会自动分块打包 ZIP；此时 resultUrl 指向 ZIP 而非单张图片。 */
+  chunked: boolean;
+  chunkRows: number;
+  chunkCols: number;
 }
 
 interface MosaicState {
@@ -30,7 +36,10 @@ interface MosaicState {
   bbox: MosaicBBox | null;
   sourceId: string;
   status: MosaicStatus;
+  /** 累计瓦片进度（跨全部分块）。 */
   progress: { done: number; total: number };
+  /** 当前正在生成第几个分块——只有 chunkTotal > 1 时才有意义，用于 UI 展示"分块 X/Y"。 */
+  chunkProgress: { index: number; total: number };
   resultUrl: string | null;
   resultMeta: MosaicResultMeta | null;
   error: string | null;
@@ -40,6 +49,7 @@ interface MosaicState {
   setSourceId: (id: string) => void;
   setStatus: (status: MosaicStatus) => void;
   setProgress: (progress: { done: number; total: number }) => void;
+  setChunkProgress: (chunkProgress: { index: number; total: number }) => void;
   setResult: (url: string, meta: MosaicResultMeta) => void;
   setError: (error: string | null) => void;
   reset: () => void;
@@ -51,6 +61,7 @@ export const useMosaicStore = create<MosaicState>((set, get) => ({
   sourceId: "esri-satellite",
   status: "idle",
   progress: { done: 0, total: 0 },
+  chunkProgress: { index: 0, total: 0 },
   resultUrl: null,
   resultMeta: null,
   error: null,
@@ -60,6 +71,7 @@ export const useMosaicStore = create<MosaicState>((set, get) => ({
   setSourceId: (sourceId) => set({ sourceId }),
   setStatus: (status) => set({ status }),
   setProgress: (progress) => set({ progress }),
+  setChunkProgress: (chunkProgress) => set({ chunkProgress }),
   setResult: (resultUrl, resultMeta) => {
     const prev = get().resultUrl;
     if (prev) URL.revokeObjectURL(prev);
@@ -71,7 +83,8 @@ export const useMosaicStore = create<MosaicState>((set, get) => ({
     if (prev) URL.revokeObjectURL(prev);
     set({
       active: false, bbox: null, status: "idle",
-      progress: { done: 0, total: 0 }, resultUrl: null, resultMeta: null, error: null,
+      progress: { done: 0, total: 0 }, chunkProgress: { index: 0, total: 0 },
+      resultUrl: null, resultMeta: null, error: null,
     });
   },
 }));

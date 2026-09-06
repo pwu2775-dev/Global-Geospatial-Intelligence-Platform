@@ -4,9 +4,11 @@ import {
   getMosaicSource,
   lonToTileX,
   latToTileY,
-  MAX_OUTPUT_DIM,
+  CHUNK_DIM,
+  MAX_TILE_COUNT,
   MOSAIC_SOURCES,
   planExceedsLimit,
+  splitPlanIntoChunks,
 } from "./tileMosaic";
 
 describe("lonToTileX / latToTileY", () => {
@@ -64,15 +66,82 @@ describe("computeMosaicPlan", () => {
 });
 
 describe("planExceedsLimit", () => {
-  it("超过单边像素上限时判定超限", () => {
+  it("瓦片总数超过上限时判定超限", () => {
     const plan = computeMosaicPlan({ west: -1, south: -1, east: 1, north: 1 }, 19);
-    expect(plan.fullWidthPx).toBeGreaterThan(MAX_OUTPUT_DIM);
+    expect(plan.tileCount).toBeGreaterThan(MAX_TILE_COUNT);
     expect(planExceedsLimit(plan)).toBe(true);
   });
 
   it("小范围选区不超限", () => {
     const plan = computeMosaicPlan({ west: 116.39, south: 39.9, east: 116.395, north: 39.905 }, 17);
     expect(planExceedsLimit(plan)).toBe(false);
+  });
+});
+
+describe("splitPlanIntoChunks", () => {
+  it("选区尺寸不超过单块上限时只切出一块，且与原 plan 裁切范围完全一致", () => {
+    const plan = computeMosaicPlan({ west: 116.39, south: 39.9, east: 116.395, north: 39.905 }, 17);
+    const chunks = splitPlanIntoChunks(plan, CHUNK_DIM);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].cropWidth).toBe(plan.cropWidth);
+    expect(chunks[0].cropHeight).toBe(plan.cropHeight);
+    expect(chunks[0].cropX).toBe(plan.cropX);
+    expect(chunks[0].cropY).toBe(plan.cropY);
+    expect(chunks[0].colStart).toBe(plan.colStart);
+    expect(chunks[0].rowStart).toBe(plan.rowStart);
+  });
+
+  it("超过单块上限的选区按瓦片网格切分为多块，且每块尺寸不超过 chunkDim", () => {
+    // 人为构造一个 10x10 瓦片、每块限 4 片瓦片宽的场景（chunkDim=4*tileSize）
+    const plan = computeMosaicPlan({ west: -0.3, south: -0.3, east: 0.3, north: 0.3 }, 12);
+    expect(plan.cols).toBeGreaterThan(4);
+    const chunkDim = 4 * 256;
+    const chunks = splitPlanIntoChunks(plan, chunkDim, 256);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) {
+      expect(c.fullWidthPx).toBeLessThanOrEqual(chunkDim);
+      expect(c.fullHeightPx).toBeLessThanOrEqual(chunkDim);
+    }
+  });
+
+  it("每片瓦片恰好被分配到一个分块，不重复不遗漏", () => {
+    const plan = computeMosaicPlan({ west: -0.3, south: -0.3, east: 0.3, north: 0.3 }, 12);
+    const chunks = splitPlanIntoChunks(plan, 4 * 256, 256);
+    const totalTiles = chunks.reduce((s, c) => s + c.tileCount, 0);
+    expect(totalTiles).toBe(plan.tileCount);
+
+    const seen = new Set<string>();
+    for (const c of chunks) {
+      for (let r = 0; r < c.rows; r++) {
+        for (let col = 0; col < c.cols; col++) {
+          const key = `${c.rowStart + r},${c.colStart + col}`;
+          expect(seen.has(key)).toBe(false);
+          seen.add(key);
+        }
+      }
+    }
+    expect(seen.size).toBe(plan.tileCount);
+  });
+
+  it("按行/列拼接每块的裁切尺寸，总和等于原选区的裁切尺寸", () => {
+    const plan = computeMosaicPlan({ west: -0.3, south: -0.3, east: 0.3, north: 0.3 }, 12);
+    const chunks = splitPlanIntoChunks(plan, 4 * 256, 256);
+    const chunkColsN = Math.max(...chunks.map((c) => c.chunkCol)) + 1;
+    const chunkRowsN = Math.max(...chunks.map((c) => c.chunkRow)) + 1;
+
+    const firstRowWidth = chunks
+      .filter((c) => c.chunkRow === 0)
+      .sort((a, b) => a.chunkCol - b.chunkCol)
+      .reduce((s, c) => s + c.cropWidth, 0);
+    expect(firstRowWidth).toBe(plan.cropWidth);
+
+    const firstColHeight = chunks
+      .filter((c) => c.chunkCol === 0)
+      .sort((a, b) => a.chunkRow - b.chunkRow)
+      .reduce((s, c) => s + c.cropHeight, 0);
+    expect(firstColHeight).toBe(plan.cropHeight);
+
+    expect(chunkColsN * chunkRowsN).toBe(chunks.length);
   });
 });
 

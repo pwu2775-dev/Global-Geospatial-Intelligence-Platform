@@ -1,7 +1,10 @@
 /**
  * 高分辨率卫星影像拼接导出——框选一块区域，按该信源在最大缩放级别下能提供的
- * 最细瓦片，把落在选区内的全部瓦片抓下来拼成一整张图并裁切到精确选区，
- * 导出为单个 PNG/JPEG 文件。
+ * 最细瓦片，把落在选区内的全部瓦片抓下来拼成一整张图并裁切到精确选区，导出。
+ *
+ * 单个文件受浏览器画布尺寸限制（CHUNK_DIM，8192px）——选区所需画布超过这个
+ * 尺寸时不再拒绝导出，而是自动按瓦片网格切成多块（每块仍 ≤ CHUNK_DIM），
+ * 逐块拼接后打包成一个 ZIP 下载；未超限时行为不变，仍是单张 PNG/JPEG。
  *
  * 交互与 SpatialQuery 的矩形框选完全同款（按住拖出矩形、松开完成），但这里
  * 只关心"选出一个矩形范围"本身，不做要素统计——所以不复用 queryMode，
@@ -19,9 +22,11 @@ import { useMapStore } from "../../store/mapStore";
 import { useMosaicStore } from "../../store/mosaicStore";
 import {
   computeMosaicPlan, getMosaicSource, planExceedsLimit, probeMosaicSource,
-  stitchMosaic, cropMosaicCanvas, canvasToBlob, MOSAIC_SOURCES, MAX_OUTPUT_DIM,
+  stitchMosaic, cropMosaicCanvas, canvasToBlob, splitPlanIntoChunks,
+  MOSAIC_SOURCES, CHUNK_DIM, MAX_TILE_COUNT,
   type MosaicBBox,
 } from "../../utils/tileMosaic";
+import { buildZip } from "../../utils/zipWriter";
 
 const SHAPE_SRC = "ggip-mosaic-shape";
 const SHAPE_FILL = "ggip-mosaic-fill";
@@ -62,6 +67,7 @@ export default function SatelliteMosaicTool() {
   const sourceId = useMosaicStore((s) => s.sourceId);
   const status = useMosaicStore((s) => s.status);
   const progress = useMosaicStore((s) => s.progress);
+  const chunkProgress = useMosaicStore((s) => s.chunkProgress);
   const resultUrl = useMosaicStore((s) => s.resultUrl);
   const resultMeta = useMosaicStore((s) => s.resultMeta);
   const error = useMosaicStore((s) => s.error);
@@ -70,6 +76,7 @@ export default function SatelliteMosaicTool() {
   const setSourceId = useMosaicStore((s) => s.setSourceId);
   const setStatus = useMosaicStore((s) => s.setStatus);
   const setProgress = useMosaicStore((s) => s.setProgress);
+  const setChunkProgress = useMosaicStore((s) => s.setChunkProgress);
   const setResult = useMosaicStore((s) => s.setResult);
   const setError = useMosaicStore((s) => s.setError);
   const reset = useMosaicStore((s) => s.reset);
@@ -83,7 +90,10 @@ export default function SatelliteMosaicTool() {
 
   const source = useMemo(() => getMosaicSource(sourceId), [sourceId]);
   const plan = useMemo(() => (bbox ? computeMosaicPlan(bbox, source.maxzoom) : null), [bbox, source]);
-  const overLimit = plan ? planExceedsLimit(plan) : false;
+  const tooManyTiles = plan ? planExceedsLimit(plan) : false;
+  const chunks = useMemo(() => (plan && !tooManyTiles ? splitPlanIntoChunks(plan, CHUNK_DIM) : []), [plan, tooManyTiles]);
+  const chunkRowsN = chunks.length ? Math.max(...chunks.map((c) => c.chunkRow)) + 1 : 0;
+  const chunkColsN = chunks.length ? Math.max(...chunks.map((c) => c.chunkCol)) + 1 : 0;
 
   // ── 拖拽框选（与 SpatialQuery 的矩形模式同款手势）──────────────────────────
   useEffect(() => {
@@ -133,7 +143,7 @@ export default function SatelliteMosaicTool() {
   }, [setStatus]);
 
   const runExport = useCallback(async () => {
-    if (!plan || !bbox) return;
+    if (!plan || !bbox || chunks.length === 0) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setError(null);
@@ -145,35 +155,66 @@ export default function SatelliteMosaicTool() {
 
       setStatus("fetching");
       setProgress({ done: 0, total: plan.tileCount });
-      const { canvas, failed } = await stitchMosaic(
-        plan, source, waybackReleaseNum,
-        (p) => setProgress({ done: p.done, total: p.total }),
-        controller.signal,
-      );
+      setChunkProgress({ index: 0, total: chunks.length });
+
+      const chunked = chunks.length > 1;
+      const ext = format === "jpeg" ? "jpg" : "png";
+      let tilesDoneSoFar = 0;
+      let totalFailed = 0;
+      let singleBlob: Blob | null = null;
+      const zipFiles: { name: string; data: Uint8Array }[] = [];
+
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        setChunkProgress({ index: i + 1, total: chunks.length });
+        const { canvas, failed } = await stitchMosaic(
+          chunk, source, waybackReleaseNum,
+          (p) => setProgress({ done: tilesDoneSoFar + p.done, total: plan.tileCount }),
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        tilesDoneSoFar += chunk.tileCount;
+        totalFailed += failed;
+
+        const cropped = cropMosaicCanvas(canvas, chunk);
+        const blob = await canvasToBlob(cropped, format);
+        if (controller.signal.aborted) return;
+
+        if (chunked) {
+          zipFiles.push({
+            name: `ggip-mosaic-${source.id}-z${plan.zoom}-r${chunk.chunkRow}-c${chunk.chunkCol}.${ext}`,
+            data: new Uint8Array(await blob.arrayBuffer()),
+          });
+        } else {
+          singleBlob = blob;
+        }
+      }
       if (controller.signal.aborted) return;
 
-      const cropped = cropMosaicCanvas(canvas, plan);
-      const blob = await canvasToBlob(cropped, format);
-      if (controller.signal.aborted) return;
-
-      setResult(URL.createObjectURL(blob), {
+      const finalBlob = chunked ? buildZip(zipFiles) : (singleBlob as Blob);
+      setResult(URL.createObjectURL(finalBlob), {
         sourceId: source.id, sourceLabel: source.label, zoom: plan.zoom,
-        widthPx: cropped.width, heightPx: cropped.height, tileCount: plan.tileCount,
-        failedTiles: failed, bbox, generatedAt: new Date().toISOString(),
+        widthPx: plan.cropWidth, heightPx: plan.cropHeight, tileCount: plan.tileCount,
+        failedTiles: totalFailed, bbox, generatedAt: new Date().toISOString(),
+        format, chunked, chunkRows: chunkRowsN, chunkCols: chunkColsN,
       });
     } catch (err) {
       if ((err as Error)?.name === "AbortError") return;
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [plan, source, waybackReleaseNum, format, bbox, setError, setStatus, setProgress, setResult]);
+  }, [
+    plan, bbox, chunks, chunkRowsN, chunkColsN, source, waybackReleaseNum, format,
+    setError, setStatus, setProgress, setChunkProgress, setResult,
+  ]);
 
   const download = useCallback(() => {
     if (!resultUrl || !resultMeta) return;
+    const ext = resultMeta.chunked ? "zip" : resultMeta.format;
     const a = document.createElement("a");
     a.href = resultUrl;
-    a.download = `ggip-mosaic-${resultMeta.sourceId}-z${resultMeta.zoom}-${Date.now()}.${format}`;
+    a.download = `ggip-mosaic-${resultMeta.sourceId}-z${resultMeta.zoom}-${Date.now()}.${ext}`;
     a.click();
-  }, [resultUrl, resultMeta, format]);
+  }, [resultUrl, resultMeta]);
 
   if (!active && !bbox) return null;
 
@@ -219,15 +260,24 @@ export default function SatelliteMosaicTool() {
             {plan && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 8, fontSize: 10 }}>
                 <span style={{ color: "var(--text-dim)" }}>缩放 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{plan.zoom}</b></span>
-                <span style={{ color: "var(--text-dim)" }}>瓦片 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{plan.tileCount}</b></span>
-                <span style={{ color: "var(--text-dim)" }}>输出像素 <b style={{ color: overLimit ? "var(--warn, #e08030)" : "var(--text-1)", fontFamily: "var(--font-mono)" }}>{plan.cropWidth}×{plan.cropHeight}</b></span>
+                <span style={{ color: "var(--text-dim)" }}>瓦片 <b style={{ color: tooManyTiles ? "var(--warn, #e08030)" : "var(--text-1)", fontFamily: "var(--font-mono)" }}>{plan.tileCount}</b></span>
+                <span style={{ color: "var(--text-dim)" }}>输出像素 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{plan.cropWidth}×{plan.cropHeight}</b></span>
                 <span style={{ color: "var(--text-dim)" }}>约 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtBytes(estBytes)}</b></span>
               </div>
             )}
 
-            {overLimit && (
+            {!tooManyTiles && chunks.length > 1 && (
+              <div style={{ marginBottom: 8, fontSize: 10, color: "var(--text-2)", lineHeight: 1.5 }}>
+                单文件安全尺寸上限 {CHUNK_DIM}×{CHUNK_DIM}px，该选区将自动拆分为
+                <b style={{ fontFamily: "var(--font-mono)" }}> {chunkRowsN}×{chunkColsN} </b>
+                个分块（共 {chunks.length} 张），打包为 ZIP 下载。
+              </div>
+            )}
+
+            {tooManyTiles && (
               <div style={{ marginBottom: 8, fontSize: 10, color: "var(--warn, #e08030)", lineHeight: 1.5 }}>
-                所选区域在该信源最大缩放级别下需要拼接的画布超过 {MAX_OUTPUT_DIM}×{MAX_OUTPUT_DIM} 像素上限，请缩小选区。
+                所选区域在该信源最大缩放级别下需要抓取 {plan?.tileCount.toLocaleString()} 片瓦片，
+                超过单次导出上限（{MAX_TILE_COUNT.toLocaleString()} 片），请缩小选区。
               </div>
             )}
 
@@ -246,12 +296,12 @@ export default function SatelliteMosaicTool() {
             <div style={{ display: "flex", gap: 6 }}>
               <button
                 onClick={runExport}
-                disabled={overLimit}
+                disabled={tooManyTiles}
                 style={{
-                  flex: 1, padding: "5px 8px", fontSize: 10.5, cursor: overLimit ? "not-allowed" : "pointer",
-                  background: overLimit ? "var(--bg-2)" : "var(--accent-dim)",
-                  color: overLimit ? "var(--text-3)" : "var(--accent-hi)",
-                  border: `1px solid ${overLimit ? "var(--border-2)" : "var(--accent)"}`,
+                  flex: 1, padding: "5px 8px", fontSize: 10.5, cursor: tooManyTiles ? "not-allowed" : "pointer",
+                  background: tooManyTiles ? "var(--bg-2)" : "var(--accent-dim)",
+                  color: tooManyTiles ? "var(--text-3)" : "var(--accent-hi)",
+                  border: `1px solid ${tooManyTiles ? "var(--border-2)" : "var(--accent)"}`,
                 }}
               >
                 开始拼接导出
@@ -269,7 +319,11 @@ export default function SatelliteMosaicTool() {
         {(status === "probing" || status === "fetching") && (
           <>
             <div style={{ color: "var(--text-2)", marginBottom: 6 }}>
-              {status === "probing" ? "正在试探信源可用性…" : `正在拼接：${progress.done}/${progress.total} 瓦片`}
+              {status === "probing"
+                ? "正在试探信源可用性…"
+                : chunkProgress.total > 1
+                  ? `正在拼接第 ${chunkProgress.index}/${chunkProgress.total} 块 · 累计 ${progress.done}/${progress.total} 瓦片`
+                  : `正在拼接：${progress.done}/${progress.total} 瓦片`}
             </div>
             {status === "fetching" && (
               <div style={{ height: 4, background: "var(--bg-2)", marginBottom: 8 }}>
@@ -288,16 +342,21 @@ export default function SatelliteMosaicTool() {
 
         {status === "done" && resultMeta && resultUrl && (
           <>
-            <img src={resultUrl} alt="拼接结果预览" style={{ width: "100%", maxHeight: 160, objectFit: "contain", marginBottom: 8, border: "1px solid var(--border-2)" }} />
+            {!resultMeta.chunked && (
+              <img src={resultUrl} alt="拼接结果预览" style={{ width: "100%", maxHeight: 160, objectFit: "contain", marginBottom: 8, border: "1px solid var(--border-2)" }} />
+            )}
             <div style={{ fontSize: 10, color: "var(--text-2)", marginBottom: 8, lineHeight: 1.6 }}>
-              {resultMeta.sourceLabel} · Z{resultMeta.zoom} · {resultMeta.widthPx}×{resultMeta.heightPx}px
+              {resultMeta.sourceLabel} · Z{resultMeta.zoom} · 总计 {resultMeta.widthPx}×{resultMeta.heightPx}px
+              {resultMeta.chunked && (
+                <> · 已拆分为 {resultMeta.chunkRows}×{resultMeta.chunkCols} 个分块（共 {resultMeta.chunkRows * resultMeta.chunkCols} 张，打包 ZIP）</>
+              )}
               {resultMeta.failedTiles > 0 && (
                 <span style={{ color: "var(--warn, #e08030)" }}>（{resultMeta.failedTiles} 片瓦片抓取失败，对应位置留白）</span>
               )}
             </div>
             <div style={{ display: "flex", gap: 6 }}>
               <button onClick={download} style={{ flex: 1, padding: "5px 8px", fontSize: 10.5, cursor: "pointer", background: "var(--accent-dim)", color: "var(--accent-hi)", border: "1px solid var(--accent)" }}>
-                下载{format === "jpeg" ? " JPEG" : " PNG"}
+                下载{resultMeta.chunked ? " ZIP" : (resultMeta.format === "jpeg" ? " JPEG" : " PNG")}
               </button>
               <button onClick={() => reset()} style={{ padding: "5px 8px", fontSize: 10.5, cursor: "pointer", background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)" }}>
                 关闭

@@ -50,8 +50,15 @@ export interface MosaicPlan {
   cropHeight: number;
 }
 
-/** 单边输出像素上限——8192 是跨主流浏览器都安全支持的画布尺寸。 */
-export const MAX_OUTPUT_DIM = 8192;
+/**
+ * 单个文件/单张画布的安全尺寸上限——8192 是跨主流浏览器都安全支持的画布尺寸。
+ * 选区在某信源最大缩放级别下需要的画布超过这个尺寸时，不再是"拒绝导出"，
+ * 而是自动按瓦片网格切成多块（每块仍 ≤ 该尺寸），多块时打包成一个 ZIP。
+ */
+export const CHUNK_DIM = 8192;
+
+/** 单次导出允许抓取的瓦片总数上限——防止选区过大时任务多到实质上跑不完。 */
+export const MAX_TILE_COUNT = 50_000;
 
 export function computeMosaicPlan(bbox: MosaicBBox, zoom: number, tileSize = TILE_SIZE): MosaicPlan {
   const north = clampLat(Math.max(bbox.south, bbox.north));
@@ -88,8 +95,60 @@ export function computeMosaicPlan(bbox: MosaicBBox, zoom: number, tileSize = TIL
   };
 }
 
-export function planExceedsLimit(plan: MosaicPlan, maxDim = MAX_OUTPUT_DIM): boolean {
-  return plan.fullWidthPx > maxDim || plan.fullHeightPx > maxDim;
+/** 选区瓦片总数是否超过单次导出的安全上限（与"要不要分块"是两回事——见 splitPlanIntoChunks）。 */
+export function planExceedsLimit(plan: MosaicPlan, maxTileCount = MAX_TILE_COUNT): boolean {
+  return plan.tileCount > maxTileCount;
+}
+
+export interface ChunkedMosaicPlan extends MosaicPlan {
+  chunkRow: number;
+  chunkCol: number;
+}
+
+/**
+ * 把一个（可能超过单文件安全尺寸的）选区计划，按瓦片网格切成多块，每块
+ * 都是一个独立、完整的 MosaicPlan（尺寸 ≤ chunkDim），可以直接复用
+ * stitchMosaic/cropMosaicCanvas 逐块处理——不需要为"分块"这件事单独写一套
+ * 拼接逻辑。切分只发生在整片瓦片的边界上（同一片瓦片不会被两个分块重复
+ * 抓取），只有落在整个选区四条外边缘的分块才需要按原始选区做像素级裁切，
+ * 内部分块彼此之间正好是整片瓦片拼接，天然无缝。
+ *
+ * chunks.length === 1 时其内容与直接对整个 plan 走单块导出完全等价
+ * （crop 范围与原 plan 一致），调用方可以据此决定是否需要打包 ZIP。
+ */
+export function splitPlanIntoChunks(plan: MosaicPlan, chunkDim: number, tileSize = TILE_SIZE): ChunkedMosaicPlan[] {
+  const tilesPerChunk = Math.max(1, Math.floor(chunkDim / tileSize));
+  const chunkColsN = Math.ceil(plan.cols / tilesPerChunk);
+  const chunkRowsN = Math.ceil(plan.rows / tilesPerChunk);
+  const chunks: ChunkedMosaicPlan[] = [];
+
+  for (let cr = 0; cr < chunkRowsN; cr++) {
+    for (let cc = 0; cc < chunkColsN; cc++) {
+      const tileColStart = plan.colStart + cc * tilesPerChunk;
+      const tileRowStart = plan.rowStart + cr * tilesPerChunk;
+      const cols = Math.min(tilesPerChunk, plan.colStart + plan.cols - tileColStart);
+      const rows = Math.min(tilesPerChunk, plan.rowStart + plan.rows - tileRowStart);
+      const fullWidthPx = cols * tileSize;
+      const fullHeightPx = rows * tileSize;
+
+      const cropX = cc === 0 ? plan.cropX : 0;
+      const cropRight = cc === chunkColsN - 1 ? plan.fullWidthPx - (plan.cropX + plan.cropWidth) : 0;
+      const cropY = cr === 0 ? plan.cropY : 0;
+      const cropBottom = cr === chunkRowsN - 1 ? plan.fullHeightPx - (plan.cropY + plan.cropHeight) : 0;
+
+      chunks.push({
+        zoom: plan.zoom,
+        colStart: tileColStart, rowStart: tileRowStart, cols, rows,
+        tileCount: cols * rows,
+        fullWidthPx, fullHeightPx,
+        cropX, cropY,
+        cropWidth: Math.max(1, fullWidthPx - cropX - cropRight),
+        cropHeight: Math.max(1, fullHeightPx - cropY - cropBottom),
+        chunkRow: cr, chunkCol: cc,
+      });
+    }
+  }
+  return chunks;
 }
 
 // ── 信源定义 ─────────────────────────────────────────────────────────────────
