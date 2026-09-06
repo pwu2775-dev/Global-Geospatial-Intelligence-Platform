@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell,
   type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -21,6 +21,7 @@ import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
 import SimulationPanel from "../Simulation/SimulationPanel";
 import SpacePanel from "../Space/SpacePanel";
+import ActivityPanel from "../Activity/ActivityPanel";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useUIStore } from "../../store/uiStore";
@@ -427,7 +428,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "status" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -485,6 +486,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "space", label: "航天",
     icon: Rocket,
+  },
+  {
+    id: "feed", label: "动态",
+    icon: Bell,
   },
   {
     id: "status", label: "状态",
@@ -807,6 +812,8 @@ export default function Sidebar() {
             {activeTab === "simulation" && <SimulationPanel />}
 
             {activeTab === "space" && <SpacePanel />}
+
+            {activeTab === "feed" && <ActivityPanel />}
 
             {activeTab === "status" && <StatusPanel />}
 

@@ -12,6 +12,14 @@
  * 此前图层在 .then() 回调里内联创建、且以响应到达那一刻的 isStyleLoaded() 为门——
  * 图层开关持久化的页面在样式就绪前挂载时，响应一回来就被丢弃且无事件再补救
  * （灾害图层同款缺陷）；切底图后图层也不会重建。
+ *
+ * 变化增量引擎（2026-09-06 新增）：三个信源开启后除首次取数外还会按后端缓存
+ * 周期轮询（15/30/60 分钟），每轮结果在写入地图数据之前额外喂给
+ * `feedStore.recordSnapshot()`——纯比对逻辑在 utils/sweepDelta.ts，只产出与
+ * 上一轮相比「新增/升级/降级/消失」的条目，由侧栏「动态」面板呈现，而不是
+ * 让用户在每次整包刷新的图层里自己肉眼找差异。ACLED 用伤亡数当严重度，
+ * ReliefWeb 用 status（alert>ongoing>past）映射严重度，WHO 无严重度概念、
+ * 只产生新增/消失。首轮（无基线）只建立快照、不产生事件。
  */
 
 import { useCallback, useEffect, useRef } from "react";
@@ -22,6 +30,13 @@ import apiClient from "../../api/client";
 import { esc, safeUrl } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { usePolling } from "../../hooks/usePolling";
+import { useFeedStore } from "../../store/feedStore";
+import type { SweepItem } from "../../utils/sweepDelta";
+
+/** ReliefWeb 状态到"变化增量"引擎严重度的映射——alert 最紧急，past 最不紧急，
+ *  数值越大代表越紧急，status 从 past 变为 alert 即判定为"升级" */
+const RW_STATUS_SEVERITY: Record<string, number> = { alert: 2, ongoing: 1, past: 0 };
 
 const ACLED_SRC = "ggip-acled", ACLED_LYR = "ggip-acled-layer";
 const RW_SRC = "ggip-reliefweb", RW_LYR = "ggip-reliefweb-layer";
@@ -167,21 +182,31 @@ export default function HumanitarianLayers() {
     acledLoadingRef.current = true;
     try {
       const r = await apiClient.get("/humanitarian/acled", { params: { days: 30, limit: 600 } });
+      const events: any[] = (r.data?.events ?? []).filter((e: any) => e.lat != null && e.lon != null);
       acledRef.current = {
         type: "FeatureCollection",
-        features: (r.data?.events ?? [])
-          .filter((e: any) => e.lat != null && e.lon != null)
-          .map((e: any) => ({
-            type: "Feature" as const,
-            geometry: { type: "Point" as const, coordinates: [e.lon, e.lat] },
-            properties: {
-              type: e.type, sub_type: e.sub_type, date: e.date, country: e.country,
-              location: e.location, fatalities: e.fatalities ?? 0,
-              actor1: e.actor1, actor2: e.actor2, notes: e.notes, source: e.source,
-            },
-          })),
+        features: events.map((e: any) => ({
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: [e.lon, e.lat] },
+          properties: {
+            type: e.type, sub_type: e.sub_type, date: e.date, country: e.country,
+            location: e.location, fatalities: e.fatalities ?? 0,
+            actor1: e.actor1, actor2: e.actor2, notes: e.notes, source: e.source,
+          },
+        })),
       };
       ensureAcled();
+      if (events.some((e) => e.id != null)) {
+        useFeedStore.getState().recordSnapshot(
+          "conflict-events",
+          events.filter((e) => e.id != null).map((e): SweepItem => ({
+            id: String(e.id),
+            label: `${EVENT_ZH[e.type] ?? e.type ?? "武装冲突事件"} · ${e.location ?? e.country ?? ""}`,
+            severity: e.fatalities ?? 0,
+            lat: e.lat, lon: e.lon,
+          })),
+        );
+      }
     } catch { /* 未配置凭据/不可达：axios 拦截器已标红 */ }
     finally { acledLoadingRef.current = false; }
   }, [ensureAcled]);
@@ -195,6 +220,8 @@ export default function HumanitarianLayers() {
     if (!map) return;
     return () => removeAcled(map);
   }, [map]);
+  // 与后端 15 分钟缓存对齐——immediate:false 避免与上面开关触发的首次 loadAcled 重复请求
+  usePolling(loadAcled, 15 * 60 * 1000, { enabled: showAcled, immediate: false });
 
   // ── ReliefWeb ──────────────────────────────────────────────────────────────
   const rwRef = useRef<GeoJSON.FeatureCollection | null>(null);
@@ -232,21 +259,31 @@ export default function HumanitarianLayers() {
     rwLoadingRef.current = true;
     try {
       const r = await apiClient.get("/humanitarian/reliefweb", { params: { status: "alert,ongoing", limit: 200 } });
+      const disasters: any[] = (r.data?.disasters ?? []).filter((d: any) => d.lat != null && d.lon != null);
       rwRef.current = {
         type: "FeatureCollection",
-        features: (r.data?.disasters ?? [])
-          .filter((d: any) => d.lat != null && d.lon != null)
-          .map((d: any) => ({
-            type: "Feature" as const,
-            geometry: { type: "Point" as const, coordinates: [d.lon, d.lat] },
-            properties: {
-              name: d.name, status: d.status, country: d.country,
-              types: (d.types ?? []).join(" / "), date: d.date,
-              description: d.description, url: d.url,
-            },
-          })),
+        features: disasters.map((d: any) => ({
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: [d.lon, d.lat] },
+          properties: {
+            name: d.name, status: d.status, country: d.country,
+            types: (d.types ?? []).join(" / "), date: d.date,
+            description: d.description, url: d.url,
+          },
+        })),
       };
       ensureRw();
+      if (disasters.some((d) => d.id != null)) {
+        useFeedStore.getState().recordSnapshot(
+          "osint-humanitarian",
+          disasters.filter((d) => d.id != null).map((d): SweepItem => ({
+            id: String(d.id),
+            label: `${d.name ?? "灾害通报"} · ${d.country ?? ""}`,
+            severity: RW_STATUS_SEVERITY[d.status] ?? undefined,
+            lat: d.lat, lon: d.lon, url: d.url ?? null,
+          })),
+        );
+      }
     } catch { /* */ }
     finally { rwLoadingRef.current = false; }
   }, [ensureRw]);
@@ -260,6 +297,7 @@ export default function HumanitarianLayers() {
     if (!map) return;
     return () => removeRw(map);
   }, [map]);
+  usePolling(loadRw, 30 * 60 * 1000, { enabled: showRw, immediate: false });
 
   // ── WHO 疾病暴发 ───────────────────────────────────────────────────────────
   const whoRef = useRef<GeoJSON.FeatureCollection | null>(null);
@@ -297,20 +335,30 @@ export default function HumanitarianLayers() {
     whoLoadingRef.current = true;
     try {
       const r = await apiClient.get("/humanitarian/who", { params: { limit: 60 } });
+      const outbreaks: any[] = (r.data?.outbreaks ?? []).filter((o: any) => o.lat != null && o.lon != null);
       whoRef.current = {
         type: "FeatureCollection",
-        features: (r.data?.outbreaks ?? [])
-          .filter((o: any) => o.lat != null && o.lon != null)
-          .map((o: any) => ({
-            type: "Feature" as const,
-            geometry: { type: "Point" as const, coordinates: [o.lon, o.lat] },
-            properties: {
-              title: o.title, date: o.date, summary: o.summary, url: o.url,
-              countries: (o.countries ?? []).join(" / "),
-            },
-          })),
+        features: outbreaks.map((o: any) => ({
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: [o.lon, o.lat] },
+          properties: {
+            title: o.title, date: o.date, summary: o.summary, url: o.url,
+            countries: (o.countries ?? []).join(" / "),
+          },
+        })),
       };
       ensureWho();
+      // WHO 通报无严重度概念，只产生"新增/消失"，不产生"升级/降级"
+      if (outbreaks.some((o) => o.id != null)) {
+        useFeedStore.getState().recordSnapshot(
+          "osint-outbreaks",
+          outbreaks.filter((o) => o.id != null).map((o): SweepItem => ({
+            id: String(o.id),
+            label: o.title ?? "WHO 疾病暴发通报",
+            lat: o.lat, lon: o.lon, url: o.url ?? null,
+          })),
+        );
+      }
     } catch { /* */ }
     finally { whoLoadingRef.current = false; }
   }, [ensureWho]);
@@ -324,6 +372,7 @@ export default function HumanitarianLayers() {
     if (!map) return;
     return () => removeWho(map);
   }, [map]);
+  usePolling(loadWho, 60 * 60 * 1000, { enabled: showWho, immediate: false });
 
   return null;
 }
