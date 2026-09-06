@@ -18,7 +18,7 @@ import time
 import httpx
 from fastapi import APIRouter, Query
 
-from app.config import settings
+from app.services.key_store import key_store
 
 router = APIRouter(prefix="/economy", tags=["economy"])
 
@@ -116,21 +116,29 @@ async def _fred_one(client: httpx.AsyncClient, sid: str, key: str) -> dict | Non
 @router.get("/fred")
 async def fred_indicators():
     """FRED 22 项美国宏观指标（需 FRED_API_KEY）。"""
-    key = getattr(settings, "fred_api_key", "") or ""
-    if not key:
+    if not key_store.is_configured("fred"):
         return {"indicators": [], "enabled": False,
                 "note": "未配置 FRED_API_KEY。免费申请："
-                        "https://fredaccount.stlouisfed.org/apikeys ，填入根目录 .env 即可启用。"}
+                        "https://fredaccount.stlouisfed.org/apikeys ，"
+                        "填入根目录 .env 或在左侧「密钥」面板手动填写即可启用。"}
     ck = "eco:fred"
     if (c := _cached(ck, 1800)):        # 30 分钟
         return c
-    async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
-        results = await asyncio.gather(*[_fred_one(client, s[0], key) for s in FRED_SERIES])
-    out = []
-    for (sid, name, unit, group), res in zip(FRED_SERIES, results, strict=True):
-        if not res:
-            continue
-        out.append({"id": sid, "name": name, "unit": unit, "group": group, **res})
+    pool_size = len(key_store.user_keys("fred")) or 1
+    out: list[dict] = []
+    for _ in range(pool_size):
+        key = key_store.active_value("fred")
+        if not key:
+            break
+        async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
+            results = await asyncio.gather(*[_fred_one(client, s[0], key) for s in FRED_SERIES])
+        out = [
+            {"id": sid, "name": name, "unit": unit, "group": group, **res}
+            for (sid, name, unit, group), res in zip(FRED_SERIES, results, strict=True) if res
+        ]
+        # 22 项指标全部拿不到数据，视为密钥失效/额度耗尽，轮换后重试一轮
+        if out or not key_store.report_failure("fred", "全部指标请求失败，疑似密钥失效或额度耗尽"):
+            break
     return _store(ck, {"indicators": out, "enabled": True, "count": len(out), "source": "FRED"})
 
 
@@ -170,21 +178,28 @@ async def _eia_one(client: httpx.AsyncClient, route: str, sid: str, key: str) ->
 @router.get("/energy")
 async def eia_energy():
     """EIA 能源价格：WTI / Brent 原油、亨利港天然气（需 EIA_API_KEY）。"""
-    key = getattr(settings, "eia_api_key", "") or ""
-    if not key:
+    if not key_store.is_configured("eia"):
         return {"prices": [], "enabled": False,
                 "note": "未配置 EIA_API_KEY。免费申请："
-                        "https://www.eia.gov/opendata/register.php ，填入根目录 .env 即可启用。"}
+                        "https://www.eia.gov/opendata/register.php ，"
+                        "填入根目录 .env 或在左侧「密钥」面板手动填写即可启用。"}
     ck = "eco:eia"
     if (c := _cached(ck, 1800)):
         return c
-    async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
-        results = await asyncio.gather(*[_eia_one(client, r, s, key) for r, s, *_ in EIA_SERIES])
-    out = []
-    for (_route, sid, name, unit, _f), res in zip(EIA_SERIES, results, strict=True):
-        if not res:
-            continue
-        out.append({"id": sid, "name": name, "unit": unit, **res})
+    pool_size = len(key_store.user_keys("eia")) or 1
+    out: list[dict] = []
+    for _ in range(pool_size):
+        key = key_store.active_value("eia")
+        if not key:
+            break
+        async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
+            results = await asyncio.gather(*[_eia_one(client, r, s, key) for r, s, *_ in EIA_SERIES])
+        out = [
+            {"id": sid, "name": name, "unit": unit, **res}
+            for (_route, sid, name, unit, _f), res in zip(EIA_SERIES, results, strict=True) if res
+        ]
+        if out or not key_store.report_failure("eia", "全部品类请求失败，疑似密钥失效或额度耗尽"):
+            break
     return _store(ck, {"prices": out, "enabled": True, "count": len(out), "source": "EIA"})
 
 

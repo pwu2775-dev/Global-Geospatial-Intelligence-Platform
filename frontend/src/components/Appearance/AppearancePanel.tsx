@@ -26,7 +26,7 @@ function FxRow({ label, desc, on, onChange }: { label: string; desc: string; on:
 }
 
 export default function AppearancePanel() {
-  const { theme, accent, font, zoom, setTheme, setAccent, setFont, setZoom, reset } = useAppearanceStore();
+  const { theme, accent, font, zoom, modalFx, setTheme, setAccent, setFont, setZoom, setModalFx, reset } = useAppearanceStore();
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
   const advancedFx = useMapStore((s) => s.globeAdvancedFx);
@@ -36,7 +36,7 @@ export default function AppearancePanel() {
   const [showPicker, setShowPicker] = useState(false);
 
   const isDefault = theme === DEFAULTS.theme && accent.toLowerCase() === DEFAULTS.accent
-    && font === DEFAULTS.font && zoom === DEFAULTS.zoom;
+    && font === DEFAULTS.font && zoom === DEFAULTS.zoom && modalFx === DEFAULTS.modalFx;
 
   return (
     <div style={{ fontSize: 12 }}>
@@ -127,6 +127,13 @@ export default function AppearancePanel() {
       </div>
       <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 18 }}>
         缩放整个平台界面（80%–130%）。
+      </div>
+
+      {/* 弹窗动效 */}
+      <div className="section-label">界面动效</div>
+      <FxRow label="弹窗淡入淡出" desc="「关于」等居中弹窗展开/关闭时的过渡动画" on={modalFx} onChange={setModalFx} />
+      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
+        关闭后弹窗改为立即显示/消失，无过渡延迟。
       </div>
 
       {/* 恢复默认 */}

@@ -15,7 +15,7 @@ from typing import Any
 
 import websockets
 
-from app.config import settings
+from app.services.key_store import key_store
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +147,7 @@ class AISService:
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
     def start(self) -> None:
-        if self._task or not settings.aisstream_api_key:
+        if self._task or not key_store.is_configured("aisstream"):
             return
         self._running = True
         self._task = asyncio.create_task(self._run(), name="aisstream")
@@ -168,12 +168,17 @@ class AISService:
     async def _run(self) -> None:
         backoff = 2
         while self._running:
+            api_key = key_store.active_value("aisstream")
+            if not api_key:
+                await asyncio.sleep(backoff)
+                continue
+            got_message = False
             try:
                 async with websockets.connect(
                     AIS_WS_URL, ping_interval=20, ping_timeout=20, max_size=2**22,
                 ) as ws:
                     sub = {
-                        "APIKey": settings.aisstream_api_key,
+                        "APIKey": api_key,
                         # Whole world; AISStream requires at least one bounding box.
                         "BoundingBoxes": [[[-90, -180], [90, 180]]],
                         "FilterMessageTypes": ["PositionReport", "ShipStaticData"],
@@ -186,6 +191,7 @@ class AISService:
                     async for raw in ws:
                         if not self._running:
                             break
+                        got_message = True
                         self._handle(raw)
                         # Periodic prune
                         if len(self._ships) > _MAX_VESSELS:
@@ -194,6 +200,11 @@ class AISService:
                 break
             except Exception as exc:  # noqa: BLE001
                 self._connected = False
+                # 连一条消息都没收到就断了，疑似密钥失效——有备用密钥就立即换下一个重试，
+                # 不走 backoff 等待（真正的网络抖动通常会在收到过消息后才断开）。
+                if not got_message and key_store.report_failure("aisstream", str(exc)[:160]):
+                    logger.warning("AISStream 疑似密钥失效，已轮换到下一个密钥重试: %s", exc)
+                    continue
                 logger.warning("AISStream disconnected: %s (retry in %ss)", exc, backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)

@@ -14,7 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1._errors import upstream_error
-from app.config import settings
 from app.core.database import get_db
 from app.models.aircraft import AircraftPosition
 from app.schemas.aircraft import (
@@ -22,6 +21,7 @@ from app.schemas.aircraft import (
     AircraftStatsResponse,
 )
 from app.services.geo_service import GeoService
+from app.services.key_store import key_store
 
 router = APIRouter(prefix="/aircraft", tags=["aircraft"])
 
@@ -289,15 +289,24 @@ def _yesterday_utc_window(now: datetime | None = None) -> tuple[int, int]:
 
 
 async def _get_opensky_token(client: httpx.AsyncClient) -> str:
-    """OAuth2 client_credentials 获取访问令牌，缓存至过期前 60 秒。"""
+    """OAuth2 client_credentials 获取访问令牌，缓存至过期前 60 秒；
+    Client ID/Secret 额度耗尽或失效时自动轮换到下一组重试。"""
     hit = _opensky_token.get("token")
     if hit and time.time() < hit[0]:
         return hit[1]
-    r = await client.post(_OPENSKY_TOKEN_URL, data={
-        "grant_type": "client_credentials",
-        "client_id": settings.opensky_client_id,
-        "client_secret": settings.opensky_client_secret,
-    })
+    pool_size = len(key_store.user_keys("opensky_oauth")) or 1
+    r = None
+    for _ in range(pool_size):
+        values, _origin = key_store.get_active("opensky_oauth")
+        r = await client.post(_OPENSKY_TOKEN_URL, data={
+            "grant_type": "client_credentials",
+            "client_id": (values or {}).get("client_id", ""),
+            "client_secret": (values or {}).get("client_secret", ""),
+        })
+        if r.status_code not in (401, 403, 429):
+            break
+        if not key_store.report_failure("opensky_oauth", f"HTTP {r.status_code}"):
+            break
     r.raise_for_status()
     body = r.json()
     token = body["access_token"]
@@ -353,11 +362,11 @@ async def get_airport_flights(
     if hit and now - hit[0] < _FLIGHTS_TTL:
         return hit[1]
 
-    if not (settings.opensky_client_id and settings.opensky_client_secret):
+    if not key_store.is_configured("opensky_oauth"):
         return {
             "enabled": False,
             "note": ("未配置 OPENSKY_CLIENT_ID/SECRET。OpenSky 机场到离港需 OAuth2："
-                     "https://opensky-network.org/api 免费注册后填入 .env"),
+                     "https://opensky-network.org/api 免费注册后填入 .env 或在「密钥」面板手动填写"),
         }
 
     begin, end = _yesterday_utc_window()

@@ -23,7 +23,7 @@ import httpx
 from fastapi import APIRouter, Query
 
 from app.api.v1._errors import client_error, upstream_error
-from app.config import settings
+from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/humanitarian", tags=["humanitarian"])
 
@@ -136,29 +136,41 @@ async def _geoparse(text: str, limit: int = 3) -> list[dict]:
 # ── ACLED（武装冲突事件）──────────────────────────────────────────────────────
 
 async def _acled_token() -> str | None:
-    """OAuth2 密码模式取 access_token（缓存至过期前 60s）。"""
-    user = getattr(settings, "acled_username", "") or ""
-    pw = getattr(settings, "acled_password", "") or ""
-    if not user or not pw:
+    """OAuth2 密码模式取 access_token（缓存至过期前 60s）；账号额度耗尽/失效时自动轮换。"""
+    if not key_store.is_configured("acled"):
         return None
     key, now = "hum:acled:token", time.time()
     hit = _cache.get(key)
     if hit and now < hit[0]:
         return hit[1]  # type: ignore[return-value]
-    try:
-        async with httpx.AsyncClient(timeout=25, headers=_UA, follow_redirects=True) as c:
-            r = await c.post(_ACLED_TOKEN_URL, data={
-                "grant_type": "password", "username": user, "password": pw, "client_id": "acled",
-            })
+    pool_size = len(key_store.user_keys("acled")) or 1
+    for _ in range(pool_size):
+        values, _origin = key_store.get_active("acled")
+        user, pw = (values or {}).get("username", ""), (values or {}).get("password", "")
+        if not user or not pw:
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=25, headers=_UA, follow_redirects=True) as c:
+                r = await c.post(_ACLED_TOKEN_URL, data={
+                    "grant_type": "password", "username": user, "password": pw, "client_id": "acled",
+                })
+        except httpx.HTTPError:
+            return None
+        if r.status_code in (401, 403, 429):
+            if not key_store.report_failure("acled", f"HTTP {r.status_code}"):
+                return None
+            continue
+        try:
             r.raise_for_status()
             j = r.json()
-    except (httpx.HTTPError, ValueError):
-        return None
-    tok = j.get("access_token")
-    if not tok:
-        return None
-    _cache[key] = (now + max(60, int(j.get("expires_in") or 3600)) - 60, tok)
-    return tok
+        except (httpx.HTTPError, ValueError):
+            return None
+        tok = j.get("access_token")
+        if not tok:
+            return None
+        _cache[key] = (now + max(60, int(j.get("expires_in") or 3600)) - 60, tok)
+        return tok
+    return None
 
 
 @router.get("/acled")
@@ -226,8 +238,7 @@ async def reliefweb_disasters(
     limit: int = Query(200, ge=1, le=500),
 ):
     """ReliefWeb（UN OCHA）灾害与人道主义危机（含国家坐标）。"""
-    appname = getattr(settings, "reliefweb_appname", "") or ""
-    if not appname:
+    if not key_store.is_configured("reliefweb"):
         return {"disasters": [], "enabled": False,
                 "note": "未配置 RELIEFWEB_APPNAME。ReliefWeb v2 需经审批的 appname，"
                         "免费申请：https://apidoc.reliefweb.int/parameters#appname"}
@@ -237,19 +248,26 @@ async def reliefweb_disasters(
     if hit and now - hit[0] < 1800:     # 30 分钟
         return hit[1]
 
-    params: list[tuple[str, str]] = [
-        ("appname", appname), ("profile", "full"), ("limit", str(limit)),
-        ("sort[]", "date:desc"),
-    ]
+    conditions: list[tuple[str, str]] = []
     for i, st in enumerate([s.strip() for s in status.split(",") if s.strip()]):
-        params.append((f"filter[conditions][0][conditions][{i}][field]", "status"))
-        params.append((f"filter[conditions][0][conditions][{i}][value]", st))
-    params.append(("filter[conditions][0][operator]", "OR"))
-    try:
+        conditions.append((f"filter[conditions][0][conditions][{i}][field]", "status"))
+        conditions.append((f"filter[conditions][0][conditions][{i}][value]", st))
+    conditions.append(("filter[conditions][0][operator]", "OR"))
+
+    async def _call(appname: str) -> httpx.Response:
+        params: list[tuple[str, str]] = [
+            ("appname", appname), ("profile", "full"), ("limit", str(limit)),
+            ("sort[]", "date:desc"), *conditions,
+        ]
         async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
-            r = await c.get(_RELIEFWEB_URL, params=params)
-            r.raise_for_status()
-            j = r.json()
+            return await c.get(_RELIEFWEB_URL, params=params)
+
+    try:
+        r = await request_with_rotation("reliefweb", _call, field="appname")
+        if r is None:
+            return {"disasters": [], "enabled": False, "note": "未配置 RELIEFWEB_APPNAME"}
+        r.raise_for_status()
+        j = r.json()
     except (httpx.HTTPError, ValueError):
         return {"disasters": [], "enabled": True, "note": "ReliefWeb 暂不可达。"}
 

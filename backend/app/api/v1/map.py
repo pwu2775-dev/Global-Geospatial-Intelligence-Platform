@@ -8,7 +8,7 @@ import httpx
 from fastapi import APIRouter, Response
 from fastapi.responses import JSONResponse
 
-from app.config import settings
+from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/map", tags=["map"])
 
@@ -38,19 +38,24 @@ def _tile_to_quadkey(x: int, y: int, z: int) -> str:
 
 async def _bing_tile_template() -> dict | None:
     """取瓦片 URL 模板 + 可用子域（用于分散请求），缓存 24 小时。"""
-    key = getattr(settings, "bing_maps_api_key", "") or ""
-    if not key:
+    if not key_store.is_configured("bing_maps"):
         return None
     ck = "bing:meta"
     now = time.time()
     hit = _cache.get(ck)
     if hit and now - hit[0] < 86400:
         return hit[1]  # type: ignore[return-value]
-    try:
+
+    async def _call(key: str) -> httpx.Response:
         async with httpx.AsyncClient(timeout=20, headers=_UA, follow_redirects=True) as c:
-            r = await c.get(_BING_META_URL, params={"output": "json", "key": key})
-            r.raise_for_status()
-            j = r.json()
+            return await c.get(_BING_META_URL, params={"output": "json", "key": key})
+
+    try:
+        r = await request_with_rotation("bing_maps", _call)
+        if r is None:
+            return None
+        r.raise_for_status()
+        j = r.json()
         res = j["resourceSets"][0]["resources"][0]
         meta = {"template": res["imageUrl"], "subdomains": res.get("imageUrlSubdomains") or ["t0"]}
     except (httpx.HTTPError, ValueError, KeyError, IndexError):
@@ -95,8 +100,7 @@ _TIANDITU_TILE_URL = "http://t{sub}.tianditu.gov.cn/ibo_w/wmts"
 @router.get("/tile/tianditu-boundary/{z}/{x}/{y}.png")
 async def tianditu_boundary_tile(z: int, x: int, y: int):
     """天地图官方"全球境界"边界注记瓦片（需 TIANDITU_API_KEY，未配置时返回 404）。"""
-    key = getattr(settings, "tianditu_api_key", "") or ""
-    if not key:
+    if not key_store.is_configured("tianditu"):
         return JSONResponse(
             {"error": "Tianditu not configured",
              "note": "未配置 TIANDITU_API_KEY，免费申请：https://console.tianditu.gov.cn/api/key"},
@@ -106,18 +110,22 @@ async def tianditu_boundary_tile(z: int, x: int, y: int):
         return JSONResponse({"error": "zoom out of range"}, status_code=400)
     sub = (x + y) % 8  # t0-t7 任选，按坐标分散请求
     url = _TIANDITU_TILE_URL.format(sub=sub)
-    params = {
-        "SERVICE": "WMTS", "REQUEST": "GetTile", "VERSION": "1.0.0",
-        "LAYER": "ibo", "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
-        "TILEMATRIX": z, "TILEROW": y, "TILECOL": x, "tk": key,
-    }
-    try:
+
+    async def _call(tk: str) -> httpx.Response:
+        params = {
+            "SERVICE": "WMTS", "REQUEST": "GetTile", "VERSION": "1.0.0",
+            "LAYER": "ibo", "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
+            "TILEMATRIX": z, "TILEROW": y, "TILECOL": x, "tk": tk,
+        }
         async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
-            r = await c.get(url, params=params)
-            if r.status_code != 200 or not r.content:
-                return JSONResponse({"error": "upstream miss"}, status_code=404)
-            return Response(content=r.content, media_type=r.headers.get("content-type", "image/png"),
-                            headers={"Cache-Control": "public, max-age=86400"})
+            return await c.get(url, params=params)
+
+    try:
+        r = await request_with_rotation("tianditu", _call)
+        if r is None or r.status_code != 200 or not r.content:
+            return JSONResponse({"error": "upstream miss"}, status_code=404)
+        return Response(content=r.content, media_type=r.headers.get("content-type", "image/png"),
+                        headers={"Cache-Control": "public, max-age=86400"})
     except httpx.HTTPError:
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
 

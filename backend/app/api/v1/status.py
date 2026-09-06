@@ -10,8 +10,8 @@ import httpx
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from app.config import settings
 from app.services.aisstream import ais_service
+from app.services.key_store import key_store
 
 router = APIRouter(prefix="/status", tags=["status"])
 
@@ -72,8 +72,8 @@ def _services() -> list[tuple[str, str, str, str]]:
         # ReliefWeb v2 要求经审批的 appname，探针不能自己编一个（会被当滥用请求 403）——
         # 未配置时不探测，直接反映"未配置"这个真实状态，与生产端点行为一致。
         *([("ReliefWeb 灾害目录", "humanitarian",
-            f"https://api.reliefweb.int/v2/disasters?appname={settings.reliefweb_appname}&limit=1", "GET")]
-          if getattr(settings, "reliefweb_appname", "") else []),
+            f"https://api.reliefweb.int/v2/disasters?appname={key_store.active_value('reliefweb', 'appname')}&limit=1", "GET")]
+          if key_store.is_configured("reliefweb") else []),
         ("GDELT 事件数据库", "humanitarian", "https://api.gdeltproject.org/api/v2/doc/doc?query=test&mode=pointdata&format=csv&timespan=1h&maxrecords=1", "GET"),
         ("DeepStateMap 战线", "humanitarian", "https://deepstatemap.live/api/history/last", "GET"),
         ("OONI 网络审查测量", "humanitarian", "https://api.ooni.io/api/v1/measurements?limit=1", "GET"),
@@ -90,13 +90,14 @@ def _services() -> list[tuple[str, str, str, str]]:
         ("CelesTrak 卫星轨道", "space", "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle", "GET"),
         ("The Space Devs 发射计划", "space", "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=1", "GET"),
     ]
-    if settings.maptiler_api_key:
-        svc.append(("MapTiler 地形/影像", "basemap", f"https://api.maptiler.com/maps/hybrid/style.json?key={settings.maptiler_api_key}", "GET"))
+    if key_store.is_configured("maptiler"):
+        svc.append(("MapTiler 地形/影像", "basemap",
+                    f"https://api.maptiler.com/maps/hybrid/style.json?key={key_store.active_value('maptiler')}", "GET"))
     # FRED 探针必须带真实密钥——不带 api_key 恒定 400("Variable api_key is not set")，
     # 跟服务本身是否可用无关；未配置密钥时不探测，直接反映"未配置"。
-    if getattr(settings, "fred_api_key", ""):
+    if key_store.is_configured("fred"):
         svc.append(("FRED 经济数据", "economy",
-                    f"https://api.stlouisfed.org/fred/series/observations?series_id=GNPCA&file_type=json&api_key={settings.fred_api_key}", "GET"))
+                    f"https://api.stlouisfed.org/fred/series/observations?series_id=GNPCA&file_type=json&api_key={key_store.active_value('fred')}", "GET"))
     return svc
 
 

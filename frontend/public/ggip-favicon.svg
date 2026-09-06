@@ -1,14 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>GGIP — Orbital G</title>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="512" height="512" viewBox="0 0 512 512"
+     fill="none" role="img" aria-labelledby="logo-title logo-desc">
+  <title id="logo-title">GGIP — Scan Orbit</title>
+  <desc id="logo-desc">Editable vector logo: a bold geometric G, tilted globe, green scanning beam and subtle satellite orbit on a dark beveled octagonal panel.</desc>
+
+  <!-- All visible artwork is native vector geometry. No fonts or linked assets. -->
   <defs>
-    <clipPath id="globe-edge"><circle cx="32" cy="32" r="23"/></clipPath>
+    <linearGradient id="panel-bevel" x1="64" y1="16" x2="434" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#28332F"/>
+      <stop offset="0.32" stop-color="#111815"/>
+      <stop offset="1" stop-color="#050706"/>
+    </linearGradient>
+    <linearGradient id="panel-face" x1="120" y1="24" x2="392" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0D120F"/>
+      <stop offset="0.56" stop-color="#080A09"/>
+      <stop offset="1" stop-color="#090D0B"/>
+    </linearGradient>
+    <radialGradient id="globe-shade" cx="222" cy="220" r="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14241D"/>
+      <stop offset="1" stop-color="#090E0B"/>
+    </radialGradient>
+    <linearGradient id="scan-body" x1="254" y1="256" x2="440" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40F58A" stop-opacity="0.64"/>
+      <stop offset="0.40" stop-color="#40F58A" stop-opacity="0.93"/>
+      <stop offset="1" stop-color="#35FA82"/>
+    </linearGradient>
+    <linearGradient id="scan-wash" x1="194" y1="256" x2="336" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40F58A" stop-opacity="0"/>
+      <stop offset="1" stop-color="#40F58A" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="scan-axis" x1="224" y1="256" x2="418" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B5FFD0" stop-opacity="0"/>
+      <stop offset="0.48" stop-color="#B5FFD0" stop-opacity="0.66"/>
+      <stop offset="1" stop-color="#B5FFD0" stop-opacity="0.16"/>
+    </linearGradient>
+    <clipPath id="globe-clip">
+      <circle cx="252" cy="256" r="84"/>
+    </clipPath>
   </defs>
-  <path fill="#0A0A0A" d="M10 2H54L62 10V54L54 62H10L2 54V10Z"/>
-  <path fill="#EDF3F0" d="M48.26 15.74A23 23 0 1 0 55 32H46A14 14 0 1 1 41.9 22.1Z"/>
-  <g fill="none" stroke="#78949F" stroke-width="1" transform="rotate(-15 32 32)">
-    <circle cx="32" cy="32" r="11.5"/>
-    <ellipse cx="32" cy="32" rx="5.25" ry="11.5"/>
-    <path d="M22.0407 26.25H41.9593M20.5 32H43.5M22.0407 37.75H41.9593"/>
+
+  <!-- 01 / Background. Hide this group for a transparent standalone mark. -->
+  <g id="background" inkscape:groupmode="layer" inkscape:label="01 · Octagonal panel">
+    <path id="outer-bevel" fill="url(#panel-bevel)"
+          d="M80 16H432L496 80V432L432 496H80L16 432V80Z"/>
+    <path id="panel-surface" fill="url(#panel-face)"
+          d="M82 21H430L491 82V430L430 491H82L21 430V82Z"/>
+    <path id="bevel-top-light" d="M21 82L82 21H430" stroke="#44574C" stroke-opacity="0.24"/>
+    <path id="bevel-bottom-light" d="M491 430L430 491H82" stroke="#17241C" stroke-opacity="0.65"/>
   </g>
-  <path fill="#44FF88" clip-path="url(#globe-edge)" d="M36 29H64V35H36Z"/>
+
+  <!-- 02 / Very quiet panel registration details. -->
+  <g id="hud-accents" inkscape:groupmode="layer" inkscape:label="02 · HUD accents"
+     stroke="#25302D" stroke-width="2" stroke-linecap="square">
+    <path id="corner-upper-left" d="M47 112V94L94 47H112"/>
+    <path id="corner-lower-right" d="M400 465H418L465 418V400"/>
+    <path id="index-top" d="M245 43H267"/>
+    <path id="index-bottom" d="M245 469H267"/>
+  </g>
+
+  <!-- 03 / Custom path, not a font glyph. Outer radius 184; inner radius 112. -->
+  <g id="geometric-g" inkscape:groupmode="layer" inkscape:label="03 · Geometric G">
+    <path id="g-silhouette" fill="#E7EFEC"
+          d="M386.108 125.892
+             A184 184 0 1 0 440 256
+             H368
+             A112 112 0 1 1 335.196 176.804Z"/>
+  </g>
+
+  <!-- 04 / Rear orbit is naturally occluded by the opaque globe. -->
+  <g id="orbit-rear" inkscape:groupmode="layer" inkscape:label="04 · Orbit behind globe">
+    <ellipse id="rear-orbit-ellipse" cx="252" cy="256" rx="103" ry="39"
+             transform="rotate(-29 252 256)"
+             stroke="#527769" stroke-width="2" stroke-opacity="0.48"/>
+  </g>
+
+  <!-- 05 / Simplified globe: contour, meridian pair and equatorial ring. -->
+  <g id="globe" inkscape:groupmode="layer" inkscape:label="05 · Globe">
+    <circle id="globe-surface" cx="252" cy="256" r="84" fill="url(#globe-shade)"/>
+    <g id="globe-scan-wash" clip-path="url(#globe-clip)">
+      <path id="scan-inside-globe" d="M194 252L342 217V295L194 260Z" fill="url(#scan-wash)"/>
+    </g>
+    <g id="globe-grid" stroke="#91A6AA" stroke-width="6" transform="rotate(-15 252 256)">
+      <ellipse id="globe-meridians" cx="252" cy="256" rx="37" ry="84"/>
+      <ellipse id="globe-equator" cx="252" cy="256" rx="84" ry="26"/>
+    </g>
+    <circle id="globe-contour" cx="252" cy="256" r="84" stroke="#91A6AA" stroke-width="6.5"/>
+  </g>
+
+  <!-- 06 / Front orbital arc crosses the globe to establish depth. -->
+  <g id="orbit-front" inkscape:groupmode="layer" inkscape:label="06 · Orbit in front">
+    <path id="front-orbit-arc" d="M355 256A103 39 0 0 1 149 256"
+          transform="rotate(-29 252 256)"
+          stroke="#729889" stroke-width="2" stroke-opacity="0.72"/>
+    <circle id="satellite-node" cx="173.814" cy="314.590" r="4" fill="#40F58A"/>
+  </g>
+
+  <!-- 07 / The scanning beam also forms the crossbar of G. -->
+  <g id="scanning-beam" inkscape:groupmode="layer" inkscape:label="07 · Scanning beam">
+    <path id="beam-body" fill="url(#scan-body)"
+          d="M254 242L424 220L437 233L440 249V269L436.444 292L254 270Z"/>
+    <path id="beam-leading-edge" d="M256 242L424 220L437 233"
+          stroke="#9BFFBB" stroke-width="1.5" stroke-opacity="0.62"/>
+    <path id="beam-axis" d="M224 256H419" stroke="url(#scan-axis)" stroke-width="2"/>
+  </g>
 </svg>

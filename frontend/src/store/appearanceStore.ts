@@ -11,6 +11,7 @@ export const DEFAULTS = {
   accent: "#44ff88",
   font: "default" as FontChoice,
   zoom: 100,
+  modalFx: true,
 };
 
 export const ACCENT_PRESETS: { name: string; c: string }[] = [
@@ -72,10 +73,12 @@ interface AppearanceState {
   accent: string;
   font: FontChoice;
   zoom: number;
+  modalFx: boolean;
   setTheme: (t: ThemeMode) => void;
   setAccent: (c: string) => void;
   setFont: (f: FontChoice) => void;
   setZoom: (z: number) => void;
+  setModalFx: (v: boolean) => void;
   reset: () => void;
 }
 
@@ -87,6 +90,7 @@ export const useAppearanceStore = create<AppearanceState>()(
       setAccent: (accent) => set({ accent }),
       setFont: (font) => set({ font }),
       setZoom: (zoom) => set({ zoom }),
+      setModalFx: (modalFx) => set({ modalFx }),
       reset: () => set({ ...DEFAULTS }),
     }),
     { name: "ggip-appearance" },

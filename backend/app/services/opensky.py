@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from app.config import settings
+from app.services.key_store import key_store
 
 logger = logging.getLogger(__name__)
 
@@ -45,15 +45,22 @@ class OpenSkyClient:
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         self._client = client
-        self._username = settings.opensky_username or None
-        self._password = settings.opensky_password or None
+        self._client_auth: tuple[str, str] | None = None
+
+    def _current_auth(self) -> tuple[str, str] | None:
+        values, origin = key_store.get_active("opensky")
+        if origin == "none":
+            return None
+        user, pw = (values or {}).get("username", ""), (values or {}).get("password", "")
+        return (user, pw) if user and pw else None
 
     @property
     def client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            auth = None
-            if self._username and self._password:
-                auth = (self._username, self._password)
+        auth = self._current_auth()
+        # 密钥面板轮换/编辑后 auth 变化了——旧连接带的还是失效凭据，重建一个
+        # （旧 client 未显式 aclose，由 GC 回收；轮换/编辑本就是低频操作）
+        if self._client is None or auth != self._client_auth:
+            self._client_auth = auth
             self._client = httpx.AsyncClient(
                 timeout=httpx.Timeout(30.0),
                 auth=auth,
@@ -73,6 +80,10 @@ class OpenSkyClient:
         """
         try:
             response = await self.client.get(OPENSKY_STATES_URL)
+            if response.status_code in (401, 403, 429) and key_store.report_failure(
+                "opensky", f"HTTP {response.status_code}",
+            ):
+                response = await self.client.get(OPENSKY_STATES_URL)  # 已轮换到下一个账号，重试一次
             response.raise_for_status()
             data = response.json()
 

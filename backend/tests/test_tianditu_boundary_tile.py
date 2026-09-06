@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.api.v1 import map as map_api
+from app.config import settings
 
 
 def _mock_client(monkeypatch, handler):
@@ -25,19 +26,19 @@ def _mock_client(monkeypatch, handler):
 
 
 async def test_tianditu_boundary_tile_returns_404_when_key_not_configured(monkeypatch):
-    monkeypatch.setattr(map_api.settings, "tianditu_api_key", "", raising=False)
+    monkeypatch.setattr(settings, "tianditu_api_key", "", raising=False)
     resp = await map_api.tianditu_boundary_tile(z=4, x=10, y=5)
     assert resp.status_code == 404
 
 
 async def test_tianditu_boundary_tile_rejects_zoom_out_of_range(monkeypatch):
-    monkeypatch.setattr(map_api.settings, "tianditu_api_key", "fake-key", raising=False)
+    monkeypatch.setattr(settings, "tianditu_api_key", "fake-key", raising=False)
     resp = await map_api.tianditu_boundary_tile(z=25, x=0, y=0)
     assert resp.status_code == 400
 
 
 async def test_tianditu_boundary_tile_forwards_key_and_coordinates(monkeypatch):
-    monkeypatch.setattr(map_api.settings, "tianditu_api_key", "secret-tk", raising=False)
+    monkeypatch.setattr(settings, "tianditu_api_key", "secret-tk", raising=False)
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params["tk"] == "secret-tk"
@@ -56,7 +57,7 @@ async def test_tianditu_boundary_tile_forwards_key_and_coordinates(monkeypatch):
 
 
 async def test_tianditu_boundary_tile_returns_404_on_upstream_miss(monkeypatch):
-    monkeypatch.setattr(map_api.settings, "tianditu_api_key", "secret-tk", raising=False)
+    monkeypatch.setattr(settings, "tianditu_api_key", "secret-tk", raising=False)
     _mock_client(monkeypatch, lambda r: httpx.Response(404))
 
     resp = await map_api.tianditu_boundary_tile(z=4, x=10, y=5)
@@ -64,7 +65,7 @@ async def test_tianditu_boundary_tile_returns_404_on_upstream_miss(monkeypatch):
 
 
 async def test_tianditu_boundary_tile_returns_502_when_upstream_unreachable(monkeypatch):
-    monkeypatch.setattr(map_api.settings, "tianditu_api_key", "secret-tk", raising=False)
+    monkeypatch.setattr(settings, "tianditu_api_key", "secret-tk", raising=False)
 
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("boom", request=request)

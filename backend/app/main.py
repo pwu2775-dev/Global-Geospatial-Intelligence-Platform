@@ -30,9 +30,8 @@ async def lifespan(app: FastAPI):
             "Redis is not available — real-time features disabled"
         )
 
-    # Start AIS ship ingestion if a key is configured
-    if settings.aisstream_api_key:
-        ais_service.start()
+    # Start AIS ship ingestion if a key is configured (.env 或密钥面板手动填写)
+    ais_service.start()
 
     # Start server-side aircraft track recorder
     track_recorder.start()

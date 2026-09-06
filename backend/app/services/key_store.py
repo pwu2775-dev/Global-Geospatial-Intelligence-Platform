@@ -1,0 +1,497 @@
+"""密钥管理：统一登记"哪些信源需要密钥" + 支持用户在界面里手动填写/更改，
+并支持同一信源配置多个密钥、额度耗尽时自动轮询切换到下一个。
+
+存储：用户在界面填写的密钥落盘到 backend/data/user_api_keys.json（不进
+版本库，见 .gitignore）。未填写时回退读取根 .env（即 config.py 里已有的
+静态配置），行为与此前完全一致——本模块只是在其上叠加一层"可在运行时
+覆盖 + 轮询"的能力，不破坏纯 .env 部署方式。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+_STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "user_api_keys.json"
+_UA = {"User-Agent": "GGIP/1.0"}
+
+
+@dataclass(frozen=True)
+class KeyField:
+    name: str
+    label: str
+
+
+@dataclass(frozen=True)
+class KeySource:
+    id: str
+    name_zh: str
+    fields: tuple[KeyField, ...]
+    docs_url: str
+    settings_attrs: tuple[str, ...]
+    note: str = ""
+
+
+KEY_SOURCES: dict[str, KeySource] = {
+    src.id: src
+    for src in [
+        KeySource(
+            "openweather", "OpenWeatherMap 气象瓦片",
+            (KeyField("api_key", "API Key"),),
+            "https://openweathermap.org/api", ("openweather_api_key",),
+            "气象覆盖层真实瓦片（云/降水/温度/气压）。前端另有独立的 VITE_OPENWEATHER_API_KEY，"
+            "此处仅用于集中管理与测试，不影响前端构建时变量。",
+        ),
+        KeySource(
+            "maptiler", "MapTiler 底图",
+            (KeyField("api_key", "API Key"),),
+            "https://www.maptiler.com/cloud/", ("maptiler_api_key",),
+            "卫星/地形/街道底图。前端 VITE_MAPTILER_API_KEY 已有独立的多密钥轮询与"
+            "免密钥自动回退，此处主要用于后端探针（等高线等）与集中查看。",
+        ),
+        KeySource(
+            "aisstream", "AISStream.io 船舶 AIS",
+            (KeyField("api_key", "API Key"),),
+            "https://aisstream.io/", ("aisstream_api_key",),
+            "WebSocket 长连接，无法主动发起一次性测试请求——健康状态取自当前连接是否在线。",
+        ),
+        KeySource(
+            "acled", "ACLED 武装冲突事件",
+            (KeyField("username", "用户名"), KeyField("password", "密码")),
+            "https://acleddata.com/register/", ("acled_username", "acled_password"),
+        ),
+        KeySource(
+            "reliefweb", "ReliefWeb 人道主义危机",
+            (KeyField("appname", "Appname"),),
+            "https://apidoc.reliefweb.int/parameters#appname", ("reliefweb_appname",),
+        ),
+        KeySource(
+            "fred", "FRED 经济指标",
+            (KeyField("api_key", "API Key"),),
+            "https://fredaccount.stlouisfed.org/apikeys", ("fred_api_key",),
+        ),
+        KeySource(
+            "eia", "EIA 能源价格",
+            (KeyField("api_key", "API Key"),),
+            "https://www.eia.gov/opendata/register.php", ("eia_api_key",),
+        ),
+        KeySource(
+            "bing_maps", "Bing Maps 卫星影像",
+            (KeyField("api_key", "API Key"),),
+            "https://www.bingmapsportal.com/", ("bing_maps_api_key",),
+        ),
+        KeySource(
+            "nvd", "NVD CVE 检索",
+            (KeyField("api_key", "API Key"),),
+            "https://nvd.nist.gov/developers/request-an-api-key", ("nvd_api_key",),
+        ),
+        KeySource(
+            "firms", "NASA FIRMS 活动火点",
+            (KeyField("map_key", "Map Key"),),
+            "https://firms.modaps.eosdis.nasa.gov/api/map_key/", ("firms_map_key",),
+        ),
+        KeySource(
+            "tianditu", "天地图全球境界边界",
+            (KeyField("api_key", "API Key"),),
+            "https://console.tianditu.gov.cn/api/key", ("tianditu_api_key",),
+        ),
+        KeySource(
+            "opensky", "OpenSky 航班（登录态，提升限额）",
+            (KeyField("username", "用户名"), KeyField("password", "密码")),
+            "https://opensky-network.org/", ("opensky_username", "opensky_password"),
+            "留空则匿名访问（限额更低，10 秒轮询间隔）。",
+        ),
+        KeySource(
+            "opensky_oauth", "OpenSky 机场到/离港航班 (OAuth2)",
+            (KeyField("client_id", "Client ID"), KeyField("client_secret", "Client Secret")),
+            "https://opensky-network.org/api", ("opensky_client_id", "opensky_client_secret"),
+        ),
+        KeySource(
+            "shoutcast", "Shoutcast 电台目录",
+            (KeyField("api_key", "API Key"),),
+            "http://api.shoutcast.com/", ("shoutcast_api_key",),
+        ),
+    ]
+}
+
+
+class KeyStore:
+    """持久化的多密钥登记表 + 轮询状态（进程内单例）。"""
+
+    def __init__(self, path: Path = _STORE_PATH) -> None:
+        self._path = path
+        self._data: dict[str, dict[str, Any]] = {}
+        self._health: dict[str, dict[int, dict[str, Any]]] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if self._path.exists():
+            try:
+                self._data = json.loads(self._path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                logger.warning("user_api_keys.json 解析失败，按空登记表处理")
+                self._data = {}
+
+    def _save(self) -> None:
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            self._path.write_text(
+                json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8",
+            )
+        except OSError:
+            logger.exception("写入 user_api_keys.json 失败")
+
+    def _env_credentials(self, source_id: str) -> dict[str, str] | None:
+        src = KEY_SOURCES[source_id]
+        values = {
+            f.name: (getattr(settings, attr, "") or "")
+            for f, attr in zip(src.fields, src.settings_attrs, strict=True)
+        }
+        return values if any(values.values()) else None
+
+    def user_keys(self, source_id: str) -> list[dict[str, str]]:
+        return list(self._data.get(source_id, {}).get("keys") or [])
+
+    def active_index(self, source_id: str) -> int:
+        entry = self._data.get(source_id) or {}
+        keys = entry.get("keys") or []
+        idx = entry.get("active_index", 0)
+        return idx if keys and 0 <= idx < len(keys) else 0
+
+    def get_active(self, source_id: str) -> tuple[dict[str, str] | None, str]:
+        """返回 (凭据字典, origin)，origin ∈ {"user","env","none"}。
+
+        优先级：用户在界面填写的密钥池 > 根 .env 静态配置 > 未配置。
+        """
+        keys = self.user_keys(source_id)
+        if keys:
+            return keys[self.active_index(source_id)], "user"
+        env = self._env_credentials(source_id)
+        if env:
+            return env, "env"
+        return None, "none"
+
+    def active_value(self, source_id: str, field: str = "api_key") -> str:
+        values, _ = self.get_active(source_id)
+        return (values or {}).get(field, "")
+
+    def is_configured(self, source_id: str) -> bool:
+        _, origin = self.get_active(source_id)
+        return origin != "none"
+
+    def set_keys(self, source_id: str, keys: list[dict[str, str]]) -> None:
+        if source_id not in KEY_SOURCES:
+            raise KeyError(source_id)
+        field_names = [f.name for f in KEY_SOURCES[source_id].fields]
+        cleaned = []
+        for k in keys:
+            row = {name: str(k.get(name, "")).strip() for name in field_names}
+            if any(row.values()):
+                cleaned.append(row)
+        self._data[source_id] = {"keys": cleaned, "active_index": 0}
+        self._health.pop(source_id, None)
+        self._save()
+
+    def clear_keys(self, source_id: str) -> None:
+        self._data.pop(source_id, None)
+        self._health.pop(source_id, None)
+        self._save()
+
+    def advance(self, source_id: str) -> bool:
+        """切到下一个用户填写的密钥；只有一个或没有时返回 False（无法轮换）。"""
+        keys = self.user_keys(source_id)
+        if len(keys) < 2:
+            return False
+        entry = self._data.setdefault(source_id, {"keys": keys, "active_index": 0})
+        entry["active_index"] = (entry.get("active_index", 0) + 1) % len(keys)
+        self._save()
+        logger.info("密钥轮询：%s 切换到第 %s 个密钥", source_id, entry["active_index"] + 1)
+        return True
+
+    def report_failure(self, source_id: str, detail: str = "") -> bool:
+        """标记当前密钥请求失败（疑似额度耗尽/失效），并尝试轮换到下一个。
+
+        返回是否成功轮换到了另一个密钥（False 表示只有一个密钥、无处可换，
+        调用方应把原始错误照常抛给用户）。
+        """
+        if not self.user_keys(source_id):
+            return False  # 走的是 .env 静态配置，没有池可轮换
+        idx = self.active_index(source_id)
+        self.record_health(source_id, idx, False, detail or "请求失败（疑似额度耗尽或密钥失效）")
+        return self.advance(source_id)
+
+    def record_health(self, source_id: str, index: int, ok: bool, detail: str) -> None:
+        self._health.setdefault(source_id, {})[index] = {
+            "ok": ok, "detail": detail, "checked_at": time.time(),
+        }
+
+    def health(self, source_id: str, index: int) -> dict | None:
+        return self._health.get(source_id, {}).get(index)
+
+    @staticmethod
+    def mask(value: str) -> str:
+        if not value:
+            return ""
+        if len(value) <= 6:
+            return "•" * len(value)
+        return f"{value[:3]}{'•' * (len(value) - 6)}{value[-3:]}"
+
+    def status(self, source_id: str) -> dict:
+        src = KEY_SOURCES[source_id]
+        keys = self.user_keys(source_id)
+        env = self._env_credentials(source_id)
+        origin = "user" if keys else ("env" if env else "none")
+        entries: list[dict] = []
+        if keys:
+            active_idx = self.active_index(source_id)
+            for i, k in enumerate(keys):
+                entries.append({
+                    "index": i,
+                    "masked": {name: self.mask(v) for name, v in k.items()},
+                    "active": i == active_idx,
+                    "health": self.health(source_id, i),
+                })
+        elif env:
+            entries.append({
+                "index": 0,
+                "masked": {name: self.mask(v) for name, v in env.items()},
+                "active": True,
+                "health": self.health(source_id, 0),
+            })
+        return {
+            "id": source_id,
+            "name_zh": src.name_zh,
+            "docs_url": src.docs_url,
+            "note": src.note,
+            "fields": [{"name": f.name, "label": f.label} for f in src.fields],
+            "origin": origin,
+            "configured": origin != "none",
+            "can_rotate": len(keys) > 1,
+            "keys": entries,
+        }
+
+    def all_status(self) -> list[dict]:
+        return [self.status(sid) for sid in KEY_SOURCES]
+
+
+key_store = KeyStore()
+
+
+# ── 通用"带轮询重试"请求包装 ──────────────────────────────────────────────────
+# 单密钥字段类的信源（FIRMS/NVD/EIA/Bing/天地图/Shoutcast/FRED/MapTiler等）
+# 共用同一段重试逻辑：用当前激活密钥发起请求，命中 401/403/429 就判定为
+# "疑似密钥失效或额度耗尽"，轮换到下一个密钥重试，直至用尽密钥池或成功。
+
+_QUOTA_STATUS = (401, 403, 429)
+
+
+async def request_with_rotation(
+    source_id: str,
+    call: Callable[[str], Awaitable[httpx.Response]],
+    field: str = "api_key",
+) -> httpx.Response | None:
+    """用 `field` 对应的当前激活值调用 `call(value)`；命中限流/鉴权失败状态码时
+    自动轮换到下一个密钥重试。返回最后一次响应（可能仍是失败状态，由调用方
+    决定如何提示用户）；密钥池为空时返回 None。
+    """
+    pool_size = len(key_store.user_keys(source_id)) or 1
+    last: httpx.Response | None = None
+    for _ in range(pool_size):
+        value = key_store.active_value(source_id, field)
+        if not value:
+            return last
+        resp = await call(value)
+        last = resp
+        if resp.status_code not in _QUOTA_STATUS:
+            if key_store.user_keys(source_id):
+                key_store.record_health(source_id, key_store.active_index(source_id), True, "正常")
+            return resp
+        if not key_store.report_failure(source_id, f"HTTP {resp.status_code}"):
+            return resp
+    return last
+
+
+# ── 各信源的主动测试函数（面板里点"测试"按钮触发） ───────────────────────────
+
+async def _get(url: str, **kw) -> httpx.Response:
+    async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
+        return await c.get(url, **kw)
+
+
+async def _test_openweather(v: dict) -> tuple[bool, str]:
+    r = await _get("https://api.openweathermap.org/data/2.5/weather",
+                    params={"lat": 0, "lon": 0, "appid": v.get("api_key", "")})
+    if r.status_code == 200:
+        return True, "正常"
+    if r.status_code == 401:
+        return False, "密钥无效或未激活（新申请的 Key 通常需 10 分钟~2 小时才能生效）"
+    return False, f"HTTP {r.status_code}"
+
+
+async def _test_maptiler(v: dict) -> tuple[bool, str]:
+    r = await _get("https://api.maptiler.com/maps/hybrid/style.json", params={"key": v.get("api_key", "")})
+    if r.status_code == 200:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}：{r.text[:80]}"
+
+
+async def _test_aisstream(v: dict) -> tuple[bool, str]:
+    from app.services.aisstream import ais_service  # 延迟导入避免循环依赖
+    if ais_service.connected:
+        return True, "WebSocket 当前在线（非主动测试，反映的是运行中的连接状态）"
+    return False, "WebSocket 当前未连接——可能是密钥无效，也可能服务刚启动还未建连"
+
+
+async def _test_acled(v: dict) -> tuple[bool, str]:
+    async with httpx.AsyncClient(timeout=20, headers=_UA, follow_redirects=True) as c:
+        r = await c.post(
+            "https://acleddata.com/oauth/token",
+            data={"grant_type": "password", "username": v.get("username", ""),
+                  "password": v.get("password", ""), "client_id": "acled"},
+        )
+    if r.status_code == 200 and (r.json() or {}).get("access_token"):
+        return True, "正常"
+    return False, f"HTTP {r.status_code}：认证失败，请检查用户名/密码"
+
+
+async def _test_reliefweb(v: dict) -> tuple[bool, str]:
+    r = await _get("https://api.reliefweb.int/v2/disasters",
+                    params={"appname": v.get("appname", ""), "limit": 1})
+    if r.status_code == 200:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}（appname 需经 ReliefWeb 审批）"
+
+
+async def _test_fred(v: dict) -> tuple[bool, str]:
+    r = await _get("https://api.stlouisfed.org/fred/series/observations",
+                    params={"series_id": "GNPCA", "file_type": "json", "api_key": v.get("api_key", "")})
+    if r.status_code == 200:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}"
+
+
+async def _test_eia(v: dict) -> tuple[bool, str]:
+    r = await _get("https://api.eia.gov/v2/petroleum/pri/spt/data/",
+                    params={"api_key": v.get("api_key", ""), "frequency": "daily",
+                            "data[0]": "value", "facets[series][]": "RWTC",
+                            "sort[0][column]": "period", "sort[0][direction]": "desc", "length": 1})
+    if r.status_code == 200:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}"
+
+
+async def _test_bing_maps(v: dict) -> tuple[bool, str]:
+    r = await _get("https://dev.virtualearth.net/REST/v1/Imagery/Metadata/Aerial",
+                    params={"output": "json", "key": v.get("api_key", "")})
+    try:
+        ok = r.status_code == 200 and bool((r.json() or {}).get("resourceSets"))
+    except ValueError:
+        ok = False
+    return (True, "正常") if ok else (False, f"HTTP {r.status_code}：密钥无效或类型非 Basic")
+
+
+async def _test_nvd(v: dict) -> tuple[bool, str]:
+    r = await _get("https://services.nvd.nist.gov/rest/json/cves/2.0",
+                    params={"keywordSearch": "test", "resultsPerPage": 1},
+                    headers={**_UA, "apiKey": v.get("api_key", "")})
+    if r.status_code == 200:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}"
+
+
+async def _test_firms(v: dict) -> tuple[bool, str]:
+    r = await _get(f"https://firms.modaps.eosdis.nasa.gov/mapserver/mapkey_status/",
+                    params={"MAP_KEY": v.get("map_key", "")})
+    try:
+        j = r.json() or {}
+    except ValueError:
+        j = {}
+    if r.status_code == 200 and "transaction_limit" in j:
+        used, limit = j.get("current_transactions"), j.get("transaction_limit")
+        return True, f"正常（额度 {used}/{limit}）"
+    return False, f"HTTP {r.status_code}：密钥无效"
+
+
+async def _test_tianditu(v: dict) -> tuple[bool, str]:
+    r = await _get(
+        "http://t0.tianditu.gov.cn/ibo_w/wmts",
+        params={"SERVICE": "WMTS", "REQUEST": "GetTile", "VERSION": "1.0.0", "LAYER": "ibo",
+                "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
+                "TILEMATRIX": 1, "TILEROW": 0, "TILECOL": 0, "tk": v.get("api_key", "")},
+    )
+    if r.status_code == 200 and r.content:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}"
+
+
+async def _test_opensky(v: dict) -> tuple[bool, str]:
+    async with httpx.AsyncClient(timeout=20, headers=_UA,
+                                  auth=(v.get("username", ""), v.get("password", ""))) as c:
+        r = await c.get("https://opensky-network.org/api/states/all",
+                         params={"lamin": 0, "lamax": 1, "lomin": 0, "lomax": 1})
+    if r.status_code == 200:
+        return True, "正常"
+    if r.status_code == 401:
+        return False, "用户名/密码无效"
+    return False, f"HTTP {r.status_code}"
+
+
+async def _test_opensky_oauth(v: dict) -> tuple[bool, str]:
+    async with httpx.AsyncClient(timeout=20, headers=_UA) as c:
+        r = await c.post(
+            "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token",
+            data={"grant_type": "client_credentials", "client_id": v.get("client_id", ""),
+                  "client_secret": v.get("client_secret", "")},
+        )
+    if r.status_code == 200 and (r.json() or {}).get("access_token"):
+        return True, "正常"
+    return False, f"HTTP {r.status_code}：Client ID/Secret 无效"
+
+
+async def _test_shoutcast(v: dict) -> tuple[bool, str]:
+    r = await _get("http://api.shoutcast.com/legacy/Top500", params={"k": v.get("api_key", ""), "limit": 1})
+    if r.status_code == 200:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}"
+
+
+TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
+    "openweather": _test_openweather,
+    "maptiler": _test_maptiler,
+    "aisstream": _test_aisstream,
+    "acled": _test_acled,
+    "reliefweb": _test_reliefweb,
+    "fred": _test_fred,
+    "eia": _test_eia,
+    "bing_maps": _test_bing_maps,
+    "nvd": _test_nvd,
+    "firms": _test_firms,
+    "tianditu": _test_tianditu,
+    "opensky": _test_opensky,
+    "opensky_oauth": _test_opensky_oauth,
+    "shoutcast": _test_shoutcast,
+}
+
+
+async def run_key_test(source_id: str, values: dict[str, str]) -> tuple[bool, str]:
+    fn = TEST_FUNCS.get(source_id)
+    if fn is None:
+        return False, "该信源暂无自动测试"
+    try:
+        return await fn(values)
+    except httpx.HTTPError as exc:
+        return False, f"请求异常：{type(exc).__name__}"
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("测试密钥时出现意外错误：%s", source_id)
+        return False, f"测试出错：{type(exc).__name__}"

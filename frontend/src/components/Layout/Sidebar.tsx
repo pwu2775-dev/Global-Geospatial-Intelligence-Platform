@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info,
   type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -22,6 +22,8 @@ import AnalysisPanel from "../Analysis/AnalysisPanel";
 import SimulationPanel from "../Simulation/SimulationPanel";
 import SpacePanel from "../Space/SpacePanel";
 import ActivityPanel from "../Activity/ActivityPanel";
+import KeysPanel from "../Keys/KeysPanel";
+import AboutModal from "./AboutModal";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useUIStore } from "../../store/uiStore";
@@ -428,7 +430,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "keys" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -496,6 +498,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
     icon: Activity,
   },
   {
+    id: "keys", label: "密钥",
+    icon: KeyRound,
+  },
+  {
     id: "appearance", label: "外观",
     icon: Palette,
   },
@@ -511,6 +517,7 @@ const STRIP_W = 44;
 export default function Sidebar() {
   const [collapsed,  setCollapsed]  = useState(false);
   const [activeTab,  setActiveTab]  = useState<Tab>("layers");
+  const [aboutOpen,  setAboutOpen]  = useState(false);
   const [panelW, setPanelW] = useState<number>(() => {
     const v = Number(localStorage.getItem("ggip-sidebar-w"));
     return v >= PANEL_MIN && v <= PANEL_MAX ? v : PANEL_W;
@@ -616,6 +623,22 @@ export default function Sidebar() {
         ))}
 
         <div style={{ flex: 1 }} />
+
+        {/* 关于 */}
+        <button
+          onClick={() => setAboutOpen(true)}
+          title="关于本项目"
+          style={{
+            width: "100%", height: 40, border: "none", background: "transparent", cursor: "pointer",
+            color: "var(--text-3)", borderTop: "1px solid var(--border)",
+            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2,
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = "var(--accent-hi)"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-3)"; }}
+        >
+          <Info size={14} strokeWidth={1.5} absoluteStrokeWidth />
+          <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>关于</span>
+        </button>
 
         {/* 返回登录页 */}
         <button
@@ -817,6 +840,8 @@ export default function Sidebar() {
 
             {activeTab === "status" && <StatusPanel />}
 
+            {activeTab === "keys" && <KeysPanel />}
+
             {activeTab === "appearance" && <AppearancePanel />}
           </div>
 
@@ -835,6 +860,8 @@ export default function Sidebar() {
           />
         </div>
       )}
+
+      <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   );
 }

@@ -16,7 +16,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 from fastapi import APIRouter, Query
 
-from app.config import settings
+from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/broadcast", tags=["broadcast"])
 
@@ -188,21 +188,24 @@ async def shoutcast_search(
     limit: int = Query(50, ge=1, le=200),
 ):
     """Shoutcast 电台目录检索（需 SHOUTCAST_API_KEY，缺失时返回空并提示）。"""
-    key = getattr(settings, "shoutcast_api_key", "") or ""
-    if not key:
+    if not key_store.is_configured("shoutcast"):
         return {"stations": [], "enabled": False,
                 "note": "未配置 SHOUTCAST_API_KEY，Shoutcast 源已停用；电台请用 Radio-Browser。"}
     base = "http://api.shoutcast.com/legacy"
-    params = {"k": key, "limit": limit}
-    if q:
-        url = f"{base}/stationsearch?" + urlencode({**params, "search": q})
-    else:
-        url = f"{base}/Top500?" + urlencode(params)
-    try:
+
+    async def _call(key: str) -> httpx.Response:
+        params = {"k": key, "limit": limit}
+        url = (f"{base}/stationsearch?" + urlencode({**params, "search": q})) if q \
+            else (f"{base}/Top500?" + urlencode(params))
         async with httpx.AsyncClient(timeout=20, headers=_UA, follow_redirects=True) as client:
-            r = await client.get(url)
-            r.raise_for_status()
-            text = r.text
+            return await client.get(url)
+
+    try:
+        r = await request_with_rotation("shoutcast", _call)
+        if r is None:
+            return {"stations": [], "enabled": False, "note": "未配置 SHOUTCAST_API_KEY"}
+        r.raise_for_status()
+        text = r.text
     except httpx.HTTPError:
         return {"stations": [], "enabled": True, "note": "Shoutcast 暂不可达。"}
     # 解析 XML（station 元素带 id/name/genre/br/mt）

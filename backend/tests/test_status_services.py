@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from app.api.v1 import status as status_mod
+from app.config import settings
 
 
 def _find(svc, name):
@@ -44,26 +45,26 @@ def test_gsi_probe_uses_a_zoom_level_that_actually_has_tiles():
 
 
 def test_fred_probe_omitted_when_no_key_configured(monkeypatch):
-    monkeypatch.setattr(status_mod.settings, "fred_api_key", "", raising=False)
+    monkeypatch.setattr(settings, "fred_api_key", "", raising=False)
     svc = status_mod._services()
     assert not any(s[0] == "FRED 经济数据" for s in svc)
 
 
 def test_fred_probe_carries_real_key_when_configured(monkeypatch):
-    monkeypatch.setattr(status_mod.settings, "fred_api_key", "test-fred-key", raising=False)
+    monkeypatch.setattr(settings, "fred_api_key", "test-fred-key", raising=False)
     svc = status_mod._services()
     url = _find(svc, "FRED 经济数据")[2]
     assert "api_key=test-fred-key" in url
 
 
 def test_reliefweb_probe_omitted_when_no_appname_configured(monkeypatch):
-    monkeypatch.setattr(status_mod.settings, "reliefweb_appname", "", raising=False)
+    monkeypatch.setattr(settings, "reliefweb_appname", "", raising=False)
     svc = status_mod._services()
     assert not any(s[0] == "ReliefWeb 灾害目录" for s in svc)
 
 
 def test_reliefweb_probe_carries_real_appname_when_configured(monkeypatch):
-    monkeypatch.setattr(status_mod.settings, "reliefweb_appname", "approved-app", raising=False)
+    monkeypatch.setattr(settings, "reliefweb_appname", "approved-app", raising=False)
     svc = status_mod._services()
     url = _find(svc, "ReliefWeb 灾害目录")[2]
     assert "appname=approved-app" in url

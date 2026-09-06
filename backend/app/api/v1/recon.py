@@ -37,6 +37,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from fastapi import APIRouter, HTTPException, Query
 
 from app.config import settings
+from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/recon", tags=["recon"])
 
@@ -618,25 +619,31 @@ async def recon_cve(
     if hit is not None:
         return hit  # type: ignore[return-value]
 
-    headers = {}
-    if not settings.nvd_api_key:
+    nvd_key = key_store.active_value("nvd")
+    if not nvd_key:
         now = time.monotonic()
         while _nvd_hits and now - _nvd_hits[0] > 30:
             _nvd_hits.popleft()
         if len(_nvd_hits) >= 5:
-            raise HTTPException(429, "NVD 免密钥限流（5 次/30 秒），请稍后再试；可在 .env 配 NVD_API_KEY 解除")
+            raise HTTPException(429, "NVD 免密钥限流（5 次/30 秒），请稍后再试；"
+                                      "可在 .env 配 NVD_API_KEY 或在「密钥」面板手动填写解除")
         _nvd_hits.append(now)
-    else:
-        headers["apiKey"] = settings.nvd_api_key
 
     params: dict = {"keywordSearch": kw, "resultsPerPage": results}
     if sev:
         params["cvssV3Severity"] = sev
+
+    async def _call(api_key: str) -> httpx.Response:
+        return await _get_json(_NVD_URL, params=params, headers={"apiKey": api_key}, timeout=20)
+
     try:
-        r = await _get_json(_NVD_URL, params=params, headers=headers, timeout=20)
+        if nvd_key:
+            r = await request_with_rotation("nvd", _call)
+        else:
+            r = await _get_json(_NVD_URL, params=params, headers={}, timeout=20)
     except httpx.HTTPError as e:
         raise HTTPException(502, f"NVD 不可达：{e!r}"[:120]) from e
-    if r.status_code == 403:
+    if r is None or r.status_code == 403:
         raise HTTPException(429, "NVD 拒绝访问（限流），请稍后再试或配置 NVD_API_KEY")
     if r.status_code != 200:
         raise HTTPException(502, f"NVD 返回 {r.status_code}")
@@ -668,7 +675,7 @@ async def recon_cve(
             "references": [x.get("url") for x in (cve.get("references") or [])[:5] if x.get("url")],
         })
     result = {"keyword": kw, "total": j.get("totalResults", len(items)), "items": items,
-              "rate_limited": not settings.nvd_api_key}
+              "rate_limited": not nvd_key}
     _cache_put(key, result)
     return result
 

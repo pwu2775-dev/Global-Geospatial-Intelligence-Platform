@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1.aircraft import router as aircraft_router
+from app.api.v1.api_keys import router as api_keys_router
 from app.api.v1.atc import router as atc_router
 from app.api.v1.broadcast import router as broadcast_router
 from app.api.v1.earthquake_simulation import router as earthquake_simulation_router
@@ -53,3 +54,4 @@ api_v1_router.include_router(wildfire_simulation_router)
 api_v1_router.include_router(storm_simulation_router)
 api_v1_router.include_router(evacuation_simulation_router)
 api_v1_router.include_router(status_router)
+api_v1_router.include_router(api_keys_router)

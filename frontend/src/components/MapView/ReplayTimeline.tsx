@@ -61,7 +61,10 @@ export default function ReplayTimeline() {
         disabled={!available}
         title={available ? "开启历史轨迹回放（航班/船舶）" : "暂无可回放数据（需先有航班或船舶持续在线一段时间）"}
         style={{
-          position: "absolute", bottom: "calc(var(--status-h) + 6px)", right: 12, zIndex: 15,
+          // 叠在比例尺（bottom: status-h+40，约57px高）之上，避免和它与再往下的
+          // MapLibre 归属信息圆形按钮打架——之前固定在 status-h+6 正好和归属
+          // 控件的圆形切换按钮重叠。
+          position: "absolute", bottom: "calc(var(--status-h) + 106px)", right: 12, zIndex: 15,
           padding: "5px 10px", fontSize: 10.5, cursor: available ? "pointer" : "default",
           border: "1px solid var(--border-strong)",
           background: "var(--bg-2)",

@@ -20,9 +20,9 @@ import httpx
 from fastapi import APIRouter, Body, HTTPException, Query
 
 from app.api.v1 import osint_data as D
-from app.config import settings
 from app.api.v1._errors import client_error, upstream_error
 from app.services import ooni as ooni_service
+from app.services.key_store import key_store, request_with_rotation
 
 
 def _parse_trackdate(s):
@@ -690,9 +690,10 @@ async def firms(
     day: int = Query(1, ge=1, le=7),
 ):
     """NASA FIRMS 近实时活动火点（VIIRS_SNPP_NRT）。需免费 FIRMS_MAP_KEY；未配置时 enabled=false。"""
-    if not settings.firms_map_key:
+    if not key_store.is_configured("firms"):
         return {"type": "FeatureCollection", "features": [], "enabled": False,
-                "note": "未配置 FIRMS_MAP_KEY。免费申请：https://firms.modaps.eosdis.nasa.gov/api/map_key/ ，填入根目录 .env 即可启用。"}
+                "note": "未配置 FIRMS_MAP_KEY。免费申请：https://firms.modaps.eosdis.nasa.gov/api/map_key/ ，"
+                        "填入根目录 .env 或在左侧「密钥」面板手动填写即可启用。"}
     # 面积护栏：FIRMS area API 对查询范围有限制，钳制到合理 bbox
     west, east = max(-180.0, west), min(180.0, east)
     south, north = max(-90.0, south), min(90.0, north)
@@ -701,15 +702,24 @@ async def firms(
     key, now = f"firms:{west:.0f}:{south:.0f}:{east:.0f}:{north:.0f}:{day}", time.time()
     if key in _cache and now - _cache[key][0] < 300:
         return _cache[key][1]
-    url = (f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{settings.firms_map_key}"
-           f"/VIIRS_SNPP_NRT/{west},{south},{east},{north}/{day}")
-    try:
+
+    async def _call(map_key: str) -> httpx.Response:
+        url = (f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{map_key}"
+               f"/VIIRS_SNPP_NRT/{west},{south},{east},{north}/{day}")
         async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "GGIP/1.0"}) as client:
-            r = await client.get(url)
-            r.raise_for_status()
-            text = r.text
+            return await client.get(url)
+
+    try:
+        r = await request_with_rotation("firms", _call, field="map_key")
     except httpx.HTTPError as e:
         raise HTTPException(status_code=502, detail=f"FIRMS 不可达：{e!r}"[:120]) from e
+    if r is None:
+        return {"type": "FeatureCollection", "features": [], "enabled": False, "note": "未配置 FIRMS_MAP_KEY"}
+    try:
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=502, detail=f"FIRMS 不可达：{e!r}"[:120]) from e
+    text = r.text
     rows = [ln.split(",") for ln in text.strip().splitlines() if ln.strip()]
     feats = []
     for row in rows[1:]:  # 首行表头：latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight
