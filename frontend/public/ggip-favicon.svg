@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>GGIP — Orbital G</title>
+  <defs>
+    <clipPath id="globe-edge"><circle cx="32" cy="32" r="23"/></clipPath>
+  </defs>
+  <path fill="#0A0A0A" d="M10 2H54L62 10V54L54 62H10L2 54V10Z"/>
+  <path fill="#EDF3F0" d="M48.26 15.74A23 23 0 1 0 55 32H46A14 14 0 1 1 41.9 22.1Z"/>
+  <g fill="none" stroke="#78949F" stroke-width="1" transform="rotate(-15 32 32)">
+    <circle cx="32" cy="32" r="11.5"/>
+    <ellipse cx="32" cy="32" rx="5.25" ry="11.5"/>
+    <path d="M22.0407 26.25H41.9593M20.5 32H43.5M22.0407 37.75H41.9593"/>
+  </g>
+  <path fill="#44FF88" clip-path="url(#globe-edge)" d="M36 29H64V35H36Z"/>
+</svg>
