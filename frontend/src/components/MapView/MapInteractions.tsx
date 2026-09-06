@@ -38,6 +38,7 @@ import { useFloodStore } from "../../store/floodStore";
 import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
+import { useEvacuationStore } from "../../store/evacuationStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
 import { fetchShipTrack } from "../../api/ships";
 
@@ -183,7 +184,8 @@ export default function MapInteractions() {
   const tsunamiPickMode = useTsunamiStore((s) => s.pickMode);
   const wildfirePickMode = useWildfireStore((s) => s.pickMode);
   const stormPickMode = useStormStore((s) => s.pickMode);
-  const anyDisasterPick = nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode;
+  const evacPickMode = useEvacuationStore((s) => s.pickMode);
+  const anyDisasterPick = nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode || evacPickMode;
   const nukePickRef = useRef(anyDisasterPick);
   nukePickRef.current = anyDisasterPick;
 

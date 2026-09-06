@@ -7,7 +7,7 @@
  * 的假入口。
  */
 
-import { Radiation, Waves, Flame, Mountain, CloudRain, Wind } from "lucide-react";
+import { Radiation, Waves, Flame, Mountain, CloudRain, Wind, LifeBuoy } from "lucide-react";
 import { useSimulationStore, type SimKind } from "../../store/simulationStore";
 import NuclearPanel from "./NuclearPanel";
 import EarthquakePanel from "./EarthquakePanel";
@@ -15,6 +15,7 @@ import FloodPanel from "./FloodPanel";
 import TsunamiPanel from "./TsunamiPanel";
 import WildfirePanel from "./WildfirePanel";
 import StormPanel from "./StormPanel";
+import EvacuationPanel from "./EvacuationPanel";
 
 type Entry = {
   id: SimKind | string;
@@ -39,6 +40,8 @@ const ENTRIES: Entry[] = [
     desc: "植被含水率 + 实时/历史风场驱动的椭圆火线推进" },
   { id: "storm", name: "风暴影响推演", ready: true, icon: Wind,
     desc: "热带气旋路径的风圈、风暴潮与降水影响范围" },
+  { id: "evacuation", name: "人员疏散推演", ready: true, icon: LifeBuoy,
+    desc: "疏散至广场/人防设施/火车站/机场或对外高速的耗时，结合实时/历史气象与人口" },
 ];
 
 const DETAIL: Record<string, { icon: typeof Radiation; name: string; Panel: React.ComponentType }> = {
@@ -48,6 +51,7 @@ const DETAIL: Record<string, { icon: typeof Radiation; name: string; Panel: Reac
   tsunami: { icon: Waves, name: "海啸传播推演", Panel: TsunamiPanel },
   wildfire: { icon: Flame, name: "野火蔓延推演", Panel: WildfirePanel },
   storm: { icon: Wind, name: "风暴影响推演", Panel: StormPanel },
+  evacuation: { icon: LifeBuoy, name: "人员疏散推演", Panel: EvacuationPanel },
 };
 
 export default function SimulationPanel() {

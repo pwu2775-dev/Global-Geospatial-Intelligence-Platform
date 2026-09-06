@@ -467,3 +467,87 @@ async def test_fetch_osm_context_all_mirrors_fail_raises(monkeypatch):
     monkeypatch.setattr(sim, "_post_overpass", always_fail)
     with pytest.raises(httpx.ConnectError):
         await sim._fetch_osm_context((0, 0, 1, 1))
+
+
+# ── 疏散目的地候选：Overpass 查询与要素解析（人员疏散推演复用同一套镜像容错）───
+
+async def test_fetch_evacuation_targets_falls_back_to_second_mirror(monkeypatch):
+    calls: list[str] = []
+
+    async def fake_post(url, query):
+        calls.append(url)
+        if url == sim._OVERPASS_MIRRORS[0]:
+            raise httpx.ConnectError("主站不可达")
+        return {"elements": [{"type": "node", "id": 1}]}
+
+    monkeypatch.setattr(sim, "_post_overpass", fake_post)
+    elements = await sim._fetch_evacuation_targets((0, 0, 1, 1))
+    assert elements == [{"type": "node", "id": 1}]
+    assert calls == list(sim._OVERPASS_MIRRORS[:2])
+
+
+def test_parse_evacuation_target_classifies_shelter_tags():
+    for tags in (
+        {"emergency": "shelter", "name": "人防工程 A"},
+        {"amenity": "shelter", "name": "人防工程 B"},
+        {"building": "bunker", "name": "地下掩体"},
+        {"military": "bunker", "name": "军用掩体"},
+    ):
+        el = {"type": "node", "lat": 30.0, "lon": 120.0, "tags": tags}
+        target = sim.parse_evacuation_target(el)
+        assert target is not None
+        assert target["category"] == "shelter"
+        assert target["name"] == tags["name"]
+
+
+def test_parse_evacuation_target_classifies_plaza_tags():
+    for tags in (
+        {"emergency": "assembly_point"},
+        {"leisure": "park", "name": "中山公园"},
+        {"landuse": "recreation_ground"},
+        {"highway": "pedestrian", "name": "人民广场"},
+    ):
+        el = {"type": "way", "center": {"lat": 30.0, "lon": 120.0}, "tags": tags}
+        target = sim.parse_evacuation_target(el)
+        assert target is not None
+        assert target["category"] == "plaza"
+
+
+def test_parse_evacuation_target_classifies_station_tags():
+    for value in ("station", "halt"):
+        el = {"type": "node", "lat": 30.0, "lon": 120.0, "tags": {"railway": value, "name": "测试站"}}
+        target = sim.parse_evacuation_target(el)
+        assert target is not None
+        assert target["category"] == "station"
+        assert target["name"] == "测试站"
+
+
+def test_parse_evacuation_target_classifies_highway_egress_tags():
+    for value in ("motorway", "trunk"):
+        el = {"type": "way", "center": {"lat": 30.0, "lon": 120.0}, "tags": {"highway": value}}
+        target = sim.parse_evacuation_target(el)
+        assert target is not None
+        assert target["category"] == "highway"
+
+
+def test_parse_evacuation_target_does_not_confuse_pedestrian_highway_with_egress():
+    """highway=pedestrian 是广场类别，不能被 highway=motorway/trunk 的判定误伤。"""
+    el = {"type": "way", "center": {"lat": 30.0, "lon": 120.0}, "tags": {"highway": "pedestrian"}}
+    target = sim.parse_evacuation_target(el)
+    assert target["category"] == "plaza"
+
+
+def test_parse_evacuation_target_falls_back_to_generic_label_when_unnamed():
+    el = {"type": "node", "lat": 30.0, "lon": 120.0, "tags": {"emergency": "shelter"}}
+    target = sim.parse_evacuation_target(el)
+    assert target["name"]   # 有兜底通用名，不是空字符串
+
+
+def test_parse_evacuation_target_returns_none_for_unrelated_tags():
+    el = {"type": "node", "lat": 30.0, "lon": 120.0, "tags": {"shop": "bakery", "name": "面包店"}}
+    assert sim.parse_evacuation_target(el) is None
+
+
+def test_parse_evacuation_target_returns_none_without_coordinates():
+    el = {"type": "way", "tags": {"emergency": "shelter", "name": "无坐标"}}
+    assert sim.parse_evacuation_target(el) is None

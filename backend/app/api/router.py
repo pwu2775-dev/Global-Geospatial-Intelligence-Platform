@@ -9,6 +9,7 @@ from app.api.v1.atc import router as atc_router
 from app.api.v1.broadcast import router as broadcast_router
 from app.api.v1.earthquake_simulation import router as earthquake_simulation_router
 from app.api.v1.economy import router as economy_router
+from app.api.v1.evacuation_simulation import router as evacuation_simulation_router
 from app.api.v1.flood_simulation import router as flood_simulation_router
 from app.api.v1.hfradio import router as hf_router
 from app.api.v1.humanitarian import router as humanitarian_router
@@ -50,4 +51,5 @@ api_v1_router.include_router(flood_simulation_router)
 api_v1_router.include_router(tsunami_simulation_router)
 api_v1_router.include_router(wildfire_simulation_router)
 api_v1_router.include_router(storm_simulation_router)
+api_v1_router.include_router(evacuation_simulation_router)
 api_v1_router.include_router(status_router)

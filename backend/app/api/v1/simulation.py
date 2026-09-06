@@ -409,6 +409,97 @@ out center 800;"""
     raise last_exc
 
 
+# ── 人员疏散推演专用：疏散目的地候选（人防设施/广场开阔地/铁路车站）───────────
+# 机场另走 /places/airports（更完整的跑道级数据），公路对外通道另走 highway
+# 抽样，均不进这次查询——与 _fetch_osm_context 的"人口+关键设施"是不同目的，
+# 分开一次查询而非合并，避免两类调用方互相拖累对方的响应体积。
+
+async def _fetch_evacuation_targets(bbox: tuple[float, float, float, float]) -> list[dict]:
+    """一次 Overpass 查询取回人防/掩体、广场开阔地、铁路车站、对外高速/快速路
+    四类候选（同一 bbox 一次查询，不因四个类别拆四次请求浪费上游配额）。
+    镜像容错与 _fetch_osm_context 共用同一套顺序/记忆机制。"""
+    global _overpass_ok_mirror
+    s, w, n, e = bbox
+    box = f"{s},{w},{n},{e}"
+    query = f"""[out:json][timeout:50];
+(
+  node["emergency"="shelter"]({box});
+  way["emergency"="shelter"]({box});
+  node["amenity"="shelter"]({box});
+  way["amenity"="shelter"]({box});
+  node["building"="bunker"]({box});
+  way["building"="bunker"]({box});
+  node["military"="bunker"]({box});
+  way["military"="bunker"]({box});
+  node["emergency"="assembly_point"]({box});
+  way["leisure"="park"]({box});
+  way["landuse"="recreation_ground"]({box});
+  way["highway"="pedestrian"]({box});
+  node["railway"~"^(station|halt)$"]({box});
+  way["highway"~"^(motorway|trunk)$"]({box});
+);
+out center 300;"""
+    order = ([_overpass_ok_mirror] if _overpass_ok_mirror else []) + [
+        m for m in _OVERPASS_MIRRORS if m != _overpass_ok_mirror
+    ]
+    last_exc: Exception | None = None
+    for url in order:
+        try:
+            data = await _post_overpass(url, query)
+        except (httpx.HTTPError, ValueError) as exc:
+            last_exc = exc
+            continue
+        _overpass_ok_mirror = url
+        elements = data.get("elements")
+        return elements if isinstance(elements, list) else []
+    assert last_exc is not None
+    raise last_exc
+
+
+_SHELTER_TAGS = (("emergency", "shelter"), ("amenity", "shelter"),
+                  ("building", "bunker"), ("military", "bunker"))
+_PLAZA_TAGS = (("emergency", "assembly_point"), ("leisure", "park"),
+               ("landuse", "recreation_ground"), ("highway", "pedestrian"))
+_STATION_VALUES = ("station", "halt")
+_HIGHWAY_EGRESS_VALUES = ("motorway", "trunk")
+
+_EVAC_GENERIC_NAME = {
+    "shelter": "人防/掩蔽设施", "plaza": "开阔广场/公园", "station": "铁路车站",
+    "highway": "对外高速/快速路",
+}
+
+
+def parse_evacuation_target(el: dict) -> dict[str, Any] | None:
+    """把一个 OSM 要素解析成疏散目的地候选；无坐标或不属于任一已知类别时
+    返回 None。无 name 标签时落到按类别的通用称呼，而不是丢弃——人防工程/
+    应急集合点/高速路段在 OSM 上很少有名字，丢弃会让这些类别几乎总是空的。
+
+    高速/快速路的坐标取该路段 way 的几何中心（Overpass `out center`），
+    只是"附近有一条对外主干道"的近似取样，不是精确匝道口位置。"""
+    tags = el.get("tags") or {}
+    coords = _element_coords(el)
+    if coords is None:
+        return None
+    name = (tags.get("name") or "").strip() or None
+
+    category: str | None = None
+    if any(tags.get(k) == v for k, v in _SHELTER_TAGS):
+        category = "shelter"
+    elif any(tags.get(k) == v for k, v in _PLAZA_TAGS):
+        category = "plaza"
+    elif tags.get("railway") in _STATION_VALUES:
+        category = "station"
+    elif tags.get("highway") in _HIGHWAY_EGRESS_VALUES:
+        category = "highway"
+    if category is None:
+        return None
+
+    return {
+        "category": category, "name": name or _EVAC_GENERIC_NAME[category],
+        "lat": coords[0], "lon": coords[1],
+    }
+
+
 # ══ 路由 ═════════════════════════════════════════════════════════════════════
 
 @router.get("/weapons")

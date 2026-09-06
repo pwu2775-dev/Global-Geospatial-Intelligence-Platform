@@ -38,6 +38,7 @@ import FloodLayer from "./FloodLayer";
 import TsunamiLayer from "./TsunamiLayer";
 import WildfireLayer from "./WildfireLayer";
 import StormLayer from "./StormLayer";
+import EvacuationLayer from "./EvacuationLayer";
 import OoniCountryLayer from "./OoniCountryLayer";
 import PortsLayer from "./PortsLayer";
 import ShipLayer from "./ShipLayer";
@@ -164,6 +165,7 @@ export default function MapWorkspace() {
           <TsunamiLayer />
           <WildfireLayer />
           <StormLayer />
+          <EvacuationLayer />
           <OoniCountryLayer />
         </ErrorBoundary>
 

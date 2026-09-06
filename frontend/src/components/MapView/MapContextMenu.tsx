@@ -23,6 +23,7 @@ import { useFloodStore } from "../../store/floodStore";
 import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
+import { useEvacuationStore } from "../../store/evacuationStore";
 import CoordCopyList from "./CoordCopyList";
 
 interface MenuState { screenX: number; screenY: number; lon: number; lat: number }
@@ -52,8 +53,9 @@ export default function MapContextMenu() {
   const tsunamiPickMode = useTsunamiStore((s) => s.pickMode);
   const wildfirePickMode = useWildfireStore((s) => s.pickMode);
   const stormPickMode = useStormStore((s) => s.pickMode);
+  const evacPickMode = useEvacuationStore((s) => s.pickMode);
   const blocked = measureMode !== "off" || queryMode !== "off"
-    || nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode;
+    || nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode || evacPickMode;
   const blockedRef = useRef(blocked); blockedRef.current = blocked;
 
   useEffect(() => {
