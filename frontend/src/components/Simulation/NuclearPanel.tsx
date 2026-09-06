@@ -6,14 +6,14 @@
  * 把估算值和实测值混在一起展示，是这类推演最容易误导人的地方。
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Crosshair, Download, Radiation, TriangleAlert, Wind } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useSimulationStore, type BurstType, type Weapon } from "../../store/simulationStore";
 import {
   EFFECT_COLOR, EFFECT_LABEL, EFFECT_ORDER,
-  bearingToCompass, buildExportFilename, formatDistance, formatPeople, formatYield,
+  bearingToCompass, buildExportFilename, falloutDoseRateAtHour, formatDistance, formatPeople, formatYield,
 } from "../../utils/nuclearSim";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
@@ -76,6 +76,10 @@ export default function NuclearPanel() {
     visibleEffects, toggleEffect,
     showEffectLabels, setShowEffectLabels, showCloudHeight, setShowCloudHeight,
   } = useSimulationStore();
+  // 沉降剂量率随时间衰减的进度条——环的地理范围本身不随时间变化（模型
+  // 简化，见 falloutDoseRateAtHour 注释），只重算显示的剂量率数值，
+  // 纯前端计算不需要重新推演，故不放进 simulationStore
+  const [falloutHours, setFalloutHours] = useState(1);
 
   // 参考库一次性加载；失败不阻塞——仍可直接手输当量推演
   useEffect(() => {
@@ -354,14 +358,25 @@ export default function NuclearPanel() {
           </Card>
 
           {sum.fallout.length > 0 ? (
-            <Card title="放射性沉降（H+1 剂量率）">
+            <Card title="放射性沉降">
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "0 0 3px" }}>
+                <span>起爆后经过</span>
+                <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>
+                  H+{falloutHours < 1 ? `${Math.round(falloutHours * 60)} 分钟` : `${falloutHours} 小时`}
+                </span>
+              </div>
+              <input type="range" min={0.25} max={72} step={0.25} value={falloutHours}
+                onChange={(e) => setFalloutHours(Number(e.target.value))}
+                style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
               {sum.fallout.map((f) => (
-                <Row key={f.dose_rate} label={`${f.dose_rate} rad/h`}
-                  value={`顺风 ${formatDistance(f.length_km)} · 宽 ${formatDistance(f.width_km)}`} />
+                <Row key={f.dose_rate} label={`范围边界（H+1 时 ${f.dose_rate} rad/h）`}
+                  value={`当前 ${falloutDoseRateAtHour(f.dose_rate, falloutHours).toFixed(falloutDoseRateAtHour(f.dose_rate, falloutHours) < 10 ? 1 : 0)} rad/h`} />
               ))}
               <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>
                 羽流指向{bearingToCompass(meta.downwind_bearing)}，由爆心实测风速 {meta.weather.wind_speed_kmh.toFixed(0)} km/h 拉伸。
                 强度只取决于裂变当量（{formatYield(meta.yield_kt * meta.fission_fraction)}），聚变份额几乎不产生沉降。
+                剂量率按 Way-Wigner 经验衰减规律（t 的 -1.2 次方）随时间下降，但每个环所覆盖的地理范围本身
+                是按 H+1 时刻的强度反解出来的，不随本进度条重新变形——这是模型的简化。
               </div>
             </Card>
           ) : (

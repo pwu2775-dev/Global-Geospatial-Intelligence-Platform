@@ -9,7 +9,7 @@ import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useEarthquakeStore, type EarthquakeCatalogItem } from "../../store/earthquakeStore";
 import { formatDistance, formatPeople } from "../../utils/nuclearSim";
-import { Card, DegradedNote, Note, Row, segBtn } from "./simUi";
+import { Card, DegradedNote, ExportButton, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
 export default function EarthquakePanel() {
   const map = useMap();
@@ -128,6 +128,8 @@ export default function EarthquakePanel() {
 
       {result && meta && sum && (
         <>
+          <ExportButton onClick={() => exportSimulationResult(
+            result, "地震烈度推演", meta.epicenter.lat, meta.epicenter.lon)} />
           <DegradedNote sources={meta.sources} />
           <Card title="总体评估">
             <Row label="震级 / 深度" value={`M${meta.magnitude} / ${meta.depth_km.toFixed(0)} km`} />

@@ -8,7 +8,7 @@ import { Crosshair, TriangleAlert, Waves } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useTsunamiStore, type TsunamiCatalogItem } from "../../store/tsunamiStore";
-import { Card, Note, Row, segBtn } from "./simUi";
+import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
 
 const WARNING_COLOR: Record<string, string> = {
   警报: "#ff3b30", 警戒: "#ff8c2b", 注意: "#ffd166", 无明显威胁: "#5fbf7a",
@@ -19,6 +19,7 @@ export default function TsunamiPanel() {
   const {
     groundZero, setGroundZero, pickMode, setPickMode,
     params, setParams, result, setResult, loading, setLoading, error, setError,
+    stepValue, setStepValue,
   } = useTsunamiStore();
   const [catalog, setCatalog] = useState<TsunamiCatalogItem[]>([]);
 
@@ -50,6 +51,9 @@ export default function TsunamiPanel() {
         timeout: 30000,
       });
       setResult(data);
+      const stepHours: number[] = (data?.features ?? [])
+        .map((f: any) => f?.properties?.hours).filter((h: unknown) => typeof h === "number");
+      setStepValue(stepHours.length ? Math.max(...stepHours) : null);
     } catch (err: any) {
       setResult(null);
       setError(err?.response?.status === 400 ? "参数不合法：请检查震级与坐标。" : "推演服务暂不可达，请稍后重试。");
@@ -135,6 +139,8 @@ export default function TsunamiPanel() {
 
       {result && meta && sum && (
         <>
+          <ExportButton onClick={() => exportSimulationResult(
+            result, "海啸传播推演", meta.epicenter.lat, meta.epicenter.lon)} />
           {sum.note && <Note tone="info" text={sum.note} />}
           <Card title="总体评估">
             <Row label="海啸震级估算 Mt" value={sum.produces_tsunami ? sum.tsunami_magnitude.toFixed(2) : "—"} />
@@ -142,10 +148,14 @@ export default function TsunamiPanel() {
             <Row label="假设开阔大洋水深" value={`${meta.assumed_ocean_depth_m.toFixed(0)} m`} />
           </Card>
           {sum.produces_tsunami && (
-            <Card title="到达时间圈">
+            <Card title="传播进度">
+              <TimeStepSlider
+                steps={result.features.map((f) => f.properties?.hours).filter((h): h is number => typeof h === "number")}
+                value={stepValue} onChange={setStepValue} />
               {result.features.slice().sort((a, b) => (a.properties?.hours ?? 0) - (b.properties?.hours ?? 0)).map((f) => (
                 <Row key={f.properties?.hours} label={`${f.properties?.hours} 小时`}
-                  value={`半径 ${(f.properties?.radius_km ?? 0).toFixed(0)} km`} />
+                  value={`半径 ${(f.properties?.radius_km ?? 0).toFixed(0)} km`}
+                  dim={stepValue != null && (f.properties?.hours ?? 0) > stepValue} />
               ))}
             </Card>
           )}

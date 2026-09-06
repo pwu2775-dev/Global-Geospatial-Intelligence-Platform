@@ -7,6 +7,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { filterFeaturesByHours } from "../../utils/timeStepFilter";
 
 const SRC = "ggip-tsunami";
 const L_LINE = "ggip-tsunami-line";
@@ -17,6 +18,7 @@ export default function TsunamiLayer() {
   const result = useTsunamiStore((s) => s.result);
   const pickMode = useTsunamiStore((s) => s.pickMode);
   const setGroundZero = useTsunamiStore((s) => s.setGroundZero);
+  const stepValue = useTsunamiStore((s) => s.stepValue);
 
   const remove = useCallback(() => {
     if (!map) return;
@@ -48,8 +50,8 @@ export default function TsunamiLayer() {
     if (!result) { remove(); return; }
     reconcile();
     const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-    src?.setData(result);
-  }, [map, result, reconcile, remove]);
+    src?.setData(filterFeaturesByHours(result, stepValue));
+  }, [map, result, stepValue, reconcile, remove]);
 
   useEffect(() => {
     if (!map || !pickMode) return;

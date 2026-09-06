@@ -294,6 +294,16 @@ export function formatPeople(n: number): string {
 }
 
 /** 距离格式化：小于 1 km 用米，避免 "0.017 km" 这种没有分辨力的写法。 */
+/** 放射性沉降剂量率随时间衰减的经验法则（Way-Wigner "7:10 法则"，t^-1.2）。
+ *  后端只算了 H+1 参考剂量率（fallout 环的几何范围本身不随时间变化——
+ *  这是模型的简化，环代表的是"H+1 时刻超过某阈值的区域"，不重新按时间
+ *  反解范围），进度条纯前端按这个公式重算标签数值，不需要新的网络请求。
+ *  hours 钳制到至少 1 分钟，避免 t→0 时公式发散到无穷大。 */
+export function falloutDoseRateAtHour(doseRateAtH1: number, hours: number): number {
+  const t = Math.max(hours, 1 / 60);
+  return doseRateAtH1 * Math.pow(t, -1.2);
+}
+
 export function formatDistance(km: number): string {
   if (!Number.isFinite(km) || km < 0) return "—";
   if (km < 1) return `${Math.round(km * 1000)} m`;

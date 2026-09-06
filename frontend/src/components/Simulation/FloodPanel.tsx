@@ -9,7 +9,7 @@ import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useFloodStore, type FloodScenario } from "../../store/floodStore";
 import { formatPeople } from "../../utils/nuclearSim";
-import { Card, DegradedNote, ListRow, Note, Row, segBtn } from "./simUi";
+import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
 export default function FloodPanel() {
   const map = useMap();
@@ -135,6 +135,8 @@ export default function FloodPanel() {
 
       {result && meta && sum && (
         <>
+          <ExportButton onClick={() => exportSimulationResult(
+            result, "洪水淹没推演", meta.center.lat, meta.center.lon)} />
           <DegradedNote sources={meta.sources} />
           <Card title="总体评估">
             <Row label="水位抬升量" value={`${meta.rise_m.toFixed(1)} m`} />

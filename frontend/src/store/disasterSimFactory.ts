@@ -24,6 +24,13 @@ export interface DisasterSimState<P, R> {
   setLoading: (v: boolean) => void;
   setError: (v: string) => void;
 
+  /** 可选的"时间步"选择——部分推演（海啸到达时间环/野火多时间步蔓延）本来
+   *  就按多个时间点一次性返回结果，进度条用这个字段筛选当前只显示到哪个
+   *  时间点。null 表示不筛选（展示全部要素，向后兼容旧行为）；不需要时间
+   *  进度条的推演类型不使用这个字段。 */
+  stepValue: number | null;
+  setStepValue: (v: number | null) => void;
+
   reset: () => void;
 }
 
@@ -45,6 +52,11 @@ export function createDisasterStore<P extends object, R>(defaultParams: P) {
     setLoading: (loading) => set({ loading }),
     setError: (error) => set({ error }),
 
-    reset: () => set({ groundZero: null, pickMode: false, result: null, loading: false, error: "" }),
+    stepValue: null,
+    setStepValue: (stepValue) => set({ stepValue }),
+
+    reset: () => set({
+      groundZero: null, pickMode: false, result: null, loading: false, error: "", stepValue: null,
+    }),
   }));
 }

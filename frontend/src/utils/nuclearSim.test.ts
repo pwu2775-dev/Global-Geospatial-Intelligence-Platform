@@ -2,8 +2,35 @@ import { describe, expect, it } from "vitest";
 import {
   EFFECT_COLOR, EFFECT_LABEL, EFFECT_ORDER,
   bearingToCompass, buildCloudWireframe, buildEffectLabels, buildExportFilename,
-  filterByEffects, formatDistance, formatPeople, formatYield,
+  falloutDoseRateAtHour, filterByEffects, formatDistance, formatPeople, formatYield,
 } from "./nuclearSim";
+
+describe("falloutDoseRateAtHour", () => {
+  it("returns the reference dose rate unchanged at H+1 (the model's reference time)", () => {
+    expect(falloutDoseRateAtHour(1000, 1)).toBeCloseTo(1000, 6);
+  });
+
+  it("decays monotonically as time since burst increases", () => {
+    const h2 = falloutDoseRateAtHour(1000, 2);
+    const h6 = falloutDoseRateAtHour(1000, 6);
+    const h24 = falloutDoseRateAtHour(1000, 24);
+    expect(h2).toBeLessThan(1000);
+    expect(h6).toBeLessThan(h2);
+    expect(h24).toBeLessThan(h6);
+  });
+
+  it("follows the Way-Wigner t^-1.2 decay rule", () => {
+    // 7:10 法则的经验验证：约 7 倍时间后剂量率降到十分之一
+    const at1h = falloutDoseRateAtHour(1000, 1);
+    const at7h = falloutDoseRateAtHour(1000, 7);
+    expect(at7h / at1h).toBeCloseTo(Math.pow(7, -1.2), 4);
+  });
+
+  it("clamps to a minimum time so the rate never diverges near t=0", () => {
+    expect(Number.isFinite(falloutDoseRateAtHour(1000, 0))).toBe(true);
+    expect(falloutDoseRateAtHour(1000, 0)).toBeGreaterThan(0);
+  });
+});
 
 describe("formatYield", () => {
   it("在千吨级用 kt", () => {

@@ -9,7 +9,7 @@ import { Crosshair, TriangleAlert, Wind } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useStormStore } from "../../store/stormStore";
-import { Card, Note, Row, segBtn } from "./simUi";
+import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
 export default function StormPanel() {
   const map = useMap();
@@ -115,6 +115,8 @@ export default function StormPanel() {
 
       {result && meta && sum && (
         <>
+          <ExportButton onClick={() => exportSimulationResult(
+            result, "风暴影响推演", meta.center.lat, meta.center.lon)} />
           <Card title="总体评估">
             <Row label="Saffir-Simpson 等级" value={sum.category_label} />
             <Row label="风暴潮增水范围" value={`${sum.storm_surge_m.low.toFixed(1)} ~ ${sum.storm_surge_m.high.toFixed(1)} m`} />

@@ -7,6 +7,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { filterFeaturesByHours } from "../../utils/timeStepFilter";
 
 const SRC = "ggip-wildfire";
 const L_FILL = "ggip-wildfire-fill";
@@ -18,6 +19,7 @@ export default function WildfireLayer() {
   const result = useWildfireStore((s) => s.result);
   const pickMode = useWildfireStore((s) => s.pickMode);
   const setGroundZero = useWildfireStore((s) => s.setGroundZero);
+  const stepValue = useWildfireStore((s) => s.stepValue);
 
   const remove = useCallback(() => {
     if (!map) return;
@@ -54,8 +56,8 @@ export default function WildfireLayer() {
     if (!result) { remove(); return; }
     reconcile();
     const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-    src?.setData(result);
-  }, [map, result, reconcile, remove]);
+    src?.setData(filterFeaturesByHours(result, stepValue));
+  }, [map, result, stepValue, reconcile, remove]);
 
   useEffect(() => {
     if (!map || !pickMode) return;

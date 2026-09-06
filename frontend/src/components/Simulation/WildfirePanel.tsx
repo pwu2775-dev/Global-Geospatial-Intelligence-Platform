@@ -9,13 +9,14 @@ import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useWildfireStore, type WildfireScenario } from "../../store/wildfireStore";
 import { bearingToCompass, formatDistance, formatPeople } from "../../utils/nuclearSim";
-import { Card, DegradedNote, ListRow, Note, Row, segBtn } from "./simUi";
+import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
 
 export default function WildfirePanel() {
   const map = useMap();
   const {
     groundZero, setGroundZero, pickMode, setPickMode,
     params, setParams, result, setResult, loading, setLoading, error, setError,
+    stepValue, setStepValue,
   } = useWildfireStore();
   const [scenarios, setScenarios] = useState<WildfireScenario[]>([]);
 
@@ -47,6 +48,8 @@ export default function WildfirePanel() {
         timeout: 60000,
       });
       setResult(data);
+      const stepHours: number[] = (data?.summary?.steps ?? []).map((s: any) => s.hours);
+      setStepValue(stepHours.length ? Math.max(...stepHours) : null);
     } catch (err: any) {
       setResult(null);
       setError(err?.response?.status === 400 ? "参数不合法：请检查含水率与时间步。" : "推演服务暂不可达，请稍后重试。");
@@ -134,7 +137,12 @@ export default function WildfirePanel() {
 
       {result && meta && sum && (
         <>
+          <ExportButton onClick={() => exportSimulationResult(
+            result, "野火蔓延推演", meta.ignition_point.lat, meta.ignition_point.lon)} />
           <DegradedNote sources={meta.sources} />
+          <Card title="蔓延进度">
+            <TimeStepSlider steps={sum.steps.map((s) => s.hours)} value={stepValue} onChange={setStepValue} />
+          </Card>
           <Card title="蔓延速率">
             <Row label="头火（顺风）" value={`${sum.spread_rates.head_mh.toFixed(0)} m/h`} />
             <Row label="侧翼火" value={`${sum.spread_rates.flank_mh.toFixed(0)} m/h`} />
@@ -149,7 +157,8 @@ export default function WildfirePanel() {
           </Card>
           <Card title="各时间步过火面积">
             {sum.steps.map((s) => (
-              <Row key={s.hours} label={`${s.hours} 小时`} value={`${s.area_km2.toFixed(2)} km²`} />
+              <Row key={s.hours} label={`${s.hours} 小时`} value={`${s.area_km2.toFixed(2)} km²`}
+                dim={stepValue != null && s.hours > stepValue} />
             ))}
           </Card>
           {sum.affected_places.length > 0 && (
