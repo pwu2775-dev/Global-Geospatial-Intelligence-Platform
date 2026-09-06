@@ -167,9 +167,19 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   （图层/面板/工具）之间的依赖关系；共享资源依赖表标注单点故障（如 MapTiler/Overpass/
   Open-Meteo）会牵连哪些功能及其降级方式
 
+**密钥管理**（独立「密钥」侧栏面板）
+- 集中登记全部需密钥的信源（FIRMS/NVD/FRED/EIA/Bing Maps/天地图/Shoutcast/ACLED/
+  ReliefWeb/OpenSky（基础认证与 OAuth2 分开登记）/AISStream/MapTiler/OpenWeatherMap
+  共 13 项）：填写状态、健康检测（一键测试是否能正常调用）
+- 支持在界面中直接手动填写/更改密钥（无需重启、无需改 `.env`），保存后不回显明文
+- 同一信源可配置多个密钥，按额度耗尽/请求失败（401/403/429）自动轮询切换到下一个，
+  可手动触发轮换或清空
+
 **外观与个性化**
 - 外观菜单：亮/暗主题、强调色（页面内取色器）、字体、页面缩放、一键恢复默认
 - 三维视效开关：大气辉光、星空（独立开/关并持久化）；晨昏线为常规图层开关
+- 弹窗淡入淡出动效开关：控制「关于」等居中弹窗展示/关闭时的过渡动画
+- 侧栏「关于」：弹窗展示项目图标、简介与分类信源清单
 
 ---
 
@@ -306,6 +316,9 @@ npm run dev
 Copy-Item .env.example .env
 ```
 
+> 也可以不改 `.env`，直接在侧栏「密钥」面板里手动填写/更改——支持同一信源配置多个
+> 密钥并在额度耗尽时自动轮询切换，界面填写的密钥优先级高于 `.env` 中的静态配置。
+
 | 变量 | 用途 | 申请 |
 |------|------|------|
 | `OPENWEATHER_API_KEY` / `VITE_OPENWEATHER_API_KEY` | 气象覆盖瓦片 | openweathermap.org/api |
@@ -348,6 +361,7 @@ Copy-Item .env.example .env
 | 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件 |
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` 六类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、39+ 项外部数据源可用性探测 |
+| 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 ---
