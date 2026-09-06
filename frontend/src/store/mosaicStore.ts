@@ -12,6 +12,9 @@ import type { MosaicBBox } from "../utils/tileMosaic";
 
 export type MosaicStatus = "idle" | "selected" | "probing" | "fetching" | "done" | "error";
 
+/** off=未激活；rect=拖拽画矩形；polygon=点击加顶点圈选任意形状。 */
+export type MosaicDrawMode = "off" | "rect" | "polygon";
+
 export interface MosaicResultMeta {
   sourceId: string;
   sourceLabel: string;
@@ -22,18 +25,24 @@ export interface MosaicResultMeta {
   tileCount: number;
   failedTiles: number;
   bbox: MosaicBBox;
+  /** 多边形圈选时的顶点（经纬度）；矩形选区为 null（形状即裁切框，无需另存）。 */
+  polygon: number[][] | null;
   generatedAt: string;
   format: "jpeg" | "png";
   /** 超过单文件安全尺寸时会自动分块打包 ZIP；此时 resultUrl 指向 ZIP 而非单张图片。 */
   chunked: boolean;
   chunkRows: number;
   chunkCols: number;
+  /** 分块时额外生成的缩略总览图（data URL），用于结果面板即时预览，不必解压 ZIP。 */
+  previewDataUrl: string | null;
 }
 
 interface MosaicState {
-  /** 拖拽画矩形选区的模式是否开启（与测量/空间查询三选一，互斥关系由 MeasureToolbar 维护）。 */
-  active: boolean;
+  /** 当前的框选交互模式——与测量/空间查询三选一，互斥关系由 MeasureToolbar 维护。 */
+  drawMode: MosaicDrawMode;
   bbox: MosaicBBox | null;
+  /** 仅 drawMode 曾为 polygon 时有值——[lon,lat] 顶点列表，供瓦片裁切按形状抠图。 */
+  polygon: number[][] | null;
   sourceId: string;
   status: MosaicStatus;
   /** 累计瓦片进度（跨全部分块）。 */
@@ -44,8 +53,10 @@ interface MosaicState {
   resultMeta: MosaicResultMeta | null;
   error: string | null;
 
-  setActive: (active: boolean) => void;
-  setBbox: (bbox: MosaicBBox | null) => void;
+  setDrawMode: (mode: MosaicDrawMode) => void;
+  /** 完成一次框选（矩形或多边形共用），polygon 传 null 表示矩形选区。 */
+  setSelection: (bbox: MosaicBBox, polygon: number[][] | null) => void;
+  clearSelection: () => void;
   setSourceId: (id: string) => void;
   setStatus: (status: MosaicStatus) => void;
   setProgress: (progress: { done: number; total: number }) => void;
@@ -56,8 +67,9 @@ interface MosaicState {
 }
 
 export const useMosaicStore = create<MosaicState>((set, get) => ({
-  active: false,
+  drawMode: "off",
   bbox: null,
+  polygon: null,
   sourceId: "esri-satellite",
   status: "idle",
   progress: { done: 0, total: 0 },
@@ -66,8 +78,10 @@ export const useMosaicStore = create<MosaicState>((set, get) => ({
   resultMeta: null,
   error: null,
 
-  setActive: (active) => set(active ? { active, bbox: null, status: "idle", error: null } : { active }),
-  setBbox: (bbox) => set({ bbox, active: false, status: bbox ? "selected" : "idle", error: null }),
+  setDrawMode: (drawMode) =>
+    set(drawMode !== "off" ? { drawMode, bbox: null, polygon: null, status: "idle", error: null } : { drawMode }),
+  setSelection: (bbox, polygon) => set({ bbox, polygon, drawMode: "off", status: "selected", error: null }),
+  clearSelection: () => set({ bbox: null, polygon: null, status: "idle" }),
   setSourceId: (sourceId) => set({ sourceId }),
   setStatus: (status) => set({ status }),
   setProgress: (progress) => set({ progress }),
@@ -82,7 +96,7 @@ export const useMosaicStore = create<MosaicState>((set, get) => ({
     const prev = get().resultUrl;
     if (prev) URL.revokeObjectURL(prev);
     set({
-      active: false, bbox: null, status: "idle",
+      drawMode: "off", bbox: null, polygon: null, status: "idle",
       progress: { done: 0, total: 0 }, chunkProgress: { index: 0, total: 0 },
       resultUrl: null, resultMeta: null, error: null,
     });

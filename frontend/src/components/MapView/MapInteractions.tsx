@@ -190,9 +190,9 @@ export default function MapInteractions() {
   const nukePickRef = useRef(anyDisasterPick);
   nukePickRef.current = anyDisasterPick;
   // 高分影像拼接工具的拖拽框选，同样的"让位"机制——由 SatelliteMosaicTool 自己处理点击
-  const mosaicActive = useMosaicStore((s) => s.active);
-  const mosaicRef = useRef(mosaicActive);
-  mosaicRef.current = mosaicActive;
+  const mosaicDrawMode = useMosaicStore((s) => s.drawMode);
+  const mosaicRef = useRef(mosaicDrawMode !== "off");
+  mosaicRef.current = mosaicDrawMode !== "off";
 
   // ── 点击路由 ────────────────────────────────────────────────────────────────
   useEffect(() => {

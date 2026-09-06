@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   computeMosaicPlan,
+  computeChunkOffset,
+  projectLonLatToSelectionPixel,
+  buildMosaicViewerHtml,
   getMosaicSource,
   lonToTileX,
   latToTileY,
@@ -157,5 +160,94 @@ describe("MOSAIC_SOURCES", () => {
   it("getMosaicSource 未知 id 回退到第一项", () => {
     expect(getMosaicSource("not-a-real-source")).toBe(MOSAIC_SOURCES[0]);
     expect(getMosaicSource("esri-wayback").id).toBe("esri-wayback");
+  });
+});
+
+describe("computeChunkOffset", () => {
+  it("第一个分块（左上角）在整个选区坐标系里的偏移始终是 (0,0)", () => {
+    const plan = computeMosaicPlan({ west: -0.3, south: -0.3, east: 0.3, north: 0.3 }, 12);
+    const chunks = splitPlanIntoChunks(plan, 4 * 256, 256);
+    const first = chunks.find((c) => c.chunkRow === 0 && c.chunkCol === 0)!;
+    expect(computeChunkOffset(plan, first, 256)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("同一行内相邻分块的偏移量按前一个分块的裁切宽度累加，首尾相接无缝隙也无重叠", () => {
+    const plan = computeMosaicPlan({ west: -0.3, south: -0.3, east: 0.3, north: 0.3 }, 12);
+    const chunks = splitPlanIntoChunks(plan, 4 * 256, 256);
+    const row0 = chunks.filter((c) => c.chunkRow === 0).sort((a, b) => a.chunkCol - b.chunkCol);
+    let expectedX = 0;
+    for (const c of row0) {
+      expect(computeChunkOffset(plan, c, 256).x).toBe(expectedX);
+      expectedX += c.cropWidth;
+    }
+    expect(expectedX).toBe(plan.cropWidth);
+  });
+
+  it("最后一行/列分块的偏移量 + 自身裁切尺寸恰好等于整个选区的总尺寸", () => {
+    const plan = computeMosaicPlan({ west: -0.3, south: -0.3, east: 0.3, north: 0.3 }, 12);
+    const chunks = splitPlanIntoChunks(plan, 4 * 256, 256);
+    const chunkColsN = Math.max(...chunks.map((c) => c.chunkCol)) + 1;
+    const chunkRowsN = Math.max(...chunks.map((c) => c.chunkRow)) + 1;
+    const lastCol = chunks.find((c) => c.chunkRow === 0 && c.chunkCol === chunkColsN - 1)!;
+    const lastRow = chunks.find((c) => c.chunkCol === 0 && c.chunkRow === chunkRowsN - 1)!;
+    expect(computeChunkOffset(plan, lastCol, 256).x + lastCol.cropWidth).toBe(plan.cropWidth);
+    expect(computeChunkOffset(plan, lastRow, 256).y + lastRow.cropHeight).toBe(plan.cropHeight);
+  });
+});
+
+describe("projectLonLatToSelectionPixel", () => {
+  it("选区西北角投影到接近选区坐标系原点 (0,0)", () => {
+    const bbox = { west: 116.39, south: 39.9, east: 116.4, north: 39.905 };
+    const plan = computeMosaicPlan(bbox, 17);
+    const p = projectLonLatToSelectionPixel(plan, bbox.west, bbox.north, 256);
+    expect(Math.abs(p.x)).toBeLessThan(1);
+    expect(Math.abs(p.y)).toBeLessThan(1);
+  });
+
+  it("选区东南角投影到接近选区的裁切宽高 (cropWidth, cropHeight)", () => {
+    const bbox = { west: 116.39, south: 39.9, east: 116.4, north: 39.905 };
+    const plan = computeMosaicPlan(bbox, 17);
+    const p = projectLonLatToSelectionPixel(plan, bbox.east, bbox.south, 256);
+    expect(Math.abs(p.x - plan.cropWidth)).toBeLessThan(1);
+    expect(Math.abs(p.y - plan.cropHeight)).toBeLessThan(1);
+  });
+
+  it("选区之外的点（更西更北）投影到负坐标", () => {
+    const bbox = { west: 116.39, south: 39.9, east: 116.4, north: 39.905 };
+    const plan = computeMosaicPlan(bbox, 17);
+    const p = projectLonLatToSelectionPixel(plan, bbox.west - 0.01, bbox.north + 0.01, 256);
+    expect(p.x).toBeLessThan(0);
+    expect(p.y).toBeLessThan(0);
+  });
+});
+
+describe("buildMosaicViewerHtml", () => {
+  it("网格轨道尺寸与各列/行分块的裁切宽高一致，图片按行优先顺序排列", () => {
+    const plan = computeMosaicPlan({ west: -0.3, south: -0.3, east: 0.3, north: 0.3 }, 12);
+    const chunks = splitPlanIntoChunks(plan, 4 * 256, 256);
+    const html = buildMosaicViewerHtml({
+      chunks, sourceLabel: "Esri 卫星影像", zoom: plan.zoom,
+      fileNameFor: (c) => `tile-r${c.chunkRow}-c${c.chunkCol}.jpg`,
+    });
+
+    const chunkColsN = Math.max(...chunks.map((c) => c.chunkCol)) + 1;
+    const chunkRowsN = Math.max(...chunks.map((c) => c.chunkRow)) + 1;
+    for (let cc = 0; cc < chunkColsN; cc++) {
+      const w = chunks.find((c) => c.chunkCol === cc)!.cropWidth;
+      expect(html).toContain(`${w}px`);
+    }
+    for (let cr = 0; cr < chunkRowsN; cr++) {
+      const h = chunks.find((c) => c.chunkRow === cr)!.cropHeight;
+      expect(html).toContain(`${h}px`);
+    }
+
+    const order = [...chunks]
+      .sort((a, b) => a.chunkRow - b.chunkRow || a.chunkCol - b.chunkCol)
+      .map((c) => `tile-r${c.chunkRow}-c${c.chunkCol}.jpg`);
+    const positions = order.map((name) => html.indexOf(name));
+    for (let i = 1; i < positions.length; i++) expect(positions[i]).toBeGreaterThan(positions[i - 1]);
+
+    expect(html).toContain("Esri 卫星影像");
+    expect(html).toContain(`Z${plan.zoom}`);
   });
 });

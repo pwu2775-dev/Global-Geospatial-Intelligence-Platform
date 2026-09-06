@@ -9,7 +9,7 @@
 
 import { useState } from "react";
 import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
-import { useMosaicStore } from "../../store/mosaicStore";
+import { useMosaicStore, type MosaicDrawMode } from "../../store/mosaicStore";
 
 interface Tool<M extends string> {
   mode: M;
@@ -93,17 +93,27 @@ const QUERY_TOOLS: Tool<QueryMode>[] = [
   },
 ];
 
-const MOSAIC_TOOL: Tool<"mosaic"> = {
-  mode: "mosaic", label: "高分影像拼接导出", hint: "框出矩形区域，按信源最大缩放级别拼接导出高分辨率影像",
-  icon: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-      <rect x="1.5" y="1.5" width="6" height="6" />
-      <rect x="8.5" y="1.5" width="6" height="6" />
-      <rect x="1.5" y="8.5" width="6" height="6" />
-      <rect x="8.5" y="8.5" width="6" height="6" />
-    </svg>
-  ),
-};
+const MOSAIC_TOOLS: Tool<MosaicDrawMode>[] = [
+  {
+    mode: "rect", label: "高分影像·矩形选区", hint: "按住并拖动框出矩形，按信源最大缩放级别拼接导出高分辨率影像",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <rect x="1.5" y="1.5" width="6" height="6" />
+        <rect x="8.5" y="1.5" width="6" height="6" />
+        <rect x="1.5" y="8.5" width="6" height="6" />
+        <rect x="8.5" y="8.5" width="6" height="6" />
+      </svg>
+    ),
+  },
+  {
+    mode: "polygon", label: "高分影像·多边形圈选", hint: "单击添加顶点，双击完成（≥3），按形状裁切拼接导出高分辨率影像",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
+        <path d="M3 4 L9 2 L14 7 L11 13 L4 11 Z" />
+      </svg>
+    ),
+  },
+];
 
 function ToolButton<M extends string>({
   tool, active, onClick, roundTop, roundBottom,
@@ -156,17 +166,17 @@ export default function MeasureToolbar() {
   const setMeasureMode = useMapStore((s) => s.setMeasureMode);
   const queryMode    = useMapStore((s) => s.queryMode);
   const setQueryMode = useMapStore((s) => s.setQueryMode);
-  const mosaicActive = useMosaicStore((s) => s.active);
-  const setMosaicActive = useMosaicStore((s) => s.setActive);
+  const mosaicDrawMode = useMosaicStore((s) => s.drawMode);
+  const setMosaicDrawMode = useMosaicStore((s) => s.setDrawMode);
 
   // 测量 / 空间查询 / 影像拼接三组工具互斥——这里是三者唯一的开启入口，
   // 开一个的同时把另外两组都收掉（测量↔查询的互斥早已在 mapStore 里，
   // 这里补上第三个）。
-  const toggleMeasure = (m: MeasureMode) => { setMosaicActive(false); setMeasureMode(measureMode === m ? "off" : m); };
-  const toggleQuery = (m: QueryMode) => { setMosaicActive(false); setQueryMode(queryMode === m ? "off" : m); };
-  const toggleMosaic = () => {
-    if (!mosaicActive) { setMeasureMode("off"); setQueryMode("off"); }
-    setMosaicActive(!mosaicActive);
+  const toggleMeasure = (m: MeasureMode) => { setMosaicDrawMode("off"); setMeasureMode(measureMode === m ? "off" : m); };
+  const toggleQuery = (m: QueryMode) => { setMosaicDrawMode("off"); setQueryMode(queryMode === m ? "off" : m); };
+  const toggleMosaic = (m: MosaicDrawMode) => {
+    if (mosaicDrawMode !== m) { setMeasureMode("off"); setQueryMode("off"); }
+    setMosaicDrawMode(mosaicDrawMode === m ? "off" : m);
   };
 
   return (
@@ -210,9 +220,18 @@ export default function MeasureToolbar() {
         ))}
       </div>
 
-      {/* 高分辨率影像拼接导出：独立一组，只有一颗按钮 */}
+      {/* 高分辨率影像拼接导出：矩形拖拽 / 多边形圈选 */}
       <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
-        <ToolButton tool={MOSAIC_TOOL} active={mosaicActive} onClick={toggleMosaic} roundTop roundBottom />
+        {MOSAIC_TOOLS.map((t, i) => (
+          <ToolButton
+            key={t.mode}
+            tool={t}
+            active={mosaicDrawMode === t.mode}
+            onClick={() => toggleMosaic(t.mode)}
+            roundTop={i === 0}
+            roundBottom={i === MOSAIC_TOOLS.length - 1}
+          />
+        ))}
       </div>
     </div>
   );

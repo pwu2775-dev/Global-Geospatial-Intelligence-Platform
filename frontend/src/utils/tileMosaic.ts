@@ -151,6 +151,39 @@ export function splitPlanIntoChunks(plan: MosaicPlan, chunkDim: number, tileSize
   return chunks;
 }
 
+/**
+ * 某个分块在"整个选区裁切后坐标系"里的像素偏移（左上角）。用于把各分块
+ * 按正确位置摆进一张缩略总览图，或者生成 HTML 拼图查看器时确定网格顺序。
+ * 因为裁切只发生在四条外边缘，同一列的所有分块宽度相同、同一行的所有
+ * 分块高度相同（与具体是哪一行/列无关），所以这个偏移量只由分块自己的
+ * colStart/rowStart 与裁切量决定，不需要遍历其它分块。
+ */
+export function computeChunkOffset(
+  plan: MosaicPlan, chunk: ChunkedMosaicPlan, tileSize = TILE_SIZE,
+): { x: number; y: number } {
+  return {
+    x: (chunk.colStart - plan.colStart) * tileSize + chunk.cropX - plan.cropX,
+    y: (chunk.rowStart - plan.rowStart) * tileSize + chunk.cropY - plan.cropY,
+  };
+}
+
+/**
+ * 任意经纬度点在"整个选区裁切后坐标系"里的像素位置（0,0 = 最终导出图像的
+ * 左上角）。多边形圈选模式下，用它把顶点经纬度换算成像素坐标，再逐分块减去
+ * `computeChunkOffset` 得到该分块局部坐标系里的顶点位置，用于按形状裁切
+ * （矩形选区不需要这一步——矩形本身就是裁切范围，形状与裁切框完全重合）。
+ */
+export function projectLonLatToSelectionPixel(
+  plan: MosaicPlan, lon: number, lat: number, tileSize = TILE_SIZE,
+): { x: number; y: number } {
+  const xFrac = lonToTileX(lon, plan.zoom);
+  const yFrac = latToTileY(clampLat(lat), plan.zoom);
+  return {
+    x: (xFrac - plan.colStart) * tileSize - plan.cropX,
+    y: (yFrac - plan.rowStart) * tileSize - plan.cropY,
+  };
+}
+
 // ── 信源定义 ─────────────────────────────────────────────────────────────────
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
@@ -220,6 +253,53 @@ export const MOSAIC_SOURCES: MosaicSource[] = [
 
 export function getMosaicSource(id: string): MosaicSource {
   return MOSAIC_SOURCES.find((s) => s.id === id) ?? MOSAIC_SOURCES[0];
+}
+
+/**
+ * 分块导出时，除了各分块的独立图像文件，额外生成一个静态 HTML 查看器一并
+ * 打包进 ZIP——双击用浏览器打开就能看到无缝拼接的完整高分辨率大图（浏览器
+ * 原生缩放/拖动平移查看细节），不需要用户自己在图像软件里手动对齐拼接。
+ * 用 CSS Grid 按各分块的精确像素尺寸摆位：因为裁切只发生在四条外边缘，
+ * 同一列所有分块宽度相同、同一行所有分块高度相同，网格轨道尺寸可以只从
+ * 任意一行/一列的分块取值，天然无缝、不需要在浏览器里做任何缩放换算。
+ */
+export function buildMosaicViewerHtml(opts: {
+  chunks: ChunkedMosaicPlan[];
+  sourceLabel: string;
+  zoom: number;
+  fileNameFor: (chunk: ChunkedMosaicPlan) => string;
+}): string {
+  const { chunks, sourceLabel, zoom, fileNameFor } = opts;
+  const chunkColsN = Math.max(...chunks.map((c) => c.chunkCol)) + 1;
+  const chunkRowsN = Math.max(...chunks.map((c) => c.chunkRow)) + 1;
+  const colWidths: number[] = [];
+  const rowHeights: number[] = [];
+  for (let cc = 0; cc < chunkColsN; cc++) colWidths[cc] = chunks.find((c) => c.chunkCol === cc)!.cropWidth;
+  for (let cr = 0; cr < chunkRowsN; cr++) rowHeights[cr] = chunks.find((c) => c.chunkRow === cr)!.cropHeight;
+
+  const sorted = [...chunks].sort((a, b) => a.chunkRow - b.chunkRow || a.chunkCol - b.chunkCol);
+  const imgs = sorted.map((c) => `    <img src="${fileNameFor(c)}" alt="第 ${c.chunkRow + 1} 行第 ${c.chunkCol + 1} 列分块">`).join("\n");
+
+  return `<!doctype html>
+<html><head><meta charset="utf-8">
+<title>GGIP 高分辨率拼接结果</title>
+<style>
+  body { margin: 0; background: #111; color: #ccc; font: 12px "Segoe UI", sans-serif; }
+  .info { padding: 8px 14px; background: #000; border-bottom: 1px solid #333; position: sticky; top: 0; }
+  .grid {
+    display: grid;
+    grid-template-columns: ${colWidths.map((w) => `${w}px`).join(" ")};
+    grid-template-rows: ${rowHeights.map((h) => `${h}px`).join(" ")};
+  }
+  .grid img { display: block; width: 100%; height: 100%; }
+</style></head>
+<body>
+  <div class="info">GGIP 高分辨率影像拼接 · ${sourceLabel} · Z${zoom} · 共 ${chunks.length} 个分块无缝拼接 · 用浏览器缩放（Ctrl + 滚轮）查看细节，拖动滚动条平移</div>
+  <div class="grid">
+${imgs}
+  </div>
+</body></html>
+`;
 }
 
 // ── 抓取 / 拼接 / 裁切 / 编码（依赖浏览器 DOM，纯计算函数之外的部分）────────────
@@ -369,4 +449,28 @@ export function cropMosaicCanvas(full: HTMLCanvasElement, plan: MosaicPlan): HTM
   if (!ctx) throw new Error("浏览器不支持画布导出");
   ctx.drawImage(full, -plan.cropX, -plan.cropY);
   return out;
+}
+
+/**
+ * 按多边形形状裁切画布（就地修改）——只有多边形圈选模式才需要，矩形选区
+ * 本身就是裁切范围，不必再套一层形状裁切。`localPolygonPx` 必须是已经换算
+ * 到「这张画布自己」局部坐标系的顶点（分块导出时每块各自减去自己的
+ * `computeChunkOffset`）。用 `destination-in` 合成模式实现：多边形之外的
+ * 像素被清空。PNG 格式下清空即透明；JPEG 没有 alpha 通道，浏览器编码时会把
+ * 透明区域按其内部实现填充为纯色底（通常是黑色），这是浏览器行为不是本函数
+ * 决定的，调用方需要在 UI 上提示这一点。
+ */
+export function maskCanvasToPolygon(canvas: HTMLCanvasElement, localPolygonPx: { x: number; y: number }[]): void {
+  if (localPolygonPx.length < 3) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.beginPath();
+  ctx.moveTo(localPolygonPx[0].x, localPolygonPx[0].y);
+  for (let i = 1; i < localPolygonPx.length; i++) ctx.lineTo(localPolygonPx[i].x, localPolygonPx[i].y);
+  ctx.closePath();
+  ctx.fillStyle = "#000";
+  ctx.fill();
+  ctx.restore();
 }
