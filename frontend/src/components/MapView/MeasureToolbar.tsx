@@ -9,6 +9,7 @@
 
 import { useState } from "react";
 import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
+import { useMosaicStore } from "../../store/mosaicStore";
 
 interface Tool<M extends string> {
   mode: M;
@@ -92,6 +93,18 @@ const QUERY_TOOLS: Tool<QueryMode>[] = [
   },
 ];
 
+const MOSAIC_TOOL: Tool<"mosaic"> = {
+  mode: "mosaic", label: "高分影像拼接导出", hint: "框出矩形区域，按信源最大缩放级别拼接导出高分辨率影像",
+  icon: (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+      <rect x="1.5" y="1.5" width="6" height="6" />
+      <rect x="8.5" y="1.5" width="6" height="6" />
+      <rect x="1.5" y="8.5" width="6" height="6" />
+      <rect x="8.5" y="8.5" width="6" height="6" />
+    </svg>
+  ),
+};
+
 function ToolButton<M extends string>({
   tool, active, onClick, roundTop, roundBottom,
 }: { tool: Tool<M>; active: boolean; onClick: () => void; roundTop?: boolean; roundBottom?: boolean }) {
@@ -143,6 +156,18 @@ export default function MeasureToolbar() {
   const setMeasureMode = useMapStore((s) => s.setMeasureMode);
   const queryMode    = useMapStore((s) => s.queryMode);
   const setQueryMode = useMapStore((s) => s.setQueryMode);
+  const mosaicActive = useMosaicStore((s) => s.active);
+  const setMosaicActive = useMosaicStore((s) => s.setActive);
+
+  // 测量 / 空间查询 / 影像拼接三组工具互斥——这里是三者唯一的开启入口，
+  // 开一个的同时把另外两组都收掉（测量↔查询的互斥早已在 mapStore 里，
+  // 这里补上第三个）。
+  const toggleMeasure = (m: MeasureMode) => { setMosaicActive(false); setMeasureMode(measureMode === m ? "off" : m); };
+  const toggleQuery = (m: QueryMode) => { setMosaicActive(false); setQueryMode(queryMode === m ? "off" : m); };
+  const toggleMosaic = () => {
+    if (!mosaicActive) { setMeasureMode("off"); setQueryMode("off"); }
+    setMosaicActive(!mosaicActive);
+  };
 
   return (
     <div style={{
@@ -164,7 +189,7 @@ export default function MeasureToolbar() {
             key={t.mode}
             tool={t}
             active={measureMode === t.mode}
-            onClick={() => setMeasureMode(measureMode === t.mode ? "off" : t.mode)}
+            onClick={() => toggleMeasure(t.mode)}
             roundTop={i === 0}
             roundBottom={i === MEASURE_TOOLS.length - 1}
           />
@@ -178,11 +203,16 @@ export default function MeasureToolbar() {
             key={t.mode}
             tool={t}
             active={queryMode === t.mode}
-            onClick={() => setQueryMode(queryMode === t.mode ? "off" : t.mode)}
+            onClick={() => toggleQuery(t.mode)}
             roundTop={i === 0}
             roundBottom={i === QUERY_TOOLS.length - 1}
           />
         ))}
+      </div>
+
+      {/* 高分辨率影像拼接导出：独立一组，只有一颗按钮 */}
+      <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
+        <ToolButton tool={MOSAIC_TOOL} active={mosaicActive} onClick={toggleMosaic} roundTop roundBottom />
       </div>
     </div>
   );

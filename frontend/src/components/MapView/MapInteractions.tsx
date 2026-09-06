@@ -39,6 +39,7 @@ import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { useMosaicStore } from "../../store/mosaicStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
 import { fetchShipTrack } from "../../api/ships";
 
@@ -188,6 +189,10 @@ export default function MapInteractions() {
   const anyDisasterPick = nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode || evacPickMode;
   const nukePickRef = useRef(anyDisasterPick);
   nukePickRef.current = anyDisasterPick;
+  // 高分影像拼接工具的拖拽框选，同样的"让位"机制——由 SatelliteMosaicTool 自己处理点击
+  const mosaicActive = useMosaicStore((s) => s.active);
+  const mosaicRef = useRef(mosaicActive);
+  mosaicRef.current = mosaicActive;
 
   // ── 点击路由 ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -196,6 +201,7 @@ export default function MapInteractions() {
     const onClick = (e: maplibregl.MapMouseEvent) => {
       if (queryRef.current !== "off") return;   // 空间查询模式由 SpatialQuery 处理
       if (nukePickRef.current) return;          // 灾害推演作用点取点由对应的 XxxLayer 处理
+      if (mosaicRef.current) return;            // 高分影像拼接的框选由 SatelliteMosaicTool 处理
       if (measureRef.current !== "off") {
         const c = [e.lngLat.lng, e.lngLat.lat];
         setFinished(false);
@@ -278,7 +284,7 @@ export default function MapInteractions() {
 
     let lastMove = 0;
     const onMove = (e: maplibregl.MapMouseEvent) => {
-      if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
+      if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current || mosaicRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
       // 拖拽/缩放过程中不做命中查询（queryRenderedFeatures 在平移时开销大 → 卡顿）
       if (map.isMoving() || map.isZooming() || map.isRotating()) return;
       const now = performance.now();

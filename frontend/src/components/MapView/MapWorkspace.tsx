@@ -80,6 +80,7 @@ import Aircraft3DLayer from "./Aircraft3DLayer";
 import MapInteractions from "./MapInteractions";
 import MapDiagnostics from "./MapDiagnostics";
 import SpatialQuery from "./SpatialQuery";
+import SatelliteMosaicTool from "./SatelliteMosaicTool";
 import MeasureToolbar from "./MeasureToolbar";
 import ScaleBar from "./ScaleBar";
 import LegendBar from "./LegendBar";
@@ -109,6 +110,7 @@ export default function MapWorkspace() {
           <MapInteractions />
           <MapContextMenu />
           <SpatialQuery />
+          <SatelliteMosaicTool />
           <TerrainLayer />
           <GraticuleLayer />
           <TimezoneLayer />
