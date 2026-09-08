@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
 import { useMosaicStore, type MosaicDrawMode } from "../../store/mosaicStore";
+import { useRegionExportStore, type RegionExportDrawMode } from "../../store/regionExportStore";
 
 interface Tool<M extends string> {
   mode: M;
@@ -115,6 +116,27 @@ const MOSAIC_TOOLS: Tool<MosaicDrawMode>[] = [
   },
 ];
 
+const REGION_EXPORT_TOOLS: Tool<RegionExportDrawMode>[] = [
+  {
+    mode: "rect", label: "区域数据·矩形选区", hint: "按住并拖动框出矩形，导出该区域的高程数据/路网/行政区划",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <rect x="2" y="2" width="12" height="12" />
+        <path d="M2 6 L14 6 M2 10 L14 10 M6 2 L6 14 M10 2 L10 14" strokeWidth="0.9" opacity="0.7" />
+      </svg>
+    ),
+  },
+  {
+    mode: "polygon", label: "区域数据·多边形圈选", hint: "单击添加顶点，双击完成（≥3），导出该区域的高程数据/路网/行政区划",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
+        <path d="M3 4 L9 2 L14 7 L11 13 L4 11 Z" />
+        <path d="M5 6 L11 6 M5 9 L10 9" strokeDasharray="none" strokeWidth="0.8" opacity="0.7" />
+      </svg>
+    ),
+  },
+];
+
 function ToolButton<M extends string>({
   tool, active, onClick, roundTop, roundBottom,
 }: { tool: Tool<M>; active: boolean; onClick: () => void; roundTop?: boolean; roundBottom?: boolean }) {
@@ -168,15 +190,27 @@ export default function MeasureToolbar() {
   const setQueryMode = useMapStore((s) => s.setQueryMode);
   const mosaicDrawMode = useMosaicStore((s) => s.drawMode);
   const setMosaicDrawMode = useMosaicStore((s) => s.setDrawMode);
+  const regionExportDrawMode = useRegionExportStore((s) => s.drawMode);
+  const setRegionExportDrawMode = useRegionExportStore((s) => s.setDrawMode);
 
-  // 测量 / 空间查询 / 影像拼接三组工具互斥——这里是三者唯一的开启入口，
-  // 开一个的同时把另外两组都收掉（测量↔查询的互斥早已在 mapStore 里，
-  // 这里补上第三个）。
-  const toggleMeasure = (m: MeasureMode) => { setMosaicDrawMode("off"); setMeasureMode(measureMode === m ? "off" : m); };
-  const toggleQuery = (m: QueryMode) => { setMosaicDrawMode("off"); setQueryMode(queryMode === m ? "off" : m); };
+  // 测量 / 空间查询 / 影像拼接 / 区域数据导出四组工具互斥——这里是四者唯一的
+  // 开启入口，开一个的同时把另外三组都收掉（测量↔查询的互斥早已在 mapStore
+  // 里，这里补上另外两个）。
+  const toggleMeasure = (m: MeasureMode) => {
+    setMosaicDrawMode("off"); setRegionExportDrawMode("off");
+    setMeasureMode(measureMode === m ? "off" : m);
+  };
+  const toggleQuery = (m: QueryMode) => {
+    setMosaicDrawMode("off"); setRegionExportDrawMode("off");
+    setQueryMode(queryMode === m ? "off" : m);
+  };
   const toggleMosaic = (m: MosaicDrawMode) => {
-    if (mosaicDrawMode !== m) { setMeasureMode("off"); setQueryMode("off"); }
+    if (mosaicDrawMode !== m) { setMeasureMode("off"); setQueryMode("off"); setRegionExportDrawMode("off"); }
     setMosaicDrawMode(mosaicDrawMode === m ? "off" : m);
+  };
+  const toggleRegionExport = (m: RegionExportDrawMode) => {
+    if (regionExportDrawMode !== m) { setMeasureMode("off"); setQueryMode("off"); setMosaicDrawMode("off"); }
+    setRegionExportDrawMode(regionExportDrawMode === m ? "off" : m);
   };
 
   return (
@@ -230,6 +264,20 @@ export default function MeasureToolbar() {
             onClick={() => toggleMosaic(t.mode)}
             roundTop={i === 0}
             roundBottom={i === MOSAIC_TOOLS.length - 1}
+          />
+        ))}
+      </div>
+
+      {/* 区域数据导出（高程/路网/行政区划）：矩形拖拽 / 多边形圈选 */}
+      <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
+        {REGION_EXPORT_TOOLS.map((t, i) => (
+          <ToolButton
+            key={t.mode}
+            tool={t}
+            active={regionExportDrawMode === t.mode}
+            onClick={() => toggleRegionExport(t.mode)}
+            roundTop={i === 0}
+            roundBottom={i === REGION_EXPORT_TOOLS.length - 1}
           />
         ))}
       </div>

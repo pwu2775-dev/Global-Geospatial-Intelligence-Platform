@@ -81,6 +81,7 @@ import MapInteractions from "./MapInteractions";
 import MapDiagnostics from "./MapDiagnostics";
 import SpatialQuery from "./SpatialQuery";
 import SatelliteMosaicTool from "./SatelliteMosaicTool";
+import RegionExportTool from "./RegionExportTool";
 import MeasureToolbar from "./MeasureToolbar";
 import ScaleBar from "./ScaleBar";
 import LegendBar from "./LegendBar";
@@ -111,6 +112,7 @@ export default function MapWorkspace() {
           <MapContextMenu />
           <SpatialQuery />
           <SatelliteMosaicTool />
+          <RegionExportTool />
           <TerrainLayer />
           <GraticuleLayer />
           <TimezoneLayer />

@@ -40,6 +40,7 @@ import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useMosaicStore } from "../../store/mosaicStore";
+import { useRegionExportStore } from "../../store/regionExportStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
 import { fetchShipTrack } from "../../api/ships";
 
@@ -193,6 +194,10 @@ export default function MapInteractions() {
   const mosaicDrawMode = useMosaicStore((s) => s.drawMode);
   const mosaicRef = useRef(mosaicDrawMode !== "off");
   mosaicRef.current = mosaicDrawMode !== "off";
+  // 区域数据导出（高程/路网/行政区划）的拖拽框选，同样的"让位"机制
+  const regionExportDrawMode = useRegionExportStore((s) => s.drawMode);
+  const regionExportRef = useRef(regionExportDrawMode !== "off");
+  regionExportRef.current = regionExportDrawMode !== "off";
 
   // ── 点击路由 ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -202,6 +207,7 @@ export default function MapInteractions() {
       if (queryRef.current !== "off") return;   // 空间查询模式由 SpatialQuery 处理
       if (nukePickRef.current) return;          // 灾害推演作用点取点由对应的 XxxLayer 处理
       if (mosaicRef.current) return;            // 高分影像拼接的框选由 SatelliteMosaicTool 处理
+      if (regionExportRef.current) return;      // 区域数据导出的框选由 RegionExportTool 处理
       if (measureRef.current !== "off") {
         const c = [e.lngLat.lng, e.lngLat.lat];
         setFinished(false);
@@ -284,7 +290,7 @@ export default function MapInteractions() {
 
     let lastMove = 0;
     const onMove = (e: maplibregl.MapMouseEvent) => {
-      if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current || mosaicRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
+      if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current || mosaicRef.current || regionExportRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
       // 拖拽/缩放过程中不做命中查询（queryRenderedFeatures 在平移时开销大 → 卡顿）
       if (map.isMoving() || map.isZooming() || map.isRotating()) return;
       const now = performance.now();

@@ -1401,7 +1401,17 @@ async def elevation(path: str = Query(...), samples: int = Query(80, ge=2, le=10
 
 async def _fetch_elevation_batch(lats: list[float], lons: list[float]) -> list[float | None] | None:
     """批量取高程(Open-Meteo，免密钥)，按 100 点分块+退避重试+限流间隔。
-    返回顺序与输入一致；整体失败（重试耗尽）返回 None，调用方据此判断 502。"""
+    返回顺序与输入一致；整体失败（重试耗尽）返回 None，调用方据此判断 502。
+
+    2026-09-08 修复：Open-Meteo 免费额度是按分钟计的滑动窗口限流（非"请求间隔
+    太密"这种可以靠短退避绕开的限流），实测在旧版 0.4s 间隔 + 1.2s 起步的退避
+    下，请求数一旦超过约 5~6 个 100 点分块（约 500~600 点）就会持续 429，且
+    3 次重试（1.2/2.4/3.6s）都不足以等到窗口重置，导致大网格请求（本函数原本
+    只服务 viewshed，其 3000 点上限对应 30 个分块，同样会踩中——只是此前没人
+    凑够这个规模去触发）整体失败。改为：区分 429（按滑动窗口重置的量级退避，
+    而不是"重试快一点"）与其它瞬时错误（沿用短退避）；分块间隔加大到 1.0s
+    降低触发 429 的概率。这会让大网格请求明显变慢，但对"一次性导出"这类场景
+    是可接受的取舍——慢但可靠，好过快但经常整体失败。"""
     elevs: list[float | None] = []
     try:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -1415,12 +1425,19 @@ async def _fetch_elevation_batch(lats: list[float], lons: list[float]) -> list[f
                         r.raise_for_status()
                         elevs.extend(r.json().get("elevation", []))
                         break
+                    except httpx.HTTPStatusError as exc:
+                        if attempt == 2:
+                            return None
+                        if exc.response.status_code == 429:
+                            await asyncio.sleep(15.0 * (attempt + 1))  # 滑动窗口限流，短退避没用
+                        else:
+                            await asyncio.sleep(1.2 * (attempt + 1))
                     except Exception:
                         if attempt == 2:
                             return None
                         await asyncio.sleep(1.2 * (attempt + 1))   # 退避重试
                 if ci < len(chunks) - 1:
-                    await asyncio.sleep(0.4)                        # 限流间隔，避免 429
+                    await asyncio.sleep(1.0)                        # 限流间隔，避免 429
     except Exception:  # noqa: BLE001
         return None
     return elevs
@@ -1450,6 +1467,45 @@ async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=
     res = {"rows": out_rows, "bbox": [w, s, e, n]}
     _cache[key] = (now, res)
     return res
+
+
+@router.get("/elevation-grid")
+async def elevation_grid(
+    bbox: str = Query(..., description="w,s,e,n"),
+    cols: int = Query(60, ge=4, le=90),
+    rows: int = Query(60, ge=4, le=90),
+):
+    """区域高程网格（Open-Meteo，SRTM 基础约 90m 分辨率），供「区域数据导出」的
+    ASCII Grid（.asc）导出使用——与首页装饰用的 /terrain-relief 是两个独立端点：
+    后者行列上限低（24×100）且缓存 7 天，语义上是"首页地标浮雕块"，本端点专门
+    服务真实数据导出。行列上限定为 90（8100 点，81 个 100 点分块）——2026-09-08
+    实测 Open-Meteo 免费额度是按分钟计的滑动窗口限流，更大的网格即使加长退避
+    也无法在合理时间内可靠完成（见 _fetch_elevation_batch 的修复说明），90 是
+    "能在约 80~100 秒内稳定拿到完整数据"与"网格分辨率"之间的实测取舍，不是
+    随意设的数字。不缓存（导出场景参数组合发散，缓存命中率低，反而占内存）。
+    row/col 顺序与 /terrain-relief 一致：out_rows[0] 是选区最南一行，逐行
+    往北——ASCII Grid 文件要求从北到南书写，前端负责在写文件时反转行顺序，
+    这里保持与既有端点
+    一致的原始语义不额外处理。"""
+    try:
+        w, s, e, n = [float(x) for x in bbox.split(",")]
+    except ValueError:
+        return client_error({"rows": [], "error": "bbox 格式错误"})
+    if not (-180 <= w < e <= 180 and -90 <= s < n <= 90):
+        return client_error({"rows": [], "error": "bbox 无效"})
+    if (n - s) > 3.0 + 1e-6 or (e - w) > 3.0 + 1e-6:
+        return client_error({"rows": [], "error": "选区跨度不得超过 3°，请缩小选区"})
+
+    lats = [s + (n - s) * j / (rows - 1) for j in range(rows)]
+    lons = [w + (e - w) * i / (cols - 1) for i in range(cols)]
+    grid_lat = [la for la in lats for _ in lons]
+    grid_lon = [lo for _ in lats for lo in lons]
+    elevs = await _fetch_elevation_batch(grid_lat, grid_lon)
+    if elevs is None:
+        return upstream_error({"rows": [], "error": "高程获取失败"})
+    out_rows = [[(elevs[j * cols + i] if j * cols + i < len(elevs) and elevs[j * cols + i] is not None else None)
+                 for i in range(cols)] for j in range(rows)]
+    return {"rows": out_rows, "bbox": [w, s, e, n], "cols": cols, "rows_n": rows}
 
 
 # ── 通视/视域分析（Viewshed / Line-of-Sight）────────────────────────────────────
