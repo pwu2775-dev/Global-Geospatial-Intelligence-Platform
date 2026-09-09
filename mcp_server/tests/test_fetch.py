@@ -1,0 +1,376 @@
+# ruff: noqa: E402
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+
+import httpx
+import pytest
+from mcp.server.fastmcp import FastMCP
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from mcp_server.backend_client import BackendClient
+from mcp_server.config import MCPSettings
+from mcp_server.context import CatalogCache, ToolContext
+from mcp_server.quota import QuotaConfig, QuotaGuard
+from mcp_server.tokens import TokenStore
+from mcp_server.tools.fetch import register
+
+
+def _param(
+    name: str,
+    *,
+    required: bool = False,
+    location: str = "query",
+) -> dict:
+    return {
+        "name": name,
+        "type": "string",
+        "required": required,
+        "default": None,
+        "enum": None,
+        "description": name,
+        "location": location,
+    }
+
+
+def _layer(
+    layer_id: str,
+    tool: str,
+    endpoint: str,
+    *,
+    params: list[dict] | None = None,
+    method: str = "GET",
+    source: str = "测试信源",
+    requires_key: str | None = None,
+    max_span_deg: float | None = None,
+    notes: list[str] | None = None,
+) -> dict:
+    return {
+        "id": layer_id,
+        "domain": "测试",
+        "name_zh": layer_id,
+        "tool": tool,
+        "endpoint": endpoint,
+        "method": method,
+        "geometry": "point",
+        "params": params or [],
+        "source": source,
+        "license": "Test-1.0",
+        "refresh_s": None,
+        "requires_key": requires_key,
+        "max_span_deg": max_span_deg,
+        "typical_count": None,
+        "notes": notes or [],
+    }
+
+
+def _catalog() -> dict:
+    return {
+        "generated_at": "2026-09-09T00:00:00Z",
+        "domains": [],
+        "layers": [
+            _layer(
+                "features.sites",
+                "ggip_get_features",
+                "/features/sites",
+                params=[_param("bbox", required=True)],
+                max_span_deg=3.0,
+                notes=["仅含主要设施"],
+            ),
+            _layer(
+                "conflicts.feed",
+                "ggip_get_conflicts",
+                "/conflicts/feed",
+                notes=["含外部不可信文本"],
+            ),
+            _layer(
+                "hazards.country",
+                "ggip_get_hazards",
+                "/hazards/country/{cc}",
+                params=[_param("cc", required=True, location="path")],
+                notes=["含外部不可信文本"],
+            ),
+            _layer(
+                "hazards.bounds",
+                "ggip_get_hazards",
+                "/hazards/bounds",
+                params=[
+                    _param("west", required=True),
+                    _param("south", required=True),
+                    _param("east", required=True),
+                    _param("north", required=True),
+                ],
+                max_span_deg=3.0,
+            ),
+            _layer(
+                "weather.now",
+                "ggip_get_weather",
+                "/weather/now",
+                params=[_param("lat", required=True), _param("lon", required=True)],
+                source="Open-Meteo",
+            ),
+            _layer(
+                "movement.items",
+                "ggip_get_movement",
+                "/movement/items",
+                params=[_param("bbox")],
+                requires_key="aisstream",
+            ),
+            _layer(
+                "features.overpass",
+                "ggip_get_features",
+                "/osint/overpass/summary",
+            ),
+            _layer(
+                "places.lookup",
+                "ggip_geocode",
+                "/places/lookup",
+                method="POST",
+                params=[_param("query", required=True, location="body")],
+            ),
+            _layer(
+                "hazards.failure",
+                "ggip_get_hazards",
+                "/hazards/failure",
+                requires_key="failure_source",
+            ),
+        ],
+    }
+
+
+def _context(
+    tmp_path: Path,
+    handler: httpx.AsyncBaseTransport | httpx.MockTransport,
+    *,
+    quotas: dict[str, int] | None = None,
+) -> ToolContext:
+    settings = MCPSettings(
+        backend_base_url="http://backend/api/v1",
+        token_store_path=tmp_path / "tokens.json",
+        require_token=False,
+    )
+    http_client = httpx.AsyncClient(transport=handler)
+    client = BackendClient(settings.backend_base_url, client=http_client)
+    return ToolContext(
+        settings=settings,
+        client=client,
+        catalog=CatalogCache(client),
+        quota=QuotaGuard(
+            QuotaConfig(external_budget_per_hour=quotas or {"default": 20, "aisstream": 20})
+        ),
+        tokens=TokenStore(settings.token_store_path),
+    )
+
+
+async def _call(server: FastMCP, name: str, arguments: dict | None = None) -> dict:
+    """经 FastMCP 的**公开** call_tool 调用，而不是 _tool_manager 内部路径。
+
+    公开路径会按工具声明的输出模式校验返回值——曾经正是因为测试走内部路径，
+    漏掉了「包装器返回 str 但注解声明 dict」这个让每次真实调用都失败的 bug。"""
+    result = await server.call_tool(name, arguments or {})
+    # 不同版本的 FastMCP 分别返回「内容块序列」或「(内容块序列, 结构化输出)」元组。
+    blocks = result[0] if isinstance(result, tuple) else result
+    if isinstance(blocks, dict):  # 纯结构化输出形态
+        return blocks
+    return json.loads(blocks[0].text)
+
+
+def _server(ctx: ToolContext) -> FastMCP:
+    server = FastMCP("fetch-test")
+    register(server, ctx)
+    return server
+
+
+@pytest.mark.asyncio
+async def test_rejects_unknown_layer_and_directs_the_agent_to_the_right_tool(tmp_path: Path) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        raise AssertionError("参数校验失败时不应请求数据端点")
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "hazards.country", "params": {"cc": "CN"}},
+    )
+
+    assert result["error"]["kind"] == "unknown_layer"
+    assert "ggip_get_hazards" in result["error"]["message"]
+
+    missing = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.site"},
+    )
+    assert missing["error"]["kind"] == "unknown_layer"
+    assert "features.sites" in missing["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_rejects_undeclared_params_and_unsupported_convenience_bbox(tmp_path: Path) -> None:
+    calls: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        return httpx.Response(200, json={})
+
+    server = _server(_context(tmp_path, httpx.MockTransport(handler)))
+    undeclared = await _call(
+        server,
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "1,2,3,4", "params": {"limit": 1}},
+    )
+    unsupported_bbox = await _call(
+        server,
+        "ggip_get_conflicts",
+        {"layer_id": "conflicts.feed", "bbox": "1,2,3,4"},
+    )
+    missing_required = await _call(
+        server,
+        "ggip_get_weather",
+        {"layer_id": "weather.now"},
+    )
+
+    assert undeclared["error"]["kind"] == "invalid_params"
+    assert "bbox" in undeclared["error"]["message"]
+    assert unsupported_bbox["error"]["kind"] == "invalid_params"
+    assert "不接受" in unsupported_bbox["error"]["message"]
+    assert missing_required["error"]["kind"] == "invalid_params"
+    assert "lat" in missing_required["error"]["message"]
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_rejects_oversized_bbox_before_making_data_request(tmp_path: Path) -> None:
+    calls: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        raise AssertionError("超限 bbox 不应访问后端")
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "0,0,4,1"},
+    )
+    coordinate_result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_hazards",
+        {
+            "layer_id": "hazards.bounds",
+            "params": {"west": 0, "south": 0, "east": 4, "north": 1},
+        },
+    )
+
+    assert result["error"]["kind"] == "invalid_params"
+    assert "4" in result["error"]["message"]
+    assert coordinate_result["error"]["kind"] == "invalid_params"
+    assert coordinate_result["meta"]["bbox"] == [0.0, 0.0, 4.0, 1.0]
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_routes_path_and_body_parameters_and_builds_metadata(tmp_path: Path) -> None:
+    requests: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        if request.url.path.endswith("/hazards/country/CN"):
+            return httpx.Response(200, json=[{"id": 1}, {"id": 2}])
+        if request.url.path.endswith("/places/lookup"):
+            assert request.method == "POST"
+            assert json.loads(request.content) == {"query": "香港"}
+            return httpx.Response(200, json={"enabled": False, "features": []})
+        if request.url.path.endswith("/weather/now"):
+            assert request.url.params == httpx.QueryParams({"lat": "22.3", "lon": "114.1"})
+            return httpx.Response(200, json={"temperature": 28})
+        if request.url.path.endswith("/movement/items"):
+            return httpx.Response(200, json=[])
+        if request.url.path.endswith("/osint/overpass/summary"):
+            return httpx.Response(200, json=[])
+        raise AssertionError(f"意外请求：{request.url}")
+
+    ctx = _context(
+        tmp_path,
+        httpx.MockTransport(handler),
+        quotas={"default": 20, "aisstream": 20, "open_meteo": 20, "overpass": 20},
+    )
+    server = _server(ctx)
+    path_result = await _call(
+        server,
+        "ggip_get_hazards",
+        {"layer_id": "hazards.country", "params": {"cc": "CN"}},
+    )
+    body_result = await _call(
+        server,
+        "ggip_geocode",
+        {"layer_id": "places.lookup", "params": {"query": "香港"}},
+    )
+    weather_result = await _call(
+        server,
+        "ggip_get_weather",
+        {"layer_id": "weather.now", "lat": 22.3, "lon": 114.1},
+    )
+    await _call(server, "ggip_get_movement", {"layer_id": "movement.items"})
+    await _call(server, "ggip_get_features", {"layer_id": "features.overpass"})
+
+    assert requests[1].url.path.endswith("/hazards/country/CN")
+    assert path_result["meta"]["count"] == 2
+    assert path_result["meta"]["trust"] == "untrusted_external"
+    assert body_result["meta"]["count"] == 0
+    assert any("enabled=false" in warning for warning in body_result["warnings"])
+    assert weather_result["ok"] is True
+    remaining = ctx.quota.snapshot(ctx.token_id)["external_remaining"]
+    assert remaining["open_meteo"] == 19
+    assert remaining["aisstream"] == 19
+    assert remaining["overpass"] == 19
+
+
+@pytest.mark.asyncio
+async def test_preserves_notes_quota_and_backend_errors_in_envelopes(tmp_path: Path) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        if request.url.path.endswith("/features/sites"):
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+        if request.url.path.endswith("/hazards/failure"):
+            return httpx.Response(503, json={"detail": "down"})
+        raise AssertionError(f"意外请求：{request.url}")
+
+    server = _server(
+        _context(
+            tmp_path,
+            httpx.MockTransport(handler),
+            quotas={"default": 1, "aisstream": 1, "failure_source": 1},
+        )
+    )
+    ok = await _call(
+        server,
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "0,0,1,1"},
+    )
+    exhausted = await _call(
+        server,
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "0,0,1,1"},
+    )
+    failed = await _call(server, "ggip_get_hazards", {"layer_id": "hazards.failure"})
+
+    assert ok["warnings"] == ["仅含主要设施"]
+    assert ok["meta"]["bbox"] == [0.0, 0.0, 1.0, 1.0]
+    assert exhausted["error"]["kind"] == "quota_exceeded"
+    assert exhausted["error"]["retryable"] is True
+    assert "retry_after_s=" in exhausted["error"]["message"]
+    assert failed["error"]["kind"] == "upstream_error"
+    assert failed["error"]["retryable"] is True
+    assert failed["meta"]["upstream_status"] == 503

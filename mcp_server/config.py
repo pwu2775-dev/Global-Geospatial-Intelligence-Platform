@@ -1,0 +1,77 @@
+"""MCP 进程的最小配置加载入口。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import os
+from pathlib import Path
+
+
+_REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
+_DEFAULT_TOKEN_STORE = _REPOSITORY_ROOT / "backend" / "data" / "mcp_tokens.json"
+_DEFAULT_EXTERNAL_BUDGET = {
+    "overpass": 60,
+    "open_meteo": 120,
+    "acled": 30,
+    "default": 200,
+}
+
+
+@dataclass(frozen=True)
+class MCPSettings:
+    """集中保存会影响安全边界和外部信源压力的 MCP 运行参数。"""
+
+    backend_base_url: str = "http://127.0.0.1:8000/api/v1"
+    timeout_s: float = 30.0
+    token_store_path: Path = _DEFAULT_TOKEN_STORE
+    require_token: bool = True
+    calls_per_minute: int = 60
+    external_budget_per_hour: dict[str, int] = field(
+        default_factory=lambda: dict(_DEFAULT_EXTERNAL_BUDGET)
+    )
+
+
+def load_settings() -> MCPSettings:
+    """从环境读取显式覆盖；错误值直接失败以免安全配置悄悄失效。"""
+    return MCPSettings(
+        backend_base_url=os.environ.get(
+            "GGIP_MCP_BACKEND_URL", "http://127.0.0.1:8000/api/v1"
+        ),
+        timeout_s=_float_env("GGIP_MCP_TIMEOUT_S", 30.0),
+        token_store_path=Path(os.environ.get("GGIP_MCP_TOKEN_STORE", str(_DEFAULT_TOKEN_STORE))).expanduser(),
+        require_token=_bool_env("GGIP_MCP_REQUIRE_TOKEN", True),
+        calls_per_minute=_int_env("GGIP_MCP_CALLS_PER_MINUTE", 60),
+        external_budget_per_hour=dict(_DEFAULT_EXTERNAL_BUDGET),
+    )
+
+
+def _float_env(name: str, default: float) -> float:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except ValueError as exc:
+        raise ValueError(f"环境变量 {name} 必须是浮点数，实际值为 {value!r}") from exc
+
+
+def _int_env(name: str, default: int) -> int:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ValueError(f"环境变量 {name} 必须是整数，实际值为 {value!r}") from exc
+
+
+def _bool_env(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"环境变量 {name} 必须是布尔值，实际值为 {value!r}")

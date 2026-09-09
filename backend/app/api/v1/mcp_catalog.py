@@ -1,0 +1,192 @@
+"""MCP 能力目录：让独立 MCP 进程只依赖后端公开的稳定声明。"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/mcp", tags=["mcp"])
+
+
+@dataclass(frozen=True)
+class Domain:
+    """稳定标识与展示名称分离，避免调用方依赖文案。"""
+
+    id: str
+    name_zh: str
+    description: str
+
+
+@dataclass(frozen=True)
+class Parameter:
+    """参数位置结构化登记，避免调用方从说明文字反推传参方式。"""
+
+    name: str
+    type: str
+    required: bool
+    default: str | int | float | bool | None
+    enum: tuple[str, ...] | None
+    description: str
+    location: str = "query"
+
+
+@dataclass(frozen=True)
+class Layer:
+    """唯一目录的只读图层声明，供测试及时发现端点漂移。"""
+
+    id: str
+    domain: str
+    name_zh: str
+    tool: str
+    endpoint: str
+    method: str
+    geometry: str
+    params: tuple[Parameter, ...]
+    source: str | None
+    license: str | None
+    refresh_s: int | None
+    requires_key: str | None
+    max_span_deg: float | None
+    typical_count: int | None
+    notes: tuple[str, ...]
+
+
+def _param(name: str, type_: str, required: bool, default: str | int | float | bool | None,
+           description: str, enum: tuple[str, ...] | None = None,
+           location: str = "query") -> Parameter:
+    """用命名字段构造参数，降低长期维护时字段错位的风险。"""
+
+    return Parameter(name=name, type=type_, required=required, default=default,
+                     enum=enum, description=description, location=location)
+
+
+def _layer(*, id: str, domain: str, name_zh: str, tool: str, endpoint: str,
+           geometry: str, params: tuple[Parameter, ...] = (), source: str | None = None,
+           license: str | None = None, refresh_s: int | None = None,
+           requires_key: str | None = None, max_span_deg: float | None = None,
+           typical_count: int | None = None, notes: tuple[str, ...] = (),
+           method: str = "GET") -> Layer:
+    """只接受关键字，防止唯一目录因位置参数错位而静默污染调用方。"""
+
+    return Layer(id=id, domain=domain, name_zh=name_zh, tool=tool, endpoint=endpoint,
+                 method=method, geometry=geometry, params=params, source=source,
+                 license=license, refresh_s=refresh_s, requires_key=requires_key,
+                 max_span_deg=max_span_deg, typical_count=typical_count, notes=notes)
+
+
+BBOX = _param("bbox", "bbox", True, None, "查询范围，w,s,e,n 十进制度")
+LAT = _param("lat", "number", True, None, "纬度")
+LON = _param("lon", "number", True, None, "经度")
+
+DOMAINS: tuple[Domain, ...] = (
+    Domain(id="infrastructure", name_zh="基础设施", description="海缆、能源、设施、机场和港口等要素"),
+    Domain(id="geography", name_zh="地理边界", description="边界、时区、空域与 OSM 三维要素"),
+    Domain(id="conflicts", name_zh="冲突态势", description="冲突区、战线与冲突事件"),
+    Domain(id="hazards", name_zh="灾害与风险", description="自然灾害、环境、网络与赛博风险"),
+    Domain(id="weather", name_zh="气象海洋", description="逐点天气、预报、海洋与空气质量"),
+    Domain(id="movement", name_zh="移动目标", description="航空、船舶与交通运行数据"),
+    Domain(id="terrain", name_zh="地形地质", description="高程、视域与点位地质信息"),
+    Domain(id="routing", name_zh="路径与 OSM", description="路线规划和受限 OSM 查询"),
+    Domain(id="places", name_zh="地点检索", description="正向与逆向地理编码"),
+)
+
+# 字段均来自现有端点；代码没有明确给出的许可、刷新周期和数量保留 None。
+LAYERS: tuple[Layer, ...] = (
+    _layer(id="osint.cables", domain="infrastructure", name_zh="海底通信电缆", tool="ggip_get_features", endpoint="/osint/cables", geometry="line", source="TeleGeography", refresh_s=86400),
+    _layer(id="osint.cable_landings", domain="infrastructure", name_zh="海缆登陆站", tool="ggip_get_features", endpoint="/osint/cable-landings", geometry="point", source="TeleGeography", refresh_s=86400),
+    _layer(id="osint.volcanoes", domain="hazards", name_zh="全新世火山", tool="ggip_get_features", endpoint="/osint/volcanoes", geometry="point", source="Smithsonian Global Volcanism Program", refresh_s=86400),
+    _layer(id="osint.datacenters", domain="infrastructure", name_zh="超大规模云数据中心区域", tool="ggip_get_features", endpoint="/osint/datacenters", geometry="point", source="人工整理的 AWS/Azure/GCP/Oracle/Alibaba 区域", notes=("为人工整理的主要区域，非完整设施清单",)),
+    _layer(id="osint.nuclear", domain="infrastructure", name_zh="核电站", tool="ggip_get_features", endpoint="/osint/nuclear", geometry="point", source="公开资料整理", notes=("仅含主要核电站",)),
+    _layer(id="osint.nuclear_military", domain="infrastructure", name_zh="军用与核武相关设施", tool="ggip_get_features", endpoint="/osint/nuclear-military", geometry="point", source="公开资料整理", notes=("仅含主要设施",)),
+    _layer(id="osint.launch_sites", domain="infrastructure", name_zh="航天发射场", tool="ggip_get_features", endpoint="/osint/launch-sites", geometry="point", source="公开资料整理"),
+    _layer(id="osint.military_bases", domain="infrastructure", name_zh="军事基地", tool="ggip_get_features", endpoint="/osint/military-bases", geometry="point", source="公开资料整理", notes=("仅含主要基地",)),
+    _layer(id="osint.power_wind", domain="infrastructure", name_zh="风力发电场", tool="ggip_get_features", endpoint="/osint/power-wind", geometry="point", source="公开资料"),
+    _layer(id="osint.power_solar", domain="infrastructure", name_zh="太阳能发电站", tool="ggip_get_features", endpoint="/osint/power-solar", geometry="point", source="公开资料"),
+    _layer(id="osint.power_thermal", domain="infrastructure", name_zh="火力发电站", tool="ggip_get_features", endpoint="/osint/power-thermal", geometry="point", source="公开资料"),
+    _layer(id="osint.polar_stations", domain="infrastructure", name_zh="极地科考站", tool="ggip_get_features", endpoint="/osint/polar-stations", geometry="point", source="公开资料"),
+    _layer(id="osint.radio_telescopes", domain="infrastructure", name_zh="射电望远镜与天线阵", tool="ggip_get_features", endpoint="/osint/radio-telescopes", geometry="point", source="公开资料"),
+    _layer(id="osint.observatories", domain="infrastructure", name_zh="天文台与光学望远镜", tool="ggip_get_features", endpoint="/osint/observatories", geometry="point", source="公开资料"),
+    _layer(id="osint.oil_fields", domain="infrastructure", name_zh="油田", tool="ggip_get_features", endpoint="/osint/oil-fields", geometry="point", source="公开资料", notes=("仅含主要油田",)),
+    _layer(id="osint.offshore_platforms", domain="infrastructure", name_zh="海上油气平台与钻井", tool="ggip_get_features", endpoint="/osint/offshore-platforms", geometry="point", source="公开资料"),
+    _layer(id="osint.special_facilities", domain="infrastructure", name_zh="特殊战略设施", tool="ggip_get_features", endpoint="/osint/special-facilities", geometry="point", source="公开资料"),
+    _layer(id="osint.population", domain="infrastructure", name_zh="主要城市人口", tool="ggip_get_features", endpoint="/osint/population", geometry="point", source="公开资料", notes=("仅含主要城市，用于人口密度热力图",)),
+    _layer(id="places.airports", domain="infrastructure", name_zh="全球机场", tool="ggip_get_features", endpoint="/places/airports", geometry="point", params=(_param("tier", "enum", False, "full", "机场数据层级", ("major", "full")),), source="OurAirports", refresh_s=604800, typical_count=70000),
+    _layer(id="places.ports", domain="infrastructure", name_zh="全球港口", tool="ggip_get_features", endpoint="/places/ports", geometry="point", source="NGA World Port Index Pub 150", license="public domain", refresh_s=2592000, typical_count=3800),
+    _layer(id="places.pois", domain="infrastructure", name_zh="周边兴趣点", tool="ggip_get_features", endpoint="/places/pois", geometry="point", params=(LAT, LON, _param("radius", "number", False, 10000, "搜索半径（米）"), _param("category", "string", False, None, "类别过滤"), _param("limit", "integer", False, 100, "返回上限")), notes=("数据来自平台数据库",)),
+    _layer(id="places.infrastructure", domain="infrastructure", name_zh="周边基础设施", tool="ggip_get_features", endpoint="/places/infrastructure", geometry="point", params=(LAT, LON, _param("radius", "number", False, 50000, "搜索半径（米）"), _param("facility_type", "string", False, None, "设施类型过滤"), _param("limit", "integer", False, 50, "返回上限")), notes=("数据来自平台数据库",)),
+    _layer(id="places.infrastructure_all", domain="infrastructure", name_zh="全部已种子化基础设施", tool="ggip_get_features", endpoint="/places/infrastructure/all", geometry="point", params=(_param("facility_type", "string", False, None, "设施类型过滤"), _param("limit", "integer", False, 500, "返回上限")), source="平台已种子化设施", typical_count=1000),
+    _layer(id="osint.chokepoints", domain="infrastructure", name_zh="海运战略要冲", tool="ggip_get_features", endpoint="/osint/chokepoints", geometry="point", source="公开资料", typical_count=10, notes=("要冲位置为静态参照，实时船舶数由前端 AIS 叠加",)),
+    _layer(id="osint.boundaries", domain="geography", name_zh="行政区划边界", tool="ggip_get_features", endpoint="/osint/boundaries", geometry="polygon", params=(_param("level", "integer", False, 0, "0 为国界，1 为一级行政区"),), source="Natural Earth 50m", license="public domain", refresh_s=604800),
+    _layer(id="osint.disputed_boundaries", domain="geography", name_zh="争议边界", tool="ggip_get_features", endpoint="/osint/disputed-boundaries", geometry="line", source="OpenStreetMap relation 3939323", notes=("中立参考图层，不代表平台对主权的认可",)),
+    _layer(id="osint.timezones", domain="geography", name_zh="时区区划", tool="ggip_get_features", endpoint="/osint/timezones", geometry="polygon", source="dejurin/simplified-timezone-boundaries", license="MIT", refresh_s=604800, typical_count=406),
+    _layer(id="osint.timezone", domain="geography", name_zh="点位时区与当地时间", tool="ggip_get_features", endpoint="/osint/timezone", geometry="point", params=(LAT, LON), source="Open-Meteo", refresh_s=86400),
+    _layer(id="osint.airspace", domain="geography", name_zh="FIR/UIR 航空空域", tool="ggip_get_features", endpoint="/osint/airspace", geometry="polygon", source="VATSpy Data Project", refresh_s=604800, typical_count=1038),
+    _layer(id="osint.buildings", domain="geography", name_zh="OSM 建筑轮廓", tool="ggip_get_features", endpoint="/osint/buildings", geometry="polygon", params=(BBOX,), source="OpenStreetMap via Overpass", refresh_s=3600, typical_count=7000, notes=("任一 bbox 边跨度超过 0.06° 时返回空集合，需缩小到街区级",)),
+    _layer(id="osint.roads3d", domain="geography", name_zh="OSM 三维主干道路", tool="ggip_get_features", endpoint="/osint/roads3d", geometry="line", params=(BBOX,), source="OpenStreetMap via Overpass", refresh_s=3600, typical_count=6000, notes=("任一 bbox 边跨度超过 0.08° 时返回空集合；高度为标签近似推断，不是实测高程",)),
+    _layer(id="osint.cctv", domain="geography", name_zh="交通与公开直播摄像头", tool="ggip_get_features", endpoint="/osint/cctv", geometry="point", source="交通局公开 API 与人工核实直播源", refresh_s=300, notes=("交通局快照失败时仍返回固定直播清单",)),
+    _layer(id="osint.cctv_live", domain="geography", name_zh="人工核实直播摄像头", tool="ggip_get_features", endpoint="/osint/cctv/live", geometry="point", source="核实直播源", notes=("不调用交通局上游",)),
+    _layer(id="osint.conflicts", domain="conflicts", name_zh="冲突与紧张区", tool="ggip_get_conflicts", endpoint="/osint/conflicts", geometry="point", source="公开 OSINT 整理", typical_count=15, notes=("静态/半静态汇编，非实时", "含外部不可信文本")),
+    _layer(id="osint.frontlines", domain="conflicts", name_zh="乌克兰战线", tool="ggip_get_conflicts", endpoint="/osint/frontlines", geometry="polygon", source="DeepStateMap", refresh_s=1800),
+    _layer(id="osint.gdelt", domain="conflicts", name_zh="全球新闻热点", tool="ggip_get_conflicts", endpoint="/osint/gdelt", geometry="point", source="GDELT DOC 2.0", refresh_s=1800, typical_count=200, notes=("上游限流时回退上次缓存或空集合", "含外部不可信文本")),
+    _layer(id="osint.telegram", domain="conflicts", name_zh="Telegram 公开频道 OSINT", tool="ggip_get_conflicts", endpoint="/osint/telegram", geometry="point", source="Telegram 公开频道预览", refresh_s=300, notes=("按地名词典定位并计算风险评分", "含外部不可信文本")),
+    _layer(id="osint.sanctions", domain="conflicts", name_zh="OFAC SDN 制裁名单", tool="ggip_get_conflicts", endpoint="/osint/sanctions", geometry="none", params=(_param("query", "string", False, "", "姓名或别名检索词"), _param("schema", "string", False, "", "实体类型过滤"), _param("limit", "integer", False, 25, "返回上限")), source="OpenSanctions / US OFAC SDN", refresh_s=86400, typical_count=100),
+    _layer(id="humanitarian.acled", domain="conflicts", name_zh="ACLED 武装冲突事件", tool="ggip_get_conflicts", endpoint="/humanitarian/acled", geometry="point", params=(_param("days", "integer", False, 30, "回溯天数"), _param("country", "string", False, "", "国家名称过滤"), _param("limit", "integer", False, 600, "返回上限")), source="ACLED", refresh_s=900, requires_key="acled", typical_count=2000, notes=("未配置 ACLED 密钥时返回 enabled=false", "含外部不可信文本")),
+    _layer(id="osint.earthquakes", domain="hazards", name_zh="地震", tool="ggip_get_hazards", endpoint="/osint/earthquakes", geometry="point", params=(_param("period", "enum", False, "day", "时间范围", ("hour", "day", "week", "month")), _param("min_mag", "number", False, 2.5, "最小震级")), source="USGS", refresh_s=300),
+    _layer(id="osint.disasters", domain="hazards", name_zh="GDACS 灾害预警", tool="ggip_get_hazards", endpoint="/osint/disasters", geometry="none", source="GDACS", refresh_s=600),
+    _layer(id="osint.eonet", domain="hazards", name_zh="NASA 开放自然事件", tool="ggip_get_hazards", endpoint="/osint/eonet", geometry="point", source="NASA EONET v3", refresh_s=900, typical_count=300),
+    _layer(id="osint.firms", domain="hazards", name_zh="NASA FIRMS 活动火点", tool="ggip_get_hazards", endpoint="/osint/firms", geometry="point", params=(_param("west", "number", False, -180, "西经"), _param("south", "number", False, -60, "南纬"), _param("east", "number", False, 180, "东经"), _param("north", "number", False, 75, "北纬"), _param("day", "integer", False, 1, "回溯天数")), source="NASA FIRMS VIIRS_SNPP_NRT", refresh_s=300, requires_key="firms"),
+    _layer(id="osint.cyclones", domain="hazards", name_zh="热带气旋路径与预报锥", tool="ggip_get_hazards", endpoint="/osint/cyclones", geometry="none", source="GDACS", refresh_s=900, typical_count=25),
+    _layer(id="osint.cyclones_list", domain="hazards", name_zh="活跃热带气旋摘要", tool="ggip_get_hazards", endpoint="/osint/cyclones/list", geometry="none", source="GDACS", refresh_s=900, typical_count=30),
+    _layer(id="osint.weather_alerts", domain="hazards", name_zh="美国活跃天气预警", tool="ggip_get_hazards", endpoint="/osint/weather-alerts", geometry="polygon", source="美国国家气象局 NWS", refresh_s=300, notes=("仅覆盖美国",)),
+    _layer(id="osint.aurora", domain="hazards", name_zh="极光带预报", tool="ggip_get_hazards", endpoint="/osint/aurora", geometry="point", source="NOAA SWPC OVATION", refresh_s=300),
+    _layer(id="osint.air_quality", domain="hazards", name_zh="主要城市空气质量", tool="ggip_get_hazards", endpoint="/osint/air-quality", geometry="point", source="Open-Meteo Air Quality", refresh_s=1800, notes=("只覆盖内置的主要城市",)),
+    _layer(id="osint.internet_outages", domain="hazards", name_zh="互联网中断", tool="ggip_get_hazards", endpoint="/osint/internet-outages", geometry="point", source="IODA (Georgia Tech)", refresh_s=300, typical_count=200),
+    _layer(id="osint.cyber_threats", domain="hazards", name_zh="活跃僵尸网络 C2", tool="ggip_get_hazards", endpoint="/osint/cyber-threats", geometry="point", source="abuse.ch Feodo Tracker + ip-api", refresh_s=3600, typical_count=100),
+    _layer(id="osint.ooni_countries", domain="hazards", name_zh="OONI 国家级网络测量", tool="ggip_get_hazards", endpoint="/osint/ooni/countries", geometry="none", params=(_param("window", "enum", False, "7d", "统计时间窗", ("24h", "7d", "30d")), _param("category", "enum", False, "web", "测量类别", ("web", "im", "circumvention"))), source="OONI", notes=("异常不等于平台自行确认的封锁",)),
+    _layer(id="osint.ooni_country", domain="hazards", name_zh="OONI 单国网络测量", tool="ggip_get_hazards", endpoint="/osint/ooni/country/{cc}", geometry="none", params=(_param("cc", "string", True, None, "ISO alpha-2 国家代码", location="path"), _param("window", "enum", False, "7d", "统计时间窗", ("24h", "7d", "30d")), _param("category", "enum", False, "web", "测量类别", ("web", "im", "circumvention"))), source="OONI"),
+    _layer(id="humanitarian.reliefweb", domain="hazards", name_zh="ReliefWeb 人道主义危机", tool="ggip_get_hazards", endpoint="/humanitarian/reliefweb", geometry="point", params=(_param("status", "string", False, "alert,ongoing", "状态，逗号分隔"), _param("limit", "integer", False, 200, "返回上限")), source="ReliefWeb (UN OCHA)", refresh_s=1800, requires_key="reliefweb", typical_count=500, notes=("未配置 ReliefWeb appname 时返回 enabled=false", "含外部不可信文本")),
+    _layer(id="humanitarian.who", domain="hazards", name_zh="WHO 疾病暴发通报", tool="ggip_get_hazards", endpoint="/humanitarian/who", geometry="point", params=(_param("limit", "integer", False, 60, "返回上限"),), source="WHO Disease Outbreak News", refresh_s=3600, typical_count=200, notes=("原始数据无地理字段，按标题中的国名解析坐标", "含外部不可信文本")),
+    _layer(id="humanitarian.osm_disaster", domain="hazards", name_zh="OSM 社区灾害标注", tool="ggip_get_hazards", endpoint="/humanitarian/osm-disaster", geometry="none", params=(_param("south", "number", True, None, "南纬"), _param("west", "number", True, None, "西经"), _param("north", "number", True, None, "北纬"), _param("east", "number", True, None, "东经")), source="OSM 社区制图 (Overpass API)", refresh_s=600, max_span_deg=3.0, notes=("空结果表示区域没有社区灾害标注，不是数据源故障", "relation 会汇总为 MultiLineString，不重建闭合面",)),
+    _layer(id="osint.radar", domain="hazards", name_zh="全球降水雷达最新帧", tool="ggip_get_hazards", endpoint="/osint/radar", geometry="none", source="RainViewer", refresh_s=120, notes=("仅返回瓦片 host、path 与时间戳，不返回要素集合",)),
+    _layer(id="weather.current", domain="weather", name_zh="当前天气", tool="ggip_get_weather", endpoint="/weather/current", geometry="point", params=(LAT, LON), source="数据库或 Open-Meteo", notes=("数据库不可用时回退 Open-Meteo",)),
+    _layer(id="weather.forecast", domain="weather", name_zh="天气预报", tool="ggip_get_weather", endpoint="/weather/forecast", geometry="point", params=(LAT, LON, _param("hours", "integer", False, 24, "预报小时数")), source="Open-Meteo"),
+    _layer(id="weather.marine", domain="weather", name_zh="海洋环境", tool="ggip_get_weather", endpoint="/weather/marine", geometry="point", params=(LAT, LON), source="Open-Meteo Marine", refresh_s=600, notes=("陆地点返回空数据",)),
+    _layer(id="weather.airquality", domain="weather", name_zh="逐点空气质量", tool="ggip_get_weather", endpoint="/weather/airquality", geometry="point", params=(LAT, LON), source="Open-Meteo Air Quality", refresh_s=600),
+    _layer(id="weather.location_detail", domain="weather", name_zh="位置气象、水文与地形详情", tool="ggip_get_weather", endpoint="/weather/location-detail", geometry="point", params=(LAT, LON), source="Open-Meteo、GloFAS 与 Macrostrat", refresh_s=900),
+    _layer(id="weather.marine_grid", domain="weather", name_zh="海流网格", tool="ggip_get_weather", endpoint="/weather/marine-grid", geometry="grid", params=(BBOX, _param("resolution", "number", False, 2.0, "网格分辨率")), source="Open-Meteo Marine", refresh_s=900, typical_count=144, notes=("端点固定生成 12×12 网格；当前实现未使用 resolution 参数；陆地点返回零向量",)),
+    _layer(id="weather.tide_stations", domain="weather", name_zh="潮汐验潮站", tool="ggip_get_weather", endpoint="/weather/tide-stations", geometry="point", source="NOAA CO-OPS", refresh_s=86400, notes=("仅覆盖美国及其领地",)),
+    _layer(id="weather.tide", domain="weather", name_zh="验潮站水位与潮汐预报", tool="ggip_get_weather", endpoint="/weather/tide", geometry="none", params=(_param("station", "string", True, None, "NOAA 验潮站编号"),), source="NOAA CO-OPS", notes=("返回最新水位和未来 48 小时高低潮预报",)),
+    _layer(id="weather.light_pollution", domain="weather", name_zh="点位光污染", tool="ggip_get_weather", endpoint="/weather/light-pollution", geometry="point", params=(LAT, LON), source="NASA Black Marble 2016", refresh_s=2592000, notes=("夜光估算为调色口径，不是现场测量",)),
+    _layer(id="aircraft.live", domain="movement", name_zh="实时航空器", tool="ggip_get_movement", endpoint="/aircraft/live", geometry="point", params=(_param("bbox", "bbox", False, None, "可选范围，min_lon,min_lat,max_lon,max_lat"), _param("country", "string", False, None, "国家过滤"), _param("limit", "integer", False, 1000, "返回上限"), _param("offset", "integer", False, 0, "偏移量")), source="ADS-B 或 OpenSky 数据库", typical_count=10000, notes=("截断信息只在 X-Total-Matched/X-Truncated 响应头",)),
+    _layer(id="ships.live", domain="movement", name_zh="实时船舶", tool="ggip_get_movement", endpoint="/ships/live", geometry="point", params=(_param("bbox", "bbox", False, "-180,-90,180,90", "范围，min_lon,min_lat,max_lon,max_lat"), _param("limit", "integer", False, 3000, "返回上限")), source="AISStream.io", requires_key="aisstream", typical_count=8000),
+    _layer(id="osint.mil_aircraft", domain="movement", name_zh="实时公开军用航空器", tool="ggip_get_movement", endpoint="/osint/mil-aircraft", geometry="point", source="adsb.lol /v2/mil", refresh_s=20),
+    _layer(id="transport.ports_activity", domain="movement", name_zh="港口船舶活动", tool="ggip_get_movement", endpoint="/transport/ports/activity", geometry="point", source="PortWatch/IMF", refresh_s=43200, typical_count=2065),
+    _layer(id="transport.transit_vehicles", domain="movement", name_zh="荷兰公交车辆", tool="ggip_get_movement", endpoint="/transport/transit/vehicles", geometry="point", source="OVapi GTFS-RT", refresh_s=60, notes=("仅覆盖荷兰",)),
+    _layer(id="transport.trains_finland", domain="movement", name_zh="芬兰实时列车", tool="ggip_get_movement", endpoint="/transport/trains/finland", geometry="point", source="Digitraffic (Fintraffic)", refresh_s=60, notes=("仅覆盖芬兰",)),
+    _layer(id="transport.chokepoints_daily", domain="movement", name_zh="海上咽喉要道日度过船量", tool="ggip_get_movement", endpoint="/transport/chokepoints/daily", geometry="none", source="PortWatch/IMF", refresh_s=43200, typical_count=28, notes=("数据滞后约 7 天，且无坐标",)),
+    _layer(id="transport.road_tms", domain="movement", name_zh="芬兰公路 TMS", tool="ggip_get_movement", endpoint="/transport/road/tms", geometry="point", source="Digitraffic", refresh_s=120),
+    _layer(id="transport.ports_disruptions", domain="movement", name_zh="港口中断事件", tool="ggip_get_movement", endpoint="/transport/ports/disruptions", geometry="polygon", source="PortWatch/IMF", refresh_s=21600, typical_count=300),
+    _layer(id="transport.bikeshare_networks", domain="movement", name_zh="共享单车运营商", tool="ggip_get_movement", endpoint="/transport/bikeshare/networks", geometry="point", source="CityBikes", refresh_s=21600),
+    _layer(id="transport.bikeshare_stations", domain="movement", name_zh="共享单车实时站点", tool="ggip_get_movement", endpoint="/transport/bikeshare/stations", geometry="point", params=(_param("network", "string", True, None, "CityBikes 运营商 ID"),), source="CityBikes", refresh_s=120),
+    _layer(id="osint.elevation", domain="terrain", name_zh="高程剖面", tool="ggip_terrain", endpoint="/osint/elevation", geometry="line", params=(_param("path", "string", True, None, "lon,lat;lon,lat[;...]"), _param("samples", "integer", False, 80, "采样点数")), source="Open-Meteo Elevation"),
+    _layer(id="osint.elevation_grid", domain="terrain", name_zh="区域高程网格", tool="ggip_terrain", endpoint="/osint/elevation-grid", geometry="grid", params=(BBOX, _param("cols", "integer", False, 60, "列数"), _param("rows", "integer", False, 60, "行数")), source="Open-Meteo Elevation", max_span_deg=3.0, typical_count=8100, notes=("行列最大值均为 90；大网格可能受分钟级限流影响",)),
+    _layer(id="osint.viewshed", domain="terrain", name_zh="地形视域", tool="ggip_terrain", endpoint="/osint/viewshed", geometry="point", params=(LAT, LON, _param("radius_km", "number", False, 10, "半径（千米）"), _param("rays", "integer", False, 72, "射线数"), _param("samples_per_ray", "integer", False, 24, "每条射线采样数"), _param("observer_height_m", "number", False, 1.7, "观察者高度（米）"), _param("target_height_m", "number", False, 0, "目标高度（米）")), source="Open-Meteo Elevation", typical_count=3000, notes=("只做裸地地形通视，未考虑建筑、植被或大气遮挡",)),
+    _layer(id="osint.point_terrain", domain="terrain", name_zh="点位地形地质", tool="ggip_terrain", endpoint="/osint/point-terrain", geometry="point", params=(LAT, LON), source="Open-Meteo Elevation + Macrostrat", license="CC-BY（Macrostrat）", refresh_s=3600),
+    _layer(id="osint.route", domain="routing", name_zh="路线规划", tool="ggip_route", endpoint="/osint/route", geometry="line", params=(_param("coords", "string", True, None, "lon,lat;lon,lat[;...]"), _param("profile", "string", False, "driving", "出行方式")), source="OSRM", notes=("profile 仅接受 driving、walking、cycling；其它值会回退 driving",)),
+    _layer(id="osint.overpass", domain="routing", name_zh="受限 OSM 查询", tool="ggip_osm_query", endpoint="/osint/overpass", method="POST", geometry="none", params=(_param("query", "string", True, None, "受限 Overpass QL 查询", location="body"),), source="Overpass API", max_span_deg=3.0, notes=("只允许带标签和显式 bbox 的 node/way/relation 查询；最多 12 个 selector、4096 字符和 8MB 响应", "查询 OSM 行政区划 relation 时成员会被拍平成散落 LineString，不是闭合面",)),
+    _layer(id="places.search", domain="places", name_zh="地点正向检索", tool="ggip_geocode", endpoint="/places/search", geometry="point", params=(_param("q", "string", True, None, "地点名或地址"), _param("limit", "integer", False, 10, "返回上限"), _param("language", "string", False, "en", "Accept-Language 链"), _param("viewbox", "bbox", False, None, "偏好或限制范围"), _param("bounded", "bool", False, False, "是否硬限制在 viewbox 内")), source="Nominatim", typical_count=50),
+    _layer(id="places.reverse", domain="places", name_zh="逆向地理编码", tool="ggip_geocode", endpoint="/places/reverse", geometry="point", params=(LAT, LON, _param("language", "string", False, "en", "返回语言")), source="Nominatim"),
+)
+
+
+@router.get("/catalog")
+async def get_mcp_catalog() -> dict:
+    """返回唯一目录真相，生成时间在请求时计算以反映本次读取。"""
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "domains": [asdict(domain) for domain in DOMAINS],
+        "layers": [asdict(layer) for layer in LAYERS],
+    }

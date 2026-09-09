@@ -54,6 +54,15 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   ② 路网、③ 行政区划：均基于 OpenStreetMap（Overpass API，复用既有受限查询通道），
   导出为 GeoJSON + KML 双格式，标注要素数与文件大小；三类导出互不阻塞、可分别
   触发；选区跨度超过 3° 时拦截并提示缩小范围
+- **AI Agent 接入（MCP）**：独立的 MCP 服务器进程（`mcp_server/`，stdio 传输），把平台
+  数据能力暴露给外部 AI Agent 做跨域态势研判。刻意**不做"一个端点一个工具"的全量映射**
+  （150 个工具会占满 Agent 上下文并显著劣化其工具选择准确率），而是收敛成少量语义工具 +
+  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 84 个图层的精简清单，再用
+  `ggip_describe_layer` 按需读取单图层完整参数与已知限制，最后用 6 个取数工具
+  （要素/冲突/灾害/气象/动目标/地名）按 `layer_id` 取数。后端本身无鉴权，故令牌闸门、
+  按令牌隔离的调用与外部信源配额、工具组授权（未授权的工具**根本不出现在 tools/list**）
+  全部落在 MCP 层；所有返回走统一信封，如实披露数据来源、时效、截断与降级，并把
+  含外部自由文本的信源标记为 `untrusted_external`
 - **选区区域画像**：框选任意范围，统计当前渲染要素的类型多样性、空间离散度、四象限
   分布与跨信源邻近关系
 - 地名搜索与逆地理编码（Nominatim 代理）
@@ -238,7 +247,7 @@ Global Geospatial Intelligence Platform/
 │   │   │                     simulation（核打击）+ earthquake_simulation/
 │   │   │                     flood_simulation/tsunami_simulation/
 │   │   │                     wildfire_simulation/storm_simulation/
-│   │   │                     evacuation_simulation
+│   │   │                     evacuation_simulation + mcp_catalog（MCP 能力目录）
 │   │   ├── services/          opensky/openmeteo/aisstream/nominatim/
 │   │   │                     nuclear_effects/earthquake_effects/flood_effects/
 │   │   │                     tsunami_effects/wildfire_effects/storm_effects/
@@ -249,6 +258,14 @@ Global Geospatial Intelligence Platform/
 │   │   └── scripts/           seed / keep_alive
 │   ├── requirements.txt
 │   └── alembic.ini            数据库迁移
+├── mcp_server/          MCP 服务器（独立进程，供 AI Agent 接入）
+│   ├── server.py              stdio 入口、令牌校验、工具注册
+│   ├── guard.py               工具组授权 + 调用配额 + 统一错误信封
+│   ├── context.py             共享上下文与能力目录缓存
+│   ├── envelope.py            响应信封（契约见 docs/mcp-contract.md）
+│   ├── backend_client.py      后端 HTTP 客户端与错误归一
+│   ├── tokens.py quota.py     访问令牌持久化 / 滑动窗口配额
+│   └── tools/                 discovery（发现层）+ fetch（取数层）
 ├── frontend/            React + Vite 前端
 │   └── src/
 │       ├── App.tsx main.tsx
@@ -377,6 +394,7 @@ Copy-Item .env.example .env
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` 六类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、39+ 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
+| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：9 个数据域 / 84 个图层的机器可读声明） |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 ---
