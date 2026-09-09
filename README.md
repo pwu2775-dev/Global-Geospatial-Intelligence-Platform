@@ -394,7 +394,7 @@ Copy-Item .env.example .env
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` 六类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、39+ 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
-| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：9 个数据域 / 84 个图层的机器可读声明） |
+| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：11 个数据域 / 103 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注） |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 ---

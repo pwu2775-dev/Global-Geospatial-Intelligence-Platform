@@ -80,7 +80,7 @@ async def start_listeners() -> None:
     """Start Redis pub/sub listeners for WebSocket channels."""
     # mcp:calls 由 /api/v1/mcp/calls 上报（见 mcp_admin.py），供"智能体"面板
     # 实时滚动显示 Agent 正在调用哪些工具、看的是哪片区域。
-    channels = ["aircraft:update", "weather:update", "mcp:calls"]
+    channels = ["aircraft:update", "weather:update", "mcp:calls", "mcp:focus"]
     for channel in channels:
         task = asyncio.create_task(redis_listener(channel))
         _listener_tasks.append(task)
@@ -124,6 +124,22 @@ async def mcp_calls(websocket: WebSocket) -> None:
         manager.disconnect("mcp:calls", websocket)
     except Exception:
         manager.disconnect("mcp:calls", websocket)
+
+
+@ws_router.websocket("/mcp/focus")
+async def mcp_focus(websocket: WebSocket) -> None:
+    """把 Agent 的最新聚焦状态增量推给地图，避免面板只能依赖轮询。"""
+    await manager.connect("mcp:focus", websocket)
+    try:
+        await websocket.send_text(json.dumps({"type": "connected", "channel": "mcp:focus"}))
+        while True:
+            data = await websocket.receive_text()
+            if data == "ping":
+                await websocket.send_text(json.dumps({"type": "pong"}))
+    except WebSocketDisconnect:
+        manager.disconnect("mcp:focus", websocket)
+    except Exception:
+        manager.disconnect("mcp:focus", websocket)
 
 
 @ws_router.websocket("/weather/updates")
