@@ -15,6 +15,7 @@ from app.api.v1.flood_simulation import router as flood_simulation_router
 from app.api.v1.hfradio import router as hf_router
 from app.api.v1.humanitarian import router as humanitarian_router
 from app.api.v1.map import router as map_router
+from app.api.v1.mcp_admin import router as mcp_admin_router
 from app.api.v1.mcp_catalog import router as mcp_catalog_router
 from app.api.v1.osint import router as osint_router
 from app.api.v1.places import router as places_router
@@ -40,6 +41,7 @@ api_v1_router.include_router(humanitarian_router)
 api_v1_router.include_router(economy_router)
 api_v1_router.include_router(weather_router)
 api_v1_router.include_router(map_router)
+api_v1_router.include_router(mcp_admin_router)
 api_v1_router.include_router(mcp_catalog_router)
 api_v1_router.include_router(places_router)
 api_v1_router.include_router(ships_router)

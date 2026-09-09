@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi.testclient import TestClient
 
 from app.api.v1.mcp_catalog import DOMAINS, LAYERS
@@ -19,6 +21,10 @@ TOOLS = {
     "ggip_route",
     "ggip_osm_query",
     "ggip_geocode",
+    "ggip_get_track",
+    "ggip_replay_snapshot",
+    "ggip_simulate",
+    "ggip_list_scenarios",
 }
 
 
@@ -101,6 +107,25 @@ def test_catalog_registers_reviewed_endpoints():
         "weather.tide_stations",
         "weather.tide",
         "weather.light_pollution",
+        "timeseries.aircraft_track",
+        "timeseries.ship_track",
+        "timeseries.aircraft_replay_snapshot",
+        "timeseries.ship_replay_snapshot",
+        "timeseries.aircraft_replay_bounds",
+        "timeseries.ship_replay_bounds",
+        "simulation.nuclear",
+        "simulation.nuclear_weapons",
+        "simulation.earthquake",
+        "simulation.earthquake_catalog",
+        "simulation.flood",
+        "simulation.flood_scenarios",
+        "simulation.tsunami",
+        "simulation.tsunami_catalog",
+        "simulation.wildfire",
+        "simulation.wildfire_scenarios",
+        "simulation.storm",
+        "simulation.evacuation",
+        "simulation.evacuation_catalog",
     }
     actual_layer_ids = {layer.id for layer in LAYERS}
     missing_layer_ids = required_layer_ids - actual_layer_ids
@@ -134,3 +159,28 @@ def test_catalog_parameter_locations_are_supported():
     }
 
     assert not invalid_parameters, f"参数位置不受契约支持：{invalid_parameters}"
+
+
+def test_catalog_path_parameters_match_endpoint_placeholders():
+    mismatched_layers = {
+        layer.id: {
+            "endpoint_placeholders": sorted(re.findall(r"{([^{}]+)}", layer.endpoint)),
+            "path_parameters": sorted(
+                parameter.name for parameter in layer.params if parameter.location == "path"
+            ),
+        }
+        for layer in LAYERS
+        if set(re.findall(r"{([^{}]+)}", layer.endpoint))
+        != {parameter.name for parameter in layer.params if parameter.location == "path"}
+    }
+
+    assert not mismatched_layers, f"路径参数声明与端点模板不一致：{mismatched_layers}"
+
+
+def test_catalog_simulation_notes_distinguish_external_input_degradation():
+    layers = {layer.id: layer for layer in LAYERS}
+    tsunami_params = {parameter.name: parameter for parameter in layers["simulation.tsunami"].params}
+
+    assert "且参考条目含震级时" in tsunami_params["magnitude"].description
+    assert "人口不可用时只降级人口估算" in layers["simulation.evacuation"].notes
+    assert "目的地或机场不可用时才会减少候选" in layers["simulation.evacuation"].notes

@@ -29,6 +29,9 @@ class MCPSettings:
     external_budget_per_hour: dict[str, int] = field(
         default_factory=lambda: dict(_DEFAULT_EXTERNAL_BUDGET)
     )
+    #: 是否把每次工具调用上报给后端供「智能体」面板显示。默认开——用户能看见
+    #: Agent 在做什么，是这套接入方案的重点之一；关掉只应是排查上报本身时的手段。
+    report_calls: bool = True
 
 
 def load_settings() -> MCPSettings:
@@ -42,6 +45,7 @@ def load_settings() -> MCPSettings:
         require_token=_bool_env("GGIP_MCP_REQUIRE_TOKEN", True),
         calls_per_minute=_int_env("GGIP_MCP_CALLS_PER_MINUTE", 60),
         external_budget_per_hour=dict(_DEFAULT_EXTERNAL_BUDGET),
+        report_calls=_bool_env("GGIP_MCP_REPORT_CALLS", True),
     )
 
 

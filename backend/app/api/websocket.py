@@ -78,7 +78,9 @@ _listener_tasks: list[asyncio.Task] = []
 
 async def start_listeners() -> None:
     """Start Redis pub/sub listeners for WebSocket channels."""
-    channels = ["aircraft:update", "weather:update"]
+    # mcp:calls 由 /api/v1/mcp/calls 上报（见 mcp_admin.py），供"智能体"面板
+    # 实时滚动显示 Agent 正在调用哪些工具、看的是哪片区域。
+    channels = ["aircraft:update", "weather:update", "mcp:calls"]
     for channel in channels:
         task = asyncio.create_task(redis_listener(channel))
         _listener_tasks.append(task)
@@ -102,6 +104,26 @@ async def aircraft_live(websocket: WebSocket) -> None:
         manager.disconnect("aircraft:update", websocket)
     except Exception:
         manager.disconnect("aircraft:update", websocket)
+
+
+@ws_router.websocket("/mcp/calls")
+async def mcp_calls(websocket: WebSocket) -> None:
+    """「智能体」面板的实时调用日志推送。
+
+    面板同时会用 GET /api/v1/mcp/calls 拉取历史（Redis 定长列表），本通道只负责
+    增量——这样面板刚打开时不会是空白，也不必为了看新日志而轮询。
+    """
+    await manager.connect("mcp:calls", websocket)
+    try:
+        await websocket.send_text(json.dumps({"type": "connected", "channel": "mcp:calls"}))
+        while True:
+            data = await websocket.receive_text()
+            if data == "ping":
+                await websocket.send_text(json.dumps({"type": "pong"}))
+    except WebSocketDisconnect:
+        manager.disconnect("mcp:calls", websocket)
+    except Exception:
+        manager.disconnect("mcp:calls", websocket)
 
 
 @ws_router.websocket("/weather/updates")

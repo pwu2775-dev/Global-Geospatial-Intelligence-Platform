@@ -21,6 +21,7 @@ from typing import Any, ParamSpec
 from mcp.server.fastmcp import FastMCP
 
 from .backend_client import BackendError
+from .calllog import report
 from .context import ToolContext
 from .envelope import Meta, error_envelope, to_text
 from .quota import QuotaExceeded
@@ -56,14 +57,21 @@ def guarded_tool(
 
         @wraps(handler)
         async def protected(*args: P.args, **kwargs: P.kwargs) -> str:
+            # 上报放在每一条返回路径上（含各类错误），而不是只记成功的——
+            # 面板要回答的问题是"Agent 现在在做什么、卡在哪"，只记成功调用就会
+            # 出现"面板一片安静，实际 Agent 正在被配额反复拒绝"的误导。
+            def done(envelope: dict[str, Any]) -> str:
+                report(ctx, name, envelope)
+                return to_text(envelope)
+
             try:
                 ctx.quota.check_call(ctx.token_id)
                 result = handler(*args, **kwargs)
                 envelope = await result if inspect.isawaitable(result) else result
-                return to_text(envelope)
+                return done(envelope)
             except QuotaExceeded as exc:
                 retry_after_s = math.ceil(exc.retry_after_s)
-                return to_text(
+                return done(
                     error_envelope(
                         "quota_exceeded",
                         f"{exc.message}；retry_after_s={retry_after_s}",
@@ -71,7 +79,7 @@ def guarded_tool(
                     )
                 )
             except BackendError as exc:
-                return to_text(
+                return done(
                     error_envelope(
                         exc.kind,
                         exc.message,
@@ -86,7 +94,7 @@ def guarded_tool(
                 # 最后只能靠写独立脚本绕过生产代码路径才查出根因。给 Agent 的信封可以
                 # 保持粗粒度，但完整堆栈必须落到 stderr（stdout 归 MCP 协议独占）。
                 logger.exception("工具 %s 执行时发生未预期错误", name)
-                return to_text(
+                return done(
                     error_envelope(
                         "internal",
                         f"工具 {name} 执行时发生未预期错误，详情见服务端日志",
