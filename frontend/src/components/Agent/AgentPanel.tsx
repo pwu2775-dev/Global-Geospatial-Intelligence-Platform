@@ -100,6 +100,8 @@ export default function AgentPanel() {
   const [plainTextToken, setPlainTextToken] = useState<{ name: string; token: string } | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const [clearingFocus, setClearingFocus] = useState(false);
+  const [pendingRevoke, setPendingRevoke] = useState<string | null>(null);
+  const [pendingReconGrant, setPendingReconGrant] = useState<string | null>(null);
   const configRef = useRef<HTMLTextAreaElement | null>(null);
   const focus = useAgentFocusStore((state) => state.focus);
   const layerEnabled = useAgentFocusStore((state) => state.layerEnabled);
@@ -203,12 +205,15 @@ export default function AgentPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 二次确认一律走面板内联状态，不用原生 window.confirm：后者是浏览器样式的
+  // 模态框，与本项目克制的军工界面完全不搭，且会阻塞整个页面。
   const toggleGroup = (group: ToolGroup) => {
     const selected = selectedGroups.includes(group.id);
-    if (!selected && group.id === "recon") {
-      const confirmed = window.confirm("主动探测会对外发起 DNS、WHOIS、SSL、CVE 或 IP 情报查询，不等同于读取平台已有数据。确认授予该工具组？");
-      if (!confirmed) return;
+    if (!selected && group.id === "recon" && pendingReconGrant !== group.id) {
+      setPendingReconGrant(group.id);
+      return;
     }
+    setPendingReconGrant(null);
     setSelectedGroups((current) => selected ? current.filter((id) => id !== group.id) : [...current, group.id]);
   };
 
@@ -231,7 +236,11 @@ export default function AgentPanel() {
   };
 
   const revokeToken = async (token: AgentToken) => {
-    if (!window.confirm(`确认吊销令牌「${token.name}」？吊销后 Agent 将立即失去所有工具可见性，且不可恢复。`)) return;
+    if (pendingRevoke !== token.id) {
+      setPendingRevoke(token.id);
+      return;
+    }
+    setPendingRevoke(null);
     setRevoking(token.id);
     try {
       await apiClient.delete(`/mcp/tokens/${token.id}`);
@@ -317,6 +326,18 @@ export default function AgentPanel() {
                 <span style={{ display: "block", fontSize: 9, color: "var(--text-3)", lineHeight: 1.4 }}>{group.description}</span>
               </span>
               {group.id === "recon" && <ShieldAlert size={12} color="var(--red)" />}
+              {pendingReconGrant === group.id && (
+                <span onClick={(event) => event.preventDefault()} style={{
+                  display: "block", width: "100%", marginTop: 5, padding: "5px 6px", fontSize: 9, lineHeight: 1.5,
+                  border: "1px solid var(--red)", color: "var(--red)",
+                }}>
+                  主动探测会对外发起 DNS / WHOIS / SSL / CVE / IP 情报查询，不等同于读取平台已有数据。
+                  <span style={{ display: "flex", gap: 6, marginTop: 5 }}>
+                    <button type="button" onClick={() => toggleGroup(group)} style={{ ...actionButton, padding: "2px 7px", fontSize: 9, color: "var(--red)", borderColor: "var(--red)" }}>确认授予</button>
+                    <button type="button" onClick={() => setPendingReconGrant(null)} style={{ ...actionButton, padding: "2px 7px", fontSize: 9 }}>取消</button>
+                  </span>
+                </span>
+              )}
             </label>;
           })}
         </div>
@@ -345,7 +366,14 @@ export default function AgentPanel() {
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {token.revoked ? <CircleOff size={12} color="var(--red)" /> : <CheckCircle2 size={12} color="var(--live)" />}
           <span style={{ fontSize: 10.5, color: "var(--text-1)", fontWeight: 700, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{token.name}</span>
-          {!token.revoked && <button onClick={() => revokeToken(token)} disabled={revoking === token.id} title="吊销令牌" style={{ ...actionButton, padding: "3px 5px", fontSize: 9, color: "var(--text-3)" }}><Trash2 size={11} />{revoking === token.id ? "吊销中…" : "吊销"}</button>}
+          {!token.revoked && (pendingRevoke === token.id ? (
+            <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+              <button onClick={() => revokeToken(token)} disabled={revoking === token.id} title="吊销后 Agent 立即失去所有工具可见性，且不可恢复" style={{ ...actionButton, padding: "3px 5px", fontSize: 9, color: "var(--red)", borderColor: "var(--red)" }}><Trash2 size={11} />{revoking === token.id ? "吊销中…" : "确认吊销"}</button>
+              <button onClick={() => setPendingRevoke(null)} style={{ ...actionButton, padding: "3px 5px", fontSize: 9 }}>取消</button>
+            </span>
+          ) : (
+            <button onClick={() => revokeToken(token)} title="吊销令牌" style={{ ...actionButton, padding: "3px 5px", fontSize: 9, color: "var(--text-3)" }}><Trash2 size={11} />吊销</button>
+          ))}
         </div>
         <div style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, color: "var(--text-2)", marginTop: 4 }}>{token.preview}</div>
         <div style={{ fontSize: 9, color: token.revoked ? "var(--red)" : "var(--text-3)", lineHeight: 1.55, marginTop: 4 }}>
