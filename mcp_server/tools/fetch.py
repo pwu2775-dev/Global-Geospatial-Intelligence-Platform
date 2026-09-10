@@ -30,7 +30,43 @@ def _warnings(layer: Mapping[str, Any], data: Any | None = None) -> list[str]:
     warnings = [str(note) for note in layer.get("notes") or []]
     if isinstance(data, dict) and data.get("enabled") is False:
         warnings.append("后端返回 enabled=false：该信源的密钥未配置或当前处于降级模式。")
+    upstream = _body_error(data)
+    if upstream:
+        warnings.append(f"上游取数出现问题，返回内容可能不完整：{upstream}")
     return warnings
+
+
+def _body_error(data: Any) -> str | None:
+    """取出后端在 HTTP 200 响应体里附带的错误说明。
+
+    本项目后端有一个遍布约 80 处的约定：上游失败时返回 200 + `{"features": [],
+    "error": "..."}`（部分端点还把它放在 `meta.error` 里）。若照单全收当成成功，
+    Agent 看到的就是"这片区域没有任何道路/火点"，而真相是取数失败了——契约
+    §二明确要求这两者必须可区分，因为它们对研判的含义完全相反。
+    """
+    if not isinstance(data, dict):
+        return None
+    for candidate in (data.get("error"), (data.get("meta") or {}).get("error") if isinstance(data.get("meta"), dict) else None):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+        if candidate:  # 非字符串但为真值：如实转成文本，不要因类型不符就丢掉
+            return str(candidate)
+    return None
+
+
+def _is_empty_payload(data: Any) -> bool:
+    """判断返回是否"什么都没有"——用于区分"降级但仍有数据"与"彻底没拿到"。"""
+    if data is None:
+        return True
+    if isinstance(data, list):
+        return not data
+    if isinstance(data, dict):
+        features = data.get("features")
+        if isinstance(features, list):
+            return not features
+        # 除去元信息/错误说明后没有任何实际字段，视为空。
+        return not any(key not in ("error", "meta", "enabled", "type") for key in data)
+    return False
 
 
 def _parse_bbox(value: Any) -> list[float]:
@@ -85,6 +121,19 @@ def _source_id(layer: Mapping[str, Any]) -> str:
     if "elevation" in endpoint or "weather" in endpoint or "open-meteo" in source:
         return "open_meteo"
     return "default"
+
+
+def _is_slow_layer(layer: Mapping[str, Any]) -> bool:
+    """判定该图层是否属于"天生慢"的一类，需要更宽的超时。
+
+    两类：推演（内部要拉实时气象/高程做输入）与走 Open-Meteo 的高程类
+    （大网格会被拆成几十个 100 点批次，而该上游是分钟级滑动窗口限流）。
+    用统一的 30 秒超时会把它们一律判成 upstream_timeout，Agent 据此重试
+    只会把限流打得更死。
+    """
+    if str(layer.get("domain")) == "simulation" or str(layer.get("tool")) == "ggip_simulate":
+        return True
+    return _source_id(layer) == "open_meteo"
 
 
 def _meta(
@@ -166,10 +215,30 @@ def _assemble_request(
     except ValueError as exc:
         return _invalid_params(layer, str(exc))
     if actual_bbox is not None:
+        west, south, east, north = actual_bbox
+        # 后端一律要求 -180 <= west < east <= 180、-90 <= south < north <= 90
+        # （见 backend/app/api/v1/osint.py），跨 180° 经线的框会被直接 400。
+        # 必须在这里就说清楚**真正的原因**：否则 `170,-10,-170,10` 会先撞上下面的
+        # 跨度检查，报成"跨度 340° 超过上限 3°"——把 Agent 引向"把框缩小"这条
+        # 死路，而它真正该做的是拆成 180° 两侧的两次查询。
+        if east <= west:
+            hint = (
+                "该 bbox 跨越 180° 经线，平台不支持；请拆成 [w,s,180,n] 与 [-180,s,e,n] 两次查询。"
+                if west > 0 > east
+                else "bbox 的东经必须大于西经。"
+            )
+            return _invalid_params(layer, f"bbox 东西边界非法：west={west:g}、east={east:g}。{hint}", bbox=actual_bbox)
+        if north <= south:
+            return _invalid_params(
+                layer,
+                f"bbox 南北边界非法：south={south:g}、north={north:g}，北纬必须大于南纬。",
+                bbox=actual_bbox,
+            )
+
         max_span_deg = layer.get("max_span_deg")
         if max_span_deg is not None:
-            horizontal = abs(actual_bbox[2] - actual_bbox[0])
-            vertical = abs(actual_bbox[3] - actual_bbox[1])
+            horizontal = east - west
+            vertical = north - south
             actual_span = max(horizontal, vertical)
             if actual_span > float(max_span_deg):
                 return _invalid_params(
@@ -246,17 +315,18 @@ async def _execute(
             warnings=_warnings(layer),
         )
 
+    slow_timeout = ctx.settings.slow_timeout_s if _is_slow_layer(layer) else None
     try:
         method = str(layer.get("method", "GET")).upper()
         if method == "GET":
             if body:
                 return _invalid_params(layer, "GET 图层不能声明 body 参数。", bbox=actual_bbox)
-            response = await ctx.client.get(endpoint, query)
+            response = await ctx.client.get(endpoint, query, timeout_s=slow_timeout)
         elif method == "POST":
             # BackendClient 的 post 签名没有独立 query 参数，目录中混用时仍要保留查询语义。
             if query:
                 endpoint = f"{endpoint}?{urlencode(query, doseq=True)}"
-            response = await ctx.client.post(endpoint, body)
+            response = await ctx.client.post(endpoint, body, timeout_s=slow_timeout)
         else:
             return _invalid_params(layer, f"图层 method 必须是 GET 或 POST，当前为 {method}。", bbox=actual_bbox)
     except BackendError as exc:
@@ -275,6 +345,18 @@ async def _execute(
             warnings=_warnings(layer),
         )
 
+    upstream_error = _body_error(response.data)
+    if upstream_error and _is_empty_payload(response.data):
+        # 后端 200 + error 且一条数据都没有 = 取数失败，不是"该区域没有此类要素"。
+        # 报成功会让 Agent 把失败读成"确认无目标"，这是最危险的一类误导，
+        # 所以这里必须翻成错误信封（可重试：上游多为限流或临时不可达）。
+        return error_envelope(
+            "upstream_error",
+            f"上游取数失败，未返回任何数据：{upstream_error}",
+            retryable=True,
+            meta=_meta(layer, bbox=actual_bbox, response=response),
+            warnings=[str(note) for note in layer.get("notes") or []],
+        )
     return ok_envelope(response.data, _meta(layer, bbox=actual_bbox, response=response), _warnings(layer, response.data))
 
 

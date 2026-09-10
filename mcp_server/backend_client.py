@@ -59,7 +59,7 @@ class BackendClient:
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s))
 
     async def get(
-        self, path: str, params: Mapping[str, Any] | None = None
+        self, path: str, params: Mapping[str, Any] | None = None, *, timeout_s: float | None = None
     ) -> BackendResponse:
         """读取后端资源，并在发送前移除无语义的 None 查询参数。"""
         filtered_params = (
@@ -67,11 +67,11 @@ class BackendClient:
             if params is not None
             else None
         )
-        return await self._request("GET", path, params=filtered_params)
+        return await self._request("GET", path, params=filtered_params, timeout_s=timeout_s)
 
-    async def post(self, path: str, json_body: Any) -> BackendResponse:
+    async def post(self, path: str, json_body: Any, *, timeout_s: float | None = None) -> BackendResponse:
         """以 JSON 调用后端；响应仍经过同一错误和字节上限边界。"""
-        return await self._request("POST", path, json_body=json_body)
+        return await self._request("POST", path, json_body=json_body, timeout_s=timeout_s)
 
     async def aclose(self) -> None:
         """只关闭本类创建的连接，避免夺走调用方注入客户端的生命周期。"""
@@ -85,6 +85,7 @@ class BackendClient:
         *,
         params: Mapping[str, Any] | None = None,
         json_body: Any = None,
+        timeout_s: float | None = None,
     ) -> BackendResponse:
         started_at = perf_counter()
         try:
@@ -93,6 +94,10 @@ class BackendClient:
                 self._url(path),
                 params=params,
                 json=json_body,
+                # 少数端点天生慢（推演要拉外部高程、大高程网格要打几十个
+                # Open-Meteo 批次并受分钟级限流），统一超时会把它们判成
+                # upstream_timeout——那是配置问题，不是上游真的挂了。
+                **({"timeout": httpx.Timeout(timeout_s)} if timeout_s is not None else {}),
             ) as response:
                 status = response.status_code
                 if not 200 <= status < 300:

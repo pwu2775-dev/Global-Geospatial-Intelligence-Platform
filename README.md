@@ -57,9 +57,15 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **AI Agent 接入（MCP）**：独立的 MCP 服务器进程（`mcp_server/`，stdio 传输），把平台
   数据能力暴露给外部 AI Agent 做跨域态势研判。刻意**不做"一个端点一个工具"的全量映射**
   （150 个工具会占满 Agent 上下文并显著劣化其工具选择准确率），而是收敛成少量语义工具 +
-  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 84 个图层的精简清单，再用
+  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 103 个图层的精简清单，再用
   `ggip_describe_layer` 按需读取单图层完整参数与已知限制，最后用 6 个取数工具
-  （要素/冲突/灾害/气象/动目标/地名）按 `layer_id` 取数。后端本身无鉴权，故令牌闸门、
+  （要素/冲突/灾害/气象/动目标/地名）按 `layer_id` 取数。共 **19 个工具**，`tools/list`
+  序列化仅约 16 KB。除取数外还有：地形/路径/受限 OSM 查询、历史轨迹与回放、七类推演、
+  跨域态势快照 `ggip_region_snapshot`（一次调用并发扇出多个数据域，**逐域披露
+  ok/partial/failed/skipped 与原因**——"取数失败"绝不能被读成"该区域没有此类事件"）、
+  危险源与暴露要素的几何邻近扫描 `ggip_risk_scan`、区域数据导出，以及**反向控制**
+  `ggip_focus_map`：Agent 把研判结论推回平台地图（飞至区域、叠加标注），标注在
+  「智能体」面板与地图上明确标记为"Agent 生成 · 非平台实测"。后端本身无鉴权，故令牌闸门、
   按令牌隔离的调用与外部信源配额、工具组授权（未授权的工具**根本不出现在 tools/list**）
   全部落在 MCP 层；所有返回走统一信封，如实披露数据来源、时效、截断与降级，并把
   含外部自由文本的信源标记为 `untrusted_external`
@@ -265,7 +271,11 @@ Global Geospatial Intelligence Platform/
 │   ├── envelope.py            响应信封（契约见 docs/mcp-contract.md）
 │   ├── backend_client.py      后端 HTTP 客户端与错误归一
 │   ├── tokens.py quota.py     访问令牌持久化 / 滑动窗口配额
-│   └── tools/                 discovery（发现层）+ fetch（取数层）
+│   ├── calllog.py             工具调用上报（供「智能体」面板实时显示）
+│   ├── exportformats.py       ASCII Grid / KML 生成（与前端实现交叉校验）
+│   ├── geoutils.py            球面距离与代表点
+│   └── tools/                 discovery / fetch / terrain / timeseries /
+│                             simulation / analysis / presentation
 ├── frontend/            React + Vite 前端
 │   └── src/
 │       ├── App.tsx main.tsx
@@ -394,7 +404,7 @@ Copy-Item .env.example .env
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` 六类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、39+ 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
-| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：11 个数据域 / 103 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注） |
+| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：11 个数据域 / 103 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注）；实时推送见 `/ws/mcp/calls`、`/ws/mcp/focus` |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 ---

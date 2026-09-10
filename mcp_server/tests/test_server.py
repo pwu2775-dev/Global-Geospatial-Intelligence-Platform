@@ -65,6 +65,8 @@ async def test_only_granted_tool_groups_are_registered(tmp_path: Path) -> None:
 
     names = {tool.name for tool in await create_server(ctx).list_tools()}
 
+    # region_snapshot / risk_scan 也归 fetch 组：它们是取数的扇出与叠置，
+    # 读到的数据与授权边界和逐个调取数工具完全一致，不该单独再要一份授权。
     assert names == {
         "ggip_get_features",
         "ggip_get_conflicts",
@@ -72,6 +74,8 @@ async def test_only_granted_tool_groups_are_registered(tmp_path: Path) -> None:
         "ggip_get_weather",
         "ggip_get_movement",
         "ggip_geocode",
+        "ggip_region_snapshot",
+        "ggip_risk_scan",
     }
     assert not any(name.startswith("ggip_capabilities") or name == "ggip_describe_layer" for name in names)
 

@@ -32,6 +32,10 @@ class MCPSettings:
     #: 是否把每次工具调用上报给后端供「智能体」面板显示。默认开——用户能看见
     #: Agent 在做什么，是这套接入方案的重点之一；关掉只应是排查上报本身时的手段。
     report_calls: bool = True
+    #: 天生慢的调用（推演要拉外部高程、大高程网格要打几十个 Open-Meteo 批次且
+    #: 受分钟级滑动窗口限流）单独用的超时。端到端实测地震推演在 30 秒下被判成
+    #: upstream_timeout——那是超时配得太紧，不是上游真的挂了。
+    slow_timeout_s: float = 180.0
 
 
 def load_settings() -> MCPSettings:
@@ -46,6 +50,7 @@ def load_settings() -> MCPSettings:
         calls_per_minute=_int_env("GGIP_MCP_CALLS_PER_MINUTE", 60),
         external_budget_per_hour=dict(_DEFAULT_EXTERNAL_BUDGET),
         report_calls=_bool_env("GGIP_MCP_REPORT_CALLS", True),
+        slow_timeout_s=_float_env("GGIP_MCP_SLOW_TIMEOUT_S", 180.0),
     )
 
 

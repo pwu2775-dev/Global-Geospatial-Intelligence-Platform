@@ -85,6 +85,7 @@ import RegionExportTool from "./RegionExportTool";
 import MeasureToolbar from "./MeasureToolbar";
 import ScaleBar from "./ScaleBar";
 import LegendBar from "./LegendBar";
+import AgentFocusLayer from "./AgentFocusLayer";
 
 function DataDrivers() {
   useAircraft();
@@ -171,6 +172,7 @@ export default function MapWorkspace() {
           <StormLayer />
           <EvacuationLayer />
           <OoniCountryLayer />
+          <AgentFocusLayer />
         </ErrorBoundary>
 
         <LegendBar />

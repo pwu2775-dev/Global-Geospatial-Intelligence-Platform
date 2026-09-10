@@ -57,19 +57,47 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-async def redis_listener(channel: str) -> None:
-    """Listen to Redis pub/sub and broadcast to WebSocket clients."""
-    pubsub = redis_client.pubsub()
-    await pubsub.subscribe(channel)
+#: 订阅失败后的重连退避（秒）。Redis 在本项目里是可选依赖，进程完全可能先于它
+#: 启动，所以"启动那一刻连不上"必须是可恢复的常态，而不是永久失效。
+_LISTENER_RETRY_S = 5.0
 
-    try:
-        async for message in pubsub.listen():
-            if message["type"] == "message":
-                await manager.broadcast(channel, message["data"])
-    except asyncio.CancelledError:
-        pass
-    finally:
-        await pubsub.unsubscribe(channel)
+
+async def redis_listener(channel: str) -> None:
+    """Listen to Redis pub/sub and broadcast to WebSocket clients.
+
+    **必须能自愈重连**：原实现只订阅一次，Redis 若在启动时不可用（lifespan 里
+    它本就是可选依赖），订阅会抛异常、任务当场结束，此后整个进程生命周期内
+    该频道的 WebSocket 推送都永久失效——而且毫无提示，表现为"实时数据不动了"，
+    排查时完全看不出原因。Redis 中途重启也是同样的后果。
+
+    实测正是这样暴露的：后端启动时 Redis 未运行，之后 Redis 起来了，
+    `GET` 拉取一切正常，唯独 WebSocket 增量永远收不到。
+    """
+    while True:
+        pubsub = None
+        try:
+            pubsub = redis_client.pubsub()
+            await pubsub.subscribe(channel)
+            logger.info("Redis 频道 %s 订阅成功", channel)
+            async for message in pubsub.listen():
+                if message["type"] == "message":
+                    await manager.broadcast(channel, message["data"])
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.warning(
+                "Redis 频道 %s 订阅中断，%.0f 秒后重连", channel, _LISTENER_RETRY_S, exc_info=True
+            )
+        finally:
+            if pubsub is not None:
+                try:
+                    await pubsub.unsubscribe(channel)
+                except Exception:
+                    pass
+        try:
+            await asyncio.sleep(_LISTENER_RETRY_S)
+        except asyncio.CancelledError:
+            break
 
 
 # Start Redis listeners

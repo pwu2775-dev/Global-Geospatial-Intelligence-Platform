@@ -6,9 +6,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, CheckCircle2, CircleOff, Copy, Eye, KeyRound,
-  Plus, RefreshCw, ShieldAlert, Trash2, XCircle,
+  Bot, LocateFixed, MapPinned, Plus, RefreshCw, ShieldAlert, Trash2, XCircle,
 } from "lucide-react";
 import apiClient from "../../api/client";
+import { useAgentFocusStore } from "../../store/agentFocusStore";
+import { focusUnavailableMessage, splitAgentAnnotations } from "../MapView/agentFocusUtils";
 import {
   buildClaudeConfig, formatCallLog, formatTokenTime, logsUnavailableMessage,
   type CallLogEntry,
@@ -42,6 +44,17 @@ function isCallLogEntry(value: unknown): value is CallLogEntry {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <div className="section-label" style={{ marginBottom: 6 }}>{children}</div>;
+}
+
+function formatFocusTime(timestamp: number | undefined): string {
+  if (!timestamp) return "时间未知";
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime()) ? "时间未知" : time.toLocaleString("zh-CN", { hour12: false });
+}
+
+function focusRequestError(error: unknown): string {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  return typeof detail === "string" ? detail : "聚焦通道不可用：无法清空标注";
 }
 
 function CallRow({ call }: { call: CallLogEntry }) {
@@ -86,7 +99,18 @@ export default function AgentPanel() {
   const [revoking, setRevoking] = useState<string | null>(null);
   const [plainTextToken, setPlainTextToken] = useState<{ name: string; token: string } | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [clearingFocus, setClearingFocus] = useState(false);
   const configRef = useRef<HTMLTextAreaElement | null>(null);
+  const focus = useAgentFocusStore((state) => state.focus);
+  const layerEnabled = useAgentFocusStore((state) => state.layerEnabled);
+  const autoFollow = useAgentFocusStore((state) => state.autoFollow);
+  const focusAvailable = useAgentFocusStore((state) => state.channelAvailable);
+  const focusMessage = useAgentFocusStore((state) => state.channelMessage);
+  const setLayerEnabled = useAgentFocusStore((state) => state.setLayerEnabled);
+  const setAutoFollow = useAgentFocusStore((state) => state.setAutoFollow);
+  const clearStoredFocus = useAgentFocusStore((state) => state.clearFocus);
+  const requestLocate = useAgentFocusStore((state) => state.requestLocate);
+  const setFocusChannelStatus = useAgentFocusStore((state) => state.setChannelStatus);
 
   const configText = useMemo(
     () => buildClaudeConfig(plainTextToken?.token ?? null, REPOSITORY_PATH_PLACEHOLDER),
@@ -234,7 +258,24 @@ export default function AgentPanel() {
     }
   };
 
+  const clearFocus = async () => {
+    setClearingFocus(true);
+    try {
+      await apiClient.delete("/mcp/focus");
+      clearStoredFocus();
+      setFocusChannelStatus(true);
+    } catch (error) {
+      setFocusChannelStatus(false, focusRequestError(error));
+    } finally {
+      setClearingFocus(false);
+    }
+  };
+
   const unavailableMessage = logsAvailable == null ? null : logsUnavailableMessage(logsAvailable, logsMessage);
+  const focusUnavailable = focusUnavailableMessage(focusAvailable, focusMessage);
+  const annotationLayers = useMemo(() => splitAgentAnnotations(focus?.annotations), [focus?.annotations]);
+  const annotationCount = annotationLayers.points.features.length + annotationLayers.lines.features.length + annotationLayers.polygons.features.length;
+  const canLocateFocus = !!focus && (Array.isArray(focus.bbox) || Array.isArray(focus.center));
   const tokens = tokenData?.tokens ?? [];
   const groups = tokenData?.tool_groups ?? [];
 
@@ -333,6 +374,28 @@ export default function AgentPanel() {
       <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border-2)" }}>
         <SectionTitle>实时调用日志</SectionTitle>
         {unavailableMessage ? <div style={{ display: "flex", alignItems: "flex-start", gap: 5, border: "1px solid var(--red)", padding: "7px 8px", color: "var(--red)", fontSize: 10, lineHeight: 1.5 }}><XCircle size={12} style={{ flexShrink: 0, marginTop: 1 }} />{unavailableMessage}</div> : calls.length === 0 ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>{logsAvailable == null ? "读取近期审计日志…" : "近期没有 Agent 工具调用。"}</div> : <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)" }}>{calls.map((call, index) => <CallRow key={`${call.timestamp ?? "unknown"}-${call.tool_name ?? "tool"}-${index}`} call={call} />)}</div>}
+      </div>
+
+      <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border-2)" }}>
+        <SectionTitle>地图聚焦</SectionTitle>
+        {focusUnavailable ? <div style={{ display: "flex", alignItems: "flex-start", gap: 5, border: "1px solid var(--red)", padding: "7px 8px", color: "var(--red)", fontSize: 10, lineHeight: 1.5 }}><XCircle size={12} style={{ flexShrink: 0, marginTop: 1 }} />{focusUnavailable}</div> : focusAvailable == null ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>读取 Agent 地图聚焦…</div> : !focus ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>当前没有 Agent 地图聚焦。</div> : <div style={{ border: "1px solid var(--accent)", background: "var(--accent-dim)", padding: "8px 9px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--accent-hi)", fontSize: 10.5, fontWeight: 700 }}><Bot size={12} />Agent 生成标注 · 非平台实测</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55, marginTop: 5 }}>推送者：{focus.token_name || "未命名 Agent"}</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>接收时间：{formatFocusTime(focus.receivedAt)}</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>标注要素：{annotationCount} 个</div>
+          {focus.note && <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.55, marginTop: 5, wordBreak: "break-word" }}>研判说明：{focus.note}</div>}
+        </div>}
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", marginTop: 8, cursor: "pointer" }}>
+          <input type="checkbox" checked={layerEnabled} onChange={(event) => setLayerEnabled(event.target.checked)} />显示 Agent 标注图层
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", marginTop: 6, cursor: "pointer" }}>
+          <input type="checkbox" checked={autoFollow} onChange={(event) => setAutoFollow(event.target.checked)} />收到新聚焦时自动跟随地图
+        </label>
+        <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+          <button onClick={requestLocate} disabled={!canLocateFocus} style={{ ...actionButton, flex: 1, padding: "5px 6px", fontSize: 10, opacity: canLocateFocus ? 1 : 0.5 }}><LocateFixed size={12} />定位到该区域</button>
+          <button onClick={clearFocus} disabled={!focus || clearingFocus} style={{ ...actionButton, flex: 1, padding: "5px 6px", fontSize: 10, color: "var(--red)", opacity: focus && !clearingFocus ? 1 : 0.5 }}><Trash2 size={12} />{clearingFocus ? "清空中…" : "清空标注"}</button>
+        </div>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 4, color: "var(--text-3)", fontSize: 9.5, lineHeight: 1.5, marginTop: 7 }}><MapPinned size={11} style={{ flexShrink: 0, marginTop: 1 }} />地图上的虚线与环形符号表示 Agent 研判标注；它们不是平台实测图层。</div>
       </div>
 
       <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border-2)", fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.65 }}>

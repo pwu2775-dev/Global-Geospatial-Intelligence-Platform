@@ -374,3 +374,131 @@ async def test_preserves_notes_quota_and_backend_errors_in_envelopes(tmp_path: P
     assert failed["error"]["kind"] == "upstream_error"
     assert failed["error"]["retryable"] is True
     assert failed["meta"]["upstream_status"] == 503
+
+
+@pytest.mark.asyncio
+async def test_antimeridian_bbox_is_rejected_with_an_actionable_reason(tmp_path: Path) -> None:
+    """跨 180° 经线的 bbox 必须报出真正的原因，而不是"跨度太大"。
+
+    后端一律要求 west < east，跨经线的框会被 400。此前本地按经度绝对差算跨度，
+    `170,-10,-170,10` 会被报成"跨度 340° 超过上限 3°"——Agent 照此只会一路把框
+    缩小，永远走不通；它真正该做的是拆成 180° 两侧的两次查询。
+    """
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        raise AssertionError("参数校验失败时不应请求数据端点")
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "170,-10,-170,10"},
+    )
+
+    assert result["ok"] is False
+    assert result["error"]["kind"] == "invalid_params"
+    assert "180" in result["error"]["message"]
+    assert "拆成" in result["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_reversed_latitude_bbox_is_rejected(tmp_path: Path) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        raise AssertionError("参数校验失败时不应请求数据端点")
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "116.0,40.0,116.02,39.0"},
+    )
+
+    assert result["ok"] is False
+    assert result["error"]["kind"] == "invalid_params"
+    assert "北纬必须大于南纬" in result["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_backend_200_with_error_and_no_data_becomes_an_error_envelope(tmp_path: Path) -> None:
+    """后端 200 + `error` + 空要素 = 取数失败，绝不能报成"该区域没有要素"。
+
+    本项目后端有约 80 处 `{"features": [], "error": "..."}` 的约定（上游失败时仍回
+    200）。端到端实测时 Overpass 上游正在失败，返回的就是这种形状——若照单当成
+    成功，Agent 会得出"这片区域没有任何道路"，而真相是根本没取到数据。契约 §二
+    明确要求这两者可区分，因为它们对研判的含义完全相反。
+    """
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        return httpx.Response(200, json={"type": "FeatureCollection", "features": [], "error": "Overpass 失败: "})
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "116.0,39.7,116.6,40.1"},
+    )
+
+    assert result["ok"] is False
+    assert result["error"]["kind"] == "upstream_error"
+    assert result["error"]["retryable"] is True
+    assert "Overpass" in result["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_backend_200_with_error_but_partial_data_stays_ok_with_a_warning(tmp_path: Path) -> None:
+    """有数据但带 error 说明 = 部分降级：仍返回数据，但必须把降级讲清楚。"""
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        return httpx.Response(200, json={
+            "type": "FeatureCollection",
+            "features": [{"type": "Feature", "geometry": None, "properties": {}}],
+            "error": "部分信源不可达",
+        })
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "116.0,39.7,116.6,40.1"},
+    )
+
+    assert result["ok"] is True
+    assert result["meta"]["count"] == 1
+    assert any("部分信源不可达" in w for w in result["warnings"])
+
+
+@pytest.mark.asyncio
+async def test_error_inside_meta_is_also_surfaced(tmp_path: Path) -> None:
+    """部分端点把上游错误放在 meta.error 里（如 aircraft），同样不能漏掉。"""
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        return httpx.Response(200, json={"features": [], "meta": {"error": "OpenSky 暂不可达"}})
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "116.0,39.7,116.6,40.1"},
+    )
+
+    assert result["ok"] is False
+    assert "OpenSky" in result["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_genuinely_empty_result_without_error_stays_a_successful_empty(tmp_path: Path) -> None:
+    """反向守住：没有 error 的空结果就是"确实没有"，不能被误报成失败。"""
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=_catalog())
+        return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_get_features",
+        {"layer_id": "features.sites", "bbox": "116.0,39.7,116.6,40.1"},
+    )
+
+    assert result["ok"] is True
+    assert result["meta"]["count"] == 0
