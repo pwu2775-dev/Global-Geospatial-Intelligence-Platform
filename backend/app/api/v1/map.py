@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 
 import httpx
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse
 
+from app.api.v1._errors import client_error, upstream_error
 from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/map", tags=["map"])
@@ -88,6 +90,149 @@ async def bing_satellite_tile(z: int, x: int, y: int):
                             headers={"Cache-Control": "public, max-age=86400"})
     except httpx.HTTPError:
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+
+
+# ── TomTom 交通拥堵矢量瓦片代理 ────────────────────────────────────────────────
+# TomTom 是标准 z/x/y 瓦片服务，不像 Bing 需要 quadkey 转换，但密钥仍要留在
+# 服务端（不下发到前端网络面板可见的请求里），且原始瓦片按分钟级更新，缓存
+# 时间要短很多（60 秒），否则同一瓦片被反复重绘请求会很快打穿每日配额。
+
+_TOMTOM_FLOW_TYPES = {"absolute", "relative", "relative-delay"}
+_TOMTOM_TILE_CACHE_SECONDS = 60
+
+
+@router.get("/tile/traffic-flow/{z}/{x}/{y}.pbf")
+async def traffic_flow_tile(z: int, x: int, y: int, type: str = "relative"):  # noqa: A002
+    """TomTom 交通拥堵矢量瓦片（需 TOMTOM_API_KEY，未配置时返回 404）。"""
+    if type not in _TOMTOM_FLOW_TYPES:
+        return JSONResponse({"error": "invalid type"}, status_code=400)
+    if not (0 <= z <= 22):
+        return JSONResponse({"error": "zoom out of range"}, status_code=400)
+    if not key_store.is_configured("tomtom"):
+        return JSONResponse(
+            {"error": "TomTom not configured",
+             "note": "未配置 TOMTOM_API_KEY，免费申请：https://developer.tomtom.com/user-guide/how-to-get-an-api-key"},
+            status_code=404,
+        )
+    ck = f"tomtom:flow:{type}:{z}:{x}:{y}"
+    now = time.time()
+    hit = _cache.get(ck)
+    if hit and now - hit[0] < _TOMTOM_TILE_CACHE_SECONDS:
+        return Response(content=hit[1], media_type="application/x-protobuf",
+                        headers={"Cache-Control": "public, max-age=60"})
+
+    async def _call(key: str) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
+            return await c.get(
+                f"https://api.tomtom.com/traffic/map/4/tile/flow/{type}/{z}/{x}/{y}.pbf",
+                params={"key": key},
+            )
+
+    try:
+        r = await request_with_rotation("tomtom", _call)
+        if r is None or r.status_code != 200 or not r.content:
+            return JSONResponse({"error": "upstream miss"}, status_code=404)
+    except httpx.HTTPError:
+        return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+    _cache[ck] = (now, r.content)
+    return Response(content=r.content, media_type="application/x-protobuf",
+                    headers={"Cache-Control": "public, max-age=60"})
+
+
+# ── TomTom 交通事故/施工/封路检索 ─────────────────────────────────────────────
+
+_TOMTOM_INCIDENTS_URL = "https://api.tomtom.com/traffic/services/5/incidentDetails"
+_TOMTOM_INCIDENTS_MAX_SPAN_DEGREES = 1.5
+_TOMTOM_INCIDENTS_CACHE_SECONDS = 300
+_traffic_incidents_inflight: dict[str, "asyncio.Future[dict]"] = {}
+
+_ICON_CATEGORY_ZH = {
+    0: "未知", 1: "事故", 2: "雾", 3: "危险路况", 4: "降雨", 5: "结冰",
+    6: "拥堵", 7: "车道关闭", 8: "道路封闭", 9: "道路施工", 10: "大风",
+    11: "洪水", 14: "车辆故障",
+}
+_MAGNITUDE_ZH = {0: "未知", 1: "轻微", 2: "中等", 3: "严重", 4: "不明确"}
+
+
+def _traffic_incident(feature: dict) -> dict | None:
+    props = feature.get("properties") or {}
+    geometry = feature.get("geometry")
+    if not isinstance(geometry, dict):
+        return None
+    icon = props.get("iconCategory")
+    magnitude = props.get("magnitudeOfDelay")
+    events = props.get("events") or []
+    description = None
+    if events and isinstance(events, list) and isinstance(events[0], dict):
+        description = events[0].get("description")
+    return {
+        "id": props.get("id") or feature.get("id"),
+        "geometry": geometry,
+        "icon_category": icon,
+        "icon_category_zh": _ICON_CATEGORY_ZH.get(icon, "其它"),
+        "magnitude_of_delay": magnitude,
+        "magnitude_of_delay_zh": _MAGNITUDE_ZH.get(magnitude, "未知"),
+        "delay_s": props.get("delay"),
+        "description": description,
+    }
+
+
+async def _fetch_traffic_incidents(bbox: list[float]) -> dict:
+    async def _call(key: str) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=20, headers=_UA, follow_redirects=True) as c:
+            return await c.get(_TOMTOM_INCIDENTS_URL, params={
+                "key": key, "bbox": ",".join(str(v) for v in bbox),
+                "fields": "{incidents{type,geometry{type,coordinates},"
+                          "properties{id,iconCategory,magnitudeOfDelay,delay,"
+                          "events{description,code,iconCategory}}}}",
+            })
+    r = await request_with_rotation("tomtom", _call)
+    if r is None:
+        return {"incidents": [], "meta": {"count": 0, "bbox": bbox,
+                "source": "TomTom Traffic Incidents", "configured": False}}
+    r.raise_for_status()
+    data = r.json()
+    raw_features = (data.get("incidents") or []) if isinstance(data, dict) else []
+    incidents = [inc for f in raw_features if isinstance(f, dict) and (inc := _traffic_incident(f)) is not None]
+    return {"incidents": incidents, "meta": {"count": len(incidents), "bbox": bbox,
+            "source": "TomTom Traffic Incidents", "configured": True}}
+
+
+@router.get("/traffic-incidents")
+async def traffic_incidents(
+    south: float = Query(..., ge=-90, le=90),
+    west: float = Query(..., ge=-180, le=180),
+    north: float = Query(..., ge=-90, le=90),
+    east: float = Query(..., ge=-180, le=180),
+):
+    """按 bbox 检索 TomTom 交通事故/施工/封路（未配置密钥时返回空+configured:false，不是错误）。"""
+    if north <= south or east <= west:
+        return client_error({"incidents": [], "error": "bbox 无效（north/south、east/west 需南小于北、西小于东）"})
+    if north - south > _TOMTOM_INCIDENTS_MAX_SPAN_DEGREES + 1e-6 or east - west > _TOMTOM_INCIDENTS_MAX_SPAN_DEGREES + 1e-6:
+        return client_error({"incidents": [], "error": "查询范围过大（对角跨度不得超过 1.5°），请缩小区域"})
+    if not key_store.is_configured("tomtom"):
+        return {"incidents": [], "meta": {"count": 0, "bbox": [west, south, east, north],
+                "source": "TomTom Traffic Incidents", "configured": False}}
+
+    bbox = [west, south, east, north]
+    key = f"map:traffic-incidents:{','.join(f'{v:.3f}' for v in bbox)}"
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < _TOMTOM_INCIDENTS_CACHE_SECONDS:
+        return hit[1]
+    future = _traffic_incidents_inflight.get(key)
+    if future is None:
+        async def _load() -> dict:
+            result = await _fetch_traffic_incidents(bbox)
+            _cache[key] = (time.time(), result)
+            return result
+        future = asyncio.ensure_future(_load())
+        _traffic_incidents_inflight[key] = future
+        future.add_done_callback(lambda _k=key: _traffic_incidents_inflight.pop(_k, None))
+    try:
+        return await asyncio.shield(future)
+    except httpx.HTTPError as exc:
+        return upstream_error({"incidents": [], "meta": {"count": 0,
+                              "error": f"TomTom 事故检索暂不可达：{exc}"}})
 
 
 # ── 天地图"全球境界"官方边界注记瓦片代理 ───────────────────────────────────────
@@ -546,6 +691,9 @@ async def get_map_layers():
             {"id": "transit-nl", "name": "NL Transit Vehicles (live)", "description": "Netherlands trains/metro/trams/buses real-time positions (OVapi GTFS-RT)", "type": "geojson", "enabled_by_default": False},
             {"id": "trains-fi", "name": "Finland Trains (live)", "description": "Finnish railways real-time train positions (Digitraffic/Fintraffic)", "type": "geojson", "enabled_by_default": False},
             {"id": "road-tms", "name": "Road Traffic Sensors (FI)", "description": "Finnish TMS road sensors: speed/flow per station (Digitraffic)", "type": "geojson", "enabled_by_default": False},
+            {"id": "road-congestion", "name": "Road Congestion Flow", "description": "TomTom vector tiles: relative speed ratio per road segment (requires TOMTOM_API_KEY)", "type": "vector", "enabled_by_default": False},
+            {"id": "road-incidents", "name": "Traffic Incidents", "description": "TomTom accidents/roadworks/closures within viewport (requires TOMTOM_API_KEY)", "type": "geojson", "enabled_by_default": False},
+            {"id": "road-signals", "name": "Traffic Signal Locations", "description": "OSM highway=traffic_signals node positions only — not real-time phase state (z14+)", "type": "geojson", "enabled_by_default": False},
             {"id": "transport-disruptions", "name": "Port Disruptions (PortWatch)", "description": "Port disruption events: cyclone/flood/drought with alert level (IMF PortWatch)", "type": "geojson", "enabled_by_default": False},
             {"id": "transport-bikeshare", "name": "Bike Share Networks (live)", "description": "800+ bike share operators worldwide; click a network to load live station availability (CityBikes)", "type": "geojson", "enabled_by_default": False},
             {"id": "geology-macrostrat", "name": "World Geology (Macrostrat)", "description": "Global bedrock geology units with standard geologic colors (Macrostrat, CC-BY)", "type": "vector", "enabled_by_default": False},

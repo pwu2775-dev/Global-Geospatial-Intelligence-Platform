@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     # Bing Maps Aerial imagery (free Basic key; tiles proxied server-side —
     # MapLibre has no native quadkey tile-URL scheme, so a backend translator is required)
     bing_maps_api_key: str = ""
+    # TomTom Traffic API：拥堵瓦片经 /map/tile/traffic-flow/{z}/{x}/{y}.pbf 代理，
+    # 事故检索经 /map/traffic-incidents 代理；免费申请：developer.tomtom.com
+    tomtom_api_key: str = ""
     # NVD CVE 检索（免密钥 5 次/30s；免费申请 key 后带 header 调用并解除限流）
     nvd_api_key: str = ""
     # NASA FIRMS 活动火点（VIIRS NRT；免费申请 map key：firms.modaps.eosdis.nasa.gov/api/map_key/）

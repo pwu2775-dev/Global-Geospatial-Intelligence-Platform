@@ -25,6 +25,9 @@ describe("layerIdForSource", () => {
     expect(layerIdForSource("ggip-sentinel2-scenes")).toBe("osint-sentinel2-scenes");
     expect(layerIdForSource("ggip-cbers4a-scenes")).toBe("osint-cbers4a-scenes");
     expect(layerIdForSource("ggip-vantor-events")).toBe("osint-vantor-events");
+    expect(layerIdForSource("ggip-traffic-flow")).toBe("road-congestion");
+    expect(layerIdForSource("ggip-traffic-incidents")).toBe("road-incidents");
+    expect(layerIdForSource("ggip-traffic-signals")).toBe("road-signals");
     expect(layerIdForSource("transport-bikeshare-networks-src")).toBe("transport-bikeshare");
     expect(layerIdForSource("transport-bikeshare-stations-src")).toBe("transport-bikeshare");
   });
@@ -76,6 +79,8 @@ describe("endpointToLayerIds", () => {
       .toEqual(["transport-bikeshare"]);
     expect(endpointToLayerIds("/space/launches?days=14")).toEqual(["space-launch-events"]);
     expect(endpointToLayerIds("/osint/roads3d?bbox=116.3,39.8,116.5,40.0")).toEqual(["infrastructure-roads-3d"]);
+    expect(endpointToLayerIds("/map/traffic-incidents?south=22&west=113&north=23&east=114"))
+      .toEqual(["road-incidents"]);
   });
 
   it("共用端点牵连多个图层 —— 一次失败要全部标红", () => {

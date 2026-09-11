@@ -31,6 +31,9 @@ const EXPLICIT: Record<string, string> = {
   "ggip-sentinel2-scenes": "osint-sentinel2-scenes",
   "ggip-cbers4a-scenes": "osint-cbers4a-scenes",
   "ggip-vantor-events": "osint-vantor-events",
+  "ggip-traffic-flow": "road-congestion",
+  "ggip-traffic-incidents": "road-incidents",
+  "ggip-traffic-signals": "road-signals",
   // 交通 / 共享单车
   "transport-bikeshare-networks-src": "transport-bikeshare",
   "transport-bikeshare-stations-src": "transport-bikeshare",
@@ -128,6 +131,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/transport/transit/vehicles": ["transit-nl"],
   "/transport/trains/finland": ["trains-fi"],
   "/transport/road/tms": ["road-tms"],
+  "/map/traffic-incidents": ["road-incidents"],
   "/transport/ports/disruptions": ["transport-disruptions"],
   "/transport/bikeshare/networks": ["transport-bikeshare"],
   "/transport/bikeshare/stations": ["transport-bikeshare"],

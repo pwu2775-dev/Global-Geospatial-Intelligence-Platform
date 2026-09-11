@@ -43,6 +43,9 @@ export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
   "osint-humanitarian": { requiresServerCredential: "ReliefWeb appname" },
   "admin-tianditu-boundary": { requiresServerCredential: "TIANDITU_API_KEY" },
   "osint-disaster-extents": { minZoom: 7 },
+  "road-congestion": { requiresServerCredential: "TOMTOM_API_KEY" },
+  "road-incidents": { requiresServerCredential: "TOMTOM_API_KEY" },
+  "road-signals": { minZoom: 14 },
   "space-satellites": { degradesOutsideGlobe: true },
   aircraft: { degradesOutsideGlobe: true },
 };

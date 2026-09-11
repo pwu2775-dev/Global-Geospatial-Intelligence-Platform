@@ -58,6 +58,9 @@ import DisasterLayers from "./DisasterLayers";
 import Sentinel2SceneLayer from "./Sentinel2SceneLayer";
 import Cbers4aSceneLayer from "./Cbers4aSceneLayer";
 import VantorEventLayer from "./VantorEventLayer";
+import TrafficFlowLayer from "./TrafficFlowLayer";
+import TrafficIncidentsLayer from "./TrafficIncidentsLayer";
+import TrafficSignalsLayer from "./TrafficSignalsLayer";
 import TransportLayers from "./TransportLayers";
 import GeologyLayer from "./GeologyLayer";
 import AstroLayer from "./AstroLayer";
@@ -138,6 +141,9 @@ export default function MapWorkspace() {
           <Sentinel2SceneLayer />
           <Cbers4aSceneLayer />
           <VantorEventLayer />
+          <TrafficFlowLayer />
+          <TrafficIncidentsLayer />
+          <TrafficSignalsLayer />
           <TransportLayers />
           <GeologyLayer />
           <AstroLayer />

@@ -975,6 +975,16 @@ _OVERPASS_ENVELOPE = re.compile(
     r"\(\s*(?P<body>.*?)\s*\);\s*out\s+geom;$"
 )
 _overpass_slots = asyncio.Semaphore(2)
+# 单一 overpass-api.de 在部分网络环境下整体不可达（本地代理按 SNI 拦截），
+# 与 humanitarian.py 的 _OVERPASS_MIRRORS 同款多镜像容错——记住上次成功的镜像，
+# 后续请求优先尝试它，全部失败才报 502。两处各自维护一份镜像状态，不跨模块共享
+# （同项目里 CBERS-4A/Sentinel-2 各自独立域名白名单的惯例一致）。
+_OVERPASS_MIRRORS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+]
+_overpass_ok_mirror: str | None = None
 
 
 def _validate_overpass_query(query: str) -> str | None:
@@ -1012,6 +1022,41 @@ def _validate_overpass_query(query: str) -> str | None:
     return None
 
 
+class _OverpassTooLarge(Exception):
+    """响应体超过大小上限——这是该镜像本身的真实结果，不是连通性问题，
+    不应触发换镜像重试（换了也大概率还是太大）。"""
+
+
+async def _fetch_overpass_json(query: str) -> dict:
+    """按镜像顺序尝试，成功后记住可用镜像；全部连通性失败才抛出最后一个异常。"""
+    global _overpass_ok_mirror
+    order = ([_overpass_ok_mirror] if _overpass_ok_mirror else []) + [
+        m for m in _OVERPASS_MIRRORS if m != _overpass_ok_mirror
+    ]
+    last_exc: Exception | None = None
+    async with _overpass_slots:
+        for url in order:
+            try:
+                async with httpx.AsyncClient(timeout=35) as client:
+                    async with client.stream(
+                        "POST", url, data={"data": query}, headers={"User-Agent": "GGIP/1.0"},
+                    ) as response:
+                        response.raise_for_status()
+                        body = bytearray()
+                        async for chunk in response.aiter_bytes(chunk_size=65536):
+                            body.extend(chunk)
+                            if len(body) > _OVERPASS_MAX_RESPONSE_BYTES:
+                                raise _OverpassTooLarge()
+                _overpass_ok_mirror = url
+                return httpx.Response(200, content=bytes(body)).json()
+            except _OverpassTooLarge:
+                raise
+            except (httpx.HTTPError, ValueError) as exc:
+                last_exc = exc
+                continue
+    raise last_exc or httpx.HTTPError("Overpass 无可用镜像")
+
+
 @router.post("/overpass")
 async def overpass(payload: dict = Body(...)):
     """Execute a bounded tagged-bbox Overpass query and return GeoJSON."""
@@ -1022,24 +1067,12 @@ async def overpass(payload: dict = Body(...)):
             {"type": "FeatureCollection", "features": [], "error": validation_error}
         )
     try:
-        async with _overpass_slots:
-            async with httpx.AsyncClient(timeout=35) as client:
-                async with client.stream(
-                    "POST",
-                    "https://overpass-api.de/api/interpreter",
-                    data={"data": q},
-                    headers={"User-Agent": "GGIP/1.0"},
-                ) as response:
-                    response.raise_for_status()
-                    body = bytearray()
-                    async for chunk in response.aiter_bytes(chunk_size=65536):
-                        body.extend(chunk)
-                        if len(body) > _OVERPASS_MAX_RESPONSE_BYTES:
-                            return upstream_error(
-                                {"type": "FeatureCollection", "features": [], "error": "Overpass 响应过大"},
-                                status=502,
-                            )
-            data = httpx.Response(200, content=bytes(body)).json()
+        data = await _fetch_overpass_json(q)
+    except _OverpassTooLarge:
+        return upstream_error(
+            {"type": "FeatureCollection", "features": [], "error": "Overpass 响应过大"},
+            status=502,
+        )
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
     feats = []

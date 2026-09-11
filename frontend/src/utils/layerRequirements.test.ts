@@ -57,6 +57,22 @@ describe("requirementNotices", () => {
     expect(n[0].text).toContain("ACLED");
   });
 
+  it("TomTom 交通图层在服务端未配置凭据时给出 degraded 提示", () => {
+    for (const id of ["road-congestion", "road-incidents"]) {
+      const n = requirementNotices(id, 12, "mercator", noKeys);
+      expect(n).toHaveLength(1);
+      expect(n[0].level).toBe("degraded");
+      expect(n[0].text).toContain("TOMTOM_API_KEY");
+    }
+  });
+
+  it("红绿灯图层在 14 级以下给出 blocked 提示", () => {
+    const n = requirementNotices("road-signals", 13.9, "mercator", noKeys);
+    expect(n).toHaveLength(1);
+    expect(n[0].level).toBe("blocked");
+    expect(n[0].text).toContain("14");
+  });
+
   it("平面投影下三维图层是 degraded 而非 blocked（存在 2D 回退）", () => {
     const n = requirementNotices("space-satellites", 5, "mercator", noKeys);
     expect(n).toHaveLength(1);

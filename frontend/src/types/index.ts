@@ -303,6 +303,17 @@ export interface VantorAcquisition {
   stac_url: string;
 }
 
+export interface TrafficIncident {
+  id: string | number | null;
+  geometry: GeoJSON.Geometry;
+  icon_category: number | null;
+  icon_category_zh: string;
+  magnitude_of_delay: number | null;
+  magnitude_of_delay_zh: string;
+  delay_s: number | null;
+  description: string | null;
+}
+
 export interface ViewshedMeta {
   observer: { lat: number; lon: number; ground_elevation: number | null; eye_elevation: number };
   rays: number;

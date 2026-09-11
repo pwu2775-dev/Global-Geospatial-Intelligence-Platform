@@ -246,6 +246,24 @@ export default function LegendBar() {
       <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(255,154,60,0.1)", border: "1px solid #ff9a3c", display: "inline-block" }} />} label="事件/采集足迹范围" />
     </Section>);
 
+  if (has("road-congestion")) sections.push(
+    <Section key="traffic-flow" title="道路拥堵流量（TomTom）">
+      <Grad stops={["#ff3b3b", "#ffb23b", "#3bd671"]} labels={["拥堵", "畅通"]} />
+    </Section>);
+
+  if (has("road-incidents")) sections.push(
+    <Section key="traffic-incidents" title="交通事故/施工">
+      <Item swatch={<Dot c="#88919b" />} label="未知/无延误" />
+      <Item swatch={<Dot c="#ff9d3b" />} label="中等延误" />
+      <Item swatch={<Dot c="#ef4b3e" />} label="严重延误" />
+      <Item swatch={<Dot c="#8f1d2c" />} label="封路等" />
+    </Section>);
+
+  if (has("road-signals")) sections.push(
+    <Section key="traffic-signals" title="红绿灯位置（OSM）">
+      <Item swatch={<Dot c="#ffd23b" stroke="#4d3d05" />} label="仅位置，非实时相位状态" />
+    </Section>);
+
   // ── 交通实时（配色取自 TransportLayers）──
   if (has("transport-ports") || has("transit-nl") || has("trains-fi")) sections.push(
     <Section key="tr" title="交通实时">

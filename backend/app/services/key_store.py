@@ -92,6 +92,12 @@ KEY_SOURCES: dict[str, KeySource] = {
             "https://www.bingmapsportal.com/", ("bing_maps_api_key",),
         ),
         KeySource(
+            "tomtom", "TomTom 交通拥堵/事故",
+            (KeyField("api_key", "API Key"),),
+            "https://developer.tomtom.com/user-guide/how-to-get-an-api-key", ("tomtom_api_key",),
+            "免注册信用卡的免费层：瓦片 5万次/日、非瓦片接口(事故检索) 2500次/日。拥堵瓦片与事故检索共用同一个 Key。",
+        ),
+        KeySource(
             "nvd", "NVD CVE 检索",
             (KeyField("api_key", "API Key"),),
             "https://nvd.nist.gov/developers/request-an-api-key", ("nvd_api_key",),
@@ -401,6 +407,16 @@ async def _test_bing_maps(v: dict) -> tuple[bool, str]:
     return (True, "正常") if ok else (False, f"HTTP {r.status_code}：密钥无效或类型非 Basic")
 
 
+async def _test_tomtom(v: dict) -> tuple[bool, str]:
+    r = await _get("https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json",
+                    params={"point": "52.41072,4.84239", "key": v.get("api_key", "")})
+    try:
+        ok = r.status_code == 200 and "flowSegmentData" in (r.json() or {})
+    except ValueError:
+        ok = False
+    return (True, "正常") if ok else (False, f"HTTP {r.status_code}：密钥无效或额度耗尽")
+
+
 async def _test_nvd(v: dict) -> tuple[bool, str]:
     r = await _get("https://services.nvd.nist.gov/rest/json/cves/2.0",
                     params={"keywordSearch": "test", "resultsPerPage": 1},
@@ -411,7 +427,7 @@ async def _test_nvd(v: dict) -> tuple[bool, str]:
 
 
 async def _test_firms(v: dict) -> tuple[bool, str]:
-    r = await _get(f"https://firms.modaps.eosdis.nasa.gov/mapserver/mapkey_status/",
+    r = await _get("https://firms.modaps.eosdis.nasa.gov/mapserver/mapkey_status/",
                     params={"MAP_KEY": v.get("map_key", "")})
     try:
         j = r.json() or {}
@@ -475,6 +491,7 @@ TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "fred": _test_fred,
     "eia": _test_eia,
     "bing_maps": _test_bing_maps,
+    "tomtom": _test_tomtom,
     "nvd": _test_nvd,
     "firms": _test_firms,
     "tianditu": _test_tianditu,
