@@ -4,10 +4,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { Crosshair, Flame, TriangleAlert, Wind } from "lucide-react";
+import { ArrowRight, Crosshair, Flame, TriangleAlert, Wind } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useWildfireStore, type WildfireScenario } from "../../store/wildfireStore";
+import { useEvacuationStore } from "../../store/evacuationStore";
+import { useSimulationStore } from "../../store/simulationStore";
 import { bearingToCompass, formatDistance, formatPeople } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
 
@@ -58,6 +60,13 @@ export default function WildfirePanel() {
 
   const meta = result?.meta;
   const sum = result?.summary;
+  const openEvacuation = () => {
+    if (!result) return;
+    useEvacuationStore.getState().setHazardKind("wildfire");
+    useEvacuationStore.getState().setHazardSourceResult(result);
+    useEvacuationStore.getState().setGroundZero(result.meta.ignition_point);
+    useSimulationStore.getState().setActiveSim("evacuation");
+  };
 
   return (
     <div>
@@ -137,6 +146,9 @@ export default function WildfirePanel() {
 
       {result && meta && sum && (
         <>
+          <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "野火蔓延推演", meta.ignition_point.lat, meta.ignition_point.lon)} />
           <DegradedNote sources={meta.sources} />

@@ -4,10 +4,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { CloudRain, Crosshair, TriangleAlert } from "lucide-react";
+import { ArrowRight, CloudRain, Crosshair, TriangleAlert } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useFloodStore, type FloodScenario } from "../../store/floodStore";
+import { useEvacuationStore } from "../../store/evacuationStore";
+import { useSimulationStore } from "../../store/simulationStore";
 import { formatPeople } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
@@ -58,6 +60,13 @@ export default function FloodPanel() {
 
   const meta = result?.meta;
   const sum = result?.summary;
+  const openEvacuation = () => {
+    if (!result) return;
+    useEvacuationStore.getState().setHazardKind("flood");
+    useEvacuationStore.getState().setHazardSourceResult(result);
+    useEvacuationStore.getState().setGroundZero(result.meta.center);
+    useSimulationStore.getState().setActiveSim("evacuation");
+  };
   const floodedPlaces = sum?.affected_places.filter((p) => p.flooded) ?? [];
   const floodedFacilities = sum?.affected_facilities.filter((f) => f.flooded) ?? [];
 
@@ -135,6 +144,9 @@ export default function FloodPanel() {
 
       {result && meta && sum && (
         <>
+          <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "洪水淹没推演", meta.center.lat, meta.center.lon)} />
           <DegradedNote sources={meta.sources} />

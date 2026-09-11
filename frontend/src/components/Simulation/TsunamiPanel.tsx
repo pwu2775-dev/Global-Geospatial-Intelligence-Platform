@@ -4,10 +4,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { Crosshair, TriangleAlert, Waves } from "lucide-react";
+import { ArrowRight, Crosshair, TriangleAlert, Waves } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useTsunamiStore, type TsunamiCatalogItem } from "../../store/tsunamiStore";
+import { useEvacuationStore } from "../../store/evacuationStore";
+import { useSimulationStore } from "../../store/simulationStore";
 import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
 
 const WARNING_COLOR: Record<string, string> = {
@@ -62,6 +64,13 @@ export default function TsunamiPanel() {
 
   const meta = result?.meta;
   const sum = result?.summary;
+  const openEvacuation = () => {
+    if (!result) return;
+    useEvacuationStore.getState().setHazardKind("tsunami");
+    useEvacuationStore.getState().setHazardSourceResult(result);
+    useEvacuationStore.getState().setGroundZero(result.meta.epicenter);
+    useSimulationStore.getState().setActiveSim("evacuation");
+  };
 
   return (
     <div>
@@ -139,6 +148,9 @@ export default function TsunamiPanel() {
 
       {result && meta && sum && (
         <>
+          <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "海啸传播推演", meta.epicenter.lat, meta.epicenter.lon)} />
           {sum.note && <Note tone="info" text={sum.note} />}

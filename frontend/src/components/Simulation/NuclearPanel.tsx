@@ -7,10 +7,11 @@
  */
 
 import { useEffect, useState } from "react";
-import { Crosshair, Download, Radiation, TriangleAlert, Wind } from "lucide-react";
+import { ArrowRight, Crosshair, Download, Radiation, TriangleAlert, Wind } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useSimulationStore, type BurstType, type Weapon } from "../../store/simulationStore";
+import { useEvacuationStore } from "../../store/evacuationStore";
 import {
   EFFECT_COLOR, EFFECT_LABEL, EFFECT_ORDER,
   bearingToCompass, buildExportFilename, falloutDoseRateAtHour, formatDistance, formatPeople, formatYield,
@@ -73,7 +74,7 @@ export default function NuclearPanel() {
     burstHeightM, setBurstHeightM,
     useHistorical, setUseHistorical, historicalDate, setHistoricalDate,
     weapons, setWeapons, result, setResult, loading, setLoading, error, setError,
-    visibleEffects, toggleEffect,
+    visibleEffects, toggleEffect, setActiveSim,
     showEffectLabels, setShowEffectLabels, showCloudHeight, setShowCloudHeight,
   } = useSimulationStore();
   // 沉降剂量率随时间衰减的进度条——环的地理范围本身不随时间变化（模型
@@ -126,6 +127,14 @@ export default function NuclearPanel() {
 
   const meta = result?.meta;
   const sum = result?.summary;
+
+  const openEvacuation = () => {
+    if (!result) return;
+    useEvacuationStore.getState().setHazardKind("nuclear");
+    useEvacuationStore.getState().setHazardSourceResult(result);
+    useEvacuationStore.getState().setGroundZero(result.meta.ground_zero);
+    setActiveSim("evacuation");
+  };
 
   const exportJson = () => {
     if (!result) return;
@@ -287,6 +296,12 @@ export default function NuclearPanel() {
       {/* ── 结果 ── */}
       {result && meta && sum && (
         <>
+          <button onClick={openEvacuation} style={{
+            ...segBtn(false), width: "100%", marginTop: 14, display: "flex",
+            alignItems: "center", justifyContent: "center", gap: 6,
+          }}>
+            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
           <button onClick={exportJson} style={{
             ...segBtn(false), width: "100%", marginTop: 14, display: "flex",
             alignItems: "center", justifyContent: "center", gap: 6,

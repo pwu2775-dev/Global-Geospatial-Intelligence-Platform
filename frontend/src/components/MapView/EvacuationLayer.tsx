@@ -9,6 +9,12 @@ import { useCallback, useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { useSimulationStore } from "../../store/simulationStore";
+import { useEarthquakeStore } from "../../store/earthquakeStore";
+import { useFloodStore } from "../../store/floodStore";
+import { useTsunamiStore } from "../../store/tsunamiStore";
+import { useWildfireStore } from "../../store/wildfireStore";
+import { useStormStore } from "../../store/stormStore";
 import { useEvacuationProgressStore } from "../../store/evacuationProgressStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { splitRouteAtFraction } from "../../utils/routeProgress";
@@ -24,11 +30,6 @@ const L_DEST_DOT = "ggip-evac-dest-dot";
 const L_DEST_LABEL = "ggip-evac-dest-label";
 const L_ORIGIN = "ggip-evac-origin";
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
-
-const CATEGORY_COLOR: Record<string, string> = {
-  shelter: "#2fc47a", plaza: "#3f8ce8", station: "#e8a33f",
-  airport: "#c04ee0", highway: "#e0d23f",
-};
 
 function splitByEffect(fc: GeoJSON.FeatureCollection) {
   const area: GeoJSON.Feature[] = [];
@@ -54,7 +55,12 @@ interface RouteInfo {
   category: string;
   name: string;
   durationS: number;
+  crossesHazard: boolean;
   coords: [number, number][];
+}
+
+function themeColor(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
 export default function EvacuationLayer() {
@@ -62,8 +68,38 @@ export default function EvacuationLayer() {
   const result = useEvacuationStore((s) => s.result);
   const pickMode = useEvacuationStore((s) => s.pickMode);
   const setGroundZero = useEvacuationStore((s) => s.setGroundZero);
+  const hazardKind = useEvacuationStore((s) => s.hazardKind);
+  const hazardSourceResult = useEvacuationStore((s) => s.hazardSourceResult);
+  const nuclearResult = useSimulationStore((s) => s.result);
+  const earthquakeResult = useEarthquakeStore((s) => s.result);
+  const floodResult = useFloodStore((s) => s.result);
+  const tsunamiResult = useTsunamiStore((s) => s.result);
+  const wildfireResult = useWildfireStore((s) => s.result);
+  const stormResult = useStormStore((s) => s.result);
   const elapsedS = useEvacuationProgressStore((s) => s.elapsedS);
   const routesRef = useRef<RouteInfo[]>([]);
+  const currentHazardResult = hazardKind === "nuclear" ? nuclearResult
+    : hazardKind === "earthquake" ? earthquakeResult
+      : hazardKind === "flood" ? floodResult
+        : hazardKind === "tsunami" ? tsunamiResult
+          : hazardKind === "wildfire" ? wildfireResult
+            : hazardKind === "storm" ? stormResult : null;
+
+  // 图层始终挂在地图工作区：即使用户已切回灾害面板，也能立即作废旧的疏散结果。
+  useEffect(() => {
+    if (!hazardKind) return;
+    const evacuation = useEvacuationStore.getState();
+    if (!currentHazardResult) {
+      evacuation.setHazardKind(null);
+      useEvacuationProgressStore.getState().reset();
+      return;
+    }
+    if (hazardSourceResult !== currentHazardResult) {
+      evacuation.setResult(null);
+      evacuation.setHazardSourceResult(currentHazardResult);
+      useEvacuationProgressStore.getState().reset();
+    }
+  }, [hazardKind, hazardSourceResult, currentHazardResult]);
 
   const remove = useCallback(() => {
     if (!map) return;
@@ -83,16 +119,16 @@ export default function EvacuationLayer() {
         map.addSource(SRC_AREA, { type: "geojson", data: EMPTY });
         map.addLayer({
           id: L_AREA_FILL, type: "fill", source: SRC_AREA,
-          paint: { "fill-color": "#ff6a3a", "fill-opacity": 0.12 },
+          paint: { "fill-color": themeColor("--red"), "fill-opacity": 0.12 },
         });
         map.addLayer({
           id: L_AREA_LINE, type: "line", source: SRC_AREA,
-          paint: { "line-color": "#ff6a3a", "line-width": 1.4, "line-dasharray": [2, 1.5] },
+          paint: { "line-color": themeColor("--red"), "line-width": 1.4, "line-dasharray": [2, 1.5] },
         });
         map.addLayer({
           id: L_ORIGIN, type: "circle", source: SRC_AREA,
           filter: ["==", ["get", "effect"], "origin"],
-          paint: { "circle-radius": 5, "circle-color": "#ff6a3a", "circle-stroke-color": "#fff", "circle-stroke-width": 1.2 },
+          paint: { "circle-radius": 5, "circle-color": themeColor("--red"), "circle-stroke-color": themeColor("--bg-1"), "circle-stroke-width": 1.2 },
         });
       }
       if (!map.getSource(SRC_ROUTE)) {
@@ -104,11 +140,12 @@ export default function EvacuationLayer() {
           id: L_ROUTE, type: "line", source: SRC_ROUTE,
           paint: {
             "line-color": ["match", ["get", "category"],
-              "shelter", CATEGORY_COLOR.shelter, "plaza", CATEGORY_COLOR.plaza,
-              "station", CATEGORY_COLOR.station, "airport", CATEGORY_COLOR.airport,
-              "highway", CATEGORY_COLOR.highway, "#ffffff"],
+              "shelter", themeColor("--live"), "plaza", themeColor("--accent-hi"),
+              "station", themeColor("--elevated"), "airport", themeColor("--text-2"),
+              "highway", themeColor("--accent"), themeColor("--text-1")],
             "line-width": ["match", ["get", "state"], "traveled", 3.5, 2],
-            "line-opacity": ["match", ["get", "state"], "traveled", 0.95, 0.35],
+            "line-opacity": ["case", ["get", "crosses_hazard"], 0.28, ["match", ["get", "state"], "traveled", 0.95, 0.35]],
+            "line-dasharray": ["case", ["get", "crosses_hazard"], ["literal", [2, 1.5]], ["literal", [1, 0]]],
           },
         });
       }
@@ -118,11 +155,9 @@ export default function EvacuationLayer() {
           id: L_DEST_DOT, type: "circle", source: SRC_DEST,
           paint: {
             "circle-radius": 6,
-            "circle-color": ["match", ["get", "category"],
-              "shelter", CATEGORY_COLOR.shelter, "plaza", CATEGORY_COLOR.plaza,
-              "station", CATEGORY_COLOR.station, "airport", CATEGORY_COLOR.airport,
-              "highway", CATEGORY_COLOR.highway, "#ffffff"],
-            "circle-stroke-color": "#0a0a0a", "circle-stroke-width": 1.4,
+            "circle-color": ["match", ["get", "safety"],
+              "unsafe", themeColor("--red"), "marginal", themeColor("--accent-hi"), themeColor("--live")],
+            "circle-stroke-color": themeColor("--bg-1"), "circle-stroke-width": 1.4,
           },
         });
         map.addLayer({
@@ -132,7 +167,7 @@ export default function EvacuationLayer() {
             "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
             "text-size": 10, "text-offset": [0, 1.1], "text-anchor": "top", "text-optional": true,
           },
-          paint: { "text-color": "#f0f0f0", "text-halo-color": "#0a0a0a", "text-halo-width": 1.3 },
+          paint: { "text-color": themeColor("--text-1"), "text-halo-color": themeColor("--bg-1"), "text-halo-width": 1.3 },
         });
       }
     } catch { /* 样式尚未就绪：下次 reconcile 再试 */ }
@@ -158,12 +193,18 @@ export default function EvacuationLayer() {
     });
     // 路线几何原样存进 ref，实际渲染的"走过/未走"切分交给下面按 elapsedS
     // 重算的 effect——避免每次结果刷新都要重新推导一遍已经算好的耗时
+    const routeHazards = new Map(
+      Object.values(result.summary.by_category).flat().map((candidate) => [
+        `${candidate.category}:${candidate.name}`, Array.isArray(candidate.route_crosses) && candidate.route_crosses.length > 0,
+      ]),
+    );
     routesRef.current = route.features
       .filter((f): f is GeoJSON.Feature<GeoJSON.LineString> => f.geometry.type === "LineString")
       .map((f) => ({
         category: String((f.properties as any)?.category ?? ""),
         name: String((f.properties as any)?.name ?? ""),
         durationS: Number((f.properties as any)?.duration_s ?? 0),
+        crossesHazard: routeHazards.get(`${String((f.properties as any)?.category ?? "")}:${String((f.properties as any)?.name ?? "")}`) ?? false,
         coords: f.geometry.coordinates as [number, number][],
       }));
   }, [map, result, reconcile, remove]);
@@ -181,13 +222,13 @@ export default function EvacuationLayer() {
       if (traveled.length >= 2) {
         features.push({
           type: "Feature", geometry: { type: "LineString", coordinates: traveled },
-          properties: { effect: "route", category: r.category, name: r.name, state: "traveled" },
+          properties: { effect: "route", category: r.category, name: r.name, state: "traveled", crosses_hazard: r.crossesHazard },
         });
       }
       if (remaining.length >= 2) {
         features.push({
           type: "Feature", geometry: { type: "LineString", coordinates: remaining },
-          properties: { effect: "route", category: r.category, name: r.name, state: "remaining" },
+          properties: { effect: "route", category: r.category, name: r.name, state: "remaining", crosses_hazard: r.crossesHazard },
         });
       }
     }

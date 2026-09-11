@@ -4,10 +4,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { Crosshair, Mountain, TriangleAlert } from "lucide-react";
+import { ArrowRight, Crosshair, Mountain, TriangleAlert } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useEarthquakeStore, type EarthquakeCatalogItem } from "../../store/earthquakeStore";
+import { useEvacuationStore } from "../../store/evacuationStore";
+import { useSimulationStore } from "../../store/simulationStore";
 import { formatDistance, formatPeople } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
@@ -54,6 +56,13 @@ export default function EarthquakePanel() {
 
   const meta = result?.meta;
   const sum = result?.summary;
+  const openEvacuation = () => {
+    if (!result) return;
+    useEvacuationStore.getState().setHazardKind("earthquake");
+    useEvacuationStore.getState().setHazardSourceResult(result);
+    useEvacuationStore.getState().setGroundZero(result.meta.epicenter);
+    useSimulationStore.getState().setActiveSim("evacuation");
+  };
 
   return (
     <div>
@@ -128,6 +137,9 @@ export default function EarthquakePanel() {
 
       {result && meta && sum && (
         <>
+          <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "地震烈度推演", meta.epicenter.lat, meta.epicenter.lon)} />
           <DegradedNote sources={meta.sources} />
