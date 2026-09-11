@@ -29,6 +29,8 @@ const EXPLICIT: Record<string, string> = {
   "ggip-who": "osint-outbreaks",
   "ggip-disaster": "osint-disaster-extents",
   "ggip-sentinel2-scenes": "osint-sentinel2-scenes",
+  "ggip-cbers4a-scenes": "osint-cbers4a-scenes",
+  "ggip-vantor-events": "osint-vantor-events",
   // 交通 / 共享单车
   "transport-bikeshare-networks-src": "transport-bikeshare",
   "transport-bikeshare-stations-src": "transport-bikeshare",
@@ -120,6 +122,8 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/humanitarian/who": ["osint-outbreaks"],
   "/humanitarian/osm-disaster": ["osint-disaster-extents"],
   "/humanitarian/sentinel2-scenes": ["osint-sentinel2-scenes"],
+  "/humanitarian/cbers4a-scenes": ["osint-cbers4a-scenes"],
+  "/humanitarian/vantor-events": ["osint-vantor-events"],
   "/transport/ports/activity": ["transport-ports"],
   "/transport/transit/vehicles": ["transit-nl"],
   "/transport/trains/finland": ["trains-fi"],

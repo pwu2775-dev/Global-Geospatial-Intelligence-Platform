@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import asyncio
 import html
+import logging
 import re
 import time
 from datetime import datetime, time as datetime_time, timezone
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Query
@@ -29,6 +30,7 @@ router = APIRouter(prefix="/humanitarian", tags=["humanitarian"])
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
 _cache: dict[str, tuple[float, object]] = {}
+_log = logging.getLogger(__name__)
 
 # Earth Search 的检索、缩略图和 Sentinel COG 均为公开只读资源；这里仍按域名白名单
 # 过滤 STAC 资产，避免把不受信任的 asset href 直接交给浏览器。
@@ -37,6 +39,19 @@ _SENTINEL_ALLOWED_HOSTS = ("earth-search.aws.element84.com", "sentinel-cogs.s3.u
 _SENTINEL_MAX_SPAN_DEGREES = 3.0
 _SENTINEL_CACHE_SECONDS = 900
 _sentinel_inflight: dict[str, "asyncio.Future[dict]"] = {}
+
+_CBERS4A_STAC_SEARCH_URL = "https://data.inpe.br/bdc/stac/v1/search"
+_CBERS4A_ALLOWED_HOSTS = ("data.inpe.br",)
+_CBERS4A_MAX_SPAN_DEGREES = 3.0
+_CBERS4A_CACHE_SECONDS = 900
+_cbers4a_inflight: dict[str, "asyncio.Future[dict]"] = {}
+
+_VANTOR_CATALOG_URL = "https://maxar-opendata.s3.amazonaws.com/events/catalog.json"
+_VANTOR_ALLOWED_HOSTS = ("maxar-opendata.s3.amazonaws.com",)
+_VANTOR_EVENTS_CACHE_SECONDS = 7 * 86400
+_VANTOR_ACQUISITION_CACHE_SECONDS = 60
+_vantor_events_inflight: "asyncio.Future[list[dict]] | None" = None
+_vantor_event_links: dict[str, list[str]] = {}
 
 # 国名词典（含官方名/通用名/别名 + 质心坐标），用于 WHO 标题地名解析与国名归一
 _COUNTRIES_URLS = [
@@ -465,6 +480,402 @@ async def sentinel2_scenes(
     except (httpx.HTTPError, ValueError) as exc:
         return upstream_error({"scenes": [], "meta": {"count": 0,
                               "error": f"Sentinel-2 场景目录暂不可达：{exc}"}})
+
+
+# ── CBERS-4A/WPM 逐场景目录 ────────────────────────────────────────────────────
+
+def _safe_cbers4a_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or parsed.hostname not in _CBERS4A_ALLOWED_HOSTS:
+        return None
+    return value
+
+
+def _cbers4a_scene(feature: dict) -> dict | None:
+    props = feature.get("properties") or {}
+    captured_at = props.get("datetime")
+    geometry = feature.get("geometry")
+    scene_id = feature.get("id")
+    if not isinstance(scene_id, str) or not isinstance(captured_at, str) or not isinstance(geometry, dict):
+        return None
+    cloud = props.get("eo:cloud_cover")
+    try:
+        cloud_cover = float(cloud) if cloud is not None else None
+    except (TypeError, ValueError):
+        cloud_cover = None
+    assets = feature.get("assets") or {}
+    thumbnail = _safe_cbers4a_url((assets.get("thumbnail") or {}).get("href"))
+    return {
+        "id": scene_id,
+        "captured_at": captured_at,
+        "cloud_cover": cloud_cover,
+        "thumbnail_url": thumbnail,
+        "geometry": geometry,
+        # 实测 STAC Item 的 properties 里没有 gsd 字段（该 collection 的元数据只在
+        # collection 级别的 summaries.gsd 里声明），2m 是 CB4A-WPM-L4-DN-1 这个
+        # collection 本身的固定标称分辨率，不是编造值。
+        "gsd_m": 2.0,
+        "attribution": "CBERS-4A/WPM · 巴西国家空间研究院(INPE) Brazil Data Cube",
+    }
+
+
+async def _fetch_cbers4a_catalogue(payload: dict) -> dict:
+    async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as client:
+        response = await client.post(_CBERS4A_STAC_SEARCH_URL, json=payload)
+        response.raise_for_status()
+        result = response.json()
+    if not isinstance(result, dict):
+        raise ValueError("CBERS-4A STAC 响应格式无效")
+    return result
+
+
+async def _load_cbers4a_scenes(key: str, payload: dict, bbox: list[float]) -> dict:
+    catalogue = await _fetch_cbers4a_catalogue(payload)
+    scenes = [scene for feature in (catalogue.get("features") or [])
+              if isinstance(feature, dict) and (scene := _cbers4a_scene(feature)) is not None]
+    scenes.sort(key=lambda scene: scene["captured_at"], reverse=True)
+    result = {
+        "scenes": scenes,
+        "meta": {
+            "count": len(scenes), "bbox": bbox,
+            "source": "INPE Brazil Data Cube STAC · CB4A-WPM-L4-DN-1",
+            "coverage_note": "覆盖南美洲，非全球",
+        },
+    }
+    _cache[key] = (time.time(), result)
+    return result
+
+
+@router.get("/cbers4a-scenes")
+async def cbers4a_scenes(
+    south: float = Query(..., ge=-90, le=90),
+    west: float = Query(..., ge=-180, le=180),
+    north: float = Query(..., ge=-90, le=90),
+    east: float = Query(..., ge=-180, le=180),
+    start: str = Query(..., min_length=10, max_length=35),
+    end: str = Query(..., min_length=10, max_length=35),
+):
+    """按真实采集时刻检索 CBERS-4A/WPM L4 2m 场景（南美洲覆盖）。"""
+    if north <= south or east <= west:
+        return client_error({"scenes": [], "error": "bbox 无效（north/south、east/west 需南小于北、西小于东）"})
+    if (north - south > _CBERS4A_MAX_SPAN_DEGREES + 1e-6
+            or east - west > _CBERS4A_MAX_SPAN_DEGREES + 1e-6):
+        return client_error({"scenes": [], "error": "查询范围过大（对角跨度不得超过 3°），请缩小区域"})
+    start_at, end_at = _sentinel_datetime(start, end=False), _sentinel_datetime(end, end=True)
+    if not start_at or not end_at or start_at > end_at:
+        return client_error({"scenes": [], "error": "日期范围无效，请使用 ISO 8601 日期或时间"})
+
+    bbox = [west, south, east, north]
+    payload = {
+        "collections": ["CB4A-WPM-L4-DN-1"], "bbox": bbox,
+        "datetime": f"{start_at}/{end_at}", "limit": 100,
+    }
+    key = f"hum:cbers4a:{','.join(f'{value:.3f}' for value in bbox)}:{start_at}:{end_at}"
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < _CBERS4A_CACHE_SECONDS:
+        return hit[1]
+    future = _cbers4a_inflight.get(key)
+    if future is None:
+        future = asyncio.ensure_future(_load_cbers4a_scenes(key, payload, bbox))
+        _cbers4a_inflight[key] = future
+        future.add_done_callback(lambda _key=key: _cbers4a_inflight.pop(_key, None))
+    try:
+        return await asyncio.shield(future)
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({"scenes": [], "meta": {"count": 0,
+                              "error": f"CBERS-4A 场景目录暂不可达：{exc}"}})
+
+
+# ── Vantor Open Data 事件目录 ─────────────────────────────────────────────────
+
+def _safe_vantor_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or parsed.hostname not in _VANTOR_ALLOWED_HOSTS:
+        return None
+    return value
+
+
+def _vantor_bbox(value: object) -> list[float] | None:
+    if not isinstance(value, list) or len(value) != 4:
+        return None
+    try:
+        west, south, east, north = (float(part) for part in value)
+    except (TypeError, ValueError):
+        return None
+    if east <= west or north <= south:
+        return None
+    return [west, south, east, north]
+
+
+def _bbox_intersects(a: list[float], b: list[float]) -> bool:
+    """判断两个 [west, south, east, north] 外接框是否相交（边界接触也算）。"""
+    return a[0] <= b[2] and a[2] >= b[0] and a[1] <= b[3] and a[3] >= b[1]
+
+
+def _vantor_extent(document: dict) -> tuple[list[float], str | None, str | None] | None:
+    extent = document.get("extent") or {}
+    spatial = extent.get("spatial") or {}
+    temporal = extent.get("temporal") or {}
+    boxes = spatial.get("bbox") or []
+    intervals = temporal.get("interval") or []
+    bbox = _vantor_bbox(boxes[0]) if boxes else None
+    interval = intervals[0] if intervals else []
+    if bbox is None or not isinstance(interval, list) or len(interval) < 2:
+        return None
+    date_start = interval[0] if isinstance(interval[0], str) else None
+    date_end = interval[1] if isinstance(interval[1], str) else None
+    return bbox, date_start, date_end
+
+
+def _vantor_child_urls(document: dict, base_url: str) -> list[str]:
+    urls: list[str] = []
+    for link in document.get("links") or []:
+        if not isinstance(link, dict) or link.get("rel") != "child":
+            continue
+        href = link.get("href")
+        if not isinstance(href, str):
+            continue
+        if safe_url := _safe_vantor_url(urljoin(base_url, href)):
+            urls.append(safe_url)
+    return urls
+
+
+async def _fetch_vantor_json(url: str) -> dict:
+    safe_url = _safe_vantor_url(url)
+    if safe_url is None:
+        raise ValueError("Vantor URL 不在允许的域名范围内")
+    async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as client:
+        response = await client.get(safe_url)
+        response.raise_for_status()
+        result = response.json()
+    if not isinstance(result, dict):
+        raise ValueError("Vantor STAC 响应格式无效")
+    return result
+
+
+async def _vantor_event_from_collection(url: str, fallback_title: object) -> tuple[dict, list[str]] | None:
+    document = await _fetch_vantor_json(url)
+    event_id = document.get("id")
+    extent = _vantor_extent(document)
+    if not isinstance(event_id, str) or extent is None:
+        return None
+    bbox, date_start, date_end = extent
+    child_urls = _vantor_child_urls(document, url)
+    title = document.get("title")
+    description = document.get("description")
+    return {
+        "id": event_id,
+        "title": title if isinstance(title, str) else (fallback_title if isinstance(fallback_title, str) else event_id),
+        "description": description if isinstance(description, str) else "",
+        "bbox": bbox,
+        "date_start": date_start,
+        "date_end": date_end,
+        "acquisition_count": len(child_urls),
+    }, child_urls
+
+
+async def _load_vantor_events() -> list[dict]:
+    catalogue = await _fetch_vantor_json(_VANTOR_CATALOG_URL)
+    children = [
+        (safe_url, link.get("title"))
+        for link in (catalogue.get("links") or [])
+        if isinstance(link, dict) and link.get("rel") == "child"
+        and isinstance(link.get("href"), str)
+        and (safe_url := _safe_vantor_url(urljoin(_VANTOR_CATALOG_URL, link["href"])))
+    ]
+    semaphore = asyncio.Semaphore(8)
+
+    async def load_one(url: str, title: object) -> tuple[dict, list[str]] | None:
+        try:
+            async with semaphore:
+                record = await _vantor_event_from_collection(url, title)
+            if record is None:
+                _log.warning("跳过格式无效的 Vantor 事件目录：%s", url)
+            return record
+        except (httpx.HTTPError, ValueError) as exc:
+            _log.warning("跳过不可达的 Vantor 事件目录 %s：%s", url, exc)
+            return None
+
+    loaded = await asyncio.gather(*(load_one(url, title) for url, title in children))
+    events: list[dict] = []
+    links: dict[str, list[str]] = {}
+    for record in loaded:
+        if record is None:
+            continue
+        event, acquisition_urls = record
+        events.append(event)
+        links[event["id"]] = acquisition_urls
+    _vantor_event_links.clear()
+    _vantor_event_links.update(links)
+    _cache["hum:vantor:events"] = (time.time(), events)
+    return events
+
+
+async def _get_vantor_events() -> list[dict]:
+    global _vantor_events_inflight
+    hit = _cache.get("hum:vantor:events")
+    if hit and time.time() - hit[0] < _VANTOR_EVENTS_CACHE_SECONDS:
+        return hit[1]  # type: ignore[return-value]
+    future = _vantor_events_inflight
+    if future is None:
+        future = asyncio.ensure_future(_load_vantor_events())
+        _vantor_events_inflight = future
+
+        def clear_inflight(done: "asyncio.Future[list[dict]]") -> None:
+            global _vantor_events_inflight
+            if _vantor_events_inflight is done:
+                _vantor_events_inflight = None
+
+        future.add_done_callback(clear_inflight)
+    return await asyncio.shield(future)
+
+
+def _valid_vantor_query_bbox(
+    south: float | None, west: float | None, north: float | None, east: float | None,
+) -> list[float] | None:
+    if None in (south, west, north, east):
+        return None
+    if north <= south or east <= west:
+        return []
+    return [west, south, east, north]
+
+
+@router.get("/vantor-events")
+async def vantor_events(
+    south: float = Query(..., ge=-90, le=90),
+    west: float = Query(..., ge=-180, le=180),
+    north: float = Query(..., ge=-90, le=90),
+    east: float = Query(..., ge=-180, le=180),
+):
+    """从周缓存的 Vantor 已激活灾害事件目录中按外接框过滤。"""
+    bbox = _valid_vantor_query_bbox(south, west, north, east)
+    if bbox == []:
+        return client_error({"events": [], "error": "bbox 无效（north/south、east/west 需南小于北、西小于东）"})
+    try:
+        events = await _get_vantor_events()
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({"events": [], "meta": {"count": 0,
+                              "error": f"Vantor 事件目录暂不可达：{exc}"}})
+    filtered = [event for event in events if _bbox_intersects(bbox, event["bbox"])]
+    return {
+        "events": filtered,
+        "meta": {
+            "count": len(filtered),
+            "license": "CC BY-NC 4.0（非商业）",
+            "source": "Vantor Open Data Program（原 Maxar Open Data）",
+            "coverage_note": "仅收录已激活的灾害事件目录，非任意范围检索",
+        },
+    }
+
+
+async def _vantor_acquisition_links(event_id: str) -> list[str] | None:
+    links = _vantor_event_links.get(event_id)
+    if links is not None:
+        return links
+    collection_url = f"https://maxar-opendata.s3.amazonaws.com/events/{event_id}/collection.json"
+    try:
+        document = await _fetch_vantor_json(collection_url)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            return None
+        raise
+    if document.get("id") != event_id:
+        return None
+    links = _vantor_child_urls(document, collection_url)
+    _vantor_event_links[event_id] = links
+    return links
+
+
+def _vantor_acquisition(document: dict, stac_url: str) -> dict | None:
+    acquisition_id = document.get("id")
+    extent = _vantor_extent(document)
+    if not isinstance(acquisition_id, str) or extent is None:
+        return None
+    bbox, captured_at, _ = extent
+    safe_url = _safe_vantor_url(stac_url)
+    if safe_url is None:
+        return None
+    return {
+        "id": acquisition_id,
+        "bbox": bbox,
+        "captured_at": captured_at,
+        "gsd_m": None,
+        "stac_url": safe_url,
+    }
+
+
+async def _load_vantor_acquisitions(event_id: str, links: list[str], bbox: list[float] | None) -> dict:
+    semaphore = asyncio.Semaphore(8)
+
+    async def load_one(url: str) -> dict | None:
+        # 一次事件通常要并发抓 10~40 个采集子文档，S3 静态托管在这个并发度下
+        # 偶发个别请求超时/连接被拒（实测抓过一次 38 条的真实事件就复现过）。
+        # 不能让一次瑕疵拖垮整批已经成功的结果——同 _load_vantor_events 的
+        # 容错方式，跳过失败项而不是让 asyncio.gather 整体抛出变成 502。
+        try:
+            async with semaphore:
+                document = await _fetch_vantor_json(url)
+            return _vantor_acquisition(document, url)
+        except (httpx.HTTPError, ValueError) as exc:
+            _log.warning("跳过不可达的 Vantor 采集文档 %s：%s", url, exc)
+            return None
+
+    acquisitions = [record for record in await asyncio.gather(*(load_one(url) for url in links)) if record is not None]
+    failed_count = len(links) - len(acquisitions) if bbox is None else None
+    if bbox is not None:
+        acquisitions = [record for record in acquisitions if _bbox_intersects(bbox, record["bbox"])]
+    result = {
+        "acquisitions": acquisitions,
+        "meta": {
+            "count": len(acquisitions),
+            "event_id": event_id,
+            "note": "仅到采集级别足迹，未下钻到瓦片级 COG；如需像素请打开 stac_url",
+            # bbox 过滤时无法区分"被过滤掉"和"抓取失败"，如实置 null 而不是编一个数字；
+            # 不传 bbox（取全部）时才能准确统计抓取失败数。
+            "failed_count": failed_count,
+        },
+    }
+    suffix = ",".join(f"{value:.3f}" for value in bbox) if bbox is not None else "all"
+    _cache[f"hum:vantor:acquisitions:{event_id}:{suffix}"] = (time.time(), result)
+    return result
+
+
+@router.get("/vantor-events/{event_id}/acquisitions")
+async def vantor_acquisitions(
+    event_id: str,
+    south: float | None = Query(None, ge=-90, le=90),
+    west: float | None = Query(None, ge=-180, le=180),
+    north: float | None = Query(None, ge=-90, le=90),
+    east: float | None = Query(None, ge=-180, le=180),
+):
+    """读取一个 Vantor 事件的采集级足迹，不下钻至瓦片级 Item。"""
+    if not re.fullmatch(r"[A-Za-z0-9-]+", event_id):
+        return client_error({"acquisitions": [], "error": "event_id 无效"})
+    coordinates = tuple(
+        value if isinstance(value, (int, float)) else None
+        for value in (south, west, north, east)
+    )
+    bbox = _valid_vantor_query_bbox(*coordinates)
+    if bbox == [] or bbox is None and any(value is not None for value in coordinates):
+        return client_error({"acquisitions": [], "error": "bbox 无效（四个坐标需同时提供且南小于北、西小于东）"})
+    try:
+        await _get_vantor_events()
+        links = await _vantor_acquisition_links(event_id)
+        if links is None:
+            return client_error({"acquisitions": [], "error": "未找到该 Vantor 事件"})
+        suffix = ",".join(f"{value:.3f}" for value in bbox) if bbox is not None else "all"
+        key = f"hum:vantor:acquisitions:{event_id}:{suffix}"
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < _VANTOR_ACQUISITION_CACHE_SECONDS:
+            return hit[1]
+        return await _load_vantor_acquisitions(event_id, links, bbox)
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({"acquisitions": [], "meta": {"count": 0, "event_id": event_id,
+                              "error": f"Vantor 采集目录暂不可达：{exc}"}})
 
 
 # ── OSM 灾情范围（社区制图）────────────────────────────────────────────────────

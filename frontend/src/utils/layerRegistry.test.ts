@@ -23,6 +23,8 @@ describe("layerIdForSource", () => {
     expect(layerIdForSource("bld-src")).toBe("infrastructure-buildings");
     expect(layerIdForSource("ggip-ooni-countries-src")).toBe("osint-ooni");
     expect(layerIdForSource("ggip-sentinel2-scenes")).toBe("osint-sentinel2-scenes");
+    expect(layerIdForSource("ggip-cbers4a-scenes")).toBe("osint-cbers4a-scenes");
+    expect(layerIdForSource("ggip-vantor-events")).toBe("osint-vantor-events");
     expect(layerIdForSource("transport-bikeshare-networks-src")).toBe("transport-bikeshare");
     expect(layerIdForSource("transport-bikeshare-stations-src")).toBe("transport-bikeshare");
   });
@@ -66,6 +68,9 @@ describe("endpointToLayerIds", () => {
     expect(endpointToLayerIds("/space/satellites")).toEqual(["space-satellites"]);
     expect(endpointToLayerIds("/osint/ooni/countries?window=7d")).toEqual(["osint-ooni"]);
     expect(endpointToLayerIds("/humanitarian/sentinel2-scenes")).toEqual(["osint-sentinel2-scenes"]);
+    expect(endpointToLayerIds("/humanitarian/cbers4a-scenes")).toEqual(["osint-cbers4a-scenes"]);
+    expect(endpointToLayerIds("/humanitarian/vantor-events?west=100&east=120"))
+      .toEqual(["osint-vantor-events"]);
     expect(endpointToLayerIds("/transport/bikeshare/networks")).toEqual(["transport-bikeshare"]);
     expect(endpointToLayerIds("/transport/bikeshare/stations?network=abu-dhabi-careem-bike"))
       .toEqual(["transport-bikeshare"]);

@@ -236,6 +236,16 @@ export default function LegendBar() {
       <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(90,174,214,0.08)", border: "1px dashed #7bc8e8", display: "inline-block" }} />} label="已检索场景覆盖范围" />
     </Section>);
 
+  if (has("osint-cbers4a-scenes")) sections.push(
+    <Section key="cbers4a" title="CBERS-4A 场景足迹">
+      <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(79,214,168,0.08)", border: "1px dashed #7be8c8", display: "inline-block" }} />} label="已检索场景覆盖范围" />
+    </Section>);
+
+  if (has("osint-vantor-events")) sections.push(
+    <Section key="vantor" title="Vantor 灾害事件影像">
+      <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(255,154,60,0.1)", border: "1px solid #ff9a3c", display: "inline-block" }} />} label="事件/采集足迹范围" />
+    </Section>);
+
   // ── 交通实时（配色取自 TransportLayers）──
   if (has("transport-ports") || has("transit-nl") || has("trains-fi")) sections.push(
     <Section key="tr" title="交通实时">

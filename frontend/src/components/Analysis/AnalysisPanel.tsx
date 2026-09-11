@@ -12,10 +12,12 @@ import {
 } from "../../store/analysisStore";
 import { useMapStore } from "../../store/mapStore";
 import { useSentinel2Store } from "../../store/sentinel2Store";
+import { useCbers4aStore } from "../../store/cbers4aStore";
+import { useVantorStore } from "../../store/vantorStore";
 import { useMap } from "../MapView/MapView";
 import apiClient from "../../api/client";
 import { safeUrl } from "../../utils/html";
-import type { Sentinel2Scene } from "../../types";
+import type { Cbers4aScene, Sentinel2Scene, VantorAcquisition, VantorEvent } from "../../types";
 import type { OoniCategory, OoniCounts, OoniDetailTab, OoniWindow } from "../../api/ooni";
 import OoniTrendChart from "./OoniTrendChart";
 import TransportSection from "./TransportSection";
@@ -129,6 +131,132 @@ function Sentinel2Section() {
     {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => choose(scene)}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={`${scene.id} 缩略图`} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>无缩略图</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "#7bc8e8", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>云量 {scene.cloud_cover == null ? "未知" : `${scene.cloud_cover.toFixed(1)}%`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={(e) => { e.stopPropagation(); const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>定位</button></div>)}</div>}
     {(before || after) && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 5 }}>灾前 / 灾后缩略图对照</div><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>{([["灾前", before], ["灾后", after]] as const).map(([label, scene]) => <div key={label} style={{ border: "1px solid var(--border-2)", padding: 5, minWidth: 0 }}><div style={{ fontSize: 9, color: "var(--text-3)" }}>{label}</div>{scene ? <><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 9, margin: "3px 0" }}>{new Date(scene.captured_at).toLocaleDateString()} · 云量 {scene.cloud_cover == null ? "未知" : `${scene.cloud_cover.toFixed(1)}%`}</div>{scene.thumbnail_url && <img src={safeUrl(scene.thumbnail_url)} alt={`${label}场景缩略图`} style={{ width: "100%", height: 70, objectFit: "cover" }} />}</> : <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>点击场景卡片选择</div>}</div>)}</div></div>}
     <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "场景足迹图层已开启。" : "检索后自动显示场景足迹。"} Copernicus Sentinel 数据（经 Element 84 Earth Search）。</div>
+  </div>;
+}
+
+/**
+ * Vantor 事件目录/采集下钻的冷启动耗时可达 40~60 秒，客户端超时（ECONNABORTED）
+ * 不等于服务不可达——服务端很可能仍在抓取，重试只会再等一次。若笼统报成
+ * "暂不可达" 会误导用户以为后端挂了，参照 [[evacuation-under-hazard]] 里
+ * 同类超时误报的修法，这里同样把两者分开说。
+ */
+function vantorErrorMessage(err: any, subject: string): string {
+  const timedOut = err?.code === "ECONNABORTED" || /timeout/i.test(err?.message ?? "");
+  if (timedOut) return `${subject}检索超时：首次抓取需现查全部条目，耗时可达一分钟左右，服务端可能仍在计算，稍后重试通常会更快（已缓存）。`;
+  if (err?.response?.status >= 500) return `${subject}暂不可达，未将空结果当作无数据。`;
+  return "检索参数无效，请检查当前视口。";
+}
+
+function Cbers4aSection() {
+  const map = useMap();
+  const scenes = useCbers4aStore((s) => s.scenes);
+  const setScenes = useCbers4aStore((s) => s.setScenes);
+  const active = useMapStore((s) => s.activeLayerIds.has("osint-cbers4a-scenes"));
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const [start, setStart] = useState(() => dateDaysAgo(14));
+  const [end, setEnd] = useState(() => dateDaysAgo(0));
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const search = async () => {
+    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    const bounds = map.getBounds();
+    setLoading(true); setError("");
+    try {
+      const { data } = await apiClient.get<{ scenes: Cbers4aScene[] }>("/humanitarian/cbers4a-scenes", {
+        params: { south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast(), start, end },
+      });
+      setScenes(data.scenes || []);
+      if (!active) toggleLayer("osint-cbers4a-scenes");
+    } catch (err: any) {
+      setScenes([]);
+      setError(err?.response?.status >= 500 ? "CBERS-4A/WPM 场景目录暂不可达，未将空结果当作无影像。" : "检索参数无效，请检查日期范围与当前视口。");
+    } finally { setLoading(false); }
+  };
+
+  return <div style={{ marginTop: 20 }}>
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />CBERS-4A/WPM 场景</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>CBERS-4A/WPM 逐场景目录 · 2m 分辨率 · 覆盖南美洲（非全球）</div>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}><label style={{ fontSize: 9, color: "var(--text-3)" }}>开始<input aria-label="CBERS-4A 开始日期" type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label><label style={{ fontSize: 9, color: "var(--text-3)" }}>结束<input aria-label="CBERS-4A 结束日期" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label></div>
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? "正在检索逐场景目录…" : "检索当前视口场景"}</button>
+    {error && <Hint text={error} />}
+    {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；当前视口或日期范围内没有场景时，会在此明确显示为零。</div>}
+    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>命中 {scenes.length} 景；足迹已在地图中显示。</div>}
+    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)" }}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={`${scene.id} 缩略图`} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>无缩略图</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "#7be8c8", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>云量 {scene.cloud_cover == null ? "—" : `${scene.cloud_cover.toFixed(1)}%`} · GSD {scene.gsd_m == null ? "—" : `${scene.gsd_m}m`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={() => { const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>定位</button></div>)}</div>}
+    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "场景足迹图层已开启。" : "检索后自动显示场景足迹。"} CBERS-4A/WPM 数据由巴西国家空间研究院（INPE）Brazil Data Cube 提供。</div>
+  </div>;
+}
+
+function VantorSection() {
+  const map = useMap();
+  const events = useVantorStore((s) => s.events);
+  const setEvents = useVantorStore((s) => s.setEvents);
+  const selectedEventId = useVantorStore((s) => s.selectedEventId);
+  const setSelectedEventId = useVantorStore((s) => s.setSelectedEventId);
+  const acquisitions = useVantorStore((s) => s.acquisitions);
+  const setAcquisitions = useVantorStore((s) => s.setAcquisitions);
+  const acquisitionsFailedCount = useVantorStore((s) => s.acquisitionsFailedCount);
+  const setAcquisitionsFailedCount = useVantorStore((s) => s.setAcquisitionsFailedCount);
+  const active = useMapStore((s) => s.activeLayerIds.has("osint-vantor-events"));
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const selectedEvent = events.find((event) => event.id === selectedEventId) ?? null;
+
+  const search = async () => {
+    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    const bounds = map.getBounds();
+    setLoading(true); setError("");
+    try {
+      // 54 个事件的目录周缓存过期后要现抓全量（实测约 55~60 秒），远超全局 15s
+      // 超时；命中缓存时通常 <200ms。这里按冷启动场景单独放宽超时，而不是调大
+      // 全局超时掩盖其它端点的真实卡顿。
+      const { data } = await apiClient.get<{ events: VantorEvent[] }>("/humanitarian/vantor-events", {
+        params: { south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() },
+        timeout: 90000,
+      });
+      setEvents(data.events || []);
+      setSelectedEventId(null);
+      setAcquisitions([]);
+      setAcquisitionsFailedCount(null);
+      if (!active) toggleLayer("osint-vantor-events");
+    } catch (err: any) {
+      setEvents([]);
+      setSelectedEventId(null);
+      setAcquisitions([]);
+      setAcquisitionsFailedCount(null);
+      setError(vantorErrorMessage(err, "Vantor 灾害事件目录"));
+    } finally { setLoading(false); }
+  };
+
+  const selectEvent = async (event: VantorEvent) => {
+    setSelectedEventId(event.id);
+    setLoading(true); setError("");
+    try {
+      // 单事件下钻要现查该事件全部采集（实测 38 条约 38 秒），同样远超全局
+      // 15s 超时，即使事件目录本身已缓存。
+      const { data } = await apiClient.get<{ acquisitions: VantorAcquisition[]; meta?: { failed_count?: number | null } }>(`/humanitarian/vantor-events/${event.id}/acquisitions`, {
+        timeout: 60000,
+      });
+      setAcquisitions(data.acquisitions || []);
+      setAcquisitionsFailedCount(data.meta?.failed_count ?? null);
+      if (map) map.fitBounds([[event.bbox[0], event.bbox[1]], [event.bbox[2], event.bbox[3]]], { padding: 60, duration: 600 });
+    } catch (err: any) {
+      setAcquisitions([]);
+      setAcquisitionsFailedCount(null);
+      setError(vantorErrorMessage(err, "该 Vantor 事件的采集目录"));
+    } finally { setLoading(false); }
+  };
+
+  return <div style={{ marginTop: 20 }}>
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />Vantor Open Data</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>Vantor Open Data Program（原 Maxar Open Data）· 策展式灾害事件目录，非任意范围检索 · CC BY-NC 4.0 非商业授权 · 分辨率 0.3~0.8m，仅覆盖以下已知事件的过境范围</div>
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%" }}>{loading && !selectedEventId ? "正在检索事件目录…" : "检索当前视口事件"}</button>
+    {error && <Hint text={error} />}
+    {!loading && !error && !selectedEventId && events.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；当前视口没有收录事件时，会在此明确显示为零。</div>}
+    {!selectedEventId && events.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{events.map((event) => <button key={event.id} onClick={() => selectEvent(event)} disabled={loading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: loading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{event.title}</div><div style={{ color: "#ffb36b", fontFamily: "var(--font-mono)", fontSize: 9, marginTop: 3 }}>{event.date_start} ~ {event.date_end} · {event.acquisition_count} 次采集</div>{event.description && <div style={{ color: "var(--text-3)", fontSize: 9, lineHeight: 1.45, marginTop: 3 }}>{event.description}</div>}</button>)}</div>}
+    {selectedEvent && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><button onClick={() => { setSelectedEventId(null); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>返回事件列表</button><div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedEvent.title}：该事件共 {selectedEvent.acquisition_count} 次采集。</div>{loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>正在读取采集目录…</div>}{!loading && !error && !!acquisitionsFailedCount && <Hint text={`${acquisitionsFailedCount} 次采集读取失败，已跳过（未计入下列列表，非该事件真实采集数变少）`} />}{!loading && !error && <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 6 }}>{acquisitions.map((acquisition) => <div key={acquisition.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 9 }}><div><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{acquisition.captured_at}</div><div style={{ color: "var(--text-3)", marginTop: 2 }}>GSD {acquisition.gsd_m ?? "—"}{acquisition.gsd_m == null ? "" : "m"}</div></div><a href={acquisition.stac_url} target="_blank" rel="noopener noreferrer" style={{ color: "#ffb36b", alignSelf: "center" }}>在 STAC 中查看</a></div>)}</div>}</div>}
+    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "事件/采集足迹图层已开启。" : "检索后自动显示事件足迹。"}</div>
   </div>;
 }
 
@@ -540,6 +668,8 @@ export default function AnalysisPanel() {
       <ViewshedSection />
       <OoniSection />
       <Sentinel2Section />
+      <Cbers4aSection />
+      <VantorSection />
       <TransportSection />
       <AstroSection />
     </div>

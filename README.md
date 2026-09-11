@@ -121,6 +121,12 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - OSM 社区灾害范围（damage:* 标注，非官方边界口径），搜索命中灾害标注自动展开范围图层
 - **灾害影像对照**（分析面板）：Sentinel-2 逐场景目录检索（按真实采集时刻与云量，非年度
   无云合成或历史发布批次），可分别选取灾前/灾后场景在地图上对照
+- **CBERS-4A/WPM 逐场景目录**（分析面板）：中巴地球资源卫星，INPE Brazil Data Cube STAC，
+  2m 分辨率，覆盖南美洲（非全球），免密钥；该 collection 无云量估计，如实展示为"—"
+- **Vantor Open Data 灾害事件影像**（分析面板）：原 Maxar Open Data（2025 更名），策展式
+  灾害事件目录（非任意范围检索），0.3~0.8m 分辨率，CC BY-NC 4.0 非商业授权；先列出与
+  当前视口相交的已知灾害事件，选中后下钻显示该事件逐次采集的足迹与官方 STAC 链接
+  （不含像素级预览，本项目未接 COG 瓦片渲染服务）
 - **通视视域分析**：任意点位对周边地形的可视范围（射线扫描地形遮蔽）
 - 全球地质图（Macrostrat 基岩单元，标准地质配色）、夜光/光污染（Black Marble）、
   天体星下点（太阳/月亮正下位置，本地历算实时）
@@ -422,7 +428,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 

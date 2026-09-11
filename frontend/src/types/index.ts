@@ -275,6 +275,34 @@ export interface Sentinel2Scene {
   attribution: string;
 }
 
+export interface Cbers4aScene {
+  id: string;
+  captured_at: string;
+  cloud_cover: number | null;
+  thumbnail_url: string | null;
+  geometry: GeoJSON.Geometry;
+  gsd_m: number | null;
+  attribution: string;
+}
+
+export interface VantorEvent {
+  id: string;
+  title: string;
+  description: string;
+  bbox: [number, number, number, number];
+  date_start: string;
+  date_end: string;
+  acquisition_count: number;
+}
+
+export interface VantorAcquisition {
+  id: string;
+  bbox: [number, number, number, number];
+  captured_at: string;
+  gsd_m: number | null;
+  stac_url: string;
+}
+
 export interface ViewshedMeta {
   observer: { lat: number; lon: number; ground_elevation: number | null; eye_elevation: number };
   rays: number;
