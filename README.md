@@ -128,6 +128,9 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   人工核实的直播摄像头（YouTube 官方 iframe 嵌入播放），可筛选/检索/点击弹窗查看
 - OONI 网络干预测量（国家级异常聚合，24h/7d/30d + ASN/趋势下钻）
 - OSM 社区灾害范围（damage:* 标注，非官方边界口径），搜索命中灾害标注自动展开范围图层
+- **Mapillary 街景覆盖**（需密钥，图层面板勾选）：众包街景影像，矢量瓦片按聚合点/
+  拍摄序列/单张影像三级分层（z0-6/z6+/z14+），点击覆盖点打开悬浮查看器，查看器内
+  转向时地图上同步显示方向锥形指示器；CC BY-SA 4.0，查看器保留官方署名控件
 - **灾害影像对照**（分析面板）：Sentinel-2 逐场景目录检索（按真实采集时刻与云量，非年度
   无云合成或历史发布批次），可分别选取灾前/灾后场景在地图上对照
 - **CBERS-4A/WPM 逐场景目录**（分析面板）：中巴地球资源卫星，INPE Brazil Data Cube STAC，
@@ -226,7 +229,8 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 **密钥管理**（独立「密钥」侧栏面板）
 - 集中登记全部需密钥的信源（FIRMS/NVD/FRED/EIA/Bing Maps/天地图/Shoutcast/ACLED/
   ReliefWeb/OpenSky（基础认证与 OAuth2 分开登记）/AISStream/MapTiler/OpenWeatherMap/
-  TomTom（拥堵瓦片+事故检索）/Transitland（全球公交地铁）共 16 项）：填写状态、
+  TomTom（拥堵瓦片+事故检索）/Transitland（全球公交地铁）/Mapillary（街景，
+  实际运行时由前端直连，此处仅集中测试/查看）共 17 项）：填写状态、
   健康检测（一键测试是否能正常调用）
 - 支持在界面中直接手动填写/更改密钥（无需重启、无需改 `.env`），保存后不回显明文
 - 同一信源可配置多个密钥，按额度耗尽/请求失败（401/403/429）自动轮询切换到下一个，
@@ -392,6 +396,7 @@ Copy-Item .env.example .env
 |------|------|------|
 | `OPENWEATHER_API_KEY` / `VITE_OPENWEATHER_API_KEY` | 气象覆盖瓦片 | openweathermap.org/api |
 | `VITE_MAPTILER_API_KEY` | 高质量卫星/地形/街道底图 | maptiler.com/cloud |
+| `VITE_MAPILLARY_API_KEY` | 街景覆盖图层（客户端密钥，同 MapTiler 模式，支持逗号分隔多密钥轮询） | mapillary.com/dashboard/developers |
 | `AISSTREAM_API_KEY` | 船舶 AIS 实时数据 | aisstream.io |
 | `ACLED_USERNAME` / `ACLED_PASSWORD` | 武装冲突事件图层 | acleddata.com/register |
 | `RELIEFWEB_APPNAME` | 人道主义危机图层（需审批） | apidoc.reliefweb.int |
@@ -440,7 +445,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 
