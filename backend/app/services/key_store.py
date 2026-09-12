@@ -105,6 +105,13 @@ KEY_SOURCES: dict[str, KeySource] = {
             "认证走 query 参数 apikey=（已用 curl 核实空 key 返回 401，本项目未持有真实 key 测试过实际调用）。",
         ),
         KeySource(
+            "mapillary", "Mapillary 街景覆盖",
+            (KeyField("api_key", "Access Token"),),
+            "https://www.mapillary.com/dashboard/developers", ("mapillary_api_key",),
+            "前端 VITE_MAPILLARY_API_KEY 独立使用（同 MapTiler 模式，token 设计为可在浏览器端"
+            "直接暴露，不需要后端代理），此处仅用于后端探针与集中查看，不影响前端构建时变量。",
+        ),
+        KeySource(
             "nvd", "NVD CVE 检索",
             (KeyField("api_key", "API Key"),),
             "https://nvd.nist.gov/developers/request-an-api-key", ("nvd_api_key",),
@@ -436,6 +443,13 @@ async def _test_transitland(v: dict) -> tuple[bool, str]:
     return False, f"HTTP {r.status_code}"
 
 
+async def _test_mapillary(v: dict) -> tuple[bool, str]:
+    r = await _get("https://graph.mapillary.com/me", params={"access_token": v.get("api_key", "")})
+    if r.status_code == 200:
+        return True, "正常"
+    return False, f"HTTP {r.status_code}：密钥无效或格式不正确"
+
+
 async def _test_nvd(v: dict) -> tuple[bool, str]:
     r = await _get("https://services.nvd.nist.gov/rest/json/cves/2.0",
                     params={"keywordSearch": "test", "resultsPerPage": 1},
@@ -512,6 +526,7 @@ TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "bing_maps": _test_bing_maps,
     "tomtom": _test_tomtom,
     "transitland": _test_transitland,
+    "mapillary": _test_mapillary,
     "nvd": _test_nvd,
     "firms": _test_firms,
     "tianditu": _test_tianditu,

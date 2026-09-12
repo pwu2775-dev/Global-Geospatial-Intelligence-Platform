@@ -246,6 +246,12 @@ export default function LegendBar() {
       <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(255,154,60,0.1)", border: "1px solid #ff9a3c", display: "inline-block" }} />} label="事件/采集足迹范围" />
     </Section>);
 
+  if (has("osint-mapillary")) sections.push(
+    <Section key="mapillary" title="Mapillary 街景覆盖">
+      <Item swatch={<Bar c="#4a9eff" />} label="街景采集序列" />
+      <Item swatch={<Dot c="#4a9eff" stroke="#fff" />} label="覆盖点位；点击查看街景（CC BY-SA 4.0）" />
+    </Section>);
+
   if (has("transit-network")) sections.push(
     <Section key="transit-network" title="全球公交/地铁网络">
       <Item swatch={<span style={{ width: 15, height: 3, background: "#3c78d8", display: "inline-block" }} />} label="线路（颜色按线路类型/实际颜色）" />

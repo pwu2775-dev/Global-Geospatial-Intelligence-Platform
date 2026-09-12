@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const assets = join(process.cwd(), "dist", "assets");
@@ -6,7 +6,9 @@ const files = readdirSync(assets).map((name) => ({
   name,
   bytes: statSync(join(assets, name)).size,
 }));
-const initial = files.filter(({ name }) => /^index-.*\.js$/.test(name));
+const html = readFileSync(join(process.cwd(), "dist", "index.html"), "utf8");
+const entryMatch = html.match(/<script\s+type="module"\s+crossorigin\s+src="\/assets\/([^"/]+\.js)"><\/script>/);
+const initial = entryMatch ? files.filter(({ name }) => name === entryMatch[1]) : [];
 const mapChunks = files.filter(({ name }) => /^MapWorkspace-.*\.js$/.test(name));
 const sourceMaps = files.filter(({ name }) => name.endsWith(".map"));
 

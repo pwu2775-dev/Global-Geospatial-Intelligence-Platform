@@ -39,6 +39,18 @@ describe("createKeyRotator", () => {
     expect(storage.setItem).toHaveBeenCalledWith("ggip-maptiler-key-idx", "1");
   });
 
+  it("uses the default MapTiler storage key unless a custom key is provided", () => {
+    const defaultStorage = fakeStorage();
+    const defaultRotator = createKeyRotator(["k1", "k2"], defaultStorage);
+    defaultRotator.advance();
+    expect(defaultStorage.setItem).toHaveBeenCalledWith("ggip-maptiler-key-idx", "1");
+
+    const customStorage = fakeStorage();
+    const customRotator = createKeyRotator(["k1", "k2"], customStorage, "ggip-mapillary-key-idx");
+    customRotator.advance();
+    expect(customStorage.setItem).toHaveBeenCalledWith("ggip-mapillary-key-idx", "1");
+  });
+
   it("advance() returns false and active() returns empty string once all keys are exhausted", () => {
     const rotator = createKeyRotator(["k1", "k2"], fakeStorage());
     expect(rotator.advance()).toBe(true); // -> k2

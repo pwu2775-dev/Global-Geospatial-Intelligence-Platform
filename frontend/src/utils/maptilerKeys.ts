@@ -23,12 +23,14 @@ export interface KeyRotator {
   advance(): boolean;
 }
 
-const STORAGE_KEY = "ggip-maptiler-key-idx";
-
-export function createKeyRotator(keys: string[], storage: KeyStorage): KeyRotator {
+export function createKeyRotator(
+  keys: string[],
+  storage: KeyStorage,
+  storageKey: string = "ggip-maptiler-key-idx",
+): KeyRotator {
   let index = 0;
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(storageKey);
     const n = raw ? parseInt(raw, 10) : 0;
     index = Number.isFinite(n) && n >= 0 && n < keys.length ? n : 0;
   } catch { /* 隐私模式等场景下 sessionStorage 不可用，从头开始 */ }
@@ -38,7 +40,7 @@ export function createKeyRotator(keys: string[], storage: KeyStorage): KeyRotato
     advance: () => {
       if (index >= keys.length) return false;
       index += 1;
-      try { storage.setItem(STORAGE_KEY, String(index)); } catch { /* 同上 */ }
+      try { storage.setItem(storageKey, String(index)); } catch { /* 同上 */ }
       return index < keys.length;
     },
   };

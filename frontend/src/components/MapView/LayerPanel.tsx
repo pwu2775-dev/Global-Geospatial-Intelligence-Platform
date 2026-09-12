@@ -76,6 +76,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-sentinel2-scenes": { name: "Sentinel-2 场景足迹", desc: "逐场景采集日期与云量·分析面板检索" },
   "osint-cbers4a-scenes": { name: "CBERS-4A 场景足迹", desc: "中巴资源卫星2m分辨率·覆盖南美洲·分析面板检索" },
   "osint-vantor-events": { name: "Vantor 灾害事件影像", desc: "原Maxar开放数据·0.3~0.8m·策展式事件目录(非全球检索)·CC BY-NC 4.0" },
+  "osint-mapillary": { name: "Mapillary 街景覆盖", desc: "众包街景影像·点击查看·CC BY-SA 4.0·需 VITE_MAPILLARY_API_KEY" },
   "transport-ports":       { name: "港口在港船舶", desc: "PortWatch卫星AIS·全球2000+港·日级估算" },
   "transit-nl":            { name: "荷兰公交车辆(实时)", desc: "OVapi GTFS-RT·列车/地铁/电车/公交·30s刷新" },
   "trains-fi":             { name: "芬兰列车(实时)", desc: "Digitraffic·行车控制系统级位置·30s刷新" },

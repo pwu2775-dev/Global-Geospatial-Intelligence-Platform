@@ -24,6 +24,7 @@ import { ALL_FEATURE_LAYER_IDS } from "./FeatureLayers";
 import { OONI_PICK_LAYERS } from "./OoniCountryLayer";
 import { DISASTER_PICK_LAYERS } from "./DisasterLayers";
 import { TRANSPORT_PICK_LAYERS } from "./TransportLayers";
+import { MAPILLARY_PICK_LAYERS } from "./MapillaryLayer";
 import { RECON_DOT, RECON_RING } from "./ReconLayers";
 import { FIRMS_LYR } from "./FirmsLayer";
 import { useBroadcastStore } from "../../store/broadcastStore";
@@ -66,7 +67,7 @@ const INTERACTIVE = [
   "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
   ...INFRA_EXTRA_PICK_LAYERS, ...OVERPASS_PICK_LAYERS, ...RADIO_PICK_LAYERS, ...TIDE_PICK_LAYERS,
   ...HF_PICK_LAYERS, ...HUM_PICK_LAYERS, ...ALL_FEATURE_LAYER_IDS, ...OONI_PICK_LAYERS,
-  ...DISASTER_PICK_LAYERS, ...TRANSPORT_PICK_LAYERS,
+  ...DISASTER_PICK_LAYERS, ...TRANSPORT_PICK_LAYERS, ...MAPILLARY_PICK_LAYERS,
   RECON_DOT, RECON_RING, FIRMS_LYR,
   "astro-sun-dot", "astro-moon-dot",
 ];

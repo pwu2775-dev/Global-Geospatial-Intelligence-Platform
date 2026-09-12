@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     tomtom_api_key: str = ""
     # Transitland 全球公交/地铁 GTFS 聚合；免费申请：transit.land/documentation/rest-api
     transitland_api_key: str = ""
+    # Mapillary 街景覆盖：token 设计为可在浏览器端直接暴露（同 MapTiler 模式），
+    # 实际运行时由前端 VITE_MAPILLARY_API_KEY 直接使用；此项仅供后端探针与
+    # "密钥"面板集中测试/查看，不影响前端构建时变量。免费申请：
+    # mapillary.com/dashboard/developers
+    mapillary_api_key: str = ""
     # NVD CVE 检索（免密钥 5 次/30s；免费申请 key 后带 header 调用并解除限流）
     nvd_api_key: str = ""
     # NASA FIRMS 活动火点（VIIRS NRT；免费申请 map key：firms.modaps.eosdis.nasa.gov/api/map_key/）

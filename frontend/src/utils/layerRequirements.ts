@@ -6,7 +6,7 @@
  */
 
 /** 前端环境变量形式的凭据依赖。 */
-export type EnvKey = "VITE_MAPTILER_API_KEY" | "VITE_OPENWEATHER_API_KEY";
+export type EnvKey = "VITE_MAPTILER_API_KEY" | "VITE_OPENWEATHER_API_KEY" | "VITE_MAPILLARY_API_KEY";
 
 export interface LayerRequirement {
   /** 缺少该前端环境变量时，图层完全不出数据（硬依赖）。 */
@@ -43,6 +43,7 @@ export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
   "osint-humanitarian": { requiresServerCredential: "ReliefWeb appname" },
   "admin-tianditu-boundary": { requiresServerCredential: "TIANDITU_API_KEY" },
   "osint-disaster-extents": { minZoom: 7 },
+  "osint-mapillary": { requiresEnvKey: "VITE_MAPILLARY_API_KEY" },
   "road-congestion": { requiresServerCredential: "TOMTOM_API_KEY" },
   "road-incidents": { requiresServerCredential: "TOMTOM_API_KEY" },
   "road-signals": { minZoom: 14 },

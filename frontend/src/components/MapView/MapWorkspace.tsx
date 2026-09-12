@@ -58,6 +58,8 @@ import DisasterLayers from "./DisasterLayers";
 import Sentinel2SceneLayer from "./Sentinel2SceneLayer";
 import Cbers4aSceneLayer from "./Cbers4aSceneLayer";
 import VantorEventLayer from "./VantorEventLayer";
+import MapillaryLayer from "./MapillaryLayer";
+import StreetviewPanel from "./StreetviewPanel";
 import TransitNetworkLayer from "./TransitNetworkLayer";
 import TransitVehiclesLayer from "./TransitVehiclesLayer";
 import TrafficFlowLayer from "./TrafficFlowLayer";
@@ -143,6 +145,7 @@ export default function MapWorkspace() {
           <Sentinel2SceneLayer />
           <Cbers4aSceneLayer />
           <VantorEventLayer />
+          <MapillaryLayer />
           <TransitNetworkLayer />
           <TransitVehiclesLayer />
           <TrafficFlowLayer />
@@ -190,6 +193,7 @@ export default function MapWorkspace() {
         </ErrorBoundary>
 
         <LegendBar />
+        <StreetviewPanel />
         <MeasureToolbar />
         <Sidebar />
         <DetailPanel />
