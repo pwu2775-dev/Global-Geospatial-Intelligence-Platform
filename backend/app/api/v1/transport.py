@@ -23,10 +23,14 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 import re
 import struct
 import time
+import zipfile
+from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
@@ -34,6 +38,7 @@ from fastapi import APIRouter, Query
 
 from app.api.v1._errors import client_error, upstream_error
 from app.api.v1.places import _download_with_retry
+from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/transport", tags=["transport"])
 
@@ -66,6 +71,20 @@ _TMS_DATA_URL = "https://tie.digitraffic.fi/api/tms/v1/stations/data"
 _CITYBIKES_URL = "https://api.citybik.es/v2/networks"
 # CityBikes 的 network id 是 URL 路径段，先校验格式再拼 URL，防止路径注入
 _BIKESHARE_NETWORK_ID_RE = re.compile(r"^[a-z0-9-]{1,80}$")
+_TRANSITLAND_BASE = "https://transit.land/api/v2/rest"
+_TRANSIT_MAX_SPAN_DEGREES = 3.0
+_TRANSIT_FEEDS_CACHE_SECONDS = 900
+_TRANSIT_NETWORK_CACHE_SECONDS = 7 * 86400
+_TRANSIT_VEHICLES_CACHE_SECONDS = 60
+_MAX_GTFS_ZIP_BYTES = 80 * 1024 * 1024
+_MAX_STOPS = 20000
+_TRANSIT_NETWORK_CACHE_DIR = Path(__file__).resolve().parents[3] / "data" / "transit_networks"
+
+_ROUTE_TYPE_COLORS = {
+    0: "#7ec8e3", 1: "#2255aa", 2: "#8855cc", 3: "#4caf50", 4: "#26c6da",
+    5: "#ff9800", 6: "#ff9800", 7: "#ff9800", 11: "#4caf50", 12: "#2255aa",
+}
+_DEFAULT_ROUTE_COLOR = "#888888"
 
 
 # ── 最小 protobuf wire-format 解码 ────────────────────────────────────────────
@@ -161,6 +180,142 @@ def _decode_ovapi_vehicles(data: bytes) -> list[dict]:
 
 
 # ── 纯归一化逻辑（独立函数以便夹具测试）───────────────────────────────────────
+
+def _route_color(route_type: int | None, raw_color: str | None) -> str:
+    if raw_color:
+        return f"#{raw_color}" if not raw_color.startswith("#") else raw_color
+    return _ROUTE_TYPE_COLORS.get(route_type, _DEFAULT_ROUTE_COLOR)
+
+
+def _parse_routes_csv(text: str) -> dict[str, dict]:
+    routes: dict[str, dict] = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        route_id = row.get("route_id")
+        if not route_id:
+            continue
+        try:
+            route_type = int(row.get("route_type", ""))
+        except (TypeError, ValueError):
+            route_type = None
+        name = row.get("route_short_name") or row.get("route_long_name") or route_id
+        routes[route_id] = {
+            "name": name,
+            "route_type": route_type,
+            "color": _route_color(route_type, row.get("route_color")),
+        }
+    return routes
+
+
+def _first_shape_per_route(text: str) -> dict[str, str]:
+    """trips.txt 里每条线路第一次出现的 shape_id（同线路多个交路变体只取一个代表）。"""
+    result: dict[str, str] = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        route_id, shape_id = row.get("route_id"), row.get("shape_id")
+        if route_id and shape_id and route_id not in result:
+            result[route_id] = shape_id
+    return result
+
+
+def _extract_wanted_shapes(fileobj, wanted_shape_ids: set[str]) -> dict[str, list[tuple[float, float, int]]]:
+    """流式扫描 shapes.txt，只保留被代表性线路引用的点。"""
+    text_stream = io.TextIOWrapper(fileobj, encoding="utf-8", newline="")
+    reader = csv.DictReader(text_stream)
+    points: dict[str, list[tuple[float, float, int]]] = {}
+    for row in reader:
+        shape_id = row.get("shape_id")
+        if shape_id not in wanted_shape_ids:
+            continue
+        try:
+            lat = float(row["shape_pt_lat"])
+            lon = float(row["shape_pt_lon"])
+            sequence = int(row["shape_pt_sequence"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        points.setdefault(shape_id, []).append((lon, lat, sequence))
+    for shape_id in points:
+        points[shape_id].sort(key=lambda point: point[2])
+    return points
+
+
+def _sample_stops(rows: list[dict], limit: int) -> tuple[list[dict], bool]:
+    if len(rows) <= limit:
+        return rows, False
+    step = len(rows) / limit
+    sampled = [rows[int(index * step)] for index in range(limit)]
+    return sampled, True
+
+
+def _build_network_geojson(feed_id: str, zip_bytes: bytes) -> dict:
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
+        names = set(archive.namelist())
+        routes_meta = (
+            _parse_routes_csv(archive.read("routes.txt").decode("utf-8", errors="replace"))
+            if "routes.txt" in names else {}
+        )
+        route_shapes = (
+            _first_shape_per_route(archive.read("trips.txt").decode("utf-8", errors="replace"))
+            if "trips.txt" in names else {}
+        )
+        wanted = set(route_shapes.values())
+        shape_points: dict[str, list[tuple[float, float, int]]] = {}
+        if "shapes.txt" in names and wanted:
+            with archive.open("shapes.txt") as fileobj:
+                shape_points = _extract_wanted_shapes(fileobj, wanted)
+
+        route_features = []
+        for route_id, meta in routes_meta.items():
+            shape_id = route_shapes.get(route_id)
+            points = shape_points.get(shape_id) if shape_id else None
+            if not points or len(points) < 2:
+                continue
+            route_features.append({
+                "type": "Feature",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[lon, lat] for lon, lat, _ in points],
+                },
+                "properties": {
+                    "route_id": route_id,
+                    "name": meta["name"],
+                    "route_type": meta["route_type"],
+                    "color": meta["color"],
+                },
+            })
+
+        stop_features = []
+        stops_sampled = False
+        if "stops.txt" in names:
+            rows = [
+                row for row in csv.DictReader(
+                    io.StringIO(archive.read("stops.txt").decode("utf-8", errors="replace"))
+                )
+                if (row.get("location_type") or "0") in ("", "0")
+            ]
+            rows, stops_sampled = _sample_stops(rows, _MAX_STOPS)
+            for row in rows:
+                try:
+                    lat = float(row["stop_lat"])
+                    lon = float(row["stop_lon"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                stop_features.append({
+                    "type": "Feature",
+                    "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                    "properties": {"stop_id": row.get("stop_id"), "name": row.get("stop_name")},
+                })
+
+    return {
+        "routes": {"type": "FeatureCollection", "features": route_features},
+        "stops": {"type": "FeatureCollection", "features": stop_features},
+        "meta": {
+            "feed_id": feed_id,
+            "route_count": len(route_features),
+            "stop_count": len(stop_features),
+            "note": "每条线路仅展示一条代表性线形，不逐一区分交路变体",
+            "stops_sampled": stops_sampled,
+            "configured": True,
+        },
+    }
 
 def _join_chokepoint_daily(daily_rows: list[dict], station_rows: list[dict]) -> list[dict]:
     """日度咽喉要道指标与主表坐标按 portid join。
@@ -320,6 +475,187 @@ async def transit_vehicles():
            "meta": {"count": len(vehicles), "by_operator": by_operator, "source": "OVapi (NL)"}}
     _cache[key] = (now, res)
     return res
+
+
+@router.get("/transit/feeds")
+async def transit_feeds(
+    south: float = Query(..., ge=-90, le=90),
+    west: float = Query(..., ge=-180, le=180),
+    north: float = Query(..., ge=-90, le=90),
+    east: float = Query(..., ge=-180, le=180),
+):
+    """按 bbox 检索附近的 GTFS 静态数据源（Transitland 聚合，未配置密钥时返回空）。"""
+    if north <= south or east <= west:
+        return client_error({
+            "feeds": [],
+            "error": "bbox 无效（north/south、east/west 需南小于北、西小于东）",
+        })
+    if (
+        north - south > _TRANSIT_MAX_SPAN_DEGREES + 1e-6
+        or east - west > _TRANSIT_MAX_SPAN_DEGREES + 1e-6
+    ):
+        return client_error({"feeds": [], "error": "查询范围过大（对角跨度不得超过 3°），请缩小区域"})
+    if not key_store.is_configured("transitland"):
+        return {"feeds": [], "meta": {"count": 0, "configured": False}}
+
+    bbox = [west, south, east, north]
+    cache_key = f"tr:transit-feeds:{','.join(f'{value:.3f}' for value in bbox)}"
+    hit = _cache.get(cache_key)
+    if hit and time.time() - hit[0] < _TRANSIT_FEEDS_CACHE_SECONDS:
+        return hit[1]
+
+    async def _call(api_key: str) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
+            return await client.get(f"{_TRANSITLAND_BASE}/feeds", params={
+                "apikey": api_key,
+                "bbox": ",".join(str(value) for value in bbox),
+                "spec": "gtfs",
+                "limit": 50,
+            })
+
+    try:
+        response = await request_with_rotation("transitland", _call)
+        if response is None:
+            return {"feeds": [], "meta": {"count": 0, "configured": False}}
+        response.raise_for_status()
+        data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({
+            "feeds": [],
+            "meta": {"count": 0, "error": f"Transitland 检索暂不可达：{exc}"},
+        })
+
+    raw_feeds = (data.get("feeds") or []) if isinstance(data, dict) else []
+    feeds = []
+    for feed in raw_feeds:
+        if not isinstance(feed, dict):
+            continue
+        feed_id = feed.get("onestop_id") or feed.get("id")
+        if not isinstance(feed_id, str):
+            continue
+        operators = feed.get("operators")
+        first_operator = operators[0] if isinstance(operators, list) and operators else {}
+        first_operator = first_operator if isinstance(first_operator, dict) else {}
+        feeds.append({
+            "id": feed_id,
+            "name": feed.get("name") or first_operator.get("agency_name"),
+            "spec": feed.get("spec"),
+            "country": first_operator.get("country"),
+        })
+    result = {"feeds": feeds, "meta": {"count": len(feeds), "bbox": bbox, "configured": True}}
+    _cache[cache_key] = (time.time(), result)
+    return result
+
+
+@router.get("/transit/network")
+async def transit_network(feed_id: str = Query(..., min_length=1, max_length=200)):
+    """下载指定 feed 的 GTFS 静态数据，并以代表性线形产出路网 GeoJSON。"""
+    if not re.fullmatch(r"[A-Za-z0-9._~-]+", feed_id):
+        return client_error({"error": "feed_id 无效"})
+    if not key_store.is_configured("transitland"):
+        return {
+            "routes": {"type": "FeatureCollection", "features": []},
+            "stops": {"type": "FeatureCollection", "features": []},
+            "meta": {"feed_id": feed_id, "configured": False},
+        }
+
+    _TRANSIT_NETWORK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_path = _TRANSIT_NETWORK_CACHE_DIR / f"{feed_id}.json"
+    if (
+        cache_path.exists()
+        and time.time() - cache_path.stat().st_mtime < _TRANSIT_NETWORK_CACHE_SECONDS
+    ):
+        try:
+            return json.loads(cache_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+
+    async def _call(api_key: str) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=90, headers=_UA, follow_redirects=True) as client:
+            return await client.get(
+                f"{_TRANSITLAND_BASE}/feeds/{feed_id}/download_latest_feed_version",
+                params={"apikey": api_key},
+            )
+
+    try:
+        response = await request_with_rotation("transitland", _call)
+        if response is None:
+            return {
+                "routes": {"type": "FeatureCollection", "features": []},
+                "stops": {"type": "FeatureCollection", "features": []},
+                "meta": {"feed_id": feed_id, "configured": False},
+            }
+        response.raise_for_status()
+        content_length = int(response.headers.get("content-length") or len(response.content))
+        if content_length > _MAX_GTFS_ZIP_BYTES or len(response.content) > _MAX_GTFS_ZIP_BYTES:
+            return upstream_error({"error": "该城市路网数据过大，暂不支持（超过 80MB 上限）"}, status=502)
+        result = _build_network_geojson(feed_id, response.content)
+    except (httpx.HTTPError, ValueError, zipfile.BadZipFile) as exc:
+        return upstream_error({"error": f"路网数据获取或解析失败：{exc}"})
+
+    cache_path.write_text(json.dumps(result), encoding="utf-8")
+    return result
+
+
+@router.get("/transit/feed-vehicles")
+async def transit_feed_vehicles(feed_id: str = Query(..., min_length=1, max_length=200)):
+    """代理 Transitland 缓存的实时车辆位置；没有实时数据的 feed 返回空集合。
+
+    路径特意不叫 /transit/vehicles——那个路径已被既有的 OVapi(荷兰) 端点占用
+    （见下方 transit_vehicles，代码库里最早的实现，本次不改动它）。
+    """
+    if not re.fullmatch(r"[A-Za-z0-9._~-]+", feed_id):
+        return client_error({"error": "feed_id 无效"})
+    if not key_store.is_configured("transitland"):
+        return {
+            "type": "FeatureCollection",
+            "features": [],
+            "meta": {"feed_id": feed_id, "configured": False},
+        }
+
+    cache_key = f"tr:transit-vehicles:{feed_id}"
+    hit = _cache.get(cache_key)
+    if hit and time.time() - hit[0] < _TRANSIT_VEHICLES_CACHE_SECONDS:
+        return hit[1]
+
+    async def _call(api_key: str) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=20, headers=_UA, follow_redirects=True) as client:
+            return await client.get(
+                f"{_TRANSITLAND_BASE}/feeds/{feed_id}/download_latest_rt/vehicle_positions.geojson",
+                params={"apikey": api_key},
+            )
+
+    try:
+        response = await request_with_rotation("transitland", _call)
+        if response is None:
+            return {
+                "type": "FeatureCollection",
+                "features": [],
+                "meta": {"feed_id": feed_id, "configured": False},
+            }
+        if response.status_code == 404:
+            result = {
+                "type": "FeatureCollection",
+                "features": [],
+                "meta": {"feed_id": feed_id, "has_realtime": False, "configured": True},
+            }
+            _cache[cache_key] = (time.time(), result)
+            return result
+        response.raise_for_status()
+        data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({"error": f"实时车辆位置暂不可达：{exc}"})
+
+    if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
+        data = {"type": "FeatureCollection", "features": []}
+    features = data.get("features") or []
+    result = {
+        **data,
+        "features": features,
+        "meta": {"feed_id": feed_id, "has_realtime": len(features) > 0, "configured": True},
+    }
+    _cache[cache_key] = (time.time(), result)
+    return result
 
 
 @router.get("/trains/finland")

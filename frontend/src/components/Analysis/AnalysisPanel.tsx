@@ -5,7 +5,7 @@
  */
 
 import { useState } from "react";
-import { LayoutGrid, Radar, Network, Satellite, TriangleAlert, Eye } from "lucide-react";
+import { LayoutGrid, Radar, Network, Satellite, TriangleAlert, Eye, TrainFront } from "lucide-react";
 import {
   useAnalysisStore,
   type DensitySource, type CoverageFacility, type ConflictDomain, type ViewshedPrecision,
@@ -14,10 +14,11 @@ import { useMapStore } from "../../store/mapStore";
 import { useSentinel2Store } from "../../store/sentinel2Store";
 import { useCbers4aStore } from "../../store/cbers4aStore";
 import { useVantorStore } from "../../store/vantorStore";
+import { useTransitStore } from "../../store/transitStore";
 import { useMap } from "../MapView/MapView";
 import apiClient from "../../api/client";
 import { safeUrl } from "../../utils/html";
-import type { Cbers4aScene, Sentinel2Scene, VantorAcquisition, VantorEvent } from "../../types";
+import type { Cbers4aScene, Sentinel2Scene, TransitFeed, VantorAcquisition, VantorEvent } from "../../types";
 import type { OoniCategory, OoniCounts, OoniDetailTab, OoniWindow } from "../../api/ooni";
 import OoniTrendChart from "./OoniTrendChart";
 import TransportSection from "./TransportSection";
@@ -257,6 +258,85 @@ function VantorSection() {
     {!selectedEventId && events.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{events.map((event) => <button key={event.id} onClick={() => selectEvent(event)} disabled={loading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: loading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{event.title}</div><div style={{ color: "#ffb36b", fontFamily: "var(--font-mono)", fontSize: 9, marginTop: 3 }}>{event.date_start} ~ {event.date_end} · {event.acquisition_count} 次采集</div>{event.description && <div style={{ color: "var(--text-3)", fontSize: 9, lineHeight: 1.45, marginTop: 3 }}>{event.description}</div>}</button>)}</div>}
     {selectedEvent && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><button onClick={() => { setSelectedEventId(null); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>返回事件列表</button><div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedEvent.title}：该事件共 {selectedEvent.acquisition_count} 次采集。</div>{loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>正在读取采集目录…</div>}{!loading && !error && !!acquisitionsFailedCount && <Hint text={`${acquisitionsFailedCount} 次采集读取失败，已跳过（未计入下列列表，非该事件真实采集数变少）`} />}{!loading && !error && <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 6 }}>{acquisitions.map((acquisition) => <div key={acquisition.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 9 }}><div><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{acquisition.captured_at}</div><div style={{ color: "var(--text-3)", marginTop: 2 }}>GSD {acquisition.gsd_m ?? "—"}{acquisition.gsd_m == null ? "" : "m"}</div></div><a href={acquisition.stac_url} target="_blank" rel="noopener noreferrer" style={{ color: "#ffb36b", alignSelf: "center" }}>在 STAC 中查看</a></div>)}</div>}</div>}
     <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "事件/采集足迹图层已开启。" : "检索后自动显示事件足迹。"}</div>
+  </div>;
+}
+
+function TransitSection() {
+  const map = useMap();
+  const feeds = useTransitStore((s) => s.feeds);
+  const setFeeds = useTransitStore((s) => s.setFeeds);
+  const selectedFeedId = useTransitStore((s) => s.selectedFeedId);
+  const setSelectedFeedId = useTransitStore((s) => s.setSelectedFeedId);
+  const setNetwork = useTransitStore((s) => s.setNetwork);
+  const setStops = useTransitStore((s) => s.setStops);
+  const setNetworkNote = useTransitStore((s) => s.setNetworkNote);
+  const networkNote = useTransitStore((s) => s.networkNote);
+  const setVehicles = useTransitStore((s) => s.setVehicles);
+  const hasRealtime = useTransitStore((s) => s.hasRealtime);
+  const setHasRealtime = useTransitStore((s) => s.setHasRealtime);
+  const activeNetwork = useMapStore((s) => s.activeLayerIds.has("transit-network"));
+  const activeVehicles = useMapStore((s) => s.activeLayerIds.has("transit-vehicles"));
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const [loading, setLoading] = useState(false);
+  const [networkLoading, setNetworkLoading] = useState(false);
+  const [error, setError] = useState("");
+  const selectedFeed = feeds.find((feed) => feed.id === selectedFeedId) ?? null;
+
+  const search = async () => {
+    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    const bounds = map.getBounds();
+    setLoading(true); setError("");
+    try {
+      const { data } = await apiClient.get<{ feeds: TransitFeed[]; meta: { configured: boolean } }>(
+        "/transport/transit/feeds",
+        { params: { south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() } },
+      );
+      if (data.meta?.configured === false) {
+        setFeeds([]);
+        setError("未配置 TRANSITLAND_API_KEY，请先在「密钥」面板填写（免费申请）。");
+      } else {
+        setFeeds(data.feeds || []);
+      }
+      setSelectedFeedId(null); setNetwork(null); setStops(null); setNetworkNote(null); setVehicles(null); setHasRealtime(false);
+    } catch (err: any) {
+      setFeeds([]);
+      setError(err?.response?.status >= 500 ? "Transitland 检索暂不可达。" : "检索参数无效，请检查当前视口。");
+    } finally { setLoading(false); }
+  };
+
+  const selectFeed = async (feed: TransitFeed) => {
+    setSelectedFeedId(feed.id);
+    setNetworkLoading(true); setError(""); setNetwork(null); setStops(null); setNetworkNote(null); setVehicles(null); setHasRealtime(false);
+    try {
+      const { data } = await apiClient.get("/transport/transit/network", { params: { feed_id: feed.id }, timeout: 60000 });
+      if (data.meta?.configured === false) {
+        setError("未配置 TRANSITLAND_API_KEY。");
+      } else {
+        setNetwork(data.routes); setStops(data.stops); setNetworkNote(data.meta?.note ?? null);
+        if (!activeNetwork) toggleLayer("transit-network");
+        const vr = await apiClient.get("/transport/transit/feed-vehicles", { params: { feed_id: feed.id }, timeout: 30000 });
+        const realtime = vr.data?.meta?.has_realtime ?? false;
+        setHasRealtime(realtime);
+        if (realtime) { setVehicles(vr.data); if (!activeVehicles) toggleLayer("transit-vehicles"); }
+      }
+    } catch (err: any) {
+      setError(err?.response?.status >= 500 ? "该信源的路网数据暂不可达（可能是数据过大或上游故障）。" : "无法读取该信源的路网数据。");
+    } finally { setNetworkLoading(false); }
+  };
+
+  return <div style={{ marginTop: 20 }}>
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TrainFront size={12} strokeWidth={1.8} />全球公交/地铁网络</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>Transitland 聚合 GTFS 数据 · 能否查到取决于当地是否发布公开数据，不保证覆盖任意城市 · 需 TRANSITLAND_API_KEY</div>
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%" }}>{loading ? "正在检索信源…" : "检索当前视口信源"}</button>
+    {error && <Hint text={error} />}
+    {!loading && !error && !selectedFeedId && feeds.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；当前视口没有收录信源时，会在此明确显示为零。</div>}
+    {!selectedFeedId && feeds.length > 0 && <div style={{ maxHeight: 200, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{feeds.map((feed) => <button key={feed.id} onClick={() => selectFeed(feed)} disabled={networkLoading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: networkLoading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{feed.name ?? feed.id}</div><div style={{ color: "var(--text-3)", fontSize: 9, marginTop: 2 }}>{feed.country ?? "—"} · {feed.id}</div></button>)}</div>}
+    {selectedFeed && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}>
+      <button onClick={() => { setSelectedFeedId(null); setNetwork(null); setStops(null); setNetworkNote(null); setVehicles(null); setHasRealtime(false); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>返回信源列表</button>
+      {networkLoading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>正在加载路网数据（大城市可能耗时较久）…</div>}
+      {!networkLoading && !error && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedFeed.name ?? selectedFeed.id}：{hasRealtime ? "含实时车辆位置" : "该信源未发布实时车辆位置，仅显示静态路网"}</div>}
+      {networkNote && <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 4 }}>{networkNote}</div>}
+    </div>}
   </div>;
 }
 
@@ -670,6 +750,7 @@ export default function AnalysisPanel() {
       <Sentinel2Section />
       <Cbers4aSection />
       <VantorSection />
+      <TransitSection />
       <TransportSection />
       <AstroSection />
     </div>

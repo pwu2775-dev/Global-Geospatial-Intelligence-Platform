@@ -98,6 +98,13 @@ KEY_SOURCES: dict[str, KeySource] = {
             "免注册信用卡的免费层：瓦片 5万次/日、非瓦片接口(事故检索) 2500次/日。拥堵瓦片与事故检索共用同一个 Key。",
         ),
         KeySource(
+            "transitland", "Transitland 全球公交地铁",
+            (KeyField("api_key", "API Key"),),
+            "https://www.transit.land/documentation/rest-api", ("transitland_api_key",),
+            "GTFS 公交/地铁数据聚合，覆盖数千个城市（是否覆盖某城市取决于当地是否发布 GTFS）。"
+            "认证走 query 参数 apikey=（已用 curl 核实空 key 返回 401，本项目未持有真实 key 测试过实际调用）。",
+        ),
+        KeySource(
             "nvd", "NVD CVE 检索",
             (KeyField("api_key", "API Key"),),
             "https://nvd.nist.gov/developers/request-an-api-key", ("nvd_api_key",),
@@ -417,6 +424,18 @@ async def _test_tomtom(v: dict) -> tuple[bool, str]:
     return (True, "正常") if ok else (False, f"HTTP {r.status_code}：密钥无效或额度耗尽")
 
 
+async def _test_transitland(v: dict) -> tuple[bool, str]:
+    r = await _get(
+        "https://transit.land/api/v2/rest/feeds",
+        params={"apikey": v.get("api_key", ""), "limit": 1},
+    )
+    if r.status_code == 200:
+        return True, "正常"
+    if r.status_code == 401:
+        return False, "密钥无效"
+    return False, f"HTTP {r.status_code}"
+
+
 async def _test_nvd(v: dict) -> tuple[bool, str]:
     r = await _get("https://services.nvd.nist.gov/rest/json/cves/2.0",
                     params={"keywordSearch": "test", "resultsPerPage": 1},
@@ -492,6 +511,7 @@ TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "eia": _test_eia,
     "bing_maps": _test_bing_maps,
     "tomtom": _test_tomtom,
+    "transitland": _test_transitland,
     "nvd": _test_nvd,
     "firms": _test_firms,
     "tianditu": _test_tianditu,

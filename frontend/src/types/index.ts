@@ -303,6 +303,28 @@ export interface VantorAcquisition {
   stac_url: string;
 }
 
+export interface TransitFeed {
+  id: string;
+  name: string | null;
+  spec: string | null;
+  country: string | null;
+}
+
+export interface TransitNetworkMeta {
+  feed_id: string;
+  route_count?: number;
+  stop_count?: number;
+  note?: string;
+  stops_sampled?: boolean;
+  configured: boolean;
+}
+
+export interface TransitVehiclesMeta {
+  feed_id: string;
+  has_realtime?: boolean;
+  configured: boolean;
+}
+
 export interface TrafficIncident {
   id: string | number | null;
   geometry: GeoJSON.Geometry;

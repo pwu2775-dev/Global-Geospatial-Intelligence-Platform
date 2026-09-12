@@ -46,6 +46,8 @@ export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
   "road-congestion": { requiresServerCredential: "TOMTOM_API_KEY" },
   "road-incidents": { requiresServerCredential: "TOMTOM_API_KEY" },
   "road-signals": { minZoom: 14 },
+  "transit-network": { requiresServerCredential: "TRANSITLAND_API_KEY" },
+  "transit-vehicles": { requiresServerCredential: "TRANSITLAND_API_KEY" },
   "space-satellites": { degradesOutsideGlobe: true },
   aircraft: { degradesOutsideGlobe: true },
 };

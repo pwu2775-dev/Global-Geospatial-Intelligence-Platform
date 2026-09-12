@@ -246,6 +246,16 @@ export default function LegendBar() {
       <Item swatch={<span style={{ width: 12, height: 9, background: "rgba(255,154,60,0.1)", border: "1px solid #ff9a3c", display: "inline-block" }} />} label="事件/采集足迹范围" />
     </Section>);
 
+  if (has("transit-network")) sections.push(
+    <Section key="transit-network" title="全球公交/地铁网络">
+      <Item swatch={<span style={{ width: 15, height: 3, background: "#3c78d8", display: "inline-block" }} />} label="线路（颜色按线路类型/实际颜色）" />
+    </Section>);
+
+  if (has("transit-vehicles")) sections.push(
+    <Section key="transit-vehicles" title="全球公交/地铁网络">
+      <Item swatch={<span style={{ width: 8, height: 8, borderRadius: "50%", background: "#ffb23b", border: "1px solid #fff", display: "inline-block" }} />} label="实时位置（若信源提供）" />
+    </Section>);
+
   if (has("road-congestion")) sections.push(
     <Section key="traffic-flow" title="道路拥堵流量（TomTom）">
       <Grad stops={["#ff3b3b", "#ffb23b", "#3bd671"]} labels={["拥堵", "畅通"]} />

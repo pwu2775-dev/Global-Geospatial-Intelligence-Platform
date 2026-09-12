@@ -66,6 +66,15 @@ describe("requirementNotices", () => {
     }
   });
 
+  it("Transitland 公交图层在服务端未配置凭据时给出 degraded 提示", () => {
+    for (const id of ["transit-network", "transit-vehicles"]) {
+      const n = requirementNotices(id, 12, "mercator", noKeys);
+      expect(n).toHaveLength(1);
+      expect(n[0].level).toBe("degraded");
+      expect(n[0].text).toContain("TRANSITLAND_API_KEY");
+    }
+  });
+
   it("红绿灯图层在 14 级以下给出 blocked 提示", () => {
     const n = requirementNotices("road-signals", 13.9, "mercator", noKeys);
     expect(n).toHaveLength(1);
