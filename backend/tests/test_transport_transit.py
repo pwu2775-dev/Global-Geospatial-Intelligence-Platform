@@ -89,14 +89,23 @@ async def test_transit_feeds_returns_empty_not_configured_result(monkeypatch):
 
 
 async def test_transit_feeds_normalizes_successful_upstream_response(monkeypatch):
+    # 真实 Transitland /feeds 响应实测：feed 对象本身几乎总是 name=null，且没有
+    # operators/associated_operators 字段（跟官方文档描述不一致）——人类可读名称
+    # 只能从独立的 /operators?bbox= 端点按 onestop_id 反查。这里按 call.__name__
+    # 区分两个并发请求分别喂不同形状的真实响应结构。
     monkeypatch.setattr(transport.key_store, "is_configured", lambda source: source == "transitland")
 
     async def fake_request_with_rotation(source, call):
         assert source == "transitland"
+        if call.__name__ == "_call_operators":
+            return _response(200, json={"operators": [
+                {"name": "Metro Transit", "feeds": [{"onestop_id": "f-metro"}]},
+                {"name": "Bus Co", "feeds": [{"onestop_id": "f-bus"}, {"onestop_id": "f-bus-express"}]},
+            ]})
         return _response(200, json={"feeds": [
-            {"onestop_id": "f-metro", "name": "Metro", "spec": "gtfs",
-             "operators": [{"country": "US", "agency_name": "Ignored"}]},
-            {"id": "f-bus", "spec": "gtfs", "operators": [{"agency_name": "Bus Co"}]},
+            {"onestop_id": "f-metro", "name": None, "spec": "gtfs"},
+            {"id": "f-bus", "spec": "gtfs"},
+            {"onestop_id": "f-named", "name": "Explicit Feed Name", "spec": "gtfs"},
             "not-a-feed",
         ]})
 
@@ -104,10 +113,11 @@ async def test_transit_feeds_normalizes_successful_upstream_response(monkeypatch
     result = await transport.transit_feeds(south=1, west=2, north=1.5, east=2.5)
 
     assert result["feeds"] == [
-        {"id": "f-metro", "name": "Metro", "spec": "gtfs", "country": "US"},
+        {"id": "f-metro", "name": "Metro Transit", "spec": "gtfs", "country": None},
         {"id": "f-bus", "name": "Bus Co", "spec": "gtfs", "country": None},
+        {"id": "f-named", "name": "Explicit Feed Name", "spec": "gtfs", "country": None},
     ]
-    assert result["meta"] == {"count": 2, "bbox": [2, 1, 2.5, 1.5], "configured": True}
+    assert result["meta"] == {"count": 3, "bbox": [2, 1, 2.5, 1.5], "configured": True}
 
 
 async def test_transit_feeds_returns_502_when_upstream_fails(monkeypatch):

@@ -444,7 +444,13 @@ async def _test_transitland(v: dict) -> tuple[bool, str]:
 
 
 async def _test_mapillary(v: dict) -> tuple[bool, str]:
-    r = await _get("https://graph.mapillary.com/me", params={"access_token": v.get("api_key", "")})
+    # 实测 graph.mapillary.com/me 只接受"用户令牌"(OAuth 用户授权)，本项目实际
+    # 使用的"客户端令牌"（前端直连 VITE_MAPILLARY_API_KEY 用的那种，形如
+    # "MLY|app_id|hash"）打 /me 会稳定返回 400 MLYApiException——即使令牌本身
+    # 完全有效。改用矢量瓦片端点本身做健康检测：无效令牌返回 403，有效令牌
+    # 返回 200（已用真实有效/无效令牌分别验证过）。z0 全球概览瓦片体积很小。
+    r = await _get("https://tiles.mapillary.com/maps/vtp/mly1_public/2/0/0/0",
+                    params={"access_token": v.get("api_key", "")})
     if r.status_code == 200:
         return True, "正常"
     return False, f"HTTP {r.status_code}：密钥无效或格式不正确"

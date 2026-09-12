@@ -513,12 +513,42 @@ async def transit_feeds(
                 "limit": 50,
             })
 
+    # 实测 /feeds 响应里 feed 对象本身几乎总是 name=null 且没有 operators/
+    # associated_operators 字段（跟官方文档描述的字段名不一致，文档说的是
+    # associated_operators，实测该字段干脆不存在）——人类可读的名称只能从
+    # /operators?bbox= 这个独立端点按 onestop_id 反查（operator.feeds[].onestop_id
+    # 是它名下的 feed 列表）。同一个 bbox 多打一次请求，换来"Metra"而不是
+    # "f-dp3-metra"这种可读性，值得。operator 对象本身也没有干净的国家字段
+    # （只有 agencies[].geometry 覆盖面），country 如实留空，不猜测。
+    async def _call_operators(api_key: str) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=30, headers=_UA, follow_redirects=True) as client:
+            return await client.get(f"{_TRANSITLAND_BASE}/operators", params={
+                "apikey": api_key,
+                "bbox": ",".join(str(value) for value in bbox),
+                "limit": 50,
+            })
+
     try:
-        response = await request_with_rotation("transitland", _call)
+        response, operators_response = await asyncio.gather(
+            request_with_rotation("transitland", _call),
+            request_with_rotation("transitland", _call_operators),
+        )
         if response is None:
             return {"feeds": [], "meta": {"count": 0, "configured": False}}
         response.raise_for_status()
         data = response.json()
+        operator_names: dict[str, str] = {}
+        if operators_response is not None and operators_response.status_code == 200:
+            operators_data = operators_response.json()
+            for operator in (operators_data.get("operators") or []) if isinstance(operators_data, dict) else []:
+                if not isinstance(operator, dict):
+                    continue
+                op_name = operator.get("name")
+                if not isinstance(op_name, str):
+                    continue
+                for feed_ref in operator.get("feeds") or []:
+                    if isinstance(feed_ref, dict) and isinstance(feed_ref.get("onestop_id"), str):
+                        operator_names[feed_ref["onestop_id"]] = op_name
     except (httpx.HTTPError, ValueError) as exc:
         return upstream_error({
             "feeds": [],
@@ -533,14 +563,11 @@ async def transit_feeds(
         feed_id = feed.get("onestop_id") or feed.get("id")
         if not isinstance(feed_id, str):
             continue
-        operators = feed.get("operators")
-        first_operator = operators[0] if isinstance(operators, list) and operators else {}
-        first_operator = first_operator if isinstance(first_operator, dict) else {}
         feeds.append({
             "id": feed_id,
-            "name": feed.get("name") or first_operator.get("agency_name"),
+            "name": feed.get("name") or operator_names.get(feed_id),
             "spec": feed.get("spec"),
-            "country": first_operator.get("country"),
+            "country": None,
         })
     result = {"feeds": feeds, "meta": {"count": len(feeds), "bbox": bbox, "configured": True}}
     _cache[cache_key] = (time.time(), result)

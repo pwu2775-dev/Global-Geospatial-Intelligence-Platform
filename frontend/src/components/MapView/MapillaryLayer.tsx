@@ -29,51 +29,57 @@ export default function MapillaryLayer() {
   configRef.current = { active, hasKey: hasAnyMapillaryKey() };
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map) return;
     if (!configRef.current.active || !configRef.current.hasKey) {
-      removeCoverage(map);
+      try { removeCoverage(map); } catch { /* 样式尚未就绪，无需清理 */ }
       return;
     }
 
-    if (!map.getSource(SRC)) {
-      map.addSource(SRC, {
-        type: "vector",
-        tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${activeMapillaryKey()}`],
-        minzoom: 0,
-        maxzoom: 14,
-      });
-    }
-    if (!map.getLayer(OVERVIEW)) map.addLayer({
-      id: OVERVIEW, type: "circle", source: SRC, "source-layer": "overview", maxzoom: 6,
-      paint: {
-        "circle-color": "#4a9eff", "circle-opacity": 0.7,
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 0, 1.5, 6, 4],
-      },
-    } as any);
-    if (!map.getLayer(SEQUENCE)) map.addLayer({
-      id: SEQUENCE, type: "line", source: SRC, "source-layer": "sequence", minzoom: 6,
-      paint: {
-        "line-color": "#4a9eff", "line-opacity": 0.75,
-        "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.5, 18, 3],
-      },
-    } as any);
-    if (!map.getLayer(IMAGE)) map.addLayer({
-      id: IMAGE, type: "circle", source: SRC, "source-layer": "image", minzoom: 14,
-      paint: {
-        "circle-color": "#4a9eff",
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 4, 20, 9],
-        "circle-stroke-color": "#fff", "circle-stroke-width": 1.2,
-      },
-    } as any);
-    if (!map.getLayer(ACTIVE_IMAGE)) map.addLayer({
-      id: ACTIVE_IMAGE, type: "circle", source: SRC, "source-layer": "image", minzoom: 14,
-      filter: ["==", "id", ""],
-      paint: {
-        "circle-color": "#ffd24d",
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 6, 20, 12],
-        "circle-stroke-color": "#fff", "circle-stroke-width": 2,
-      },
-    } as any);
+    // 刻意不用 map.isStyleLoaded() 当挂载门：地形/卫星瓦片持续流式加载期间
+    // 它会长期为 false，饿死这里的挂载（本项目已多次踩过这坑，见
+    // GraticuleLayer.tsx 等同类修复）。直接尝试 add，失败就等下一次
+    // styledata/idle 重试，幂等自愈。
+    try {
+      if (!map.getSource(SRC)) {
+        map.addSource(SRC, {
+          type: "vector",
+          tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${activeMapillaryKey()}`],
+          minzoom: 0,
+          maxzoom: 14,
+        });
+      }
+      if (!map.getLayer(OVERVIEW)) map.addLayer({
+        id: OVERVIEW, type: "circle", source: SRC, "source-layer": "overview", maxzoom: 6,
+        paint: {
+          "circle-color": "#4a9eff", "circle-opacity": 0.7,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 0, 1.5, 6, 4],
+        },
+      } as any);
+      if (!map.getLayer(SEQUENCE)) map.addLayer({
+        id: SEQUENCE, type: "line", source: SRC, "source-layer": "sequence", minzoom: 6,
+        paint: {
+          "line-color": "#4a9eff", "line-opacity": 0.75,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.5, 18, 3],
+        },
+      } as any);
+      if (!map.getLayer(IMAGE)) map.addLayer({
+        id: IMAGE, type: "circle", source: SRC, "source-layer": "image", minzoom: 14,
+        paint: {
+          "circle-color": "#4a9eff",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 4, 20, 9],
+          "circle-stroke-color": "#fff", "circle-stroke-width": 1.2,
+        },
+      } as any);
+      if (!map.getLayer(ACTIVE_IMAGE)) map.addLayer({
+        id: ACTIVE_IMAGE, type: "circle", source: SRC, "source-layer": "image", minzoom: 14,
+        filter: ["==", "id", ""],
+        paint: {
+          "circle-color": "#ffd24d",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 6, 20, 12],
+          "circle-stroke-color": "#fff", "circle-stroke-width": 2,
+        },
+      } as any);
+    } catch { /* 样式尚未就绪：下次 reconcile 再试 */ }
   }, [map]);
 
   useReconcile(map, reconcile);
