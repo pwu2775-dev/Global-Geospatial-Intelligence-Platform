@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, DEFAULTS, type ThemeMode } from "../../store/appearanceStore";
 import { useMapStore } from "../../store/mapStore";
+import { useStreetviewStore } from "../../store/streetviewStore";
 
 function FxRow({ label, desc, on, onChange }: { label: string; desc: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -33,6 +34,8 @@ export default function AppearancePanel() {
   const setGlobeAtmosphere = useMapStore((s) => s.setGlobeAtmosphere);
   const setGlobeStarfield = useMapStore((s) => s.setGlobeStarfield);
   const setGlobeAdvancedFx = useMapStore((s) => s.setGlobeAdvancedFx);
+  const mapillaryProgressiveDetail = useStreetviewStore((s) => s.progressiveDetail);
+  const setMapillaryProgressiveDetail = useStreetviewStore((s) => s.setProgressiveDetail);
   const [showPicker, setShowPicker] = useState(false);
 
   const isDefault = theme === DEFAULTS.theme && accent.toLowerCase() === DEFAULTS.accent
@@ -134,6 +137,14 @@ export default function AppearancePanel() {
       <FxRow label="弹窗淡入淡出" desc="「关于」等居中弹窗展开/关闭时的过渡动画" on={modalFx} onChange={setModalFx} />
       <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
         关闭后弹窗改为立即显示/消失，无过渡延迟。
+      </div>
+
+      {/* 街景覆盖显示方式 */}
+      <div className="section-label">街景覆盖（Mapillary）</div>
+      <FxRow label="低缩放合并显示" desc="仿 Google Earth：低缩放级别把密集影像点合并为聚合点/序列线，放大后细分为逐张精确点位"
+        on={mapillaryProgressiveDetail} onChange={setMapillaryProgressiveDetail} />
+      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
+        关闭后全程只显示精确点位图层，需放大到能看清具体位置的缩放级别才会出现覆盖标记。
       </div>
 
       {/* 恢复默认 */}
