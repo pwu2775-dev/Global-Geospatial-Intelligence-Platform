@@ -306,10 +306,10 @@ const ICON: Record<string, string> = {
 
 const FEATURES: { icon: string; title: string; desc: string }[] = [
   { icon: "track", title: "准实时目标追踪", desc: "航班 ADS-B · 船舶 AIS · 在轨航天器 SGP4 · 全球公交/地铁车辆" },
-  { icon: "infra", title: "基础设施图层", desc: "电网 · 油气 · 海底光缆 · 数据中心 · 核设施 · 道路拥堵/信号灯" },
+  { icon: "infra", title: "基础设施图层", desc: "电网 · 油气 · 海底光缆 · 数据中心 · 核设施 · 道路拥堵/信号灯 · 三维建筑(日本/中欧)" },
   { icon: "conflict", title: "冲突与安全", desc: "战线态势 · 冲突区 · 军事设施 · 僵尸网络 C2" },
   { icon: "weather", title: "气象与环境", desc: "风场 · 降水 · 台风 · 空气质量 · 美国官方预警" },
-  { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索 · 街景影像(Mapillary)" },
+  { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索 · 街景影像 · 众包三维模型" },
   { icon: "sim", title: "灾害与事件推演", desc: "核打击 · 地震 · 洪水 · 海啸 · 野火 · 风暴" },
   { icon: "tools", title: "专业测量与分析", desc: "测距测面 · 密度/覆盖/视域分析 · 地形剖面 · OSM 查询" },
   { icon: "recon", title: "网络情报 RECON", desc: "DNS/IP 情报 · WHOIS/SSL · CVE 检索 · 加密钱包追踪" },

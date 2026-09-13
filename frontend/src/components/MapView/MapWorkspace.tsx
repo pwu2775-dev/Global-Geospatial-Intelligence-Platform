@@ -75,6 +75,8 @@ import FirmsLayer from "./FirmsLayer";
 import InfraExtraLayers from "./InfraExtraLayers";
 import BuildingsLayer from "./BuildingsLayer";
 import Road3DLayer from "./Road3DLayer";
+import Tiles3DLayer from "./Tiles3DLayer";
+import ModelRepoLayer from "./ModelRepoLayer";
 import OverpassLayer from "./OverpassLayer";
 import BoundariesLayer from "./BoundariesLayer";
 import DisputedBoundariesLayer from "./DisputedBoundariesLayer";
@@ -132,6 +134,8 @@ export default function MapWorkspace() {
           <InfraExtraLayers />
           <BuildingsLayer />
           <Road3DLayer />
+          <Tiles3DLayer />
+          <ModelRepoLayer />
           <OverpassLayer />
           <BoundariesLayer />
           <DisputedBoundariesLayer />

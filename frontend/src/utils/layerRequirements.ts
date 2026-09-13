@@ -44,6 +44,7 @@ export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
   "admin-tianditu-boundary": { requiresServerCredential: "TIANDITU_API_KEY" },
   "osint-disaster-extents": { minZoom: 7 },
   "osint-mapillary": { requiresEnvKey: "VITE_MAPILLARY_API_KEY" },
+  "osint-3dmr": { minZoom: 10 },
   "road-congestion": { requiresServerCredential: "TOMTOM_API_KEY" },
   "road-incidents": { requiresServerCredential: "TOMTOM_API_KEY" },
   "road-signals": { minZoom: 14 },

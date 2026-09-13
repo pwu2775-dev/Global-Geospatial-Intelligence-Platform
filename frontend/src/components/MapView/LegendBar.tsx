@@ -252,6 +252,13 @@ export default function LegendBar() {
       <Item swatch={<Dot c="#4a9eff" stroke="#fff" />} label="覆盖点位；点击查看街景（CC BY-SA 4.0）" />
     </Section>);
 
+  if (has("osint-3dmr") || has("osint-plateau") || has("osint-osm2world")) sections.push(
+    <Section key="models3d" title="三维模型 / 三维瓦片">
+      {has("osint-3dmr") && <Item swatch={<Dot c="#ffb23b" stroke="#fff3c4" />} label="3DMR：全球稀疏众包模型点位；点击才加载模型" />}
+      {has("osint-plateau") && <Item swatch={<span style={{ width: 12, height: 9, background: "#78aee8", border: "1px solid #d4e8ff", display: "inline-block" }} />} label="PLATEAU：仅日本；LOD1 为无纹理建筑体量" />}
+      {has("osint-osm2world") && <Item swatch={<span style={{ width: 12, height: 9, background: "#75c69b", border: "1px solid #d9ffe8", display: "inline-block" }} />} label="OSM2World：仅中欧（约 5.6–16.9°E、45.1–55.8°N）" />}
+    </Section>);
+
   if (has("transit-network")) sections.push(
     <Section key="transit-network" title="全球公交/地铁网络">
       <Item swatch={<span style={{ width: 15, height: 3, background: "#3c78d8", display: "inline-block" }} />} label="线路（颜色按线路类型/实际颜色）" />

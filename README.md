@@ -35,8 +35,10 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   天地图官方边界注记（国家基础地理信息中心现行口径，非中立参考，需服务端配置密钥）
 - **地图右键菜单**：任意地表点右键弹出——添加图钉（本机持久化标注，可删除）、查询该点
   气象、查询附近要素（固定半径统计当前渲染要素）、查看并复制经纬度（十进制度 / 度分秒 /
-  MGRS / UTM 四种格式）；左键点击空白处则打开**位置检查器**（坐标、当地时间、查看气象、
-  该地区广播电视）
+  MGRS / UTM 四种格式）、**搜索该位置**（悬停展开谷歌/必应/百度搜索该坐标）、
+  **在其他地图中打开**（悬停展开谷歌地图/腾讯地图/百度地图；腾讯用 GCJ-02、百度用
+  BD-09，已做坐标纠偏，不会像直接传 WGS84 那样偏移几十到几百米）；左键点击空白处则
+  打开**位置检查器**（坐标、当地时间、查看气象、该地区广播电视）
 - 精细专业比例尺、图例条、测量工具（距离 / 面积 / 人群密度估算 / 路线规划（驾车·步行·
   骑行） / 地形剖面）、空间范围查询（矩形/圆形/多边形）、密度/覆盖等分析工具
 - **高分辨率影像拼接导出**：矩形拖拽或多边形点选（单击加顶点、双击完成）两种框选方式，
@@ -136,6 +138,16 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   选显示当前位置小地图，支持一键下载当前街景图片；可展开影像详情（拍摄者/拍摄
   时间/分辨率），并列出同一地点的历史拍摄日期供切换查看（按坐标邻近+同批次聚合
   还原，非官方直出接口）；CC BY-SA 4.0，查看器保留官方署名控件
+- **三维建筑与模型**（三个免密钥信源，图层面板勾选，deck.gl 叠加于 MapLibre 同一
+  WebGL 上下文）：
+  - **PLATEAU 日本三维建筑**（国土交通省 Project PLATEAU）：3D Tiles，覆盖 45 都道府县
+    /306 市町村；默认加载官方全国聚合数据集（LOD1 带纹理·最新年份），由 deck.gl 按
+    视锥剔除只下载视野内瓦片。**仅日本**，LOD1 为无纹理体量而非实景
+  - **OSM2World 三维瓦片**：由 OSM 数据生成的 glTF 三维瓦片。**覆盖范围仅中欧**
+    （实测约 5.6–16.9°E, 45.1–55.8°N），不是全球
+  - **3DMR 三维模型**（3dmr.eu，FOSSGIS 运营的 OSM 社区众包模型库）：按视野检索模型
+    点位，**点击某个点位才下载该模型**（单个 glb 实测可达 10MB，故不做批量预载），
+    加载期间有明确进度提示，并展示拍摄者/日期/许可证等元数据
 - **灾害影像对照**（分析面板）：Sentinel-2 逐场景目录检索（按真实采集时刻与云量，非年度
   无云合成或历史发布批次），可分别选取灾前/灾后场景在地图上对照
 - **CBERS-4A/WPM 逐场景目录**（分析面板）：中巴地球资源卫星，INPE Brazil Data Cube STAC，
@@ -451,7 +463,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 
