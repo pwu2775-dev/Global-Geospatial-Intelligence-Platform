@@ -25,10 +25,12 @@ import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import CoordCopyList from "./CoordCopyList";
+import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
 
 interface MenuState { screenX: number; screenY: number; lon: number; lat: number }
 
 const MENU_W = 210;
+const SUBMENU_W = 150;
 
 const itemStyle: React.CSSProperties = {
   padding: "8px 12px", fontSize: 12, color: "var(--text-1)",
@@ -36,10 +38,63 @@ const itemStyle: React.CSSProperties = {
 };
 const sepStyle: React.CSSProperties = { borderTop: "1px solid var(--border-2)", margin: "4px 0" };
 
+// 搜索引擎直接搜文本坐标，不涉及地图坐标系，无需纠偏。
+const SEARCH_ENGINES: { name: string; url: (q: string) => string }[] = [
+  { name: "谷歌", url: (q) => `https://www.google.com/search?q=${q}` },
+  { name: "必应", url: (q) => `https://www.bing.com/search?q=${q}` },
+  { name: "百度", url: (q) => `https://www.baidu.com/s?wd=${q}` },
+];
+
+// 跳第三方地图必须按各家使用的坐标系纠偏，否则定位点会偏移几十到几百米：
+// 谷歌地图（国际版）直接用 WGS84；腾讯地图用 GCJ-02；百度地图用 BD-09。
+const EXTERNAL_MAPS: { name: string; url: (lon: number, lat: number) => string }[] = [
+  { name: "谷歌地图", url: (lon, lat) => `https://www.google.com/maps?q=${lat},${lon}` },
+  {
+    name: "腾讯地图",
+    url: (lon, lat) => {
+      const [gLon, gLat] = wgs84ToGcj02(lon, lat);
+      return `https://apis.map.qq.com/uri/v1/marker?marker=coord:${gLat},${gLon};title:位置;addr:&referer=ggip`;
+    },
+  },
+  {
+    name: "百度地图",
+    url: (lon, lat) => {
+      const [bLon, bLat] = wgs84ToBd09(lon, lat);
+      return `https://api.map.baidu.com/marker?location=${bLat},${bLon}&title=位置&content=经纬度&output=html&coord_type=bd09ll&src=ggip`;
+    },
+  },
+];
+
+function SubmenuRow({
+  label, open, opensLeft, onEnter, onLeave, children,
+}: {
+  label: string; open: boolean; opensLeft: boolean;
+  onEnter: () => void; onLeave: () => void; children: React.ReactNode;
+}) {
+  return (
+    <div style={{ position: "relative" }} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      <div className="ggip-ctx-item" style={{ ...itemStyle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <span>{label}</span>
+        <span style={{ color: "var(--text-3)", fontSize: 10 }}>{opensLeft ? "‹" : "›"}</span>
+      </div>
+      {open && (
+        <div style={{
+          position: "absolute", top: -4, [opensLeft ? "right" : "left"]: "100%",
+          minWidth: SUBMENU_W, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
+          boxShadow: "var(--shadow)", backdropFilter: "blur(20px)", padding: "4px 0",
+        }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MapContextMenu() {
   const map = useMap();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [showCoords, setShowCoords] = useState(false);
+  const [hoverSub, setHoverSub] = useState<"search" | "openin" | null>(null);
   const setSelected = useDataStore((s) => s.setSelected);
   const addPin = usePinStore((s) => s.addPin);
   const setPointQueryRequest = useMapStore((s) => s.setPointQueryRequest);
@@ -71,6 +126,7 @@ export default function MapContextMenu() {
       const rect = map.getContainer().getBoundingClientRect();
       setMenu({ screenX: rect.left + e.point.x, screenY: rect.top + e.point.y, lon: e.lngLat.lng, lat: e.lngLat.lat });
       setShowCoords(false);
+      setHoverSub(null);
     };
     map.on("contextmenu", onCtx);
     return () => { map.off("contextmenu", onCtx); };
@@ -100,9 +156,12 @@ export default function MapContextMenu() {
 
   // 贴边处理：菜单不超出视口右/下边缘
   const vw = window.innerWidth, vh = window.innerHeight;
-  const estH = showCoords ? 340 : 210;
+  const estH = (showCoords ? 340 : 210) + 68;
   const left = Math.min(menu.screenX, vw - MENU_W - 8);
   const top = Math.min(menu.screenY, vh - estH - 8);
+  // 子菜单默认向右展开，靠近右边缘时改为向左展开，避免飞出视口
+  const opensLeft = left + MENU_W + SUBMENU_W > vw - 8;
+  const searchQuery = encodeURIComponent(`${lat.toFixed(6)},${lon.toFixed(6)}`);
 
   return (
     <div
@@ -122,6 +181,27 @@ export default function MapContextMenu() {
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>查询该点气象信息</div>
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>位置详情（当地时间/广播电视）</div>
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>查询附近要素（半径 5km）</div>
+
+      <div style={sepStyle} />
+
+      <SubmenuRow label="搜索该位置" open={hoverSub === "search"} opensLeft={opensLeft}
+        onEnter={() => setHoverSub("search")} onLeave={() => setHoverSub(null)}>
+        {SEARCH_ENGINES.map((eng) => (
+          <div key={eng.name} className="ggip-ctx-item" style={itemStyle}
+            onClick={() => act(() => window.open(eng.url(searchQuery), "_blank", "noopener,noreferrer"))}>
+            {eng.name}搜索
+          </div>
+        ))}
+      </SubmenuRow>
+      <SubmenuRow label="在其他地图中打开" open={hoverSub === "openin"} opensLeft={opensLeft}
+        onEnter={() => setHoverSub("openin")} onLeave={() => setHoverSub(null)}>
+        {EXTERNAL_MAPS.map((m) => (
+          <div key={m.name} className="ggip-ctx-item" style={itemStyle}
+            onClick={() => act(() => window.open(m.url(lon, lat), "_blank", "noopener,noreferrer"))}>
+            {m.name}
+          </div>
+        ))}
+      </SubmenuRow>
 
       <div style={sepStyle} />
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => setShowCoords((v) => !v)}>
