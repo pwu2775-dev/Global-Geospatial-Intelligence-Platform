@@ -109,6 +109,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "energy-grid-substations":{ name: "变电站", desc: "全球变电站(OpenInfraMap/OSM)" },
   "energy-grid-plants":    { name: "电厂(全量)", desc: "全部电厂/机组·按燃料分色(OpenInfraMap)" },
   "energy-pipelines":      { name: "油气管道", desc: "石油/天然气管道与设施(OpenInfraMap)" },
+  "energy-live-power":     { name: "电力实时数据", desc: "美国精选40个平衡区域(EIA)+英国全国口径(Carbon Intensity)·负荷/发电构成·点击查看" },
   "infrastructure-telecom":{ name: "通信网络", desc: "通信线路与数据中心(OpenInfraMap)" },
   "infrastructure-water":  { name: "供水管网", desc: "供排水管道与处理厂(OpenInfraMap)" },
   "research-polar":        { name: "极地科考站", desc: "南极/北极" },

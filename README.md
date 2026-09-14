@@ -167,6 +167,14 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - FRED：22 项美国宏观指标，按利率/通胀/就业/增长/货币/风险分组（需免费密钥）
 - EIA：WTI / Brent 原油与亨利港天然气价格（需免费密钥）
 
+**电力**（独立「电力」面板，与「经济」的宏观价格口径区分——这里是电网运行数据）
+- 美国：EIA 精选 40 个平衡区域(BA)，逐小时实时负荷 + 分燃料发电构成，点击列表行
+  或地图标注均可展开（需免费密钥，与经济面板共用 `EIA_API_KEY`）
+- 英国：Carbon Intensity API 全国口径实时碳强度 + 发电燃料构成（免密钥）
+- 全球其余地区：Electricity Maps 免费层仅提供约 350 个电网分区名录（无实时数值），
+  作为可搜索名录展示，不在地图上标注、不编造数值——不存在统一的全球实时电力
+  数据源，如实反映这一拼图现状
+
 **网络情报（RECON，「情报」面板）**——全部被动查询、免密钥，可地理定位的结果一键落图
 - DNS 解析（DoH，A/AAAA/MX/NS/TXT/CNAME/SOA）
 - IP 情报（地理/ASN/运营方，城市级估算口径）
@@ -444,6 +452,7 @@ Copy-Item .env.example .env
 | 短波 | `/api/v1/hf` | `/receivers`（KiwiSDR 接收站）、`/nearby`、`/bands`（频率速查表） |
 | 人道 | `/api/v1/humanitarian` | `/acled`（武装冲突事件）、`/reliefweb`（灾害）、`/who`（疾病暴发）、`/osm-disaster`（OSM 灾情范围） |
 | 经济 | `/api/v1/economy` | `/treasury`、`/worldbank`、`/trade`（免密钥）、`/fred`、`/energy`（需密钥） |
+| 电力 | `/api/v1/power` | `/us/regions`、`/uk`、`/zones`（均免密钥）、`/us?ba=`（需 EIA 密钥） |
 | 气象 | `/api/v1/weather` | 当前/预报、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution` |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索） |
 | 地点 | `/api/v1/places` | 地名搜索、逆地理编码、附近 POI |

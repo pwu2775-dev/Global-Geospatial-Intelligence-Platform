@@ -614,6 +614,7 @@ async def get_map_layers():
             {"id": "energy-grid-substations", "name": "Substations", "description": "Global substations (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
             {"id": "energy-grid-plants", "name": "Power Plants (Full)", "description": "All power plants/generators (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
             {"id": "energy-pipelines", "name": "Oil/Gas Pipelines", "description": "Petroleum pipelines & sites (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
+            {"id": "energy-live-power", "name": "Live Grid Power Data", "description": "Real-time demand + fuel-mix markers: 40 curated US balancing authorities (EIA) + UK national point (Carbon Intensity API); not global coverage", "type": "geojson", "enabled_by_default": False},
             {"id": "infrastructure-telecom", "name": "Telecom Network", "description": "Communication lines & data centers (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
             {"id": "infrastructure-water", "name": "Water Network", "description": "Water/wastewater pipelines & plants (OpenInfraMap/OSM)", "type": "vector", "enabled_by_default": False},
             {"id": "research-polar", "name": "Polar Stations", "description": "Antarctic/Arctic research", "type": "geojson", "enabled_by_default": False},

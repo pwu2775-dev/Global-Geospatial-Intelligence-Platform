@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import {
-  Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp,
+  Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
   Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot,
   type LucideIcon,
 } from "lucide-react";
@@ -16,6 +16,7 @@ import SearchBox from "../common/SearchBox";
 import SanctionsPanel from "./SanctionsPanel";
 import ReconPanel from "../Recon/ReconPanel";
 import EconomyPanel from "../Economy/EconomyPanel";
+import PowerPanel from "../Power/PowerPanel";
 import OverpassPanel from "./OverpassPanel";
 import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
@@ -431,7 +432,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "keys" | "agent" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "keys" | "agent" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -469,6 +470,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "economy", label: "经济",
     icon: TrendingUp,
+  },
+  {
+    id: "power", label: "电力",
+    icon: Zap,
   },
   {
     id: "sanctions", label: "制裁",
@@ -831,6 +836,8 @@ export default function Sidebar() {
             {activeTab === "cctv" && <CctvPanel />}
 
             {activeTab === "economy" && <EconomyPanel />}
+
+            {activeTab === "power" && <PowerPanel />}
 
             {activeTab === "sanctions" && <SanctionsPanel />}
             {activeTab === "recon" && <ReconPanel />}

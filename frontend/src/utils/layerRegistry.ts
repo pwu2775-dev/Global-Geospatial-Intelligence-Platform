@@ -147,6 +147,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/places/infrastructure/all": ["infrastructure-ports"],
   "/weather/tide-stations": ["weather-tides"],
   "/weather/tide": ["weather-tides"],
+  "/power/us/regions": ["energy-live-power"],
   // 共用端点：一次失败牵连多个图层
   "/weather/marine-grid": ["weather-ocean-current", "weather-waves"],
   "/weather/grid": [
