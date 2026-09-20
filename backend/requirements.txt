@@ -28,3 +28,8 @@ pydantic-settings>=2.3.0
 
 # Utilities
 python-dotenv>=1.0.0
+
+# Numerics / imaging (weather.py 与城市热环境分析使用)
+numpy>=1.26.0
+Pillow>=10.0.0
+scipy>=1.11.0

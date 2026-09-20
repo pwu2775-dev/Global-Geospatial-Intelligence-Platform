@@ -23,6 +23,7 @@ import type { OoniCategory, OoniCounts, OoniDetailTab, OoniWindow } from "../../
 import OoniTrendChart from "./OoniTrendChart";
 import TransportSection from "./TransportSection";
 import AstroSection from "./AstroSection";
+import UrbanThermalSection from "./UrbanThermalSection";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -753,6 +754,7 @@ export default function AnalysisPanel() {
       <TransitSection />
       <TransportSection />
       <AstroSection />
+      <UrbanThermalSection />
     </div>
   );
 }

@@ -98,6 +98,8 @@ import MeasureToolbar from "./MeasureToolbar";
 import ScaleBar from "./ScaleBar";
 import LegendBar from "./LegendBar";
 import AgentFocusLayer from "./AgentFocusLayer";
+import UrbanThermalLayer from "./UrbanThermalLayer";
+import UrbanThermalDashboard from "../Analysis/urbanThermal/Dashboard";
 
 function DataDrivers() {
   useAircraft();
@@ -196,10 +198,12 @@ export default function MapWorkspace() {
           <EvacuationLayer />
           <OoniCountryLayer />
           <AgentFocusLayer />
+          <UrbanThermalLayer />
         </ErrorBoundary>
 
         <LegendBar />
         <StreetviewPanel />
+        <UrbanThermalDashboard />
         <MeasureToolbar />
         <Sidebar />
         <DetailPanel />

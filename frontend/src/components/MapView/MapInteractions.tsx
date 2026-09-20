@@ -5,6 +5,7 @@
  *  - Google Earth 风格测量工具：距离 / 面积。
  */
 
+import { thermalClickClaimed } from "../../utils/urbanThermal/clickGuard";
 import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap, AC_LAYER } from "./MapView";
@@ -208,6 +209,7 @@ export default function MapInteractions() {
     if (!map) return;
 
     const onClick = (e: maplibregl.MapMouseEvent) => {
+      if (thermalClickClaimed()) return;        // 城市热环境的选点/画线由 UrbanThermalLayer 处理
       if (queryRef.current !== "off") return;   // 空间查询模式由 SpatialQuery 处理
       if (nukePickRef.current) return;          // 灾害推演作用点取点由对应的 XxxLayer 处理
       if (mosaicRef.current) return;            // 高分影像拼接的框选由 SatelliteMosaicTool 处理
@@ -294,6 +296,7 @@ export default function MapInteractions() {
 
     let lastMove = 0;
     const onMove = (e: maplibregl.MapMouseEvent) => {
+      if (thermalClickClaimed()) { map.getCanvas().style.cursor = "crosshair"; return; }
       if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current || mosaicRef.current || regionExportRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
       // 拖拽/缩放过程中不做命中查询（queryRenderedFeatures 在平移时开销大 → 卡顿）
       if (map.isMoving() || map.isZooming() || map.isRotating()) return;

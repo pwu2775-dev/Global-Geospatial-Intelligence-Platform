@@ -1,0 +1,281 @@
+/**
+ * 分析面板——城市热环境分析区块（设计见 docs/urban-thermal-analysis-design.md）。
+ * 控制项 + 摘要读数；地图渲染在 MapView/UrbanThermalLayer，图表在 urbanThermal/Dashboard。
+ * 性质：诊断降尺度估算，非实测地表温度——该标注常驻。
+ */
+
+import { useEffect, useMemo } from "react";
+import { Thermometer } from "lucide-react";
+import { useMap } from "../MapView/MapView";
+import { useMapStore } from "../../store/mapStore";
+import { useUrbanThermalStore } from "../../store/urbanThermalStore";
+import { HOURS, type ScenarioParams, type SourceKey } from "../../utils/urbanThermal/types";
+
+const RADII = [5, 10, 15, 25];
+
+const SLIDERS: { key: keyof ScenarioParams; label: string; min: number; max: number; step: number; fmt: (v: number) => string }[] = [
+  { key: "green_delta", label: "绿化（硬化转植被）", min: -0.5, max: 0.5, step: 0.05, fmt: (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%` },
+  { key: "albedo_delta", label: "硬化地表反照率", min: -0.2, max: 0.2, step: 0.01, fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)}` },
+  { key: "anthro_mult", label: "人为热倍数", min: 0, max: 2, step: 0.05, fmt: (v) => `×${v.toFixed(2)}` },
+  { key: "wind_mult", label: "风速倍数", min: 0.25, max: 3, step: 0.05, fmt: (v) => `×${v.toFixed(2)}` },
+  { key: "water_mult", label: "水面比例倍数", min: 0, max: 2, step: 0.05, fmt: (v) => `×${v.toFixed(2)}` },
+  { key: "sst_delta", label: "海温偏移", min: -3, max: 3, step: 0.1, fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} °C` },
+];
+
+const SOURCE_LABEL: Record<SourceKey, string> = {
+  landcover: "土地利用", osm: "OSM 要素", weather: "气象", sst: "海温", dem: "地形", coast: "海岸线",
+};
+
+const box: React.CSSProperties = { border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" };
+const btn = (active = false, disabled = false): React.CSSProperties => ({
+  padding: "4px 8px", fontSize: 10, cursor: disabled ? "not-allowed" : "default", opacity: disabled ? 0.5 : 1,
+  border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
+  background: active ? "var(--accent-dim, var(--bg-2))" : "var(--bg-2)",
+  color: active ? "var(--accent)" : "var(--text-2)",
+});
+const rowLabel: React.CSSProperties = { fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" };
+
+function Hint({ text, tone = "warn" }: { text: string; tone?: "warn" | "error" }) {
+  const c = tone === "error" ? "var(--danger, #ff5a5a)" : "var(--elevated)";
+  return (
+    <div style={{ fontSize: 10, lineHeight: 1.6, color: c, borderLeft: `2px solid ${c}`, paddingLeft: 6, marginTop: 6 }}>{text}</div>
+  );
+}
+
+function Kpi({ value, label }: { value: string; label: string }) {
+  return (
+    <div style={{ padding: "7px 6px", minWidth: 0, borderRight: "1px solid var(--border-2)", textAlign: "center" }}>
+      <div style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", fontSize: 13, fontWeight: 700 }}>{value}</div>
+      <div style={{ color: "var(--text-3)", fontSize: 8, marginTop: 2 }}>{label}</div>
+    </div>
+  );
+}
+
+const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+const deg = (v: number) => `${v.toFixed(1)} °C`;
+const signed = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+
+function isoDay(offset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export default function UrbanThermalSection() {
+  const map = useMap();
+  const viewLng = useMapStore((s) => s.longitude);
+  const viewLat = useMapStore((s) => s.latitude);
+
+  const center = useUrbanThermalStore((s) => s.center);
+  const radiusKm = useUrbanThermalStore((s) => s.radiusKm);
+  const date = useUrbanThermalStore((s) => s.date);
+  const status = useUrbanThermalStore((s) => s.status);
+  const error = useUrbanThermalStore((s) => s.error);
+  const inputs = useUrbanThermalStore((s) => s.inputs);
+  const result = useUrbanThermalStore((s) => s.result);
+  const scenario = useUrbanThermalStore((s) => s.scenario);
+  const hour = useUrbanThermalStore((s) => s.hour);
+  const playing = useUrbanThermalStore((s) => s.playing);
+  const colorMode = useUrbanThermalStore((s) => s.colorMode);
+  const showWind = useUrbanThermalStore((s) => s.showWind);
+  const showUpdraft = useUrbanThermalStore((s) => s.showUpdraft);
+  const transect = useUrbanThermalStore((s) => s.transect);
+  const pickingCenter = useUrbanThermalStore((s) => s.pickingCenter);
+  const drawingTransect = useUrbanThermalStore((s) => s.drawingTransect);
+  const dashboardOpen = useUrbanThermalStore((s) => s.dashboardOpen);
+  const st = useUrbanThermalStore.getState;
+
+  // 播放：每 500 ms 前进 1 小时（= 2 h/s）；暂停/卸载即清理
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => {
+      const s = st();
+      s.setHour((s.hour + 1) % HOURS);
+    }, 500);
+    return () => clearInterval(t);
+  }, [playing, st]);
+
+  // 卸载时退出所有地图交互模式，避免面板已隐藏而地图仍停在选点状态
+  useEffect(() => () => {
+    const s = st();
+    s.setPlaying(false);
+    s.setPickingCenter(false);
+    s.setDrawingTransect(false);
+  }, [st]);
+
+  const todayISO = useMemo(() => isoDay(0), []);
+  const maxDate = useMemo(() => isoDay(7), []);
+  const loading = status === "loading";
+  const ready = status === "ready" && !!result && !!inputs;
+  const ok = (n: number) => Number.isFinite(n);
+
+  const summary = useMemo(() => {
+    if (!result) return null;
+    const s = result.summary;
+    const cell = (c: number) => (result.cols > 0 ? `第 ${Math.floor(c / result.cols) + 1} 行 ${(c % result.cols) + 1} 列` : "");
+    return { s, cell };
+  }, [result]);
+
+  const unavailable = inputs ? (Object.keys(SOURCE_LABEL) as SourceKey[]).filter((k) => inputs.sources[k] === "unavailable") : [];
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+        <Thermometer size={12} strokeWidth={1.8} />城市热环境分析
+      </div>
+      <div style={{ fontSize: 10, color: "var(--elevated)", border: "1px solid var(--elevated)", padding: "3px 6px", marginTop: 5, marginBottom: 6, lineHeight: 1.5 }}>
+        诊断降尺度估算，非实测地表温度
+      </div>
+      <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 6 }}>
+        区域平均温度取自 Open-Meteo 气象，模型只分配城区内部的空间差异；系数为经验取值，未经校准。
+      </div>
+
+      <div style={box}>
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>分析中心点</div>
+        <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: center ? "var(--text-1)" : "var(--text-faint)" }}>
+          {center ? `${center.lat.toFixed(4)}, ${center.lon.toFixed(4)}` : "未选择"}
+        </div>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 5 }}>
+          <button style={btn(pickingCenter)} onClick={() => st().setPickingCenter(!pickingCenter)}>
+            {pickingCenter ? "取消选点（点击地图）" : "在地图上选点"}
+          </button>
+          <button style={btn()} onClick={() => st().setCenter({ lat: viewLat, lon: viewLng })}>使用当前视野中心</button>
+        </div>
+
+        <div style={rowLabel}>分析半径</div>
+        <div style={{ display: "flex", gap: 4 }}>
+          {RADII.map((r) => (
+            <button key={r} style={btn(radiusKm === r)} onClick={() => st().setRadiusKm(r)}>{r} km</button>
+          ))}
+        </div>
+
+        <div style={rowLabel}>日期（缺省为今天，预报）</div>
+        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+          <input
+            type="date" value={date ?? ""} max={maxDate}
+            onChange={(e) => st().setDate(e.target.value || null)}
+            style={{ fontSize: 10, background: "var(--bg-1)", color: "var(--text-1)", border: "1px solid var(--border-2)", padding: "2px 4px", colorScheme: "dark" }}
+          />
+          <button style={btn(date == null)} onClick={() => st().setDate(null)}>今天（预报）</button>
+        </div>
+        {date && date < todayISO && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>过去日期使用再分析数据</div>}
+
+        <button
+          style={{ ...btn(false, loading), width: "100%", marginTop: 9, padding: "6px 8px", color: "var(--accent)", borderColor: "var(--accent)" }}
+          disabled={loading}
+          onClick={() => { void st().load(); }}
+        >
+          {loading ? "正在拼装土地利用/气象/地形数据…" : "开始分析"}
+        </button>
+        {status === "error" && <Hint tone="error" text={error || "分析失败"} />}
+        {status === "idle" && !center && <Hint text="请先选择中心点，再开始分析。" />}
+      </div>
+
+      {ready && result && inputs && summary && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", background: "var(--bg-2)", margin: "8px 0" }}>
+            <Kpi
+              value={summary.s.uhiPeak != null ? `${signed(summary.s.uhiPeak)} °C` : "—"}
+              label={summary.s.uhiPeak != null && summary.s.uhiPeakHour != null ? `热岛峰值 · ${hh(summary.s.uhiPeakHour)}` : "热岛强度（无对照）"}
+            />
+            <Kpi value={deg(summary.s.taRange)} label="区域均值日较差" />
+            <Kpi value={hh(summary.s.circulationPeakHour)} label="环流峰值时刻" />
+          </div>
+          <div style={box}>
+            <Row k="最热格" v={`${deg(summary.s.hottest.temp)} · ${hh(summary.s.hottest.hour)}`} sub={summary.cell(summary.s.hottest.cell)} />
+            <Row k="最冷格" v={`${deg(summary.s.coolest.temp)} · ${hh(summary.s.coolest.hour)}`} sub={summary.cell(summary.s.coolest.cell)} />
+            <Row k="数据模式" v={inputs.meteo.mode === "archive" ? "再分析（历史）" : "预报"} />
+            {summary.s.uhiPeak == null && <Hint text="域内缺少高硬化或低硬化地表，无法给出热岛强度（无对照）。" />}
+          </div>
+
+          <div style={rowLabel}>时间轴 · {hh(hour)}（当地时间）</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <button style={{ ...btn(playing), minWidth: 42 }} onClick={() => st().setPlaying(!playing)}>{playing ? "暂停" : "播放"}</button>
+            <input
+              type="range" min={0} max={HOURS - 1} step={1} value={hour}
+              onChange={(e) => st().setHour(Number(e.target.value))}
+              style={{ flex: 1 }} aria-label="小时"
+            />
+          </div>
+          {ok(result.ta[hour]) && (
+            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>区域平均气温 {deg(result.ta[hour])}（气象实值）</div>
+          )}
+
+          <div style={rowLabel}>显示</div>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+            <button style={btn(colorMode === "relative")} onClick={() => st().setColorMode("relative")}>相对温度</button>
+            <button style={btn(colorMode === "absolute")} onClick={() => st().setColorMode("absolute")}>绝对温度</button>
+            <button style={btn(showWind)} onClick={() => st().setShowWind(!showWind)}>风矢量</button>
+            <button style={btn(showUpdraft)} onClick={() => st().setShowUpdraft(!showUpdraft)}>上升气流</button>
+          </div>
+          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 3, lineHeight: 1.5 }}>
+            {colorMode === "relative" ? "相对区域均值：蓝冷红热，量程取全天最大偏差，动画各帧可比。" : "绝对温度：量程取全天最低到最高气温。"}
+          </div>
+
+          <div style={rowLabel}>剖面与看板</div>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+            <button style={btn(drawingTransect)} onClick={() => st().setDrawingTransect(!drawingTransect)}>
+              {drawingTransect ? "取消绘制（点击两点）" : "绘制剖面线"}
+            </button>
+            {transect && <button style={btn()} onClick={() => st().setTransect(null)}>清除剖面线</button>}
+            <button
+              style={btn()}
+              onClick={() => { try { map?.fitBounds(inputs.grid.bbox, { padding: 60, duration: 800, maxZoom: 13 }); } catch { /* 忽略 */ } }}
+            >定位到分析范围</button>
+            <button style={btn(dashboardOpen)} onClick={() => st().setDashboardOpen(!dashboardOpen)}>
+              {dashboardOpen ? "关闭分析看板" : "打开分析看板"}
+            </button>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "10px 0 2px" }}>
+            <div style={{ fontSize: 9, color: "var(--text-3)" }}>假设情景（即时重算，不重新请求数据）</div>
+            <button style={btn()} onClick={() => st().resetScenario()}>重置</button>
+          </div>
+          {SLIDERS.map((sl) => (
+            <div key={sl.key} style={{ marginTop: 5 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10 }}>
+                <span style={{ color: "var(--text-3)" }}>{sl.label}</span>
+                <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{sl.fmt(scenario[sl.key])}</span>
+              </div>
+              <input
+                type="range" min={sl.min} max={sl.max} step={sl.step} value={scenario[sl.key]}
+                onChange={(e) => st().setScenario({ [sl.key]: Number(e.target.value) } as Partial<ScenarioParams>)}
+                style={{ width: "100%" }} aria-label={sl.label}
+              />
+            </div>
+          ))}
+
+          <div style={rowLabel}>数据源状态</div>
+          <div style={box}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px" }}>
+              {(Object.keys(SOURCE_LABEL) as SourceKey[]).map((k) => {
+                const good = inputs.sources[k] === "ok";
+                return (
+                  <span key={k} style={{ fontSize: 10, color: good ? "var(--text-2)" : "var(--elevated)" }}>
+                    <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", marginRight: 4, background: good ? "var(--accent)" : "var(--text-faint)" }} />
+                    {SOURCE_LABEL[k]}{good ? "" : "（不可用）"}
+                  </span>
+                );
+              })}
+            </div>
+            {unavailable.length > 0 && <Hint text="灰色数据源已缺失，对应影响项按缺失处理，结果需谨慎解读。" />}
+            {inputs.notes.map((n, i) => (
+              <div key={i} style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginTop: 4 }}>· {n}</div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Row({ k, v, sub }: { k: string; v: string; sub?: string }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
+      <span style={{ color: "var(--text-3)" }}>{k}</span>
+      <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", textAlign: "right" }}>
+        {v}{sub ? <span style={{ color: "var(--text-faint)", fontSize: 9 }}>　{sub}</span> : null}
+      </span>
+    </div>
+  );
+}

@@ -311,7 +311,7 @@ const FEATURES: { icon: string; title: string; desc: string }[] = [
   { icon: "weather", title: "气象与环境", desc: "风场 · 降水 · 台风 · 空气质量 · 美国官方预警" },
   { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索 · 街景影像 · 众包三维模型" },
   { icon: "sim", title: "灾害与事件推演", desc: "核打击 · 地震 · 洪水 · 海啸 · 野火 · 风暴" },
-  { icon: "tools", title: "专业测量与分析", desc: "测距测面 · 密度/覆盖/视域分析 · 地形剖面 · OSM 查询" },
+  { icon: "tools", title: "专业测量与分析", desc: "测距测面 · 密度/覆盖/视域分析 · 城市热环境估算 · 地形剖面 · OSM 查询" },
   { icon: "recon", title: "网络情报 RECON", desc: "DNS/IP 情报 · WHOIS/SSL · CVE 检索 · 加密钱包追踪" },
   { icon: "economy", title: "经济与金融", desc: "财政部债务 · 世界银行 · 大宗贸易流 · 宏观利率/能源" },
   { icon: "broadcast", title: "广播电视与短波", desc: "全球电台 · 网络电视 · KiwiSDR 短波接收站" },
