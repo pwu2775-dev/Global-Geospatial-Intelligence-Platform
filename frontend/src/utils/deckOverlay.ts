@@ -55,7 +55,14 @@ export async function ensureDeckOverlay(map: maplibregl.Map): Promise<void> {
     entry.loading = import("@deck.gl/mapbox")
       .then((mapbox) => {
         if (entry.overlay) return;
-        const overlay = new mapbox.MapboxOverlay({ interleaved: true, layers: [] });
+        // deck.gl 默认 getCursor 会在每次指针事件里把画布光标写成 grab/grabbing，
+        // 叠加层挂载即创建后，这会覆盖全应用其他工具设置的光标（测距十字、要素悬停手型等）。
+        // 这里让它原样返回画布当前的行内光标——等于不改写，光标完全由其他工具决定。
+        const overlay = new mapbox.MapboxOverlay({
+          interleaved: true,
+          layers: [],
+          getCursor: () => map.getCanvas().style.cursor,
+        });
         entry.overlay = overlay;
         map.addControl(overlay as unknown as maplibregl.IControl);
       })
