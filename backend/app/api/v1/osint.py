@@ -470,6 +470,66 @@ def _cctv_caltrans(data: dict) -> list:
     return out
 
 
+def _cctv_nsw(data: dict) -> list:
+    """新南威尔士 Live Traffic NSW(Transport for NSW，CC BY 4.0)：GeoJSON，href 直出 JPEG。"""
+    out = []
+    for f in (data or {}).get("features") or []:
+        p = f.get("properties") or {}
+        coords = (f.get("geometry") or {}).get("coordinates") or []
+        href = p.get("href")
+        if len(coords) < 2 or not href:
+            continue
+        out.append(((p.get("title") or "NSW Camera")[:80], coords[0], coords[1],
+                    href, "Live Traffic NSW 澳洲", "New South Wales"))
+    return out
+
+
+def _cctv_ontario(cams: list) -> list:
+    """安大略 511(OGL-Ontario)：每个站点含 1~3 个视角，取第一个启用的视角作快照，
+    其余视角不展开(避免同一点重叠三个标记)。"""
+    out = []
+    for c in cams or []:
+        lat, lon = c.get("Latitude"), c.get("Longitude")
+        view = next((v for v in c.get("Views") or [] if v.get("Status") == "Enabled" and v.get("Url")), None)
+        if not lat or not lon or not view:
+            continue
+        name = f"{c.get('Roadway') or ''} {c.get('Location') or ''}".strip()
+        out.append((name[:80] or "Ontario 511 Camera", lon, lat, view["Url"],
+                    "Ontario 511 加拿大", "Ontario"))
+    return out
+
+
+def _cctv_drivebc(cams: list) -> list:
+    """不列颠哥伦比亚 DriveBC(OGL-BC)：跳过关闭/过期(marked_stale)的相机，
+    图片路径是相对路径，补全域名。"""
+    out = []
+    for c in cams or []:
+        coords = (c.get("location") or {}).get("coordinates") or []
+        path = (c.get("links") or {}).get("imageDisplay")
+        if len(coords) < 2 or not path or not c.get("is_on") or c.get("marked_stale"):
+            continue
+        name = c.get("name_override") or c.get("name") or "DriveBC Camera"
+        out.append((name[:80], coords[0], coords[1], f"https://www.drivebc.ca{path}",
+                    "DriveBC 加拿大", c.get("region_name") or "British Columbia"))
+    return out
+
+
+def _cctv_calgary(rows: list) -> list:
+    """卡尔加里开放数据(OGL-Calgary，Socrata k7p9-kppz)：源里的图片链接是 http://，
+    升级为 https 以免被 https 页面的混合内容拦截。"""
+    out = []
+    for r in rows or []:
+        coords = (r.get("point") or {}).get("coordinates") or []
+        url = (r.get("camera_url") or {}).get("url")
+        if len(coords) < 2 or not url:
+            continue
+        if url.startswith("http://"):
+            url = "https://" + url[len("http://"):]
+        out.append(((r.get("camera_location") or "Calgary Camera")[:80], coords[0], coords[1],
+                    url, "Open Calgary 加拿大", "Calgary"))
+    return out
+
+
 _CCTV_MI_COORD = re.compile(r"lat=(-?\d+\.\d+)&lon=(-?\d+\.\d+)")
 _CCTV_MI_SRC = re.compile(r'src="([^"]+)"')
 
@@ -513,7 +573,8 @@ async def cctv_live():
 @router.get("/cctv")
 async def cctv():
     """监控画面：交通局静态快照(伦敦TfL / 华盛顿WSDOT / 新加坡LTA / 荷兰NDW /
-    台湾THB / 新西兰NZTA / 俄勒冈ODOT / 密歇根MiDrive / 香港运输署 / 加州Caltrans，
+    台湾THB / 新西兰NZTA / 俄勒冈ODOT / 密歇根MiDrive / 香港运输署 / 加州Caltrans /
+    澳洲NSW / 安大略511 / 不列颠哥伦比亚DriveBC / 卡尔加里，
     kind="snapshot") 与经核实的公开直播摄像头(kind="live"，YouTube 嵌入播放)
     合并为同一图层。直播部分为人工核实的固定清单(见 osint_data.LIVE_CAMERAS)，
     不依赖上游请求，交通局快照即便全部失败也仍会返回。香港/加州两源解析逻辑
@@ -593,11 +654,28 @@ async def cctv():
             "?where=1%3D1&outFields=*&f=json")
         return _cctv_caltrans(r.json())
 
+    async def nsw(client):
+        r = await client.get("https://data.livetraffic.com/cameras/traffic-cam.json")
+        return _cctv_nsw(r.json())
+
+    async def ontario(client):
+        r = await client.get("https://511on.ca/api/v2/get/cameras?format=json")
+        return _cctv_ontario(r.json())
+
+    async def drivebc(client):
+        r = await client.get("https://www.drivebc.ca/api/webcams/")
+        return _cctv_drivebc(r.json())
+
+    async def calgary(client):
+        r = await client.get("https://data.calgary.ca/resource/k7p9-kppz.json?$limit=5000")
+        return _cctv_calgary(r.json())
+
     import asyncio
     async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"}) as client:
         results = await asyncio.gather(tfl(client), wsdot(client), singapore(client), ndw(client),
                                        taiwan(client), newzealand(client), oregon(client), michigan(client),
                                        hongkong(client), caltrans(client),
+                                       nsw(client), ontario(client), drivebc(client), calgary(client),
                                        return_exceptions=True)
     for res in results:
         if isinstance(res, Exception):

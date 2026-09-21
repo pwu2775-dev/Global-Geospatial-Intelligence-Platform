@@ -553,7 +553,7 @@ async def get_map_layers():
             {"id": "osint-ooni", "name": "Network Interference Measurements", "description": "OONI country-level anomaly and confirmed measurement aggregates", "type": "geojson", "enabled_by_default": False},
             {"id": "weather-alerts", "name": "Weather Alerts (US/NWS)", "description": "NWS active warnings (official, US-only)", "type": "geojson", "enabled_by_default": False},
             {"id": "space-aurora", "name": "Aurora Oval", "description": "NOAA SWPC OVATION aurora forecast", "type": "heatmap", "enabled_by_default": False},
-            {"id": "osint-cctv", "name": "Live Surveillance Feeds", "description": "Traffic cam snapshots (TfL/WSDOT/LTA/NDW/HK TD/Caltrans/...) + curated public live video streams", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-cctv", "name": "Live Surveillance Feeds", "description": "Traffic cam snapshots (TfL/WSDOT/LTA/NDW/HK TD/Caltrans/NSW/Ontario/DriveBC/Calgary/...) + curated public live video streams", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-outages", "name": "Internet Outages", "description": "IODA internet outage events (24h)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-telegram", "name": "Telegram OSINT", "description": "Geoparsed public Telegram channels", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-eonet", "name": "Natural Events (NASA EONET)", "description": "Open natural events: wildfires, storms, volcanoes, sea ice, dust (NASA EONET v3)", "type": "geojson", "enabled_by_default": False},

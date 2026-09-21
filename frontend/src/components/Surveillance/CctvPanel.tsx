@@ -262,7 +262,7 @@ export default function CctvPanel() {
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, lineHeight: 1.6 }}>
-        快照源来自各地交通局公开接口(TfL/WSDOT/LTA/NDW/THB/NZTA/ODOT/MiDrive/香港运输署/Caltrans)，5 分钟缓存；
+        快照源来自各地交通局公开接口(TfL/WSDOT/LTA/NDW/THB/NZTA/ODOT/MiDrive/香港运输署/Caltrans/澳洲NSW/安大略511/DriveBC/卡尔加里)，5 分钟缓存；
         直播源为人工核实的公开摄像头(EarthCam 等)，不使用未经同意公开的私人监控源。
       </div>
     </div>

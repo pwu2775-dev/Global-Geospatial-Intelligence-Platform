@@ -60,7 +60,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-ooni":            { name: "网络干预测量", desc: "OONI 国家级异常与已确认测量聚合" },
   "weather-alerts":        { name: "天气预警(美NWS)", desc: "官方活跃预警·仅美国" },
   "space-aurora":          { name: "极光带", desc: "NOAA SWPC OVATION 预报" },
-  "osint-cctv":            { name: "监控画面", desc: "交通局快照(TfL/WSDOT/LTA/NDW/THB/NZTA/ODOT/MiDrive/香港运输署/Caltrans)+全球核实公开直播摄像头" },
+  "osint-cctv":            { name: "监控画面", desc: "交通局快照(TfL/WSDOT/LTA/NDW/THB/NZTA/ODOT/MiDrive/香港运输署/Caltrans/澳洲NSW/安大略511/DriveBC/卡尔加里)+全球核实公开直播摄像头" },
   "osint-outages":         { name: "互联网中断", desc: "IODA 断网事件(24h)" },
   "osint-telegram":        { name: "Telegram情报", desc: "公开频道地理解析+风险评分" },
   "osint-eonet":           { name: "自然事件", desc: "NASA EONET·野火/风暴/火山/冰山" },
