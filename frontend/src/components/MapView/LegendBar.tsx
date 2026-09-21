@@ -144,6 +144,24 @@ export default function LegendBar() {
       <Item swatch={<Bar c="#ffffff" dash />} label="预报锥" />
     </Section>);
 
+  // 海浪 / 海流：色阶与 WaveCanvas / OceanCurrentCanvas 的 RAMP 一致(按本视野最大值归一化)
+  if (has("weather-waves")) sections.push(
+    <Section key="wv" title="海浪（粒子颜色=浪高）">
+      <Grad stops={["rgb(26,66,120)", "rgb(30,120,180)", "rgb(64,180,210)", "rgb(130,220,225)", "rgb(200,240,245)", "rgb(235,250,255)"]}
+        labels={["浪低", "本视野最大浪高"]} />
+    </Section>);
+  if (has("weather-ocean-current")) sections.push(
+    <Section key="oc" title="海流（粒子颜色=流速）">
+      <Grad stops={["rgb(20,60,120)", "rgb(30,110,180)", "rgb(40,160,210)", "rgb(70,200,220)", "rgb(140,230,235)", "rgb(205,245,250)"]}
+        labels={["慢", "本视野最大流速"]} />
+    </Section>);
+  // NASA FIRMS 火点：颜色与半径随亮温(K)变化，取自 FirmsLayer
+  if (has("osint-firms")) sections.push(
+    <Section key="fr" title="活动火点（NASA FIRMS）">
+      <Grad stops={["#ff8c3a", "#ff4d1a", "#ffd23a"]} labels={["亮温 300 K", "400 K"]} />
+      <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 2 }}>点越大 = 亮温越高 · VIIRS 近实时</div>
+    </Section>);
+
   if (has("osint-quakes")) sections.push(
     <Section key="q" title="地震震级"><Grad stops={QUAKE_STOPS} labels={["M2.5", "M7+"]} /></Section>);
   if (has("osint-volcanoes")) sections.push(
@@ -151,6 +169,36 @@ export default function LegendBar() {
 
   if (has("osint-population")) sections.push(
     <Section key="pop" title="人口密度（人/km²，NASA SEDAC 分级色阶）"><Grad stops={["#2040ff", "#20c0c0", "#80e040", "#ffd000", "#ff2000"]} labels={["低", "高"]} /></Section>);
+  // 电网：线路电压配色与 OpenInfraMap voltage_scale 一致，电厂燃料配色取自 PowerGridLayer
+  if (has("energy-grid-lines") || has("energy-grid-substations")) sections.push(
+    <Section key="gv" title="输电网电压（kV）">
+      <Item swatch={<Bar c="#7A7A85" />} label="< 10 / 未知" />
+      <Item swatch={<Bar c="#6E97B8" />} label="10 – 25" />
+      <Item swatch={<Bar c="#55B555" />} label="25 – 52" />
+      <Item swatch={<Bar c="#B59F10" />} label="52 – 132" />
+      <Item swatch={<Bar c="#B55D00" />} label="132 – 220" />
+      <Item swatch={<Bar c="#C73030" />} label="220 – 310" />
+      <Item swatch={<Bar c="#B54EB2" />} label="310 – 550" />
+      <Item swatch={<Bar c="#00C1CF" />} label="> 550" />
+    </Section>);
+  if (has("energy-grid-plants")) sections.push(
+    <Section key="gf" title="电厂燃料">
+      <Item swatch={<Dot c="#5b5b66" />} label="煤" />
+      <Item swatch={<Dot c="#c8862e" />} label="天然气 / 石油" />
+      <Item swatch={<Dot c="#d23b3b" />} label="核能" />
+      <Item swatch={<Dot c="#3a86c8" />} label="水电" />
+      <Item swatch={<Dot c="#e6b422" />} label="太阳能" />
+      <Item swatch={<Dot c="#4fb46a" />} label="风电" />
+      <Item swatch={<Dot c="#7a9a3a" />} label="生物质" />
+      <Item swatch={<Dot c="#c8602e" />} label="地热" />
+      <Item swatch={<Dot c="#9a6ec8" />} label="储能" />
+      <Item swatch={<Dot c="#8a909a" />} label="其他 / 未知" />
+    </Section>);
+  if (has("energy-live-power")) sections.push(
+    <Section key="lp" title="实时电力">
+      <Item swatch={<Dot c="#3ddc84" stroke="#e8fff3" />} label="美国 EIA 平衡区 / 英国全国（点击看负荷与发电构成）" />
+    </Section>);
+
   if (has("energy-wind") || has("energy-solar") || has("energy-thermal")) sections.push(
     <Section key="en" title="能源设施">
       {has("energy-wind") && <Item swatch={<Dot c="#6cc0ff" />} label="风电" />}
@@ -302,6 +350,13 @@ export default function LegendBar() {
     </Section>);
 
   // ── 道路交通传感器（配色取自 RoadTmsLayer 按均速分档）──
+  // 监控画面：快照 = 青色，直播 = 红橙色带浅边(取自 FeatureLayers 的 osint-cctv)
+  if (has("osint-cctv")) sections.push(
+    <Section key="cctv" title="监控画面">
+      <Item swatch={<Dot c="#30d0c0" stroke="#0a1a1a" />} label="交通局快照（每 5 分钟刷新）" />
+      <Item swatch={<Dot c="#ff5a3c" stroke="#ffcbb0" />} label="公开直播画面" />
+    </Section>);
+
   if (has("road-tms")) sections.push(
     <Section key="rtd" title="道路交通（TMS 平均车速）">
       <Grad stops={["#ff3b30", "#ff9500", "#ffd60a", "#30d158"]} labels={["0 拥堵", "100+ 畅通"]} />
