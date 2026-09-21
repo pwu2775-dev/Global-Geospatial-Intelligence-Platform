@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database,
   type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -17,6 +17,8 @@ import SanctionsPanel from "./SanctionsPanel";
 import ReconPanel from "../Recon/ReconPanel";
 import EconomyPanel from "../Economy/EconomyPanel";
 import PowerPanel from "../Power/PowerPanel";
+import LocalDataPanel from "../LocalData/LocalDataPanel";
+import ClimatePanel from "../Climate/ClimatePanel";
 import OverpassPanel from "./OverpassPanel";
 import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
@@ -30,7 +32,6 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useUIStore } from "../../store/uiStore";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
-import type { CurrentWeather } from "../../types";
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
 // 只判断"是否配置过密钥"，不代表当前一定有效——密钥失效时点进 maptiler-satellite
@@ -123,159 +124,6 @@ function ProjectionToggle() {
           </button>
         );
       })}
-    </div>
-  );
-}
-
-// ── 全球热带气旋列表（气象子菜单顶部）─────────────────────────────────────────
-function CycloneList() {
-  const cyclones = useDataStore((s) => s.cyclones);
-  const setSelected = useDataStore((s) => s.setSelected);
-  const flyTo = useMapStore((s) => s.flyTo);
-  const activeLayerIds = useMapStore((s) => s.activeLayerIds);
-  const toggleLayer = useMapStore((s) => s.toggleLayer);
-
-  if (!cyclones.length) return null;
-
-  const open = (c: typeof cyclones[number]) => {
-    if (c.lat != null && c.lon != null) flyTo(c.lat, c.lon, 5);
-    if (!activeLayerIds.has("weather-cyclones")) toggleLayer("weather-cyclones");
-    setSelected({ kind: "cyclone", name: c.name });
-  };
-
-  return (
-    <div style={{ marginBottom: 16 }}>
-      <div className="section-label">全球热带气旋 ({cyclones.length})</div>
-      {cyclones.map((c) => (
-        <div key={c.id} onClick={() => open(c)} style={{
-          display: "flex", alignItems: "center", gap: 8, cursor: "pointer",
-          padding: "6px 0", borderBottom: "1px solid var(--border-2)",
-        }}>
-          <span style={{ width: 8, height: 8, borderRadius: "50%", background: c.color, flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.name}</div>
-            <div style={{ fontSize: 9, color: "var(--text-3)" }}>{c.catname} · 峰值 {c.maxwind} km/h</div>
-          </div>
-          <span style={{
-            fontSize: 9, fontWeight: 700, color: "#0a0a0a", background: c.color,
-            padding: "1px 5px", flexShrink: 0,
-          }}>{c.category}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ── 气象数据辅助 ─────────────────────────────────────────────────────────────
-
-const WX_CODE_ZH: Record<number, string> = {
-  0:"晴",1:"晴间多云",2:"多云",3:"阴天",
-  45:"大雾",48:"雨凇雾",
-  51:"毛毛雨",53:"小毛毛雨",55:"强毛毛雨",
-  61:"小雨",63:"中雨",65:"大雨",
-  71:"小雪",73:"中雪",75:"大雪",
-  80:"阵雨",81:"中阵雨",82:"强阵雨",
-  95:"雷暴",96:"雷暴冰雹",99:"强雷暴冰雹",
-};
-
-function windDir(deg: number): string {
-  return ["北","东北","东","东南","南","西南","西","西北"][Math.round(deg / 45) % 8];
-}
-
-// ── 气象面板行组件 ─────────────────────────────────────────────────────────────
-
-function DataRow({ label, value, unit }: { label: string; value: string | number | null; unit?: string }) {
-  return (
-    <div style={{
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "baseline",
-      padding: "5px 0",
-      borderBottom: "1px solid var(--border-2)",
-      gap: 12,
-    }}>
-      <span style={{
-        fontSize: 10,
-        color: "var(--text-2)",
-        letterSpacing: "0.03em",
-        flexShrink: 0,
-      }}>
-        {label}
-      </span>
-      <span style={{
-        fontFamily: '"JetBrains Mono", "Cascadia Code", monospace',
-        fontSize: 11,
-        fontWeight: 700,
-        color: "var(--text-1)",
-        textAlign: "right",
-      }}>
-        {value != null ? value : "—"}
-        {unit && value != null && (
-          <span style={{ fontSize: 9, color: "var(--text-3)", fontWeight: 400, marginLeft: 2 }}>{unit}</span>
-        )}
-      </span>
-    </div>
-  );
-}
-
-// ── 气象面板 ───────────────────────────────────────────────────────────────────
-
-function WeatherPanel({ w }: { w: CurrentWeather | null }) {
-  if (!w) return (
-    <div style={{ color: "var(--text-3)", fontSize: 11, padding: "12px 0", lineHeight: 1.8 }}>
-      点击地图空白处打开位置检查器，选择"查看该点气象"即可显示详细数据。
-    </div>
-  );
-
-  const code  = w.weather_code ?? 0;
-  const cond  = WX_CODE_ZH[code] ?? "未知";
-  const temp  = w.temperature_2m    != null ? Math.round(w.temperature_2m) : null;
-  const feels = w.apparent_temperature != null ? Math.round(w.apparent_temperature) : null;
-  const wind  = w.wind_speed_10m    != null ? Math.round(w.wind_speed_10m) : null;
-  const dir   = w.wind_direction_10m != null ? windDir(w.wind_direction_10m) : "";
-  const gusts = w.wind_gusts_10m    != null ? Math.round(w.wind_gusts_10m) : null;
-  const pres  = w.pressure_msl       != null ? Math.round(w.pressure_msl) : null;
-  const location = w.city_name ?? `${w.latitude.toFixed(2)}°, ${w.longitude.toFixed(2)}°`;
-
-  return (
-    <div>
-      {/* 主温度显示 */}
-      <div style={{
-        padding: "12px 0 14px",
-        borderBottom: "1px solid var(--border)",
-        marginBottom: 10,
-      }}>
-        <div style={{ fontSize: 9, letterSpacing: "0.08em", color: "var(--text-3)", marginBottom: 4 }}>
-          {location.toUpperCase()}
-        </div>
-        <div style={{
-          fontSize: 32,
-          fontWeight: 700,
-          color: "var(--accent-hi)",
-          letterSpacing: "-0.02em",
-          fontFamily: '"JetBrains Mono", monospace',
-          lineHeight: 1,
-          marginBottom: 4,
-        }}>
-          {temp != null ? `${temp >= 0 ? "+" : ""}${temp}` : "—"}
-          <span style={{ fontSize: 14, color: "var(--text-2)", fontWeight: 400 }}> °C</span>
-        </div>
-        <div style={{ fontSize: 11, color: "var(--text-2)" }}>{cond}</div>
-      </div>
-
-      <DataRow label="体感温度" value={feels != null ? `${feels >= 0 ? "+" : ""}${feels}` : null} unit="°C" />
-      <DataRow label="相对湿度" value={w.relative_humidity_2m} unit="%" />
-      <DataRow label="风速 / 方向" value={wind != null ? `${wind} ${dir}` : null} unit="km/h" />
-      <DataRow label="阵风" value={gusts} unit="km/h" />
-      <DataRow label="海平面气压" value={pres} unit="hPa" />
-      <DataRow label="云量" value={w.cloud_cover} unit="%" />
-      <DataRow label="降水量" value={w.precipitation != null ? w.precipitation.toFixed(1) : null} unit="mm" />
-      {w.rain   != null && w.rain   > 0 && <DataRow label="雨量"   value={w.rain.toFixed(1)}   unit="mm" />}
-      {w.snowfall != null && w.snowfall > 0 && <DataRow label="积雪" value={w.snowfall.toFixed(1)} unit="cm" />}
-
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, textAlign: "right", letterSpacing: "0.04em" }}>
-        {w.source} · {new Date(w.observation_time).toLocaleTimeString("zh-CN", { hour12: false })}
-      </div>
     </div>
   );
 }
@@ -432,7 +280,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "keys" | "agent" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -456,7 +304,7 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
     icon: Ship,
   },
   {
-    id: "weather", label: "气象",
+    id: "weather", label: "气候",
     icon: CloudSun,
   },
   {
@@ -502,6 +350,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "status", label: "状态",
     icon: Activity,
+  },
+  {
+    id: "localdata", label: "本地数据",
+    icon: Database,
   },
   {
     id: "keys", label: "密钥",
@@ -559,7 +411,6 @@ export default function Sidebar() {
   // 精确选择器：整库订阅会让侧栏在 dataStore 任意字段变化时（船舶/航班每次轮询、
   // 卫星每 1.2s 推算）全树重渲染，是面板抖动/闪烁的推手之一
   const shipStats = useDataStore((s) => s.shipStats);
-  const currentWeather = useDataStore((s) => s.currentWeather);
   const ships = useDataStore((s) => s.ships);
   const shipsTruncated = useDataStore((s) => s.shipsTruncated);
   const shipsMatched = useDataStore((s) => s.shipsMatched);
@@ -829,7 +680,7 @@ export default function Sidebar() {
               </div>
             )}
 
-            {activeTab === "weather" && <><CycloneList /><WeatherPanel w={currentWeather} /></>}
+            {activeTab === "weather" && <ClimatePanel onGoLocalData={() => setActiveTab("localdata")} />}
 
             {activeTab === "broadcast" && <BroadcastPanel />}
 
@@ -838,6 +689,8 @@ export default function Sidebar() {
             {activeTab === "economy" && <EconomyPanel />}
 
             {activeTab === "power" && <PowerPanel />}
+
+            {activeTab === "localdata" && <LocalDataPanel />}
 
             {activeTab === "sanctions" && <SanctionsPanel />}
             {activeTab === "recon" && <ReconPanel />}

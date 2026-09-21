@@ -6,6 +6,7 @@
  */
 
 import { thermalClickClaimed } from "../../utils/urbanThermal/clickGuard";
+import { historyTyphoonClickClaimed } from "../../utils/globalClimate/typhoonClickGuard";
 import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap, AC_LAYER } from "./MapView";
@@ -67,7 +68,7 @@ const SAT_LAYER = "ggip-sats-layer";
 const INTERACTIVE = [
   AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
   ...AP_LAYERS, ...PORT_LAYERS, ...POWER_PICK_LAYERS, ...CONFLICT_PICK_LAYERS,
-  "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
+  "ggip-quakes-layer", "ggip-air-quality-circle", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
   ...INFRA_EXTRA_PICK_LAYERS, ...OVERPASS_PICK_LAYERS, ...RADIO_PICK_LAYERS, ...TIDE_PICK_LAYERS,
   ...HF_PICK_LAYERS, ...HUM_PICK_LAYERS, ...ALL_FEATURE_LAYER_IDS, ...OONI_PICK_LAYERS,
   ...DISASTER_PICK_LAYERS, ...TRANSPORT_PICK_LAYERS, ...MAPILLARY_PICK_LAYERS,
@@ -209,7 +210,8 @@ export default function MapInteractions() {
     if (!map) return;
 
     const onClick = (e: maplibregl.MapMouseEvent) => {
-      if (thermalClickClaimed()) return;        // 城市热环境的选点/画线由 UrbanThermalLayer 处理
+      if (thermalClickClaimed(e.lngLat)) return; // 城市热环境的选点/画线/点选格网由 UrbanThermalLayer 处理
+      if (historyTyphoonClickClaimed(e.lngLat)) return; // 历史台风路径点由 HistoricalTyphoonLayer 弹窗
       if (queryRef.current !== "off") return;   // 空间查询模式由 SpatialQuery 处理
       if (nukePickRef.current) return;          // 灾害推演作用点取点由对应的 XxxLayer 处理
       if (mosaicRef.current) return;            // 高分影像拼接的框选由 SatelliteMosaicTool 处理

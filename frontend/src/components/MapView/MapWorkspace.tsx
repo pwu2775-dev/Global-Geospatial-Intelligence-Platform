@@ -99,6 +99,8 @@ import ScaleBar from "./ScaleBar";
 import LegendBar from "./LegendBar";
 import AgentFocusLayer from "./AgentFocusLayer";
 import UrbanThermalLayer from "./UrbanThermalLayer";
+import HistoricalTyphoonLayer from "./HistoricalTyphoonLayer";
+import AirQualityLayer from "./AirQualityLayer";
 import UrbanThermalDashboard from "../Analysis/urbanThermal/Dashboard";
 
 function DataDrivers() {
@@ -199,6 +201,8 @@ export default function MapWorkspace() {
           <OoniCountryLayer />
           <AgentFocusLayer />
           <UrbanThermalLayer />
+          <HistoricalTyphoonLayer />
+          <AirQualityLayer />
         </ErrorBoundary>
 
         <LegendBar />

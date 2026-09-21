@@ -37,6 +37,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "weather-precipitation": { name: "降水",   desc: "降水强度" },
   "weather-clouds":        { name: "云量",   desc: "云覆盖率" },
   "weather-cyclones":      { name: "台风/飓风", desc: "路径+预报锥+强度" },
+  "climate-air-quality":   { name: "城市空气质量", desc: "40 城 PM2.5 气泡(颜色=US AQI 等级)" },
   "weather-ocean-current": { name: "海流", desc: "海流粒子流场动画(Open-Meteo)" },
   "weather-waves":         { name: "波浪", desc: "浪高着色+传播方向动画(Open-Meteo)" },
   "weather-sea-ice":       { name: "海冰", desc: "两极海冰浓度(NASA GIBS/AMSR2)" },

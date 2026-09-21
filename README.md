@@ -163,7 +163,9 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   地图上逐小时动画 + 风矢量，浮动看板含 24 h 温度曲线、土地利用×小时矩阵、环流曲线、
   逐格因子贡献分解、剖面线；绿化率/反照率/人为热/风速/水面/海温六个假设情景滑块即时重算。
   **这是「真实气象强迫 + 下垫面因子」的诊断降尺度估算，不是实测地表温度**（区域均值等于
-  Open-Meteo 真实值，模型系数为经验取值、未经校准）；人口无栅格数据源，以建成区比例估算
+  Open-Meteo 真实值，模型系数为经验取值、未经校准）；人口无栅格数据源，以建成区比例估算。
+  分析范围可选「中心点+半径」，也可在地图上**手动框选矩形或多边形**（多边形外的格不参与任何统计）；
+  地图上常驻状态条，可随时打开看板或一键退出分析
 - 全球地质图（Macrostrat 基岩单元，标准地质配色）、夜光/光污染（Black Marble）、
   天体星下点（太阳/月亮正下位置，本地历算实时）
 
@@ -460,7 +462,10 @@ Copy-Item .env.example .env
 | 人道 | `/api/v1/humanitarian` | `/acled`（武装冲突事件）、`/reliefweb`（灾害）、`/who`（疾病暴发）、`/osm-disaster`（OSM 灾情范围） |
 | 经济 | `/api/v1/economy` | `/treasury`、`/worldbank`、`/trade`（免密钥）、`/fred`、`/energy`（需密钥） |
 | 电力 | `/api/v1/power` | `/us/regions`、`/uk`、`/zones`（均免密钥）、`/us?ba=`（需 EIA 密钥） |
-| 城市热环境 | `/api/v1/urban-thermal` | `/inputs?lat=&lon=&radius_km=&date=`（免密钥，拼装土地利用/OSM/气象/海温/DEM 真实输入；冷启动可能需 30–60 秒） |
+| 城市热环境 | `/api/v1/urban-thermal` | `/inputs?lat=&lon=&radius_km=&date=` 或 `?bbox=w,s,e,n`（手动选区，二选一；免密钥，拼装土地利用/OSM/气象/海温/DEM 真实输入；冷启动可能需 30–60 秒） |
+| 全球气候 | `/api/v1/climate` | `/overview`（CO2/CH4/N2O、全球温度距平、ERA5 气温、OISST 海温、北极海冰、海洋热含量、全球排放；海平面暂无可靠源，如实标注）、`/series/{id}`、`/emissions/top`、`/air-quality`（40 城 PM2.5/US AQI，Open-Meteo CAMS 模式值）；数据首次访问时缓存到 `backend/data/local/` |
+| 历史台风 | `/api/v1/typhoons/history` | `/status` `/search` `/seasons` `/{sid}`；数据为 NOAA IBTrACS v04r01 1980 年至今（约 4800 个风暴），需先在「本地数据」标签下载并构建本地索引（约 144 MB，构建后约 35 MB） |
+| 本地数据 | `/api/v1/localdata` | `/datasets` `/datasets/{id}/download` `/progress` `/check`（对比上游 ETag 判断是否有更新，无法判断时返回 null） `DELETE /datasets/{id}` |
 | 气象 | `/api/v1/weather` | 当前/预报、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution` |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索） |
 | 地点 | `/api/v1/places` | 地名搜索、逆地理编码、附近 POI |
