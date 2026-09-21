@@ -68,10 +68,12 @@ function dNorth(f: ArrayLike<number>, cols: number, rows: number, r: number, c: 
   return (f[rn * cols + c] - f[rs * cols + c]) / (rs - rn || 1);
 }
 
-function demean(a: Float64Array): void {
+/** 减去掩膜内均值（掩膜内格数为 0 时不改动，避免 NaN）；掩膜外格同样减去，仅供上下文 */
+function demean(a: Float64Array, inM: number[]): void {
+  if (!inM.length) return;
   let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i];
-  const m = s / a.length;
+  for (let k = 0; k < inM.length; k++) s += a[inM[k]];
+  const m = s / inM.length;
   for (let i = 0; i < a.length; i++) a[i] -= m;
 }
 
@@ -82,6 +84,11 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
   const F = inputs.factors;
   const M = inputs.meteo;
   const cellKm = cell_m / 1000;
+
+  // ---- 选区掩膜：仅域统计使用；物理场（梯度、辐合）仍在整个 bbox 上计算 ----
+  const inM: number[] = [];
+  for (let i = 0; i < N; i++) if (!inputs.mask || inputs.mask[i]) inM.push(i);
+  const nM = inM.length;
 
   // ---- 情景应用（拷贝，不改输入）----
   const fr: Record<LandKey, Float64Array> = {
@@ -150,8 +157,7 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
 
   // 地形不随小时变化的量
   let zbar = 0;
-  for (let i = 0; i < N; i++) zbar += F.elev_m[i];
-  zbar /= N;
+  if (nM) { for (const i of inM) zbar += F.elev_m[i]; zbar /= nM; }
   const slopeE = new Float64Array(N), slopeN = new Float64Array(N);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -167,21 +173,23 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
 
   // 高/低硬化格按基线不透水比例分类
   const hi: number[] = [], lo: number[] = [];
-  for (let i = 0; i < N; i++) {
+  for (const i of inM) {
     if (F.impervious[i] > UHI_HIGH) hi.push(i);
     else if (F.impervious[i] < UHI_LOW) lo.push(i);
   }
   const wTot = new Float64Array(N);
   for (let i = 0; i < N; i++) wTot[i] = wSea[i] + wLake[i] + wRiver[i];
   const wArea = { sum: 0 };
-  for (let i = 0; i < N; i++) wArea.sum += wTot[i];
+  for (const i of inM) wArea.sum += wTot[i];
   const clsArea: Record<string, number> = {
     impervious: 0, tree: 0, grass_crop: 0, bare: 0, water: wArea.sum,
   };
-  for (const k of LAND) for (let i = 0; i < N; i++) clsArea[k] += fr[k][i];
+  for (const k of LAND) for (const i of inM) clsArea[k] += fr[k][i];
 
   let hottest = { hour: 0, cell: 0, temp: -Infinity };
   let coolest = { hour: 0, cell: 0, temp: Infinity };
+  const inMask = new Uint8Array(N);
+  for (const i of inM) inMask[i] = 1;
 
   for (let h = 0; h < HOURS; h++) {
     const Rk: Record<LandKey, number> = {
@@ -212,7 +220,7 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
       ter[i] = -TERRAIN.lapse * (z - zbar)
         - TERRAIN.coldPool * nn[h] * V[h] * clamp((zbar - z) / TERRAIN.poolScale, 0, 1);
     }
-    demean(surf); demean(wat); demean(ant); demean(ter);
+    demean(surf, inM); demean(wat, inM); demean(ant, inM); demean(ter, inM);
 
     const anomH = res.anom[h], tempH = res.temp[h];
     for (let i = 0; i < N; i++) {
@@ -225,6 +233,7 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
       res.contrib.anthro[h][i] = ant[i];
       res.contrib.terrain[h][i] = ter[i];
       const tv = ta[h] + a;
+      if (!inMask[i]) continue;
       if (tv > hottest.temp) hottest = { hour: h, cell: i, temp: tv };
       if (tv < coolest.temp) coolest = { hour: h, cell: i, temp: tv };
     }
@@ -283,15 +292,17 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
         const div = (dEast(lu, cols, r, c) + dNorth(lv, cols, rows, r, c)) / cell_m;
         const w = -div * H * 100;
         res.updraft[h][i] = w;
-        if (w > maxUp) maxUp = w;
         res.localU[h][i] = lu[i];
         res.localV[h][i] = lv[i];
         res.windU[h][i] = ambU + lu[i];
         res.windV[h][i] = ambV + lv[i];
-        spd += Math.hypot(lu[i], lv[i]);
+        if (inMask[i]) {
+          spd += Math.hypot(lu[i], lv[i]);
+          if (w > maxUp) maxUp = w;
+        }
       }
     }
-    res.circulation.meanSpeed[h] = spd / N;
+    res.circulation.meanSpeed[h] = nM ? spd / nM : 0;
     res.circulation.maxUpdraft[h] = maxUp;
 
     // ---- 热岛与类均值 ----
@@ -305,8 +316,8 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
       const area = clsArea[key];
       if (!(area > 1e-9)) { res.classMean[key][h] = null; continue; }
       let acc = 0;
-      if (key === "water") for (let i = 0; i < N; i++) acc += wTot[i] * anomF[i];
-      else for (let i = 0; i < N; i++) acc += fr[key][i] * anomF[i];
+      if (key === "water") for (const i of inM) acc += wTot[i] * anomF[i];
+      else for (const i of inM) acc += fr[key][i] * anomF[i];
       res.classMean[key][h] = acc / area;
     }
   }
@@ -321,6 +332,7 @@ export function computeThermal(inputs: ThermalInputs, scenario: ScenarioParams):
   for (let h = 1; h < HOURS; h++) {
     if (res.circulation.meanSpeed[h] > res.circulation.meanSpeed[cph]) cph = h;
   }
+  if (!nM) { hottest = { hour: 0, cell: 0, temp: 0 }; coolest = { hour: 0, cell: 0, temp: 0 }; }
   res.summary = {
     uhiPeak, uhiPeakHour, hottest, coolest,
     taRange: Math.max(...ta) - Math.min(...ta),

@@ -84,11 +84,13 @@ export const emptyFC = (): GeoJSON.FeatureCollection => ({ ...EMPTY, features: [
 
 /** 温度格网 → FeatureCollection（每格一个多边形，properties: idx / value / color）。 */
 export function gridToFeatureCollection(
-  grid: ThermalGrid, values: ArrayLike<number>, mode: ColorMode, range: ColorRange,
+  grid: ThermalGrid, values: ArrayLike<number>, mode: ColorMode, range: ColorRange, mask?: ArrayLike<number> | null,
 ): GeoJSON.FeatureCollection {
   const n = grid.cols * grid.rows;
+  const useMask = mask && mask.length === n ? mask : null;
   const features: GeoJSON.Feature[] = [];
   for (let i = 0; i < n && i < values.length; i++) {
+    if (useMask && !useMask[i]) continue; // 掩膜外的格不绘制
     const v = values[i];
     features.push({
       type: "Feature",
@@ -123,13 +125,16 @@ function offsetLngLat(lng: number, lat: number, dxM: number, dyM: number): [numb
  */
 export function windArrowFeatures(
   grid: ThermalGrid, u: ArrayLike<number>, v: ArrayLike<number>, maxArrows = WIND_MAX_ARROWS,
+  mask?: ArrayLike<number> | null,
 ): GeoJSON.FeatureCollection {
+  const useMask = mask && mask.length === grid.cols * grid.rows ? mask : null;
   const k = windStride(grid.cols, grid.rows, maxArrows);
   const features: GeoJSON.Feature[] = [];
   const HEAD_ANGLE = (25 * Math.PI) / 180;
   for (let r = Math.floor(k / 2); r < grid.rows; r += k) {
     for (let c = Math.floor(k / 2); c < grid.cols; c += k) {
       const i = r * grid.cols + c;
+      if (useMask && !useMask[i]) continue;
       const uu = u[i], vv = v[i];
       if (!Number.isFinite(uu) || !Number.isFinite(vv)) continue;
       const speed = Math.hypot(uu, vv);
@@ -170,10 +175,14 @@ const UP_COLOR: RGB = [217, 95, 2];    // 辐合上升
 const DOWN_COLOR: RGB = [117, 112, 179]; // 辐散下沉
 
 /** 上升气流格网：w>0 上升（橙），w<0 下沉（紫）；|w| 低于量程 5% 的格不绘制。 */
-export function updraftFeatures(grid: ThermalGrid, w: ArrayLike<number>, range: number): GeoJSON.FeatureCollection {
+export function updraftFeatures(
+  grid: ThermalGrid, w: ArrayLike<number>, range: number, mask?: ArrayLike<number> | null,
+): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   const n = grid.cols * grid.rows;
+  const useMask = mask && mask.length === n ? mask : null;
   for (let i = 0; i < n && i < w.length; i++) {
+    if (useMask && !useMask[i]) continue;
     const val = w[i];
     if (!Number.isFinite(val)) continue;
     const t = Math.abs(val) / range;
@@ -218,4 +227,45 @@ export function circlePolygon(center: [number, number], radiusKm: number, steps 
   }
   ring.push(ring[0]);
   return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } };
+}
+
+type Pt = [number, number];
+
+/** 已选范围（矩形/多边形）轮廓：闭合环 Polygon；少于 3 点返回空集合。 */
+export function areaOutlineFeatures(ring: Pt[] | null | undefined): GeoJSON.FeatureCollection {
+  if (!ring || ring.length < 3) return emptyFC();
+  return {
+    type: "FeatureCollection",
+    features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } }],
+  };
+}
+
+/** 矩形两对角点 → 4 角环（西南、东南、东北、西北）。 */
+export function rectRing(a: Pt, b: Pt): Pt[] {
+  const w = Math.min(a[0], b[0]), e = Math.max(a[0], b[0]);
+  const s = Math.min(a[1], b[1]), n = Math.max(a[1], b[1]);
+  return [[w, s], [e, s], [e, n], [w, n]];
+}
+
+/**
+ * 绘制草稿：顶点圆点（kind=vertex）、到光标的橡皮筋/预览线（kind=line）、闭合预览填充（kind=fill）。
+ * rect：第一个角点 + 光标 → 矩形预览；polygon：顶点 + 光标 → 折线，≥3 个点（含光标）时给出闭合填充。
+ */
+export function draftFeatures(kind: "rect" | "polygon" | null, ring: Pt[], cursor: Pt | null): GeoJSON.FeatureCollection {
+  if (!kind || ring.length === 0) return emptyFC();
+  const features: GeoJSON.Feature[] = ring.map((p) => ({
+    type: "Feature", properties: { kind: "vertex" }, geometry: { type: "Point", coordinates: p },
+  }));
+  if (kind === "rect") {
+    if (cursor) {
+      const r = rectRing(ring[0], cursor);
+      features.push({ type: "Feature", properties: { kind: "fill" }, geometry: { type: "Polygon", coordinates: [[...r, r[0]]] } });
+      features.push({ type: "Feature", properties: { kind: "line" }, geometry: { type: "LineString", coordinates: [...r, r[0]] } });
+    }
+    return { type: "FeatureCollection", features };
+  }
+  const path = cursor ? [...ring, cursor] : ring;
+  if (path.length >= 2) features.push({ type: "Feature", properties: { kind: "line" }, geometry: { type: "LineString", coordinates: path } });
+  if (path.length >= 3) features.push({ type: "Feature", properties: { kind: "fill" }, geometry: { type: "Polygon", coordinates: [[...path, path[0]]] } });
+  return { type: "FeatureCollection", features };
 }

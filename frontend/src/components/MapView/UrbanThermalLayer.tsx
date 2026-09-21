@@ -10,10 +10,11 @@ import type maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useReconcile } from "../../hooks/useReconcile";
 import { useUrbanThermalStore } from "../../store/urbanThermalStore";
+import { finishPolygonDraft, cancelAreaDraw } from "../../utils/urbanThermal/areaDraw";
 import { markThermalClickConsumed } from "../../utils/urbanThermal/clickGuard";
 import { cellIndexAt } from "../../utils/urbanThermal/gridGeometry";
 import {
-  circlePolygon, computeColorRange, emptyFC, gridToFeatureCollection, selectedCellFeatures,
+  areaOutlineFeatures, circlePolygon, computeColorRange, draftFeatures, emptyFC, rectRing, gridToFeatureCollection, selectedCellFeatures,
   transectFeatures, updraftFeatures, updraftRange, windArrowFeatures,
 } from "../../utils/urbanThermal/mapGeometry";
 
@@ -23,6 +24,8 @@ const S_WIND = "ggip-uth-wind";
 const S_SEL = "ggip-uth-selected";
 const S_TRANSECT = "ggip-uth-transect";
 const S_RANGE = "ggip-uth-range";
+const S_AREA = "ggip-uth-area";
+const S_DRAFT = "ggip-uth-draft";
 
 const L_GRID = "ggip-uth-grid-fill";
 const L_UP = "ggip-uth-updraft-fill";
@@ -31,9 +34,13 @@ const L_SEL = "ggip-uth-selected-line";
 const L_TLINE = "ggip-uth-transect-line";
 const L_TPT = "ggip-uth-transect-pt";
 const L_RANGE = "ggip-uth-range-line";
+const L_AREA_LINE = "ggip-uth-area-line";
+const L_DRAFT_FILL = "ggip-uth-draft-fill";
+const L_DRAFT_LINE = "ggip-uth-draft-line";
+const L_DRAFT_PT = "ggip-uth-draft-pt";
 
-const SOURCES = [S_GRID, S_UP, S_WIND, S_SEL, S_TRANSECT, S_RANGE];
-const LAYERS = [L_RANGE, L_TPT, L_TLINE, L_SEL, L_WIND, L_UP, L_GRID];
+const SOURCES = [S_GRID, S_UP, S_WIND, S_SEL, S_TRANSECT, S_RANGE, S_AREA, S_DRAFT];
+const LAYERS = [L_DRAFT_PT, L_DRAFT_LINE, L_DRAFT_FILL, L_AREA_LINE, L_RANGE, L_TPT, L_TLINE, L_SEL, L_WIND, L_UP, L_GRID];
 
 type FC = GeoJSON.FeatureCollection;
 type Frames = Record<string, FC>;
@@ -57,9 +64,16 @@ export default function UrbanThermalLayer() {
   const radiusKm = useUrbanThermalStore((s) => s.radiusKm);
   const pickingCenter = useUrbanThermalStore((s) => s.pickingCenter);
   const drawingTransect = useUrbanThermalStore((s) => s.drawingTransect);
+  const areaMode = useUrbanThermalStore((s) => s.areaMode);
+  const drawnArea = useUrbanThermalStore((s) => s.drawnArea);
+  const drawingArea = useUrbanThermalStore((s) => s.drawingArea);
+  const draftRing = useUrbanThermalStore((s) => s.draftRing);
 
   /** 剖面线绘制中的第一个端点（[lng, lat]），仅本组件持有。 */
   const firstPointRef = useRef<[number, number] | null>(null);
+  /** 光标位置（橡皮筋线用），不进 React 状态，避免每次移动重渲染 */
+  const cursorRef = useRef<[number, number] | null>(null);
+  const lastClickRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
   // 量程只随 result / 模式变化（跨 24 小时统一，动画可比），换小时不重算
   const range = useMemo(() => (result ? computeColorRange(result, colorMode) : null), [result, colorMode]);
@@ -73,23 +87,27 @@ export default function UrbanThermalLayer() {
     const f: Frames = {
       [S_GRID]: emptyFC(), [S_UP]: emptyFC(), [S_WIND]: emptyFC(),
       [S_SEL]: emptyFC(), [S_TRANSECT]: emptyFC(), [S_RANGE]: emptyFC(),
+      [S_AREA]: emptyFC(), [S_DRAFT]: emptyFC(),
     };
-    if (center && (result || inputs)) {
+    // 只显示当前 areaMode 对应的范围轮廓
+    if (areaMode !== "circle" && drawnArea && drawnArea.kind === areaMode) f[S_AREA] = areaOutlineFeatures(drawnArea.ring);
+    if (areaMode === "circle" && center && (result || inputs)) {
       const c: [number, number] = inputs ? inputs.grid.center : [center.lon, center.lat];
       f[S_RANGE] = { type: "FeatureCollection", features: [circlePolygon(c, radiusKm)] };
     }
     if (valid && inputs && result && range) {
       const h = ((Math.round(hour) % 24) + 24) % 24;
       const values = colorMode === "relative" ? result.anom[h] : result.temp[h];
-      f[S_GRID] = gridToFeatureCollection(inputs.grid, values, colorMode, range);
-      if (showWind) f[S_WIND] = windArrowFeatures(inputs.grid, result.windU[h], result.windV[h]);
-      if (showUpdraft) f[S_UP] = updraftFeatures(inputs.grid, result.updraft[h], upRange);
+      f[S_GRID] = gridToFeatureCollection(inputs.grid, values, colorMode, range, inputs.mask);
+      if (showWind) f[S_WIND] = windArrowFeatures(inputs.grid, result.windU[h], result.windV[h], undefined, inputs.mask);
+      if (showUpdraft) f[S_UP] = updraftFeatures(inputs.grid, result.updraft[h], upRange, inputs.mask);
       f[S_SEL] = selectedCellFeatures(inputs.grid, selectedCell);
     }
     const pts: [number, number][] = transect ? [transect[0], transect[1]] : [];
     f[S_TRANSECT] = transectFeatures(pts);
+    f[S_DRAFT] = draftFeatures(drawingArea, draftRing, cursorRef.current);
     return f;
-  }, [valid, inputs, result, range, upRange, hour, colorMode, showWind, showUpdraft, selectedCell, transect, center, radiusKm]);
+  }, [areaMode, drawnArea, drawingArea, draftRing, valid, inputs, result, range, upRange, hour, colorMode, showWind, showUpdraft, selectedCell, transect, center, radiusKm]);
 
   const framesRef = useRef<Frames>(frames);
   framesRef.current = frames;
@@ -146,6 +164,30 @@ export default function UrbanThermalLayer() {
           paint: { "circle-radius": 5, "circle-color": "#ffd166", "circle-stroke-color": "#1a1a1a", "circle-stroke-width": 1.5 },
         });
       }
+      if (!map.getLayer(L_AREA_LINE)) {
+        map.addLayer({
+          id: L_AREA_LINE, type: "line", source: S_AREA,
+          paint: { "line-color": "#ffffff", "line-width": 2, "line-opacity": 0.9 },
+        });
+      }
+      if (!map.getLayer(L_DRAFT_FILL)) {
+        map.addLayer({
+          id: L_DRAFT_FILL, type: "fill", source: S_DRAFT, filter: ["==", ["get", "kind"], "fill"],
+          paint: { "fill-color": "#ffd166", "fill-opacity": 0.18 },
+        });
+      }
+      if (!map.getLayer(L_DRAFT_LINE)) {
+        map.addLayer({
+          id: L_DRAFT_LINE, type: "line", source: S_DRAFT, filter: ["==", ["get", "kind"], "line"],
+          paint: { "line-color": "#ffd166", "line-width": 2, "line-dasharray": [2, 1.5] },
+        });
+      }
+      if (!map.getLayer(L_DRAFT_PT)) {
+        map.addLayer({
+          id: L_DRAFT_PT, type: "circle", source: S_DRAFT, filter: ["==", ["get", "kind"], "vertex"],
+          paint: { "circle-radius": 4.5, "circle-color": "#ffd166", "circle-stroke-color": "#1a1a1a", "circle-stroke-width": 1.5 },
+        });
+      }
       if (!map.getLayer(L_RANGE)) {
         map.addLayer({
           id: L_RANGE, type: "line", source: S_RANGE,
@@ -186,7 +228,25 @@ export default function UrbanThermalLayer() {
     const onClick = (e: maplibregl.MapMouseEvent) => {
       const st = useUrbanThermalStore.getState();
       const { lng, lat } = e.lngLat;
-      if (st.pickingCenter || st.drawingTransect) markThermalClickConsumed();
+      if (st.pickingCenter || st.drawingTransect || st.drawingArea) markThermalClickConsumed();
+      if (st.drawingArea === "rect") {
+        const p: [number, number] = [lng, lat];
+        if (st.draftRing.length === 0) { st.setDraftRing([p]); return; }
+        const ring = rectRing(st.draftRing[0], p);
+        st.setDrawnArea({ kind: "rect", bbox: [ring[0][0], ring[0][1], ring[2][0], ring[2][1]], ring });
+        st.setDrawingArea(null);
+        return;
+      }
+      if (st.drawingArea === "polygon") {
+        // 双击的两次 click 会各触发一次：同位置 400 ms 内的重复点击忽略，避免双击多加重复顶点
+        const now = Date.now();
+        const px = e.point?.x ?? 0, py = e.point?.y ?? 0;
+        const last = lastClickRef.current;
+        lastClickRef.current = { x: px, y: py, t: now };
+        if (last && now - last.t < 400 && Math.hypot(last.x - px, last.y - py) < 5) return;
+        st.setDraftRing([...st.draftRing, [lng, lat]]);
+        return;
+      }
       if (st.pickingCenter) {
         st.setCenter({ lat, lon: lng });
         st.setPickingCenter(false);
@@ -207,6 +267,8 @@ export default function UrbanThermalLayer() {
       if (!st.inputs || !st.result) return;
       const idx = cellIndexAt(st.inputs.grid, lng, lat);
       if (idx == null) return; // 格网之外的点击留给其他图层
+      const mk = st.inputs.mask;
+      if (mk && mk.length === st.inputs.grid.cols * st.inputs.grid.rows && !mk[idx]) return; // 掩膜外的格不可选
       st.setSelectedCell(idx);
       st.setDashboardOpen(true);
     };
@@ -214,11 +276,43 @@ export default function UrbanThermalLayer() {
     return () => { map.off("click", onClick); };
   }, [map]);
 
+  // 多边形绘制：禁用双击缩放；双击闭合；Esc 取消
+  useEffect(() => {
+    if (!map || drawingArea !== "polygon") return;
+    map.doubleClickZoom?.disable();
+    const onDbl = (e: maplibregl.MapMouseEvent) => {
+      markThermalClickConsumed();
+      (e as any).preventDefault?.();
+      finishPolygonDraft();
+    };
+    map.on("dblclick", onDbl);
+    return () => { map.off("dblclick", onDbl); map.doubleClickZoom?.enable(); };
+  }, [map, drawingArea]);
+
+  useEffect(() => {
+    if (!map || !drawingArea) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cancelAreaDraw(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [map, drawingArea]);
+
+  // 橡皮筋线：光标移动只推送草稿源，不触发重渲染
+  useEffect(() => {
+    if (!map || !drawingArea) { cursorRef.current = null; return; }
+    const onMove = (e: maplibregl.MapMouseEvent) => {
+      cursorRef.current = [e.lngLat.lng, e.lngLat.lat];
+      const st = useUrbanThermalStore.getState();
+      try { setData(map, S_DRAFT, draftFeatures(st.drawingArea, st.draftRing, cursorRef.current)); } catch { /* 忽略 */ }
+    };
+    map.on("mousemove", onMove);
+    return () => { map.off("mousemove", onMove); cursorRef.current = null; };
+  }, [map, drawingArea]);
+
   // 光标：选点/画线模式下 crosshair。MapInteractions 的 mousemove 会把光标改回
   // pointer/默认，这里在其后注册并每次移动时覆盖；退出模式时恢复。
   useEffect(() => {
     if (!map) return;
-    const active = pickingCenter || drawingTransect;
+    const active = pickingCenter || drawingTransect || !!drawingArea;
     if (!active) return;
     const canvas = map.getCanvas();
     const apply = () => { canvas.style.cursor = "crosshair"; };
@@ -228,7 +322,41 @@ export default function UrbanThermalLayer() {
       map.off("mousemove", apply);
       canvas.style.cursor = "";
     };
-  }, [map, pickingCenter, drawingTransect]);
+  }, [map, pickingCenter, drawingTransect, drawingArea]);
 
-  return null;
+  // 常驻状态条：有分析结果（或正在加载）时显示在地图上，不依赖当前侧栏标签——
+  // 否则切到别的标签后，格网还在图上却找不到关闭的地方。
+  const status = useUrbanThermalStore((s) => s.status);
+  const dashboardOpen = useUrbanThermalStore((s) => s.dashboardOpen);
+  if (!result && status !== "loading") return null;
+  const chipBtn: React.CSSProperties = {
+    padding: "3px 9px", fontSize: 11, cursor: "pointer", color: "var(--text-1)",
+    background: "transparent", border: "1px solid var(--border-2)",
+  };
+  return (
+    <div
+      role="region"
+      aria-label="城市热环境分析状态"
+      style={{
+        position: "absolute", top: 44, left: "50%", transform: "translateX(-50%)", zIndex: 31,
+        display: "flex", alignItems: "center", gap: 8, padding: "5px 10px",
+        background: "var(--bg-1)", border: "1px solid var(--border)", fontSize: 11, color: "var(--text-2)",
+      }}
+    >
+      <span style={{ color: "var(--text-1)", fontWeight: 700 }}>城市热环境分析</span>
+      <span style={{ fontFamily: "var(--font-mono)" }}>{status === "loading" ? "加载中…" : `${String(hour).padStart(2, "0")}:00`}</span>
+      {result && (
+        <button style={chipBtn} onClick={() => useUrbanThermalStore.getState().setDashboardOpen(!dashboardOpen)}>
+          {dashboardOpen ? "收起看板" : "打开看板"}
+        </button>
+      )}
+      <button
+        style={{ ...chipBtn, borderColor: "var(--accent)", color: "var(--accent-hi)" }}
+        title="清除格网与结果，取消进行中的加载并退出分析"
+        onClick={() => useUrbanThermalStore.getState().clear()}
+      >
+        退出分析
+      </button>
+    </div>
+  );
 }

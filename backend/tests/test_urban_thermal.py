@@ -553,3 +553,120 @@ def test_router_registered_in_root_router():
 
     paths = {getattr(r, "path", "") for r in api_v1_router.routes}
     assert "/api/v1/urban-thermal/inputs" in paths
+
+
+# ── 手动选区（bbox 模式） ─────────────────────────────────────────────
+
+
+def test_bbox_grid_spec_non_square_and_square():
+    g = uti.bbox_grid_spec((116.30, 39.85, 116.50, 39.97))  # ≈17.0 × 13.4 km
+    assert g["cols"] > g["rows"] and g["cols"] <= 40 and g["rows"] <= 40
+    assert g["center"] == [116.4, 39.91] and g["bbox"] == [116.30, 39.85, 116.50, 39.97]
+    # 5 km × 20 km 竖条：南北长
+    dlat = 20 / 111.32
+    dlon = 5 / (111.32 * math.cos(math.radians(10.0)))
+    t = uti.bbox_grid_spec((100.0, 10.0, 100.0 + dlon, 10.0 + dlat))
+    assert (t["cols"], t["rows"]) == (10, 40) and t["cell_m"] == pytest.approx(500.0)
+    # 小范围：cell_m 下限 250 m
+    small = uti.bbox_grid_spec((100.0, 10.0, 100.0 + 2 / 111.32, 10.0 + 1.5 / 111.32))
+    assert small["cell_m"] == 250.0 and (small["cols"], small["rows"]) == (8, 6)
+
+
+def test_context_bbox_for_bbox_margin():
+    b = (100.0, 10.0, 100.0 + 5 / 111.32, 10.0 + 20 / 111.32)
+    c = uti.context_bbox_for_bbox(b)
+    cw, ch = uti.bbox_size_km(c)
+    assert cw == pytest.approx(5 + 2 * 10, rel=0.01) and ch == pytest.approx(20 + 2 * 10, rel=0.01)
+
+
+class _Shape:
+    """记录各上游请求的栅格尺寸，用于检查非方形下不混用 cols/rows。"""
+
+
+BBOX_TALL = (LON - 0.03, LAT - 0.09, LON + 0.03, LAT + 0.09)  # ≈5.1 × 20 km，南北长
+
+
+async def test_bbox_non_square_assembly(monkeypatch, stub_terrarium):
+    stub_terrarium()
+    up = FakeUpstream()
+    sizes = []
+    orig = up.get
+
+    async def spy(url, params=None):
+        if "ImageServer" in url:
+            sizes.append((params["size"], params["bbox"]))
+        return await orig(url, params)
+
+    up.get = spy
+    _install(monkeypatch, up)
+    bb = ",".join(str(v) for v in BBOX_TALL)
+    r = await api.urban_thermal_inputs(bbox=bb)
+    g = r["grid"]
+    assert g["cols"] != g["rows"] and g["cols"] < g["rows"] and g["rows"] <= 40
+    n = g["cols"] * g["rows"]
+    assert all(len(v) == n for v in r["factors"].values())
+    assert g["center"] == pytest.approx([LON, LAT], abs=1e-6)
+    assert g["bbox"] == pytest.approx(list(BBOX_TALL), abs=1e-6)
+    assert f"{g['cols'] * 4},{g['rows'] * 4}" == sizes[0][0] or any(
+        s == f"{g['cols'] * 4},{g['rows'] * 4}" for s, _ in sizes)
+    f = {k: np.array(v) for k, v in r["factors"].items()}
+    total = (f["impervious"] + f["tree"] + f["grass_crop"] + f["bare"]
+             + f["water_sea"] + f["water_lake"] + f["water_river"])
+    assert np.allclose(total, 1.0, atol=0.004)
+    assert f["pop_index"].max() == pytest.approx(1.0)
+    for k in ("impervious", "tree", "road_density", "industrial", "pop_index"):
+        assert f[k].min() >= 0 and f[k].max() <= 1
+    tree = f["tree"].reshape(g["rows"], g["cols"])  # row 0 = 北、col 0 = 西
+    assert tree[0, 0] > 0.9 and tree[-1, -1] == 0
+    assert f["elev_m"].min() == 50.0
+    assert set(r["sources"].values()) == {"ok"}
+
+
+async def test_bbox_non_square_sea_orientation(monkeypatch, stub_terrarium):
+    stub_terrarium()
+    _install(monkeypatch, FakeUpstream(sea=True))
+    bb = (LON - 0.03, LAT - 0.09, LON + 0.03, LAT + 0.09)
+    r = await api.urban_thermal_inputs(bbox=",".join(str(v) for v in bb))
+    g = r["grid"]
+    f = {k: np.array(v).reshape(g["rows"], g["cols"]) for k, v in r["factors"].items()}
+    assert (f["water_kind_nearest"] == 1).all()
+    assert f["bearing_to_water_deg"][g["rows"] // 2, -1] == pytest.approx(270, abs=20)
+
+
+async def test_bbox_cache_hit_and_key(monkeypatch, stub_terrarium):
+    stub_terrarium()
+    up = FakeUpstream()
+    _install(monkeypatch, up)
+    a = await api.urban_thermal_inputs(bbox="116.30,39.85,116.50,39.97")
+    n = len(up.calls)
+    b = await api.urban_thermal_inputs(bbox="116.3001,39.8501,116.5001,39.9701")
+    assert b is a and len(up.calls) == n
+    await api.urban_thermal_inputs(bbox="116.30,39.85,116.50,39.98")
+    assert len(up.calls) > n
+    assert (116.3, 39.85, 116.5, 39.97, None) in api._cache
+
+
+@pytest.mark.parametrize("qs,needle", [
+    ("bbox=116.3,39.85,116.5,39.97&lat=39.9&lon=116.4&radius_km=10", "互斥"),
+    ("bbox=116.3,39.85,116.5,39.97&radius_km=10", "互斥"),
+    ("radius_km=10", "lat"),
+    ("date=2026-09-01", "lat"),
+    ("bbox=116.5,39.85,116.3,39.97", "bbox"),
+    ("bbox=116.3,39.97,116.5,39.85", "bbox"),
+    ("bbox=-181,0,0,10", "bbox"),
+    ("bbox=0,-91,1,0", "bbox"),
+    ("bbox=1,2,3", "bbox"),
+    ("bbox=a,b,c,d", "bbox"),
+    ("bbox=116.0,39.0,116.7,39.2", "范围过大：最长边 60.5 km，上限 50 km"),
+    ("bbox=116.30,39.85,116.305,39.97", "范围过小：最短边 0.4 km，下限 1 km"),
+])
+async def test_bbox_mode_422(client, qs, needle):
+    r = await client.get(f"/api/v1/urban-thermal/inputs?{qs}")
+    assert r.status_code == 422
+    assert needle in str(r.json()["detail"])
+
+
+async def test_bbox_too_large_checked_before_too_small(client):
+    # 长边 >50 km 同时短边 <1 km：先报过大
+    r = await client.get("/api/v1/urban-thermal/inputs?bbox=116.0,39.0,116.001,39.6")
+    assert r.status_code == 422 and r.json()["detail"].startswith("范围过大：最长边 66.8 km")

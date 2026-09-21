@@ -306,4 +306,113 @@ describe("computeThermal", () => {
     const dt = performance.now() - t0;
     expect(dt).toBeLessThan(200);
   });
+
+  describe("选区掩膜", () => {
+    const maskOf = (cols: number, rows: number, f: (r: number, c: number) => boolean) => {
+      const m = new Uint8Array(cols * rows);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) m[r * cols + c] = f(r, c) ? 1 : 0;
+      return m;
+    };
+    const withMask = (inp: ThermalInputs, m: Uint8Array): ThermalInputs => ({ ...inp, mask: m });
+    const same = (a: Float32Array[], b: Float32Array[]) => {
+      for (let h = 0; h < HOURS; h++) for (let i = 0; i < a[h].length; i++) expect(a[h][i]).toBe(b[h][i]);
+    };
+
+    it("(1) 全 1 掩膜与无掩膜逐位相同", () => {
+      const inp = makeSyntheticInputs(12, 12);
+      inp.meteo.sst = new Array(HOURS).fill(20);
+      const a = run(inp), b = run(withMask(inp, new Uint8Array(144).fill(1)));
+      same(a.temp, b.temp); same(a.anom, b.anom); same(a.localU, b.localU);
+      same(a.updraft, b.updraft); same(a.contrib.water, b.contrib.water);
+      expect(b.uhi).toEqual(a.uhi);
+      expect(b.classMean).toEqual(a.classMean);
+      expect(b.circulation).toEqual(a.circulation);
+      expect(b.summary).toEqual(a.summary);
+    });
+
+    it("(2) 掩膜内 anom 均值为 0，contrib 四项之和 = anom", () => {
+      const inp = makeSyntheticInputs(12, 12);
+      const m = maskOf(12, 12, (r, c) => r >= 3 && r < 10 && c >= 2 && c < 9);
+      const r = run(withMask(inp, m));
+      for (let h = 0; h < HOURS; h++) {
+        let s = 0, n = 0;
+        for (let i = 0; i < 144; i++) {
+          if (!m[i]) continue;
+          s += r.anom[h][i]; n++;
+          const sum = r.contrib.surface[h][i] + r.contrib.water[h][i]
+            + r.contrib.anthro[h][i] + r.contrib.terrain[h][i];
+          expect(Math.abs(sum - r.anom[h][i])).toBeLessThan(1e-4);
+        }
+        expect(Math.abs(s / n)).toBeLessThan(1e-4);
+      }
+    });
+
+    it("(3) 改掩膜外格的因子不影响域统计", () => {
+      const inp = makeSyntheticInputs(12, 12);
+      const m = maskOf(12, 12, (r, c) => r >= 3 && r < 9 && c >= 3 && c < 9);
+      const out = 0 * 12 + 0; // 远离掩膜（不与掩膜相邻，梯度不受影响）
+      const a = run(withMask(inp, m));
+      const inp2 = clone(inp);
+      setCell(inp2, out, { impervious: 1, tree: 0, grass_crop: 0, water_river: 0, road_density: 1, elev_m: 900, industrial: 1 });
+      const b = run(withMask(inp2, m));
+      expect(b.summary).toEqual(a.summary);
+      expect(b.uhi).toEqual(a.uhi);
+      expect(b.classMean).toEqual(a.classMean);
+      expect(b.circulation).toEqual(a.circulation);
+      // 掩膜外格照常给值（形状全长、无 NaN）
+      expect(b.temp[12]).toHaveLength(144);
+      expect(Number.isFinite(b.temp[12][out])).toBe(true);
+    });
+
+    it("(4) 物理场取全 bbox：掩膜外邻格改变会影响掩膜内格的局地风", () => {
+      const inp = uniform(11, 11);
+      inp.meteo.wind_speed = new Array(HOURS).fill(0);
+      const m = maskOf(11, 11, (_r, c) => c >= 5);
+      const cell = 5 * 11 + 5; // 掩膜内，西邻 col 4 在掩膜外
+      const a = run(withMask(inp, m));
+      const inp2 = clone(inp);
+      setCell(inp2, 5 * 11 + 4, { impervious: 1, tree: 0, grass_crop: 0 });
+      const b = run(withMask(inp2, m));
+      const dU = Math.abs(b.localU[14][cell] - a.localU[14][cell]);
+      const dW = Math.abs(b.updraft[14][cell] - a.updraft[14][cell]);
+      expect(dU + dW).toBeGreaterThan(1e-4);
+      expect(b.localU[14][cell]).toBeLessThan(0); // 暖邻格在西 → 风吹向西
+    });
+
+    it("(5) 掩膜内无某类地表时 classMean 为 null", () => {
+      const inp = makeSyntheticInputs(12, 12); // 河在 col 8
+      const m = maskOf(12, 12, (_r, c) => c < 6);
+      const r = run(withMask(inp, m));
+      expect(r.classMean.water.every((v) => v === null)).toBe(true);
+      expect(r.classMean.impervious.every((v) => v !== null)).toBe(true);
+    });
+
+    it("(6) 全 0 掩膜不崩溃，统计量为 null/0 且无 NaN", () => {
+      const inp = makeSyntheticInputs(12, 12);
+      const r = run(withMask(inp, new Uint8Array(144)));
+      expect(r.temp).toHaveLength(HOURS);
+      expect(r.uhi.every((v) => v === null)).toBe(true);
+      expect(r.summary.uhiPeak).toBeNull();
+      expect(r.summary.hottest.temp).toBe(0);
+      expect(r.circulation.meanSpeed.every((v) => v === 0)).toBe(true);
+      expect(r.circulation.maxUpdraft.every((v) => v === 0)).toBe(true);
+      for (const k of Object.keys(r.classMean) as (keyof typeof r.classMean)[]) {
+        expect(r.classMean[k].every((v) => v === null)).toBe(true);
+      }
+      for (let h = 0; h < HOURS; h++) for (let i = 0; i < 144; i++) {
+        expect(Number.isFinite(r.temp[h][i])).toBe(true);
+        expect(Number.isFinite(r.updraft[h][i])).toBe(true);
+      }
+    });
+
+    it("(7) 40×40 含掩膜 < 200 ms", () => {
+      const inp = makeSyntheticInputs(40, 40);
+      inp.meteo.sst = new Array(HOURS).fill(20);
+      const mi = withMask(inp, maskOf(40, 40, (r, c) => (r - 20) ** 2 + (c - 20) ** 2 < 300));
+      run(mi);
+      const t0 = performance.now();
+      run(mi, { green_delta: 0.2 });
+      expect(performance.now() - t0).toBeLessThan(200);
+    });
+  });
 });

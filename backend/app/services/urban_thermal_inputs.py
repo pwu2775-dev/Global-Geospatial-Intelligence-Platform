@@ -64,13 +64,24 @@ class InputsUnavailable(Exception):
 # ── 格网几何 ───────────────────────────────────────────────────────────
 
 
-def _bbox_around(lat: float, lon: float, half_km: float) -> BBox:
-    dlat = half_km / KM_PER_DEG
-    dlon = half_km / (KM_PER_DEG * max(math.cos(math.radians(lat)), 0.01))
+def _bbox_from_center(lat: float, lon: float, half_w_km: float, half_h_km: float) -> BBox:
+    dlat = half_h_km / KM_PER_DEG
+    dlon = half_w_km / (KM_PER_DEG * max(math.cos(math.radians(lat)), 0.01))
     return (
         round(lon - dlon, 6), round(max(lat - dlat, -90.0), 6),
         round(lon + dlon, 6), round(min(lat + dlat, 90.0), 6),
     )
+
+
+def _bbox_around(lat: float, lon: float, half_km: float) -> BBox:
+    return _bbox_from_center(lat, lon, half_km, half_km)
+
+
+def bbox_size_km(bbox: BBox) -> tuple[float, float]:
+    """(东西宽, 南北高) km；东西宽取中纬度处。"""
+    w, s, e, n = bbox
+    mid = math.radians((s + n) / 2)
+    return (e - w) * KM_PER_DEG * math.cos(mid), (n - s) * KM_PER_DEG
 
 
 def grid_spec(lat: float, lon: float, radius_km: float) -> dict:
@@ -83,9 +94,31 @@ def grid_spec(lat: float, lon: float, radius_km: float) -> dict:
     }
 
 
+def bbox_grid_spec(bbox: BBox) -> dict:
+    """手动选区格网：cell_m = max(250, 最长边/40)，cols/rows 分别按东西/南北向取整（可不同，≤ 40）。"""
+    w, s, e, n = bbox
+    width_km, height_km = bbox_size_km(bbox)
+    cell_m = max(250.0, max(width_km, height_km) * 1000.0 / 40.0)
+    return {
+        "cols": min(math.ceil(width_km * 1000.0 / cell_m - 1e-9), 40),
+        "rows": min(math.ceil(height_km * 1000.0 / cell_m - 1e-9), 40),
+        "cell_m": cell_m, "bbox": [round(v, 6) for v in bbox],
+        "center": [round((w + e) / 2, 6), round((s + n) / 2, 6)],
+    }
+
+
 def context_bbox(lat: float, lon: float, radius_km: float) -> BBox:
     """上下文范围：分析范围外扩 max(10 km, 0.5R)。"""
     return _bbox_around(lat, lon, radius_km + max(10.0, 0.5 * radius_km))
+
+
+def context_bbox_for_bbox(bbox: BBox) -> BBox:
+    """手动选区的上下文范围：外扩 max(10 km, 0.5·R_eq)，R_eq = 最长边/2。"""
+    w, s, e, n = bbox
+    width_km, height_km = bbox_size_km(bbox)
+    margin = max(10.0, 0.5 * (max(width_km, height_km) / 2.0))
+    return _bbox_from_center(
+        (s + n) / 2, (w + e) / 2, width_km / 2 + margin, height_km / 2 + margin)
 
 
 # ── 土地利用 ───────────────────────────────────────────────────────────
@@ -708,11 +741,23 @@ def _sea_point(wf: dict, ctx_bb: BBox, lat: float, lon: float) -> tuple[float, f
 async def build_inputs(
     lat: float, lon: float, radius_km: float, target: date_cls | None,
 ) -> dict:
+    """圆形范围（中心点 + 半径，外接正方形格网）。"""
+    return await _build(grid_spec(lat, lon, radius_km), context_bbox(lat, lon, radius_km),
+                        lat, lon, target)
+
+
+async def build_inputs_bbox(bbox: BBox, target: date_cls | None) -> dict:
+    """手动选区（cols 与 rows 可不同）。气象取包围盒中心。"""
+    spec = bbox_grid_spec(bbox)
+    return await _build(spec, context_bbox_for_bbox(bbox),
+                        spec["center"][1], spec["center"][0], target)
+
+
+async def _build(spec: dict, ctx_bb: BBox, lat: float, lon: float,
+                 target: date_cls | None) -> dict:
     """拼装 ThermalInputs。土地利用 / 气象不可用抛 InputsUnavailable。"""
-    spec = grid_spec(lat, lon, radius_km)
     cols, rows = spec["cols"], spec["rows"]
     bbox: BBox = tuple(spec["bbox"])  # type: ignore[assignment]
-    ctx_bb = context_bbox(lat, lon, radius_km)
     mode, tdate = resolve_mode(target)
 
     async with httpx.AsyncClient() as client:

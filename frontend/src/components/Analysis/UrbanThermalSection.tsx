@@ -9,9 +9,14 @@ import { Thermometer } from "lucide-react";
 import { useMap } from "../MapView/MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useUrbanThermalStore } from "../../store/urbanThermalStore";
-import { HOURS, type ScenarioParams, type SourceKey } from "../../utils/urbanThermal/types";
+import { HOURS, type AreaKind, type ScenarioParams, type SourceKey } from "../../utils/urbanThermal/types";
+import { bboxSizeKm, ringAreaKm2, validateAreaBBox } from "../../utils/urbanThermal/polygonMask";
+import { cancelAreaDraw, finishPolygonDraft, undoDraftVertex } from "../../utils/urbanThermal/areaDraw";
 
 const RADII = [5, 10, 15, 25];
+const AREA_MODES: { key: AreaKind; label: string }[] = [
+  { key: "circle", label: "圆形" }, { key: "rect", label: "矩形" }, { key: "polygon", label: "多边形" },
+];
 
 const SLIDERS: { key: keyof ScenarioParams; label: string; min: number; max: number; step: number; fmt: (v: number) => string }[] = [
   { key: "green_delta", label: "绿化（硬化转植被）", min: -0.5, max: 0.5, step: 0.05, fmt: (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%` },
@@ -81,6 +86,10 @@ export default function UrbanThermalSection() {
   const showUpdraft = useUrbanThermalStore((s) => s.showUpdraft);
   const transect = useUrbanThermalStore((s) => s.transect);
   const pickingCenter = useUrbanThermalStore((s) => s.pickingCenter);
+  const areaMode = useUrbanThermalStore((s) => s.areaMode);
+  const drawnArea = useUrbanThermalStore((s) => s.drawnArea);
+  const drawingArea = useUrbanThermalStore((s) => s.drawingArea);
+  const draftRing = useUrbanThermalStore((s) => s.draftRing);
   const drawingTransect = useUrbanThermalStore((s) => s.drawingTransect);
   const dashboardOpen = useUrbanThermalStore((s) => s.dashboardOpen);
   const st = useUrbanThermalStore.getState;
@@ -116,6 +125,23 @@ export default function UrbanThermalSection() {
     return { s, cell };
   }, [result]);
 
+  const areaInfo = useMemo(() => {
+    if (areaMode === "circle" || !drawnArea || drawnArea.kind !== areaMode) return null;
+    try {
+      const size = bboxSizeKm(drawnArea.bbox);
+      const check = validateAreaBBox(drawnArea.bbox);
+      const area = areaMode === "polygon" ? ringAreaKm2(drawnArea.ring) : null;
+      return { size, check, area, failed: false };
+    } catch {
+      return { size: null, check: { ok: false as const, reason: "范围尺寸计算失败" }, area: null, failed: true };
+    }
+  }, [areaMode, drawnArea]);
+
+  const canStart = !loading && (areaMode === "circle"
+    ? !!center
+    : !!areaInfo && areaInfo.check.ok && !drawingArea);
+  const hasArea = areaMode !== "circle" && !!drawnArea && drawnArea.kind === areaMode;
+
   const unavailable = inputs ? (Object.keys(SOURCE_LABEL) as SourceKey[]).filter((k) => inputs.sources[k] === "unavailable") : [];
 
   return (
@@ -131,6 +157,60 @@ export default function UrbanThermalSection() {
       </div>
 
       <div style={box}>
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>分析范围</div>
+        <div style={{ display: "flex", gap: 0, marginBottom: 8 }} role="group" aria-label="分析范围类型">
+          {AREA_MODES.map((m) => (
+            <button
+              key={m.key}
+              style={{ ...btn(areaMode === m.key), flex: 1 }}
+              onClick={() => { st().setAreaMode(m.key); st().setDrawingArea(null); st().setPickingCenter(false); }}
+            >{m.label}</button>
+          ))}
+        </div>
+
+        {areaMode !== "circle" && (
+          <div>
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {!drawingArea && (
+                <button style={btn()} onClick={() => st().setDrawingArea(areaMode)}>
+                  {hasArea ? "重画范围" : "框选范围"}
+                </button>
+              )}
+              {hasArea && !drawingArea && <button style={btn()} onClick={() => st().setDrawnArea(null)}>清除</button>}
+              {drawingArea === "polygon" && (
+                <>
+                  <button style={btn(false, draftRing.length < 3)} disabled={draftRing.length < 3} onClick={() => finishPolygonDraft()}>完成</button>
+                  <button style={btn(false, draftRing.length === 0)} disabled={draftRing.length === 0} onClick={() => undoDraftVertex()}>撤销上一点</button>
+                  <button style={btn()} onClick={() => cancelAreaDraw()}>取消</button>
+                </>
+              )}
+              {drawingArea === "rect" && <button style={btn()} onClick={() => cancelAreaDraw()}>取消</button>}
+            </div>
+            {drawingArea === "rect" && (
+              <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
+                {draftRing.length === 0 ? "在地图上点击矩形的第一个角点（Esc 取消）" : "再点击对角点完成框选（Esc 取消）"}
+              </div>
+            )}
+            {drawingArea === "polygon" && (
+              <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
+                已选 {draftRing.length} 个顶点；逐点点击地图，双击或点“完成”闭合（至少 3 个，Esc 取消）
+              </div>
+            )}
+            {!drawingArea && hasArea && areaInfo && (
+              <div style={{ marginTop: 6 }}>
+                {areaInfo.size && (
+                  <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-1)" }}>
+                    {areaInfo.size.widthKm.toFixed(1)} × {areaInfo.size.heightKm.toFixed(1)} km
+                    {areaInfo.area != null && <span>　面积 {areaInfo.area.toFixed(1)} km²</span>}
+                  </div>
+                )}
+                {!areaInfo.check.ok && <Hint tone="error" text={areaInfo.check.reason} />}
+              </div>
+            )}
+          </div>
+        )}
+
+        {areaMode === "circle" && (<>
         <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>分析中心点</div>
         <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: center ? "var(--text-1)" : "var(--text-faint)" }}>
           {center ? `${center.lat.toFixed(4)}, ${center.lon.toFixed(4)}` : "未选择"}
@@ -148,6 +228,7 @@ export default function UrbanThermalSection() {
             <button key={r} style={btn(radiusKm === r)} onClick={() => st().setRadiusKm(r)}>{r} km</button>
           ))}
         </div>
+        </>)}
 
         <div style={rowLabel}>日期（缺省为今天，预报）</div>
         <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
@@ -161,14 +242,24 @@ export default function UrbanThermalSection() {
         {date && date < todayISO && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>过去日期使用再分析数据</div>}
 
         <button
-          style={{ ...btn(false, loading), width: "100%", marginTop: 9, padding: "6px 8px", color: "var(--accent)", borderColor: "var(--accent)" }}
-          disabled={loading}
+          style={{ ...btn(false, !canStart), width: "100%", marginTop: 9, padding: "6px 8px", color: "var(--accent)", borderColor: "var(--accent)" }}
+          disabled={!canStart}
           onClick={() => { void st().load(); }}
         >
           {loading ? "正在拼装土地利用/气象/地形数据…" : "开始分析"}
         </button>
+        {(ready || loading) && (
+          <button
+            style={{ ...btn(), width: "100%", marginTop: 6 }}
+            onClick={() => st().clear()}
+            title="清除格网、选区边框与结果，取消进行中的加载并退出分析（半径、日期与情景设置保留）"
+          >
+            退出分析（清除格网）
+          </button>
+        )}
         {status === "error" && <Hint tone="error" text={error || "分析失败"} />}
-        {status === "idle" && !center && <Hint text="请先选择中心点，再开始分析。" />}
+        {areaMode === "circle" && !center && status !== "error" && <Hint text="请先选择中心点，再开始分析。" />}
+        {areaMode !== "circle" && !hasArea && !drawingArea && <Hint text="请先框选分析范围，再开始分析。" />}
       </div>
 
       {ready && result && inputs && summary && (

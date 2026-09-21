@@ -70,12 +70,31 @@ export interface ThermalMeteo {
   air_mean_72h: number;
 }
 
+/** 分析范围类型：circle = 中心点 + 半径（外接正方形格网）；rect/polygon = 用户手动选区。 */
+export type AreaKind = "circle" | "rect" | "polygon";
+
+/** 用户选定的手动分析范围。ring 为 [lng, lat] 环（rect 为 4 角，polygon 为顶点，均不必闭合）。 */
+export interface AnalysisArea {
+  kind: "rect" | "polygon";
+  /** [west, south, east, north]；polygon 取其顶点包围盒 */
+  bbox: [number, number, number, number];
+  ring: [number, number][];
+}
+
 export interface ThermalInputs {
   grid: ThermalGrid;
   factors: ThermalFactors;
   meteo: ThermalMeteo;
   sources: Record<SourceKey, SourceState>;
   notes: string[];
+  /**
+   * 分析区域掩膜（长度 rows*cols，1 = 格心在用户选区内，0 = 在包围盒内但选区外）。
+   * **不由后端返回**，由前端在 load() 后按多边形算出并附加；缺省（undefined）表示全部在内。
+   * 语义：掩膜外的格不参与任何域统计（异常量中心化均值、平均海拔、类面积与类均值、
+   * 热岛对比分组、最热/最冷格、环流指数），但物理场仍在整个包围盒上计算（梯度可看到相邻格），
+   * 结果数组保持全长；图层不绘制掩膜外的格。
+   */
+  mask?: Uint8Array;
 }
 
 /** 假设情景参数；DEFAULT_SCENARIO 即基线（不改变任何输入）。 */

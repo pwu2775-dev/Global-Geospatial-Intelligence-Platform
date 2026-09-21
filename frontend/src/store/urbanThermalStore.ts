@@ -7,9 +7,10 @@
 import { create } from "zustand";
 import apiClient from "../api/client";
 import { computeThermal } from "../utils/urbanThermal/model";
+import { maskFromRing, validateAreaBBox } from "../utils/urbanThermal/polygonMask";
 import {
   DEFAULT_SCENARIO,
-  type ScenarioParams, type ThermalInputs, type ThermalResult,
+  type AnalysisArea, type AreaKind, type ScenarioParams, type ThermalInputs, type ThermalResult,
 } from "../utils/urbanThermal/types";
 
 export type ThermalStatus = "idle" | "loading" | "ready" | "error";
@@ -17,6 +18,14 @@ export type ColorMode = "absolute" | "relative";
 export type LngLat = [number, number];
 
 interface UrbanThermalState {
+  /** 分析范围类型：circle = 中心点 + 半径；rect / polygon = 手动选区（见 drawnArea） */
+  areaMode: AreaKind;
+  /** 已完成的手动选区；areaMode 为 rect/polygon 时 load() 使用它 */
+  drawnArea: AnalysisArea | null;
+  /** 正在绘制的手动选区类型（null = 未在绘制）；与 pickingCenter/drawingTransect 互斥 */
+  drawingArea: "rect" | "polygon" | null;
+  /** 绘制中的顶点草稿：rect 为第一个角点，polygon 为已点击的顶点 */
+  draftRing: LngLat[];
   center: { lat: number; lon: number } | null;
   radiusKm: number;
   /** YYYY-MM-DD；null = 今天（预报） */
@@ -41,6 +50,10 @@ interface UrbanThermalState {
   drawingTransect: boolean;
   dashboardOpen: boolean;
 
+  setAreaMode: (mode: AreaKind) => void;
+  setDrawnArea: (area: AnalysisArea | null) => void;
+  setDrawingArea: (kind: "rect" | "polygon" | null) => void;
+  setDraftRing: (ring: LngLat[]) => void;
   setCenter: (center: { lat: number; lon: number } | null) => void;
   setRadiusKm: (radiusKm: number) => void;
   setDate: (date: string | null) => void;
@@ -74,6 +87,10 @@ function describeError(err: any): string {
 }
 
 export const useUrbanThermalStore = create<UrbanThermalState>((set, get) => ({
+  areaMode: "circle",
+  drawnArea: null,
+  drawingArea: null,
+  draftRing: [],
   center: null,
   radiusKm: 10,
   date: null,
@@ -94,6 +111,13 @@ export const useUrbanThermalStore = create<UrbanThermalState>((set, get) => ({
   drawingTransect: false,
   dashboardOpen: false,
 
+  setAreaMode: (areaMode) => set({ areaMode }),
+  setDrawnArea: (drawnArea) => set({ drawnArea }),
+  setDrawingArea: (drawingArea) => set({
+    drawingArea, draftRing: [],
+    ...(drawingArea ? { pickingCenter: false, drawingTransect: false } : {}),
+  }),
+  setDraftRing: (draftRing) => set({ draftRing }),
   setCenter: (center) => set({ center }),
   setRadiusKm: (radiusKm) => set({ radiusKm }),
   setDate: (date) => set({ date }),
@@ -112,21 +136,41 @@ export const useUrbanThermalStore = create<UrbanThermalState>((set, get) => ({
   setShowWind: (showWind) => set({ showWind }),
   setShowUpdraft: (showUpdraft) => set({ showUpdraft }),
   setTransect: (transect) => set({ transect }),
-  setPickingCenter: (pickingCenter) => set({ pickingCenter, drawingTransect: pickingCenter ? false : get().drawingTransect }),
-  setDrawingTransect: (drawingTransect) => set({ drawingTransect, pickingCenter: drawingTransect ? false : get().pickingCenter }),
+  setPickingCenter: (pickingCenter) => set({
+    pickingCenter,
+    ...(pickingCenter ? { drawingTransect: false, drawingArea: null, draftRing: [] } : {}),
+  }),
+  setDrawingTransect: (drawingTransect) => set({
+    drawingTransect,
+    ...(drawingTransect ? { pickingCenter: false, drawingArea: null, draftRing: [] } : {}),
+  }),
   setDashboardOpen: (dashboardOpen) => set({ dashboardOpen }),
 
   load: async () => {
-    const { center, radiusKm, date } = get();
-    if (!center) { set({ status: "error", error: "请先在地图上选取分析中心点。" }); return; }
+    const { areaMode, drawnArea, center, radiusKm, date } = get();
+    let params: Record<string, string | number>;
+    if (areaMode === "circle") {
+      if (!center) { set({ status: "error", error: "请先在地图上选取分析中心点。" }); return; }
+      params = { lat: center.lat, lon: center.lon, radius_km: radiusKm };
+    } else {
+      if (!drawnArea) { set({ status: "error", error: "请先在地图上框选分析范围。" }); return; }
+      const check = validateAreaBBox(drawnArea.bbox);
+      if (!check.ok) { set({ status: "error", error: check.reason }); return; }
+      params = { bbox: drawnArea.bbox.join(",") };
+    }
+    if (date) params.date = date;
     const seq = ++loadSeq;
     set({ status: "loading", error: "", playing: false });
     try {
-      const { data } = await apiClient.get<ThermalInputs>("/urban-thermal/inputs", {
-        params: { lat: center.lat, lon: center.lon, radius_km: radiusKm, ...(date ? { date } : {}) },
+      const { data: raw } = await apiClient.get<ThermalInputs>("/urban-thermal/inputs", {
+        params,
         timeout: 120000,
       });
       if (seq !== loadSeq) return;
+      // 多边形选区：掩膜由前端按格心是否在多边形内算出；矩形/圆形无掩膜（全部在内）
+      const data: ThermalInputs = areaMode === "polygon" && drawnArea
+        ? { ...raw, mask: maskFromRing(raw.grid, drawnArea.ring) }
+        : raw;
       const result = computeThermal(data, get().scenario);
       set({ inputs: data, result, status: "ready", selectedCell: null, transect: null });
     } catch (err: any) {
@@ -146,6 +190,8 @@ export const useUrbanThermalStore = create<UrbanThermalState>((set, get) => ({
     set({
       status: "idle", error: "", inputs: null, result: null, selectedCell: null,
       transect: null, playing: false, pickingCenter: false, drawingTransect: false,
+      // 退出 = 清掉地图上属于分析的一切可见内容（含选区边框、圆形范围）；半径/日期/情景等偏好保留
+      drawingArea: null, draftRing: [], dashboardOpen: false, drawnArea: null, center: null,
     });
   },
 }));
