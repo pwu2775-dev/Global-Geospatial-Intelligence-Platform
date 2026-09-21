@@ -261,7 +261,7 @@ function CycloneView({ name }: { name: string }) {
       <Sparkline values={cyc.profile} color={cyc.color} unit="km/h" label="沿路径风速" />
 
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
-        数据来自 GDACS · 含历史与预报路径
+        数据来自 ArcGIS Active Hurricanes 公开要素服务(不可用时回退 GDACS) · 含历史与预报路径
       </div>
     </div>
   );

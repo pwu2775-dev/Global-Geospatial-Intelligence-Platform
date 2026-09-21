@@ -25,6 +25,7 @@ def _services() -> list[tuple[str, str, str, str]]:
         ("Open-Meteo 气象", "weather", "https://api.open-meteo.com/v1/forecast?latitude=0&longitude=0&current=temperature_2m", "GET"),
         ("RainViewer 雷达", "weather", "https://api.rainviewer.com/public/weather-maps.json", "GET"),
         ("GDACS 灾害/台风", "hazard", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH", "GET"),
+        ("活跃气旋 ArcGIS", "hazard", "https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Active_Hurricanes_v1/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json", "GET"),
         ("USGS 地震", "geo", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_day.geojson", "GET"),
         ("Smithsonian 火山", "geo", "https://webservices.volcano.si.edu/geoserver/GVP-VOTW/ows?service=WFS&version=2.0.0&request=GetFeature&typeName=GVP-VOTW:Smithsonian_VOTW_Holocene_Volcanoes&outputFormat=application/json&count=1", "GET"),
         ("adsb.lol 军机", "military", "https://api.adsb.lol/v2/mil", "GET"),

@@ -21,6 +21,8 @@ from fastapi import APIRouter, Body, HTTPException, Query
 
 from app.api.v1 import osint_data as D
 from app.api.v1._errors import client_error, upstream_error
+from app.services import hurricanes as hurricanes_service
+from app.services.tc_category import tc_category
 from app.services import ooni as ooni_service
 from app.services.key_store import key_store, request_with_rotation
 
@@ -1948,28 +1950,54 @@ async def nuclear_plants():
     ]}
 
 
-def _tc_category(kmh):
-    """Saffir-Simpson 分级 + 颜色（风速 km/h → 等级/中文/颜色）。"""
-    if kmh is None:
-        return ("TC", "热带气旋", "#9fb0c0")
+_tc_category = tc_category  # 已搬到 app/services/tc_category.py，保留原名兼容既有引用
+
+
+async def _arcgis_layer(i: int):
+    """单个图层：15 分钟缓存；上游偶发 TLS/连接错误时重试 3 次，仍失败则沿用过期缓存
+    (气旋预报每 3~6 小时才更新，旧数据远好于空图层)。"""
+    key, now = f"tc-arcgis-{i}", time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < 900:
+        return hit[1]
+    last: Exception | None = None
+    for attempt in range(3):
+        try:
+            async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "GGIP/1.0"}) as client:
+                r = await client.get(hurricanes_service.query_url(i))
+                r.raise_for_status()
+                data = r.json()
+            if not isinstance(data, dict) or "features" not in data:
+                raise ValueError("ArcGIS 响应缺少 features")
+            return _store(key, now, data)
+        except (httpx.HTTPError, ValueError) as exc:
+            last = exc
+            await asyncio.sleep(0.6 * (attempt + 1))
+    if hit:
+        return hit[1]
+    raise last  # type: ignore[misc]
+
+
+async def _arcgis_cyclones():
+    """活跃气旋主源(ArcGIS Active Hurricanes，覆盖全部活跃气旋)。失败或为空返回 None，
+    由调用方回退 GDACS(仅收录达告警阈值的气旋，覆盖面小得多)。"""
     try:
-        kt = float(kmh) / 1.852
-    except (TypeError, ValueError):
-        return ("TC", "热带气旋", "#9fb0c0")
-    if kt < 34:  return ("TD", "热带低压", "#5ebaff")
-    if kt < 64:  return ("TS", "热带风暴", "#00e0d0")
-    if kt < 83:  return ("1", "一级飓风", "#ffe775")
-    if kt < 96:  return ("2", "二级飓风", "#ffc140")
-    if kt < 113: return ("3", "三级飓风", "#ff8f20")
-    if kt < 137: return ("4", "四级飓风", "#ff5c2e")
-    return ("5", "五级飓风", "#ff3060")
+        results = await asyncio.gather(*[_arcgis_layer(i) for i in (0, 1, 2, 3, 4)])
+    except Exception:  # noqa: BLE001
+        return None
+    fc, storms = hurricanes_service.build(dict(zip((0, 1, 2, 3, 4), results, strict=True)), _tc_category)
+    return (fc, storms) if storms else None
 
 
 @router.get("/cyclones")
 async def cyclones():
-    """全球热带气旋（台风/飓风）：历史+预报路径、预报锥、强度分级。来源 GDACS。"""
+    """全球热带气旋（台风/飓风）：历史+预报路径、预报锥、强度分级。主源 ArcGIS Active
+    Hurricanes(全部活跃气旋)，不可用时回退 GDACS(只含达告警阈值者)。"""
+    primary = await _arcgis_cyclones()
+    if primary:
+        return primary[0]
     try:
-        lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", ttl=900)
+        lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP?eventtype=TC", ttl=900)
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
@@ -2038,9 +2066,12 @@ async def cyclones():
 
 @router.get("/cyclones/list")
 async def cyclones_list():
-    """全球活跃热带气旋摘要列表（用于侧栏列表 + 详情面板）。"""
+    """全球活跃热带气旋摘要列表（用于侧栏列表 + 详情面板）。数据源同 /cyclones。"""
+    primary = await _arcgis_cyclones()
+    if primary:
+        return {"storms": primary[1], "count": len(primary[1])}
     try:
-        lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", ttl=900)
+        lst = await _cached_get("tc-list", "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP?eventtype=TC", ttl=900)
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"storms": [], "error": str(exc)})
 

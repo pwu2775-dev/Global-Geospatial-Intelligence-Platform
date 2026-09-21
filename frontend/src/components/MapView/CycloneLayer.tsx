@@ -33,7 +33,10 @@ export default function CycloneLayer() {
   const reconcile = useCallback(() => {
     if (!map) return;
     if (!onRef.current) { remove(); return; }
-    if (!map.isStyleLoaded() || !dataRef.current) return;
+    // 不以 isStyleLoaded() 为门：其它流式图层持续加载时它会长期为 false，本图层就永远建不出来
+    // (用户实测：开着大量图层时台风图层选了却不显示)。样式尚未就绪时 getStyle() 为空，
+    // 此时等 styledata/idle 再 reconcile 即可。
+    if (!map.getStyle() || !dataRef.current) return;
     if (map.getSource(SRC)) return; // 已建
 
     map.addSource(SRC, { type: "geojson", data: dataRef.current });
