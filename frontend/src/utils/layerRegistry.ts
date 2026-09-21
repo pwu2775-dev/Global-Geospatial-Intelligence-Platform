@@ -57,7 +57,6 @@ const EXPLICIT: Record<string, string> = {
   "ggip-oim-power": "energy-grid-lines",
   // 气象
   "ggip-cyclones": "weather-cyclones",
-  "ggip-air-quality-src": "climate-air-quality",
   "ggip-wxalert-src": "weather-alerts",
   "tide-src": "weather-tides",
   "ggip-weather-heatmap": "weather-temperature",
@@ -115,7 +114,6 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/osint/earthquakes": ["osint-quakes"],
   "/osint/mil-aircraft": ["mil-aircraft"],
   "/osint/cyclones": ["weather-cyclones"],
-  "/climate/air-quality": ["climate-air-quality"],
   "/osint/ooni/countries": ["osint-ooni"],
   "/osint/buildings": ["infrastructure-buildings"],
   "/osint/roads3d": ["infrastructure-roads-3d"],

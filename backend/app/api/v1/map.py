@@ -425,13 +425,6 @@ async def get_map_layers():
                 "enabled_by_default": False,
             },
             {
-                "id": "climate-air-quality",
-                "name": "City Air Quality",
-                "description": "PM2.5 / US AQI for 40 major cities worldwide (Open-Meteo Air Quality)",
-                "type": "geojson",
-                "enabled_by_default": False,
-            },
-            {
                 "id": "weather-ocean-current",
                 "name": "Ocean Currents",
                 "description": "Animated ocean current flow (Open-Meteo Marine)",

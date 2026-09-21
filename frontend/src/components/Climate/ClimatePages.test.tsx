@@ -119,7 +119,7 @@ describe("ClimatePanel", () => {
     expect(screen.getAllByTestId("bar-row")[0].textContent).toContain("乙城");
 
     fireEvent.click(screen.getByLabelText("在地图上显示城市空气质量"));
-    expect(useMapStore.getState().activeLayerIds.has("climate-air-quality")).toBe(true);
+    expect(useMapStore.getState().activeLayerIds.has("osint-airquality")).toBe(true);
     fireEvent.click(screen.getByLabelText("风场"));
     expect(useMapStore.getState().activeLayerIds.has("weather-wind")).toBe(true);
     // 未在 LAYER_ZH 里的图层回退显示 id

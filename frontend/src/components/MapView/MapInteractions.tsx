@@ -68,7 +68,7 @@ const SAT_LAYER = "ggip-sats-layer";
 const INTERACTIVE = [
   AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
   ...AP_LAYERS, ...PORT_LAYERS, ...POWER_PICK_LAYERS, ...CONFLICT_PICK_LAYERS,
-  "ggip-quakes-layer", "ggip-air-quality-circle", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
+  "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
   ...INFRA_EXTRA_PICK_LAYERS, ...OVERPASS_PICK_LAYERS, ...RADIO_PICK_LAYERS, ...TIDE_PICK_LAYERS,
   ...HF_PICK_LAYERS, ...HUM_PICK_LAYERS, ...ALL_FEATURE_LAYER_IDS, ...OONI_PICK_LAYERS,
   ...DISASTER_PICK_LAYERS, ...TRANSPORT_PICK_LAYERS, ...MAPILLARY_PICK_LAYERS,

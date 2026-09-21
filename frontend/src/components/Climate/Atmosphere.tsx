@@ -7,7 +7,8 @@ import { LAYER_ZH } from "../MapView/LayerPanel";
 import BarRanking, { type BarItem } from "./charts/BarRanking";
 import { StatusLine, fmtNum } from "./charts/common";
 
-export const AIR_QUALITY_LAYER_ID = "climate-air-quality";
+// 复用项目已有的「空气质量」图层(osint-airquality，Open-Meteo，同源数据)，不再另建重复图层
+export const AIR_QUALITY_LAYER_ID = "osint-airquality";
 
 /** 仅限已登记的图层 id（本批不新增 GIBS 栅格图层） */
 export const SATELLITE_LAYER_IDS = [
@@ -63,7 +64,7 @@ export default function Atmosphere() {
   return (
     <div>
       <div className="section-label">城市空气质量</div>
-      <Toggle id={AIR_QUALITY_LAYER_ID} label="在地图上显示城市空气质量" desc="气泡大小 = PM2.5，颜色 = US AQI 等级" />
+      <Toggle id={AIR_QUALITY_LAYER_ID} label="在地图上显示城市空气质量" desc="主要城市 PM2.5 / US AQI 点位(Open-Meteo，与图层面板的「空气质量」为同一图层)" />
 
       <div style={{ marginTop: 8 }}>
         {(airQuality.status === "loading" || airQuality.status === "idle") && !airQuality.data && <StatusLine kind="loading">正在获取 40 城空气质量…</StatusLine>}
