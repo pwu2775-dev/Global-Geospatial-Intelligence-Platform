@@ -105,4 +105,46 @@ describe("PointWeatherHistory", () => {
     await screen.findByText("最多同时对比 4 个额外年份，请先移除一个");
     expect(get).toHaveBeenCalledTimes(5); // 未再发请求
   });
+
+  it("「浮窗查看」打开一个传送到 body 的浮窗，展示采样地点/经纬度/数据时间，且原内联图表不消失", async () => {
+    get.mockResolvedValue({ data: resp() });
+    render(<PointWeatherHistory lat={30} lon={120} placeName="上海市" />);
+    await screen.findByRole("tablist", { name: "历史气象指标" });
+
+    expect(screen.queryByRole("dialog", { name: "历史气象参考浮窗" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "以浮窗放大显示历史气象参考" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "历史气象参考浮窗" });
+    expect(dialog.parentElement).toBe(document.body); // 确认走了 createPortal，不是原地渲染
+    expect(within(dialog).getByText("上海市")).toBeTruthy();
+    // 原侧栏内联的标签页仍在（不受浮窗打开影响），所以同名标签会有两份
+    expect(screen.getAllByRole("tab", { name: "最高温" }).length).toBe(2);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "关闭浮窗" }));
+    expect(screen.queryByRole("dialog", { name: "历史气象参考浮窗" })).toBeNull();
+  });
+
+  it("浮窗内容区实测高度较大时，图表 SVG 会跟着变高，而不是维持内联侧栏的固定高度（此前的空白 bug）", async () => {
+    // jsdom 不做真实布局，clientHeight 恒为 0；把 HTMLDivElement.prototype.clientHeight
+    // 打个桩，模拟"浮窗被拖得很高"时 ChartFrame 内部 ResizeObserver 量出的真实可用高度。
+    const proto = HTMLDivElement.prototype;
+    const orig = Object.getOwnPropertyDescriptor(proto, "clientHeight");
+    Object.defineProperty(proto, "clientHeight", { configurable: true, get: () => 900 });
+    try {
+      get.mockResolvedValue({ data: resp() });
+      render(<PointWeatherHistory lat={30} lon={120} />);
+      await screen.findByRole("tablist", { name: "历史气象指标" });
+      fireEvent.click(screen.getByRole("button", { name: "以浮窗放大显示历史气象参考" }));
+      const dialog = await screen.findByRole("dialog", { name: "历史气象参考浮窗" });
+
+      const svgs = within(dialog).getAllByRole("img", { name: /逐年同日对比图/ });
+      const modalSvgHeight = Number(svgs[0].getAttribute("height"));
+      // 内联侧栏那份（不在 dialog 里）应该仍是未拉伸的默认高度 210。
+      const inlineSvg = screen.getAllByRole("img", { name: /逐年同日对比图/ }).find((s) => !dialog.contains(s))!;
+      expect(Number(inlineSvg.getAttribute("height"))).toBe(210);
+      expect(modalSvgHeight).toBeGreaterThan(210);
+    } finally {
+      if (orig) Object.defineProperty(proto, "clientHeight", orig);
+    }
+  });
 });

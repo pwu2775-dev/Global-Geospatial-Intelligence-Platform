@@ -14,6 +14,7 @@
 import { useEffect, useState } from "react";
 import YearOverlayChart from "../Climate/charts/YearOverlayChart";
 import { CLIMATE_THEME_CSS } from "../Climate/charts/common";
+import FloatingPanel, { makePanelGeom, PanelSampleMeta, localTimeLabel } from "./FloatingPanel";
 import { fetchPointWeatherHistory, type WeatherHistoryResponse } from "../../api/weatherHistory";
 import type { YearSeries } from "../../utils/globalClimate/analysis";
 
@@ -42,7 +43,11 @@ function detailOf(err: any): string {
   return err?.response?.data?.detail || err?.message || "未知错误";
 }
 
-export default function PointWeatherHistory({ lat, lon }: { lat: number; lon: number }) {
+// 浮窗默认尺寸：比侧栏宽得多，好把逐年叠加图和图例都摊开看；geom 是模块级可变对象，
+// 关闭再打开沿用上次拖动/缩放的位置和大小（同 DetailPanel.tsx 里 48 小时气象图浮窗的写法）。
+const historyGeom = makePanelGeom(900, 620);
+
+export default function PointWeatherHistory({ lat, lon, placeName }: { lat: number; lon: number; placeName?: string | null }) {
   const [data, setData] = useState<WeatherHistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +56,7 @@ export default function PointWeatherHistory({ lat, lon }: { lat: number; lon: nu
   const [yearInput, setYearInput] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [addMsg, setAddMsg] = useState<string | null>(null);
+  const [floatOpen, setFloatOpen] = useState(false);
 
   // lat/lon 变化时取消上一个请求（写法参照 WeatherView：AbortController 标记 + stillCurrent 门控）。
   useEffect(() => {
@@ -114,9 +120,14 @@ export default function PointWeatherHistory({ lat, lon }: { lat: number; lon: nu
   const metric = data.metrics[tab];
   const cfg = TABS.find((t) => t.key === tab)!;
 
-  return (
-    <div>
-      <div role="tablist" aria-label="历史气象指标" style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6 }}>
+  // 标签页 + 图表 + "添加更早年份"表单：内联展示和浮窗里展示的是同一份内容，
+  // 抽成函数避免两处 JSX 分叉走样。inModal=true 时整块是纵向弹性布局，图表区 flex:1
+  // 占满浮窗拖大后多出来的高度并透传给 YearOverlayChart 的 fill——不这样做的话，
+  // 浮窗往下拉大只会撑高外层容器，图表本身还是固定尺寸，下面空出一大块。
+  // 内联侧栏（inModal=false）保持原来"高度由内容撑开"的样子，不需要也不应该拉伸。
+  const renderBody = (inModal: boolean) => (
+    <div style={inModal ? { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 } : undefined}>
+      <div role="tablist" aria-label="历史气象指标" style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6, flexShrink: 0 }}>
         {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
             style={{
@@ -128,7 +139,7 @@ export default function PointWeatherHistory({ lat, lon }: { lat: number; lon: nu
         ))}
       </div>
 
-      <div className="cl-root">
+      <div className="cl-root" style={inModal ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } : undefined}>
         <style>{CLIMATE_THEME_CSS}</style>
         <YearOverlayChart
           key={tab}
@@ -140,10 +151,11 @@ export default function PointWeatherHistory({ lat, lon }: { lat: number; lon: nu
           digits={cfg.digits}
           baseFrom={data.baseline_from}
           baseTo={data.baseline_to}
+          fill={inModal}
         />
       </div>
 
-      <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+      <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", flexShrink: 0 }}>
         <span style={{ fontSize: 10.5, color: "var(--text-dim)" }}>添加更早年份</span>
         <input aria-label="添加更早年份" type="number" value={yearInput} onChange={(e) => setYearInput(e.target.value)}
           style={{ width: 68, fontSize: 11, padding: "2px 5px", background: "var(--bg-2)", color: "var(--text)", border: "1px solid var(--border-2)" }} />
@@ -152,7 +164,30 @@ export default function PointWeatherHistory({ lat, lon }: { lat: number; lon: nu
           {addBusy ? "请求中…" : "添加"}
         </button>
       </div>
-      {addMsg && <div role="status" style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 4 }}>{addMsg}</div>}
+      {addMsg && <div role="status" style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 4, flexShrink: 0 }}>{addMsg}</div>}
+    </div>
+  );
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
+        <button type="button" aria-label="以浮窗放大显示历史气象参考" title="浮窗放大查看"
+          onClick={() => setFloatOpen(true)} style={{
+            fontSize: 9, color: "var(--accent-hi, var(--text-2))", background: "transparent",
+            border: "1px solid var(--border-2)", borderRadius: 3, padding: "2px 6px", cursor: "pointer",
+            display: "flex", alignItems: "center", gap: 3,
+          }}>
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 2 H2 V6 M10 2 H14 V6 M6 14 H2 V10 M10 14 H14 V10" /></svg>
+          浮窗查看
+        </button>
+      </div>
+      {renderBody(false)}
+      {floatOpen && (
+        <FloatingPanel title="历史气象参考" ariaLabel="历史气象参考浮窗" geom={historyGeom} onClose={() => setFloatOpen(false)}
+          meta={<PanelSampleMeta placeName={placeName ?? null} lat={lat} lon={lon} timeLabel={localTimeLabel(data.generated_at)} timeCaption="数据更新时间" />}>
+          {() => renderBody(true)}
+        </FloatingPanel>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /** 右侧详情面板 — 飞机 / 船舶 / 天气（点击地图驱动）。 */
 
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
+import FloatingPanel, { makePanelGeom, PanelSampleMeta, localTimeLabel } from "./FloatingPanel";
 import { useDataStore } from "../../store/dataStore";
 import { fetchAircraftMeta } from "../../api/aircraft";
 import { fetchShipDetail } from "../../api/ships";
@@ -705,121 +705,21 @@ function capeLabel(v: unknown): string | null {
   return n.toFixed(0) + " J/kg · 雷暴潜势" + level;
 }
 
-/** 「48 小时气象图」浮窗：原位置的内联图表完全不变，这里只是把同一个 <Meteogram>
- * 再画一份到一个可拖动/可调整大小的浮窗里（同 UrbanThermal 看板的浮窗写法），
- * 方便看清横向拥挤的 48 小时曲线；浮窗顶部标出数据采样地点/经纬度/时间。
- * geom 是模块级可变对象（不是 state）：关闭再打开时沿用上次拖动/缩放后的位置和大小。 */
-const METEO_MIN_W = 460, METEO_MIN_H = 360;
 // 默认高度贴近图表实际内容高度（约 510px：6 个子图 + 图例 + 头部/采样信息行），
-// 640 会在首次打开时就留出一大块空白——用户拖大后出现空白是正常的（如同放大任何窗口），
-// 但默认尺寸本身不该带着空白出现。
-const meteoGeom = { x: null as number | null, y: 60, w: 860, h: 560 };
-const clampNum = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+// 太高会在首次打开时就留出一大块空白——用户拖大后出现空白是正常的（如同放大任何窗口），
+// 但默认尺寸本身不该带着空白出现。geom 是模块级可变对象，关闭再打开沿用上次拖动/缩放的结果。
+const meteoGeom = makePanelGeom(860, 560);
 
 function MeteogramModal({ hourly, lat, lon, placeName, generatedAt, onClose }: {
   hourly: ForecastResponse["hourly"]; lat: number; lon: number;
   placeName: string | null; generatedAt: string | null; onClose: () => void;
 }) {
-  const [, force] = useState(0);
-  // 内容区高度：这个 div 是固定高度浮窗里的 flex:1 子项，clientHeight 就是"图表可用的
-  // 真实剩余高度"，会随拖动缩放实时变化——用它让 <Meteogram> 往下拉大浮窗时跟着撑满，
-  // 而不是像 Meteogram 组件内部自己量测的那个"由内容撑开高度"的容器那样量不出可用空间
-  // （那个容器没有外部约束，高度就是内容本身，无法反过来告诉内容"还有多少空间可用"）。
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [contentH, setContentH] = useState<number | null>(null);
-  useEffect(() => {
-    const el = contentRef.current;
-    if (!el) return;
-    const measure = () => { const ch = el.clientHeight; if (ch > 0) setContentH(ch); };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const vw = typeof window === "undefined" ? 1280 : window.innerWidth;
-  const vh = typeof window === "undefined" ? 800 : window.innerHeight;
-  const w = clampNum(meteoGeom.w, METEO_MIN_W, Math.max(METEO_MIN_W, vw));
-  const h = clampNum(meteoGeom.h, METEO_MIN_H, Math.max(METEO_MIN_H, vh));
-  if (meteoGeom.x == null) meteoGeom.x = Math.max(0, vw - w - 16);
-  const x = clampNum(meteoGeom.x, 0, Math.max(0, vw - w));
-  const y = clampNum(meteoGeom.y, 0, Math.max(0, vh - 60));
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const startDrag = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const sx = e.clientX, sy = e.clientY, ox = x, oy = y;
-    const move = (ev: MouseEvent) => {
-      meteoGeom.x = clampNum(ox + ev.clientX - sx, 0, Math.max(0, window.innerWidth - w));
-      meteoGeom.y = clampNum(oy + ev.clientY - sy, 0, Math.max(0, window.innerHeight - 60));
-      force((n) => n + 1);
-    };
-    const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
-    window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
-  };
-  const startResize = (e: React.MouseEvent) => {
-    e.preventDefault(); e.stopPropagation();
-    const sx = e.clientX, sy = e.clientY, ow = w, oh = h;
-    const move = (ev: MouseEvent) => {
-      meteoGeom.w = clampNum(ow + ev.clientX - sx, METEO_MIN_W, Math.max(METEO_MIN_W, window.innerWidth - x));
-      meteoGeom.h = clampNum(oh + ev.clientY - sy, METEO_MIN_H, Math.max(METEO_MIN_H, window.innerHeight - y));
-      force((n) => n + 1);
-    };
-    const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
-    window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
-  };
-
-  const genLabel = (() => {
-    if (!generatedAt) return null;
-    try { return new Date(generatedAt).toLocaleString(); } catch { return generatedAt; }
-  })();
-
-  // 传送到 document.body：DetailPanel 容器自身是 position:absolute + z-index:16，
-  // 会给它所有子孙建立一个新的层叠上下文——position:fixed 只是脱离文档流定位到视口，
-  // 并不会脱离这个层叠上下文，所以哪怕这里写 z-index:200 也只在 DetailPanel 内部生效，
-  // 打不过地图右侧工具栏等处于更高层叠上下文的兄弟节点（实测「浮窗被工具栏穿透」正是这个原因）。
-  // 传送到 body 后就是顶层的普通兄弟节点，z-index 才会按字面数值真正比较。
-  const modal = (
-    <div role="dialog" aria-modal="false" aria-label="48 小时气象图浮窗" style={{
-      position: "fixed", left: x, top: y, width: w, height: h, zIndex: 500,
-      display: "flex", flexDirection: "column", background: "var(--bg-1)",
-      border: "1px solid var(--border-strong)", boxShadow: "var(--shadow)", backdropFilter: "blur(20px)",
-    }}>
-      <div onMouseDown={startDrag} style={{
-        display: "flex", alignItems: "center", gap: 6, padding: "7px 10px", borderBottom: "1px solid var(--border)",
-        cursor: "move", userSelect: "none", flexShrink: 0,
-      }}>
-        <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: "var(--text-1)" }}>48 小时气象图</span>
-        <button type="button" aria-label="关闭浮窗" title="关闭（Esc）" onMouseDown={(e) => e.stopPropagation()} onClick={onClose} style={{
-          width: 22, height: 22, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-          cursor: "pointer", background: "transparent", border: "1px solid var(--border-2)",
-          borderRadius: 3, color: "var(--text-2)", padding: 0,
-        }}>
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M3 3 L13 13 M13 3 L3 13" /></svg>
-        </button>
-      </div>
-      <div style={{ padding: "6px 10px", borderBottom: "1px solid var(--border)", fontSize: 10, color: "var(--text-2)", lineHeight: 1.6, flexShrink: 0 }}>
-        <div>
-          采样地点：<span style={{ color: "var(--text-1)" }}>{placeName ?? "未知位置"}</span>
-          　经纬度：<span style={{ fontFamily: "var(--font-mono)" }}>{Math.abs(lat).toFixed(3)}°{lat >= 0 ? "N" : "S"} {Math.abs(lon).toFixed(3)}°{lon >= 0 ? "E" : "W"}</span>
-        </div>
-        {genLabel && <div>数据生成时间：<span style={{ fontFamily: "var(--font-mono)" }}>{genLabel}</span></div>}
-      </div>
-      <div ref={contentRef} style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "10px 12px 12px" }}>
-        <Meteogram hourly={hourly as any} fillHeight={contentH ?? undefined} />
-      </div>
-      <div onMouseDown={startResize} title="拖动改变大小" style={{
-        position: "absolute", right: 0, bottom: 0, width: 14, height: 14, cursor: "nwse-resize",
-        background: "linear-gradient(135deg, transparent 50%, var(--border-strong) 50%)",
-      }} />
-    </div>
+  return (
+    <FloatingPanel title="48 小时气象图" ariaLabel="48 小时气象图浮窗" geom={meteoGeom} onClose={onClose}
+      meta={<PanelSampleMeta placeName={placeName} lat={lat} lon={lon} timeLabel={localTimeLabel(generatedAt)} timeCaption="数据生成时间" />}>
+      {(size) => <Meteogram hourly={hourly as any} fillHeight={size?.h ?? undefined} />}
+    </FloatingPanel>
   );
-  return createPortal(modal, document.body);
 }
 
 function WeatherView({ lat, lon }: { lat: number; lon: number }) {
@@ -1072,7 +972,7 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
       )}
 
       <SectionTitle>历史气象参考</SectionTitle>
-      <PointWeatherHistory lat={lat} lon={lon} />
+      <PointWeatherHistory lat={lat} lon={lon} placeName={cityName || addr.country || place?.display_name || null} />
 
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
         数据来自 Open-Meteo

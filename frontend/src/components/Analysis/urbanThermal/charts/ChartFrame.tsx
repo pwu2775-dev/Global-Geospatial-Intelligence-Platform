@@ -96,14 +96,33 @@ interface FrameProps {
   subtitle?: string;
   legend?: LegendItem[];
   table: TableData;
-  /** 图表主体；width 为容器实测宽度（px） */
-  children: (width: number) => ReactNode;
+  /** 图表主体；width 为容器实测宽度（px），height 仅在 fill=true 时给出实测可用高度（px），否则为 null。 */
+  children: (width: number, height: number | null) => ReactNode;
   footnote?: ReactNode;
+  /**
+   * 由外部容器（例如可拖动缩放的浮窗）撑满高度时打开——整块 <section> 变成 flex:1 的
+   * 纵向弹性容器，内容区跟着量出真实可用高度并通过 children 的第二个参数交给图表本身，
+   * 用来把 SVG 画得更高，而不是只把外层容器撑高、图表还是老的固定尺寸、下面空出一大块。
+   * 默认 false：保持原有"高度由内容撑开"的行为，不影响任何既有调用方。
+   */
+  fill?: boolean;
 }
 
-export default function ChartFrame({ title, subtitle, legend = [], table, children, footnote }: FrameProps) {
+export default function ChartFrame({ title, subtitle, legend = [], table, children, footnote, fill = false }: FrameProps) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const [ref, width] = useElementWidth<HTMLDivElement>();
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (!fill) { setHeight(null); return; }
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => { const h = el.clientHeight; if (h > 0) setHeight(h); };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fill, ref]);
   const btn = (v: "chart" | "table", label: string) => (
     <button type="button" aria-pressed={view === v} onClick={() => setView(v)}
       style={{
@@ -113,17 +132,20 @@ export default function ChartFrame({ title, subtitle, legend = [], table, childr
       }}>{label}</button>
   );
   return (
-    <section style={{ border: "1px solid var(--ut-grid)", background: "var(--ut-surface)", padding: "8px 10px 7px", minWidth: 0 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+    <section style={{
+      border: "1px solid var(--ut-grid)", background: "var(--ut-surface)", padding: "8px 10px 7px", minWidth: 0,
+      ...(fill ? { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 } : null),
+    }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
         <h3 style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 12, fontWeight: 700, color: "var(--ut-ink)" }}>{title}</h3>
         <span style={{ display: "inline-flex", gap: 3 }}>{btn("chart", "图表")}{btn("table", "数据表")}</span>
       </div>
-      {subtitle && <div style={{ fontSize: 10, color: "var(--ut-muted)", marginTop: 1 }}>{subtitle}</div>}
+      {subtitle && <div style={{ fontSize: 10, color: "var(--ut-muted)", marginTop: 1, flexShrink: 0 }}>{subtitle}</div>}
       {view === "chart" && <Legend items={legend} />}
-      <div ref={ref} style={{ marginTop: 4, minWidth: 0 }}>
-        {view === "chart" ? children(width) : <DataTable data={table} caption={title} />}
+      <div ref={ref} style={fill ? { marginTop: 4, minWidth: 0, flex: 1, minHeight: 0 } : { marginTop: 4, minWidth: 0 }}>
+        {view === "chart" ? children(width, height) : <DataTable data={table} caption={title} />}
       </div>
-      {footnote && <div style={{ fontSize: 9.5, color: "var(--ut-muted)", marginTop: 4, lineHeight: 1.5 }}>{footnote}</div>}
+      {footnote && <div style={{ fontSize: 9.5, color: "var(--ut-muted)", marginTop: 4, lineHeight: 1.5, flexShrink: 0 }}>{footnote}</div>}
     </section>
   );
 }

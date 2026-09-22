@@ -19,9 +19,16 @@ export interface YearOverlayProps {
   digits?: number;
   baseFrom?: number;
   baseTo?: number;
+  /** 由外部容器（可拖动缩放的浮窗）撑满高度时打开，透传给 ChartFrame——参见其 fill 说明。 */
+  fill?: boolean;
 }
 
-const H = 210;
+const H_DEFAULT = 210;
+const H_MIN = 160;
+// SVG 上下的控件行/横轴说明/统计小结所占的估算高度：fill 模式下从容器实测高度里减掉
+// 这部分，剩下的才是 SVG 真正能画多高。是估算不是像素精确——宁可略保守留一点余量，
+// 也不要让文字被挤出可视区域。
+const CHROME_H = 130;
 const M = { l: 42, r: 10, t: 8, b: 24 };
 const MONTH_START = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
 const DAYS = 366;
@@ -39,7 +46,7 @@ function pathOf(values: (number | null)[], x: (d: number) => number, y: (v: numb
   return d;
 }
 
-export default function YearOverlayChart({ title, unit, years, source, note, digits = 2, baseFrom = 1991, baseTo = 2020 }: YearOverlayProps) {
+export default function YearOverlayChart({ title, unit, years, source, note, digits = 2, baseFrom = 1991, baseTo = 2020, fill = false }: YearOverlayProps) {
   const sorted = useMemo(() => [...years].sort((a, b) => a.year - b.year), [years]);
   const summary = useMemo(() => summarizeToday(sorted, baseFrom, baseTo), [sorted, baseFrom, baseTo]);
   const baseline = useMemo(() => baselineByDay(sorted, baseFrom, baseTo, DAYS), [sorted, baseFrom, baseTo]);
@@ -84,10 +91,11 @@ export default function YearOverlayChart({ title, unit, years, source, note, dig
   return (
     <ChartFrame title={`${title}：逐年同日对比（${unit}）`}
       subtitle={sorted.length ? `${sorted[0].year}–${sorted[sorted.length - 1].year} 共 ${sorted.length} 年 · 灰带 = ${baseFrom}–${baseTo} 各年逐日最高/最低，灰线 = 均值` : "无数据"}
-      table={table}
+      table={table} fill={fill}
       footnote={<SourceNote name={source.name} url={source.url} fetchedAt={source.fetchedAt} extra={note} />}>
-      {(width) => {
+      {(width, availH) => {
         const W = Math.max(240, width);
+        const H = fill && availH ? Math.max(H_MIN, availH - CHROME_H) : H_DEFAULT;
         const plotW = W - M.l - M.r;
         let lo = Infinity, hi = -Infinity;
         const eat = (v: number | null | undefined) => { if (v != null && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } };
