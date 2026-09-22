@@ -152,7 +152,11 @@ class OpenMeteoClient:
             "hourly": ",".join(self.HOURLY_PARAMS),
             "daily": ",".join(self.DAILY_PARAMS),
             "forecast_hours": min(forecast_hours, 168),
-            "timezone": "UTC",
+            # 之前固定用 "UTC"：hourly/daily 的 time 字符串都是 UTC 时刻，但 48 小时气象图
+            # 直接把 "HH" 当作该地点的本地小时显示，等于把 UTC 小时误标成本地小时——离 UTC
+            # 越远的地点（如东京 UTC+8/+9）偏差越大。改成 "auto"（与 location-detail 端点一致）
+            # 后，Open-Meteo 直接按该经纬度的时区返回本地时刻字符串，前端无需再做时区换算。
+            "timezone": "auto",
         }
 
         # 部分网络下 api.open-meteo.com 时通时断，重试 2 次（短超时快速失败，总耗时 < 前端超时）
