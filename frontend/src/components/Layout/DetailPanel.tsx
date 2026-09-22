@@ -8,6 +8,7 @@ import { fetchShipDetail } from "../../api/ships";
 import { fetchCurrentWeather, fetchWeatherForecast, fetchAirQuality, fetchMarine } from "../../api/weather";
 import { weekdayZh } from "../../utils/weatherTime";
 import Meteogram from "./Meteogram";
+import PointWeatherHistory from "./PointWeatherHistory";
 import apiClient from "../../api/client";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import type { AircraftMeta, ShipDetail, CurrentWeather, ForecastResponse, RadioStation, TvChannel } from "../../types";
@@ -1069,6 +1070,10 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
           })}
         </>
       )}
+
+      <SectionTitle>历史气象参考</SectionTitle>
+      <PointWeatherHistory lat={lat} lon={lon} />
+
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
         数据来自 Open-Meteo
       </div>

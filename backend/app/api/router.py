@@ -35,6 +35,7 @@ from app.api.v1.climate import router as climate_router
 from app.api.v1.localdata import router as localdata_router
 from app.api.v1.typhoon_history import router as typhoon_history_router
 from app.api.v1.urban_thermal import router as urban_thermal_router
+from app.api.v1.weather_history import router as weather_history_router
 from app.api.v1.weather import router as weather_router
 from app.api.v1.wildfire_simulation import router as wildfire_simulation_router
 
@@ -71,5 +72,6 @@ api_v1_router.include_router(urban_thermal_router)
 api_v1_router.include_router(climate_router)
 api_v1_router.include_router(localdata_router)
 api_v1_router.include_router(typhoon_history_router)
+api_v1_router.include_router(weather_history_router)
 api_v1_router.include_router(status_router)
 api_v1_router.include_router(api_keys_router)
