@@ -8,6 +8,7 @@ import { fetchShipDetail } from "../../api/ships";
 import { fetchCurrentWeather, fetchWeatherForecast, fetchAirQuality, fetchMarine } from "../../api/weather";
 import { weekdayZh } from "../../utils/weatherTime";
 import Meteogram from "./Meteogram";
+import SoundingChart from "./SoundingChart";
 import PointWeatherHistory from "./PointWeatherHistory";
 import apiClient from "../../api/client";
 import { useBroadcastStore } from "../../store/broadcastStore";
@@ -970,6 +971,9 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
           })}
         </>
       )}
+
+      <SectionTitle>模式探空预报</SectionTitle>
+      <SoundingChart lat={lat} lon={lon} placeName={cityName || addr.country || place?.display_name || null} />
 
       <SectionTitle>历史气象参考</SectionTitle>
       <PointWeatherHistory lat={lat} lon={lon} placeName={cityName || addr.country || place?.display_name || null} />

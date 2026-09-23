@@ -123,8 +123,13 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **历史气象参考**：同一位置逐年同日对比（最高温/最低温/降水/湿度/风速），默认今年 + 最近 15 年
   基线均值带，可自由添加更早年份叠加对比，标注"今天在 N 年记录中排第几高/百分位/相对基线偏差"；
   数据源 Open-Meteo Archive API（历史）+ Forecast API（当年实测续 16 天预报，图上标出预报起点）
-- 「48 小时气象图」与「历史气象参考」均支持**浮窗放大**（可拖动/可调整大小，Esc 或点击关闭；
-  图表随浮窗竖向拉伸真正撑满而非留白），浮窗标注采样地点/经纬度/数据时间
+- **模式探空预报（Skew-T log-P）**：地面 + 19 个标准等压面（1000→30 hPa）的温度/露点剖面曲线 +
+  每层风羽（短划=5kt 长划=10kt 三角旗=50kt），悬停任意高度同时读出气压/海拔/温度/露点/风速风向
+  （相邻两层间线性插值，读数与曲线折线段完全对应）；数据源 Open-Meteo Forecast API 的
+  `current`(地面实况) + `hourly` 逐等压面场；不算 LCL/CCL/CAPE 等衍生参数（需要完整气块抬升
+  轨迹与环境曲线求交点，算错比不算更糟，留给后续版本）
+- 「48 小时气象图」「模式探空预报」「历史气象参考」均支持**浮窗放大**（可拖动/可调整大小，
+  Esc 或点击关闭；图表随浮窗竖向拉伸真正撑满而非留白），浮窗标注采样地点/经纬度/数据时间
 - **「气候」侧栏面板**（原「气象」标签）：
   - 概览：温室气体（CO₂/CH₄/N₂O）、全球气温距平、ERA5 全球日均气温、OISST 海表温度、
     北极海冰、海洋热含量、全球碳排放共 9 张指标卡（含迷你趋势线与较 10 年前变化），
@@ -489,7 +494,7 @@ Copy-Item .env.example .env
 | 全球气候 | `/api/v1/climate` | `/overview`（CO2/CH4/N2O、全球温度距平、ERA5 气温、OISST 海温、北极海冰、海洋热含量、全球排放；海平面暂无可靠源，如实标注）、`/series/{id}`、`/emissions/top`、`/air-quality`（40 城 PM2.5/US AQI，Open-Meteo CAMS 模式值）；数据首次访问时缓存到 `backend/data/local/` |
 | 历史台风 | `/api/v1/typhoons/history` | `/status` `/search` `/seasons` `/{sid}`；数据为 NOAA IBTrACS v04r01 1980 年至今（约 4800 个风暴），需先在「本地数据」标签下载并构建本地索引（约 144 MB，构建后约 35 MB） |
 | 本地数据 | `/api/v1/localdata` | `/datasets` `/datasets/{id}/download` `/progress` `/check`（对比上游 ETag 判断是否有更新，无法判断时返回 null） `DELETE /datasets/{id}` |
-| 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存） |
+| 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存）、`/sounding`（模式探空 Skew-T：地面 + 19 个标准等压面的温度/露点/风速风向剖面，Open-Meteo Forecast API，按经纬度缓存 30 分钟） |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索） |
 | 地点 | `/api/v1/places` | 地名搜索、逆地理编码、附近 POI |
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情 |
