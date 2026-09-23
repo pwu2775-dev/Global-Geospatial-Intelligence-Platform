@@ -66,7 +66,7 @@ export default function StatusBar() {
         {failing.length > 0 && (
           <>
             <span
-              title={`数据源异常：\n${failing.map(([id, s]) => `· ${LAYER_ZH[id] ?? id}：${s.message ?? "加载失败"}`).join("\n")}`}
+              title={`数据源异常：\n${failing.map(([id, s]) => `· ${LAYER_ZH[id]?.name ?? id}：${s.message ?? "加载失败"}`).join("\n")}`}
               style={{
                 display: "flex", alignItems: "center", gap: 5, cursor: "help",
                 color: "var(--critical)", fontWeight: 600, letterSpacing: "0.04em",
