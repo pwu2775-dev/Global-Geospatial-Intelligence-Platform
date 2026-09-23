@@ -31,6 +31,30 @@ describe("SkewT", () => {
     expect(screen.getByRole("img", { name: /模式探空图/ })).toBeTruthy();
     expect(screen.getByText("温度")).toBeTruthy();
     expect(screen.getByText("露点")).toBeTruthy();
+    expect(screen.getByText("地面气块干绝热线")).toBeTruthy();
+    expect(screen.getByText("干绝热线网格")).toBeTruthy();
+  });
+
+  it("画出从地面抬升的高亮干绝热线，且经过地面数据点本身", () => {
+    const { container } = render(<SkewT surface={surface} levels={levels()} />);
+    const parcelLine = container.querySelector('polyline[stroke="#5ec87a"]');
+    expect(parcelLine).not.toBeNull();
+    // 干绝热线网格（背景，橙色虚线）至少画出一条以上
+    const gridAdiabats = container.querySelectorAll('polyline[stroke="#c98a4a"]');
+    expect(gridAdiabats.length).toBeGreaterThan(0);
+  });
+
+  it("温度/露点曲线的折线端点与对应的数据点圆圈完全重合（不该有 6px 的错位）", () => {
+    const { container } = render(<SkewT surface={surface} levels={levels()} />);
+    const tempPath = container.querySelector('path[stroke="#f8704a"]')!;
+    const d = tempPath.getAttribute("d")!;
+    // 折线第一个点（allPoints[0]，气压最大即地面）应与地面数据圆圈的 cy 一致
+    const dots = [...container.querySelectorAll('circle[fill="#f8704a"]')];
+    const firstDotCy = Number(dots[0].getAttribute("cy"));
+    const firstPathY = Number(d.slice(1).split("L")[0].split(",")[1]); // 去掉开头的 "M"
+    // path 坐标经过 toFixed(1) 四舍五入，只需精确到 0.1px（不是要验证浮点精度，
+    // 是要验证没有整倍数 TOP_PAD=6px 那种量级的系统性错位）
+    expect(firstPathY).toBeCloseTo(firstDotCy, 1);
   });
 
   it("缺失露点的层不参与露点曲线但不影响温度曲线（不编造数据）", () => {

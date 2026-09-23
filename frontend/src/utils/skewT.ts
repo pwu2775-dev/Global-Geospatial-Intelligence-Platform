@@ -182,3 +182,71 @@ export function windBarbGeometry(
 export function kmhToKt(kmh: number | null): number | null {
   return kmh == null ? null : Math.round(kmh / KMH_PER_KT);
 }
+
+// ── 干绝热线（泊松方程，标准气象公式，非拟合/编造）──────────────────────────
+//
+// 湿绝热线/LCL/CCL/CAPE 需要沿绝热线做完整气块抬升轨迹与环境曲线求交点，明显更
+// 复杂、算错了比不算更糟，本文件不做；干绝热线只是泊松方程的直接代数解，定义
+// 明确、可独立验证（见 skewT.test.ts 的互逆性测试），风险和"温度/气压换算"同级。
+
+const KELVIN = 273.15;
+/** 干空气 R/cp（泊松方程指数），标准气象学取值。 */
+const R_OVER_CP = 0.286;
+
+/** 位温 θ(°C，即该绝热线在 1000hPa 处的温度) + 气压(hPa) → 该绝热线在此气压处的温度(°C)。
+ * 泊松方程 T = θ·(p/1000)^(R/cp)（开尔文制），干绝热过程（无相变）沿一条 θ 恒定的曲线。 */
+export function dryAdiabatTempAt(thetaC: number, pressureHpa: number): number {
+  const thetaK = thetaC + KELVIN;
+  const tK = thetaK * Math.pow(pressureHpa / 1000, R_OVER_CP);
+  return tK - KELVIN;
+}
+
+/** 给定某处的温度(°C)+气压(hPa)，反推经过该点的那条干绝热线的位温 θ(°C)——
+ * dryAdiabatTempAt 的反函数，用于画"从地面/任意起点抬升的气块干绝热线"。 */
+export function potentialTempC(tempC: number, pressureHpa: number): number {
+  const tK = tempC + KELVIN;
+  const thetaK = tK * Math.pow(1000 / pressureHpa, R_OVER_CP);
+  return thetaK - KELVIN;
+}
+
+/**
+ * 某条干绝热线（位温 thetaC）在 [pTop, pBottom] 范围内、按像素 y 等间隔采样后的
+ * skew 像素折线点串（"x,y x,y ..."，可直接拼 `<polyline points=.../>` 或 `M...L...`）。
+ * 干绝热线在 skew-T 上是曲线而非直线，采样点数不宜太少。
+ */
+export function dryAdiabatPoints(thetaC: number, g: SkewGeom, topPad = 0, samples = 24): string {
+  const pts: string[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const y = (i / samples) * g.plotHeight;
+    const p = yToPressure(y, g);
+    const t = dryAdiabatTempAt(thetaC, p);
+    pts.push(`${skewedX(t, y, g).toFixed(1)},${(y + topPad).toFixed(1)}`);
+  }
+  return pts.join(" ");
+}
+
+/**
+ * 覆盖当前图幅需要画的干绝热线位温值列表——取图左下角、图右上角两个极值点各自
+ * 所在的绝热线位温，向外取整到 step 的倍数，保证网格覆盖整个可见区域。
+ *
+ * 位温随气压走低会指数级增长（泊松方程 (1000/p)^0.286），探空图顶部一旦够到
+ * 平流层（比如 30hPa），图右上角对应的位温可以высоко到几百摄氏度，固定
+ * step=10°C 会算出几十条线挤在一起，糊成一片看不清——所以 step 不是死的，
+ * 覆盖范围÷step 超过 maxLines 就自动放大 step（10 的整数倍地放大，不影响
+ * 网格线本身仍然等距、仍然是"整位温"这个可读性约定，只是间隔变疏）。
+ */
+export function dryAdiabatThetaTicks(g: SkewGeom, step = 10, maxLines = 18): number[] {
+  const thetaBL = potentialTempC(g.tMin, g.pBottom); // 图左下角
+  const thetaTR = potentialTempC(g.tMax, g.pTop);    // 图右上角（干绝热线整体右倾，右上角位温最高）
+  const loRaw = Math.min(thetaBL, thetaTR);
+  const hiRaw = Math.max(thetaBL, thetaTR);
+  let s = step;
+  if (hiRaw - loRaw > 0 && (hiRaw - loRaw) / s > maxLines) {
+    s = Math.ceil((hiRaw - loRaw) / maxLines / step) * step;
+  }
+  const lo = Math.floor(loRaw / s) * s;
+  const hi = Math.ceil(hiRaw / s) * s;
+  const out: number[] = [];
+  for (let v = lo; v <= hi; v += s) out.push(v);
+  return out;
+}

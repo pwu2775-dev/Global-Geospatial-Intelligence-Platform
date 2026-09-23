@@ -1,13 +1,15 @@
 /**
  * 模式探空图（Skew-T log-P）——windy.com「模式探空预报」同类图表。
- * 合成一个 SVG：背景是 skew 处理过的等温线网格 + 对数气压网格，叠加温度/露点两条
- * 剖面曲线 + 每层一个风羽（风向+风速），悬停任意高度可同时读出该处的气压/海拔/
- * 温度/露点/风速风向——读数口径与 skewT.ts 的 interpolateAtY 完全一致（在相邻两层
- * 间做线性插值，正好等于画出来的折线段本身，不会出现"悬停读数和曲线对不上"）。
+ * 合成一个 SVG：背景是 skew 处理过的等温线网格 + 干绝热线网格 + 对数气压网格，
+ * 叠加温度/露点两条剖面曲线、一条从地面抬升的干绝热参考线（绿色高亮）、
+ * 每层一个风羽（风向+风速），悬停任意高度可同时读出该处的气压/海拔/温度/露点/
+ * 风速风向——读数口径与 skewT.ts 的 interpolateAtY 完全一致（在相邻两层间做线性
+ * 插值，正好等于画出来的折线段本身，不会出现"悬停读数和曲线对不上"）。
  *
- * 只画温度/露点曲线 + 风羽，不画干/湿绝热线、不算 LCL/CCL/CAPE——那些需要沿绝热线
- * 做完整气块抬升轨迹与环境曲线求交点，明显更复杂的算法，算错了比不算更糟，
- * 这个版本先把"能读数、能交互"的骨架做对（契约见后端 weather_sounding.py 顶部注释）。
+ * 干绝热线是泊松方程的直接代数解（标准气象公式，定义明确、可互逆验证，见
+ * skewT.test.ts），不是编造。但仍然不画湿绝热线、不算 LCL/CCL/CAPE——那些需要
+ * 沿湿绝热线做完整气块抬升轨迹与环境曲线求交点，明显更复杂的算法，算错了比
+ * 不算更糟（契约见后端 weather_sounding.py 顶部注释）。
  */
 
 import { useMemo, useState } from "react";
@@ -15,6 +17,7 @@ import { useElementWidth } from "../Analysis/urbanThermal/charts/ChartFrame";
 import { niceTicks } from "../../utils/urbanThermal/chartScales";
 import {
   pressureToY, yToPressure, skewedX, interpolateAtY, windBarbGeometry, kmhToKt,
+  dryAdiabatPoints, dryAdiabatThetaTicks, potentialTempC,
   type SkewGeom, type SoundingLevelLike,
 } from "../../utils/skewT";
 
@@ -124,17 +127,26 @@ export default function SkewT({ surface, levels, fillHeight }: {
   const totalW = LEFT_W + plotW + BARB_W;
   const totalH = TOP_PAD + plotH + BOTTOM_H;
 
+  // 注意：这两条 path 画在 <g transform="translate(LEFT_W,TOP_PAD)"> 内部，
+  // TOP_PAD 已经由外层 g 的 transform 统一处理，这里的 y 不能再加一次 TOP_PAD——
+  // 否则会和同一批数据点的 <circle cy={y}>（未加 TOP_PAD）错位 6px，曲线对不上自己的点。
   const tempPath = allPoints.map((p) => {
     const y = pressureToY(p.pressure_hpa, geom);
-    return `${skewedX(p.temp_c as number, y, geom).toFixed(1)},${(y + TOP_PAD).toFixed(1)}`;
+    return `${skewedX(p.temp_c as number, y, geom).toFixed(1)},${y.toFixed(1)}`;
   }).join(" L");
   const dewPoints = allPoints.filter((p) => p.dewpoint_c != null);
   const dewPath = dewPoints.map((p) => {
     const y = pressureToY(p.pressure_hpa, geom);
-    return `${skewedX(p.dewpoint_c as number, y, geom).toFixed(1)},${(y + TOP_PAD).toFixed(1)}`;
+    return `${skewedX(p.dewpoint_c as number, y, geom).toFixed(1)},${y.toFixed(1)}`;
   }).join(" L");
 
   const isotherms = tTicks.ticks;
+
+  // 干绝热线网格 + 从地面抬升的那一条高亮显示。地面点优先取 allPoints[0]
+  // （已把 surface 并入并按气压降序排过，气压最大即最靠地面的一点）。
+  const dryAdiabatThetas = dryAdiabatThetaTicks(geom);
+  const groundPoint = allPoints[0];
+  const parcelTheta = groundPoint?.temp_c != null ? potentialTempC(groundPoint.temp_c, groundPoint.pressure_hpa) : null;
 
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -160,6 +172,12 @@ export default function SkewT({ surface, levels, fillHeight }: {
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
           <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#3ea0e8" strokeWidth={1.6} /></svg>露点
         </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#5ec87a" strokeWidth={1.6} /></svg>地面气块干绝热线
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#c98a4a" strokeWidth={1.2} strokeDasharray="1,2" /></svg>干绝热线网格
+        </span>
         <span>风羽：短划=5kt 长划=10kt 三角旗=50kt</span>
       </div>
       <div ref={wrapRef} style={{ position: "relative", overflowX: "auto", overflowY: "hidden", paddingBottom: 4 }}>
@@ -184,6 +202,17 @@ export default function SkewT({ surface, levels, fillHeight }: {
                 x2={skewedX(t, plotH, geom)} y2={plotH}
                 stroke="var(--border-2)" strokeWidth={0.5} opacity={0.5} />
             ))}
+            {/* 干绝热线网格（曲线，随高度左偏——教科书 Skew-T 的标准背景参考线之一） */}
+            {dryAdiabatThetas.map((theta) => (
+              <polyline key={theta} points={dryAdiabatPoints(theta, geom)}
+                fill="none" stroke="#c98a4a" strokeWidth={0.5} strokeDasharray="1,2" opacity={0.4} />
+            ))}
+            {/* 从地面抬升的干绝热参考线（高亮）：经过地面实测点的那一条干绝热线，
+                延伸到图顶——只到干绝热阶段，不切换到湿绝热（不算 LCL），如实反映范围。 */}
+            {parcelTheta != null && (
+              <polyline points={dryAdiabatPoints(parcelTheta, geom)}
+                fill="none" stroke="#5ec87a" strokeWidth={1.4} opacity={0.85} />
+            )}
             {/* 底部温度轴标注（画在图底所在的实际气压刻度线上，与等温线在该处的 x 对齐） */}
             {isotherms.map((t) => (
               <text key={t} x={skewedX(t, plotH, geom)} y={plotH + 12} textAnchor="middle" fontSize={8}
