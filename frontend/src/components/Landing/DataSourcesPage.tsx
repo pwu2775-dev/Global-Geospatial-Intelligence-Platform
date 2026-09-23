@@ -1,0 +1,349 @@
+/**
+ * 「数据源与覆盖」子页面——登录页「数据源与覆盖」按钮此前只是 `scrollIntoView` 到
+ * 登录页自己底部那条数据源页脚，而登录页在绝大多数视口高度下本来就不产生滚动
+ * （`.ggipl-page` 固定 100dvh），点击等于什么都没发生。这里做成一个真正独立的
+ * 子页面（复用 `useUIStore` 的顶层 view 状态机，和登录页/地图页同一套切换方式），
+ * 正常滚动、按领域分类列出本项目实际接入的全部公开数据源及其覆盖范围/授权说明——
+ * 内容全部整理自 README「数据源」「功能特性」两节已核实过的表述，不新编来源或
+ * 夸大覆盖范围。
+ *
+ * 视觉语言沿用登录页：近黑背景、等宽字体 HUD、白/磷光绿强调色、线框 SVG 图标。
+ */
+
+import { useUIStore } from "../../store/uiStore";
+import { ICON } from "./LandingPage";
+
+// 补充登录页 ICON 字典里没有的几个领域图标，风格保持一致：24×24、line-art、无填充。
+const EXTRA_ICON: Record<string, string> = {
+  basemap: "M12 2 L22 7 L12 12 L2 7 Z M2 12 L12 17 L22 12 M2 17 L12 22 L22 17",
+  aviation: "M22 2 L11 13 M22 2 L15 22 L11 13 L2 9 Z",
+  maritime: "M4 18 L20 18 L18 22 H6 Z M6 18 V9 H18 V18 M9 9 V4 H15 V9 M12 2 V4",
+  power: "M13 2 L4 14 H11 L9 22 L20 9 H13 Z",
+  space: "M12 12 m-2.3 0 a2.3 2.3 0 1 0 4.6 0 a2.3 2.3 0 1 0 -4.6 0 M2 12 a10 4.2 0 1 0 20 0 a10 4.2 0 1 0 -20 0 M17 6 L20 3 M4 21 L7 18",
+  camera: "M4 8 H8 L10 5 H14 L16 8 H20 V19 H4 Z M12 15 m-3.4 0 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0",
+  admin: "M12 2 C7.6 2 4.5 5.4 4.5 9.4 C4.5 15 12 22 12 22 C12 22 19.5 15 19.5 9.4 C19.5 5.4 16.4 2 12 2 Z M12 9.4 m-2.6 0 a2.6 2.6 0 1 0 5.2 0 a2.6 2.6 0 1 0 -5.2 0",
+  climate: "M10.5 3 V13.6 a3.6 3.6 0 1 0 4 0 V3 a2 2 0 0 0 -4 0 Z M12.5 6.5 V13.6",
+};
+
+interface SourceItem { name: string; note: string }
+interface SourceCategory { icon: string; title: string; items: SourceItem[] }
+
+const CATEGORIES: SourceCategory[] = [
+  {
+    icon: "basemap", title: "底图与影像",
+    items: [
+      { name: "CARTO / ESRI / OSM", note: "暗色·Positron·卫星影像·地形·标准底图，免密钥" },
+      { name: "Sentinel-2 无云合成（EOX）", note: "约 10m 分辨率，免密钥，非商用" },
+      { name: "NASA GIBS 近实时真彩", note: "含真实云层，逐日更新，免密钥" },
+      { name: "MapTiler", note: "HD 卫星/地形，需密钥，支持多密钥逗号分隔轮询容错" },
+      { name: "Bing Maps 卫星影像（Microsoft）", note: "需免费密钥，后端代理转换 quadkey 瓦片地址" },
+      { name: "Esri Wayback", note: "约 195+ 历史发布批次，可逐格标注真实拍摄日期" },
+      { name: "天地图（国家基础地理信息中心）", note: "官方现行边界注记，非中立参考，需服务端配置密钥" },
+    ],
+  },
+  {
+    icon: "aviation", title: "航空",
+    items: [
+      { name: "OpenSky Network", note: "实时 ADS-B 位置；机场到/离港列表需免费 OAuth2 注册" },
+      { name: "adsbdb", note: "机型全称/照片/注册运营方增强信息" },
+      { name: "LiveATC", note: "机场管制塔实时音频频道，覆盖以美国及主要机场为主" },
+      { name: "VATSIM", note: "在线虚拟管制席位、呼号/频率/ATIS 文本" },
+    ],
+  },
+  {
+    icon: "maritime", title: "海事",
+    items: [
+      { name: "AISStream", note: "实时 AIS 船舶位置，需密钥" },
+      { name: "PortWatch（IMF）", note: "全球港口在港船舶统计与中断事件，卫星 AIS 日级估算" },
+    ],
+  },
+  {
+    icon: "track", title: "陆路交通实时",
+    items: [
+      { name: "OVapi（GTFS-RT）", note: "荷兰全国列车/地铁/有轨电车/公交实时位置" },
+      { name: "Digitraffic / Fintraffic", note: "芬兰铁路实时列车位置 + 公路 TMS 交通传感器" },
+      { name: "CityBikes", note: "全球共享单车网络与站点实时可用车位" },
+      { name: "TomTom", note: "道路拥堵矢量瓦片 + 事故/施工检索，需密钥" },
+      { name: "Transitland", note: "全球公交/地铁 GTFS 聚合检索，需密钥，覆盖取决于当地是否公开发布" },
+      { name: "OSRM（project-osrm.org）", note: "人员疏散推演与路线规划的道路网络路由，公共演示服务器" },
+    ],
+  },
+  {
+    icon: "weather", title: "气象与海洋",
+    items: [
+      { name: "Open-Meteo", note: "当前/预报/历史归档/海洋网格/空气质量/GloFAS 洪水/探空等压面，免密钥" },
+      { name: "OpenWeatherMap", note: "气象覆盖瓦片：云量/降水/温度/气压" },
+      { name: "NOAA CO-OPS", note: "美国验潮站实时潮位与高低潮预测" },
+      { name: "NASA GIBS", note: "两极海冰范围（AMSR2）" },
+      { name: "ArcGIS Active Hurricanes / GDACS", note: "活跃气旋路径，前者主源、后者回退" },
+      { name: "NOAA IBTrACS v04r01", note: "历史台风 1980 年至今，约 4800 个风暴，本地库需手动下载构建" },
+    ],
+  },
+  {
+    icon: "climate", title: "全球气候",
+    items: [
+      { name: "NOAA GML", note: "CO₂ / CH₄ / N₂O 温室气体本底观测" },
+      { name: "NASA GISTEMP", note: "全球气温距平" },
+      { name: "Climate Reanalyzer", note: "ERA5 全球日均气温、OISST 全球海表温度" },
+      { name: "NSIDC v4.0", note: "北极海冰范围（v3.0 已停止更新）" },
+      { name: "Our World in Data", note: "分国碳排放（总量/人均）" },
+    ],
+  },
+  {
+    icon: "power", title: "能源与电力",
+    items: [
+      { name: "OpenInfraMap", note: "全球输电网（按电压着色）、变电站、电厂、油气管道" },
+      { name: "EIA", note: "美国精选 40 个平衡区域，实时负荷与发电构成" },
+      { name: "Carbon Intensity API", note: "英国全国口径实时负荷/发电构成/碳强度" },
+    ],
+  },
+  {
+    icon: "osint", title: "OSINT 信源",
+    items: [
+      { name: "NASA FIRMS", note: "VIIRS 近实时活动火点" },
+      { name: "USGS", note: "24 小时地震目录" },
+      { name: "Smithsonian 全新世火山计划", note: "全球火山静态目录" },
+      { name: "GDELT", note: "全球新闻地理事件（24h）" },
+      { name: "RainViewer", note: "近实时降水雷达" },
+      { name: "abuse.ch", note: "已定位的活跃僵尸网络 C2 服务器" },
+      { name: "OONI", note: "国家级网络干预测量聚合" },
+      { name: "Mapillary", note: "众包街景影像，CC BY-SA 4.0，需密钥" },
+      { name: "Project PLATEAU（国交省）", note: "日本三维城市模型 3D Tiles，仅覆盖日本" },
+      { name: "OSM2World", note: "OSM 生成三维瓦片，覆盖范围仅中欧（约 5.6–16.9°E, 45.1–55.8°N）" },
+      { name: "3dmr.eu（FOSSGIS）", note: "OSM 社区众包三维模型库，全球稀疏点位" },
+      { name: "Element 84 Earth Search", note: "Sentinel-2 逐场景采集目录（STAC）" },
+      { name: "INPE Brazil Data Cube", note: "CBERS-4A/WPM 逐场景目录，覆盖南美洲" },
+      { name: "Vantor Open Data（原 Maxar）", note: "策展式灾害事件影像目录，CC BY-NC 4.0" },
+    ],
+  },
+  {
+    icon: "camera", title: "监控画面",
+    items: [
+      { name: "多国交通局静态快照", note: "约 14 个信源，含港澳/加州/NSW/安大略 511/不列颠哥伦比亚 DriveBC/卡尔加里等" },
+      { name: "公开直播摄像头", note: "人工核实，YouTube 官方 iframe 嵌入播放" },
+    ],
+  },
+  {
+    icon: "economy", title: "经济与金融",
+    items: [
+      { name: "U.S. Treasury FiscalData", note: "联邦债务总额与各期限国债平均利率，免密钥" },
+      { name: "World Bank", note: "主要经济体 GDP / 通胀 / 失业率 / 军费占比，免密钥" },
+      { name: "UN Comtrade", note: "大宗贸易流" },
+      { name: "FRED", note: "宏观利率" },
+    ],
+  },
+  {
+    icon: "recon", title: "网络情报 RECON",
+    items: [
+      { name: "NVD", note: "CVE 漏洞检索" },
+      { name: "blockstream.info / Blockscout", note: "加密钱包地址追踪" },
+      { name: "OpenSanctions / OFAC", note: "全球制裁名单检索" },
+    ],
+  },
+  {
+    icon: "conflict", title: "人道主义与冲突",
+    items: [
+      { name: "ACLED", note: "武装冲突/爆炸/抗议事件，含伤亡，需免费凭据" },
+      { name: "ReliefWeb（UN OCHA）", note: "联合国灾害通报，需免费 appname" },
+      { name: "WHO", note: "疫情通报，按国名解析落图" },
+      { name: "DeepStateMap", note: "乌克兰战线实时占领区" },
+    ],
+  },
+  {
+    icon: "space", title: "太空与科研",
+    items: [
+      { name: "CelesTrak", note: "TLE 轨道根数，客户端 SGP4 实时推算" },
+      { name: "The Space Devs（Launch Library 2）", note: "近期发射计划，免费层严格限流" },
+      { name: "NOAA SWPC", note: "OVATION 极光带预报" },
+      { name: "Macrostrat", note: "全球地质图与分层地质柱，标准地质配色" },
+    ],
+  },
+  {
+    icon: "sim", title: "灾害与事件推演",
+    items: [
+      { name: "核打击 / 地震 / 洪水 / 海啸 / 野火 / 风暴", note: "基于公开发表的效应标度律自行计算，外部数据源均为增强项而非前置条件" },
+    ],
+  },
+  {
+    icon: "broadcast", title: "广播电视与短波",
+    items: [
+      { name: "Radio-Browser", note: "全球电台点，多镜像容错（de2/de1/fr1/nl1/at1）" },
+      { name: "iptv-org / Free-TV", note: "网络电视频道目录" },
+      { name: "KiwiSDR", note: "全球短波接收机，可远程调谐" },
+      { name: "Shoutcast", note: "部分电台音频流" },
+    ],
+  },
+  {
+    icon: "admin", title: "行政区划 / 地名 / 地质",
+    items: [
+      { name: "Natural Earth", note: "国家边界、省/州界" },
+      { name: "Macrostrat", note: "地质图与地层柱（同上，太空与科研栏亦引用）" },
+      { name: "Nominatim", note: "地名搜索与逆地理编码代理" },
+      { name: "mledoze/countries", note: "国家元数据" },
+    ],
+  },
+];
+
+/**
+ * 页首正文右侧的留白处（此前完全空着）放大号品牌标——直接用项目现成的官方图标
+ * 矢量源（`public/ggip-favicon.svg`，与 `output/ggip-icon-v4/ggip-scan-orbit.svg`
+ * 字节一致：几何 G + 倾斜地球 + 绿色扫描光束 + 卫星轨道，深色八边形倒角面板），
+ * 不再另画一版装饰图形——favicon/首页角标已经用的就是这一份，同一形象反复出现
+ * 才成立"品牌标"，不是随手加一个好看的图案。
+ */
+function GgipMark() {
+  return (
+    <img className="ggipsrc-mark" src="/ggip-favicon.svg" alt="" aria-hidden
+      width={512} height={512} />
+  );
+}
+
+export default function DataSourcesPage() {
+  const setView = useUIStore((s) => s.setView);
+
+  return (
+    <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-body)" }}>
+      <style>{SOURCES_CSS}</style>
+      <div className="ggipsrc-page">
+        <header className="ggipsrc-hud">
+          <button type="button" className="ggipsrc-back" onClick={() => setView("landing")}>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M10 3 L5 8 L10 13" /></svg>
+            返回首页
+          </button>
+          <span className="ggipsrc-hud-t">GGIP <b>//</b> 数据源与覆盖</span>
+          <button type="button" className="ggipsrc-enter" onClick={() => setView("map")}>进入地图</button>
+        </header>
+
+        <main className="ggipsrc-main">
+          <div className="ggipsrc-hero">
+            <div className="ggipsrc-hero-text">
+              <div className="ggipsrc-eyebrow">DATA SOURCES &amp; COVERAGE</div>
+              <h1 className="ggipsrc-h1">数据源与覆盖</h1>
+              <p className="ggipsrc-lede">
+                本平台聚合数十个公开数据源，按领域分类列于下方；每项均标注其覆盖范围、授权要求与已知限制，
+                不做覆盖范围之外的夸大表述。多数信源免密钥即可使用，部分标注"需密钥"的信源需自行在
+                「密钥」侧栏面板配置免费 API Key 才会启用，未配置时相关图层/面板会明确提示而非静默显示为空。
+                灾害推演模块（核打击/地震/洪水/海啸/野火/风暴）基于公开发表的效应标度律自行计算，
+                外部数据源均为增强项，不是前置依赖。各数据源遵循其自身许可条款，二次使用前请自行核实。
+              </p>
+            </div>
+            <GgipMark />
+          </div>
+
+          <div className="ggipsrc-grid">
+            {CATEGORIES.map((cat) => (
+              <section key={cat.title} className="ggipsrc-cat">
+                <div className="ggipsrc-cat-head">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5" aria-hidden>
+                    <path d={ICON[cat.icon] ?? EXTRA_ICON[cat.icon]} />
+                  </svg>
+                  <h2>{cat.title}</h2>
+                </div>
+                <ul className="ggipsrc-list">
+                  {cat.items.map((it) => (
+                    <li key={it.name}>
+                      <span className="ggipsrc-name">{it.name}</span>
+                      <span className="ggipsrc-note">{it.note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+
+          <div className="ggipsrc-footnote">
+            <p>
+              以上分类为便于浏览按领域整理，同一数据源可能服务多个功能模块（如 Macrostrat 同时用于
+              地质图层与「气象与海洋」右栏位置详情的地层柱）。完整端点与实现细节见项目 README。
+            </p>
+            <div className="ggipsrc-actions">
+              <button className="ggipsrc-cta" onClick={() => setView("map")}>
+                进入地图
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 8 H12 M8 4 L12 8 L8 12" /></svg>
+              </button>
+              <button className="ggipsrc-cta ggipsrc-cta-g" onClick={() => setView("landing")}>返回首页</button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+const SOURCES_CSS = `
+.ggipsrc-page { min-height: 100dvh; display: flex; flex-direction: column; }
+
+.ggipsrc-hud {
+  position: sticky; top: 0; z-index: 8;
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  padding: 10px clamp(20px, 4vw, 80px);
+  border-bottom: 1px solid var(--border);
+  background: rgba(10,10,10,.9); backdrop-filter: blur(8px);
+  font-family: var(--font-mono); font-size: 10px;
+  letter-spacing: 0.1em; color: var(--text-dim);
+}
+.ggipsrc-hud-t { color: var(--text-dim); }
+.ggipsrc-hud-t b { font-weight: 400; color: var(--text-secondary); }
+.ggipsrc-back, .ggipsrc-enter {
+  -webkit-appearance: none; appearance: none; font: inherit;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  background: none; border: 1px solid var(--border-strong); color: var(--text-secondary);
+  padding: 5px 10px; letter-spacing: 0.06em; transition: border-color .15s, color .15s;
+}
+.ggipsrc-back:hover, .ggipsrc-enter:hover { border-color: var(--live); color: var(--live); }
+.ggipsrc-enter { color: var(--live); border-color: var(--live); }
+
+.ggipsrc-main { flex: 1; padding: clamp(24px, 5vh, 56px) clamp(20px, 4vw, 80px) 60px; }
+
+.ggipsrc-hero {
+  display: flex; align-items: center; justify-content: space-between; gap: clamp(24px, 5vw, 64px);
+  margin-bottom: clamp(28px, 5vh, 48px);
+}
+.ggipsrc-hero-text { max-width: 640px; flex: 1 1 480px; }
+.ggipsrc-eyebrow {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.4em;
+  color: var(--accent-cyan); display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+}
+.ggipsrc-eyebrow::before { content: ""; width: 26px; height: 1px; background: var(--accent-cyan); opacity: .7; }
+.ggipsrc-h1 { margin: 0; font-size: clamp(26px, 4vw, 40px); font-weight: 800; letter-spacing: -0.01em; }
+.ggipsrc-lede { margin-top: 14px; font-size: 13px; line-height: 1.85; color: var(--text-secondary); }
+
+.ggipsrc-mark {
+  flex: 0 0 auto; width: clamp(140px, 16vw, 220px); height: auto;
+  filter: drop-shadow(0 0 28px rgba(64,245,138,0.16));
+}
+
+.ggipsrc-grid {
+  display: grid; gap: 1px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+}
+.ggipsrc-cat { background: var(--bg); padding: 16px 18px 18px; }
+.ggipsrc-cat-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.ggipsrc-cat-head h2 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.ggipsrc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.ggipsrc-list li { display: flex; flex-direction: column; gap: 2px; }
+.ggipsrc-name { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+.ggipsrc-note { font-size: 10.5px; line-height: 1.55; color: var(--text-dim); }
+
+.ggipsrc-footnote { max-width: 760px; margin-top: clamp(28px, 5vh, 48px); }
+.ggipsrc-footnote p { font-size: 11px; line-height: 1.8; color: var(--text-muted); }
+.ggipsrc-actions { display: flex; gap: 10px; margin-top: 20px; }
+.ggipsrc-cta {
+  font-family: var(--font-body); font-size: 13px; font-weight: 700; letter-spacing: .05em;
+  padding: 10px 22px; cursor: pointer;
+  border: 1px solid var(--live); background: var(--live); color: #0a0a0a;
+  display: inline-flex; align-items: center; gap: 8px;
+  transition: box-shadow .18s, transform .18s;
+}
+.ggipsrc-cta:hover { box-shadow: 0 0 0 1px var(--live), 0 0 20px rgba(68,255,136,.28); transform: translateY(-1px); }
+.ggipsrc-cta-g { border-color: var(--border-strong); background: none; color: var(--text-secondary); font-weight: 500; }
+.ggipsrc-cta-g:hover { border-color: var(--text-dim); color: var(--text); box-shadow: none; }
+
+@media (max-width: 640px) {
+  .ggipsrc-grid { grid-template-columns: 1fr; }
+  .ggipsrc-hud-t { display: none; }
+  .ggipsrc-mark { display: none; }
+}
+`;

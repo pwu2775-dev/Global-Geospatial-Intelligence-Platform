@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useEffect, useState } from "react";
 import LandingPage from "./components/Landing/LandingPage";
+import DataSourcesPage from "./components/Landing/DataSourcesPage";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 import { useApplyAppearance } from "./hooks/useAppearance";
 import { useUIStore } from "./store/uiStore";
@@ -50,6 +51,9 @@ export default function App() {
 
   if (view === "landing") {
     return <ErrorBoundary label="首页"><LandingPage /></ErrorBoundary>;
+  }
+  if (view === "sources") {
+    return <ErrorBoundary label="数据源与覆盖"><DataSourcesPage /></ErrorBoundary>;
   }
   if (!desktopMapSupported) return <DesktopRequired />;
 

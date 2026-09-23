@@ -1,13 +1,14 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../api/client", () => ({
   default: { get: vi.fn(() => Promise.reject(new Error("offline"))) },
 }));
+const setViewSpy = vi.hoisted(() => vi.fn());
 vi.mock("../../store/uiStore", () => ({
-  useUIStore: (selector: (state: { setView: () => void }) => unknown) => selector({ setView: () => {} }),
+  useUIStore: (selector: (state: { setView: typeof setViewSpy }) => unknown) => selector({ setView: setViewSpy }),
 }));
 
 function setMotionPreference(reduced: boolean) {
@@ -50,5 +51,21 @@ describe("Landing media policy", () => {
     const video = view.container.querySelector("video");
     expect(video).toBeTruthy();
     expect(video?.getAttribute("preload")).toBe("metadata");
+  });
+});
+
+describe("Landing 数据源与覆盖 按钮", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    setViewSpy.mockClear();
+  });
+
+  it("点击「数据源与覆盖」跳转到 sources 视图，而不是此前那个在绝大多数视口高度下\
+什么都不做的 scrollIntoView", async () => {
+    setMotionPreference(true); // 跳过视频加载分支，测试只关心按钮行为
+    await renderLanding();
+    fireEvent.click(screen.getByText("数据源与覆盖"));
+    expect(setViewSpy).toHaveBeenCalledWith("sources");
   });
 });

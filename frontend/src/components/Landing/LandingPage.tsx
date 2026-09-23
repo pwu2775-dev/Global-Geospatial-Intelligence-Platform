@@ -291,7 +291,7 @@ function FlightTracks() {
   );
 }
 
-const ICON: Record<string, string> = {
+export const ICON: Record<string, string> = {
   track: "M12 2 L14 9 L21 11 L14 13 L12 20 L10 13 L3 11 L10 9 Z",
   infra: "M4 20 V8 L8 5 L12 8 V20 M12 20 V11 L16 8 L20 11 V20 M2 20 H22",
   conflict: "M12 2 L3 7 V12 C3 17 7 21 12 22 C17 21 21 17 21 12 V7 Z M9 12 L15 12 M12 9 L12 15",
@@ -441,7 +441,7 @@ export default function LandingPage() {
                 进入地图
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 8 H12 M8 4 L12 8 L8 12" /></svg>
               </button>
-              <button className="ggipl-btn ggipl-btn-g" onClick={() => document.querySelector(".ggipl-rail")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" })}>
+              <button className="ggipl-btn ggipl-btn-g" onClick={() => setView("sources")}>
                 数据源与覆盖
               </button>
             </div>

@@ -41,3 +41,18 @@ describe("App map viewport gate", () => {
     expect(workspace.loaded).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("App sources view", () => {
+  afterEach(cleanup);
+  beforeEach(() => workspace.loaded.mockClear());
+
+  it("view === 'sources' 渲染数据源与覆盖页，不受桌面宽度限制门控", async () => {
+    setWidth(390); // 小于 1024px 的地图门控阈值，验证 sources 视图不受这个限制影响
+    useUIStore.setState({ view: "sources" });
+    render(<App />);
+
+    expect(await screen.findByText("数据源与覆盖")).toBeTruthy();
+    expect(screen.queryByText("请使用 PC 浏览器访问")).toBeNull();
+    expect(workspace.loaded).not.toHaveBeenCalled();
+  });
+});
