@@ -11,6 +11,7 @@ import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
 import { computeTerminator, computeTwilightBands } from "../../utils/terminatorBands";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-terminator";
 const FILL = "ggip-terminator-fill";
@@ -47,7 +48,7 @@ export default function TerminatorLayer() {
   // "night" 要素（mode=basic）走硬边配色，高级模式四条暮光带（elev=0/-6/-12/-18）
   // 按高度角分级叠加，两种模式共用同一份静态图层定义，切换开关只需换数据。
   const ensureLayer = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!onRef.current) {
       if (map.getLayer(LINE)) map.removeLayer(LINE);
       if (map.getLayer(FILL)) map.removeLayer(FILL);

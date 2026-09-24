@@ -15,6 +15,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { esc } from "../../utils/html";
 import { showSharedPopup, getSharedPopupElement, closeSharedPopup } from "../../utils/sharedPopup";
 import { formatDD } from "../../utils/coordinateFormat";
+import { styleReady } from "../../utils/styleReady";
 
 export const PIN_SRC = "user-pins-src";
 export const PIN_DOT = "user-pins-dot";
@@ -41,7 +42,7 @@ export default function UserPinsLayer() {
   pinsRef.current = pins;
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has(PIN_LAYER_ID);
     const has = !!map.getLayer(PIN_DOT);
     if (!on) {

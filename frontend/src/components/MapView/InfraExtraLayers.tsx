@@ -14,6 +14,7 @@ import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const ATTR = "© OpenStreetMap (ODbL) · OpenInfraMap (CC-BY)";
 const tiles = (theme: string) => `https://openinframap.org/map/${theme}/{z}/{x}/{y}.pbf`;
@@ -78,7 +79,7 @@ export default function InfraExtraLayers() {
   const activeIds = useMapStore((s) => s.activeLayerIds);
   const idsRef = useRef(activeIds); idsRef.current = activeIds;
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     for (const d of DEFS) {
       const on = idsRef.current.has(d.toggle);
       const has = !!map.getLayer(d.layers[0].id);

@@ -48,6 +48,7 @@ import { useMosaicStore } from "../../store/mosaicStore";
 import { useRegionExportStore } from "../../store/regionExportStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
 import { fetchShipTrack } from "../../api/ships";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -379,7 +380,7 @@ export default function MapInteractions() {
   useEffect(() => {
     if (!map) return;
     const ensure = () => {
-      if (!map.isStyleLoaded()) return;
+      if (!styleReady(map)) return;
       if (!map.getSource(MEAS_SRC)) {
         map.addSource(MEAS_SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({
@@ -502,7 +503,7 @@ export default function MapInteractions() {
   }, [map]);
 
   const redraw = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const sel = selRef.current;
     if (!sel || sel.kind === "weather") { removeTrack(); return; }
     const acc = accRef.current;

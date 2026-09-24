@@ -15,6 +15,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useAnalysisStore, type CoverageFacility } from "../../store/analysisStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-coverage";
 const L_FILL = "ggip-coverage-fill";
@@ -62,7 +63,7 @@ export default function CoverageBuffers() {
   const reconcile = useCallback(() => {
     if (!map) return;
     if (!enabled) { remove(); return; }
-    if (!map.isStyleLoaded()) return;
+    if (!styleReady(map)) return;
     if (map.getSource(SRC)) return;
 
     map.addSource(SRC, { type: "geojson", data: dataRef.current });

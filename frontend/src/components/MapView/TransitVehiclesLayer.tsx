@@ -8,6 +8,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { useMapStore } from "../../store/mapStore";
 import { useTransitStore } from "../../store/transitStore";
 import apiClient from "../../api/client";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-transit-vehicles-src";
 const POINT = "ggip-transit-vehicles-point";
@@ -42,7 +43,7 @@ export default function TransitVehiclesLayer() {
   usePolling(loadVehicles, 60 * 1000, { enabled: active && !!selectedFeedId });
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       if (map.getLayer(POINT)) map.removeLayer(POINT);
       if (map.getSource(SRC)) map.removeSource(SRC);

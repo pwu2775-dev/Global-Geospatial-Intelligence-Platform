@@ -12,6 +12,7 @@ import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-overpass-src";
 const FILL = "ggip-op-fill";
@@ -29,7 +30,7 @@ export default function OverpassLayer() {
   // 结构性、幂等：用 opRef 读取最新查询结果起建，不在图层已存在时重复写入
   // （数据更新交给下方直接由 overpass 变化触发的 effect）。可安全交给中央调度器。
   const ensureLayer = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const data = opRef.current;
     const want = !!(data && data.features.length);
     if (!want) {
@@ -70,7 +71,7 @@ export default function OverpassLayer() {
   // 不挂到中央调度器上（否则每次 styledata/idle 都会重写数据，形成刷新死循环——
   // 这正是此前必须写"故意不加 idle"警告注释的原因）。
   useEffect(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const want = !!(overpass && overpass.features.length);
     if (!want) { ensureLayer(); return; }   // 清空查询结果时走结构性移除
     const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;

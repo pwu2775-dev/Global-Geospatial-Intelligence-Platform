@@ -21,6 +21,7 @@ import {
   type GeoJsonFeatureCollection, type ElevationGridResult, type OverpassBBox,
 } from "../../utils/geoExportFormats";
 import type { MosaicBBox } from "../../utils/tileMosaic";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -53,7 +54,7 @@ function rectRing(bbox: MosaicBBox): number[][] {
 }
 
 function drawShapePreview(map: maplibregl.Map, points: number[][]): void {
-  if (!map.isStyleLoaded() || points.length < 2) return;
+  if (!styleReady(map) || points.length < 2) return;
   const ring = [...points, points[0]];
   const data: GeoJSON.Feature = { type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: {} };
   const src = map.getSource(SHAPE_SRC) as maplibregl.GeoJSONSource | undefined;

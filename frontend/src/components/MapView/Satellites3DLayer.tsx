@@ -24,6 +24,7 @@ import { useMap } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 import {
   type ProjectionSnapshot, hexToRGB01, lngLatToMercXY, projectToSphere,
   projectTileFor3D_JS, clipToContainerPx, snapshotProjection,
@@ -308,7 +309,7 @@ export default function Satellites3DLayer() {
   // 图层增删：add 内部自行判断 isGlobe，故幂等且可安全交给中央调度器；
   // isGlobe 本身是 add 的依赖，投影切换时 add 引用变化会触发调度器立即重跑一次。
   const add = useCallback(() => {
-    if (!map || !map.isStyleLoaded() || !isGlobe) return;
+    if (!map || !styleReady(map) || !isGlobe) return;
     if (map.getLayer(SAT_LAYER_ID)) return;
     try { map.addLayer(buildSatLayer(() => dataRef.current, () => showStemsRef.current, pdRef) as any); } catch { /* */ }
   }, [map, isGlobe]);

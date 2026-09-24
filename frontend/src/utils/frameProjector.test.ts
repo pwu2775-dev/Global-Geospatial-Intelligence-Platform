@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { frameProjector, _resetFrameProjectorCache } from "./frameProjector";
+import { frameProjector, _resetFrameProjectorCache, DEM_SAMPLES_PER_FRAME } from "./frameProjector";
 
 afterEach(() => { vi.restoreAllMocks(); _resetFrameProjectorCache(); });
 
@@ -60,14 +60,45 @@ describe("frameProjector", () => {
     expect(map.terrain.getElevationForLngLat).toHaveBeenCalledTimes(1);
   });
 
-  it("缓存超过有效期后重新查询（DEM 瓦片陆续加载，早期查到的 0 不能一直沿用）", () => {
+  it("单个缓存条目过期后在下次访问时重新查询（DEM 瓦片陆续加载，早期查到的 0 不能一直沿用）", () => {
     const map = fakeMap({ terrain: true });
     let now = 0;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     frameProjector(map)(10, 20);
     now = 5000;
     frameProjector(map)(10, 20);
+    expect(map.terrain.getElevationForLngLat).toHaveBeenCalledTimes(1); // 未过期（最短 8s）
+    now = 20000;
+    frameProjector(map)(10, 20);
     expect(map.terrain.getElevationForLngLat).toHaveBeenCalledTimes(2);
+  });
+
+  it("每帧 DEM 采样有预算：粒子快速跨格时不会一帧里查上百次（倾斜视角实测 205 次/帧、40ms）", () => {
+    const map = fakeMap({ terrain: true, zoom: 10 });
+    const project = frameProjector(map);
+    for (let i = 0; i < 500; i++) project(10 + i * 0.05, 20); // 500 个不同精细格
+    expect(map.terrain.getElevationForLngLat.mock.calls.length).toBeLessThanOrEqual(DEM_SAMPLES_PER_FRAME);
+  });
+
+  it("预算用尽时退回粗网格的高程（同一粗格内的点共用），而不是退回 0 让轨迹掉到海平面", () => {
+    const map = fakeMap({ terrain: true, zoom: 10, elev: () => 3000 });
+    const project = frameProjector(map);
+    for (let i = 0; i < DEM_SAMPLES_PER_FRAME; i++) project(50 + i * 0.05, 20); // 先把预算耗尽
+    const p = project(10.001, 20);                                              // 新精细格，预算已无
+    expect(p.y).toBeCloseTo(20 - 30); // 仍按 3000m 投影（fake 里 y = lat - 高程/100）
+  });
+
+  it("下一帧预算重置，精细格逐步补齐", () => {
+    const map = fakeMap({ terrain: true, zoom: 10 });
+    for (let f = 0; f < 4; f++) {
+      const project = frameProjector(map);
+      for (let i = 0; i < 40; i++) project(10 + i * 0.05, 20);
+    }
+    // 40 个精细格、每帧补 12 个，四帧内全部补齐后不再查询
+    const before = map.terrain.getElevationForLngLat.mock.calls.length;
+    const project = frameProjector(map);
+    for (let i = 0; i < 40; i++) project(10 + i * 0.05, 20);
+    expect(map.terrain.getElevationForLngLat.mock.calls.length).toBe(before);
   });
 
   it("缩放级别变化后网格换算重建，不沿用上一级别的粗网格", () => {

@@ -9,6 +9,7 @@ import { useOoniData } from "../../hooks/useOoniData";
 import { useReconcile } from "../../hooks/useReconcile";
 import { joinOoniCountries } from "../../utils/ooni";
 import { esc } from "../../utils/html";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 const SOURCE = "ggip-ooni-countries-src";
@@ -56,7 +57,7 @@ export default function OoniCountryLayer() {
     const controller = new AbortController();
     boundaries(controller.signal).then((data) => {
       boundaryRef.current = data;
-      if (map?.isStyleLoaded()) updateData();
+      if (styleReady(map)) updateData();
     }).catch(() => { /* API state displays the actionable error. */ });
     return () => controller.abort();
     // updateData intentionally reads refs and is stable for this effect.
@@ -75,7 +76,7 @@ export default function OoniCountryLayer() {
   }, [map]);
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       for (const id of [SELECTED, LINE, OONI_FILL_LAYER]) {
         if (map.getLayer(id)) map.removeLayer(id);

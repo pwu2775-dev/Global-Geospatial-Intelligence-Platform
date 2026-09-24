@@ -9,6 +9,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "bld-src";
 const LAYER = "infrastructure-buildings";
@@ -26,7 +27,7 @@ export default function BuildingsLayer() {
   // 结构性、幂等：自行判断 activeRef，故可安全交给中央调度器在 map 生命周期
   // 事件（styledata/idle）触发时反复调用，不依赖调用方只在"开启时"才调它。
   const ensureLayer = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (activeRef.current) {
       if (!map.getSource(SRC)) map.addSource(SRC, { type: "geojson", data: EMPTY });
       if (!map.getLayer(LAYER)) {

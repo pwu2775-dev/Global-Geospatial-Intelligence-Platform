@@ -7,6 +7,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import type { ShipPosition } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC_ID   = "ggip-ships";
 const LAYER_ID = "ggip-ships-layer";
@@ -59,7 +60,7 @@ export default function ShipLayer() {
   // 结构性、幂等：用 shipsRef 读取最新数据起建，不在图层已存在时重复写入
   // （数据更新交给下方直接由 ships 变化触发的 effect）。可安全交给中央调度器。
   const ensureLayer = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     try {
       if (!showShips) {
         if (map.getLayer(LAYER_ID + "-stopped")) map.removeLayer(LAYER_ID + "-stopped");
@@ -116,7 +117,7 @@ export default function ShipLayer() {
   // 数据更新（setData 驱动）：ships 变化时直接写入，与 map 生命周期事件无关，
   // 不挂到中央调度器上。图层尚未建好时改走 ensureLayer（用最新数据起建）。
   useEffect(() => {
-    if (!map || !showShips || !map.isStyleLoaded()) return;
+    if (!map || !showShips || !styleReady(map)) return;
     const src = map.getSource(SRC_ID) as maplibregl.GeoJSONSource | undefined;
     if (src) src.setData(shipsToGeoJSON(ships));
     else ensureLayer();

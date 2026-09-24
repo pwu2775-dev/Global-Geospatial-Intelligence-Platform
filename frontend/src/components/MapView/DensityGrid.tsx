@@ -11,6 +11,7 @@ import { useMap } from "./MapView";
 import { useDataStore } from "../../store/dataStore";
 import { useAnalysisStore } from "../../store/analysisStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-density";
 const L_FILL = "ggip-density-fill";
@@ -48,7 +49,7 @@ export default function DensityGrid() {
   const reconcile = useCallback(() => {
     if (!map) return;
     if (!enabled) { remove(); return; }
-    if (!map.isStyleLoaded()) return;
+    if (!styleReady(map)) return;
     if (map.getSource(SRC)) return; // 已建
 
     map.addSource(SRC, { type: "geojson", data: dataRef.current });

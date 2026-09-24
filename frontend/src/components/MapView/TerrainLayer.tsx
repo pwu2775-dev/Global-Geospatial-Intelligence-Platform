@@ -12,6 +12,10 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { activeMaptilerKey } from "../../utils/maptilerKeys";
+import { terrainVisiblePx, shouldRenderTerrain } from "../../utils/terrainAuto";
+import { styleReady } from "../../utils/styleReady";
+
+const TERRAIN_EXAGGERATION = 1.5;
 
 const DEM_SRC      = "ggip-dem";
 const HILLSHADE_ID = "ggip-hillshade";
@@ -72,7 +76,7 @@ export default function TerrainLayer() {
   useEffect(() => {
     if (!map) return;
     const apply = () => {
-      if (!map.isStyleLoaded()) return;
+      if (!styleReady(map)) return;
       if (showHillshade) {
         if (!map.getSource(HS_DEM_SRC)) map.addSource(HS_DEM_SRC, awsDemSpec());
         if (!map.getLayer(HS_LAYER)) {
@@ -101,14 +105,33 @@ export default function TerrainLayer() {
   useEffect(() => {
     if (!map) return;
 
+    // 按需渲染：开关保持用户选择，但地形在屏幕上确实看不出来（大陆/全球级、接近正俯视）时
+    // 不让引擎走地形管线——每个图层都要逐地形瓦片渲染一遍纹理，45 图层平移每帧多 ~26ms。
+    // 判定与滞回见 utils/terrainAuto。
+    const reliefVisible = () => {
+      const c = map.getCenter();
+      const px = terrainVisiblePx({ zoom: map.getZoom(), pitch: map.getPitch(), lat: c.lat, exaggeration: TERRAIN_EXAGGERATION });
+      return shouldRenderTerrain(px, !!(map as any).terrain);
+    };
+    const syncTerrain = () => {
+      if (!showTerrain || !map.getSource(DEM_SRC)) return;
+      // 仅在状态需要改变时调用 setTerrain，避免每次 idle/styledata 重复 setTerrain→styledata 死循环
+      const on = !!(map as any).terrain;
+      const want = reliefVisible();
+      if (want && !on) { try { map.setTerrain({ source: DEM_SRC, exaggeration: TERRAIN_EXAGGERATION }); } catch { /* */ } }
+      else if (!want && on) { try { map.setTerrain(null); } catch { /* */ } }
+    };
+    let moveFrame: number | null = null;
+    const onMove = () => {
+      if (moveFrame !== null) return;
+      moveFrame = requestAnimationFrame(() => { moveFrame = null; syncTerrain(); });
+    };
+
     const apply = () => {
-      if (!map.isStyleLoaded()) return;
+      if (!styleReady(map)) return;
       if (showTerrain) {
         if (!map.getSource(DEM_SRC)) map.addSource(DEM_SRC, demSourceSpec());
-        // 仅在尚未设置时调用 setTerrain，避免每次 idle/styledata 重复 setTerrain→styledata 死循环
-        if (!(map as any).terrain) {
-          try { map.setTerrain({ source: DEM_SRC, exaggeration: 1.5 }); } catch { /* */ }
-        }
+        syncTerrain();
         if (!map.getLayer(HILLSHADE_ID)) {
           map.addLayer({
             id: HILLSHADE_ID, type: "hillshade", source: DEM_SRC,
@@ -133,7 +156,11 @@ export default function TerrainLayer() {
     apply();
     map.on("styledata", apply);
     map.on("idle", apply);
-    return () => { map.off("styledata", apply); map.off("idle", apply); };
+    map.on("move", onMove);
+    return () => {
+      map.off("styledata", apply); map.off("idle", apply); map.off("move", onMove);
+      if (moveFrame !== null) cancelAnimationFrame(moveFrame);
+    };
   }, [map, showTerrain, showContours]);
 
   // ── 等高线（MapTiler contours，数据仅在 zoom 9–14 存在）─────────────────────
@@ -151,7 +178,7 @@ export default function TerrainLayer() {
       const key = activeMaptilerKey();
       if (!showContours || !key) { remove(); return; }
       // 仅"新建源/层"需要样式就绪；样式加载中时跳过本次，等 idle/styledata 再补建
-      if (!map.isStyleLoaded()) return;
+      if (!styleReady(map)) return;
 
       if (!map.getSource(CONTOUR_SRC)) {
         try {

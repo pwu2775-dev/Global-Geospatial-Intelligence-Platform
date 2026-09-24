@@ -68,7 +68,8 @@ function fakeMap() {
 }
 
 const renderLayer = (map: any) => render(<MapContext.Provider value={map}><UrbanThermalLayer /></MapContext.Provider>);
-const grid = (map: any) => map.sources.get("ggip-uth-grid").data.features.length;
+// 工具退出后源整个被撤掉（不再常驻空源），视同"格网为空"
+const grid = (map: any) => map.sources.get("ggip-uth-grid")?.data.features.length ?? 0;
 
 describe("UrbanThermalLayer", () => {
   beforeEach(() => {
@@ -77,12 +78,18 @@ describe("UrbanThermalLayer", () => {
   });
   afterEach(cleanup);
 
-  it("无结果时挂载空图层不崩溃；卸载清理全部图层与源", () => {
+  it("工具未启用时不挂任何源与图层（空源也要每帧参与瓦片/地形计算）；启用后建齐；卸载清理全部", () => {
     const map = fakeMap();
     const { unmount } = renderLayer(map);
+    expect(map.layers.size).toBe(0);
+    expect(map.sources.size).toBe(0);
+    act(() => { useUrbanThermalStore.setState({ center: { lat: 39.9, lon: 116.4 } }); });
     expect(map.layers.size).toBe(11);
     expect(map.sources.size).toBe(8);
     expect(grid(map)).toBe(0);
+    act(() => { useUrbanThermalStore.getState().clear(); useUrbanThermalStore.setState({ center: null }); });
+    expect(map.sources.size).toBe(0);
+    act(() => { useUrbanThermalStore.setState({ center: { lat: 39.9, lon: 116.4 } }); });
     unmount();
     expect(map.layers.size).toBe(0);
     expect(map.sources.size).toBe(0);
@@ -205,7 +212,8 @@ describe("UrbanThermalLayer", () => {
     const S = useUrbanThermalStore;
     const click = (map: any, lng: number, lat: number, x = lng * 1000, y = lat * 1000) =>
       act(() => { map.fire("click", { lngLat: { lng, lat }, point: { x, y } }); });
-    const draft = (map: any) => map.sources.get("ggip-uth-draft").data.features;
+    // 工具退出后源整个被撤掉（不再常驻空源），视同"草稿为空"
+    const draft = (map: any) => map.sources.get("ggip-uth-draft")?.data.features ?? [];
 
     it("rect：第一次点击记角点并出现顶点；第二次点击写 drawnArea 并退出绘制", () => {
       const map = fakeMap();

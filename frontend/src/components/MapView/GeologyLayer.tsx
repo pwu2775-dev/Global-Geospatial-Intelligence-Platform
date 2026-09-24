@@ -16,6 +16,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const GEO_SRC = "geology-macrostrat-src";
 const GEO_FILL = "geology-macrostrat-fill";
@@ -34,7 +35,7 @@ export default function GeologyLayer() {
   const onRef = useRef(on); onRef.current = on;
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const want = onRef.current;
     const has = !!map.getLayer(GEO_FILL);
 

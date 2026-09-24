@@ -11,6 +11,7 @@ import { layerStatus } from "../../store/layerStatusStore";
 import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import type { TrafficIncident } from "../../types";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-traffic-incidents";
 const POINTS = "ggip-traffic-incidents-points";
@@ -75,7 +76,7 @@ export default function TrafficIncidentsLayer() {
   const inflightRef = useRef<AbortController | null>(null);
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       for (const id of [LINES, POINTS]) if (map.getLayer(id)) map.removeLayer(id);
       if (map.getSource(SRC)) map.removeSource(SRC);

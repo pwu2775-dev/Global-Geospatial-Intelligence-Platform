@@ -7,6 +7,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -59,7 +60,7 @@ export default function RouteNetworkLayer() {
   const idsRef = useRef(activeIds); idsRef.current = activeIds;
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     for (const net of NETS) {
       const on = idsRef.current.has(net.id);
       const has = !!map.getLayer(lyrId(net.id));

@@ -7,6 +7,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import apiClient from "../../api/client";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-traffic-signals";
 const POINTS = "ggip-traffic-signals-points";
@@ -30,7 +31,7 @@ export default function TrafficSignalsLayer() {
   const inflightRef = useRef<AbortController | null>(null);
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       if (map.getLayer(POINTS)) map.removeLayer(POINTS);
       if (map.getSource(SRC)) map.removeSource(SRC);

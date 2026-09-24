@@ -17,6 +17,7 @@ import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-oim-power";
 const TILES = "https://openinframap.org/map/power/{z}/{x}/{y}.pbf";
@@ -84,7 +85,7 @@ export default function PowerGridLayer() {
   const ref = useRef({ onLines, onSubs, onPlants });
   ref.current = { onLines, onSubs, onPlants };
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const { onLines: l, onSubs: s, onPlants: p } = ref.current;
     const anyOn = l || s || p;
     if (anyOn) ensureSource(map);

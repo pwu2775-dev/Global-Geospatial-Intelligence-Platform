@@ -11,6 +11,7 @@ import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import type { RadioStation } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 export const RADIO_SRC = "broadcast-radio-src";
 export const RADIO_LAYER = "broadcast-radio-flyr";
@@ -64,7 +65,7 @@ export default function RadioStationLayer() {
   // 结构性、幂等：本图层数据只拉取一次（load() 内部靠 dataRef 去重，永不重新
   // 请求），故图层一旦建好就不再需要写入新数据。可安全交给中央调度器。
   const ensureLayer = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("broadcast-radio");
     if (!on) {
       for (const id of [RADIO_LABEL, RADIO_LAYER]) if (map.getLayer(id)) map.removeLayer(id);

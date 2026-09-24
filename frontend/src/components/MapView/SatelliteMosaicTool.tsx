@@ -37,6 +37,7 @@ import {
   type MosaicBBox, type ChunkedMosaicPlan,
 } from "../../utils/tileMosaic";
 import { buildZip } from "../../utils/zipWriter";
+import { styleReady } from "../../utils/styleReady";
 
 const SHAPE_SRC = "ggip-mosaic-shape";
 const SHAPE_FILL = "ggip-mosaic-fill";
@@ -62,7 +63,7 @@ function bboxFromPolygon(pts: number[][]): MosaicBBox {
 
 /** points 至少 2 个点时画出预览（多边形/矩形共用：传入的点会自动首尾相接闭合）。 */
 function drawShapePreview(map: maplibregl.Map, points: number[][]): void {
-  if (!map.isStyleLoaded() || points.length < 2) return;
+  if (!styleReady(map) || points.length < 2) return;
   const ring = [...points, points[0]];
   const data: GeoJSON.Feature = { type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: {} };
   const src = map.getSource(SHAPE_SRC) as maplibregl.GeoJSONSource | undefined;

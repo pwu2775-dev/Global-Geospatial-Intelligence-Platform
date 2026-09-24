@@ -112,6 +112,13 @@ export default function UrbanThermalLayer() {
   const framesRef = useRef<Frames>(frames);
   framesRef.current = frames;
 
+  // 工具未启用（没有中心/结果/范围、也不在选点或画线）时不挂任何源与图层：本组件常驻，
+  // 8 个空 geojson 源也要每帧参与瓦片覆盖计算与三维地形纹理准备（2026-09-24 实测，
+  // 倾斜视角下空源同样各占 26 块瓦片），纯属白付的开销。
+  const engaged = !!(inputs || result || center || drawnArea || drawingArea || pickingCenter || drawingTransect || transect);
+  const engagedRef = useRef(engaged);
+  engagedRef.current = engaged;
+
   const remove = useCallback(() => {
     if (!map) return;
     try {
@@ -123,6 +130,7 @@ export default function UrbanThermalLayer() {
   // 幂等：按需补建源与图层（样式重载后自动重建）
   const reconcile = useCallback(() => {
     if (!map) return;
+    if (!engagedRef.current) { remove(); return; }
     try {
       for (const id of SOURCES) {
         if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: framesRef.current[id] });
@@ -195,16 +203,16 @@ export default function UrbanThermalLayer() {
         });
       }
     } catch { /* 样式暂不可写：等下一次 styledata/idle */ }
-  }, [map]);
+  }, [map, remove]);
 
   useReconcile(map, reconcile);
 
-  // 数据推送
+  // 数据推送（engaged 变化也要跑：启用时建结构、停用时拆掉）
   useEffect(() => {
     if (!map) return;
     reconcile();
     try { for (const id of SOURCES) setData(map, id, frames[id]); } catch { /* 忽略 */ }
-  }, [map, frames, reconcile]);
+  }, [map, frames, engaged, reconcile]);
 
   // 新一次 load 成功（新的 inputs 对象）→ 飞到分析范围；同一 inputs 只飞一次
   const fittedRef = useRef<unknown>(null);

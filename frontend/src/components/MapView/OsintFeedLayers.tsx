@@ -9,6 +9,7 @@ import { row, esc, safeUrl } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+import { styleReady } from "../../utils/styleReady";
 
 const Q_SRC = "ggip-quakes";
 const Q_LYR = "ggip-quakes-layer";
@@ -34,7 +35,7 @@ function QuakesLayer() {
   stateRef.current = { showQuakes };
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!stateRef.current.showQuakes || !dataRef.current) {
       if (!stateRef.current.showQuakes) {
         if (map.getLayer(Q_LYR)) map.removeLayer(Q_LYR);
@@ -129,7 +130,7 @@ function EonetLayer() {
   const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!on || !dataRef.current) {
       if (!on) {
         if (map.getLayer(E_LYR)) map.removeLayer(E_LYR);

@@ -21,6 +21,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { esc } from "../../utils/html";
 import { showSharedPopup } from "../../utils/sharedPopup";
 import type { ReconPin } from "../../utils/reconPins";
+import { styleReady } from "../../utils/styleReady";
 
 export const RECON_SRC = "osint-recon-src";
 export const RECON_DOT = "osint-recon-dot";
@@ -57,7 +58,7 @@ export default function ReconLayers() {
   pinsRef.current = pins;
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has(RECON_LAYER_ID);
     const has = !!map.getLayer(RECON_DOT);
     if (!on) {

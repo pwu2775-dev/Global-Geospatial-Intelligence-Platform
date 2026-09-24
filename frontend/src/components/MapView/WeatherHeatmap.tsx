@@ -12,6 +12,7 @@ import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
 import { useTrailingRequest } from "../../hooks/useTrailingRequest";
+import { styleReady } from "../../utils/styleReady";
 
 interface GridPoint {
   lat: number; lon: number;
@@ -101,7 +102,7 @@ function removeLayer(map: maplibregl.Map) {
 /** Add OWM weather raster tiles below the labels. Real data, 3D-correct, no rate limit. */
 function applyOwmTiles(map: maplibregl.Map, owmLayer: string, opacity: number) {
   removeLayer(map);
-  if (!map.isStyleLoaded()) return;
+  if (!styleReady(map)) return;
   map.addSource(SRC_ID, {
     type: "raster",
     tiles: [`https://tile.openweathermap.org/map/${owmLayer}/{z}/{x}/{y}.png?appid=${OWM_KEY}`],
@@ -125,7 +126,7 @@ function applyLayer(
   opacity: number,
 ) {
   removeLayer(map);
-  if (!dataUrl || !map.isStyleLoaded()) return;
+  if (!dataUrl || !styleReady(map)) return;
 
   map.addSource(SRC_ID, {
     type: "image",
@@ -237,7 +238,7 @@ export default function WeatherHeatmap() {
   // 结构性、幂等：只在图层缺失时按 specRef 缓存的"最近一次有效渲染结果"原样重建
   // （不发请求、不重新计算），交给中央调度器负责样式重载后的兜底恢复。
   const ensureLayer = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!activeMode) { removeLayer(map); return; }
     if (map.getLayer(LAYER_ID)) return;   // 已建
     const spec = specRef.current;
@@ -249,7 +250,7 @@ export default function WeatherHeatmap() {
   useReconcile(map, ensureLayer);
 
   const applyOwm = useCallback((owmLayer: string, opacity: number) => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     applyOwmTiles(map, owmLayer, opacity);
     specRef.current = { kind: "owm", owmLayer, opacity };
   }, [map]);
@@ -282,7 +283,7 @@ export default function WeatherHeatmap() {
       // for cache stability, so the returned grid covers a larger area than
       // requested. The image must be geo-placed at the server bbox or it skews.
       const { points, cols, rows, ranges, bbox: gridBbox } = resp.data;
-      if (!points.length || !map.isStyleLoaded()) return;
+      if (!points.length || !styleReady(map)) return;
 
       // 图例读这份实时范围，而不是写死的数字——后端按当前视口数据动态
       // 归一化色阶，固定标签在不同区域/时刻会撒谎。

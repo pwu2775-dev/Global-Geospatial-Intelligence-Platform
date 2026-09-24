@@ -6,6 +6,7 @@ import { useMap } from "./MapView";
 import { useReconcile } from "../../hooks/useReconcile";
 import { useMapStore } from "../../store/mapStore";
 import { useCbers4aStore } from "../../store/cbers4aStore";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-cbers4a-scenes";
 const FILL = "ggip-cbers4a-scenes-fill";
@@ -29,7 +30,7 @@ export default function Cbers4aSceneLayer() {
   };
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       for (const id of [LINE, FILL]) if (map.getLayer(id)) map.removeLayer(id);
       if (map.getSource(SRC)) map.removeSource(SRC);

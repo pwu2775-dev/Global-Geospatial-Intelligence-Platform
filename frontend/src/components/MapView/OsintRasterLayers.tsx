@@ -13,6 +13,7 @@ import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -111,7 +112,7 @@ export default function OsintRasterLayers() {
   usePolling(loadRadar, 5 * 60 * 1000, { enabled: activeIds.has("osint-radar") });
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const before = firstSymbolId(map);
     for (const def of RASTERS) {
       const on = idsRef.current.has(def.id);

@@ -15,6 +15,7 @@ import { esc, safeUrl } from "../../utils/html";
 import { STATIC_LAYERS, STATIC_POPUP_NOTE } from "../../utils/layerFreshness";
 import { showSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -296,7 +297,7 @@ export default function FeatureLayers() {
 
   // URL 数据源：MapLibre 在 Worker 中下载+解析，大数据(海缆/火山)不卡主线程；幂等无死循环。
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     for (const def of DEFS) {
       const on = idsRef.current.has(def.id);
       const has = !!map.getLayer(lId(def.id));

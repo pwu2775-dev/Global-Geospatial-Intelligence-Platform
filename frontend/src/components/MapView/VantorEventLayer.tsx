@@ -7,6 +7,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { useMapStore } from "../../store/mapStore";
 import { useVantorStore } from "../../store/vantorStore";
 import { bboxToPolygon } from "../../utils/vantorGeometry";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-vantor-events";
 const FILL = "ggip-vantor-events-fill";
@@ -35,7 +36,7 @@ export default function VantorEventLayer() {
   };
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       for (const id of [LINE, FILL]) if (map.getLayer(id)) map.removeLayer(id);
       if (map.getSource(SRC)) map.removeSource(SRC);

@@ -21,6 +21,7 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { countFeaturesInRings } from "../../utils/spatialAnalysis";
 import { layerStatus } from "../../store/layerStatusStore";
 import { hasForegroundFeatureAt } from "./foregroundClickLayers";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-disaster";
 export const DISASTER_FILL = "ggip-disaster-fill";
@@ -99,7 +100,7 @@ export default function DisasterLayers() {
   const fetchRef = useRef<() => void>(() => {});
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       for (const id of [DISASTER_PT, DISASTER_LINE, DISASTER_FILL]) {
         if (map.getLayer(id)) map.removeLayer(id);

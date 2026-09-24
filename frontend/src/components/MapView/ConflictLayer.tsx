@@ -13,6 +13,7 @@ import { useMapStore } from "../../store/mapStore";
 import { esc, row, safeUrl } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -41,7 +42,7 @@ export default function ConflictLayer() {
   const ref = useRef({ onFL, onCZ });
   ref.current = { onFL, onCZ };
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const { onFL: fl, onCZ: cz } = ref.current;
 
     // ── 乌克兰实时战线 ──

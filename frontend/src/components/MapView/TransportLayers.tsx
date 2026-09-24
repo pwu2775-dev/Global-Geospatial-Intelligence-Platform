@@ -24,6 +24,7 @@ import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { usePolling } from "../../hooks/usePolling";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { styleReady } from "../../utils/styleReady";
 
 export const PORTS_SRC = "transport-ports-src", PORTS_LYR = "transport-ports-flyr";
 export const TRANSIT_SRC = "transit-nl-src", TRANSIT_LYR = "transit-nl-flyr";
@@ -105,7 +106,7 @@ function PortActivityLayer() {
   }, []);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("transport-ports");
     if (!on) {
       if (map.getLayer(PORTS_LYR)) map.removeLayer(PORTS_LYR);
@@ -196,7 +197,7 @@ function TransitVehiclesLayer() {
   }, []);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("transit-nl");
     if (!on) {
       if (map.getLayer(TRANSIT_LYR)) map.removeLayer(TRANSIT_LYR);
@@ -288,7 +289,7 @@ function FinlandTrainsLayer() {
   }, []);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("trains-fi");
     if (!on) {
       if (map.getLayer(FITRAIN_LYR)) map.removeLayer(FITRAIN_LYR);
@@ -391,7 +392,7 @@ function RoadTmsLayer() {
   }, []);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("road-tms");
     if (!on) {
       if (map.getLayer(ROAD_LYR)) map.removeLayer(ROAD_LYR);
@@ -496,7 +497,7 @@ function DisruptionsLayer() {
   }, []);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("transport-disruptions");
     if (!on) {
       for (const id of [DISR_FILL, DISR_LINE]) if (map.getLayer(id)) map.removeLayer(id);
@@ -604,7 +605,7 @@ function BikeshareLayer() {
   }, []);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("transport-bikeshare");
     if (!on) {
       for (const id of [BIKE_STA_LYR, BIKE_NET_LYR]) if (map.getLayer(id)) map.removeLayer(id);

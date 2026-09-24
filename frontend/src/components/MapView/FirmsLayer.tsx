@@ -16,6 +16,7 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { usePolling } from "../../hooks/usePolling";
+import { styleReady } from "../../utils/styleReady";
 
 export const FIRMS_SRC = "ggip-firms";
 export const FIRMS_LYR = "ggip-firms-lyr";
@@ -37,7 +38,7 @@ export default function FirmsLayer() {
   const loadingRef = useRef(false);
 
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!on || !dataRef.current) {
       if (!on) {
         if (map.getLayer(FIRMS_LYR)) map.removeLayer(FIRMS_LYR);

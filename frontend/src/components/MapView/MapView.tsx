@@ -10,6 +10,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { disposeMap } from "../../utils/mapLifecycle";
 import { skyForProjection } from "../../utils/mapSky";
 import { activeMaptilerKey, advanceMaptilerKey } from "../../utils/maptilerKeys";
+import { styleReady } from "../../utils/styleReady";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
@@ -459,7 +460,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
   // 结构性、幂等（逐一 hasImage/getSource/getLayer 判空才创建，无 setData），
   // 交给中央调度器统一处理 map 生命周期就绪后的兜底重试。
   const ensureAircraftLayer = useCallback(() => {
-    if (!mapObj || !mapObj.isStyleLoaded()) return;
+    if (!mapObj || !styleReady(mapObj)) return;
     try {
       // 图标（setStyle 会清空，需重加）
       for (const b of AC_BANDS) {

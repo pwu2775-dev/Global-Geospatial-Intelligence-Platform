@@ -34,6 +34,7 @@ import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { usePolling } from "../../hooks/usePolling";
 import { useFeedStore } from "../../store/feedStore";
 import type { SweepItem } from "../../utils/sweepDelta";
+import { styleReady } from "../../utils/styleReady";
 
 /** ReliefWeb 状态到"变化增量"引擎严重度的映射——alert 最紧急，past 最不紧急，
  *  数值越大代表越紧急，status 从 past 变为 alert 即判定为"升级" */
@@ -151,7 +152,7 @@ export default function HumanitarianLayers() {
   };
 
   const ensureAcled = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;   // 样式未就绪：useReconcile 会在 styledata/idle 再调
+    if (!map || !styleReady(map)) return;   // 样式未就绪：useReconcile 会在 styledata/idle 再调
     if (!useMapStore.getState().activeLayerIds.has("conflict-events")) { removeAcled(map); return; }
     if (!acledRef.current) return;              // 数据尚未就绪，加载完成后会再调
     const src = map.getSource(ACLED_SRC) as maplibregl.GeoJSONSource | undefined;
@@ -236,7 +237,7 @@ export default function HumanitarianLayers() {
   };
 
   const ensureRw = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!useMapStore.getState().activeLayerIds.has("osint-humanitarian")) { removeRw(map); return; }
     if (!rwRef.current) return;
     const src = map.getSource(RW_SRC) as maplibregl.GeoJSONSource | undefined;
@@ -312,7 +313,7 @@ export default function HumanitarianLayers() {
   };
 
   const ensureWho = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!useMapStore.getState().activeLayerIds.has("osint-outbreaks")) { removeWho(map); return; }
     if (!whoRef.current) return;
     const src = map.getSource(WHO_SRC) as maplibregl.GeoJSONSource | undefined;

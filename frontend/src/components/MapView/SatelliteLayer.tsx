@@ -12,6 +12,7 @@ import { useDataStore } from "../../store/dataStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-sats";
 const LYR = "ggip-sats-layer";
@@ -169,7 +170,7 @@ export default function SatelliteLayer() {
 
   // 确保图层存在
   const ensure = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (map.getSource(SRC)) return;
     const { satStyle: ds, satSelStyle: ss } = styleRef.current;
     const reg = (name: string, img: ReturnType<typeof makeIcon>) => {
@@ -277,7 +278,7 @@ export default function SatelliteLayer() {
       if (map.getLayer(ORB_LYR)) map.removeLayer(ORB_LYR);
       if (map.getSource(ORB_SRC)) map.removeSource(ORB_SRC);
       const sel = selected;
-      if (sel?.kind !== "satellite" || !map.isStyleLoaded()) return;
+      if (sel?.kind !== "satellite" || !styleReady(map)) return;
       const s = satsRef.current.find((x) => x.norad === sel.norad);
       if (!s) return;
       const segs = orbitTrack(s.rec);

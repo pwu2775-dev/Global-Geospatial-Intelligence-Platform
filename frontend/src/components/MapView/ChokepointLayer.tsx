@@ -13,6 +13,7 @@ import { useDataStore } from "../../store/dataStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -96,7 +97,7 @@ export default function ChokepointLayer() {
   }, [map]);
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const want = onRef.current;
     if (want && !map.getLayer(DOT)) {
       const add = () => {
@@ -133,7 +134,7 @@ export default function ChokepointLayer() {
       else {
         fetch(`${API}/osint/chokepoints`).then((r) => r.json()).then((fc) => {
           baseRef.current = fc.features || [];
-          if (onRef.current && map.isStyleLoaded()) { add(); refreshData(); }
+          if (onRef.current && styleReady(map)) { add(); refreshData(); }
         }).catch(() => { /* */ });
       }
     } else if (!want && map.getLayer(DOT)) {

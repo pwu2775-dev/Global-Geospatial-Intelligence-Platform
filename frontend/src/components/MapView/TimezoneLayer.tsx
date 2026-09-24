@@ -14,6 +14,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { esc } from "../../utils/html";
 import { showSharedPopup } from "../../utils/sharedPopup";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -45,7 +46,7 @@ export default function TimezoneLayer() {
   const on = useMapStore((s) => s.activeLayerIds.has("grid-timezones"));
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (on && !map.getLayer(TZ_LINE)) {
       try {
         if (!map.getSource(TZ_SRC)) map.addSource(TZ_SRC, { type: "geojson", data: `${API}/osint/timezones` });

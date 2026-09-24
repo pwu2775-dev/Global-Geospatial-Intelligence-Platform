@@ -26,6 +26,7 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import type { AircraftPosition } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 import {
   type ProjectionSnapshot, hexToRGB01, lngLatToMercXY, projectToSphere,
   projectTileFor3D_JS, clipToContainerPx, snapshotProjection,
@@ -446,7 +447,7 @@ export default function Aircraft3DLayer() {
   // 图层增删：add 内部自行判断 active，故幂等且可安全交给中央调度器；
   // active 本身是 add 的依赖，切换时 add 引用变化会触发调度器立即重跑一次。
   const add = useCallback(() => {
-    if (!map || !map.isStyleLoaded() || !active) return;
+    if (!map || !styleReady(map) || !active) return;
     if (map.getLayer(AC3D_LAYER_ID)) return;
     try {
       map.addLayer(buildAircraftLayer(

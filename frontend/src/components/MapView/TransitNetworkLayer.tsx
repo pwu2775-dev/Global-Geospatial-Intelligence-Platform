@@ -8,6 +8,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useTransitStore } from "../../store/transitStore";
 import { esc } from "../../utils/html";
 import { closeSharedPopup, showSharedPopup } from "../../utils/sharedPopup";
+import { styleReady } from "../../utils/styleReady";
 
 const ROUTES_SRC = "ggip-transit-routes-src";
 const STOPS_SRC = "ggip-transit-stops-src";
@@ -25,7 +26,7 @@ export default function TransitNetworkLayer() {
   dataRef.current = { active, network: network ?? EMPTY, stops: stops ?? EMPTY };
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!dataRef.current.active) {
       for (const id of [STOPS_POINT, ROUTES_LINE]) if (map.getLayer(id)) map.removeLayer(id);
       for (const id of [STOPS_SRC, ROUTES_SRC]) if (map.getSource(id)) map.removeSource(id);

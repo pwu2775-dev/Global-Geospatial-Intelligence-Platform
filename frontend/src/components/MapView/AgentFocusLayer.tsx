@@ -101,7 +101,10 @@ export default function AgentFocusLayer() {
   // 不以 isStyleLoaded() 为门：样式/瓦片流式变化时直接尝试，失败交给调度器下次自愈。
   const reconcile = useCallback(() => {
     if (!map) return;
-    if (!layerEnabled) { remove(); return; }
+    // 没有标注时也不挂源：3 个空 geojson 源同样要每帧参与瓦片覆盖计算与三维地形纹理准备
+    const d = dataRef.current;
+    const empty = !d.points.features.length && !d.lines.features.length && !d.polygons.features.length;
+    if (!layerEnabled || empty) { remove(); return; }
     try {
       if (!map.getSource(SOURCE_POINT)) map.addSource(SOURCE_POINT, { type: "geojson", data: dataRef.current.points });
       if (!map.getSource(SOURCE_LINE)) map.addSource(SOURCE_LINE, { type: "geojson", data: dataRef.current.lines });

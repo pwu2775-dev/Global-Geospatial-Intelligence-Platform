@@ -18,6 +18,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { findConvergingPairs, type ConflictTarget } from "../../utils/conflictAnalysis";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-conflict";
 const L_LINE = "ggip-conflict-line";
@@ -66,7 +67,7 @@ export default function ConflictWarningLayer() {
   const reconcile = useCallback(() => {
     if (!map) return;
     if (!enabled) { remove(); return; }
-    if (!map.isStyleLoaded()) return;
+    if (!styleReady(map)) return;
     if (map.getSource(SRC)) return;
 
     map.addSource(SRC, { type: "geojson", data: dataRef.current });

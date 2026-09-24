@@ -12,6 +12,7 @@ import { usePolling } from "../../hooks/usePolling";
 import { sunSubpoint, moonSubpoint } from "../../utils/astronomy";
 import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "astro-subpoints-src";
 const SUN_LYR = "astro-sun-dot";
@@ -40,7 +41,7 @@ export default function AstroLayer() {
   const onRef = useRef(on); onRef.current = on;
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const want = onRef.current;
     const has = !!map.getLayer(SUN_LYR);
     if (want && !has) {

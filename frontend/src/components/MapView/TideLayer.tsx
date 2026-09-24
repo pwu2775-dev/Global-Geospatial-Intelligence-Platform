@@ -11,6 +11,7 @@ import apiClient from "../../api/client";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup, isSharedPopupOwnedBy } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "tide-src";
 export const TIDE_LAYER = "weather-tides-flyr";
@@ -42,7 +43,7 @@ export default function TideLayer() {
   }, []);
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("weather-tides");
     if (!on || !dataRef.current) {
       if (map.getLayer(TIDE_LAYER)) map.removeLayer(TIDE_LAYER);

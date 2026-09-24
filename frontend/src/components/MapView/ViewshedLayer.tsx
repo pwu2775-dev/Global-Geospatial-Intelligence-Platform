@@ -10,6 +10,7 @@ import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useAnalysisStore } from "../../store/analysisStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-viewshed";
 const L_PT = "ggip-viewshed-pt";
@@ -33,7 +34,7 @@ export default function ViewshedLayer() {
   const reconcile = useCallback(() => {
     if (!map) return;
     if (!enabled) { remove(); return; }
-    if (!map.isStyleLoaded()) return;
+    if (!styleReady(map)) return;
     if (!map.getSource(SRC)) {
       map.addSource(SRC, { type: "geojson", data: EMPTY_FC });
       map.addLayer({

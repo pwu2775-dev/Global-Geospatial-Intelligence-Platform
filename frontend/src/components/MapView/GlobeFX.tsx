@@ -17,6 +17,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { usePolling } from "../../hooks/usePolling";
 import { skyForProjection } from "../../utils/mapSky";
 import { buildStarField } from "../../utils/starfieldGen";
+import { styleReady } from "../../utils/styleReady";
 
 const STAR_LAYER_ID = "ggip-starfield";
 
@@ -208,7 +209,7 @@ export default function GlobeFX() {
   // 星空：场景内自定义图层，置于栈底 → 地球表面（不透明）按绘制顺序遮挡其后星点
   const builtAdvancedRef = useRef<boolean | null>(null);
   const addStars = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!isGlobe || !starfield) {
       try { if (map.getLayer(STAR_LAYER_ID)) map.removeLayer(STAR_LAYER_ID); } catch { /* */ }
       builtAdvancedRef.current = null;

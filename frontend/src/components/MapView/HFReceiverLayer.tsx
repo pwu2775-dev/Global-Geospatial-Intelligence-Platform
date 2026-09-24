@@ -12,6 +12,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 export const HF_SRC = "broadcast-hfsdr-src";
 export const HF_LAYER = "broadcast-hfsdr-flyr";
@@ -73,7 +74,7 @@ export default function HFReceiverLayer() {
   // 请求），故图层一旦建好就不再需要写入新数据——不像其他轮询刷新的图层那样
   // 需要专门的 setData 路径。可安全交给中央调度器。
   const ensureLayer = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has("broadcast-hfsdr");
     if (!on) {
       for (const id of [HF_LABEL, HF_LAYER]) if (map.getLayer(id)) map.removeLayer(id);

@@ -13,6 +13,7 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { hasForegroundFeatureAt } from "./foregroundClickLayers";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -33,7 +34,7 @@ export default function WeatherAlertsLayer() {
   const onRef = useRef(on); onRef.current = on;
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const want = onRef.current;
     if (want && !map.getLayer(WXALERT_FILL)) {
       try {

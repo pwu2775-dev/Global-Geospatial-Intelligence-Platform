@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 const SRC = "ggip-traffic-flow";
@@ -18,7 +19,7 @@ export default function TrafficFlowLayer() {
   const lastOpacityRef = useRef<number | null>(null);
 
   const reconcile = useCallback(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     if (!stateRef.current.active) {
       if (map.getLayer(LINE)) map.removeLayer(LINE);
       if (map.getSource(SRC)) map.removeSource(SRC);

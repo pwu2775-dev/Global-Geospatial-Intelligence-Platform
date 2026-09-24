@@ -9,6 +9,7 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
 
 const SRC = "ggip-mil-ac";
 const LYR = "ggip-mil-ac-layer";
@@ -32,7 +33,7 @@ export default function MilitaryAircraftLayer() {
   const ensureLayer = useCallback(() => {
     if (!map) return;
     if (!onRef.current) { remove(); return; }
-    if (!map.isStyleLoaded()) return;
+    if (!styleReady(map)) return;
     if (map.getSource(SRC)) return;   // 已建
     map.addSource(SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({

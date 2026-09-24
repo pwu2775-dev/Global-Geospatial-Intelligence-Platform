@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { styleReady } from "../../utils/styleReady";
 import {
   analyzeRegionPoints,
   nearestCrossSourcePairs,
@@ -168,7 +169,7 @@ export default function SpatialQuery() {
 
   // 实时绘制选区（拖动预览，不统计）
   const drawShape = useCallback((s: Shape) => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const { poly } = shapeToPoly(s);
     const data: GeoJSON.Feature = { type: "Feature", geometry: { type: "Polygon", coordinates: [poly] }, properties: {} };
     const src = map.getSource(SHAPE_SRC) as maplibregl.GeoJSONSource | undefined;
@@ -180,7 +181,7 @@ export default function SpatialQuery() {
 
   // 绘制选区 + 运行统计
   const runQuery = useCallback((s: Shape) => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReady(map)) return;
     const { area, center, perimeter, poly } = shapeToPoly(s);
     drawShape(s);
 

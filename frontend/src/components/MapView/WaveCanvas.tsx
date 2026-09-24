@@ -11,7 +11,7 @@ import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useTrailingRequest } from "../../hooks/useTrailingRequest";
 import { frameProjector } from "../../utils/frameProjector";
-import { createStrokeStyleCache } from "../../utils/strokeStyleCache";
+import { createTrailRenderer } from "../../utils/trailRenderer";
 interface GridPoint { lat: number; lon: number; wave_u: number; wave_v: number; wave_height: number; }
 interface GridData { bbox: number[]; cols: number; rows: number; points: GridPoint[]; ranges: { wave_height: number[] }; }
 
@@ -118,7 +118,11 @@ export default function WaveCanvas() {
       tLon[base + tHead[i]] = pLon[i]; tLat[base + tHead[i]] = pLat[i];
       tHead[i] = (tHead[i] + 1) % TRAIL_LEN; if (tCnt[i] < TRAIL_LEN) tCnt[i]++;
     };
-    const styleOf = createStrokeStyleCache(waveColor, (r, seg) => (0.14 + 0.7 * seg) * (0.45 + 0.55 * r), TRAIL_LEN);
+    // 逐段描边按样式分组（见 utils/trailRenderer）；透明度随浪高变化
+    const trails = createTrailRenderer({
+      colorOf: waveColor, alphaOf: (r, seg) => (0.14 + 0.7 * seg) * (0.45 + 0.55 * r), widthOf: (seg) => 0.6 + 1.3 * seg,
+      trailLen: TRAIL_LEN, maxSegments: N * TRAIL_LEN,
+    });
     let lastReset = resetRef.current, running = true;
 
     const loop = () => {
@@ -136,6 +140,7 @@ export default function WaveCanvas() {
       ctx.clearRect(0, 0, cssW, cssH);
       // 开三维地形时 map.project 每次要查 DEM(~58µs)，逐点调用会让单帧耗时上秒；按帧建缓存投影器
       const project = frameProjector(map);
+      trails.reset();
       // butt 而非 round：逐段 stroke 时圆头端点是主要光栅化开销（原因见 WindCanvas 同处注释）
       ctx.lineCap = "butt";
 
@@ -160,16 +165,12 @@ export default function WaveCanvas() {
           if (!Number.isNaN(prevX)) {
             const offBoth = (sx < -50 && prevX < -50) || (sx > cssW + 50 && prevX > cssW + 50) || (sy < -50 && prevY < -50) || (sy > cssH + 50 && prevY > cssH + 50);
             const tooLong = Math.abs(sx - prevX) > maxSeg || Math.abs(sy - prevY) > maxSeg;
-            if (!offBoth && !tooLong) {
-              const seg = k / cnt;
-              ctx.beginPath(); ctx.moveTo(prevX, prevY); ctx.lineTo(sx, sy);
-              ctx.strokeStyle = styleOf(ratio, k, cnt);
-              ctx.lineWidth = 0.6 + 1.3 * seg; ctx.stroke();
-            }
+            if (!offBoth && !tooLong) trails.add(ratio, k, cnt, prevX, prevY, sx, sy);
           }
           prevX = sx; prevY = sy;
         }
       }
+      trails.draw(ctx);
       animRef.current = requestAnimationFrame(loop);
     };
     loop();

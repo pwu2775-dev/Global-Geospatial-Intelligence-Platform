@@ -17,7 +17,7 @@ import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useTrailingRequest } from "../../hooks/useTrailingRequest";
 import { frameProjector } from "../../utils/frameProjector";
-import { createStrokeStyleCache } from "../../utils/strokeStyleCache";
+import { createTrailRenderer } from "../../utils/trailRenderer";
 interface GridPoint {
   lat: number; lon: number;
   wind_u: number; wind_v: number;
@@ -187,7 +187,11 @@ export default function WindCanvas() {
       if (tCnt[i] < TRAIL_LEN) tCnt[i]++;
     };
 
-    const styleOf = createStrokeStyleCache(windColor, (_r, seg) => 0.12 + 0.78 * seg, TRAIL_LEN);
+    // 逐段描边按样式分组（见 utils/trailRenderer）
+    const trails = createTrailRenderer({
+      colorOf: windColor, alphaOf: (_r, seg) => 0.12 + 0.78 * seg, widthOf: (seg) => 0.6 + 1.2 * seg,
+      trailLen: TRAIL_LEN, maxSegments: N * TRAIL_LEN,
+    });
 
     let lastReset = resetRef.current;
     let running   = true;
@@ -217,6 +221,7 @@ export default function WindCanvas() {
       ctx.clearRect(0, 0, cssW, cssH);
       // 开三维地形时 map.project 每次要查 DEM(~58µs)，逐点调用会让单帧耗时上秒；按帧建缓存投影器
       const project = frameProjector(map);
+      trails.reset();
       // butt 而非 round：每段独立 stroke 时圆头端点的曲面细分是主要光栅化开销，实测 1.9 万段
       // 全屏 round 52ms/帧 → butt 11ms/帧；0.6–1.8px 细线上两者肉眼无差别。
       // （也试过按颜色分档合成大路径一次 stroke——反而慢一倍：跨全屏的大路径走 Skia 慢路径。）
@@ -265,19 +270,13 @@ export default function WindCanvas() {
               (sy < -50 && prevY < -50) || (sy > cssH + 50 && prevY > cssH + 50);
             // 跳过异常长段（跨日界线、地图边缘大跳跃）
             const tooLong = Math.abs(sx - prevX) > maxSeg || Math.abs(sy - prevY) > maxSeg;
-            if (!offBoth && !tooLong) {
-              const seg = k / cnt;                        // 0(尾)→1(头)
-              ctx.beginPath();
-              ctx.moveTo(prevX, prevY);
-              ctx.lineTo(sx, sy);
-              ctx.strokeStyle = styleOf(ratio, k, cnt);   // 头亮尾淡（颜色串按档缓存）
-              ctx.lineWidth = 0.6 + 1.2 * seg;
-              ctx.stroke();
-            }
+            // k/cnt：0(尾)→1(头)，头亮尾淡、越新越粗（样式见 trails 定义）
+            if (!offBoth && !tooLong) trails.add(ratio, k, cnt, prevX, prevY, sx, sy);
           }
           prevX = sx; prevY = sy;
         }
       }
+      trails.draw(ctx);
 
       animRef.current = requestAnimationFrame(loop);
     };
