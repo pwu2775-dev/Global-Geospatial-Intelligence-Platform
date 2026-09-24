@@ -1,73 +1,28 @@
-import { describe, it, expect, vi } from "vitest";
-import { darkenStyleBackground, DARK_BASEMAP_BACKGROUND, BACKGROUND_DARKEN_PITCH } from "./mapSky";
+import { describe, it, expect } from "vitest";
+import { GLOBE_SKY, GLOBE_SKY_ADVANCED } from "./mapSky";
 
-function fakeMap(layers: { id: string; type: string }[], currentColors: Record<string, unknown> = {}) {
-  const setPaintProperty = vi.fn((id: string, _prop: string, value: unknown) => {
-    currentColors[id] = value;
-  });
-  const getPaintProperty = vi.fn((id: string) => currentColors[id]);
-  const getStyle = vi.fn(() => ({ layers }));
-  return { setPaintProperty, getPaintProperty, getStyle } as any;
+/** 只需求值本文件用到的 ["interpolate", ["linear"], ["zoom"], z0, v0, z1, v1, ...] 形式（数值）。 */
+function atZoom(v: unknown, zoom: number): number {
+  if (typeof v === "number") return v;
+  const e = v as any[];
+  const stops = e.slice(3);
+  for (let i = 0; i < stops.length - 2; i += 2) {
+    const [z0, v0, z1, v1] = [stops[i], stops[i + 1], stops[i + 2], stops[i + 3]];
+    if (zoom <= z0) return v0;
+    if (zoom <= z1) return v0 + ((zoom - z0) / (z1 - z0)) * (v1 - v0);
+  }
+  return stops[stops.length - 1];
 }
 
-const ORIGINAL_EXPR = ["interpolate", ["linear"], ["zoom"], 6, "hsl(216,37%,24%)"];
-
-describe("darkenStyleBackground", () => {
-  it("俯仰角 >= 阈值时，把每一个 type=background 的图层压成统一暗色", () => {
-    const map = fakeMap([
-      { id: "Background", type: "background" },
-      { id: "water", type: "fill" },
-    ], { Background: ORIGINAL_EXPR });
-
-    darkenStyleBackground(map, BACKGROUND_DARKEN_PITCH);
-
-    expect(map.setPaintProperty).toHaveBeenCalledWith("Background", "background-color", DARK_BASEMAP_BACKGROUND);
-    expect(map.setPaintProperty).toHaveBeenCalledTimes(1); // 只碰 background 类型，不碰 fill
+// MapLibre terrain.fragment：雾只画在 v_fog_depth > fog-ground-blend 的地面上（depth 0=地图中心，1=地平线），
+// 远端再按 horizon-fog-blend 往 horizon-color 过渡。两者都是"越小雾越多"——此前误当成"越小雾越淡"压到
+// 0.02/0.05，结果从画面中心起整片亮蓝，正是用户截图里的样子。
+describe.each([["GLOBE_SKY", GLOBE_SKY], ["GLOBE_SKY_ADVANCED", GLOBE_SKY_ADVANCED]])("%s 高倍率地面雾", (_n, sky) => {
+  it.each([12, 13, 15, 18])("z%s 时雾从中景之后才开始（fog-ground-blend >= 0.45）", (z) => {
+    expect(atZoom(sky["fog-ground-blend"], z)).toBeGreaterThanOrEqual(0.45);
   });
 
-  it("俯仰角低于阈值时不压暗——默认全球俯视图不该被强行改暗（真实回归：整个地球被压成死黑）", () => {
-    const map = fakeMap([{ id: "Background", type: "background" }], { Background: ORIGINAL_EXPR });
-
-    darkenStyleBackground(map, 0);
-
-    expect(map.setPaintProperty).not.toHaveBeenCalled();
-  });
-
-  it("俯仰角从高回落到低于阈值时，撤销覆盖、显式复位为 undefined（回退样式表原始值）", () => {
-    const map = fakeMap([{ id: "Background", type: "background" }], { Background: DARK_BASEMAP_BACKGROUND });
-
-    darkenStyleBackground(map, 30);
-
-    expect(map.setPaintProperty).toHaveBeenCalledWith("Background", "background-color", undefined);
-  });
-
-  it("已经是目标色时跳过，不重复触发 setPaintProperty（轮询兜底每秒调用，必须幂等）", () => {
-    const map = fakeMap(
-      [{ id: "Background", type: "background" }],
-      { Background: DARK_BASEMAP_BACKGROUND },
-    );
-
-    darkenStyleBackground(map, BACKGROUND_DARKEN_PITCH);
-
-    expect(map.setPaintProperty).not.toHaveBeenCalled();
-  });
-
-  it("已经是原始值、俯仰角又低于阈值时也不重复触发复位", () => {
-    const map = fakeMap([{ id: "Background", type: "background" }], { Background: ORIGINAL_EXPR });
-
-    darkenStyleBackground(map, 0);
-
-    expect(map.setPaintProperty).not.toHaveBeenCalled();
-  });
-
-  it("没有 background 图层时安静地什么都不做", () => {
-    const map = fakeMap([{ id: "water", type: "fill" }]);
-    expect(() => darkenStyleBackground(map, 70)).not.toThrow();
-    expect(map.setPaintProperty).not.toHaveBeenCalled();
-  });
-
-  it("getStyle 抛错或返回空（样式未就绪）时不抛出，交给下一次轮询重试", () => {
-    const map = { getStyle: () => { throw new Error("not ready"); }, setPaintProperty: vi.fn(), getPaintProperty: vi.fn() } as any;
-    expect(() => darkenStyleBackground(map, 70)).not.toThrow();
+  it.each([12, 13, 15, 18])("z%s 时只有最远一带染地平线色（horizon-fog-blend >= 0.8）", (z) => {
+    expect(atZoom(sky["horizon-fog-blend"], z)).toBeGreaterThanOrEqual(0.8);
   });
 });

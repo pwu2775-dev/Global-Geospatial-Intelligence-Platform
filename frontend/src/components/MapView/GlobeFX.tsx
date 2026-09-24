@@ -15,7 +15,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { usePolling } from "../../hooks/usePolling";
-import { skyForProjection, darkenStyleBackground } from "../../utils/mapSky";
+import { skyForProjection } from "../../utils/mapSky";
 import { buildStarField } from "../../utils/starfieldGen";
 
 const STAR_LAYER_ID = "ggip-starfield";
@@ -181,7 +181,6 @@ export default function GlobeFX() {
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
   const advancedFx = useMapStore((s) => s.globeAdvancedFx);
-  const activeBasemapId = useMapStore((s) => s.activeBasemapId);
   const isGlobe = projection === "globe";
 
   // 大气层（setSky）：结构性、幂等，交给中央调度器统一处理 map 生命周期
@@ -190,24 +189,17 @@ export default function GlobeFX() {
   const applySky = useCallback(() => {
     // 刻意不做 isStyleLoaded() 门：栅格底图瓦片流式加载期间该门长期为 false，
     // 事件驱动的重试会被饿死（2026-08-30 条纹伪影根因）。改为幂等自愈——
-    // 期望的 sky-color 已在位就跳过，被 setStyle 清掉/尚未设置就补设。
+    // 期望配置已在位就跳过，被 setStyle 清掉/尚未设置/配置改过就补设。
+    // 逐属性比较而不是只比 sky-color：只改了雾参数时 sky-color 不变，只比它会漏掉更新。
     // 大气开关关闭 = 深空黑幕（无辉光无雾），与平面模式同款配色。
     if (!map) return;
     const want = skyForProjection(isGlobe && atmosphere ? "globe" : "mercator", advancedFx);
     try {
-      if (map.getStyle()?.sky?.["sky-color"] !== want["sky-color"]) map.setSky(want as any);
+      const cur = (map.getStyle()?.sky ?? {}) as Record<string, unknown>;
+      const same = Object.entries(want).every(([k, v]) => JSON.stringify(cur[k]) === JSON.stringify(v));
+      if (!same) map.setSky(want as any);
     } catch { /* 样式未就绪：下次轮询/事件再试 */ }
-    // 矢量底图自带的 background 图层底色问题（见 mapSky.ts 2026-09-23 注释）只在
-    // 暗色矢量底图 + 高俯仰角(>=55°)时才要压暗：
-    //   - 只对暗色矢量生效：亮色矢量/OSM/日本淡色地図等本来就是浅色主题，
-    //     强行压成近黑反而会把没有面数据覆盖的地方（常见于水域）糊成黑块
-    //     （第一版实现漏掉的真实回归，真实用户截图复现，水域变黑块）。
-    //   - 只在高俯仰角生效：默认低倍率全球视图（俯仰≈0）时，能看到的几乎全部
-    //     陆地本来就是 background 图层本身，强行改暗会把整个地球压成一片死黑
-    //     （第二版实现又漏掉的真实回归，比原来的蓝雾还难看）。低俯仰角时这块
-    //     深蓝背景就是 CARTO 暗色主题本来该有的样子，不该动。
-    if (activeBasemapId === "carto-dark") darkenStyleBackground(map, map.getPitch());
-  }, [map, isGlobe, atmosphere, advancedFx, activeBasemapId]);
+  }, [map, isGlobe, atmosphere, advancedFx]);
   useReconcile(map, applySky);
   // 流式加载期 styledata/idle 可能长时间不来（卫星瓦片慢），轮询兜底收敛；
   // applySky 幂等（sky-color 一致即跳过），1s 一次开销可忽略
