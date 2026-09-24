@@ -16,7 +16,8 @@ import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useTrailingRequest } from "../../hooks/useTrailingRequest";
-
+import { frameProjector } from "../../utils/frameProjector";
+import { createStrokeStyleCache } from "../../utils/strokeStyleCache";
 interface GridPoint {
   lat: number; lon: number;
   wind_u: number; wind_v: number;
@@ -148,7 +149,7 @@ export default function WindCanvas() {
     let cssW = 0, cssH = 0;
 
     const sizeCanvas = () => {
-      const r = canvas.parentElement!.getBoundingClientRect();
+      const r = map.getContainer().getBoundingClientRect();
       cssW = r.width; cssH = r.height;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width  = Math.round(cssW * dpr);
@@ -186,6 +187,8 @@ export default function WindCanvas() {
       if (tCnt[i] < TRAIL_LEN) tCnt[i]++;
     };
 
+    const styleOf = createStrokeStyleCache(windColor, (_r, seg) => 0.12 + 0.78 * seg, TRAIL_LEN);
+
     let lastReset = resetRef.current;
     let running   = true;
 
@@ -193,7 +196,7 @@ export default function WindCanvas() {
       if (!running) return;
 
       // 容器尺寸变化（窗口缩放）时重设画布
-      const r = canvas.parentElement!.getBoundingClientRect();
+      const r = map.getContainer().getBoundingClientRect();
       if (Math.abs(r.width - cssW) > 1 || Math.abs(r.height - cssH) > 1) sizeCanvas();
 
       // 视口变化 / 新数据 → 重新撒点（清空轨迹历史，避免跨视口拉线）
@@ -212,8 +215,12 @@ export default function WindCanvas() {
 
       // 关键：每帧完全清空，绝不烘焙旧轨迹 → 3D 重投影不拖影
       ctx.clearRect(0, 0, cssW, cssH);
-      ctx.lineCap  = "round";
-      ctx.lineJoin = "round";
+      // 开三维地形时 map.project 每次要查 DEM(~58µs)，逐点调用会让单帧耗时上秒；按帧建缓存投影器
+      const project = frameProjector(map);
+      // butt 而非 round：每段独立 stroke 时圆头端点的曲面细分是主要光栅化开销，实测 1.9 万段
+      // 全屏 round 52ms/帧 → butt 11ms/帧；0.6–1.8px 细线上两者肉眼无差别。
+      // （也试过按颜色分档合成大路径一次 stroke——反而慢一倍：跨全屏的大路径走 Skia 慢路径。）
+      ctx.lineCap  = "butt";
 
       for (let i = 0; i < N; i++) {
         // 采样并推进
@@ -238,7 +245,6 @@ export default function WindCanvas() {
         if (cnt < 2) continue;
 
         const ratio = Math.min(1, spd / maxSpeed);
-        const [cr, cg, cb] = windColor(ratio);
         const base = i * TRAIL_LEN;
 
         // 从最旧到最新依次连线，越新越亮越粗
@@ -248,7 +254,7 @@ export default function WindCanvas() {
           const idx = (tHead[i] - cnt + k + TRAIL_LEN * 2) % TRAIL_LEN;
           let sx: number, sy: number;
           try {
-            const p = map.project([tLon[base + idx], tLat[base + idx]]);
+            const p = project(tLon[base + idx], tLat[base + idx]);
             sx = p.x; sy = p.y;
           } catch { prevX = NaN; continue; }
 
@@ -261,11 +267,10 @@ export default function WindCanvas() {
             const tooLong = Math.abs(sx - prevX) > maxSeg || Math.abs(sy - prevY) > maxSeg;
             if (!offBoth && !tooLong) {
               const seg = k / cnt;                        // 0(尾)→1(头)
-              const alpha = (0.12 + 0.78 * seg);          // 头亮尾淡
               ctx.beginPath();
               ctx.moveTo(prevX, prevY);
               ctx.lineTo(sx, sy);
-              ctx.strokeStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
+              ctx.strokeStyle = styleOf(ratio, k, cnt);   // 头亮尾淡（颜色串按档缓存）
               ctx.lineWidth = 0.6 + 1.2 * seg;
               ctx.stroke();
             }

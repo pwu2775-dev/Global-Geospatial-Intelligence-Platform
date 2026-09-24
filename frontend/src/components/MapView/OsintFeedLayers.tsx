@@ -8,6 +8,7 @@ import apiClient from "../../api/client";
 import { row, esc, safeUrl } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const Q_SRC = "ggip-quakes";
 const Q_LYR = "ggip-quakes-layer";
@@ -42,7 +43,7 @@ function QuakesLayer() {
       return;
     }
     const src = map.getSource(Q_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(Q_SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: Q_LYR, type: "circle", source: Q_SRC,
@@ -137,7 +138,7 @@ function EonetLayer() {
       return;
     }
     const src = map.getSource(E_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(E_SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: E_LYR, type: "circle", source: E_SRC,

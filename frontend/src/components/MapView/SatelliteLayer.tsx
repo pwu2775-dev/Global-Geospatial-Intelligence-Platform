@@ -239,7 +239,12 @@ export default function SatelliteLayer() {
           setSat3d(projRef.current === "globe" ? pts3d : []);
           // 三维地球模式隐藏贴地圆点（由 deck 悬浮点接管），平面模式显示
           const vis = projRef.current === "globe" ? "none" : "visible";
-          for (const id of [LYR, LBL]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+          // 只在真正切换时写：每次 setLayoutProperty 都会触发 styledata，进而让全部 reconcile 回调重跑
+          for (const id of [LYR, LBL]) {
+            if (map.getLayer(id) && (map.getLayoutProperty(id, "visibility") ?? "visible") !== vis) {
+              map.setLayoutProperty(id, "visibility", vis);
+            }
+          }
         }
       }
       animRef.current = requestAnimationFrame(tick);

@@ -15,6 +15,7 @@ import { usePowerStore } from "../../store/powerStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import apiClient from "../../api/client";
 import { esc } from "../../utils/html";
+import { setPaintIfChanged } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-power-live-src";
 const HALO = "ggip-power-live-halo";
@@ -91,7 +92,9 @@ export default function PowerLiveLayer() {
           },
         } as any);
       } else {
-        map.setPaintProperty(HALO, "circle-radius", ["case", ["==", ["get", "id"], highlightId], 16, 9]);
+        // 必须"有变化才写"：本回调挂在 reconcile 上，每次 setPaintProperty 都会触发
+        // styledata→reconcile→再写，自激成帧率级重绘循环（多图层严重卡顿根因之一）
+        setPaintIfChanged(map, HALO, "circle-radius", ["case", ["==", ["get", "id"], highlightId], 16, 9]);
       }
       if (!map.getLayer(POINT)) {
         map.addLayer({
@@ -102,7 +105,7 @@ export default function PowerLiveLayer() {
           },
         } as any);
       } else {
-        map.setPaintProperty(POINT, "circle-radius", ["case", ["==", ["get", "id"], highlightId], 7, 4]);
+        setPaintIfChanged(map, POINT, "circle-radius", ["case", ["==", ["get", "id"], highlightId], 7, 4]);
       }
     } catch { /* 不依赖 isStyleLoaded，交由 reconcile 重试 */ }
   }, [map, selected]);

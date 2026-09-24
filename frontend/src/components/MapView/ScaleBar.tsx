@@ -49,8 +49,13 @@ export default function ScaleBar() {
         if (W < 80 || H < 80) { setBar(null); return; }
         // 在比例尺所在区域水平取 100px 实测地距 → 米/像素
         const y = H - 72, x = W - 170;
-        const p1 = map.unproject([x, y]);
-        const p2 = map.unproject([x + 100, y]);
+        // 不用 map.unproject：开着三维地形时它走 terrain.pointCoordinate → gl.readPixels 同步回读
+        // GPU 帧缓冲，每次 move 两次，实测单次可达数十毫秒（多图层卡顿的来源之一）。比例尺不需要
+        // 逐像素地形精度，用不带 terrain 的海平面反投影（纯矩阵运算）。
+        const tr = (map as any).transform;
+        const PointCtor = tr.centerPoint.constructor;
+        const p1 = tr.screenPointToLocation(new PointCtor(x, y));
+        const p2 = tr.screenPointToLocation(new PointCtor(x + 100, y));
         if (!p1 || !p2) { setBar(null); return; }
         const mpp = haversine([p1.lng, p1.lat], [p2.lng, p2.lat]) / 100;
         if (!isFinite(mpp) || mpp <= 0 || mpp > 5e6) { setBar(null); return; }

@@ -9,6 +9,8 @@
  *
  * 结构约定与 RadioStationLayer 同款：取数只写 dataRef，ensure() 幂等建图层交给
  * useReconcile（styledata/idle 兜底），点击处理器与图层创建时机解耦、只注册一次。
+ * ensure() 里推送数据必须走 syncGeoJSONData（同一份数据只推一次）：直接 setData 会让
+ * setData→data 事件→reconcile→setData 自激成帧率级循环（多图层严重卡顿的根因）。
  * 车辆/传感器类图层用 usePolling 周期刷新（页面不可见时自动停表）。
  */
 
@@ -18,6 +20,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { useReconcile } from "../../hooks/useReconcile";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { usePolling } from "../../hooks/usePolling";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
@@ -111,7 +114,7 @@ function PortActivityLayer() {
     }
     if (!dataRef.current) return;
     const src = map.getSource(PORTS_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(PORTS_SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: PORTS_LYR, type: "circle", source: PORTS_SRC,
@@ -202,7 +205,7 @@ function TransitVehiclesLayer() {
     }
     if (!dataRef.current) return;
     const src = map.getSource(TRANSIT_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(TRANSIT_SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: TRANSIT_LYR, type: "circle", source: TRANSIT_SRC,
@@ -294,7 +297,7 @@ function FinlandTrainsLayer() {
     }
     if (!dataRef.current) return;
     const src = map.getSource(FITRAIN_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(FITRAIN_SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: FITRAIN_LYR, type: "circle", source: FITRAIN_SRC,
@@ -397,7 +400,7 @@ function RoadTmsLayer() {
     }
     if (!dataRef.current) return;
     const src = map.getSource(ROAD_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(ROAD_SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: ROAD_LYR, type: "circle", source: ROAD_SRC, minzoom: 6,
@@ -502,7 +505,7 @@ function DisruptionsLayer() {
     }
     if (!dataRef.current) return;
     const src = map.getSource(DISR_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(DISR_SRC, { type: "geojson", data: dataRef.current });
     const geomFilter: any = ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]];
     map.addLayer({
@@ -621,7 +624,7 @@ function BikeshareLayer() {
         },
       });
     } else if (networksRef.current) {
-      (map.getSource(BIKE_NET_SRC) as maplibregl.GeoJSONSource).setData(networksRef.current);
+      syncGeoJSONData(map.getSource(BIKE_NET_SRC) as maplibregl.GeoJSONSource, networksRef.current);
     }
     if (!map.getSource(BIKE_STA_SRC)) {
       map.addSource(BIKE_STA_SRC, { type: "geojson", data: EMPTY_FC });

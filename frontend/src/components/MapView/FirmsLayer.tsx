@@ -14,6 +14,7 @@ import apiClient from "../../api/client";
 import { row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { usePolling } from "../../hooks/usePolling";
 
 export const FIRMS_SRC = "ggip-firms";
@@ -45,7 +46,7 @@ export default function FirmsLayer() {
       return;
     }
     const src = map.getSource(FIRMS_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(dataRef.current); return; }
+    if (src) { syncGeoJSONData(src, dataRef.current); return; }
     map.addSource(FIRMS_SRC, { type: "geojson", data: dataRef.current });
     map.addLayer({
       id: FIRMS_LYR, type: "circle", source: FIRMS_SRC,

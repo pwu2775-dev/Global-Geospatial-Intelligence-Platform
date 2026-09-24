@@ -30,6 +30,7 @@ import apiClient from "../../api/client";
 import { esc, safeUrl } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { usePolling } from "../../hooks/usePolling";
 import { useFeedStore } from "../../store/feedStore";
 import type { SweepItem } from "../../utils/sweepDelta";
@@ -154,7 +155,7 @@ export default function HumanitarianLayers() {
     if (!useMapStore.getState().activeLayerIds.has("conflict-events")) { removeAcled(map); return; }
     if (!acledRef.current) return;              // 数据尚未就绪，加载完成后会再调
     const src = map.getSource(ACLED_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(acledRef.current); return; }
+    if (src) { syncGeoJSONData(src, acledRef.current); return; }
     map.addSource(ACLED_SRC, { type: "geojson", data: acledRef.current });
     map.addLayer({
       id: ACLED_LYR, type: "circle", source: ACLED_SRC,
@@ -239,7 +240,7 @@ export default function HumanitarianLayers() {
     if (!useMapStore.getState().activeLayerIds.has("osint-humanitarian")) { removeRw(map); return; }
     if (!rwRef.current) return;
     const src = map.getSource(RW_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(rwRef.current); return; }
+    if (src) { syncGeoJSONData(src, rwRef.current); return; }
     map.addSource(RW_SRC, { type: "geojson", data: rwRef.current });
     map.addLayer({
       id: RW_LYR, type: "circle", source: RW_SRC,
@@ -315,7 +316,7 @@ export default function HumanitarianLayers() {
     if (!useMapStore.getState().activeLayerIds.has("osint-outbreaks")) { removeWho(map); return; }
     if (!whoRef.current) return;
     const src = map.getSource(WHO_SRC) as maplibregl.GeoJSONSource | undefined;
-    if (src) { src.setData(whoRef.current); return; }
+    if (src) { syncGeoJSONData(src, whoRef.current); return; }
     map.addSource(WHO_SRC, { type: "geojson", data: whoRef.current });
     map.addLayer({
       id: WHO_LYR, type: "circle", source: WHO_SRC,

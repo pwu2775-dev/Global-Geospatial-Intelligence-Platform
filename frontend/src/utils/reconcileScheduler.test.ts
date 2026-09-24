@@ -132,6 +132,27 @@ describe("registerReconciler", () => {
     expect(cbB).toHaveBeenCalledTimes(0);
   });
 
+  it("持续数秒以帧率级频率重跑（某个回调非幂等形成自激循环）时警告一次，正常频率不警告", () => {
+    const map = fakeMap();
+    registerReconciler(map, vi.fn());
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+
+    // 正常：每秒几次 styledata
+    for (let i = 0; i < 20; i++) { now += 250; map.fire("styledata"); flushRaf(); }
+    expect(warn).not.toHaveBeenCalled();
+
+    // 自激：连续 4 秒、每秒 60 次
+    for (let i = 0; i < 240; i++) { now += 1000 / 60; map.fire("idle"); flushRaf(); }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain("reconcile");
+
+    // 只警告一次，不刷屏
+    for (let i = 0; i < 240; i++) { now += 1000 / 60; map.fire("idle"); flushRaf(); }
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it("地图销毁时取消待执行帧、解绑监听器并阻止后续 reconcile", () => {
     const map = fakeMap();
     const cb = vi.fn();

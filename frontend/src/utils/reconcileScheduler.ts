@@ -28,6 +28,33 @@ interface Registry {
   disposed: boolean;
   onStyleData: () => void;
   onIdle: () => void;
+  /** 自激循环检测：当前 1 秒窗口起点、窗口内执行次数、连续"过热"窗口数、是否已警告 */
+  loop: { windowStart: number; runs: number; hotWindows: number; warned: boolean };
+}
+
+// 正常情况下 styledata/idle 只在交互、瓦片加载、图层开关时触发，每秒寥寥几次；
+// 连续 3 个 1 秒窗口都 >= 30 次，基本可以断定某个回调在自己触发自己（见文件头注释）。
+// 2026-09-24 真实事故：13 个图层在回调里无条件 setData/setPaintProperty，44 图层同开时
+// 地图静止也以 ~35 次/秒重绘，用户体感"严重卡顿"——这个检测让下一次同类违约在开发时就可见。
+const LOOP_RUNS_PER_SEC = 30;
+const LOOP_HOT_WINDOWS = 3;
+
+function trackLoop(reg: Registry) {
+  const now = performance.now();
+  const l = reg.loop;
+  if (now - l.windowStart >= 1000) {
+    l.hotWindows = l.runs >= LOOP_RUNS_PER_SEC ? l.hotWindows + 1 : 0;
+    l.windowStart = now;
+    l.runs = 0;
+  }
+  l.runs++;
+  if (!l.warned && l.hotWindows >= LOOP_HOT_WINDOWS) {
+    l.warned = true;
+    console.warn(
+      "[reconcileScheduler] reconcile 持续以帧率级频率重跑，疑似某个回调非幂等（在回调里无条件 setData/setPaintProperty/setLayoutProperty）。"
+      + "推送数据请用 utils/mapSourceSync 的 syncGeoJSONData / setPaintIfChanged。",
+    );
+  }
 }
 
 const registries = new WeakMap<maplibregl.Map, Registry>();
@@ -39,6 +66,7 @@ function ensureRegistry(map: maplibregl.Map): Registry {
   const runAll = () => {
     reg!.scheduledFrame = null;
     if (reg!.disposed || !isMapActive(map)) return;
+    trackLoop(reg!);
     for (const cb of reg!.callbacks) {
       try { cb(); } catch (e) { console.warn("[reconcileScheduler]", e); }
     }
@@ -54,6 +82,7 @@ function ensureRegistry(map: maplibregl.Map): Registry {
     disposed: false,
     onStyleData: schedule,
     onIdle: schedule,
+    loop: { windowStart: performance.now(), runs: 0, hotWindows: 0, warned: false },
   };
   registries.set(map, reg);
   map.on("styledata", reg.onStyleData);

@@ -10,7 +10,8 @@ import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useTrailingRequest } from "../../hooks/useTrailingRequest";
-
+import { frameProjector } from "../../utils/frameProjector";
+import { createStrokeStyleCache } from "../../utils/strokeStyleCache";
 interface GridPoint { lat: number; lon: number; wave_u: number; wave_v: number; wave_height: number; }
 interface GridData { bbox: number[]; cols: number; rows: number; points: GridPoint[]; ranges: { wave_height: number[] }; }
 
@@ -93,7 +94,7 @@ export default function WaveCanvas() {
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
     let cssW = 0, cssH = 0;
     const sizeCanvas = () => {
-      const r = canvas.parentElement!.getBoundingClientRect();
+      const r = map.getContainer().getBoundingClientRect();
       cssW = r.width; cssH = r.height;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
@@ -117,11 +118,12 @@ export default function WaveCanvas() {
       tLon[base + tHead[i]] = pLon[i]; tLat[base + tHead[i]] = pLat[i];
       tHead[i] = (tHead[i] + 1) % TRAIL_LEN; if (tCnt[i] < TRAIL_LEN) tCnt[i]++;
     };
+    const styleOf = createStrokeStyleCache(waveColor, (r, seg) => (0.14 + 0.7 * seg) * (0.45 + 0.55 * r), TRAIL_LEN);
     let lastReset = resetRef.current, running = true;
 
     const loop = () => {
       if (!running) return;
-      const r = canvas.parentElement!.getBoundingClientRect();
+      const r = map.getContainer().getBoundingClientRect();
       if (Math.abs(r.width - cssW) > 1 || Math.abs(r.height - cssH) > 1) sizeCanvas();
       if (resetRef.current !== lastReset) { lastReset = resetRef.current; for (let i = 0; i < N; i++) spawn(i); }
 
@@ -132,7 +134,10 @@ export default function WaveCanvas() {
       const speed = SPEED_BASE * Math.max(2, Math.min(viewSpan, SPAN_CAP));
       const maxSeg = cssW * MAX_SEG_FR;
       ctx.clearRect(0, 0, cssW, cssH);
-      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      // 开三维地形时 map.project 每次要查 DEM(~58µs)，逐点调用会让单帧耗时上秒；按帧建缓存投影器
+      const project = frameProjector(map);
+      // butt 而非 round：逐段 stroke 时圆头端点是主要光栅化开销（原因见 WindCanvas 同处注释）
+      ctx.lineCap = "butt";
 
       for (let i = 0; i < N; i++) {
         let u = 0, v = 0, h = 0;
@@ -145,22 +150,20 @@ export default function WaveCanvas() {
         if (age[i] > LIFE || out || h < 0.05) { if (age[i] > LIFE || out) spawn(i); continue; }
         const cnt = tCnt[i]; if (cnt < 2) continue;
         const ratio = Math.min(1, h / maxH);
-        const [cr, cg, cb] = waveColor(ratio);
         const base = i * TRAIL_LEN;
         let prevX = NaN, prevY = NaN;
         for (let k = 0; k < cnt; k++) {
           const idx = (tHead[i] - cnt + k + TRAIL_LEN * 2) % TRAIL_LEN;
           let sx: number, sy: number;
-          try { const p = map.project([tLon[base + idx], tLat[base + idx]]); sx = p.x; sy = p.y; }
+          try { const p = project(tLon[base + idx], tLat[base + idx]); sx = p.x; sy = p.y; }
           catch { prevX = NaN; continue; }
           if (!Number.isNaN(prevX)) {
             const offBoth = (sx < -50 && prevX < -50) || (sx > cssW + 50 && prevX > cssW + 50) || (sy < -50 && prevY < -50) || (sy > cssH + 50 && prevY > cssH + 50);
             const tooLong = Math.abs(sx - prevX) > maxSeg || Math.abs(sy - prevY) > maxSeg;
             if (!offBoth && !tooLong) {
               const seg = k / cnt;
-              const alpha = (0.14 + 0.7 * seg) * (0.45 + 0.55 * ratio);
               ctx.beginPath(); ctx.moveTo(prevX, prevY); ctx.lineTo(sx, sy);
-              ctx.strokeStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
+              ctx.strokeStyle = styleOf(ratio, k, cnt);
               ctx.lineWidth = 0.6 + 1.3 * seg; ctx.stroke();
             }
           }

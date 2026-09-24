@@ -40,7 +40,7 @@ function fmtLaunchNet(net: unknown): string {
   return Number.isNaN(d.getTime()) ? String(net) : d.toLocaleString("zh-CN", { hour12: false });
 }
 
-const DEFS: FeatureDef[] = [
+export const DEFS: FeatureDef[] = [
   // ── 能源 ──
   {
     id: "energy-wind", endpoint: "/osint/power-wind", kind: "circle",
@@ -163,9 +163,12 @@ const DEFS: FeatureDef[] = [
     // (kind="live"，YouTube 嵌入)合并为一个图层，靠颜色/弹窗内容区分。
     id: "osint-cctv", endpoint: "/osint/cctv", kind: "circle",
     paint: {
-      "circle-radius": ["case", ["==", ["get", "kind"], "live"],
-        ["interpolate", ["linear"], ["zoom"], 3, 4, 10, 7],
-        ["interpolate", ["linear"], ["zoom"], 4, 2.5, 10, 5]],
+      // zoom 插值必须在最外层（一个表达式只允许一个 zoom 插值）；此前 case 两支各放一个
+      // interpolate，addLayer 抛错被吞，整层从未显示且每秒重试约 25 次。各级半径与原设计一致。
+      "circle-radius": ["interpolate", ["linear"], ["zoom"],
+        3, ["case", ["==", ["get", "kind"], "live"], 4, 2.5],
+        4, ["case", ["==", ["get", "kind"], "live"], 4.43, 2.5],
+        10, ["case", ["==", ["get", "kind"], "live"], 7, 5]],
       "circle-color": ["case", ["==", ["get", "kind"], "live"], "#ff5a3c", "#30d0c0"],
       "circle-opacity": 0.8,
       "circle-stroke-color": ["case", ["==", ["get", "kind"], "live"], "#ffcbb0", "#0a1a1a"],
