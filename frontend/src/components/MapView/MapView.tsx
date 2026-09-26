@@ -345,7 +345,11 @@ export default function MapView({ onMapReady }: MapViewProps) {
       if (cursorFrame !== null) return;
       cursorFrame = requestAnimationFrame(() => {
         cursorFrame = null;
-        store.setCursor([e.lngLat.lng, e.lngLat.lat]);
+        // 三维地球外的太空背景、平面地图地平线以上的天空：unproject 仍会给出一个"坐标"，
+        // 但那不是地表上的点，显示出来是错的——落在地表之外就清空读数
+        let onSurface = true;
+        try { onSurface = m.transform.isPointOnMapSurface(e.point); } catch { /* 旧版本无此方法：按在地表处理 */ }
+        store.setCursor(onSurface ? [e.lngLat.lng, e.lngLat.lat] : null);
       });
     };
     const onMouseOut = () => store.setCursor(null);
