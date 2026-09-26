@@ -10,7 +10,7 @@
 
 GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现多域态势。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS 5（含原生自定义 WebGL 图层）渲染 100+ 动态图层。界面为纯中文、军工/情报系统风格，无第三方账号即可运行核心功能（部分高级图层需免费 API 密钥）。
 
-- 前端：`http://localhost:5173`
+- 前端：`http://localhost:3000`
 - 后端 API 与文档：`http://localhost:8000/docs`
 
 ---
@@ -418,7 +418,7 @@ Global Geospatial Intelligence Platform/
 .\start.ps1
 ```
 
-脚本会自动完成：环境自检 → 按需安装后端/前端依赖 → 分别在两个控制台窗口启动后端（uvicorn --reload，:8000）与前端（vite，:5173）。
+脚本会自动完成：环境自检 → 按需安装后端/前端依赖 → 分别在两个控制台窗口启动后端（uvicorn --reload，:8000）与前端（vite，:3000）。
 
 常用参数：
 
@@ -447,7 +447,7 @@ npm run dev
 
 ### 访问
 
-- 前端界面：`http://localhost:5173`
+- 前端界面：`http://localhost:3000`
 - API 文档（Swagger）：`http://localhost:8000/docs`
 - 健康检查：`http://localhost:8000/api/v1/health`
 

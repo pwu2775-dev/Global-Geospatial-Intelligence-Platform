@@ -3,7 +3,7 @@
 #  本地开发一键启动脚本 (Windows / PowerShell)
 #
 #  用法:
-#    .\start.ps1              启动后端(8000) + 前端(5173)，各占一个控制台窗口
+#    .\start.ps1              启动后端(8000) + 前端(3000)，各占一个控制台窗口
 #    .\start.ps1 -Install     启动前先安装/更新前端依赖 (npm install)
 #    .\start.ps1 -NoFrontend  只启动后端
 #    .\start.ps1 -NoBackend   只启动前端
@@ -127,9 +127,9 @@ if (-not $NoBackend) {
 
 # --- 启动前端 ---------------------------------------------------------------
 if (-not $NoFrontend) {
-    Write-Head "启动前端  http://localhost:5173"
+    Write-Head "启动前端  http://localhost:3000"
     $feCmd = "Set-Location '$Frontend'; " +
-             "`$Host.UI.RawUI.WindowTitle = 'GGIP 前端 :5173'; " +
+             "`$Host.UI.RawUI.WindowTitle = 'GGIP 前端 :3000'; " +
              "npm run dev"
     Start-Process powershell -ArgumentList "-NoExit", "-Command", $feCmd
     Write-Ok "前端窗口已启动 (vite)"
@@ -137,7 +137,7 @@ if (-not $NoFrontend) {
 
 Write-Host "`n============================================================" -ForegroundColor DarkGray
 Write-Host " 已启动。访问地址：" -ForegroundColor White
-Write-Host "   前端界面    http://localhost:5173"            -ForegroundColor Green
+Write-Host "   前端界面    http://localhost:3000"            -ForegroundColor Green
 Write-Host "   API 文档    http://localhost:$Port/docs"       -ForegroundColor Green
 Write-Host "   健康检查    http://localhost:$Port/api/v1/health" -ForegroundColor Green
 if (-not $NoBackend) {

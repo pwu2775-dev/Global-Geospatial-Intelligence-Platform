@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     celery_result_backend: str = "redis://localhost:9379/2"
 
     # CORS
-    cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     # External APIs
     opensky_username: str = ""
