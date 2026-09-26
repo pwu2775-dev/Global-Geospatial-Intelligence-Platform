@@ -34,6 +34,11 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   大气辉光、星空（银河带走向/色温/闪烁）与晨昏暮光带在「外观 → 三维视效」均有独立开关
 - 真实太阳位置晨昏线（夜半球变暗，含晨昏蒙影带）、**太阳直射点**（此刻太阳位于天顶的位置，含未来 24 小时日下点
   轨迹，点击查看赤纬与距回归线距离；客户端天文计算，精度约 0.1°，每 30 秒更新）、经纬网 / UTM / MGRS 军用格网
+- **雨滴流向**（图层「地形」组）：地图上右键任意陆地位置 →「雨滴流向何处」，一滴雨沿 DEM 最陡下降方向（D8，洼地按最低鞍点穿越）
+  一路流到海或内陆盆地。演算带**进度条**（取高程 → 追踪流路 → 河流湖库 → 行政区，追踪时地图上实时生长流路），完成后弹出
+  **分析浮窗**：流程/落差/平均与最陡坡度/曲折度、沿程高程剖面（悬停联动地图）、**流经水体**（OSM 命名河流/溪/运河与
+  湖/水库/池塘，含流程区间与汇流顺序）、经过行政区（Nominatim）、坡度分级与海拔带占比，可一键存为标绘路径。
+  DEM 为 AWS Terrarium（约 10–40 m），不含城区管网/水渠/大坝，仅作示意；水体按就近命名要素推断，大型湖泊(多边形关系)未纳入
 - **分层设色地形**（图层「地形」组）：按海拔着色的色带（经典地形 / 灰度 / 高对比三套配色，可选给海底上色，
   透明度可调），MapLibre 原生 `color-relief` + AWS Terrain Tiles 高程。与地表覆盖 / 10 m 地表覆盖 / NDVI / 卫星真彩 /
   静止卫星云图**互斥**（整幅着色互相遮盖，开一个自动关另一批；恢复保存的图层状态时同样生效），与地形阴影 / 三维地形 /
@@ -421,7 +426,8 @@ Global Geospatial Intelligence Platform/
 │       │                    tsunamiStore/wildfireStore/stormStore/
 │       │                    evacuationStore/evacuationProgressStore/
 │       │                    plotStore/plotUiStore（战术标绘）/taiwanAdizStore（台海周边军事活动）/
-│       │                    geoSatStore（静止卫星云图）/hypsoStore（分层设色地形）
+│       │                    geoSatStore（静止卫星云图）/hypsoStore（分层设色地形）/
+│       │                    rainPathStore（雨滴流向）
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -536,6 +542,7 @@ Copy-Item .env.example .env
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情 |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
 | 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询等 |
+| 雨滴流向 | `/api/v1/terrain` | `/rain-path`（一次性）、`/rain-path/stream`（NDJSON 进度流：progress → result → context）、`POST /rain-path/context`（沿途河流/湖库/行政区，Overpass + Nominatim） |
 | 静止卫星云图 | `/api/v1/weather/geosat` | `/latest`（GIBS 各产品最新可用时刻，读 GetCapabilities 并缓存 10 分钟；瓦片由浏览器直连 GIBS） |
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |

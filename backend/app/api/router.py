@@ -36,6 +36,7 @@ from app.api.v1.localdata import router as localdata_router
 from app.api.v1.typhoon_history import router as typhoon_history_router
 from app.api.v1.taiwan_adiz import router as taiwan_adiz_router
 from app.api.v1.geosat import router as geosat_router
+from app.api.v1.rainpath import router as rainpath_router
 from app.api.v1.urban_thermal import router as urban_thermal_router
 from app.api.v1.weather_history import router as weather_history_router
 from app.api.v1.weather_sounding import router as weather_sounding_router
@@ -76,6 +77,7 @@ api_v1_router.include_router(climate_router)
 api_v1_router.include_router(localdata_router)
 api_v1_router.include_router(typhoon_history_router)
 api_v1_router.include_router(taiwan_adiz_router)
+api_v1_router.include_router(rainpath_router)
 api_v1_router.include_router(geosat_router)
 api_v1_router.include_router(weather_history_router)
 api_v1_router.include_router(weather_sounding_router)

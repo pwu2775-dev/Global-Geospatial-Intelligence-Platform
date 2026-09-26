@@ -24,6 +24,7 @@ import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { useRainPathStore } from "../../store/rainPathStore";
 import CoordCopyList from "./CoordCopyList";
 import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
 
@@ -181,6 +182,7 @@ export default function MapContextMenu() {
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>查询该点气象信息</div>
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>位置详情（当地时间/广播电视）</div>
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>查询附近要素（半径 5km）</div>
+      <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>雨滴流向何处（沿地形下流）</div>
 
       <div style={sepStyle} />
 

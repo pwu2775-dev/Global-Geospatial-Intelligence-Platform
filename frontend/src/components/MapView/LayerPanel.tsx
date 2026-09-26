@@ -3,6 +3,7 @@
 import TaiwanAdizPanel from "./TaiwanAdizPanel";
 import GeoSatPanel from "./GeoSatPanel";
 import HypsometricPanel from "./HypsometricPanel";
+import RainPathPanel from "./RainPathPanel";
 import { useEffect, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
@@ -128,6 +129,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "space-satellites":      { name: "在轨航天器", desc: "TLE/SGP4 实时推算" },
   "space-launch":          { name: "航天发射场", desc: "全球主要发射场" },
   "space-launch-events":   { name: "近期发射计划", desc: "未来发射事件时间线(Launch Library 2)" },
+  "terrain-rainpath":      { name: "雨滴流向", desc: "右键地图任意点·雨滴沿地形最陡下降方向流到哪里·沿途河名与行政区(DEM推算)" },
   "terrain-hypsometric":   { name: "分层设色地形", desc: "按海拔着色的色带(低地绿→高山白)·与地表覆盖/NDVI/卫星真彩/云图互斥" },
   "terrain-hillshade":     { name: "地形阴影", desc: "晕渲(立体层级感)" },
   "terrain-3d":            { name: "三维地形", desc: "高程立体起伏" },
@@ -498,7 +500,8 @@ export default function LayerPanel() {
               || (layer.id === "infrastructure-roads-3d" && on)
               || (layer.id === "osint-taiwan-adiz" && on)
               || (layer.id === "weather-geosat" && on)
-              || (layer.id === "terrain-hypsometric" && on);
+              || (layer.id === "terrain-hypsometric" && on)
+              || (layer.id === "terrain-rainpath" && on);
 
             return (
               <div key={layer.id} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
@@ -551,6 +554,7 @@ export default function LayerPanel() {
                 {layer.id === "osint-taiwan-adiz" && on && <TaiwanAdizPanel />}
                 {layer.id === "weather-geosat" && on && <GeoSatPanel />}
                 {layer.id === "terrain-hypsometric" && on && <HypsometricPanel />}
+                {layer.id === "terrain-rainpath" && on && <RainPathPanel />}
 
                 {/* 立体路网细节：车道线 / 人行横道（缩放≥16 生效） */}
                 {layer.id === "infrastructure-roads-3d" && on && (

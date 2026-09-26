@@ -75,6 +75,8 @@ import TaiwanAdizLayer from "./TaiwanAdizLayer";
 import GeoSatLayer from "./GeoSatLayer";
 import HypsometricLayer from "./HypsometricLayer";
 import SubsolarLayer from "./SubsolarLayer";
+import RainPathLayer from "./RainPathLayer";
+import RainPathAnalysis from "./RainPathAnalysis";
 import PlotPanel from "./PlotPanel";
 import MapContextMenu from "./MapContextMenu";
 import FirmsLayer from "./FirmsLayer";
@@ -176,6 +178,8 @@ export default function MapWorkspace() {
           <GeoSatLayer />
           <HypsometricLayer />
           <SubsolarLayer />
+          <RainPathLayer />
+          <RainPathAnalysis />
           <FirmsLayer />
           <OsintRasterLayers />
           <OsintFeedLayers />

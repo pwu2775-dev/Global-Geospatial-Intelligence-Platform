@@ -33,7 +33,8 @@ const CATEGORIES: SourceCategory[] = [
     icon: "basemap", title: "底图与影像",
     items: [
       { name: "CARTO / ESRI / OSM", note: "暗色·Positron·卫星影像·地形·标准底图，免密钥" },
-      { name: "AWS Terrain Tiles（Mapzen Terrarium）", note: "全球 DEM，供 2D 地形阴影与分层设色地形使用，免密钥，海底部分分辨率较粗" },
+      { name: "AWS Terrain Tiles（Mapzen Terrarium）", note: "全球 DEM，供 2D 地形阴影、分层设色地形与雨滴流向使用，免密钥，海底部分分辨率较粗" },
+      { name: "OpenStreetMap / Overpass + Nominatim（雨滴流向）", note: "沿流路匹配命名河流/溪/运河与湖/水库/池塘，行政区反查；按就近要素推断，OSM 缺数据处会缺失或误配，Nominatim 限速 1 次/秒" },
       { name: "Sentinel-2 无云合成（EOX）", note: "约 10m 分辨率，免密钥，非商用" },
       { name: "NASA GIBS 近实时真彩", note: "含真实云层，逐日更新，免密钥" },
       { name: "MapTiler", note: "HD 卫星/地形，需密钥，支持多密钥逗号分隔轮询容错" },

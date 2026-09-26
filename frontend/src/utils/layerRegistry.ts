@@ -64,6 +64,7 @@ const EXPLICIT: Record<string, string> = {
   "ggip-quakes": "osint-quakes",
   "ggip-ooni-countries-src": "osint-ooni",
   "ggip-adiz-act-src": "osint-taiwan-adiz",
+  "ggip-rainpath-src": "terrain-rainpath",
   "ggip-geosat-src-0": "weather-geosat",
   "ggip-hypso-dem": "terrain-hypsometric",
   "ggip-adiz-ref-src": "osint-taiwan-adiz",

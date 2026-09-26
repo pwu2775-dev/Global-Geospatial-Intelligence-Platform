@@ -460,6 +460,12 @@ export default function LegendBar() {
       <Item swatch={<Bar c="#e0a94a" dash />} label="九段线经典版（中国大陆/台湾当局主张·暂缺2023年台湾以东新增段）" />
     </Section>);
 
+  if (has("terrain-rainpath")) sections.push(
+    <Section key="rainpath" title="雨滴流向（DEM 推算）">
+      <Item swatch={<Bar c="#4ab3ff" />} label="雨滴沿地形最陡下降方向的流路" />
+      <Item swatch={<Dot c="#9fdcff" stroke="#0b5fa8" />} label="落点 / 终点（标注高程）" />
+    </Section>);
+
   if (has("terrain-hypsometric")) sections.push(
     <Section key="hypso" title="分层设色地形（海拔）">
       <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "linear-gradient(90deg,#4f8a5b,#d9cf94,#a37650,#fff)" }} />} label="低地绿 → 丘陵黄褐 → 高山灰白（配色方案与海拔范围见图层设置）" />
