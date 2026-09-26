@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
 import { useMosaicStore, type MosaicDrawMode } from "../../store/mosaicStore";
+import { usePlotUiStore } from "../../store/plotUiStore";
 import { useRegionExportStore, type RegionExportDrawMode } from "../../store/regionExportStore";
 
 interface Tool<M extends string> {
@@ -137,6 +138,17 @@ const REGION_EXPORT_TOOLS: Tool<RegionExportDrawMode>[] = [
   },
 ];
 
+const PLOT_TOOL: Tool<"plot"> = {
+  mode: "plot", label: "战术标绘", hint: "军标、路径、选区、文字标注，可保存与导出",
+  icon: (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+      <rect x="1.5" y="3" width="7" height="5" />
+      <path d="M11 13 L14 5 M14 5 L11.6 6.6 M14 5 L14.4 7.8" />
+      <path d="M2 12 C5 9.5 7 13.5 10 11" strokeDasharray="2 1.4" />
+    </svg>
+  ),
+};
+
 function ToolButton<M extends string>({
   tool, active, onClick, roundTop, roundBottom,
 }: { tool: Tool<M>; active: boolean; onClick: () => void; roundTop?: boolean; roundBottom?: boolean }) {
@@ -213,6 +225,13 @@ export default function MeasureToolbar() {
     setRegionExportDrawMode(regionExportDrawMode === m ? "off" : m);
   };
 
+  const plotOpen = usePlotUiStore((s) => s.panelOpen);
+  const togglePlot = () => {
+    const opening = !plotOpen;
+    if (opening) { setMeasureMode("off"); setQueryMode("off"); setMosaicDrawMode("off"); setRegionExportDrawMode("off"); }
+    usePlotUiStore.getState().setPanelOpen(opening);
+  };
+
   return (
     <div style={{
       position: "absolute",
@@ -226,6 +245,10 @@ export default function MeasureToolbar() {
       display: "flex", flexDirection: "column", gap: 8,
       transition: "right 0.18s ease",
     }}>
+      <div style={{ boxShadow: "var(--shadow-sm)" }}>
+        <ToolButton tool={PLOT_TOOL} active={plotOpen} onClick={togglePlot} roundTop roundBottom />
+      </div>
+
       {/* 测量：距离 / 面积 / 人群估算 / 路线规划 / 地形剖面 */}
       <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
         {MEASURE_TOOLS.map((t, i) => (

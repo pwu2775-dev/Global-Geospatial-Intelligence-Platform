@@ -70,6 +70,8 @@ import GeologyLayer from "./GeologyLayer";
 import AstroLayer from "./AstroLayer";
 import ReconLayers from "./ReconLayers";
 import UserPinsLayer from "./UserPinsLayer";
+import PlotLayer from "./PlotLayer";
+import PlotPanel from "./PlotPanel";
 import MapContextMenu from "./MapContextMenu";
 import FirmsLayer from "./FirmsLayer";
 import InfraExtraLayers from "./InfraExtraLayers";
@@ -165,6 +167,7 @@ export default function MapWorkspace() {
           <AstroLayer />
           <ReconLayers />
           <UserPinsLayer />
+          <PlotLayer />
           <FirmsLayer />
           <OsintRasterLayers />
           <OsintFeedLayers />
@@ -207,6 +210,7 @@ export default function MapWorkspace() {
         <StreetviewPanel />
         <UrbanThermalDashboard />
         <MeasureToolbar />
+        <PlotPanel />
         <Sidebar />
         <DetailPanel />
         <LoadingIndicator />

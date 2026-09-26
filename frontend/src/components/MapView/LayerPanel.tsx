@@ -137,6 +137,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "admin-provinces":       { name: "省/州界", desc: "一级行政区(Natural Earth)" },
   "admin-disputed":        { name: "南海争议声索线", desc: "中立参考·经典九段线(标注声索方,非官方边界认定)·暂缺2023年新增台湾以东段·默认关闭" },
   "admin-tianditu-boundary": { name: "官方边界注记(天地图)", desc: "国家基础地理信息中心官方现行边界·非中立参考·需服务端配置TIANDITU_API_KEY" },
+  "user-plot":             { name: "战术标绘", desc: "军标·路径·选区·文字标注·仅存于本机浏览器，可导入导出 GeoJSON" },
   "user-pins":             { name: "我的图钉", desc: "右键菜单手动添加的标注点·仅存于本机浏览器" },
 };
 
@@ -349,7 +350,7 @@ export default function LayerPanel() {
               ? "Terrain"
               : layer.id.startsWith("grid-")
                 ? "Grid"
-                : layer.id === "user-pins"
+                : (layer.id === "user-pins" || layer.id === "user-plot")
                   ? "Annotations"
                   : "Real-time";
     if (!groups[group]) groups[group] = [];

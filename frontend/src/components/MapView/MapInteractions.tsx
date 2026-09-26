@@ -44,6 +44,8 @@ import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { usePlotUiStore } from "../../store/plotUiStore";
+import { PLOT_PICK_LAYERS } from "./PlotLayer";
 import { useMosaicStore } from "../../store/mosaicStore";
 import { useRegionExportStore } from "../../store/regionExportStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
@@ -67,7 +69,7 @@ const SAT_LAYER = "ggip-sats-layer";
 // 顺带把右侧天气面板也切换掉。改为直接复用 FeatureLayers 导出的完整清单，
 // 不再手动罗列，避免两处列表将来继续走偏。
 const INTERACTIVE = [
-  AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
+  ...PLOT_PICK_LAYERS, AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
   ...AP_LAYERS, ...PORT_LAYERS, ...POWER_PICK_LAYERS, ...CONFLICT_PICK_LAYERS,
   "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
   ...INFRA_EXTRA_PICK_LAYERS, ...OVERPASS_PICK_LAYERS, ...RADIO_PICK_LAYERS, ...TIDE_PICK_LAYERS,
@@ -203,6 +205,9 @@ export default function MapInteractions() {
   mosaicRef.current = mosaicDrawMode !== "off";
   // 区域数据导出（高程/路网/行政区划）的拖拽框选，同样的"让位"机制
   const regionExportDrawMode = useRegionExportStore((s) => s.drawMode);
+  const plotTool = usePlotUiStore((s) => s.tool);
+  const plotRef = useRef(plotTool !== "off");
+  plotRef.current = plotTool !== "off";
   const regionExportRef = useRef(regionExportDrawMode !== "off");
   regionExportRef.current = regionExportDrawMode !== "off";
 
@@ -217,6 +222,7 @@ export default function MapInteractions() {
       if (nukePickRef.current) return;          // 灾害推演作用点取点由对应的 XxxLayer 处理
       if (mosaicRef.current) return;            // 高分影像拼接的框选由 SatelliteMosaicTool 处理
       if (regionExportRef.current) return;      // 区域数据导出的框选由 RegionExportTool 处理
+      if (plotRef.current) return;              // 标绘绘制由 PlotLayer 处理
       if (measureRef.current !== "off") {
         const c = [e.lngLat.lng, e.lngLat.lat];
         setFinished(false);
@@ -300,7 +306,7 @@ export default function MapInteractions() {
     let lastMove = 0;
     const onMove = (e: maplibregl.MapMouseEvent) => {
       if (thermalClickClaimed()) { map.getCanvas().style.cursor = "crosshair"; return; }
-      if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current || mosaicRef.current || regionExportRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
+      if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current || mosaicRef.current || regionExportRef.current || plotRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
       // 拖拽/缩放过程中不做命中查询（queryRenderedFeatures 在平移时开销大 → 卡顿）
       if (map.isMoving() || map.isZooming() || map.isRotating()) return;
       const now = performance.now();

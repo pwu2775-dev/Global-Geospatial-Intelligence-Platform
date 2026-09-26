@@ -740,6 +740,13 @@ async def get_map_layers():
                 "enabled_by_default": False,
             },
             {
+                "id": "user-plot",
+                "name": "Tactical Plot",
+                "description": "Military symbols, routes, area annotations and text; stored locally in this browser, GeoJSON import/export",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
                 "id": "user-pins",
                 "name": "My Pins",
                 "description": "Manually placed pins (map right-click menu → Add Pin); stored locally in this browser only",
