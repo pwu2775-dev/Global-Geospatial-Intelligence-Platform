@@ -7,7 +7,7 @@ export default defineConfig({
   // defined there (OpenWeatherMap, MapTiler, …) are available to the frontend.
   envDir: "..",
   server: {
-    port: 3000,
+    port: 5173,
     host: true,
     proxy: {
       "/api": {
