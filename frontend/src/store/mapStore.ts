@@ -14,14 +14,37 @@ const WEATHER_MODE_IDS = new Set([
   "weather-pressure",
 ]);
 
-/** Keep only the last enabled weather mode while preserving unrelated layer order. */
+/**
+ * 互斥图层：整幅着色的栅格底色叠在一起会互相遮盖、颜色混成一团，开一个自动关掉另一批。
+ * 只登记"新图层 → 与之冲突的既有图层"，既有图层彼此之间的组合规则保持不变
+ * （如地表覆盖与 NDVI 仍可同开）。关系对称：反过来开那些图层也会关掉新图层。
+ * 不互斥（互补）的：地形阴影、三维地形、等高线、天气覆盖之外的点线要素图层。
+ */
+export const LAYER_CONFLICTS: Record<string, string[]> = {
+  "terrain-hypsometric": ["osint-landcover", "osint-landcover-10m", "osint-ndvi", "osint-satellite", "weather-geosat"],
+};
+
+export function conflictsOf(id: string): string[] {
+  const out = new Set<string>(LAYER_CONFLICTS[id] ?? []);
+  for (const [a, list] of Object.entries(LAYER_CONFLICTS)) if (list.includes(id)) out.add(a);
+  return [...out];
+}
+
+/** 只保留最后开启的天气模式与互斥图层里最后开启的一个，其余保持原有顺序。 */
 export function normalizeActiveLayers(ids: Iterable<string>): string[] {
   const ordered = Array.from(ids);
   let lastWeather: string | null = null;
   for (const id of ordered) {
     if (WEATHER_MODE_IDS.has(id)) lastWeather = id;
   }
-  return ordered.filter((id) => !WEATHER_MODE_IDS.has(id) || id === lastWeather);
+  const result: string[] = [];
+  for (const id of ordered) {
+    if (WEATHER_MODE_IDS.has(id) && id !== lastWeather) continue;
+    const clash = new Set(conflictsOf(id));
+    for (let i = result.length - 1; i >= 0; i--) if (clash.has(result[i])) result.splice(i, 1);
+    result.push(id);
+  }
+  return result;
 }
 
 interface MapState {
@@ -247,6 +270,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
       if (WEATHER_MODE_IDS.has(id)) {
         for (const weatherId of WEATHER_MODE_IDS) current.delete(weatherId);
       }
+      for (const other of conflictsOf(id)) current.delete(other);
       current.add(id);
     }
     set({ activeLayerIds: current });

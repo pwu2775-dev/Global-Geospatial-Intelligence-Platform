@@ -32,7 +32,12 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 2D 平面与 3D 球面（globe）投影；类 Google Earth 导航（右键拖动缩放、按住中键旋转/俯仰）
 - **一键「谷歌地球模式」**：三维地球 + 卫星影像 + 三维地形 + 大气辉光/星空/晨昏线组合；
   大气辉光、星空（银河带走向/色温/闪烁）与晨昏暮光带在「外观 → 三维视效」均有独立开关
-- 真实太阳位置晨昏线（夜半球变暗，含晨昏蒙影带）、经纬网 / UTM / MGRS 军用格网
+- 真实太阳位置晨昏线（夜半球变暗，含晨昏蒙影带）、**太阳直射点**（此刻太阳位于天顶的位置，含未来 24 小时日下点
+  轨迹，点击查看赤纬与距回归线距离；客户端天文计算，精度约 0.1°，每 30 秒更新）、经纬网 / UTM / MGRS 军用格网
+- **分层设色地形**（图层「地形」组）：按海拔着色的色带（经典地形 / 灰度 / 高对比三套配色，可选给海底上色，
+  透明度可调），MapLibre 原生 `color-relief` + AWS Terrain Tiles 高程。与地表覆盖 / 10 m 地表覆盖 / NDVI / 卫星真彩 /
+  静止卫星云图**互斥**（整幅着色互相遮盖，开一个自动关另一批；恢复保存的图层状态时同样生效），与地形阴影 / 三维地形 /
+  等高线互补可同开
 - **时区功能**：点击任意点位查看当地实时时间卡片；时区区划图层（按 UTC 偏移着色）；
   日期变更线
 - **行政区划参考图层**（默认关闭）：国家边界 / 省州界（Natural Earth）；南海争议声索线
@@ -125,7 +130,13 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 气象覆盖瓦片（云/降水/温度/气压，OpenWeatherMap）
 - 风场粒子动画、海流粒子动画、波浪粒子动画
 - 天气预警、气象图（Meteogram）、热力图
-- 海冰范围（NASA GIBS）、潮汐站与实时潮位（NOAA CO-OPS）、气旋/台风路径（ArcGIS Active Hurricanes 主源，GDACS 回退）
+- **静止卫星云图**（图层「静止卫星云图」）：GOES-East / GOES-West / Himawari-9（葵花）的真彩色（GOES）、可见光、干净红外、
+  空气质量合成（Air Mass）产品，最近 1/3/6 小时每 10 分钟一帧，可播放/暂停/逐帧/调速，未加载完的帧播放时等待而不跳空白；
+  数据取自 NASA GIBS（网络墨卡托 WMTS，免密钥，相对拍摄约 1 小时延迟，非实时；GIBS 无 Sandwich、水汽、Meteosat）
+- 海冰范围（NASA GIBS）、潮汐站与实时潮位（NOAA CO-OPS）、气旋/台风路径（ArcGIS Active Hurricanes 主源，GDACS 回退）；
+  **热带气旋详情面板**：所在海域与编号、首次观测/已持续、中心气压、24 小时强度变化（≥55 km/h 标「快速增强」）、
+  移动方向与速度（由最近两个观测点推算，非官方值）、已观测/预报峰值、逐时效预报路径表、累计路径长度；上游未声明发布机构
+  与风速平均时段，缺失字段如实显示「上游未提供」
 - **右栏位置详情**（点击地图任意点）：气象增量（露点/UV/能见度/CAPE/日出日落等）、
   河流与洪水（GloFAS 流量序列 + 涨水提示）、分层地质柱（Macrostrat，按地质年代堆叠）、
   光污染等级（Black Marble 估算）与天文信息（月相/晨昏蒙影/观星指数）
@@ -409,7 +420,8 @@ Global Geospatial Intelligence Platform/
 │       │                    replayStore/simulationStore/earthquakeStore/floodStore/
 │       │                    tsunamiStore/wildfireStore/stormStore/
 │       │                    evacuationStore/evacuationProgressStore/
-│       │                    plotStore/plotUiStore（战术标绘）/taiwanAdizStore（台海周边军事活动）
+│       │                    plotStore/plotUiStore（战术标绘）/taiwanAdizStore（台海周边军事活动）/
+│       │                    geoSatStore（静止卫星云图）/hypsoStore（分层设色地形）
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -524,6 +536,7 @@ Copy-Item .env.example .env
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情 |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
 | 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询等 |
+| 静止卫星云图 | `/api/v1/weather/geosat` | `/latest`（GIBS 各产品最新可用时刻，读 GetCapabilities 并缓存 10 分钟；瓦片由浏览器直连 GIBS） |
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对） |
@@ -538,7 +551,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 

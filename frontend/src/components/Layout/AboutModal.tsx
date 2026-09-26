@@ -11,7 +11,7 @@ const SOURCE_GROUPS: { title: string; items: string[] }[] = [
   { title: "地图与地理基础", items: ["MapTiler", "Esri", "CARTO", "NASA GIBS", "EOX Sentinel-2", "Esri Wayback 历史影像", "OpenStreetMap / Overpass", "Natural Earth", "Nominatim", "天地图", "Bing Maps"] },
   { title: "航空", items: ["OpenSky Network", "adsb.lol", "airplanes.live", "VATSIM", "LiveATC", "adsbdb"] },
   { title: "海事", items: ["AISStream.io", "IMF PortWatch", "海图航标 (seamarks)"] },
-  { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "USGS 地震", "Smithsonian 火山"] },
+  { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GOES / Himawari 静止卫星 (NASA GIBS)", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "USGS 地震", "Smithsonian 火山"] },
   { title: "人道 / 冲突 / 情报", items: ["ACLED", "ReliefWeb", "WHO", "GDELT", "DeepStateMap", "台湾国防部通报 (Median Monitor)", "OONI", "NVD", "OFAC 制裁清单"] },
   { title: "交通与能源", items: ["Digitraffic", "CityBikes", "OSRM 路由", "OSIRIS / OpenInfraMap 电网"] },
   { title: "经济", items: ["FRED", "EIA", "美国财政部", "World Bank", "UN Comtrade"] },

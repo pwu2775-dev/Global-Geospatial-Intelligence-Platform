@@ -49,6 +49,7 @@ import { measureToPlot } from "../../utils/measureToPlot";
 import { usePlotUiStore } from "../../store/plotUiStore";
 import { PLOT_PICK_LAYERS } from "./PlotLayer";
 import { ADIZ_PICK_LAYERS } from "./TaiwanAdizLayer";
+import { SUBSOLAR_PICK_LAYERS } from "./SubsolarLayer";
 import { useMosaicStore } from "../../store/mosaicStore";
 import { useRegionExportStore } from "../../store/regionExportStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
@@ -72,7 +73,7 @@ const SAT_LAYER = "ggip-sats-layer";
 // 顺带把右侧天气面板也切换掉。改为直接复用 FeatureLayers 导出的完整清单，
 // 不再手动罗列，避免两处列表将来继续走偏。
 const INTERACTIVE = [
-  ...PLOT_PICK_LAYERS, ...ADIZ_PICK_LAYERS, AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
+  ...PLOT_PICK_LAYERS, ...ADIZ_PICK_LAYERS, ...SUBSOLAR_PICK_LAYERS, AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, SAT_LAYER,
   ...AP_LAYERS, ...PORT_LAYERS, ...POWER_PICK_LAYERS, ...CONFLICT_PICK_LAYERS,
   "ggip-quakes-layer", "ggip-cyc-center", "ggip-cyc-pt", WXALERT_FILL, "ggip-chokepoint-dot",
   ...INFRA_EXTRA_PICK_LAYERS, ...OVERPASS_PICK_LAYERS, ...RADIO_PICK_LAYERS, ...TIDE_PICK_LAYERS,

@@ -33,6 +33,7 @@ const CATEGORIES: SourceCategory[] = [
     icon: "basemap", title: "底图与影像",
     items: [
       { name: "CARTO / ESRI / OSM", note: "暗色·Positron·卫星影像·地形·标准底图，免密钥" },
+      { name: "AWS Terrain Tiles（Mapzen Terrarium）", note: "全球 DEM，供 2D 地形阴影与分层设色地形使用，免密钥，海底部分分辨率较粗" },
       { name: "Sentinel-2 无云合成（EOX）", note: "约 10m 分辨率，免密钥，非商用" },
       { name: "NASA GIBS 近实时真彩", note: "含真实云层，逐日更新，免密钥" },
       { name: "MapTiler", note: "HD 卫星/地形，需密钥，支持多密钥逗号分隔轮询容错" },
@@ -76,6 +77,7 @@ const CATEGORIES: SourceCategory[] = [
       { name: "OpenWeatherMap", note: "气象覆盖瓦片：云量/降水/温度/气压" },
       { name: "NOAA CO-OPS", note: "美国验潮站实时潮位与高低潮预测" },
       { name: "NASA GIBS", note: "两极海冰范围（AMSR2）" },
+      { name: "NASA GIBS 静止卫星（GOES-East/West · Himawari-9）", note: "真彩/可见光/干净红外/空气质量合成，10 分钟一帧，约 1 小时延迟，非实时；无 Sandwich/水汽/Meteosat" },
       { name: "ArcGIS Active Hurricanes / GDACS", note: "活跃气旋路径，前者主源、后者回退" },
       { name: "NOAA IBTrACS v04r01", note: "历史台风 1980 年至今，约 4800 个风暴，本地库需手动下载构建" },
     ],

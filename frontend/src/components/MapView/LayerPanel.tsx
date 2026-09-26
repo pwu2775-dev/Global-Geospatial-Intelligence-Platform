@@ -1,6 +1,8 @@
 /** 图层控制面板 — 可折叠图层树（QGIS/ArcGIS 风格） */
 
 import TaiwanAdizPanel from "./TaiwanAdizPanel";
+import GeoSatPanel from "./GeoSatPanel";
+import HypsometricPanel from "./HypsometricPanel";
 import { useEffect, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
@@ -58,6 +60,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-gdelt":           { name: "全球新闻热点", desc: "GDELT 地理新闻事件(24h)" },
   "osint-airquality":      { name: "空气质量", desc: "PM2.5/US AQI·主要城市(Open-Meteo)" },
   "osint-cyber":           { name: "僵尸网络C2", desc: "abuse.ch 活跃C2服务器·已定位" },
+  "weather-geosat":        { name: "静止卫星云图", desc: "GOES-East/West · Himawari-9 · 真彩/可见光/红外/气团 · 10 分钟一帧可播放 · NASA GIBS(约1小时延迟)" },
   "osint-taiwan-adiz":     { name: "台海周边军事活动", desc: "台湾国防部每日通报·解放军机舰/气球活动区域与防空识别区·示意图非实测" },
   "osint-ooni":            { name: "网络干预测量", desc: "OONI 国家级异常与已确认测量聚合" },
   "weather-alerts":        { name: "天气预警(美NWS)", desc: "官方活跃预警·仅美国" },
@@ -125,11 +128,13 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "space-satellites":      { name: "在轨航天器", desc: "TLE/SGP4 实时推算" },
   "space-launch":          { name: "航天发射场", desc: "全球主要发射场" },
   "space-launch-events":   { name: "近期发射计划", desc: "未来发射事件时间线(Launch Library 2)" },
+  "terrain-hypsometric":   { name: "分层设色地形", desc: "按海拔着色的色带(低地绿→高山白)·与地表覆盖/NDVI/卫星真彩/云图互斥" },
   "terrain-hillshade":     { name: "地形阴影", desc: "晕渲(立体层级感)" },
   "terrain-3d":            { name: "三维地形", desc: "高程立体起伏" },
   "terrain-contours":      { name: "等高线", desc: "高程等值线" },
   "routes-air":            { name: "航空航线网", desc: "全球航线(OpenFlights)" },
   "routes-sea":            { name: "海运航线网", desc: "主要海运走廊" },
+  "env-subsolar":          { name: "太阳直射点", desc: "此刻太阳位于天顶的位置·含未来24小时日下点轨迹·每30秒更新" },
   "env-terminator":        { name: "晨昏线", desc: "昼夜分界 / 晨昏区" },
   "grid-geo":              { name: "经纬网", desc: "经纬度坐标网格" },
   "grid-utm":              { name: "UTM/MGRS 分区", desc: "网格区划(GZD)" },
@@ -491,7 +496,9 @@ export default function LayerPanel() {
               || (layer.id === "space-satellites" && on)
               || (layer.id === "aircraft" && on && isGlobe)
               || (layer.id === "infrastructure-roads-3d" && on)
-              || (layer.id === "osint-taiwan-adiz" && on);
+              || (layer.id === "osint-taiwan-adiz" && on)
+              || (layer.id === "weather-geosat" && on)
+              || (layer.id === "terrain-hypsometric" && on);
 
             return (
               <div key={layer.id} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
@@ -542,6 +549,8 @@ export default function LayerPanel() {
                 )}
 
                 {layer.id === "osint-taiwan-adiz" && on && <TaiwanAdizPanel />}
+                {layer.id === "weather-geosat" && on && <GeoSatPanel />}
+                {layer.id === "terrain-hypsometric" && on && <HypsometricPanel />}
 
                 {/* 立体路网细节：车道线 / 人行横道（缩放≥16 生效） */}
                 {layer.id === "infrastructure-roads-3d" && on && (

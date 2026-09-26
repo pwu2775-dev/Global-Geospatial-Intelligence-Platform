@@ -237,6 +237,12 @@ export default function LegendBar() {
   if (has("routes-air")) sections.push(<Section key="ra" title="航空航线"><Item swatch={<Bar c="#46a8e0" />} label="OpenFlights" /></Section>);
   if (has("routes-sea")) sections.push(<Section key="rs" title="海运航线"><Item swatch={<Bar c="#44ddaa" />} label="主要走廊" /></Section>);
 
+  if (has("env-subsolar")) sections.push(
+    <Section key="sun" title="太阳直射点">
+      <Item swatch={<Dot c="#fff3b0" stroke="#ff9d00" />} label="此刻太阳位于天顶（点击查看赤纬/回归线距离）" />
+      <Item swatch={<Bar c="#ffcf5a" dash />} label="未来 24 小时日下点轨迹（每小时西移约 15°）" />
+    </Section>);
+
   if (has("env-terminator")) sections.push(
     <Section key="tm" title="晨昏"><Item swatch={<span style={{ width: 11, height: 8, background: "#000022", opacity: 0.5, display: "inline-block" }} />} label="夜区" /><Item swatch={<Bar c="#ffd060" dash />} label="晨昏线" /></Section>);
 
@@ -452,6 +458,19 @@ export default function LegendBar() {
   if (has("admin-disputed")) sections.push(
     <Section key="disp" title="争议海域声索线（中立参考·不代表本平台立场）">
       <Item swatch={<Bar c="#e0a94a" dash />} label="九段线经典版（中国大陆/台湾当局主张·暂缺2023年台湾以东新增段）" />
+    </Section>);
+
+  if (has("terrain-hypsometric")) sections.push(
+    <Section key="hypso" title="分层设色地形（海拔）">
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "linear-gradient(90deg,#4f8a5b,#d9cf94,#a37650,#fff)" }} />} label="低地绿 → 丘陵黄褐 → 高山灰白（配色方案与海拔范围见图层设置）" />
+    </Section>);
+
+  if (has("weather-geosat")) sections.push(
+    <Section key="geosat" title="静止卫星云图（NASA GIBS）">
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "linear-gradient(90deg,#1a2a3a,#8fb4d8,#fff)" }} />} label="真彩/可见光：云越亮越厚（可见光仅日间）" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "linear-gradient(90deg,#000,#777,#fff)" }} />} label="干净红外：越白云顶越冷（越高）" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "linear-gradient(90deg,#2a8a3a,#3a5acf,#c04040)" }} />} label="空气质量合成 RGB：气团类型" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, border: "1px dashed #8a99a8" }} />} label="约 1 小时延迟，非实时；仅卫星视场内有图" />
     </Section>);
 
   if (has("osint-taiwan-adiz")) sections.push(
