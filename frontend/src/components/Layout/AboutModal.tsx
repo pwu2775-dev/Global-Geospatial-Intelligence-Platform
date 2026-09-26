@@ -12,7 +12,7 @@ const SOURCE_GROUPS: { title: string; items: string[] }[] = [
   { title: "航空", items: ["OpenSky Network", "adsb.lol", "airplanes.live", "VATSIM", "LiveATC", "adsbdb"] },
   { title: "海事", items: ["AISStream.io", "IMF PortWatch", "海图航标 (seamarks)"] },
   { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "USGS 地震", "Smithsonian 火山"] },
-  { title: "人道 / 冲突 / 情报", items: ["ACLED", "ReliefWeb", "WHO", "GDELT", "DeepStateMap", "OONI", "NVD", "OFAC 制裁清单"] },
+  { title: "人道 / 冲突 / 情报", items: ["ACLED", "ReliefWeb", "WHO", "GDELT", "DeepStateMap", "台湾国防部通报 (Median Monitor)", "OONI", "NVD", "OFAC 制裁清单"] },
   { title: "交通与能源", items: ["Digitraffic", "CityBikes", "OSRM 路由", "OSIRIS / OpenInfraMap 电网"] },
   { title: "经济", items: ["FRED", "EIA", "美国财政部", "World Bank", "UN Comtrade"] },
   { title: "航天与广电", items: ["CelesTrak", "The Space Devs", "Radio-Browser", "iptv-org", "Shoutcast"] },
@@ -47,7 +47,7 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
           基于全球开放数据源的地理空间态势感知与可视化平台。聚合数十个公开数据源，
           在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现航空、
           海事、气象海洋、灾害、经济、开源情报（OSINT）、网络情报（RECON）与广播电视等
-          多域信息。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS
+          多域信息，并提供战术标绘（军标、路径、选区）与测量分析工具。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS
           渲染动态图层。核心功能无需任何第三方账号即可运行，部分高级图层需免费 API 密钥
           （见左侧「密钥」面板）。
         </div>

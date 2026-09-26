@@ -66,6 +66,7 @@ const CATEGORIES: SourceCategory[] = [
       { name: "TomTom", note: "道路拥堵矢量瓦片 + 事故/施工检索，需密钥" },
       { name: "Transitland", note: "全球公交/地铁 GTFS 聚合检索，需密钥，覆盖取决于当地是否公开发布" },
       { name: "OSRM（project-osrm.org）", note: "人员疏散推演与路线规划的道路网络路由，公共演示服务器" },
+      { name: "OpenStreetMap / Overpass（立体路网）", note: "主干道到三级路的桥梁/隧道层级、车道数、单行、人行横道；缺标签处车道数按等级估算，车道线为示意，主站高峰期常 504，已内置三镜像容错" },
     ],
   },
   {
@@ -147,6 +148,7 @@ const CATEGORIES: SourceCategory[] = [
       { name: "ReliefWeb（UN OCHA）", note: "联合国灾害通报，需免费 appname" },
       { name: "WHO", note: "疫情通报，按国名解析落图" },
       { name: "DeepStateMap", note: "乌克兰战线实时占领区" },
+      { name: "台湾国防部每日通报（经 Median Monitor 整理）", note: "解放军机舰/气球活动区域与防空识别区，2024-09 起；示意图非实测航迹（约 ±60 km），依政府资料开放授权条款，需署名" },
     ],
   },
   {

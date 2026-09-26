@@ -71,6 +71,7 @@ import AstroLayer from "./AstroLayer";
 import ReconLayers from "./ReconLayers";
 import UserPinsLayer from "./UserPinsLayer";
 import PlotLayer from "./PlotLayer";
+import TaiwanAdizLayer from "./TaiwanAdizLayer";
 import PlotPanel from "./PlotPanel";
 import MapContextMenu from "./MapContextMenu";
 import FirmsLayer from "./FirmsLayer";
@@ -168,6 +169,7 @@ export default function MapWorkspace() {
           <ReconLayers />
           <UserPinsLayer />
           <PlotLayer />
+          <TaiwanAdizLayer />
           <FirmsLayer />
           <OsintRasterLayers />
           <OsintFeedLayers />

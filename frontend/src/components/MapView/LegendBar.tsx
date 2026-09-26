@@ -454,6 +454,15 @@ export default function LegendBar() {
       <Item swatch={<Bar c="#e0a94a" dash />} label="九段线经典版（中国大陆/台湾当局主张·暂缺2023年台湾以东新增段）" />
     </Section>);
 
+  if (has("osint-taiwan-adiz")) sections.push(
+    <Section key="adiz" title="台海周边军事活动（国防部示意图）">
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "rgba(224,54,44,0.4)", border: "1px solid #e0362c" }} />} label="解放军活动区域" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 0, borderTop: "2px dashed #a3241d" }} />} label="气球轨迹" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "rgba(246,201,122,0.3)" }} />} label="实际防空识别区" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 0, borderTop: "2px solid #3aa0ff" }} />} label="防空识别区边界（虚线为另一侧）" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 0, borderTop: "2px dashed #f2a33a" }} />} label="海峡中线" />
+    </Section>);
+
   if (has("user-pins")) sections.push(
     <Section key="pins" title="标注">
       <Item swatch={<Dot c="#ffd24d" stroke="#3a2a06" />} label="我的图钉（右键菜单添加，仅存于本机浏览器）" />

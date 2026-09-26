@@ -550,6 +550,7 @@ async def get_map_layers():
             {"id": "osint-gdelt", "name": "Global News Hotspots", "description": "GDELT geo-located news events (24h)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-airquality", "name": "Air Quality (PM2.5)", "description": "Open-Meteo PM2.5 / US AQI (major cities)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-cyber", "name": "Botnet C2 Servers", "description": "abuse.ch Feodo active C2 (geolocated)", "type": "geojson", "enabled_by_default": False},
+            {"id": "osint-taiwan-adiz", "name": "Taiwan Strait Military Activity", "description": "Taiwan MND daily PLA activity diagrams (schematic, not measured tracks) with ADIZ and median line", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-ooni", "name": "Network Interference Measurements", "description": "OONI country-level anomaly and confirmed measurement aggregates", "type": "geojson", "enabled_by_default": False},
             {"id": "weather-alerts", "name": "Weather Alerts (US/NWS)", "description": "NWS active warnings (official, US-only)", "type": "geojson", "enabled_by_default": False},
             {"id": "space-aurora", "name": "Aurora Oval", "description": "NOAA SWPC OVATION aurora forecast", "type": "heatmap", "enabled_by_default": False},

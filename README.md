@@ -46,6 +46,10 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   打开**位置检查器**（坐标、当地时间、查看气象、该地区广播电视）
 - 精细专业比例尺、图例条、测量工具（距离 / 面积 / 人群密度估算 / 路线规划（驾车·步行·
   骑行） / 地形剖面）、空间范围查询（矩形/圆形/多边形）、密度/覆盖等分析工具
+- **战术标绘**（工具栏最上方一颗按钮）：军标（APP-6 / MIL-STD-2525D，milsymbol 渲染，我方/敌方/中立/未知 ×
+  17 种兵种/机种/舰艇，规模连到师）、带箭头/虚线路径、多边形选区（填充可调）、文字标注；选中后可改标签/
+  备注/颜色，军标与文字可拖动，路径和选区的顶点可拖动移动、拖中点插入、双击删除；要素显隐/删除、本机持久化、
+  GeoJSON 导入导出；测距/测面积/人群估算/路线规划/地形剖面的结果可在读数条上「存为标绘」一键保存
 - **高分辨率影像拼接导出**：矩形拖拽或多边形点选（单击加顶点、双击完成）两种框选方式，
   按所选信源（Esri 卫星影像 / Esri 历史影像 Wayback / Bing 卫星影像 / Sentinel-2 无云
   合成 / 日本 GSI 航空写真）在其最大缩放级别下抓取覆盖选区的全部瓦片，纯前端拼接；
@@ -110,7 +114,10 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   则同时叠加实时车辆位置（60 秒刷新）；覆盖范围取决于当地是否发布 GTFS 公开数据，
   不保证任意城市可查；每条线路仅展示一条代表性线形，不逐一区分交路变体
 - **立体路网**：基于 deck.gl `MapboxOverlay` 与 MapLibre 原生图层交错叠加（interleaved），
-  按 OSM 道路标签换算桥梁/隧道高度，呈现真实起伏的三维道路
+  按 OSM 道路标签换算桥梁/隧道高度，呈现真实起伏的三维道路；缩放 ≥16 时可在图层设置里开关**车道线**
+  （按 OSM `lanes` 总宽均分的虚线分隔与双向中线，缺标签时按道路等级估算，属示意而非实测标线）与
+  **人行横道**（OSM `highway=crossing` 节点/`footway=crossing` 线，仅显示已标注路口）。路网各层不参与深度测试，
+  按高度由低到高依次绘制，避免倾斜视角下与底图深度缓冲冲突而闪烁；Overpass 请求内置三镜像容错
 - **船舶会遇预警**：基于实时 AIS 航向/航速推算最近会遇点（CPA/TCPA），临近阈值告警
 - 分析面板「交通实时」统计：港口通行排行（可点击定位）、公交运营方分布、列车速度分布
 
@@ -228,6 +235,15 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 加密钱包追踪（BTC / ETH 余额与近期交易）+ OFAC 制裁地址自动比对
 - 制裁名单检索面板（OpenSanctions OFAC SDN，按姓名/别名）
 
+**台海周边军事活动**（图层「台海周边军事活动」，默认关闭）
+- 台湾国防部每日通报示意图中的解放军军机/舰艇活动区域与气球轨迹（2024-09 起），叠加防空识别区、
+  海峡中线；支持单日 / 区间（近 7/30/90 天）查看，区间合计架次、进入防空识别区架次、越过中线次数、
+  解放军舰艇与公务船数，点击活动区域查看当日数字与国防部通报原文
+- 数据由后端代理 [Median Monitor](https://medianmonitor.com/) 公开的静态文件（其把国防部示意图自动配准/矢量化），
+  6 小时缓存，上游不可达时回退旧数据并标注。**图形是示意图、非实测航迹（位置不确定度约 60 km），可能有识别
+  错误**；源数据依台湾《政府資料開放授權條款 第 1 版》（与 CC BY 4.0 兼容），署名为授权前提，图层面板/弹窗/
+  图例均已标注，引用请署国防部而非 Median Monitor
+
 **人道主义与冲突事件**
 - ACLED 武装冲突事件（战斗/爆炸/针对平民的暴力/抗议/骚乱，按类型着色、按伤亡数缩放）
 - ReliefWeb（UN OCHA）灾害与人道主义危机通报
@@ -319,7 +335,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 | 层级 | 技术 |
 |------|------|
 | 前端 | React 18 + TypeScript + Vite |
-| 地图 | MapLibre GL JS 5（球面投影 + 原生自定义 WebGL 图层）+ deck.gl（立体路网叠加）+ satellite.js + mgrs |
+| 地图 | MapLibre GL JS 5（球面投影 + 原生自定义 WebGL 图层）+ deck.gl（立体路网叠加）+ milsymbol（战术标绘军标）+ satellite.js + mgrs |
 | 播放 | hls.js（HLS/.m3u8 音视频流） |
 | 图标 | lucide-react（树摇 ESM） |
 | 状态 | Zustand（含 persist 持久化） |
@@ -392,7 +408,8 @@ Global Geospatial Intelligence Platform/
 │       │                    analysisStore/appearanceStore/uiStore/feedStore/
 │       │                    replayStore/simulationStore/earthquakeStore/floodStore/
 │       │                    tsunamiStore/wildfireStore/stormStore/
-│       │                    evacuationStore/evacuationProgressStore
+│       │                    evacuationStore/evacuationProgressStore/
+│       │                    plotStore/plotUiStore（战术标绘）/taiwanAdizStore（台海周边军事活动）
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -507,6 +524,7 @@ Copy-Item .env.example .env
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情 |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
 | 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询等 |
+| 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对） |
 | 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件 |
@@ -520,7 +538,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 

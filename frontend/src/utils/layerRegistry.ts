@@ -63,6 +63,8 @@ const EXPLICIT: Record<string, string> = {
   // OSINT
   "ggip-quakes": "osint-quakes",
   "ggip-ooni-countries-src": "osint-ooni",
+  "ggip-adiz-act-src": "osint-taiwan-adiz",
+  "ggip-adiz-ref-src": "osint-taiwan-adiz",
   // 航运 / 广电
   "ggip-chokepoint-src": "routes-chokepoints",
   "broadcast-radio-src": "broadcast-radio",
@@ -115,6 +117,9 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/osint/mil-aircraft": ["mil-aircraft"],
   "/osint/cyclones": ["weather-cyclones"],
   "/osint/ooni/countries": ["osint-ooni"],
+  "/osint/taiwan-adiz/activity": ["osint-taiwan-adiz"],
+  "/osint/taiwan-adiz/reference": ["osint-taiwan-adiz"],
+  "/osint/taiwan-adiz/meta": ["osint-taiwan-adiz"],
   "/osint/buildings": ["infrastructure-buildings"],
   "/osint/roads3d": ["infrastructure-roads-3d"],
   "/osint/radar": ["osint-radar"],

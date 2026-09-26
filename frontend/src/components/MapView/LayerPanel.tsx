@@ -1,5 +1,6 @@
 /** 图层控制面板 — 可折叠图层树（QGIS/ArcGIS 风格） */
 
+import TaiwanAdizPanel from "./TaiwanAdizPanel";
 import { useEffect, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
@@ -57,6 +58,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-gdelt":           { name: "全球新闻热点", desc: "GDELT 地理新闻事件(24h)" },
   "osint-airquality":      { name: "空气质量", desc: "PM2.5/US AQI·主要城市(Open-Meteo)" },
   "osint-cyber":           { name: "僵尸网络C2", desc: "abuse.ch 活跃C2服务器·已定位" },
+  "osint-taiwan-adiz":     { name: "台海周边军事活动", desc: "台湾国防部每日通报·解放军机舰/气球活动区域与防空识别区·示意图非实测" },
   "osint-ooni":            { name: "网络干预测量", desc: "OONI 国家级异常与已确认测量聚合" },
   "weather-alerts":        { name: "天气预警(美NWS)", desc: "官方活跃预警·仅美国" },
   "space-aurora":          { name: "极光带", desc: "NOAA SWPC OVATION 预报" },
@@ -488,7 +490,8 @@ export default function LayerPanel() {
             const spanFull = showOpacity
               || (layer.id === "space-satellites" && on)
               || (layer.id === "aircraft" && on && isGlobe)
-              || (layer.id === "infrastructure-roads-3d" && on);
+              || (layer.id === "infrastructure-roads-3d" && on)
+              || (layer.id === "osint-taiwan-adiz" && on);
 
             return (
               <div key={layer.id} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
@@ -537,6 +540,8 @@ export default function LayerPanel() {
                     </span>
                   </div>
                 )}
+
+                {layer.id === "osint-taiwan-adiz" && on && <TaiwanAdizPanel />}
 
                 {/* 立体路网细节：车道线 / 人行横道（缩放≥16 生效） */}
                 {layer.id === "infrastructure-roads-3d" && on && (
