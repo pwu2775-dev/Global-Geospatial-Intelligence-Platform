@@ -8,6 +8,7 @@ and provide RainViewer's latest radar timestamp.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -1340,6 +1341,107 @@ def _road3d_width(tags: dict) -> float:
     return 3.5
 
 
+_ROAD3D_DEFAULT_LANES = {
+    "motorway": 4, "trunk": 4, "primary": 4, "secondary": 2, "tertiary": 2,
+    "motorway_link": 1, "trunk_link": 1, "primary_link": 1, "secondary_link": 1, "tertiary_link": 1,
+}
+_ROAD3D_LANE_WIDTH_M = 3.25  # 车道线/人行横道用的近似单车道宽（示意）
+
+
+def _road3d_lanes(tags: dict) -> tuple[int, bool]:
+    """(总车道数, 是否来自 OSM lanes 标签)。无标签或标签离谱(0 / >12)时按道路等级给默认值，
+    并标记 False——前端据此说明"车道数为按等级估算，非实测"，不把默认值当真实数据展示。"""
+    default = _ROAD3D_DEFAULT_LANES.get(tags.get("highway", ""), 2)
+    raw = tags.get("lanes")
+    if raw is not None:
+        try:
+            n = int(float(str(raw).split(";")[0].split(",")[0]))
+            if 1 <= n <= 12:
+                return n, True
+        except (ValueError, IndexError):
+            pass
+    return default, False
+
+
+def _road3d_oneway(tags: dict) -> bool:
+    ow = str(tags.get("oneway", "")).lower()
+    if ow in ("yes", "true", "1", "-1"):
+        return True
+    if ow in ("no", "false", "0"):
+        return False
+    return tags.get("highway") == "motorway" or tags.get("junction") == "roundabout"
+
+
+def _bearing_deg(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    r = math.pi / 180
+    dl = (lon2 - lon1) * r
+    y = math.sin(dl) * math.cos(lat2 * r)
+    x = math.cos(lat1 * r) * math.sin(lat2 * r) - math.sin(lat1 * r) * math.cos(lat2 * r) * math.cos(dl)
+    return (math.atan2(y, x) / r + 360) % 360
+
+
+def _dist_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    r = math.pi / 180
+    dx = (lon2 - lon1) * r * math.cos((lat1 + lat2) / 2 * r)
+    dy = (lat2 - lat1) * r
+    return math.hypot(dx, dy) * 6371008.8
+
+
+def _parse_road3d_crossings(elements: list[dict]) -> list[dict]:
+    """人行横道 → Point features（kind=crossing）。
+    · crossing 节点：落在某条已取到的道路上，取该路段走向，过街方向 = 走向 ±90°，
+      长度 = 车道数×单车道宽 + 余量；找不到所属道路（如落在未取的小街上）或 crossing=unmarked 的跳过；
+    · footway=crossing 的 way：用它自己的走向和长度。
+    OSM 里带 crossing 标记的节点在很多地区并不全，这里只画有数据的。"""
+    road_by_node: dict[int, tuple[dict, int]] = {}
+    for el in elements:
+        if el.get("type") != "way" or not el.get("geometry") or not el.get("nodes"):
+            continue
+        tags = el.get("tags") or {}
+        if tags.get("highway") not in _ROAD3D_WIDTHS:
+            continue
+        for i, nid in enumerate(el["nodes"]):
+            road_by_node.setdefault(nid, (el, i))
+
+    feats: list[dict] = []
+
+    def add(lon: float, lat: float, walk: float, length: float, elev: float) -> None:
+        feats.append({
+            "type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {"kind": "crossing", "walk_bearing": round(walk % 360, 1),
+                           "length_m": round(length, 1), "elevation": elev},
+        })
+
+    for el in elements:
+        tags = el.get("tags") or {}
+        if el.get("type") == "node" and tags.get("highway") == "crossing":
+            if str(tags.get("crossing", "")).lower() == "unmarked":
+                continue
+            hit = road_by_node.get(el.get("id"))
+            if not hit or el.get("lon") is None or el.get("lat") is None:
+                continue
+            way, i = hit
+            g = way["geometry"]
+            a, b = g[max(i - 1, 0)], g[min(i + 1, len(g) - 1)]
+            if a is b or (a.get("lon"), a.get("lat")) == (b.get("lon"), b.get("lat")):
+                continue
+            road_bearing = _bearing_deg(a["lon"], a["lat"], b["lon"], b["lat"])
+            lanes, _ = _road3d_lanes(way.get("tags") or {})
+            add(el["lon"], el["lat"], road_bearing + 90, lanes * _ROAD3D_LANE_WIDTH_M + 1.0,
+                _road3d_elevation(way.get("tags") or {}))
+        elif el.get("type") == "way" and tags.get("footway") == "crossing" and el.get("geometry"):
+            g = el["geometry"]
+            if len(g) < 2:
+                continue
+            a, b = g[0], g[-1]
+            length = _dist_m(a["lon"], a["lat"], b["lon"], b["lat"])
+            if length < 2:
+                continue
+            add((a["lon"] + b["lon"]) / 2, (a["lat"] + b["lat"]) / 2,
+                _bearing_deg(a["lon"], a["lat"], b["lon"], b["lat"]), length, _road3d_elevation(tags))
+    return feats
+
+
 def _parse_road3d_elements(elements: list[dict]) -> list[dict]:
     """把 Overpass elements（仅取带展开几何的 way）转成带高度/宽度属性的 LineString features。"""
     feats: list[dict] = []
@@ -1350,10 +1452,14 @@ def _parse_road3d_elements(elements: list[dict]) -> list[dict]:
         coords = [[g["lon"], g["lat"]] for g in el["geometry"] if g.get("lon") is not None and g.get("lat") is not None]
         if len(coords) < 2:
             continue
+        lanes, lanes_tagged = _road3d_lanes(tags)
         feats.append({
             "type": "Feature",
             "geometry": {"type": "LineString", "coordinates": coords},
             "properties": {
+                "lanes": lanes,
+                "lanes_tagged": lanes_tagged,
+                "oneway": _road3d_oneway(tags),
                 "elevation": round(_road3d_elevation(tags), 1),
                 "width": round(_road3d_width(tags), 1),
                 "highway": tags.get("highway"),
@@ -1365,12 +1471,30 @@ def _parse_road3d_elements(elements: list[dict]) -> list[dict]:
     return feats
 
 
+_OVERPASS_MIRRORS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+)
+_overpass_ok: str | None = None
+
+
 async def _fetch_overpass_raw(query: str) -> dict:
-    async with httpx.AsyncClient(timeout=60) as client:
-        r = await client.post("https://overpass-api.de/api/interpreter",
-                              data={"data": query}, headers={"User-Agent": "GGIP/1.0"})
-        r.raise_for_status()
-        return r.json()
+    """按镜像顺序尝试（主站高峰期常 504），成功后记住可用镜像优先走它；全部失败抛最后一个异常。"""
+    global _overpass_ok
+    order = ([_overpass_ok] if _overpass_ok else []) + [m for m in _OVERPASS_MIRRORS if m != _overpass_ok]
+    last: Exception | None = None
+    for url in order:
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                r = await client.post(url, data={"data": query}, headers={"User-Agent": "GGIP/1.0"})
+                r.raise_for_status()
+                data = r.json()
+            _overpass_ok = url
+            return data
+        except (httpx.HTTPError, ValueError) as exc:
+            last = exc
+    raise last or httpx.HTTPError("Overpass 无可用镜像")
 
 
 @router.get("/roads3d")
@@ -1394,16 +1518,19 @@ async def roads3d(bbox: str = Query(..., description="视野包围盒 w,s,e,n（
     if hit and now - hit[0] < 3600:
         return hit[1]
 
-    q = (f'[out:json][timeout:50];(way["highway"~"^({_ROAD3D_HIGHWAYS})$"]({s},{w},{n},{e});'
-         ");out geom;")
+    bb = f"({s},{w},{n},{e})"
+    q = (f'[out:json][timeout:50];(way["highway"~"^({_ROAD3D_HIGHWAYS})$"]{bb};'
+         f'node["highway"="crossing"]{bb};way["footway"="crossing"]{bb};);out geom;')
     try:
         data = await _fetch_overpass_raw(q)
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
 
-    feats = _parse_road3d_elements(data.get("elements", [])[:6000])
-    out = {"type": "FeatureCollection", "features": feats,
-           "meta": {"count": len(feats), "source": "OpenStreetMap via Overpass"}}
+    elements = data.get("elements", [])
+    roads = _parse_road3d_elements([e for e in elements if (e.get("tags") or {}).get("highway") in _ROAD3D_WIDTHS][:6000])
+    crossings = _parse_road3d_crossings(elements)[:4000]
+    out = {"type": "FeatureCollection", "features": roads + crossings,
+           "meta": {"count": len(roads), "crossings": len(crossings), "source": "OpenStreetMap via Overpass"}}
     return _store(key, now, out)
 
 

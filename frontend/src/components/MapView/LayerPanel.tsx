@@ -294,6 +294,10 @@ export default function LayerPanel() {
   const satShowStemDistance = useMapStore((s) => s.satShowStemDistance);
   const setSatShowStemDistance = useMapStore((s) => s.setSatShowStemDistance);
   const acShowStems = useMapStore((s) => s.acShowStems);
+  const roadLaneLines = useMapStore((s) => s.roadLaneLines);
+  const setRoadLaneLines = useMapStore((s) => s.setRoadLaneLines);
+  const roadCrosswalks = useMapStore((s) => s.roadCrosswalks);
+  const setRoadCrosswalks = useMapStore((s) => s.setRoadCrosswalks);
   const setAcShowStems = useMapStore((s) => s.setAcShowStems);
   const acShowStemAlt = useMapStore((s) => s.acShowStemAlt);
   const setAcShowStemAlt = useMapStore((s) => s.setAcShowStemAlt);
@@ -483,7 +487,8 @@ export default function LayerPanel() {
             // 带展开控件（透明度/卫星设置）的项跨整行，避免双排时高度错位留白
             const spanFull = showOpacity
               || (layer.id === "space-satellites" && on)
-              || (layer.id === "aircraft" && on && isGlobe);
+              || (layer.id === "aircraft" && on && isGlobe)
+              || (layer.id === "infrastructure-roads-3d" && on);
 
             return (
               <div key={layer.id} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
@@ -530,6 +535,25 @@ export default function LayerPanel() {
                     <span style={{ fontSize: 9, color: "var(--text-2)", width: 26, textAlign: "right", fontFamily: "var(--font-mono)" }}>
                       {Math.round(op * 100)}%
                     </span>
+                  </div>
+                )}
+
+                {/* 立体路网细节：车道线 / 人行横道（缩放≥16 生效） */}
+                {layer.id === "infrastructure-roads-3d" && on && (
+                  <div style={{ marginTop: 6 }}>
+                    <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>路面细节（放大到 16 级以上显示）</div>
+                    <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 10, color: "var(--text-2)", marginBottom: 4 }}>
+                      <input type="checkbox" checked={roadLaneLines} onChange={(e) => setRoadLaneLines(e.target.checked)} />
+                      车道线（虚线分隔、双向路中线）
+                    </label>
+                    <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 10, color: "var(--text-2)" }}>
+                      <input type="checkbox" checked={roadCrosswalks} onChange={(e) => setRoadCrosswalks(e.target.checked)} />
+                      人行横道（斑马线）
+                    </label>
+                    <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
+                      车道数取自 OSM lanes 标签，缺失时按道路等级估算，车道线为按总宽均分的示意，
+                      非实测标线；斑马线只显示 OSM 已标注的路口，各地覆盖不一。开启后路面按车道数还原为真实宽度。
+                    </div>
                   </div>
                 )}
 

@@ -80,6 +80,10 @@ interface MapState {
   acShowStems: boolean;
   acShowStemAlt: boolean;
 
+  // 立体路网细节（缩放≥16 生效）：车道线 / 人行横道
+  roadLaneLines: boolean;
+  roadCrosswalks: boolean;
+
   // 右下角比例尺开关
   showScaleBar: boolean;
 
@@ -135,6 +139,8 @@ interface MapState {
   setSatShowStemDistance: (v: boolean) => void;
   setAcShowStems: (v: boolean) => void;
   setAcShowStemAlt: (v: boolean) => void;
+  setRoadLaneLines: (v: boolean) => void;
+  setRoadCrosswalks: (v: boolean) => void;
   setShowScaleBar: (v: boolean) => void;
   setMaxZoomExtended: (v: boolean) => void;
   setCursor: (c: [number, number] | null) => void;
@@ -179,6 +185,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   // 竖直连线是判读高度的主要手段，故默认开启（与卫星那条默认关闭的取舍不同）。
   acShowStems: true,
   acShowStemAlt: false,
+  roadLaneLines: true,
+  roadCrosswalks: true,
   showScaleBar: true,
   maxZoomExtended: false,
   flyTarget: null,
@@ -214,6 +222,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setSatShowStemDistance: (satShowStemDistance) => set({ satShowStemDistance }),
   setAcShowStems: (acShowStems) => set({ acShowStems }),
   setAcShowStemAlt: (acShowStemAlt) => set({ acShowStemAlt }),
+  setRoadLaneLines: (roadLaneLines) => set({ roadLaneLines }),
+  setRoadCrosswalks: (roadCrosswalks) => set({ roadCrosswalks }),
   setShowScaleBar: (showScaleBar) => set({ showScaleBar }),
   setMaxZoomExtended: (maxZoomExtended) => set({ maxZoomExtended }),
 
@@ -269,6 +279,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     satShowStemDistance: s.satShowStemDistance,
     acShowStems: s.acShowStems,
     acShowStemAlt: s.acShowStemAlt,
+    roadLaneLines: s.roadLaneLines,
+    roadCrosswalks: s.roadCrosswalks,
     showScaleBar: s.showScaleBar,
     maxZoomExtended: s.maxZoomExtended,
     _layers: Array.from(s.activeLayerIds),

@@ -6,6 +6,9 @@
  *
  * 用 deck.gl 官方支持的 MapboxOverlay(interleaved:true) 叠加在 MapLibre 之上——
  * 渲染进同一个 WebGL 上下文，与底图共享相机/深度缓冲，不是简单盖一层 DOM/Canvas。
+ * 必须走 utils/deckOverlay 的共享 overlay：一张地图上有两个 interleaved overlay 会争抢
+ * deck-layer-group 层位，后者 layerManager 停在 0 层、什么都不画且不报错（本图层曾因自建
+ * overlay 与其它三维图层并存而整个不显示）。
  * deck.gl 体积不小，只在这个图层第一次开启时动态 import，不进主 bundle。
  *
  * 道路密度高，仅在放大到城区级别（minzoom 见 layerRequirements.ts）才加载；
@@ -13,13 +16,16 @@
  */
 
 import { useEffect, useRef, useCallback } from "react";
-import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import apiClient from "../../api/client";
-import { buildRoadPaths } from "../../utils/road3dPath";
+import { ensureDeckOverlay, setDeckLayerGroup, removeDeckLayerGroup } from "../../utils/deckOverlay";
+import { buildRoadPaths, buildLaneMarkings, buildCrosswalks, realRoadWidth } from "../../utils/road3dPath";
 
 const MINZ = 13;
+const GROUP = "roads3d";
+/** 车道线/人行横道只在此缩放级别及以上显示（与 Mapbox Standard 同为 z16：再远车道线只是一团噪点）。 */
+export const DETAIL_MINZ = 16;
 
 export default function Road3DLayer() {
   const map = useMap();
@@ -27,16 +33,23 @@ export default function Road3DLayer() {
   const activeRef = useRef(active); activeRef.current = active;
   const seq = useRef(0);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
-  // MapboxOverlay 实例只建一次，开关切换只改它的 layers（避免反复增删 WebGL 上下文）
-  const overlayRef = useRef<any>(null);
   const pathLayerCtorRef = useRef<any>(null);
+  const fcRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const laneLines = useMapStore((s) => s.roadLaneLines);
+  const crosswalks = useMapStore((s) => s.roadCrosswalks);
 
-  const setOverlayData = useCallback((fc: GeoJSON.FeatureCollection | null) => {
-    const overlay = overlayRef.current;
+  const renderOverlay = useCallback(() => {
     const PathLayer = pathLayerCtorRef.current;
-    if (!overlay || !PathLayer) return;
+    if (!map || !PathLayer) return;
+    const fc = fcRef.current;
+    const st = useMapStore.getState();
+    const detail = !!map && map.getZoom() >= DETAIL_MINZ;
+    const wantLanes = detail && st.roadLaneLines;
+    const wantZebra = detail && st.roadCrosswalks;
+    // 显示车道线/斑马线时路面必须按真实宽度（车道数×3.25m）画，否则标线会溢出示意性窄路面
+    const realWidth = wantLanes || wantZebra;
     const data = fc ? buildRoadPaths(fc) : [];
-    if (!data.length) { overlay.setProps({ layers: [] }); return; }
+    if (!data.length) { void setDeckLayerGroup(map, GROUP, []); return; }
     const getPath = (d: { path: [number, number, number][] }) => d.path;
     // 深色描边（casing）+ 窄一圈的实色路面：互通立交处相邻匝道/上下行车道
     // 紧挨在一起时，纯色宽带会糊成一整片分不清界线（2026-09-04 用户反馈），
@@ -48,11 +61,12 @@ export default function Road3DLayer() {
       pickable: false,
       widthUnits: "meters",
       widthMinPixels: 2.4,
-      capRounded: true,
+      // 真实路宽时圆头会在每段路的端点鼓出一个大圆斑，改平头；示意窄路面仍用圆头衔接
+      capRounded: !realWidth,
       jointRounded: true,
       getPath,
       getColor: [10, 12, 18, 235] as [number, number, number, number],
-      getWidth: (d: { width: number }) => d.width * 1.7,
+      getWidth: (d: { width: number }) => (realWidth ? realRoadWidth(d as any) + 1.6 : d.width * 1.7),
     });
     const surface = new PathLayer({
       id: "ggip-roads3d-path",
@@ -60,14 +74,41 @@ export default function Road3DLayer() {
       pickable: false,
       widthUnits: "meters",
       widthMinPixels: 1.1,
-      capRounded: true,
+      // 真实路宽时圆头会在每段路的端点鼓出一个大圆斑，改平头；示意窄路面仍用圆头衔接
+      capRounded: !realWidth,
       jointRounded: true,
       getPath,
       getColor: (d: { color: [number, number, number, number] }) => d.color,
-      getWidth: (d: { width: number }) => d.width,
+      getWidth: (d: { width: number }) => (realWidth ? realRoadWidth(d as any) : d.width),
     });
-    overlay.setProps({ layers: [casing, surface] });
-  }, []);
+    const layers: any[] = [casing, surface];
+    // 标线抬高 0.35m 并加多边形偏移，避免与路面同高时深度冲突闪烁
+    const offset = ({ layerIndex }: { layerIndex: number }): [number, number] => [0, -(layerIndex + 10) * 100];
+    const markings = [
+      ...(wantLanes ? buildLaneMarkings(data) : []),
+      ...(wantZebra ? buildCrosswalks(fc) : []),
+    ];
+    if (markings.length) {
+      layers.push(new PathLayer({
+        id: "ggip-roads3d-markings",
+        data: markings,
+        pickable: false,
+        widthUnits: "meters",
+        widthMinPixels: 0.9,
+        getPath: (d: { path: [number, number, number][] }) => d.path,
+        getColor: (d: { kind: string }) => (d.kind === "center" ? [255, 214, 64, 245] : d.kind === "zebra" ? [255, 255, 255, 235] : [255, 255, 255, 215]),
+        getWidth: (d: { kind: string }) => (d.kind === "zebra" ? 0.5 : d.kind === "center" ? 0.2 : 0.16),
+        getPolygonOffset: offset,
+        updateTriggers: { getColor: [wantLanes, wantZebra] },
+      }));
+    }
+    void setDeckLayerGroup(map, GROUP, layers);
+  }, [map]);
+
+  const setOverlayData = useCallback((fc: GeoJSON.FeatureCollection | null) => {
+    fcRef.current = fc;
+    renderOverlay();
+  }, [renderOverlay]);
 
   const fetchViewport = useCallback(() => {
     if (!map) return;
@@ -89,26 +130,41 @@ export default function Road3DLayer() {
     debounce.current = setTimeout(fetchViewport, 550);
   }, [fetchViewport]);
 
-  // 结构性：建 overlay（懒加载 deck.gl）、装/卸 map control；幂等，可安全重复调用
+  // 共享 overlay 必须在地图挂载时就建好（推迟到勾选时再建会让 deck 层停在 0 层，见 deckOverlay.ts）
+  useEffect(() => { if (map) void ensureDeckOverlay(map); }, [map]);
+
+  // 开启时懒加载 PathLayer 构造器并拉数据；关闭时撤下本组图层（overlay 由 deckOverlay 共享，不在此销毁）
   useEffect(() => {
     if (!map) return;
     let cancelled = false;
-
-    if (active && !overlayRef.current) {
-      Promise.all([import("@deck.gl/mapbox"), import("@deck.gl/layers")]).then(([mb, layers]) => {
-        if (cancelled || !map) return;
-        pathLayerCtorRef.current = layers.PathLayer;
-        const overlay = new mb.MapboxOverlay({ interleaved: true, layers: [] });
-        overlayRef.current = overlay;
-        map.addControl(overlay as unknown as maplibregl.IControl);
-        fetchViewport();
-      }).catch(() => { /* deck.gl 加载失败：图层保持无内容，不阻塞其它功能 */ });
-    } else if (!active && overlayRef.current) {
-      setOverlayData(null);
+    if (active) {
+      if (pathLayerCtorRef.current) fetchViewport();
+      else {
+        import("@deck.gl/layers").then((layers) => {
+          if (cancelled) return;
+          pathLayerCtorRef.current = layers.PathLayer;
+          fetchViewport();
+        }).catch(() => { /* deck.gl 加载失败：图层保持无内容，不阻塞其它功能 */ });
+      }
+    } else {
+      fcRef.current = null;
+      void setDeckLayerGroup(map, GROUP, []);
     }
-
     return () => { cancelled = true; };
-  }, [map, active, fetchViewport, setOverlayData]);
+  }, [map, active, fetchViewport]);
+
+  // 设置开关变化 / 缩放跨过 z16 时重画（不重新请求数据）
+  useEffect(() => { renderOverlay(); }, [laneLines, crosswalks, renderOverlay]);
+  useEffect(() => {
+    if (!map || !active) return;
+    let was = map.getZoom() >= DETAIL_MINZ;
+    const onZoom = () => {
+      const now = map.getZoom() >= DETAIL_MINZ;
+      if (now !== was) { was = now; renderOverlay(); }
+    };
+    map.on("zoom", onZoom);
+    return () => { map.off("zoom", onZoom); };
+  }, [map, active, renderOverlay]);
 
   useEffect(() => {
     if (!map || !active) return;
@@ -119,15 +175,8 @@ export default function Road3DLayer() {
     };
   }, [map, active, onMoveEnd]);
 
-  // 组件真正卸载（离开地图视图）时才彻底移除 control，日常开关只清空数据
-  useEffect(() => {
-    return () => {
-      if (map && overlayRef.current) {
-        try { map.removeControl(overlayRef.current as unknown as maplibregl.IControl); } catch { /* */ }
-      }
-      overlayRef.current = null;
-    };
-  }, [map]);
+  // 组件真正卸载（离开地图视图）时撤下本组图层
+  useEffect(() => () => { if (map) removeDeckLayerGroup(map, GROUP); }, [map]);
 
   return null;
 }

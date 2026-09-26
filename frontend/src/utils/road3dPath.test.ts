@@ -82,3 +82,41 @@ describe("buildRoadPaths", () => {
     expect(buildRoadPaths(fc([]))).toEqual([]);
   });
 });
+
+import { buildLaneMarkings, buildCrosswalks, realRoadWidth } from "./road3dPath";
+
+const road = (props: Record<string, unknown>) => buildRoadPaths({
+  type: "FeatureCollection",
+  features: [{ type: "Feature", geometry: { type: "LineString", coordinates: [[0, 0], [0, 0.001]] }, properties: { elevation: 6, width: 6, ...props } }],
+});
+
+describe("车道线/人行横道数据", () => {
+  it("lanes/oneway/lanesTagged 透传，缺省 2 车道", () => {
+    expect(road({ lanes: 3, oneway: true, lanes_tagged: true })[0]).toMatchObject({ lanes: 3, oneway: true, lanesTagged: true });
+    expect(road({})[0]).toMatchObject({ lanes: 2, oneway: false, lanesTagged: false });
+  });
+  it("真实路宽 = 车道数 × 3.25", () => {
+    expect(realRoadWidth(road({ lanes: 4 })[0])).toBeCloseTo(13, 5);
+  });
+  it("双向 4 车道：1 条连续中线 + 若干虚线段，高度 = 路面高 + 抬升", () => {
+    const m = buildLaneMarkings(road({ lanes: 4 }));
+    expect(m.filter((x) => x.kind === "center")).toHaveLength(1);
+    expect(m.filter((x) => x.kind === "divider").length).toBeGreaterThan(2);
+    expect(m[0].path[0][2]).toBeGreaterThan(6);
+    expect(m[0].path[0][2]).toBeLessThan(7);
+  });
+  it("隧道与单车道不画车道线", () => {
+    expect(buildLaneMarkings(road({ lanes: 1 }))).toEqual([]);
+    expect(buildLaneMarkings(road({ lanes: 4, tunnel: true, elevation: -6 }))).toEqual([]);
+  });
+  it("斑马线只取 kind=crossing 的点要素，忽略线要素", () => {
+    const fc: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [
+      { type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { kind: "crossing", walk_bearing: 90, length_m: 8, elevation: 0 } },
+      { type: "Feature", geometry: { type: "LineString", coordinates: [[0, 0], [1, 1]] }, properties: {} },
+      { type: "Feature", geometry: { type: "Point", coordinates: [5, 5] }, properties: { kind: "other" } },
+    ] };
+    const z = buildCrosswalks(fc);
+    expect(z.length).toBeGreaterThanOrEqual(7);
+    expect(z.every((s) => s.kind === "zebra" && s.path.length === 2)).toBe(true);
+  });
+});
