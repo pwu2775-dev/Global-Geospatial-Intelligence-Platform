@@ -1,5 +1,6 @@
 /** 右侧详情面板 — 飞机 / 船舶 / 天气（点击地图驱动）。 */
 
+import { fmtAge, fmtChange, fmtIsoLocal, fmtIsoUtc, fmtTau } from "../../utils/cycloneInfo";
 import { useEffect, useState } from "react";
 import FloatingPanel, { makePanelGeom, PanelSampleMeta, localTimeLabel } from "./FloatingPanel";
 import { useDataStore } from "../../store/dataStore";
@@ -247,25 +248,84 @@ function ShipView({ mmsi }: { mmsi: number }) {
 function CycloneView({ name }: { name: string }) {
   const cyc = useDataStore((s) => s.cyclones.find((c) => c.name === name));
   if (!cyc) return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>加载气旋数据…</div>;
+  const fc = cyc.forecast ?? [];
+  const hasExtra = cyc.basin_zh != null || cyc.first_seen != null || fc.length > 0;
   return (
     <div>
       <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{cyc.name}</div>
       <div style={{ display: "inline-block", fontSize: 11, fontWeight: 700, color: "#0a0a0a", background: cyc.color, padding: "1px 7px", marginTop: 2 }}>
         {cyc.catname} {cyc.category}
       </div>
+      {cyc.rapid_intensification && (
+        <div title="24 小时内风速增加 ≥ 30 节（约 55 km/h）" style={{ display: "inline-block", marginLeft: 6, fontSize: 10, fontWeight: 700, color: "#ffb4a8", border: "1px solid #ff6a55", padding: "0 6px" }}>
+          快速增强
+        </div>
+      )}
+
+      {cyc.basin_zh != null && (
+        <>
+          <SectionTitle>基本信息</SectionTitle>
+          <Row label="所在海域" value={`${cyc.basin_zh}${cyc.basin ? `（${cyc.basin}）` : ""}`} />
+          <Row label="本年度编号" value={cyc.storm_num != null ? `第 ${cyc.storm_num} 号` : null} />
+          <Row label="首次观测" value={cyc.first_seen ? `${fmtIsoUtc(cyc.first_seen)}` : null} />
+          <Row label="已持续" value={cyc.age_days != null ? fmtAge(cyc.age_days) : null} />
+          <Row label="最近观测" value={cyc.last_seen ? `${fmtIsoUtc(cyc.last_seen)}（本地 ${fmtIsoLocal(cyc.last_seen)}）` : null} />
+        </>
+      )}
 
       <SectionTitle>当前状态</SectionTitle>
       <Row label="当前风速" value={cyc.windspeed != null ? `${cyc.windspeed} km/h` : null} />
       <Row label="峰值风速" value={cyc.maxwind != null ? `${cyc.maxwind} km/h` : null} />
       <Row label="风暴状态" value={cyc.status} />
+      <Row label="中心气压" value={cyc.pressure_hpa != null ? `${cyc.pressure_hpa} hPa` : hasExtra ? "上游未提供" : null} />
+      <Row label="24 小时强度变化" value={cyc.change_24h_kmh != null ? fmtChange(cyc.change_24h_kmh) : null} />
+      <Row label="移动方向与速度" value={cyc.move ? `${cyc.move.dir_zh}（${cyc.move.dir_deg}°）· ${cyc.move.speed_kmh} km/h` : null} />
       <Row label="告警级别" value={cyc.alert} />
       <Row label="当前位置" value={cyc.lat != null ? `${cyc.lat.toFixed(2)}°, ${cyc.lon!.toFixed(2)}°` : null} />
+      <Row label="累计路径长度" value={cyc.distance_km != null ? `${cyc.distance_km.toLocaleString()} km（${cyc.obs_points} 个观测点）` : null} />
+
+      {(cyc.peak_observed || cyc.peak_forecast) && (
+        <>
+          <SectionTitle>强度极值</SectionTitle>
+          <Row label="已观测峰值" value={cyc.peak_observed ? `${cyc.peak_observed.wind_kmh} km/h（${fmtIsoUtc(cyc.peak_observed.time)}）` : null} />
+          <Row label="预报峰值" value={cyc.peak_forecast ? `${cyc.peak_forecast.wind_kmh} km/h（${fmtTau(cyc.peak_forecast.tau)} · ${fmtIsoUtc(cyc.peak_forecast.time)}）` : null} />
+        </>
+      )}
 
       <SectionTitle>强度变化（路径风速 km/h）</SectionTitle>
       <Sparkline values={cyc.profile} color={cyc.color} unit="km/h" label="沿路径风速" />
 
-      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12 }}>
-        数据来自 ArcGIS Active Hurricanes 公开要素服务(不可用时回退 GDACS) · 含历史与预报路径
+      {fc.length > 0 && (
+        <>
+          <SectionTitle>预报路径{cyc.forecast_hours ? `（未来 ${cyc.forecast_hours} 小时）` : ""}</SectionTitle>
+          {cyc.advisory_time && (
+            <div style={{ fontSize: 10, color: "var(--text-dim)", marginBottom: 4 }}>预报发布时间 {fmtIsoUtc(cyc.advisory_time)}</div>
+          )}
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 10, fontFamily: "var(--font-mono)" }}>
+            <thead>
+              <tr style={{ color: "var(--text-faint)", textAlign: "left" }}>
+                <th style={{ fontWeight: 400, padding: "2px 0" }}>时效</th><th style={{ fontWeight: 400 }}>时刻 (UTC)</th>
+                <th style={{ fontWeight: 400 }}>风速</th><th style={{ fontWeight: 400 }}>位置</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fc.map((p) => (
+                <tr key={p.tau} style={{ borderTop: "1px solid var(--border-2, rgba(255,255,255,0.06))" }}>
+                  <td style={{ padding: "2px 0", color: "var(--text-dim)" }}>{fmtTau(p.tau)}</td>
+                  <td>{p.time ? p.time.slice(5, 10) + " " + p.time.slice(11, 16) : "—"}</td>
+                  <td title={p.catname}>{p.wind_kmh != null ? `${p.wind_kmh}` : "—"}</td>
+                  <td>{p.lat.toFixed(1)}°, {p.lon.toFixed(1)}°</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12, lineHeight: 1.6 }}>
+        数据来自 ArcGIS Active Hurricanes 公开要素服务(不可用时回退 GDACS) · 含历史与预报路径。
+        上游未声明发布机构与风速平均时段，风速按节换算为 km/h，仅供参考，请以各国气象部门的官方预报为准。
+        {cyc.move && " 移动方向与速度由最近两个观测点推算（上游未提供），非官方通报值；上游若无气压则显示“上游未提供”。"}
       </div>
     </div>
   );

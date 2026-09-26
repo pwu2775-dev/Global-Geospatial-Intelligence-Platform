@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 
 BASE = "https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Active_Hurricanes_v1/FeatureServer"
@@ -28,6 +29,49 @@ _STATUS_ZH = {
     "STY": "超强台风", "SS": "副热带风暴", "STD": "副热带低压", "SD": "副热带低压",
     "EX": "温带气旋", "PT": "后热带气旋",
 }
+
+
+_BASIN_ZH = {
+    "WP": "西北太平洋", "EP": "东北太平洋", "CP": "中太平洋", "NA": "北大西洋", "AL": "北大西洋",
+    "NI": "北印度洋", "IO": "北印度洋", "SI": "南印度洋", "SP": "南太平洋", "SA": "南大西洋",
+}
+_COMPASS16 = ["北", "北北东", "东北", "东北东", "东", "东南东", "东南", "南南东",
+              "南", "南南西", "西南", "西南西", "西", "西北西", "西北", "北北西"]
+RI_KMH_24H = 55        # 快速增强：24 小时内风速增加 ≥ 30 kt(≈55 km/h)
+
+
+def _dist_km(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    r = math.pi / 180
+    dx = (lon2 - lon1) * r * math.cos((lat1 + lat2) / 2 * r)
+    return math.hypot(dx, (lat2 - lat1) * r) * 6371.0088
+
+
+def _bearing(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    r = math.pi / 180
+    dl = (lon2 - lon1) * r
+    y = math.sin(dl) * math.cos(lat2 * r)
+    x = math.cos(lat1 * r) * math.sin(lat2 * r) - math.sin(lat1 * r) * math.cos(lat2 * r) * math.cos(dl)
+    return (math.atan2(y, x) / r + 360) % 360
+
+
+def _dir_zh(deg: float) -> str:
+    """16 方位中文（"西北西"/"北北东"），写法与气象通报一致。"""
+    return _COMPASS16[int(((deg % 360) + 11.25) // 22.5) % 16]
+
+
+def _iso(ms) -> str | None:
+    try:
+        return datetime.fromtimestamp(float(ms) / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def _num(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f > 0 else None
 
 
 def _kmh(kt) -> int | None:
@@ -64,7 +108,8 @@ def _label_from_dtg(dtg_ms) -> str | None:
 
 def _status(t) -> str | None:
     t = (t or "").strip()
-    return _STATUS_ZH.get(t, t or None)
+    # 上游偶有 "Hurricane5" 这类带等级数字的写法（实测 Polo）：去掉尾部数字再查表
+    return _STATUS_ZH.get(t) or _STATUS_ZH.get(t.rstrip("0123456789")) or t or None
 
 
 def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
@@ -133,6 +178,71 @@ def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
         add(g, kind="point", name=name, windspeed=ws, category=cat, catname=cn, color=col,
             time=_label_from_valid(p.get("VALIDTIME"), p.get("ADVDATE")), forecast=1)
 
+    # 每个风暴的观测轨迹（按时间升序）与预报点，供详情面板的派生信息使用
+    obs_by: dict[str, list[dict]] = {}
+    for f in sorted(feats(1), key=lambda x: (x.get("properties") or {}).get("DTG") or 0):
+        p, g = f.get("properties") or {}, f.get("geometry") or {}
+        n = (p.get("STORMNAME") or "").strip()
+        if n and g.get("type") == "Point" and p.get("DTG"):
+            obs_by.setdefault(n, []).append({"dtg": p["DTG"], "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+                                             "kmh": _kmh(p.get("INTENSITY")), "mslp": _num(p.get("MSLP"))})
+    fc_by: dict[str, list[dict]] = {}
+    fc_meta: dict[str, tuple] = {}
+    for f in feats(0):
+        p, g = f.get("properties") or {}, f.get("geometry") or {}
+        n = (p.get("STORMNAME") or "").strip()
+        if not n or g.get("type") != "Point":
+            continue
+        try:
+            tau = int(p.get("TAU") or 0)
+        except (TypeError, ValueError):
+            tau = 0
+        adv = p.get("ADVDATE")
+        ws = _kmh(p.get("MAXWIND"))
+        cat, cn, _ = categorize(ws)
+        fc_by.setdefault(n, []).append({
+            "tau": tau, "time": _iso(float(adv) + tau * 3600_000) if adv else None,
+            "lat": g["coordinates"][1], "lon": g["coordinates"][0], "wind_kmh": ws, "category": cat, "catname": cn,
+        })
+        fc_meta[n] = (adv, p.get("FCSTPRD"))
+
+    def derive(name: str) -> dict:
+        obs = obs_by.get(name, [])
+        fc = sorted(fc_by.get(name, []), key=lambda x: x["tau"])
+        adv, fprd = fc_meta.get(name, (None, None))
+        out: dict = {"forecast": fc, "advisory_time": _iso(adv) if adv else None,
+                     "forecast_hours": int(fprd) if fprd not in (None, "", 0) else None, "obs_points": len(obs)}
+        winds = [(o["kmh"], o["dtg"]) for o in obs if o["kmh"]]
+        out["peak_observed"] = ({"wind_kmh": max(winds)[0], "time": _iso(max(winds)[1])} if winds else None)
+        fw = [x for x in fc if x["wind_kmh"]]
+        top = max(fw, key=lambda x: x["wind_kmh"]) if fw else None
+        out["peak_forecast"] = {"wind_kmh": top["wind_kmh"], "tau": top["tau"], "time": top["time"]} if top else None
+        out["first_seen"] = _iso(obs[0]["dtg"]) if obs else None
+        out["last_seen"] = _iso(obs[-1]["dtg"]) if obs else None
+        out["age_days"] = round((obs[-1]["dtg"] - obs[0]["dtg"]) / 86400000, 1) if len(obs) > 1 else None
+        out["distance_km"] = round(sum(_dist_km(a["lon"], a["lat"], b["lon"], b["lat"]) for a, b in zip(obs, obs[1:]))) if len(obs) > 1 else None
+        out["pressure_hpa"] = next((round(o["mslp"]) for o in reversed(obs) if o["mslp"]), None)
+        # 移动：最后两个观测点（相隔不超过 12 小时才推算，否则不给，避免把长间隔当瞬时速度）
+        move = None
+        if len(obs) >= 2:
+            a, b = obs[-2], obs[-1]
+            hours = (b["dtg"] - a["dtg"]) / 3600_000
+            if 0 < hours <= 12:
+                d = _bearing(a["lon"], a["lat"], b["lon"], b["lat"])
+                move = {"dir_deg": round(d), "dir_zh": _dir_zh(d), "speed_kmh": round(_dist_km(a["lon"], a["lat"], b["lon"], b["lat"]) / hours, 1),
+                        "source": "derived"}
+        out["move"] = move
+        # 24 小时强度变化：与约 24 小时前(±3h 内最近)的观测点比较
+        change = None
+        if obs and obs[-1]["kmh"]:
+            target = obs[-1]["dtg"] - 24 * 3600_000
+            prev = min((o for o in obs if o["kmh"]), key=lambda o: abs(o["dtg"] - target), default=None)
+            if prev and abs(prev["dtg"] - target) <= 3 * 3600_000 and prev is not obs[-1]:
+                change = obs[-1]["kmh"] - prev["kmh"]
+        out["change_24h_kmh"] = change
+        out["rapid_intensification"] = bool(change is not None and change >= RI_KMH_24H)
+        return out
+
     storms: list[dict] = []
     for name, c in current.items():
         p = c["p"]
@@ -148,6 +258,11 @@ def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
             "lat": c["coords"][1], "lon": c["coords"][0], "windspeed": ws,
             "maxwind": max(prof) if prof else (ws or 0),
             "category": cat, "catname": cn, "color": col, "profile": prof[:40],
+            # 观测层的 BASIN 有小写（"ep"）、预报层是大写，统一大写
+            "basin": (p.get("BASIN") or "").strip().upper() or None,
+            "basin_zh": _BASIN_ZH.get((p.get("BASIN") or "").strip().upper()),
+            "storm_num": p.get("STORMNUM"),
+            **derive(name),
         })
     storms.sort(key=lambda s: s["maxwind"] or 0, reverse=True)
     return {"type": "FeatureCollection", "features": out, "count": len(storms)}, storms

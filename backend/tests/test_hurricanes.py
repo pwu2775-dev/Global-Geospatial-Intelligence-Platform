@@ -82,3 +82,109 @@ def test_empty_layers_give_no_storms():
 def test_query_url_uses_geojson_wgs84():
     u = query_url(4)
     assert "/4/query" in u and "outSR=4326" in u and "f=geojson" in u
+
+
+# ── 详情面板扩充信息（2026-09-26） ────────────────────────────────────────────
+
+from app.services.hurricanes import _dir_zh, _dist_km  # noqa: E402
+
+H = 3600_000
+T0 = 1790000000000  # 观测起点（任意基准）
+
+
+def _rich_layers():
+    obs = [
+        # 每 6 小时一个观测点，向正北移动，风速 30→100 kt（24h 内 +50 kt：快速增强）
+        _pt(140, 10.0, STORMNAME="Rex", STORMID="wp012026", STORMNUM=1, BASIN="WP", DTG=T0 + 0 * H, INTENSITY=30, MSLP=1004, STORMTYPE="TD"),
+        _pt(140, 10.5, STORMNAME="Rex", STORMID="wp012026", STORMNUM=1, BASIN="WP", DTG=T0 + 6 * H, INTENSITY=40, MSLP=998, STORMTYPE="TS"),
+        _pt(140, 11.0, STORMNAME="Rex", STORMID="wp012026", STORMNUM=1, BASIN="WP", DTG=T0 + 12 * H, INTENSITY=55, MSLP=990, STORMTYPE="TS"),
+        _pt(140, 11.5, STORMNAME="Rex", STORMID="wp012026", STORMNUM=1, BASIN="WP", DTG=T0 + 18 * H, INTENSITY=75, MSLP=975, STORMTYPE="TY"),
+        _pt(140, 12.0, STORMNAME="Rex", STORMID="wp012026", STORMNUM=1, BASIN="WP", DTG=T0 + 24 * H, INTENSITY=100, MSLP=955, STORMTYPE="TY"),
+    ]
+    adv = T0 + 24 * H
+    fc = [
+        _pt(140, 12.0, STORMNAME="Rex", MAXWIND=100, TAU=0, VALIDTIME="", ADVDATE=adv, FCSTPRD=72, BASIN="WP"),
+        _pt(140, 14.0, STORMNAME="Rex", MAXWIND=115, TAU=24, VALIDTIME="", ADVDATE=adv, FCSTPRD=72, BASIN="WP"),
+        _pt(141, 17.0, STORMNAME="Rex", MAXWIND=90, TAU=48, VALIDTIME="", ADVDATE=adv, FCSTPRD=72, BASIN="WP"),
+    ]
+    return {1: {"features": obs}, 0: {"features": fc}}
+
+
+def _rex():
+    _, storms = build(_rich_layers(), _tc_category)
+    return storms[0]
+
+
+def test_helpers_distance_and_compass():
+    assert 110 < _dist_km(140, 0, 140, 1) < 112
+    assert _dir_zh(0) == "北" and _dir_zh(90) == "东" and _dir_zh(225) == "西南" and _dir_zh(350) == "北"
+    assert _dir_zh(292.5) == "西北西" and _dir_zh(22.5) == "北北东"
+
+
+def test_storm_carries_basin_number_pressure_and_track_length():
+    s = _rex()
+    assert s["basin"] == "WP" and s["basin_zh"] == "西北太平洋" and s["storm_num"] == 1
+    assert s["pressure_hpa"] == 955
+    assert s["obs_points"] == 5
+    assert 220 < s["distance_km"] < 225           # 4 段 × 0.5° 纬度 ≈ 222 km
+    assert s["first_seen"].startswith("2026-") and s["last_seen"] > s["first_seen"]
+    assert s["age_days"] == 1.0
+
+
+def test_pressure_zero_means_missing():
+    layers = _rich_layers()
+    for f in layers[1]["features"]:
+        f["properties"]["MSLP"] = 0
+    _, storms = build(layers, _tc_category)
+    assert storms[0]["pressure_hpa"] is None
+
+
+def test_movement_is_derived_from_last_two_fixes_and_labelled_as_derived():
+    m = _rex()["move"]
+    assert m["source"] == "derived"
+    assert m["dir_zh"] == "北" and abs(m["dir_deg"] - 0) < 1
+    assert 9 < m["speed_kmh"] < 10                   # 55.6 km / 6 h
+    # 只有一个观测点 → 无法推算
+    layers = _rich_layers()
+    layers[1]["features"] = layers[1]["features"][:1]
+    assert build(layers, _tc_category)[1][0]["move"] is None
+
+
+def test_intensity_change_24h_and_rapid_intensification_flag():
+    s = _rex()
+    assert s["change_24h_kmh"] == round(100 * 1.852) - round(30 * 1.852)     # 185 - 56
+    assert s["rapid_intensification"] is True
+    layers = _rich_layers()
+    layers[1]["features"][-1]["properties"]["INTENSITY"] = 45                # 24h 仅 +15 kt
+    assert build(layers, _tc_category)[1][0]["rapid_intensification"] is False
+
+
+def test_peaks_observed_and_forecast():
+    s = _rex()
+    assert s["peak_observed"]["wind_kmh"] == round(100 * 1.852)
+    assert s["peak_forecast"]["wind_kmh"] == round(115 * 1.852) and s["peak_forecast"]["tau"] == 24
+
+
+def test_forecast_table_sorted_by_tau_with_category_and_position():
+    fc = _rex()["forecast"]
+    assert [p["tau"] for p in fc] == [0, 24, 48]
+    assert fc[1]["lat"] == 14.0 and fc[1]["wind_kmh"] == round(115 * 1.852)
+    assert fc[1]["category"] and fc[1]["catname"]
+    assert _rex()["forecast_hours"] == 72 and _rex()["advisory_time"].startswith("2026-")
+
+
+def test_storm_without_forecast_has_empty_forecast_and_none_peaks():
+    layers = _rich_layers()
+    layers[0] = {"features": []}
+    s = build(layers, _tc_category)[1][0]
+    assert s["forecast"] == [] and s["peak_forecast"] is None and s["forecast_hours"] is None
+
+
+def test_basin_case_is_normalised_and_hurricane_digit_suffix_translated():
+    layers = _rich_layers()
+    for f in layers[1]["features"]:
+        f["properties"]["BASIN"] = "wp"
+        f["properties"]["STORMTYPE"] = "Hurricane5"
+    s = build(layers, _tc_category)[1][0]
+    assert s["basin"] == "WP" and s["basin_zh"] == "西北太平洋"
+    assert s["status"] == "飓风"

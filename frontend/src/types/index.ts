@@ -169,6 +169,24 @@ export interface Cyclone {
   catname: string;
   color: string;
   profile: number[];
+  // 以下为 ArcGIS 主源才有的扩充信息（GDACS 回退时缺失）
+  basin?: string | null;
+  basin_zh?: string | null;
+  storm_num?: number | null;
+  pressure_hpa?: number | null;
+  first_seen?: string | null;
+  last_seen?: string | null;
+  age_days?: number | null;
+  obs_points?: number;
+  distance_km?: number | null;
+  move?: { dir_deg: number; dir_zh: string; speed_kmh: number; source: "derived" } | null;
+  change_24h_kmh?: number | null;
+  rapid_intensification?: boolean;
+  peak_observed?: { wind_kmh: number; time: string | null } | null;
+  peak_forecast?: { wind_kmh: number; tau: number; time: string | null } | null;
+  advisory_time?: string | null;
+  forecast_hours?: number | null;
+  forecast?: { tau: number; time: string | null; lat: number; lon: number; wind_kmh: number | null; category: string; catname: string }[];
 }
 
 export interface SatelliteInfo {
