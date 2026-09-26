@@ -50,57 +50,68 @@ export default function Road3DLayer() {
     const realWidth = wantLanes || wantZebra;
     const data = fc ? buildRoadPaths(fc) : [];
     if (!data.length) { void setDeckLayerGroup(map, GROUP, []); return; }
-    const getPath = (d: { path: [number, number, number][] }) => d.path;
+    // 深度测试关闭 + 按高度分档的"画家算法"（2026-09-26 用户反馈倾斜视角出现黑色条纹闪烁）：
+    // 贴地的 deck 几何与 MapLibre 自己写入深度缓冲的底图图层在深度上"打架"——MapLibre 对
+    // 二维图层按图层序在 NDC 里做深度偏移，倾斜越大对应的世界距离越大，几厘米~几十厘米的抬升
+    // 根本压不住（实测：真实 GPU 上是黑白条纹闪烁，软件渲染下贴地道路整片消失，只剩 6m 以上的高架）。
+    // 所以这几层不参与深度测试，改成按高度分档从低到高依次画（隧道→地面→一层高架→…），
+    // 每档内部先描边、再路面、再标线，上层桥永远盖在下层路上，标线永远盖在自己的路面上。
+    const noDepth = { depthCompare: "always", depthWriteEnabled: false };
     // 深色描边（casing）+ 窄一圈的实色路面：互通立交处相邻匝道/上下行车道
     // 紧挨在一起时，纯色宽带会糊成一整片分不清界线（2026-09-04 用户反馈），
     // 加一层比路面宽、颜色更深的"底衬"能让每条道都读出独立的边缘——
     // 数字地图画路网的通用手法，不是新发明。
-    const casing = new PathLayer({
-      id: "ggip-roads3d-casing",
-      data,
-      pickable: false,
-      widthUnits: "meters",
-      widthMinPixels: 2.4,
-      // 真实路宽时圆头会在每段路的端点鼓出一个大圆斑，改平头；示意窄路面仍用圆头衔接
-      capRounded: !realWidth,
-      jointRounded: true,
-      getPath,
-      getColor: [10, 12, 18, 235] as [number, number, number, number],
-      getWidth: (d: { width: number }) => (realWidth ? realRoadWidth(d as any) + 1.6 : d.width * 1.7),
-    });
-    const surface = new PathLayer({
-      id: "ggip-roads3d-path",
-      data,
-      pickable: false,
-      widthUnits: "meters",
-      widthMinPixels: 1.1,
-      // 真实路宽时圆头会在每段路的端点鼓出一个大圆斑，改平头；示意窄路面仍用圆头衔接
-      capRounded: !realWidth,
-      jointRounded: true,
-      getPath,
-      getColor: (d: { color: [number, number, number, number] }) => d.color,
-      getWidth: (d: { width: number }) => (realWidth ? realRoadWidth(d as any) : d.width),
-    });
-    const layers: any[] = [casing, surface];
-    // 标线抬高 0.35m 并加多边形偏移，避免与路面同高时深度冲突闪烁
-    const offset = ({ layerIndex }: { layerIndex: number }): [number, number] => [0, -(layerIndex + 10) * 100];
     const markings = [
       ...(wantLanes ? buildLaneMarkings(data) : []),
       ...(wantZebra ? buildCrosswalks(fc) : []),
     ];
-    if (markings.length) {
-      layers.push(new PathLayer({
-        id: "ggip-roads3d-markings",
-        data: markings,
-        pickable: false,
-        widthUnits: "meters",
-        widthMinPixels: 0.9,
-        getPath: (d: { path: [number, number, number][] }) => d.path,
-        getColor: (d: { kind: string }) => (d.kind === "center" ? [255, 214, 64, 245] : d.kind === "zebra" ? [255, 255, 255, 235] : [255, 255, 255, 215]),
-        getWidth: (d: { kind: string }) => (d.kind === "zebra" ? 0.5 : d.kind === "center" ? 0.2 : 0.16),
-        getPolygonOffset: offset,
-        updateTriggers: { getColor: [wantLanes, wantZebra] },
-      }));
+    const tiers = [...new Set([...data.map((d) => d.elevation), ...markings.map((m) => m.elevation)])].sort((x, y) => x - y);
+    const layers: any[] = [];
+    for (const t of tiers) {
+      const roads = data.filter((d) => d.elevation === t);
+      if (roads.length) {
+        layers.push(new PathLayer({
+          id: `ggip-roads3d-casing-${t}`,
+          data: roads,
+          pickable: false,
+          parameters: noDepth,
+          widthUnits: "meters",
+          widthMinPixels: 2.4,
+          // 真实路宽时圆头会在每段路的端点鼓出一个大圆斑，改平头；示意窄路面仍用圆头衔接
+          capRounded: !realWidth,
+          jointRounded: true,
+          getPath: (d: { path: [number, number, number][] }) => d.path,
+          getColor: [10, 12, 18, 235] as [number, number, number, number],
+          getWidth: (d: { width: number }) => (realWidth ? realRoadWidth(d as any) + 1.6 : d.width * 1.7),
+        }));
+        layers.push(new PathLayer({
+          id: `ggip-roads3d-path-${t}`,
+          data: roads,
+          pickable: false,
+          parameters: noDepth,
+          widthUnits: "meters",
+          widthMinPixels: 1.1,
+          capRounded: !realWidth,
+          jointRounded: true,
+          getPath: (d: { path: [number, number, number][] }) => d.path,
+          getColor: (d: { color: [number, number, number, number] }) => d.color,
+          getWidth: (d: { width: number }) => (realWidth ? realRoadWidth(d as any) : d.width),
+        }));
+      }
+      const marks = markings.filter((m) => m.elevation === t);
+      if (marks.length) {
+        layers.push(new PathLayer({
+          id: `ggip-roads3d-markings-${t}`,
+          data: marks,
+          pickable: false,
+          parameters: noDepth,
+          widthUnits: "meters",
+          widthMinPixels: 0.9,
+          getPath: (d: { path: [number, number, number][] }) => d.path,
+          getColor: (d: { kind: string }) => (d.kind === "center" ? [255, 214, 64, 245] : d.kind === "zebra" ? [255, 255, 255, 235] : [255, 255, 255, 215]),
+          getWidth: (d: { kind: string }) => (d.kind === "zebra" ? 0.5 : d.kind === "center" ? 0.2 : 0.16),
+        }));
+      }
     }
     void setDeckLayerGroup(map, GROUP, layers);
   }, [map]);

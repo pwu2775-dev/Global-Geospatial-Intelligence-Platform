@@ -33,9 +33,9 @@ export function roadColorForElevation(elevationM: number): [number, number, numb
 }
 
 /** 贴在路面上方的抬升量（米），避免与路面同高时深度冲突。 */
-const MARK_LIFT_M = 0.35;
+const MARK_LIFT_M = 0.65;
 
-export interface MarkingDatum { path: [number, number, number][]; kind: "divider" | "center" | "zebra" }
+export interface MarkingDatum { path: [number, number, number][]; kind: "divider" | "center" | "zebra"; elevation: number }
 
 /** 真实路宽（米）：车道数×单车道宽。 */
 export const realRoadWidth = (r: RoadPathDatum) => r.lanes * LANE_WIDTH_M;
@@ -48,8 +48,8 @@ export function buildLaneMarkings(roads: RoadPathDatum[]): MarkingDatum[] {
     const base: P2[] = r.path.map(([lo, la]) => [lo, la] as P2);
     const z = r.elevation + MARK_LIFT_M;
     for (const ln of laneLines(base, r.lanes, r.oneway)) {
-      if (ln.kind === "center") out.push({ kind: "center", path: ln.path.map(([lo, la]) => [lo, la, z]) });
-      else for (const seg of dashPath(ln.path, 4, 6)) out.push({ kind: "divider", path: seg.map(([lo, la]) => [lo, la, z]) });
+      if (ln.kind === "center") out.push({ kind: "center", elevation: r.elevation, path: ln.path.map(([lo, la]) => [lo, la, z]) });
+      else for (const seg of dashPath(ln.path, 4, 6)) out.push({ kind: "divider", elevation: r.elevation, path: seg.map(([lo, la]) => [lo, la, z]) });
     }
   }
   return out;
@@ -64,7 +64,7 @@ export function buildCrosswalks(fc: GeoJSON.FeatureCollection | null | undefined
     if (p.kind !== "crossing") continue;
     const [lon, lat] = f.geometry.coordinates as [number, number];
     const c: Crossing = { lon, lat, walk_bearing: Number(p.walk_bearing) || 0, length_m: Number(p.length_m) || 6, elevation: Number(p.elevation) || 0 };
-    for (const seg of crosswalkStripes(c)) out.push({ kind: "zebra", path: seg.map(([lo, la]) => [lo, la, c.elevation + MARK_LIFT_M] as [number, number, number]) });
+    for (const seg of crosswalkStripes(c)) out.push({ kind: "zebra", elevation: c.elevation, path: seg.map(([lo, la]) => [lo, la, c.elevation + MARK_LIFT_M] as [number, number, number]) });
   }
   return out;
 }
