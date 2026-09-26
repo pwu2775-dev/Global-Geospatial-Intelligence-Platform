@@ -63,6 +63,25 @@ async def _get_tile(client: httpx.AsyncClient, z: int, x: int, y: int):
     return val
 
 
+COAST_RADIUS_M = 5000
+_COAST_CACHE: dict[tuple[float, float], bool] = {}
+
+
+async def _coast_near(lon: float, lat: float) -> bool | None:
+    """终点 5 km 内是否有 OSM 海岸线（natural=coastline）。True/False；查询失败返回 None（未核实）。"""
+    key = (round(lon, 2), round(lat, 2))
+    if key in _COAST_CACHE:
+        return _COAST_CACHE[key]
+    q = f'[out:json][timeout:20];way["natural"="coastline"](around:{COAST_RADIUS_M},{lat:.5f},{lon:.5f});out ids 1;'
+    try:
+        data = await _overpass(q)
+    except Exception:  # noqa: BLE001
+        return None
+    near = bool(data.get("elements"))
+    _COAST_CACHE[key] = near
+    return near
+
+
 class TraceFailure(Exception):
     def __init__(self, message: str, client: bool = False):
         super().__init__(message)
@@ -104,6 +123,15 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
                           "coords": part["coords"]})
             if st.stop is None:
                 st.stop = "max_steps"
+            if st.stop == "sea":
+                # DEM 的 ≤0 m 不等于海（三角洲/低地/DEM 噪声常有大片负值），用 OSM 海岸线核实
+                if emit:
+                    emit({"type": "progress", "stage": "trace", "steps": len(st.path), "tiles": len(tiles),
+                          "km": rp.summarize(st, z)["length_km"], "elev": round(st.path[-1][2], 1),
+                          "start_elev": round(start_e, 1), "text": "核实海岸线"})
+                elon, elat = rp.pixel_to_lonlat(st.path[-1][0], st.path[-1][1], z)
+                near = await _coast_near(elon, elat)
+                st.stop = "sea" if near is True else "lowland" if near is False else "sea_unverified"
     except TraceFailure:
         raise
     except (httpx.HTTPError, ValueError) as exc:

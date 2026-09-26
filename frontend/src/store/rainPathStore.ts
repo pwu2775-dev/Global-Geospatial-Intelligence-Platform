@@ -128,7 +128,7 @@ export const useRainPathStore = create<State>((set, get) => ({
           const stage = e.stage as RainStage;
           if (stage === "trace") {
             patch({ stage: "trace", steps: e.steps as number, tiles: e.tiles as number, km: e.km as number,
-              elev: e.elev as number, startElev: e.start_elev as number, text: "沿地形追踪雨滴" });
+              elev: e.elev as number, startElev: e.start_elev as number, text: (e.text as string) ?? "沿地形追踪雨滴" });
             if (Array.isArray(e.coords)) set({ partial: e.coords as [number, number, number][] });
           } else if (stage === "rivers") {
             if (e.done) patch({ waterDone: true }); else patch({ stage: "rivers", text: (e.text as string) ?? "查询河流湖库" });

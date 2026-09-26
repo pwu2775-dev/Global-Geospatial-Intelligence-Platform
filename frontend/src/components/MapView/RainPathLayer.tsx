@@ -66,7 +66,7 @@ export default function RainPathLayer() {
       const end = result.coords[result.coords.length - 1];
       features.push(
         { type: "Feature", properties: { k: "start", label: `落点 ${Math.round(result.start_elev_m)} m` }, geometry: { type: "Point", coordinates: [result.start.lon, result.start.lat] } },
-        { type: "Feature", properties: { k: "end", label: `${result.stop === "sea" ? "入海" : "终点"} ${Math.round(result.end_elev_m)} m` }, geometry: { type: "Point", coordinates: [end[0], end[1]] } },
+        { type: "Feature", properties: { k: "end", label: `${result.stop === "sea" ? "入海" : result.stop === "lowland" ? "低地终点" : "终点"} ${Math.round(result.end_elev_m)} m` }, geometry: { type: "Point", coordinates: [end[0], end[1]] } },
       );
       const hp = hover != null ? result.coords[hover] : null;
       if (hp) features.push({ type: "Feature", properties: { k: "hover", label: `${Math.round(hp[2])} m` }, geometry: { type: "Point", coordinates: [hp[0], hp[1]] } });

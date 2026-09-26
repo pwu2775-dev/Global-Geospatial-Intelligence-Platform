@@ -14,7 +14,7 @@ def _tile(tx, ty):
     return np.maximum(2400 - gx, 0).astype(np.float32) * 1.0  # 向东下降，x≥2400 为海平面（tile x=9 起）
 
 
-def _client(monkeypatch, ctx=None):
+def _client(monkeypatch, ctx=None, coast=True):
     async def fake_tile(_c, z, x, y):
         return _tile(x, y)
 
@@ -23,8 +23,12 @@ def _client(monkeypatch, ctx=None):
             emit({"type": "progress", "stage": "rivers", "done": True})
         return ctx or {"rivers": [], "waters": [], "admin": [], "notes": []}
 
+    async def fake_coast(_lon, _lat):
+        return coast
+
     monkeypatch.setattr(api, "_get_tile", fake_tile)
     monkeypatch.setattr(api, "_run_context", fake_ctx)
+    monkeypatch.setattr(api, "_coast_near", fake_coast)
     app = FastAPI()
     app.include_router(api.router)
     return TestClient(app)
@@ -71,3 +75,23 @@ def test_plain_endpoint_still_works(monkeypatch):
     lon, lat = rp.pixel_to_lonlat(700.5, 500000.5, Z)
     d = c.get("/terrain/rain-path", params={"lon": lon, "lat": lat}).json()
     assert d["stop"] == "sea" and len(d["coords"][0]) == 3
+
+
+def _plain(monkeypatch, coast):
+    from app.services import rainpath as rp
+    lon, lat = rp.pixel_to_lonlat(700.5, 500000.5, Z)
+    return _client(monkeypatch, coast=coast).get("/terrain/rain-path", params={"lon": lon, "lat": lat}).json()
+
+
+def test_no_coastline_nearby_is_lowland_not_sea(monkeypatch):
+    d = _plain(monkeypatch, False)
+    assert d["stop"] == "lowland" and "海岸线" in d["stop_text"]
+
+
+def test_coast_check_failure_is_unverified(monkeypatch):
+    d = _plain(monkeypatch, None)
+    assert d["stop"] == "sea_unverified" and "未能" in d["stop_text"]
+
+
+def test_coastline_nearby_confirms_sea(monkeypatch):
+    assert _plain(monkeypatch, True)["stop"] == "sea"
