@@ -178,6 +178,9 @@ export default function PlotPanel() {
                 onChange={(e) => usePlotStore.getState().update(selected.id, { fillOpacity: Number(e.target.value) })} />
             </label>
           )}
+          {(selected.kind === "line" || selected.kind === "polygon") && (
+            <div style={{ color: "var(--text-3, var(--text-dim))", fontSize: 10 }}>拖动白点移动顶点 · 拖动半透明点插入顶点 · 双击白点删除</div>
+          )}
           {measureOf(selected) && <div style={{ color: "var(--text-dim)" }}>{selected.kind === "line" ? "长度" : "面积"}：{measureOf(selected)}</div>}
         </div>
       )}

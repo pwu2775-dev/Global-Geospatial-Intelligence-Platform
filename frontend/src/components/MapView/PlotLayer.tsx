@@ -18,11 +18,13 @@ import { usePlotUiStore } from "../../store/plotUiStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { symbolImageData } from "../../utils/plotSymbols";
-import { bearingDeg } from "../../utils/plotGeo";
+import { bearingDeg, insertVertex, midpoints, moveVertex, removeVertex } from "../../utils/plotGeo";
 
-const SRC = "user-plot-src", DRAFT = "user-plot-draft";
+const SRC = "user-plot-src", DRAFT = "user-plot-draft", EDIT = "user-plot-edit";
+const EDIT_VTX = "user-plot-edit-vtx", EDIT_MID = "user-plot-edit-mid";
 export const PLOT_PICK_LAYERS = ["user-plot-symbol", "user-plot-text", "user-plot-line", "user-plot-line-dash", "user-plot-fill"];
 const ALL = [
+  EDIT_VTX, EDIT_MID,
   "user-plot-draft-line", "user-plot-draft-pt", "user-plot-sel-line", "user-plot-sel-pt", "user-plot-fill",
   "user-plot-outline", "user-plot-line", "user-plot-line-dash", "user-plot-arrow", "user-plot-text", "user-plot-symbol",
 ];
@@ -77,7 +79,7 @@ export default function PlotLayer() {
     if (!on) {
       if (has) {
         for (const id of ALL) if (map.getLayer(id)) map.removeLayer(id);
-        for (const s of [SRC, DRAFT]) if (map.getSource(s)) map.removeSource(s);
+        for (const s of [SRC, DRAFT, EDIT]) if (map.getSource(s)) map.removeSource(s);
       }
       return;
     }
@@ -85,6 +87,7 @@ export default function PlotLayer() {
     if (!map.hasImage("plot-arrow")) map.addImage("plot-arrow", arrowImage(), { sdf: true });
     map.addSource(SRC, { type: "geojson", data: buildData(itemsRef.current) });
     map.addSource(DRAFT, { type: "geojson", data: draftData([], null, false) });
+    map.addSource(EDIT, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     const isKind = (k: string) => ["==", ["get", "kind"], k] as Expr;
     const w = ["coalesce", ["get", "width"], 3] as Expr;
     const hasLabel = ["!=", ["get", "label"], ""] as Expr;
@@ -125,6 +128,10 @@ export default function PlotLayer() {
     map.addLayer({ id: "user-plot-sel-pt", type: "circle", source: SRC,
       filter: ["all", ["==", ["get", "id"], selId], ["==", ["geometry-type"], "Point"], ["!=", ["get", "kind"], "arrow"]],
       paint: { "circle-radius": 26, "circle-color": "rgba(255,255,255,0.08)", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+    map.addLayer({ id: EDIT_MID, type: "circle", source: EDIT, filter: ["==", ["get", "role"], "mid"],
+      paint: { "circle-radius": 4.5, "circle-color": "rgba(0,0,0,0.55)", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.6 } });
+    map.addLayer({ id: EDIT_VTX, type: "circle", source: EDIT, filter: ["==", ["get", "role"], "vtx"],
+      paint: { "circle-radius": 6, "circle-color": "#ffffff", "circle-stroke-color": "#111111", "circle-stroke-width": 1.5 } });
     map.addLayer({ id: "user-plot-draft-line", type: "line", source: DRAFT, filter: ["==", ["geometry-type"], "LineString"],
       paint: { "line-color": "#ffffff", "line-width": 2, "line-dasharray": [2, 2] } });
     map.addLayer({ id: "user-plot-draft-pt", type: "circle", source: DRAFT, filter: ["==", ["geometry-type"], "Point"],
@@ -236,6 +243,65 @@ export default function PlotLayer() {
     };
   }, [map, tool]);
 
+  // 选中路径/选区时显示顶点手柄：拖动顶点、拖动中点插入新顶点、双击顶点删除
+  const editItem = tool === "off" ? items.find((x) => x.id === selectedId && (x.kind === "line" || x.kind === "polygon") && !x.hidden) ?? null : null;
+  useEffect(() => {
+    const src = map?.getSource(EDIT) as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    const feats: GeoJSON.Feature[] = [];
+    if (editItem) {
+      const closed = editItem.kind === "polygon";
+      editItem.coords.forEach((c, i) => feats.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { role: "vtx", i } }));
+      midpoints(editItem.coords, closed).forEach((c, i) => feats.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { role: "mid", i } }));
+    }
+    src.setData({ type: "FeatureCollection", features: feats });
+  }, [map, editItem, active]);
+
+  const editId = editItem?.id ?? null;
+  useEffect(() => {
+    if (!map || !editId) return;
+    const cur = () => itemsRef.current.find((x) => x.id === editId);
+    const at = (e: maplibregl.MapMouseEvent): LngLat => [e.lngLat.lng, e.lngLat.lat];
+    let drag = -1;
+    const pick = (e: maplibregl.MapMouseEvent, layer: string) =>
+      map.getLayer(layer) ? map.queryRenderedFeatures(e.point, { layers: [layer] })[0] : undefined;
+    const onDown = (e: maplibregl.MapMouseEvent) => {
+      const it = cur(); if (!it) return;
+      const v = pick(e, EDIT_VTX);
+      const m = v ? undefined : pick(e, EDIT_MID);
+      if (!v && !m) return;
+      e.preventDefault();
+      if (v) drag = (v.properties as any).i;
+      else {
+        const i = (m!.properties as any).i + 1;
+        usePlotStore.getState().update(editId, { coords: insertVertex(it.coords, i, at(e)) });
+        drag = i;
+      }
+      map.dragPan.disable();
+      map.getCanvas().style.cursor = "grabbing";
+    };
+    const onMove = (e: maplibregl.MapMouseEvent) => {
+      if (drag >= 0) {
+        const it = cur(); if (!it) return;
+        usePlotStore.getState().update(editId, { coords: moveVertex(it.coords, drag, at(e)) });
+        return;
+      }
+      map.getCanvas().style.cursor = pick(e, EDIT_VTX) || pick(e, EDIT_MID) ? "grab" : "";
+    };
+    const onUp = () => { if (drag < 0) return; drag = -1; map.dragPan.enable(); map.getCanvas().style.cursor = ""; };
+    const onDbl = (e: maplibregl.MapMouseEvent) => {
+      const v = pick(e, EDIT_VTX); const it = cur();
+      if (!v || !it) return;
+      e.preventDefault();
+      usePlotStore.getState().update(editId, { coords: removeVertex(it.coords, (v.properties as any).i, it.kind === "polygon" ? 3 : 2) });
+    };
+    map.on("mousedown", onDown); map.on("mousemove", onMove); map.on("mouseup", onUp); map.on("dblclick", onDbl);
+    return () => {
+      map.off("mousedown", onDown); map.off("mousemove", onMove); map.off("mouseup", onUp); map.off("dblclick", onDbl);
+      if (drag >= 0) map.dragPan.enable();
+    };
+  }, [map, editId]);
+
   // 无工具时：点选要素；拖动军标/文字改位置
   useEffect(() => {
     if (!map || tool !== "off") return;
@@ -279,7 +345,7 @@ export default function PlotLayer() {
     return () => {
       try {
         for (const id of ALL) if (map.getLayer(id)) map.removeLayer(id);
-        for (const s of [SRC, DRAFT]) if (map.getSource(s)) map.removeSource(s);
+        for (const s of [SRC, DRAFT, EDIT]) if (map.getSource(s)) map.removeSource(s);
       } catch { /* */ }
     };
   }, [map]);

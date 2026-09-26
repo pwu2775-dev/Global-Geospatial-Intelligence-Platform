@@ -44,6 +44,8 @@ import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { usePlotStore } from "../../store/plotStore";
+import { measureToPlot } from "../../utils/measureToPlot";
 import { usePlotUiStore } from "../../store/plotUiStore";
 import { PLOT_PICK_LAYERS } from "./PlotLayer";
 import { useMosaicStore } from "../../store/mosaicStore";
@@ -652,6 +654,30 @@ export default function MapInteractions() {
           ))}
         </span>
       )}
+
+      {(() => {
+        const draft = measureToPlot(measureMode, vertices, route, {
+          distance: `Σ ${fmtDist(pathLength(vertices))}`,
+          area: fmtArea(ringArea(vertices)),
+        });
+        return draft ? (
+          <button
+            title="把当前测量结果保存为战术标绘要素（可编辑、导出）"
+            onClick={() => {
+              const st = usePlotStore.getState();
+              if (draft.kind === "line") st.addLine(draft.coords, { label: draft.label, color: draft.color });
+              else st.addPolygon(draft.coords, { label: draft.label, color: draft.color });
+              usePlotUiStore.getState().setPanelOpen(true);
+              setVertices([]); setCursor(null); setFinished(false);
+              useMapStore.getState().setMeasureMode("off");
+            }}
+            style={{
+              border: "1px solid var(--live)", background: "rgba(68,255,136,0.14)", color: "var(--live)",
+              fontSize: 11, padding: "2px 8px", cursor: "pointer", fontFamily: "var(--font-mono)",
+            }}
+          >存为标绘</button>
+        ) : null;
+      })()}
 
       {vertices.length > 0 && (
         <button

@@ -32,3 +32,22 @@ export function polygonAreaM2(pts: LngLat[]): number {
   }
   return Math.abs((sum * R * R) / 2);
 }
+
+// ── 顶点编辑（纯函数，不改入参） ─────────────────────────────────────────────────
+
+/** 相邻顶点中点；polygon 含末点→首点。第 i 个中点位于顶点 i 与 i+1 之间（插入下标 i+1）。 */
+export function midpoints(pts: LngLat[], closed: boolean): LngLat[] {
+  const n = closed ? pts.length : pts.length - 1;
+  const out: LngLat[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    out.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  }
+  return out;
+}
+export const moveVertex = (pts: LngLat[], i: number, at: LngLat): LngLat[] => pts.map((p, k) => (k === i ? at : p));
+export const insertVertex = (pts: LngLat[], i: number, at: LngLat): LngLat[] => [...pts.slice(0, i), at, ...pts.slice(i)];
+/** 删除顶点；结果少于 min 个点时原样返回（线≥2、面≥3）。 */
+export function removeVertex(pts: LngLat[], i: number, min: number): LngLat[] {
+  return pts.length <= min ? pts : pts.filter((_, k) => k !== i);
+}
