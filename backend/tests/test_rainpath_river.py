@@ -107,3 +107,38 @@ def test_max_km_stops():
     w = rr.RiverWalker(n, n.snap(0.001, 0.01, 50), max_km=5)
     w.run()
     assert w.status == "max_km"
+
+
+def coast(id, pts):
+    return {"type": "way", "id": id, "nodes": list(range(len(pts))), "geometry": [{"lon": x, "lat": y} for x, y in pts],
+            "tags": {"natural": "coastline"}}
+
+
+def test_walker_stops_at_the_coast_instead_of_running_past_the_mouth():
+    # 河向东流，海岸线是一条南北向的线 x=0.05；河道过了海岸线还有一条沿岸支渠继续往南
+    river = way(1, [(0.01, 0.01), (0.049, 0.01)], nodes=[1, 2], name="河")
+    canal = way(2, [(0.049, 0.01), (0.052, 0.005), (0.052, 0.0)], nodes=[2, 3, 4], kind="canal", name="沿岸渠")
+    n = net_of(river, canal)
+    n.add_ways([coast(9, [(0.05, 0.03), (0.05, -0.02)])])
+    w = rr.RiverWalker(n, n.snap(0.011, 0.01, 50), coast_m=300)
+    w.run()
+    assert w.status == "coast" and [s["name"] for s in w.steps] == ["河"]
+    assert w.coords[-1][0] > 0.0465  # 走到离海岸约 300 m 处就停
+
+
+def test_near_coast_needs_loaded_cell_and_measures_distance():
+    n = rr.RiverNet()
+    with pytest.raises(rr.NeedCell):
+        n.near_coast(0.01, 0.01, 100)
+    n.loaded.add((0, 0))
+    n.add_ways([coast(1, [(0.02, 0.0), (0.02, 0.05)])])
+    assert n.near_coast(0.0195, 0.01, 100) and not n.near_coast(0.01, 0.01, 100)
+
+
+def test_walker_without_coast_check_is_unchanged():
+    river = way(1, [(0.01, 0.01), (0.049, 0.01)], nodes=[1, 2], name="河")
+    n = net_of(river)
+    n.add_ways([coast(9, [(0.05, 0.03), (0.05, -0.02)])])
+    w = rr.RiverWalker(n, n.snap(0.011, 0.01, 50))
+    w.run()
+    assert w.status == "end"

@@ -91,12 +91,19 @@ class RiverNet:
         self.by_node: dict[int, list[tuple[int, int]]] = {}
         self.loaded: set[tuple[int, int]] = set()
         self._hash: dict[tuple[int, int], list[tuple[int, int]]] = {}
+        self._coast: dict[tuple[int, int], list[tuple[tuple[float, float], tuple[float, float]]]] = {}
+        self._coast_ids: set[int] = set()
 
     # ── 数据装载 ──
     def add_ways(self, elements: list[dict], cell: tuple[int, int] | None = None) -> int:
         n = 0
         for e in elements:
-            if e.get("type", "way") != "way" or e["id"] in self.ways:
+            if e.get("type", "way") != "way":
+                continue
+            if (e.get("tags") or {}).get("natural") == "coastline":
+                self._add_coast(e)
+                continue
+            if e["id"] in self.ways:
                 continue
             w = parse_way(e)
             if not w:
@@ -113,6 +120,28 @@ class RiverNet:
         if cell is not None:
             self.loaded.add(cell)
         return n
+
+    def _add_coast(self, e: dict) -> None:
+        if e["id"] in self._coast_ids:
+            return
+        self._coast_ids.add(e["id"])
+        pts = [(g["lon"], g["lat"]) for g in (e.get("geometry") or []) if g]
+        for a, b in zip(pts, pts[1:]):
+            for hx in range(math.floor(min(a[0], b[0]) / HASH_DEG), math.floor(max(a[0], b[0]) / HASH_DEG) + 1):
+                for hy in range(math.floor(min(a[1], b[1]) / HASH_DEG), math.floor(max(a[1], b[1]) / HASH_DEG) + 1):
+                    self._coast.setdefault((hx, hy), []).append((a, b))
+
+    def near_coast(self, lon: float, lat: float, max_m: float) -> bool:
+        """(lon,lat) 到 OSM 海岸线（natural=coastline）是否 ≤max_m；所需格子未加载则抛 NeedCell。"""
+        self.require_area(lon, lat, max_m)
+        r = max(1, math.ceil(max_m / (HASH_DEG * 110540.0)))
+        hx0, hy0 = math.floor(lon / HASH_DEG), math.floor(lat / HASH_DEG)
+        for hx in range(hx0 - r, hx0 + r + 1):
+            for hy in range(hy0 - r, hy0 + r + 1):
+                for a, b in self._coast.get((hx, hy), ()):
+                    if _project((lon, lat), a, b)[3] <= max_m:
+                        return True
+        return False
 
     def require_area(self, lon: float, lat: float, radius_m: float) -> None:
         """要查 (lon,lat) 周围 radius_m 内的河道之前，覆盖到的格子都得已加载，否则抛 NeedCell。"""
@@ -151,7 +180,8 @@ class RiverWalker:
     coords: list[tuple[float, float]] = field(default_factory=list)
     steps: list[dict] = field(default_factory=list)   # 依次经过的水道：{way_id, name, kind, from_idx}
     visited: set[int] = field(default_factory=set)
-    status: str | None = None                          # end | loop | max_km | max_hops
+    status: str | None = None                          # end | coast | loop | max_km | max_hops
+    coast_m: float | None = None                       # 走到距海岸线这么近就认为已到河口，停下
     max_km: float = 1500.0
     max_hops: int = 800
     _way: int | None = None
@@ -188,10 +218,14 @@ class RiverWalker:
             # 沿当前水道走到末端
             while self._idx < len(w.pts):
                 p = w.pts[self._idx]
+                hit_coast = self.coast_m is not None and self.net.near_coast(p[0], p[1], self.coast_m)  # 可能抛 NeedCell，此时尚未改动状态
                 last = self.coords[-1]
                 self._km += _dist_m(last[0], last[1], p[0], p[1]) / 1000.0
                 self.coords.append(p)
                 self._idx += 1
+                if hit_coast:
+                    self.status = "coast"
+                    return
             if self._km >= self.max_km:
                 self.status = "max_km"
                 return

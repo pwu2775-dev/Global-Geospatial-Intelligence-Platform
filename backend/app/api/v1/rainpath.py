@@ -91,6 +91,7 @@ class TraceFailure(Exception):
 
 
 # ── 河网（OSM）接续参数 ──
+COAST_STOP_M = 300.0          # 河道点距 OSM 海岸线 ≤300 m 即视为已到河口
 NET_SNAP_START_M = 150.0     # 落点离河多近就直接当作落在河里
 NET_SNAP_DEM_M = 80.0        # DEM 下坡途中碰到河（≤80 m）就吸附上去
 NET_RESCUE_M = 500.0         # DEM 在低地走不下去时，向 500 m 内的河抢救吸附
@@ -104,8 +105,10 @@ _NET_MAX_CELLS = 80
 async def _load_cell(net: rr.RiverNet, cell: tuple[int, int]) -> None:
     """按 0.25° 格子从 Overpass 取该格所有 river/stream/canal/tidal_channel（含几何与节点号）。"""
     s, w, n, e = rr.cell_bbox(cell)
-    q = ('[out:json][timeout:45];way["waterway"~"^(river|stream|canal|tidal_channel)$"]'
-         f'({s},{w},{n},{e});out geom;')
+    q = ('[out:json][timeout:60];('
+         f'way["waterway"~"^(river|stream|canal|tidal_channel)$"]({s},{w},{n},{e});'
+         f'way["natural"="coastline"]({s},{w},{n},{e});'
+         ');out geom;')
     data = await _overpass(q)
     if len(net.loaded) > _NET_MAX_CELLS:  # 简单的内存上限：超了就整体重置
         net.__init__()
@@ -222,7 +225,7 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
                     break
 
                 if mode == "river":
-                    walker = rr.RiverWalker(_NET, snap, visited=set(visited_ways))
+                    walker = rr.RiverWalker(_NET, snap, visited=set(visited_ways), coast_m=COAST_STOP_M)
                     walker.visited.add(snap.way_id)
 
                     def river_progress(w=walker):
@@ -246,6 +249,9 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
                     cur = pts[-1]
                     if walker.status == "max_km":
                         final_stop = "max_steps"
+                        break
+                    if walker.status == "coast":
+                        final_stop = "sea"   # 河道走到了 OSM 海岸线 ≤300 m 处：河口，不再往下
                         break
                     progress(total_km(), None, start_e, steps_total, 0.9, "核实海岸线")
                     near = await _coast_near(cur[0], cur[1])
