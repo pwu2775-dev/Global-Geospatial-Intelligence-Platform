@@ -30,7 +30,7 @@ describe("readNdjson", () => {
 });
 
 describe("progressPct", () => {
-  const base: RainProgress = { stage: "trace", steps: 0, tiles: 0, km: 0, elev: null, startElev: null, waterDone: false, adminDone: 0, adminTotal: 0, traceDone: false, text: "" };
+  const base: RainProgress = { stage: "trace", steps: 0, tiles: 0, km: 0, elev: null, startElev: null, waterDone: false, adminDone: 0, adminTotal: 0, traceDone: false, text: "", frac: null };
   it("追踪阶段按已下降高程比例递增且有上限", () => {
     const a = progressPct({ ...base, startElev: 1000, elev: 1000 });
     const b = progressPct({ ...base, startElev: 1000, elev: 500 });
@@ -120,5 +120,13 @@ describe("rainPathStore.request", () => {
   it("uniqueRivers 保留首次出现顺序", () => {
     const r = [{ name: "A", kind: "", from_km: 0, to_km: 1 }, { name: "B", kind: "", from_km: 1, to_km: 2 }, { name: "A", kind: "", from_km: 2, to_km: 3 }];
     expect(uniqueRivers(r).map((x) => x.name)).toEqual(["A", "B"]);
+  });
+});
+
+describe("progressPct 使用后端 frac", () => {
+  const b: RainProgress = { stage: "trace", steps: 5, tiles: 1, km: 3, elev: null, startElev: 6, waterDone: false, adminDone: 0, adminTotal: 0, traceDone: false, text: "", frac: 0.5 };
+  it("有 frac 时按 frac 推算（河道段没有高程）", () => {
+    expect(progressPct(b)).toBeCloseTo(35, 5);
+    expect(progressPct({ ...b, frac: 5 })).toBeLessThanOrEqual(65);
   });
 });

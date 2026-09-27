@@ -96,3 +96,17 @@ def test_chunk_returns_early_and_resumes():
     assert st.stop is None and 50 <= len(st.path) <= 52
     rp.trace(tiles, Z, st)
     assert st.stop == "sea"
+
+
+def test_lowland_pit_stops_instead_of_spilling():
+    def f(x, y):
+        h = np.maximum(600 - x, 0) * 0.05 + 1.0
+        return np.where((abs(x - 300) < 4) & (abs(y - 300) < 4), h - 3, h)  # 低地(≈5–11 m)里的小坑
+    tiles = tiles_from(f)
+    st = rp.TraceState(path=[(290, 300, rp._elev(tiles, 290, 300))])
+    rp.trace(tiles, Z, st, lowland_m=20.0)
+    assert st.stop == "lowland_flat" and st.pits == 0
+    # 不设 lowland_m 则照旧穿越
+    st2 = rp.TraceState(path=[(290, 300, rp._elev(tiles, 290, 300))])
+    rp.trace(tiles, Z, st2)
+    assert st2.pits >= 1

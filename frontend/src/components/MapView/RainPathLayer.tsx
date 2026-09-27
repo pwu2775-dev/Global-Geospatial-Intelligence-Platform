@@ -13,8 +13,8 @@ import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-rainpath-src";
-const L_CASE = "ggip-rainpath-case", L_LINE = "ggip-rainpath-line", L_PT = "ggip-rainpath-pt", L_LABEL = "ggip-rainpath-label";
-const ALL = [L_LABEL, L_PT, L_LINE, L_CASE];
+const L_CASE = "ggip-rainpath-case", L_LINE = "ggip-rainpath-line", L_DEM = "ggip-rainpath-dem", L_PT = "ggip-rainpath-pt", L_LABEL = "ggip-rainpath-label";
+const ALL = [L_LABEL, L_PT, L_DEM, L_LINE, L_CASE];
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 function remove(map: maplibregl.Map) {
@@ -38,8 +38,11 @@ export default function RainPathLayer() {
     map.addSource(SRC, { type: "geojson", data: EMPTY });
     map.addLayer({ id: L_CASE, type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"],
       layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#06121f", "line-width": 6, "line-opacity": 0.75 } });
-    map.addLayer({ id: L_LINE, type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"],
+    // 河道段（OSM，实线）与 DEM 下坡段（虚线，可信度更低）分开画
+    map.addLayer({ id: L_LINE, type: "line", source: SRC, filter: ["all", ["==", ["geometry-type"], "LineString"], ["!=", ["get", "mode"], "dem"]],
       layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#4ab3ff", "line-width": 3 } });
+    map.addLayer({ id: L_DEM, type: "line", source: SRC, filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "mode"], "dem"]],
+      layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": "#9fdcff", "line-width": 2.6, "line-dasharray": [1.4, 1.2] } });
     map.addLayer({ id: L_PT, type: "circle", source: SRC, filter: ["==", ["geometry-type"], "Point"],
       paint: {
         "circle-radius": ["case", ["==", ["get", "k"], "start"], 7, 6],
@@ -59,7 +62,12 @@ export default function RainPathLayer() {
     if (!map || !active || !styleReady(map)) return;
     const line = result?.coords ?? partial;
     const features: GeoJSON.Feature[] = [];
-    if (line && line.length >= 2) {
+    if (result?.segments?.length) {
+      for (const sg of result.segments) {
+        const part = result.coords.slice(sg.start, sg.end + 1);
+        if (part.length >= 2) features.push({ type: "Feature", properties: { mode: sg.mode }, geometry: { type: "LineString", coordinates: part.map((c) => [c[0], c[1]]) } });
+      }
+    } else if (line && line.length >= 2) {
       features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line.map((c) => [c[0], c[1]]) } });
     }
     if (result) {

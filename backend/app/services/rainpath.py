@@ -132,9 +132,12 @@ def _is_sea(tiles: dict, state: TraceState, sx: int, sy: int) -> bool:
     return sea
 
 
-def trace(tiles: dict, z: int, state: TraceState, max_steps: int = 12000, chunk: int | None = None) -> None:
+def trace(tiles: dict, z: int, state: TraceState, max_steps: int = 12000, chunk: int | None = None,
+          lowland_m: float | None = None) -> None:
     """推进追踪；缺瓦片抛 NeedTile（状态保持原子，可补瓦片后再调用），结束时设 state.stop。
-    chunk：本次最多再走这么多步就先返回（stop 仍为 None），便于上层汇报进度。"""
+    chunk：本次最多再走这么多步就先返回（stop 仍为 None），便于上层汇报进度。
+    lowland_m：遇到洼地/平地且高程 ≤ 此值时不做鞍点穿越，直接以 lowland_flat 终止
+    （平坦低地里 DEM 分不出河道，穿越只会横穿街区；交给 OSM 河网接续）。"""
     if not state.path:
         raise ValueError("state.path 需先放入起点")
     limit = None if chunk is None else len(state.path) + chunk
@@ -163,6 +166,9 @@ def trace(tiles: dict, z: int, state: TraceState, max_steps: int = 12000, chunk:
                 state.visited.add((best[0], best[1]))
                 state.path.append(best)
                 continue
+            if lowland_m is not None and e <= lowland_m:
+                state.stop = "lowland_flat"
+                return
             spill = _spill(tiles, z, px, py, e)
             if spill is None:
                 # 高程已 ≤0 m 又找不到更低的出口：DEM 在河口/近岸的孤立负值坑，视为到达海平面
@@ -209,6 +215,8 @@ def summarize(state: TraceState, z: int) -> dict:
 STOP_TEXT = {
     "sea": "到达海平面（≤0 m 的连通区，且 5 km 内有 OSM 海岸线）",
     "sea_unverified": "到达 ≤0 m 的低地（未能用海岸线核实是否已入海，可能仍在内陆）",
+    "lowland_flat": "到达平坦低地（DEM 分不出河道），且附近没有可接续的 OSM 河道，无法继续判断下游",
+    "timeout": "达到演算时间上限，结果被截断",
     "lowland": "到达 ≤0 m 的低洼平原，但附近 5 km 内没有海岸线——多为三角洲/低地河网，DEM 无法继续判断下游，实际水会经河道入海",
     "sink": "在内陆盆地/洼地中终止（附近约 120 个像素内找不到出口）",
     "max_steps": "达到追踪步数上限，未到终点（长河会被截断）",

@@ -18,18 +18,29 @@ export interface RainPathResult {
   start: { lon: number; lat: number; elev_m: number };
   dem: { source: string; zoom: number; tiles: number };
   caveat: string;
+  /** 混合追踪：DEM 下坡段与 OSM 河道段（下标指向 coords，首尾相接） */
+  segments?: { mode: "dem" | "river"; start: number; end: number; names: string[] }[];
+  river_km?: number; dem_km?: number; river_source?: string | null; notes?: string[];
 }
 export interface RainWaterRow { name: string; kind: string; from_km: number; to_km: number }
 export interface RainContext {
   rivers: RainWaterRow[]; waters?: RainWaterRow[];
   admin: { name: string; lon: number; lat: number }[];
   notes: string[]; attribution?: string; caveat?: string;
+  hydrology?: RainHydrology | null;
+}
+export interface RainHydrology {
+  discharge: { km: number; lon: number; lat: number; current: number; past_mean: number; forecast_max: number | null }[];
+  sst: { value: number; unit: string } | null;
+  notes: string[]; source?: string; caveat?: string;
 }
 
 export type RainStage = "dem" | "trace" | "rivers" | "admin" | "done";
 export interface RainProgress {
   stage: RainStage; steps: number; tiles: number; km: number; elev: number | null; startElev: number | null;
   waterDone: boolean; adminDone: number; adminTotal: number; traceDone: boolean; text: string;
+  /** 后端给出的追踪完成度估算 0–1（DEM 段按下降高程，河道段按已流长度），缺省则前端自己估 */
+  frac: number | null;
 }
 
 export const STAGE_LABELS: { key: RainStage; label: string }[] = [
@@ -38,7 +49,7 @@ export const STAGE_LABELS: { key: RainStage; label: string }[] = [
 
 const EMPTY_PROGRESS: RainProgress = {
   stage: "dem", steps: 0, tiles: 0, km: 0, elev: null, startElev: null,
-  waterDone: false, adminDone: 0, adminTotal: 0, traceDone: false, text: "获取 DEM 高程瓦片",
+  waterDone: false, adminDone: 0, adminTotal: 0, traceDone: false, text: "获取 DEM 高程瓦片", frac: null,
 };
 
 /** 估算总进度 0–100：追踪阶段按"已下降高程/总应下降高程"（终点≈海平面）估算，后两阶段按完成度。 */
@@ -46,6 +57,7 @@ export function progressPct(p: RainProgress): number {
   if (p.stage === "done") return 100;
   if (!p.traceDone) {
     if (p.stage === "dem") return 3;
+    if (p.frac != null) return 5 + 60 * Math.max(0, Math.min(0.98, p.frac));
     const f = p.startElev != null && p.startElev > 5 && p.elev != null
       ? (p.startElev - p.elev) / p.startElev : Math.min(1, p.steps / 3000);
     return 5 + 60 * Math.max(0, Math.min(0.98, f));
@@ -128,7 +140,7 @@ export const useRainPathStore = create<State>((set, get) => ({
           const stage = e.stage as RainStage;
           if (stage === "trace") {
             patch({ stage: "trace", steps: e.steps as number, tiles: e.tiles as number, km: e.km as number,
-              elev: e.elev as number, startElev: e.start_elev as number, text: (e.text as string) ?? "沿地形追踪雨滴" });
+              elev: (e.elev as number | null) ?? null, startElev: e.start_elev as number, frac: (e.frac as number | undefined) ?? null, text: (e.text as string) ?? "沿地形追踪雨滴" });
             if (Array.isArray(e.coords)) set({ partial: e.coords as [number, number, number][] });
           } else if (stage === "rivers") {
             if (e.done) patch({ waterDone: true }); else patch({ stage: "rivers", text: (e.text as string) ?? "查询河流湖库" });

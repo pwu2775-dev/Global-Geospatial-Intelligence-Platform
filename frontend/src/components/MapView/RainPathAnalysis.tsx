@@ -119,6 +119,12 @@ export default function RainPathAnalysis() {
                 <Card k="平均坡度" v={`${a.avgSlopePct.toFixed(1)}%`} sub={a.maxSlope ? `最陡约 ${a.maxSlope.pct.toFixed(0)}%（${a.maxSlope.atKm.toFixed(1)} km 处）` : undefined} />
                 <Card k="曲折度" v={a.sinuosity.toFixed(2)} sub={a.sinuosity < 1.15 ? "近直线" : a.sinuosity < 1.5 ? "中等蜿蜒" : "高度蜿蜒"} />
               </div>
+              {result.river_km != null && result.river_km > 0 && (
+                <div style={{ ...muted, marginTop: 4 }}>
+                  路径来源：沿 OSM 河道 <span style={mono}>{result.river_km.toFixed(1)} km</span>（地图实线）
+                  {(result.dem_km ?? 0) > 0.05 && <> + DEM 地形下坡 <span style={mono}>{(result.dem_km ?? 0).toFixed(1)} km</span>（地图虚线，可信度较低）</>}
+                </div>
+              )}
               <div style={{ ...muted, marginTop: 4 }}>终止：{result.stop_text}{result.pits_crossed > 0 ? `；途中穿越 ${result.pits_crossed} 处洼地/平地` : ""}</div>
 
               <div style={h}>沿程高程剖面</div>
@@ -152,6 +158,34 @@ export default function RainPathAnalysis() {
                 </>
               )}
 
+              <div style={h}>水文特征</div>
+              {!context && <div style={muted}>正在查询河流流量与海温…</div>}
+              {context && !context.hydrology && <div style={muted}>未取得水文数据。</div>}
+              {context?.hydrology && (
+                <>
+                  {context.hydrology.discharge.length > 0 ? (
+                    <table style={{ width: "100%", fontSize: 10.5, color: "var(--text-2)", borderCollapse: "collapse" }}>
+                      <thead><tr style={{ color: "var(--text-3)", textAlign: "left" }}><th>位置</th><th style={{ textAlign: "right" }}>当前流量</th><th style={{ textAlign: "right" }}>近 3 天均值</th><th style={{ textAlign: "right" }}>预报峰值</th></tr></thead>
+                      <tbody>
+                        {context.hydrology.discharge.map((d) => (
+                          <tr key={d.km} style={{ borderTop: "1px solid var(--border-2)" }}>
+                            <td style={mono}>{d.km.toFixed(1)} km 处</td>
+                            <td style={{ ...mono, textAlign: "right" }}>{d.current} m³/s</td>
+                            <td style={{ ...mono, textAlign: "right" }}>{d.past_mean} m³/s</td>
+                            <td style={{ ...mono, textAlign: "right" }}>{d.forecast_max ?? "—"}{d.forecast_max != null ? " m³/s" : ""}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : <div style={muted}>该流路附近没有 GloFAS 河网格点（小溪或干旱区常见）。</div>}
+                  {context.hydrology.sst && (
+                    <div style={{ ...muted, marginTop: 4 }}>入海口海表温度：<span style={mono}>{context.hydrology.sst.value} {context.hydrology.sst.unit}</span></div>
+                  )}
+                  <div style={{ ...muted, marginTop: 3 }}>河流水温：无免费的全球开放数据，未提供。{context.hydrology.caveat}</div>
+                  {context.hydrology.notes.map((n) => <div key={n} style={{ ...muted, color: "#e0a050" }}>{n}</div>)}
+                </>
+              )}
+
               <div style={h}>经过区域</div>
               {!context && <div style={muted}>正在反查行政区…</div>}
               {context && admin.length === 0 && <div style={muted}>未取得行政区（Nominatim 未返回）。</div>}
@@ -175,11 +209,11 @@ export default function RainPathAnalysis() {
               <div style={h}>说明与局限</div>
               <div style={muted}>
                 {result.caveat}。<br />
-                流路按 DEM 最陡下降（D8）逐格推算，洼地/平地按最低鞍点穿越；宽阔河面、水库和平原处 DEM 近乎平坦，流路会在其中绕行，曲折度偏高。<br />
+                混合追踪：山坡/陡地按 DEM 最陡下降（D8，虚线）走，碰到 OSM 河道（≤80 m）就吸附上去，之后沿河道下游连接一路走（实线，OSM 按下游方向绘制，个别水道方向可能录反）；≤20 m 的平坦低地不做洼地穿越，走不下去就停并说明。分汊三角洲只走一条主线。<br />
                 坡度/海拔带来自抽稀后的折线，只反映沿程大趋势；水体按 OSM 命名要素就近匹配，可能缺失或误配；大型湖泊（多边形关系）未纳入。<br />
                 {context?.attribution ?? "河名/湖库 © OpenStreetMap contributors (ODbL)；行政区 Nominatim"}
               </div>
-              {context?.notes.map((n) => <div key={n} style={{ ...muted, color: "#e0a050" }}>{n}</div>)}
+              {[...(result.notes ?? []), ...(context?.notes ?? [])].map((n) => <div key={n} style={{ ...muted, color: "#e0a050" }}>{n}</div>)}
             </>
           )}
         </div>

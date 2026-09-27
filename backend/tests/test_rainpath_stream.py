@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1 import rainpath as api
+from app.services import rainpath_river as rr
 
 Z = 12
 
@@ -14,11 +15,17 @@ def _tile(tx, ty):
     return np.maximum(2400 - gx, 0).astype(np.float32) * 1.0  # 向东下降，x≥2400 为海平面（tile x=9 起）
 
 
-def _client(monkeypatch, ctx=None, coast=True):
+def _client(monkeypatch, ctx=None, coast=True, tile_fn=None, ways=None):
     async def fake_tile(_c, z, x, y):
-        return _tile(x, y)
+        return (tile_fn or _tile)(x, y)
 
-    async def fake_ctx(coords, emit=None):
+    async def fake_load(net, cell):
+        net.add_ways(list(ways or []), cell)
+
+    monkeypatch.setattr(api, "_NET", rr.RiverNet())
+    monkeypatch.setattr(api, "_load_cell", fake_load)
+
+    async def fake_ctx(coords, emit=None, sea=False):
         if emit:
             emit({"type": "progress", "stage": "rivers", "done": True})
         return ctx or {"rivers": [], "waters": [], "admin": [], "notes": []}
@@ -95,3 +102,45 @@ def test_coast_check_failure_is_unverified(monkeypatch):
 
 def test_coastline_nearby_confirms_sea(monkeypatch):
     assert _plain(monkeypatch, True)["stop"] == "sea"
+
+
+def _flat_pit_tile(tx, ty):
+    """整片 10 m 平地，只在像素 (700, 500000) 处有个 9 m 的单格坑：DEM 一步也走不动。"""
+    a = np.full((256, 256), 10.0, dtype=np.float32)
+    if (tx, ty) == (700 // 256, 500000 // 256):
+        a[500000 % 256, 700 % 256] = 9.0
+    return a
+
+
+def test_lowland_pit_rescues_onto_river_and_follows_it_to_the_sea(monkeypatch):
+    from app.services import rainpath as rp
+    lon, lat = rp.pixel_to_lonlat(700.5, 500000.5, Z)
+    river = {"type": "way", "id": 1, "nodes": [1, 2, 3], "tags": {"waterway": "river", "name": "测试河"},
+             "geometry": [{"lon": lon + 0.003, "lat": lat - 0.002}, {"lon": lon + 0.02, "lat": lat - 0.002}, {"lon": lon + 0.05, "lat": lat - 0.004}]}
+    c = _client(monkeypatch, tile_fn=_flat_pit_tile, ways=[river], coast=True)
+    d = c.get("/terrain/rain-path", params={"lon": lon, "lat": lat}).json()
+    assert d["stop"] == "sea"
+    modes = [s["mode"] for s in d["segments"]]
+    assert "river" in modes and d["river_km"] > 2
+    assert any("测试河" in s["names"] for s in d["segments"])
+    # 路径最终落在河的末端附近，而不是被 DEM 甩去别处
+    assert abs(d["coords"][-1][0] - (lon + 0.05)) < 1e-4
+
+
+def test_start_on_river_snaps_immediately(monkeypatch):
+    from app.services import rainpath as rp
+    lon, lat = rp.pixel_to_lonlat(700.5, 500000.5, Z)
+    river = {"type": "way", "id": 1, "nodes": [1, 2], "tags": {"waterway": "stream"},
+             "geometry": [{"lon": lon - 0.001, "lat": lat + 0.0005}, {"lon": lon + 0.03, "lat": lat + 0.0005}]}
+    d = _client(monkeypatch, tile_fn=_flat_pit_tile, ways=[river]).get("/terrain/rain-path", params={"lon": lon, "lat": lat}).json()
+    assert d["segments"][0]["mode"] == "river" and d["river_km"] > 2
+
+
+def test_lowland_without_any_river_stops_honestly(monkeypatch):
+    from app.services import rainpath as rp
+    lon, lat = rp.pixel_to_lonlat(700.5, 500000.5, Z)
+    d = _client(monkeypatch, tile_fn=_flat_pit_tile).get("/terrain/rain-path", params={"lon": lon, "lat": lat})
+    j = d.json()
+    assert d.status_code in (200, 400)
+    if d.status_code == 200:
+        assert j["stop"] == "lowland_flat"
