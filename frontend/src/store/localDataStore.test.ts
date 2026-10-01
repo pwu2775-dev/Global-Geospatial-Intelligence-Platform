@@ -11,7 +11,8 @@ import type { LocalDataset } from "../utils/globalClimate/types";
 const api = apiClient as unknown as { get: any; post: any; delete: any };
 
 const ds = (o: Partial<LocalDataset> = {}): LocalDataset => ({
-  id: "co2", name: "CO2", group: "climate", description: "", source_name: "NOAA", source_url: "https://x",
+  id: "co2", name: "CO2", group: "climate", kind: "file", key_source: null,
+  description: "", source_name: "NOAA", source_url: "https://x",
   license_note: "", exists: false, size_bytes: null, fetched_at: null, records: null,
   update_available: null, last_checked_at: null, state: "absent", approx_download_mb: 1, ...o,
 });

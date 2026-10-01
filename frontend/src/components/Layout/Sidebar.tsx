@@ -690,7 +690,7 @@ export default function Sidebar() {
 
             {activeTab === "power" && <PowerPanel />}
 
-            {activeTab === "localdata" && <LocalDataPanel />}
+            {activeTab === "localdata" && <LocalDataPanel onGoKeys={() => setActiveTab("keys")} />}
 
             {activeTab === "sanctions" && <SanctionsPanel />}
             {activeTab === "recon" && <ReconPanel />}

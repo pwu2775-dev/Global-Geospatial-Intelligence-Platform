@@ -19,6 +19,14 @@ const POLL_MS = 1000;
 /** 轮询定时器放模块级：按 id 防重复，组件卸载时统一清理 */
 const timers: Record<string, ReturnType<typeof setTimeout>> = {};
 
+/** 「按区域下载」的请求体。bbox 为 [w,s,e,n]；polygon 只影响高程裁切。 */
+export interface RegionRequest {
+  data_type: "admin" | "roads" | "elevation";
+  bbox: [number, number, number, number];
+  polygon?: number[][] | null;
+  place?: string | null;
+}
+
 interface LocalDataState {
   datasets: LocalDataset[];
   loading: boolean;
@@ -29,6 +37,7 @@ interface LocalDataState {
   itemError: Record<string, string>;
   load: () => Promise<void>;
   download: (id: string) => Promise<void>;
+  createRegion: (payload: RegionRequest) => Promise<void>;
   check: (id: string) => Promise<void>;
   checkAll: () => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -89,6 +98,19 @@ export const useLocalDataStore = create<LocalDataState>((set, get) => {
         if (!timers[id]) poll(id);
       } catch (e) {
         setItemError(id, errText(e, "启动下载失败"));
+      }
+    },
+
+    async createRegion(payload) {
+      set({ error: null });
+      try {
+        const { data } = await apiClient.post<{ id: string }>("/localdata/regions", payload);
+        setItemError(data.id, null);
+        if (!timers[data.id]) poll(data.id);
+        // 后端的 _start 会先落一份 meta，所以 load() 之后这张卡片就会以"下载中"出现
+        await get().load();
+      } catch (e) {
+        set({ error: errText(e, "创建区域数据集失败") });
       }
     },
 

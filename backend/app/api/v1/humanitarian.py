@@ -24,6 +24,7 @@ import httpx
 from fastapi import APIRouter, Query
 
 from app.api.v1._errors import client_error, upstream_error
+from app.services import local_data
 from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/humanitarian", tags=["humanitarian"])
@@ -80,16 +81,19 @@ async def _country_index() -> list[tuple[str, dict]]:
     hit = _cache.get(key)
     if hit and now - hit[0] < 86400:
         return hit[1]  # type: ignore[return-value]
-    data = None
-    async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
-        for url in _COUNTRIES_URLS:
-            try:
-                r = await c.get(url)
-                if r.status_code == 200:
-                    data = r.json()
-                    break
-            except (httpx.HTTPError, ValueError):
-                continue
+    # 已下载到本地就直接读盘（「本地数据」面板的 countries-meta），省掉每次重启后的重下
+    data = await local_data.read_local_json("countries-meta")
+    if not isinstance(data, list):
+        data = None
+        async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
+            for url in _COUNTRIES_URLS:
+                try:
+                    r = await c.get(url)
+                    if r.status_code == 200:
+                        data = r.json()
+                        break
+                except (httpx.HTTPError, ValueError):
+                    continue
     if not isinstance(data, list):
         stale = _cache.get(key)
         return stale[1] if stale else []  # type: ignore[return-value]

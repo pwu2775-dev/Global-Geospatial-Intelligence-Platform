@@ -33,3 +33,7 @@ python-dotenv>=1.0.0
 numpy>=1.26.0
 Pillow>=10.0.0
 scipy>=1.11.0
+
+# 证书解析（recon.py 的 SSL 查询在模块顶层 import cryptography——
+# 缺它整个 API 都起不来，而此前漏了声明，按本文件全新安装后 uvicorn 直接失败）
+cryptography>=42.0.0

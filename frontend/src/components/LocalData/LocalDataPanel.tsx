@@ -1,12 +1,19 @@
 /**
- * 侧栏「本地数据」面板：列出本地数据库(历史台风、气候数据)的存在状态、大小、更新时间，
+ * 侧栏「本地数据」面板：列出本地数据库(历史台风、气候数据、基础数据)的存在状态、大小、更新时间，
  * 支持下载/更新/检查上游更新/删除。update_available 三态严格区分：
  * true=有可用更新，false=已是最新，null=未检查或无法判断(绝不显示成最新)。
+ *
+ * 条目分两类（后端 DatasetSpec.kind）：
+ *  - "file"   可下载的数据集，走下载/更新/检查/删除完整流程；
+ *  - "online" 需密钥的在线底图资源，瓦片按需取用、不落地，故只展示来源/许可/
+ *             密钥配置状态与"去密钥面板"入口，不提供任何下载按钮。
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocalDataStore } from "../../store/localDataStore";
 import { safeUrl } from "../../utils/html";
-import type { DatasetProgress, DatasetState, LocalDataset } from "../../utils/globalClimate/types";
+import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
+import RegionDownloadSection from "./RegionDownloadSection";
+import type { DatasetGroup, DatasetProgress, DatasetState, LocalDataset } from "../../utils/globalClimate/types";
 
 export function formatBytes(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -94,6 +101,18 @@ function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: Data
   );
 }
 
+/**
+ * 区域数据集的取数进度：Overpass / Open-Meteo 都是一次请求拿全，没有可报的字节数，
+ * 所以这里显示后端给的分阶段说明，而不是一个永远 0% 的进度条。
+ */
+function RegionProgress({ p, state }: { p: DatasetProgress | undefined; state: DatasetState }) {
+  return (
+    <div style={{ marginTop: 6, fontSize: 10.5, color: state === "building" ? "#fbbf24" : "var(--accent-hi, #60a5fa)" }}>
+      {p?.message || (state === "building" ? "正在构建索引…" : "正在取数…")}
+    </div>
+  );
+}
+
 function DatasetCard({ d }: { d: LocalDataset }) {
   const progress = useLocalDataStore((s) => s.progress[d.id]);
   const checking = useLocalDataStore((s) => !!s.checking[d.id]);
@@ -103,6 +122,8 @@ function DatasetCard({ d }: { d: LocalDataset }) {
   const busy = d.state === "downloading" || d.state === "building";
   const meta = STATE_META[d.state] ?? STATE_META.absent;
   const big = d.id === "ibtracs";
+  // 区域数据集是"按选区从上游派生"的，没有整份上游文件可"更新"，只能按当前上游重新生成
+  const isRegion = d.derived === true;
   const link = safeUrl(d.source_url) !== "#" ? d.source_url : null;
 
   return (
@@ -129,25 +150,38 @@ function DatasetCard({ d }: { d: LocalDataset }) {
         {link ? <a href={link} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{d.source_name}</a> : d.source_name}
       </Row>
       <Row k="许可">{d.license_note || "—"}</Row>
+      {isRegion && d.bbox && (
+        <Row k="选区">{d.bbox.map((v) => Number(v).toFixed(3)).join(", ")}</Row>
+      )}
       <Row k="大小">{d.exists ? formatBytes(d.size_bytes) : "—"}</Row>
-      <Row k={d.id === "ibtracs" ? "风暴数" : "记录数"}>{d.exists && d.records != null ? d.records.toLocaleString("zh-CN") : "—"}</Row>
+      <Row k={d.id === "ibtracs" ? "风暴数" : isRegion && d.data_type === "elevation" ? "网格点" : "记录数"}>
+        {d.exists && d.records != null ? d.records.toLocaleString("zh-CN") : "—"}
+      </Row>
       <Row k="本地更新">
         {d.exists && d.fetched_at ? `${localTime(d.fetched_at)}（${relativeTime(d.fetched_at)}）` : "—"}
       </Row>
       <Row k="更新状态"><UpdateStatus d={d} /></Row>
       <Row k="上次检查">{d.last_checked_at ? `${localTime(d.last_checked_at)}（${relativeTime(d.last_checked_at)}）` : "从未检查"}</Row>
+      {isRegion && d.exists && d.update_available === null && d.update_reason && (
+        // 派生数据无法判断更新时的原因要如实展示，不能只留一个"未检查"让人以为是没点
+        <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6 }}>{d.update_reason}</div>
+      )}
 
-      {busy && <ProgressBar p={progress} state={d.state} />}
+      {busy && (isRegion
+        ? <RegionProgress p={progress} state={d.state} />
+        : <ProgressBar p={progress} state={d.state} />)}
       {err && <div role="alert" style={{ fontSize: 10.5, color: "#f87171", marginTop: 5, overflowWrap: "anywhere" }}>{err}</div>}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
         {!d.exists && (
           <button aria-label={`下载 ${d.name}`} disabled={busy} style={btn(true)} onClick={() => download(d.id)}>
-            {busy ? "下载中…" : `下载（约 ${d.approx_download_mb} MB）`}
+            {busy ? "下载中…" : isRegion ? "生成到本地" : `下载（约 ${d.approx_download_mb} MB）`}
           </button>
         )}
         {d.exists && (
-          <button aria-label={`更新 ${d.name}`} disabled={busy} style={btn(d.update_available === true)} onClick={() => download(d.id)}>更新</button>
+          <button aria-label={`更新 ${d.name}`} disabled={busy} style={btn(d.update_available === true)} onClick={() => download(d.id)}>
+            {isRegion ? "重新生成" : "更新"}
+          </button>
         )}
         <button aria-label={`检查 ${d.name} 更新`} disabled={busy || checking || !d.exists} style={btn()} onClick={() => check(d.id)}>
           {checking ? "检查中…" : "检查更新"}
@@ -167,31 +201,143 @@ function DatasetCard({ d }: { d: LocalDataset }) {
   );
 }
 
-export default function LocalDataPanel() {
+/**
+ * 信源 id → 前端可探测的密钥状态。
+ *
+ * 这两块底图是用**构建期环境变量**（VITE_MAPTILER_API_KEY）去拼 style.json 地址的，
+ * 而在「密钥」面板里运行时填写的密钥走的是服务端代理轮换，并不参与底图地址拼装——
+ * 所以这里只能按环境变量判断，不能拿 /keys/status 的 configured 冒充"底图可用"。
+ */
+const KEY_CHECKERS: Record<string, () => boolean> = { maptiler: hasAnyMaptilerKey };
+const KEY_SOURCE_ENV: Record<string, string> = { maptiler: "VITE_MAPTILER_API_KEY" };
+
+function onlineKeyState(d: LocalDataset): { label: string; color: string; hint: string } {
+  const check = d.key_source ? KEY_CHECKERS[d.key_source] : undefined;
+  if (!check) return { label: "需服务端配置密钥", color: "var(--text-3)", hint: "" };
+  const env = d.key_source ? KEY_SOURCE_ENV[d.key_source] : undefined;
+  if (check()) {
+    return {
+      label: "密钥已配置", color: "#4ade80",
+      hint: "已配置不代表当前一定可用；某把密钥失效或额度耗尽时，地图会自动回退到免密钥底图",
+    };
+  }
+  return {
+    label: "密钥未配置", color: "#fbbf24",
+    hint: env ? `未配置 ${env} 时这块底图在底图切换器中不可用` : "未配置密钥时这块底图在底图切换器中不可用",
+  };
+}
+
+/**
+ * 在线底图资源卡片：只展示来源/许可/密钥状态与"去密钥面板"入口。
+ * 刻意不渲染下载/更新/删除——瓦片是按需逐块取的，没有"整份下载"这回事，
+ * 给一个必然失败的下载按钮正是本次要修掉的问题。
+ */
+function OnlineCard({ d, onGoKeys }: { d: LocalDataset; onGoKeys?: () => void }) {
+  const st = onlineKeyState(d);
+  const link = safeUrl(d.source_url) !== "#" ? d.source_url : null;
+  return (
+    <div
+      data-testid={`ds-${d.id}`}
+      style={{
+        border: "1px solid var(--border-2)", padding: 8, marginBottom: 8,
+        background: "var(--bg-2, #10161f)", boxSizing: "border-box", maxWidth: "100%",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", minWidth: 0, overflowWrap: "anywhere" }}>{d.name}</span>
+        <span data-testid="state-badge" style={{
+          fontSize: 9.5, padding: "1px 6px", border: "1px solid var(--accent-hi, #60a5fa)",
+          color: "var(--accent-hi, #60a5fa)", flexShrink: 0,
+        }}>在线底图</span>
+      </div>
+      {d.description && <div style={{ fontSize: 10, color: "var(--text-3)", margin: "3px 0 5px", overflowWrap: "anywhere" }}>{d.description}</div>}
+      <Row k="来源">
+        {link ? <a href={link} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{d.source_name}</a> : d.source_name}
+      </Row>
+      <Row k="许可">{d.license_note || "—"}</Row>
+      <Row k="密钥">
+        <span data-testid="key-state" style={{ color: st.color }}>{st.label}</span>
+      </Row>
+      {st.hint && (
+        <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6 }}>{st.hint}</div>
+      )}
+      <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
+        瓦片由浏览器按需逐块取用，不存在“整份下载”，故此处不提供下载按钮。
+      </div>
+      {onGoKeys && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
+          <button aria-label={`打开密钥设置（${d.name}）`} style={btn(true)} onClick={onGoKeys}>打开密钥设置</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ALL_GROUPS: { key: DatasetGroup; title: string }[] = [
+  { key: "typhoon", title: "台风" },
+  { key: "climate", title: "气候" },
+  { key: "base", title: "基础数据" },
+  { key: "region", title: "区域数据（按选区生成）" },
+  { key: "online", title: "在线底图（需密钥）" },
+];
+
+export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } = {}) {
   const datasets = useLocalDataStore((s) => s.datasets);
   const loading = useLocalDataStore((s) => s.loading);
   const error = useLocalDataStore((s) => s.error);
   const checkingAny = useLocalDataStore((s) => Object.values(s.checking).some(Boolean));
   const { load, checkAll, stopPolling } = useLocalDataStore.getState();
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     load();
     return () => stopPolling(); // 卸载时清理轮询，避免泄漏
   }, [load, stopPolling]);
 
-  const ready = datasets.filter((d) => d.exists).length;
-  const total = datasets.reduce((a, d) => a + (d.exists ? d.size_bytes ?? 0 : 0), 0);
-  const groups: { key: LocalDataset["group"]; title: string }[] = [
-    { key: "typhoon", title: "台风" }, { key: "climate", title: "气候" },
-  ];
+  const filteredDatasets = datasets.filter((d) => {
+    const lower = searchQuery.toLowerCase();
+    return (
+      d.name.toLowerCase().includes(lower) ||
+      (d.description && d.description.toLowerCase().includes(lower)) ||
+      (d.source_name && d.source_name.toLowerCase().includes(lower)) ||
+      (d.id.toLowerCase().includes(lower))
+    );
+  });
+
+  // 「已就绪 / 总占用」只统计可下载条目：在线底图不落地，把它的 exists=false 算进去
+  // 会让汇总永远差几条，也让人以为"有几个没下下来"。
+  const downloadable = filteredDatasets.filter((d) => d.kind !== "online");
+  const onlineCount = filteredDatasets.length - downloadable.length;
+  const ready = downloadable.filter((d) => d.exists).length;
+  const total = downloadable.reduce((a, d) => a + (d.exists ? d.size_bytes ?? 0 : 0), 0);
+
+  const activeGroups = ALL_GROUPS.filter((g) => filteredDatasets.some((d) => d.group === g.key));
 
   return (
     <div>
+      <RegionDownloadSection />
       <div style={{ border: "1px solid var(--border-2)", padding: 8, marginBottom: 10 }}>
-        <div style={{ fontSize: 11, color: "var(--text-2)" }} data-testid="summary">
-          已就绪 <strong>{ready}/{datasets.length}</strong> · 总占用 <strong>{formatBytes(total)}</strong>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="搜索数据集名/来源/描述..."
+            style={{
+              flex: 1, padding: "6px 10px", fontSize: 10.5,
+              border: "1px solid var(--border-2)", borderRadius: 4, background: "var(--bg-3)",
+              color: "var(--text-1)",
+            }}
+          />
+          <button aria-label="清空搜索" style={btn()} onClick={() => setSearchQuery("")} title="清空搜索">
+            ×
+          </button>
         </div>
-        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+        <div style={{ fontSize: 11, color: "var(--text-2)" }} data-testid="summary">
+          已就绪 <strong>{ready}/{downloadable.length}</strong> · 总占用 <strong>{formatBytes(total)}</strong>
+          {onlineCount > 0 && <> · 在线底图 <strong>{onlineCount}</strong>（不占本地空间）</>}
+        </div>
+        <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
           <button aria-label="检查全部更新" disabled={checkingAny || ready === 0} style={btn(true)} onClick={() => checkAll()}>
             {checkingAny ? "检查中…" : "检查全部更新"}
           </button>
@@ -199,14 +345,18 @@ export default function LocalDataPanel() {
         </div>
       </div>
       {error && <div role="alert" style={{ fontSize: 11, color: "#f87171", marginBottom: 8, overflowWrap: "anywhere" }}>{error}</div>}
-      {!error && loading && datasets.length === 0 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>加载中…</div>}
-      {groups.map((g) => {
-        const items = datasets.filter((d) => d.group === g.key);
+      {!error && loading && filteredDatasets.length === 0 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>加载中…</div>}
+      {activeGroups.map((g) => {
+        const items = filteredDatasets.filter((d) => d.group === g.key);
         if (!items.length) return null;
         return (
           <div key={g.key} style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: "var(--text-2)", marginBottom: 6 }}>{g.title}</div>
-            {items.map((d) => <DatasetCard key={d.id} d={d} />)}
+            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: "var(--text-2)" }}>{g.title}</span>
+            </div>
+            {items.map((d) => (d.kind === "online"
+              ? <OnlineCard key={d.id} d={d} onGoKeys={onGoKeys} />
+              : <DatasetCard key={d.id} d={d} />))}
           </div>
         );
       })}

@@ -4,10 +4,22 @@
 // ── 本地数据 ─────────────────────────────────────────────
 export type DatasetState = "absent" | "ready" | "downloading" | "building" | "error";
 
+export type DatasetGroup = "typhoon" | "climate" | "base" | "region" | "online";
+
+/**
+ * "file"   = 可下载到本地的数据集（下载后面板/图层优先读本地副本）；
+ * "online" = 需要密钥的在线底图资源，只有来源与密钥依赖，**不下载**——
+ *            瓦片是按需逐块取的，不存在"整份下载"。
+ */
+export type DatasetKind = "file" | "online";
+
 export interface LocalDataset {
   id: string;
   name: string;
-  group: "typhoon" | "climate";
+  group: DatasetGroup;
+  kind: DatasetKind;
+  /** kind="online" 时对应的信源密钥 id（见密钥面板），用于显示密钥配置状态 */
+  key_source: string | null;
   description: string;
   source_name: string;
   source_url: string;
@@ -20,12 +32,23 @@ export interface LocalDataset {
   last_checked_at: string | null;
   state: DatasetState;
   approx_download_mb: number;
+  // ── 区域数据集特有（group="region" 时后端回填）──────────────────────────────
+  /** 选区 [w,s,e,n]；非区域数据集为 null */
+  bbox?: number[] | null;
+  /** 地名搜索定位选区时的名称，仅用于展示 */
+  place?: string | null;
+  data_type?: "admin" | "roads" | "elevation" | null;
+  /** 派生数据（按选区从上游算出来），没有单一上游版本可比 */
+  derived?: boolean;
+  /** update_available 为 null 时的原因说明，直接展示给用户，不要吞掉 */
+  update_reason?: string | null;
 }
 
 export interface DatasetProgress {
   id: string;
   state: DatasetState;
-  phase: "download" | "build" | null;
+  /** "fetch" 是区域数据集取数阶段（Overpass/Open-Meteo 一次请求拿全，没有字节进度） */
+  phase: "download" | "build" | "fetch" | null;
   bytes_done: number;
   bytes_total: number | null;
   fraction: number | null;

@@ -171,8 +171,18 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
     另有卫星/气象图层快捷开关
   - 台风：现役台风列表 + **历史台风检索**（NOAA IBTrACS 1980 年至今约 4800 个风暴，
     按名称/年份/海盆/强度检索，选中后在地图上按强度分段着色显示完整路径）
-- **「本地数据」侧栏标签**：历史台风库等大体量数据集的下载/构建进度、本地版本与更新检查
-  （对比上游 ETag）、删除，避免每次分析都重新拉取
+- **「本地数据」侧栏标签**：按分组列出可下载数据集——**台风**（历史台风库等大体量数据集）、
+  **气候**（各指标序列）、**基础数据**（国界/一级行政区、全球空域、国家元数据、时区区划、
+  OSM 区域提取这些各面板反复向上的小体量数据，下载后服务端优先读本地副本，省掉后端重启或
+  缓存过期后的重下）、**区域数据**（按选区生成，见下）、**在线底图**（需密钥的 MapTiler 底图，
+  只显示密钥配置状态与入口，**不提供下载**——瓦片按需逐块取，不存在整份下载）。
+  每条显示体量/记录数/生成时间与更新检查（对比上游 ETag；拿不到上游版本时返回 null 并
+  写明原因，**绝不显示成「已是最新」**），支持删除
+- **按区域下载**（「本地数据」面板顶部）：用**地名搜索**（Nominatim，自动取该地 bbox）或
+  **地图框选**（矩形/多边形，复用「区域数据导出」的选区）确定范围，把该区域的
+  **行政区划边界 / 路网**（Overpass，GeoJSON）或**高程网格**（Open-Meteo，ESRI ASCII Grid，
+  多边形选区按形状裁切、形状外写 NODATA）取到本地，落在「区域数据」分组统一管理。
+  选区跨度上限 3°（与 Overpass / 高程接口一致），超限直接拦住并说明原因
 - 顶栏场景预设新增「气候」「监控」两项，「气象」「航海」「灾害」「能源」预设补充了新图层；
   图例新增监控画面、FIRMS 火点、海浪、海流、输电网电压、电厂燃料、实时电力等此前缺失的图例项
 
@@ -388,10 +398,13 @@ Global Geospatial Intelligence Platform/
 │   │   │                     flood_simulation/tsunami_simulation/
 │   │   │                     wildfire_simulation/storm_simulation/
 │   │   │                     evacuation_simulation + mcp_catalog（MCP 能力目录）
+│   │   │                     + localdata（本地数据与区域数据集）
 │   │   ├── services/          opensky/openmeteo/aisstream/nominatim/
 │   │   │                     nuclear_effects/earthquake_effects/flood_effects/
 │   │   │                     tsunami_effects/wildfire_effects/storm_effects/
-│   │   │                     evacuation_effects/track_recorder ...
+│   │   │                     evacuation_effects/track_recorder
+│   │   │                     local_data（固定清单数据集与本地优先读盘）/
+│   │   │                     region_data（按选区派生的区域数据集）...
 │   │   ├── models/ schemas/    SQLAlchemy 模型与 Pydantic schema
 │   │   ├── core/              database / redis / celery_app
 │   │   ├── tasks/             ingestion / cleanup（Celery）
@@ -420,6 +433,7 @@ Global Geospatial Intelligence Platform/
 │       │   ├── Recon/         RECON 网络情报面板
 │       │   ├── Analysis/      密度/覆盖/交通/天文分析区块
 │       │   ├── Activity/      「动态」变化增量面板
+│       │   ├── LocalData/     「本地数据」面板 + 按区域下载区块
 │       │   ├── Broadcast/ Economy/ ATC/ Appearance/ Landing/ common/
 │       ├── store/            mapStore/reconStore/dataStore/broadcastStore/
 │       │                    analysisStore/appearanceStore/uiStore/feedStore/
@@ -428,7 +442,7 @@ Global Geospatial Intelligence Platform/
 │       │                    evacuationStore/evacuationProgressStore/
 │       │                    plotStore/plotUiStore（战术标绘）/taiwanAdizStore（台海周边军事活动）/
 │       │                    geoSatStore（静止卫星云图）/hypsoStore（分层设色地形）/
-│       │                    rainPathStore（雨滴流向）
+│       │                    rainPathStore（雨滴流向）/localDataStore（本地数据与区域数据集）
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -536,7 +550,7 @@ Copy-Item .env.example .env
 | 城市热环境 | `/api/v1/urban-thermal` | `/inputs?lat=&lon=&radius_km=&date=` 或 `?bbox=w,s,e,n`（手动选区，二选一；免密钥，拼装土地利用/OSM/气象/海温/DEM 真实输入；冷启动可能需 30–60 秒） |
 | 全球气候 | `/api/v1/climate` | `/overview`（CO2/CH4/N2O、全球温度距平、ERA5 气温、OISST 海温、北极海冰、海洋热含量、全球排放；海平面暂无可靠源，如实标注）、`/series/{id}`、`/emissions/top`、`/air-quality`（40 城 PM2.5/US AQI，Open-Meteo CAMS 模式值）；数据首次访问时缓存到 `backend/data/local/` |
 | 历史台风 | `/api/v1/typhoons/history` | `/status` `/search` `/seasons` `/{sid}`；数据为 NOAA IBTrACS v04r01 1980 年至今（约 4800 个风暴），需先在「本地数据」标签下载并构建本地索引（约 144 MB，构建后约 35 MB） |
-| 本地数据 | `/api/v1/localdata` | `/datasets` `/datasets/{id}/download` `/progress` `/check`（对比上游 ETag 判断是否有更新，无法判断时返回 null） `DELETE /datasets/{id}` |
+| 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
 | 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存）、`/sounding`（模式探空 Skew-T：地面 + 19 个标准等压面的温度/露点/风速风向剖面，Open-Meteo Forecast API，按经纬度缓存 30 分钟） |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索） |
 | 地点 | `/api/v1/places` | 地名搜索、逆地理编码、附近 POI |
@@ -559,7 +573,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 

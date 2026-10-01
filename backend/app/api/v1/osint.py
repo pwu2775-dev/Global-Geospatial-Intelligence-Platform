@@ -23,6 +23,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from app.api.v1 import osint_data as D
 from app.api.v1._errors import client_error, upstream_error
 from app.services import hurricanes as hurricanes_service
+from app.services import local_data
 from app.services.tc_category import tc_category
 from app.services import ooni as ooni_service
 from app.services.key_store import key_store, request_with_rotation
@@ -120,6 +121,16 @@ async def _cached_get_multi(key: str, urls: list[str], ttl: float):
                 last_exc = exc
                 continue
     raise last_exc or RuntimeError("all mirrors failed")
+
+
+async def _local_geojson(dataset_id: str) -> dict | None:
+    """这份基础数据若已被用户下载到本地，就直接读盘，不再打上游。
+
+    「本地数据」面板里的 ne-admin0/ne-admin1/timezone-boundaries/vatsim-boundaries
+    就是给这几条端点准备的：它们原本只有进程内缓存，后端每次重启或 TTL 到期都要
+    重下 0.3–3 MB，是这些图层最明显的首屏等待。没下载过则返回 None，照旧走上游。
+    """
+    return await local_data.read_local_json(dataset_id)
 
 
 @router.get("/earthquakes")
@@ -1138,24 +1149,13 @@ async def _fetch_overpass_json(query: str) -> dict:
     raise last_exc or httpx.HTTPError("Overpass 无可用镜像")
 
 
-@router.post("/overpass")
-async def overpass(payload: dict = Body(...)):
-    """Execute a bounded tagged-bbox Overpass query and return GeoJSON."""
-    q = ((payload or {}).get("query") or "").strip()
-    validation_error = _validate_overpass_query(q)
-    if validation_error:
-        return client_error(
-            {"type": "FeatureCollection", "features": [], "error": validation_error}
-        )
-    try:
-        data = await _fetch_overpass_json(q)
-    except _OverpassTooLarge:
-        return upstream_error(
-            {"type": "FeatureCollection", "features": [], "error": "Overpass 响应过大"},
-            status=502,
-        )
-    except Exception as exc:  # noqa: BLE001
-        return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
+def _overpass_to_geojson(data: dict) -> dict:
+    """把 Overpass 的 elements 转成 GeoJSON FeatureCollection。
+
+    从 /overpass 端点提取出来，供「区域数据集」复用——两处必须用同一套转换规则
+    （尤其 relation 只取 way member、闭合 way 才算 Polygon），否则同一个选区在
+    「区域数据导出」和「下载到本地」两条路径上会得到不同的几何。
+    """
     feats = []
     for el in data.get("elements", [])[:8000]:
         t = el.get("type")
@@ -1179,6 +1179,27 @@ async def overpass(payload: dict = Body(...)):
                         feats.append({"type": "Feature", "geometry": {"type": "LineString", "coordinates": coords},
                                       "properties": tags})
     return {"type": "FeatureCollection", "features": feats, "meta": {"count": len(feats), "source": "Overpass API"}}
+
+
+@router.post("/overpass")
+async def overpass(payload: dict = Body(...)):
+    """Execute a bounded tagged-bbox Overpass query and return GeoJSON."""
+    q = ((payload or {}).get("query") or "").strip()
+    validation_error = _validate_overpass_query(q)
+    if validation_error:
+        return client_error(
+            {"type": "FeatureCollection", "features": [], "error": validation_error}
+        )
+    try:
+        data = await _fetch_overpass_json(q)
+    except _OverpassTooLarge:
+        return upstream_error(
+            {"type": "FeatureCollection", "features": [], "error": "Overpass 响应过大"},
+            status=502,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
+    return _overpass_to_geojson(data)
 
 
 def _bld_height(tags: dict) -> float:
@@ -1902,6 +1923,9 @@ async def boundaries(level: int = Query(0, ge=0, le=1)):
     """行政区划边界 GeoJSON（Natural Earth 50m）。level=0 国界 / level=1 一级行政区。
     属性含多语言名(NAME_ZH/NAME_EN 或 name_zh/name)。缓存 7 天。"""
     f = "ne_50m_admin_0_countries" if level == 0 else "ne_50m_admin_1_states_provinces"
+    local = await _local_geojson("ne-admin0" if level == 0 else "ne-admin1")
+    if local is not None:
+        return local
     # jsDelivr 镜像优先（部分网络下 raw.githubusercontent.com 不可达），再退回 GitHub raw
     urls = [
         f"https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/{f}.geojson",
@@ -1993,15 +2017,17 @@ async def timezone_boundaries():
     dejurin/simplified-timezone-boundaries（基于 evansiroky/timezone-boundary-builder
     简化而来，MIT 协议），边界几何缓存 7 天；每个要素附带当前 UTC 偏移量
     (zoneinfo 现算，随夏令时变化，不随边界几何一起缓存)，供前端按偏移量分色。"""
-    urls = [
-        "https://cdn.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
-        "https://fastly.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
-        "https://raw.githubusercontent.com/dejurin/simplified-timezone-boundaries/main/output.geojson",
-    ]
-    try:
-        raw = await _cached_get_multi("tz-boundaries-raw", urls, ttl=7 * 86400)
-    except Exception as exc:  # noqa: BLE001
-        return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
+    raw = await _local_geojson("timezone-boundaries")
+    if raw is None:
+        urls = [
+            "https://cdn.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
+            "https://fastly.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
+            "https://raw.githubusercontent.com/dejurin/simplified-timezone-boundaries/main/output.geojson",
+        ]
+        try:
+            raw = await _cached_get_multi("tz-boundaries-raw", urls, ttl=7 * 86400)
+        except Exception as exc:  # noqa: BLE001
+            return upstream_error({"type": "FeatureCollection", "features": [], "error": str(exc)})
 
     feats = []
     for f in raw.get("features") or []:
@@ -2016,6 +2042,9 @@ async def timezone_boundaries():
 async def airspace_fir():
     """全球航空空域区划：FIR/UIR 边界(VATSpy Data Project, GeoJSON, 约1038个)。
     属性含 id(FIR代码)/region/division/oceanic 及 label_lon/label_lat 标注坐标。"""
+    local = await _local_geojson("vatsim-boundaries")
+    if local is not None:
+        return local
     urls = [
         "https://cdn.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",
         "https://fastly.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",

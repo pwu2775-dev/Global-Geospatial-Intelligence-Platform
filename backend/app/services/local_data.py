@@ -13,6 +13,7 @@ import csv
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -23,13 +24,25 @@ LOCAL_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "local"
 class DatasetSpec:
     id: str
     name: str
-    group: str            # "typhoon" | "climate"
+    group: str            # "typhoon" | "climate" | "base" | "online"
     description: str
     source_name: str
     source_url: str
     license_note: str
-    filename: str         # LOCAL_DATA_DIR 下的本地文件名
+    filename: str         # LOCAL_DATA_DIR 下的本地文件名（kind="online" 时不落地，留空）
     approx_download_mb: float
+    # "file"   = 可下载到本地的数据集，服务端会优先读盘（见 local_file_or_none），
+    #            因此下载它能省掉面板每次重启/缓存过期后重新打上游的开销；
+    # "online" = 需要密钥的在线底图资源，只登记来源与密钥依赖，不提供下载
+    #            （瓦片是按需取的，不存在"整份下载"这回事）。
+    kind: str = "file"
+    key_source: str | None = None   # kind="online" 时对应的信源密钥 id，见 key_store.KEY_SOURCES
+    mirrors: tuple[str, ...] = ()   # 备用镜像，按序尝试（沿用项目多镜像容错约定，首选的仍是 source_url）
+
+
+def is_downloadable(item: DatasetSpec) -> bool:
+    """该条目是否能下载到本地。online 资源只能看，不能下。"""
+    return item.kind == "file"
 
 
 _IBTRACS = (
@@ -89,6 +102,92 @@ DATASETS: dict[str, DatasetSpec] = {
             "Our World in Data", "https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv",
             "CC BY 4.0，引用 Our World in Data", "owid_co2.csv", 0.4,
         ),
+        # ── 基础数据 ──────────────────────────────────────────────────────────
+        # 这些是各面板/图层会反复向同一上游索取的静态或半静态数据。上游体积在
+        # 0.3–3 MB 之间，此前只在 osint.py / humanitarian.py 里做进程内缓存——
+        # 后端一重启、TTL 一到期就要重新下载，面板首屏因此变慢。落到本地后
+        # 消费方优先读盘（见 local_file_or_none），这几处的等待即消失。
+        DatasetSpec(
+            "ne-admin0", "国界（Natural Earth 50m）", "base",
+            "图层「行政区划参考」的国家边界；不含争议区划分的官方认定，仅作参考底图",
+            "Natural Earth（nvkelso/natural-earth-vector）",
+            "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_0_countries.geojson",
+            "公有领域（Natural Earth 声明为 Public Domain）", "ne_50m_admin_0_countries.geojson", 2.9,
+            mirrors=(
+                "https://fastly.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_0_countries.geojson",
+                "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson",
+            ),
+        ),
+        DatasetSpec(
+            "ne-admin1", "一级行政区界线（Natural Earth 50m）", "base",
+            "图层「行政区划参考」的省/州级界线",
+            "Natural Earth（nvkelso/natural-earth-vector）",
+            "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_1_states_provinces.geojson",
+            "公有领域（Natural Earth 声明为 Public Domain）", "ne_50m_admin_1_states_provinces.geojson", 2.2,
+            mirrors=(
+                "https://fastly.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_1_states_provinces.geojson",
+                "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_1_states_provinces.geojson",
+            ),
+        ),
+        DatasetSpec(
+            "vatsim-boundaries", "全球空域边界（VATSIM vatspy）", "base",
+            "FIR/UIR 等飞行情报区边界；社区维护数据，非各国官方公布的空域划设",
+            "VATSIM vatspy-data-project",
+            "https://cdn.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",
+            "社区数据集，依 vatspy-data-project 仓库声明", "vatspy-boundaries.geojson", 2.1,
+            mirrors=(
+                "https://fastly.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",
+                "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/Boundaries.geojson",
+            ),
+        ),
+        DatasetSpec(
+            "countries-meta", "国家元数据与国名词典（mledoze）", "base",
+            "国名/官方名/别名/ISO 代码/质心；供 WHO 标题地名解析与网络情报面板的国家归一",
+            "mledoze/countries",
+            "https://cdn.jsdelivr.net/gh/mledoze/countries@master/countries.json",
+            "Open Database License (ODbL)", "countries.json", 1.3,
+            mirrors=("https://fastly.jsdelivr.net/gh/mledoze/countries@master/countries.json",),
+        ),
+        DatasetSpec(
+            "timezone-boundaries", "全球时区区划（简化边界）", "base",
+            "图层「时区区划」的多边形；为简化边界，城市级细节与飞地不精确",
+            "dejurin/simplified-timezone-boundaries",
+            "https://cdn.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
+            "依仓库声明（简化自 timezone-boundary-builder）", "timezone-boundaries.geojson", 0.32,
+            mirrors=(
+                "https://fastly.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
+                "https://raw.githubusercontent.com/dejurin/simplified-timezone-boundaries/main/output.geojson",
+            ),
+        ),
+        DatasetSpec(
+            "osm-export", "OpenStreetMap 区域提取（卢森堡）", "base",
+            "Geofabrik 的卢森堡 .osm.pbf 完整提取，供离线渲染/本地分析。"
+            "只是全球区域之一，需要更大范围请从 Geofabrik 区域索引自取；"
+            "本项目另有「区域数据导出」可按选区导出而不必整份下载",
+            "Geofabrik（OpenStreetMap 官方镜像之一）",
+            "https://download.geofabrik.de/europe/luxembourg-latest.osm.pbf",
+            "Open Database License (ODbL)，须署名 OpenStreetMap 贡献者", "luxembourg-latest.osm.pbf", 45.4,
+        ),
+        # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
+        # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
+        # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。
+        DatasetSpec(
+            "maptiler-satellite", "卫星影像 HD（MapTiler）", "online",
+            "在线底图「卫星影像 HD」：全球高分辨率影像镶嵌，采集日期随区域不定、"
+            "不保证反映近期事件。瓦片由浏览器直连 MapTiler 按需取用，不下载到本地；"
+            "需在根 .env 配置 VITE_MAPTILER_API_KEY",
+            "MapTiler", "https://www.maptiler.com/cloud/",
+            "MapTiler 服务条款（非开源底图，使用前请确认配额与授权）", "", 0,
+            kind="online", key_source="maptiler",
+        ),
+        DatasetSpec(
+            "maptiler-terrain", "地形晕渲 HD（MapTiler）", "online",
+            "在线底图「地形晕渲 HD」：带地形晕渲的参考底图。瓦片按需取用，不下载到本地；"
+            "需在根 .env 配置 VITE_MAPTILER_API_KEY",
+            "MapTiler", "https://www.maptiler.com/cloud/",
+            "MapTiler 服务条款（非开源底图，使用前请确认配额与授权）", "", 0,
+            kind="online", key_source="maptiler",
+        ),
     ]
 }
 
@@ -101,8 +200,44 @@ def spec(dataset_id: str) -> DatasetSpec:
 
 
 def local_path(dataset_id: str) -> Path:
-    """数据集在磁盘上的主文件路径(不保证存在)。"""
-    return LOCAL_DATA_DIR / spec(dataset_id).filename
+    """数据集在磁盘上的主文件路径(不保证存在)。online 资源不落地，取路径即为误用。"""
+    item = spec(dataset_id)
+    if not is_downloadable(item):
+        raise ValueError(f"'{dataset_id}' 是在线底图资源，不下载到本地，没有本地文件路径")
+    return LOCAL_DATA_DIR / item.filename
+
+
+def local_file_or_none(dataset_id: str) -> Path | None:
+    """已下载到本地的数据集文件；没下载过则返回 None。
+
+    与 `ensure_dataset` 的关键区别：这里**绝不触发下载**。消费方（图层/面板）用它
+    优先读盘——用户主动下载过就快，没下载过就照旧走上游，不会因为接线而把某个
+    面板变成"打开即等待一次大文件下载"。
+    """
+    try:
+        path = local_path(dataset_id)
+    except ValueError:
+        return None
+    return path if path.exists() else None
+
+
+async def read_local_json(dataset_id: str) -> Any | None:
+    """把已下载到本地的数据集按 JSON 读出来；没下载过或读取/解析失败则返回 None。
+
+    供图层/面板做"有本地副本就优先读盘"的接线用。返回 None 表示"当它不存在"，
+    调用方应回退到上游——本地文件损坏不该让面板直接空白。
+    """
+    path = local_file_or_none(dataset_id)
+    if path is None:
+        return None
+    try:
+        text = await asyncio.to_thread(path.read_text, "utf-8")
+    except OSError:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
 
 
 def meta_path(dataset_id: str) -> Path:
@@ -144,44 +279,79 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _count_records(path: Path) -> int:
-    if path.suffix.lower() == ".json":
+def err_text(exc: BaseException | None) -> str:
+    """异常的可读文本。httpx 的连接类异常 str() 可能为空字符串，直接拼进错误信息
+    会让前端只看到"下载失败："而毫无线索，故此处退回类名。"""
+    if exc is None:
+        return "未知错误"
+    return str(exc).strip() or type(exc).__name__
+
+
+_COUNTABLE_TEXT_SUFFIXES = (".csv", ".txt", ".tsv", ".dat")
+
+
+def _count_records(path: Path) -> int | None:
+    """记录数。**不认识的后缀一律返回 None**，绝不猜。
+
+    此前按"不是 .json 就当 CSV 逐行数"处理，结果 .pbf/.sqlite 这类二进制文件会得出
+    毫无意义的行数（二进制里的换行字节数），并被当作真实"记录数"显示给用户。
+    """
+    suffix = path.suffix.lower()
+    if suffix in (".json", ".geojson"):
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
-            return len(value) if isinstance(value, (list, dict)) else 1
         except (OSError, ValueError):
-            return 0
-    try:
-        with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
-            return sum(1 for _ in csv.reader(handle))
-    except OSError:
-        return 0
+            return None
+        if isinstance(value, dict) and isinstance(value.get("features"), list):
+            return len(value["features"])   # GeoJSON：要素数才是用户理解的"记录数"
+        if isinstance(value, (list, dict)):
+            return len(value)
+        return 1
+    if suffix in _COUNTABLE_TEXT_SUFFIXES:
+        try:
+            with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+                return sum(1 for _ in csv.reader(handle))
+        except OSError:
+            return None
+    return None
 
 
 async def _fetch(dataset_id: str, raw_target: Path, progress: dict) -> dict:
-    """流式下载到 .part 再原子改名；返回响应头里的 etag/last-modified。失败抛异常(由调用方重试)。"""
+    """流式下载到 .part 再原子改名；返回响应头里的 etag/last-modified。
+
+    按 source_url → mirrors 顺序尝试（沿用项目既定的多镜像容错约定），
+    全部失败才抛异常（由调用方重试）。
+    """
     item = spec(dataset_id)
     part = raw_target.with_suffix(raw_target.suffix + ".part")
     progress.update({"state": "downloading", "phase": "download", "bytes_done": 0, "bytes_total": None,
                      "fraction": None, "message": None, "error": None})
-    try:
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-            async with client.stream("GET", item.source_url, headers={"User-Agent": "GGIP/1.0"}) as response:
-                response.raise_for_status()
-                total = response.headers.get("content-length")
-                progress["bytes_total"] = int(total) if total and total.isdigit() else None
-                with part.open("wb") as handle:
-                    async for chunk in response.aiter_bytes():
-                        handle.write(chunk)
-                        progress["bytes_done"] += len(chunk)
-                        if progress["bytes_total"]:
-                            progress["fraction"] = progress["bytes_done"] / progress["bytes_total"]
-                headers = {"etag": response.headers.get("etag"), "last_modified": response.headers.get("last-modified")}
-        part.replace(raw_target)
-        return headers
-    except BaseException:
-        part.unlink(missing_ok=True)
-        raise
+    last_exc: Exception | None = None
+    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+        for url in (item.source_url, *item.mirrors):
+            try:
+                async with client.stream("GET", url, headers={"User-Agent": "GGIP/1.0"}) as response:
+                    response.raise_for_status()
+                    total = response.headers.get("content-length")
+                    # 换镜像即重置计数，否则前一个镜像的字节数会叠加进来，进度条会跳。
+                    progress["bytes_done"] = 0
+                    progress["bytes_total"] = int(total) if total and total.isdigit() else None
+                    progress["fraction"] = None
+                    with part.open("wb") as handle:
+                        async for chunk in response.aiter_bytes():
+                            handle.write(chunk)
+                            progress["bytes_done"] += len(chunk)
+                            if progress["bytes_total"]:
+                                progress["fraction"] = progress["bytes_done"] / progress["bytes_total"]
+                    headers = {"etag": response.headers.get("etag"),
+                               "last_modified": response.headers.get("last-modified")}
+                part.replace(raw_target)
+                return headers
+            except (httpx.HTTPError, OSError) as exc:
+                part.unlink(missing_ok=True)
+                last_exc = exc
+                continue
+    raise last_exc or RuntimeError(f"所有镜像均不可用: {dataset_id}")
 
 
 async def _download(dataset_id: str) -> Path:
@@ -203,7 +373,7 @@ async def _download(dataset_id: str) -> Path:
             last_error = exc
             await asyncio.sleep(0.8 * (attempt + 1))
     if headers is None:
-        progress.update({"state": "error", "phase": None, "error": f"下载失败: {last_error}"})
+        progress.update({"state": "error", "phase": None, "error": f"下载失败: {err_text(last_error)}"})
         raise RuntimeError(f"下载失败: {dataset_id}") from last_error
 
     meta = {"id": dataset_id, "fetched_at": _now(), "source_url": item.source_url,
@@ -226,8 +396,24 @@ async def _download(dataset_id: str) -> Path:
     return target
 
 
+def require_downloadable(dataset_id: str) -> DatasetSpec:
+    """取得该条目并要求它确实可下载；online 资源抛 ValueError（由 API 转成 400）。
+
+    这是"在线底图不该出现在下载流程里"的兜底：即便前端漏了按钮判断，
+    后端也不会去请求 {z}/{x}/{y} 这种瓦片模板，更不会把失败伪装成一次下载。
+    """
+    item = spec(dataset_id)
+    if not is_downloadable(item):
+        need = item.key_source or "密钥"
+        raise ValueError(
+            f"「{item.name}」是在线底图资源（需 {need}），由浏览器按需逐块取瓦片，不存在整份下载；"
+            "请在「密钥」面板确认密钥已配置后直接在地图上使用"
+        )
+    return item
+
+
 def start_download(dataset_id: str) -> dict:
-    spec(dataset_id)
+    require_downloadable(dataset_id)
     task = _tasks.get(dataset_id)
     if task and not task.done():
         return get_dataset_status(dataset_id)
@@ -239,22 +425,30 @@ def start_download(dataset_id: str) -> dict:
 
 
 def get_dataset_status(dataset_id: str) -> dict:
-    spec(dataset_id)
+    item = spec(dataset_id)
     current = _progress.get(dataset_id)
     if current:
         return dict(current)
-    state = "ready" if local_path(dataset_id).exists() else "absent"
-    return {"id": dataset_id, "state": state, "phase": None, "bytes_done": 0, "bytes_total": None,
-            "fraction": None, "message": None, "error": None}
+    # online 资源没有本地文件，state 恒为 absent——前端按 kind 区分卡片，不读它的 state
+    ready = is_downloadable(item) and local_path(dataset_id).exists()
+    return {"id": dataset_id, "state": "ready" if ready else "absent", "phase": None, "bytes_done": 0,
+            "bytes_total": None, "fraction": None, "message": None, "error": None}
 
 
 def _dataset(dataset_id: str) -> dict:
-    item, path, meta, status = spec(dataset_id), local_path(dataset_id), read_meta(dataset_id) or {}, get_dataset_status(dataset_id)
-    exists = path.exists()
+    item, meta, status = spec(dataset_id), read_meta(dataset_id) or {}, get_dataset_status(dataset_id)
+    if is_downloadable(item):
+        path = local_path(dataset_id)
+        exists = path.exists()
+        size_bytes = path.stat().st_size if exists else None
+    else:
+        # 在线底图资源不落地：没有本地文件，也就没有"是否已下载/大小/记录数"可言
+        exists, size_bytes = False, None
     records = meta.get("storms") if dataset_id == "ibtracs" else meta.get("rows")
     return {"id": item.id, "name": item.name, "group": item.group, "description": item.description,
             "source_name": item.source_name, "source_url": item.source_url, "license_note": item.license_note,
-            "exists": exists, "size_bytes": path.stat().st_size if exists else None,
+            "kind": item.kind, "key_source": item.key_source,
+            "exists": exists, "size_bytes": size_bytes,
             "fetched_at": meta.get("fetched_at"), "records": records,
             "update_available": meta.get("update_available"), "last_checked_at": meta.get("last_checked_at"),
             "state": status["state"], "approx_download_mb": item.approx_download_mb}
@@ -265,10 +459,12 @@ def list_datasets() -> list[dict]:
 
 
 async def check_update(dataset_id: str) -> dict:
-    item, meta = spec(dataset_id), read_meta(dataset_id) or {}
+    item = require_downloadable(dataset_id)
+    meta = read_meta(dataset_id) or {}
     result: bool | None = None
     reason = "本地尚无可比较的版本信息"
     try:
+        # 只比对首选地址：镜像之间 ETag 不一定一致，混着比会把"换了个镜像"误报成"上游有更新"
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             response = await client.head(item.source_url, headers={"If-None-Match": meta.get("etag", "")})
         if response.status_code == 304:
@@ -286,13 +482,14 @@ async def check_update(dataset_id: str) -> dict:
             else:
                 reason = "上游未提供可比较的版本信息"
     except httpx.HTTPError as exc:
-        reason = f"上游不可达: {exc}"
+        reason = f"上游不可达: {err_text(exc)}"
     meta.update({"id": dataset_id, "update_available": result, "last_checked_at": _now()})
     write_meta(dataset_id, meta)
     return {"id": dataset_id, "update_available": result, "reason": reason, "checked_at": meta["last_checked_at"]}
 
 
 def delete_dataset(dataset_id: str) -> dict:
+    require_downloadable(dataset_id)
     before = _dataset(dataset_id)
     local_path(dataset_id).unlink(missing_ok=True)
     meta_path(dataset_id).unlink(missing_ok=True)

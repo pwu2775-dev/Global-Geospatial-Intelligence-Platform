@@ -37,6 +37,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from fastapi import APIRouter, HTTPException, Query
 
 from app.config import settings
+from app.services import local_data
 from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/recon", tags=["recon"])
@@ -182,16 +183,19 @@ async def _country_by_code(cca2: str | None) -> dict | None:
     key = "recon:countries"
     idx = _cache_get(key, 86400)
     if idx is None:
-        data = None
-        async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
-            for url in _COUNTRIES_URLS:
-                try:
-                    r = await c.get(url)
-                    if r.status_code == 200:
-                        data = r.json()
-                        break
-                except (httpx.HTTPError, ValueError):
-                    continue
+        # 已下载到本地就直接读盘（「本地数据」面板的 countries-meta），省掉每次重启后的重下
+        data = await local_data.read_local_json("countries-meta")
+        if not isinstance(data, list):
+            data = None
+            async with httpx.AsyncClient(timeout=40, headers=_UA, follow_redirects=True) as c:
+                for url in _COUNTRIES_URLS:
+                    try:
+                        r = await c.get(url)
+                        if r.status_code == 200:
+                            data = r.json()
+                            break
+                    except (httpx.HTTPError, ValueError):
+                        continue
         if not isinstance(data, list):
             return None
         idx = {}
