@@ -240,6 +240,10 @@ async def traffic_incidents(
 # 把 TIANDITU_API_KEY 留在服务端，不下发到浏览器网络面板可见的请求里。
 # ibo_w = "全球境界"图层·球面墨卡托投影(w)，与 MapLibre 使用的瓦片坐标系一致。
 _TIANDITU_TILE_URL = "http://t{sub}.tianditu.gov.cn/ibo_w/wmts"
+_TIANDITU_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Referer": "https://map.tianditu.gov.cn/",
+}
 
 
 @router.get("/tile/tianditu-boundary/{z}/{x}/{y}.png")
@@ -262,13 +266,22 @@ async def tianditu_boundary_tile(z: int, x: int, y: int):
             "LAYER": "ibo", "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
             "TILEMATRIX": z, "TILEROW": y, "TILECOL": x, "tk": tk,
         }
-        async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
+        # 天地图控制台创建的多是"浏览器端"密钥：服务端按 User-Agent 判断，非浏览器 UA 会被 403
+        # （code 301012 "Key权限类型为:浏览器端，请使用浏览器访问"），所以这里必须带浏览器 UA。
+        async with httpx.AsyncClient(timeout=15, headers=_TIANDITU_HEADERS, follow_redirects=True) as c:
             return await c.get(url, params=params)
 
     try:
         r = await request_with_rotation("tianditu", _call)
-        if r is None or r.status_code != 200 or not r.content:
-            return JSONResponse({"error": "upstream miss"}, status_code=404)
+        if r is None:
+            return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+        if r.status_code == 404:
+            return JSONResponse({"error": "upstream miss"}, status_code=404)  # 该块瓦片确实没有
+        if r.status_code != 200 or not r.content or "json" in r.headers.get("content-type", ""):
+            # 上游拒绝（密钥类型/白名单/额度/WAF）：带上原因返回 502，别再伪装成"没有这块瓦片"的 404，
+            # 否则图层永远静默空白、日志里也看不出问题。
+            return JSONResponse({"error": "upstream rejected", "status": r.status_code,
+                                 "detail": r.text[:200]}, status_code=502)
         return Response(content=r.content, media_type=r.headers.get("content-type", "image/png"),
                         headers={"Cache-Control": "public, max-age=86400"})
     except httpx.HTTPError:

@@ -74,3 +74,32 @@ async def test_tianditu_boundary_tile_returns_502_when_upstream_unreachable(monk
 
     resp = await map_api.tianditu_boundary_tile(z=4, x=10, y=5)
     assert resp.status_code == 502
+
+
+async def test_tianditu_boundary_tile_sends_browser_user_agent(monkeypatch):
+    """浏览器端密钥会拒绝非浏览器 UA（403 code 301012），代理必须带浏览器 UA。"""
+    monkeypatch.setattr(settings, "tianditu_api_key", "secret-tk", raising=False)
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["ua"] = request.headers.get("user-agent", "")
+        return httpx.Response(200, content=b"png", headers={"content-type": "image/png"})
+
+    _mock_client(monkeypatch, handler)
+    await map_api.tianditu_boundary_tile(z=4, x=10, y=5)
+    assert seen["ua"].startswith("Mozilla/5.0") and "GGIP" not in seen["ua"]
+
+
+async def test_tianditu_boundary_tile_surfaces_upstream_rejection_as_502(monkeypatch):
+    """密钥类型/白名单/额度问题：上游 403 + JSON，不能伪装成 404，要带原因返回 502。"""
+    monkeypatch.setattr(settings, "tianditu_api_key", "secret-tk", raising=False)
+    _mock_client(monkeypatch, lambda r: httpx.Response(403, json={"code": 301012, "msg": "权限类型错误"}))
+    resp = await map_api.tianditu_boundary_tile(z=4, x=10, y=5)
+    assert resp.status_code == 502 and b"301012" in resp.body
+
+
+async def test_tianditu_boundary_tile_json_body_with_200_is_rejection_too(monkeypatch):
+    monkeypatch.setattr(settings, "tianditu_api_key", "secret-tk", raising=False)
+    _mock_client(monkeypatch, lambda r: httpx.Response(200, json={"code": 1}))
+    resp = await map_api.tianditu_boundary_tile(z=4, x=10, y=5)
+    assert resp.status_code == 502

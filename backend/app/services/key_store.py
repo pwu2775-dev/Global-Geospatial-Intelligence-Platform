@@ -479,15 +479,23 @@ async def _test_firms(v: dict) -> tuple[bool, str]:
 
 
 async def _test_tianditu(v: dict) -> tuple[bool, str]:
-    r = await _get(
-        "http://t0.tianditu.gov.cn/ibo_w/wmts",
-        params={"SERVICE": "WMTS", "REQUEST": "GetTile", "VERSION": "1.0.0", "LAYER": "ibo",
-                "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
-                "TILEMATRIX": 1, "TILEROW": 0, "TILECOL": 0, "tk": v.get("api_key", "")},
-    )
-    if r.status_code == 200 and r.content:
+    # 浏览器端密钥要求浏览器 UA，否则 403（code 301012）；与瓦片代理保持一致
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+               "Referer": "https://map.tianditu.gov.cn/"}
+    async with httpx.AsyncClient(timeout=15, headers=headers, follow_redirects=True) as c:
+        r = await c.get(
+            "http://t0.tianditu.gov.cn/ibo_w/wmts",
+            params={"SERVICE": "WMTS", "REQUEST": "GetTile", "VERSION": "1.0.0", "LAYER": "ibo",
+                    "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
+                    "TILEMATRIX": 1, "TILEROW": 0, "TILECOL": 0, "tk": v.get("api_key", "")},
+        )
+    if r.status_code == 200 and r.content and "json" not in r.headers.get("content-type", ""):
         return True, "正常"
-    return False, f"HTTP {r.status_code}"
+    try:
+        info = r.json()
+        return False, f"HTTP {r.status_code}：{info.get('msg') or info.get('resolve') or info}"
+    except ValueError:
+        return False, f"HTTP {r.status_code}"
 
 
 async def _test_opensky(v: dict) -> tuple[bool, str]:
