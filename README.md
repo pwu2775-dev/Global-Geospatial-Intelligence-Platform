@@ -399,12 +399,14 @@ Global Geospatial Intelligence Platform/
 │   │   │                     wildfire_simulation/storm_simulation/
 │   │   │                     evacuation_simulation + mcp_catalog（MCP 能力目录）
 │   │   │                     + localdata（本地数据与区域数据集）
+│   │   │                     …（v1 下共 38 个端点模块）
 │   │   ├── services/          opensky/openmeteo/aisstream/nominatim/
 │   │   │                     nuclear_effects/earthquake_effects/flood_effects/
 │   │   │                     tsunami_effects/wildfire_effects/storm_effects/
 │   │   │                     evacuation_effects/track_recorder
 │   │   │                     local_data（固定清单数据集与本地优先读盘）/
-│   │   │                     region_data（按选区派生的区域数据集）...
+│   │   │                     region_data（按选区派生的区域数据集）
+│   │   │                     …（共 31 个服务模块）
 │   │   ├── models/ schemas/    SQLAlchemy 模型与 Pydantic schema
 │   │   ├── core/              database / redis / celery_app
 │   │   ├── tasks/             ingestion / cleanup（Celery）
@@ -427,13 +429,14 @@ Global Geospatial Intelligence Platform/
 │   └── src/
 │       ├── App.tsx main.tsx
 │       ├── components/
-│       │   ├── MapView/       全部地图图层与交互（70+ 组件）
-│       │   ├── Layout/        Sidebar（17 面板）/Header/StatusBar/DetailPanel
+│       │   ├── MapView/       全部地图图层与交互（112 个组件）
+│       │   ├── Layout/        Sidebar（21 个面板）/Header/StatusBar/DetailPanel
 │       │   ├── Simulation/    核打击 + 地震/洪水/海啸/野火/风暴/人员疏散推演面板
 │       │   ├── Recon/         RECON 网络情报面板
 │       │   ├── Analysis/      密度/覆盖/交通/天文分析区块
 │       │   ├── Activity/      「动态」变化增量面板
 │       │   ├── LocalData/     「本地数据」面板 + 按区域下载区块
+│       │   ├── Climate/ Power/ Keys/ Agent/ Space/ Surveillance/
 │       │   ├── Broadcast/ Economy/ ATC/ Appearance/ Landing/ common/
 │       ├── store/            mapStore/reconStore/dataStore/broadcastStore/
 │       │                    analysisStore/appearanceStore/uiStore/feedStore/
