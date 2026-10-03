@@ -102,6 +102,7 @@ import MapDiagnostics from "./MapDiagnostics";
 import SpatialQuery from "./SpatialQuery";
 import SatelliteMosaicTool from "./SatelliteMosaicTool";
 import RegionExportTool from "./RegionExportTool";
+import CameraViewer from "../Surveillance/CameraViewer";
 import MeasureToolbar from "./MeasureToolbar";
 import ScaleBar from "./ScaleBar";
 import LegendBar from "./LegendBar";
@@ -137,6 +138,8 @@ export default function MapWorkspace() {
           <SpatialQuery />
           <SatelliteMosaicTool />
           <RegionExportTool />
+          {/* 监控画面查看器：挂在这里（而非「监控」面板内），切侧栏标签不会把它卸载 */}
+          <CameraViewer />
           <TerrainLayer />
           <GraticuleLayer />
           <TimezoneLayer />

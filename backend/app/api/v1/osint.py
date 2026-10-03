@@ -14,15 +14,16 @@ import time
 from datetime import datetime, timedelta, timezone
 from html import unescape
 from typing import Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, HTTPException, Query, Response
 
 from app.api.v1 import osint_data as D
 from app.api.v1._errors import client_error, upstream_error
 from app.services import hurricanes as hurricanes_service
+from app.services import camera_archive
 from app.services import local_data
 from app.services.tc_category import tc_category
 from app.services import ooni as ooni_service
@@ -703,6 +704,216 @@ async def cctv():
 
     return _store(key, now, {"type": "FeatureCollection", "features": feats,
                              "meta": {"source": "监控画面(交通局快照+核实直播源)", "count": len(feats), "realtime": True}})
+
+
+# ── 监控快照：窗口化查看 / 下载 / 历史影像 ──────────────────────────────────────
+# 设计见 docs/superpowers/specs/2026-10-04-camera-viewer-design.md。
+#
+# 为什么必须有图片代理：跨域图片的 <a download> 会被浏览器忽略（退化为跳转打开），
+# 而在浏览器里 fetch 取 blob 需要 CORS 头——实测 TfL、新加坡 LTA 的图片 CDN 都
+# 不发 Access-Control-Allow-Origin。代理顺带成为"查看即留档"的落点。
+
+# 实测于 2026-10-04：从 /osint/cctv 的真实结果（7676 个要素）中收集到的快照图片主机。
+# 不按后缀或正则泛匹配——这是"本项目快照源实际使用的 CDN"的显式清单。
+_CCTV_IMAGE_HOSTS = frozenset({
+    "cwwp2.dot.ca.gov", "tripcheck.com", "www.drivebc.ca", "tdcctv.data.one.gov.hk",
+    "s3-eu-west-1.amazonaws.com", "micamerasimages.net", "trafficnz.info",
+    "webcams.transport.nsw.gov.au", "trafficcam.calgary.ca", "mdotjboss.state.mi.us",
+    "images.data.gov.sg", "data.livetraffic.com",
+})
+_CCTV_MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+# 原生历史能力（实测）：只有新加坡 LTA 的 traffic-images 接受 date_time 参数，
+# 实测可回溯 ≥1 年。其余 13 个源的原图被上游原地覆盖，只能靠本平台归档。
+_LTA_SINGAPORE_SOURCE = "LTA 新加坡"
+_LTA_TRAFFIC_URL = "https://api.data.gov.sg/v1/transport/traffic-images"
+_SGT = timezone(timedelta(hours=8))
+
+
+def _allowed_cctv_hosts() -> set[str]:
+    """静态实测清单 ∪ 当前相机清单里出现的图片主机。
+
+    后者让白名单自我维护：某个源换了 CDN，或台湾 THB / 荷兰 NDW / 安大略 511
+    这类当前取数失败的源恢复后，无需改代码即可下载（它们的图片主机现在无从实测）。
+    """
+    hosts = set(_CCTV_IMAGE_HOSTS)
+    hit = _cache.get("cctv")
+    if hit:
+        for feature in ((hit[1] or {}).get("features") or []):
+            url = (feature.get("properties") or {}).get("feed_url")
+            host = urlparse(url).hostname if isinstance(url, str) else None
+            if host:
+                hosts.add(host.lower())
+    return hosts
+
+
+def _reject_cctv_url(url: str) -> str | None:
+    """返回拒绝原因；通过则返回 None。"""
+    parsed = urlparse(url or "")
+    if parsed.scheme not in ("http", "https"):
+        return "只允许 http/https"
+    host = (parsed.hostname or "").lower()
+    if host not in _allowed_cctv_hosts():
+        return f"主机不在监控快照白名单内: {host or '(空)'}"
+    return None
+
+
+async def _fetch_cctv_image(url: str) -> tuple[bytes, str]:
+    """抓取一张快照图。重定向后**重新校验最终主机**——否则白名单可被一次跳转绕过。"""
+    async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"},
+                                 follow_redirects=True) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+        final_host = (urlparse(str(response.url)).hostname or "").lower()
+        if final_host not in _allowed_cctv_hosts():
+            raise ValueError(f"重定向到了白名单外的主机: {final_host or '(空)'}")
+        ctype = (response.headers.get("content-type") or "").lower()
+        if ctype and not ctype.startswith("image/"):
+            raise ValueError(f"上游返回的不是图片（{ctype}）")
+        data = response.content
+        if len(data) > _CCTV_MAX_IMAGE_BYTES:
+            raise ValueError("图片超过大小上限")
+        if not data:
+            raise ValueError("上游返回空图片")
+        return data, ctype or "image/jpeg"
+
+
+def _require_cam(cam: str) -> None:
+    if not camera_archive.valid_cam_key(cam):
+        raise HTTPException(status_code=400, detail="非法的相机标识")
+
+
+def _image_response(data: bytes, ctype: str, filename: str | None) -> Response:
+    headers = {"Cache-Control": "no-store"}
+    if filename:
+        # 下载：让浏览器直接落盘。文件名只含 ASCII 与短横线，避免 Content-Disposition 编码问题
+        headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return Response(content=data, media_type=ctype, headers=headers)
+
+
+def _frame_filename(cam: str, taken_at: str) -> str:
+    safe = re.sub(r"[^0-9A-Za-z]+", "-", taken_at or "").strip("-") or "frame"
+    return f"cctv-{cam.replace(':', '-')}-{safe}.jpg"
+
+
+@router.get("/cctv/snapshot")
+async def cctv_snapshot(cam: str = Query(...), url: str = Query(...), download: bool = Query(False)):
+    """代理一张快照图并**顺便留档**（查看即留档）。
+
+    归档失败不影响看图：拿不到本地副本时照旧把上游图片回给浏览器，宁可没留档，
+    也不能因为磁盘问题让用户看不到画面。
+    """
+    _require_cam(cam)
+    reason = _reject_cctv_url(url)
+    if reason:
+        raise HTTPException(status_code=400, detail=reason)
+    try:
+        data, ctype = await _fetch_cctv_image(url)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"上游取图失败: {local_data.err_text(exc)}") from exc
+
+    taken_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    try:
+        camera_archive.save_frame(cam, data, taken_at, origin="archive")
+    except Exception:  # noqa: BLE001 — 留档是尽力而为，不能拖垮看图
+        pass
+    return _image_response(data, ctype, _frame_filename(cam, taken_at) if download else None)
+
+
+@router.get("/cctv/history")
+async def cctv_history(cam: str = Query(...), source: str = Query("")):
+    """某相机可用的历史帧 + 该来源是否支持上游原生历史。"""
+    _require_cam(cam)
+    native = (source or "").strip() == _LTA_SINGAPORE_SOURCE
+    note = ("上游提供按时刻回溯（实测可回溯 ≥1 年），可选任意时刻取图"
+            if native else
+            "上游只保留当前画面、原图被原地覆盖，不提供历史；下列帧均为本平台查看时留存")
+    return {"cam": cam, "source": source,
+            "native_history": native, "native_note": note,
+            "frames": camera_archive.list_frames(cam),
+            "stats": camera_archive.stats()}
+
+
+@router.get("/cctv/history/frame")
+async def cctv_history_frame(cam: str = Query(...), file: str = Query(...), download: bool = Query(False)):
+    """取一帧本平台留存的画面。"""
+    _require_cam(cam)
+    # 只允许索引里登记过的文件名，杜绝用 file 参数做路径穿越
+    entry = next((f for f in camera_archive.list_frames(cam) if f.get("file") == file), None)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="该帧不在归档索引中")
+    path = camera_archive.camera_dir(cam) / file
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise HTTPException(status_code=404, detail="该帧文件已不存在") from exc
+    return _image_response(data, "image/jpeg", _frame_filename(cam, str(entry.get("t", ""))) if download else None)
+
+
+@router.get("/cctv/history/upstream")
+async def cctv_history_upstream(cam: str = Query(...), at: str = Query(...),
+                                lat: float = Query(...), lon: float = Query(...),
+                                download: bool = Query(False)):
+    """向上游回溯某一时刻的画面（目前仅新加坡 LTA 支持），并把它按**该历史时刻**留档。"""
+    _require_cam(cam)
+    try:
+        when = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="at 必须是 ISO 时间") from exc
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+
+    # 该接口的 date_time 按**新加坡本地时**解释（实测：传 UTC 会整体差 8 小时）
+    params = {"date_time": when.astimezone(_SGT).strftime("%Y-%m-%dT%H:%M:%S")}
+    try:
+        async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"}) as client:
+            response = await client.get(_LTA_TRAFFIC_URL, params=params)
+            response.raise_for_status()
+            items = (response.json() or {}).get("items") or []
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"上游历史查询失败: {local_data.err_text(exc)}") from exc
+    if not items:
+        raise HTTPException(status_code=404, detail="该时刻上游没有可用画面")
+
+    cameras = items[0].get("cameras") or []
+    best, best_d = None, None
+    for camera in cameras:
+        loc = camera.get("location") or {}
+        try:
+            d = abs(float(loc["latitude"]) - lat) + abs(float(loc["longitude"]) - lon)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if best_d is None or d < best_d:
+            best, best_d = camera, d
+    # 相机不会移动；容差取 ~0.02°（约 2 km），只为吸收各地坐标系的小差异，
+    # 不足以把"另一台相机"错配进来
+    if best is None or best_d is None or best_d > 0.02:
+        raise HTTPException(status_code=404, detail="该时刻上游没有这台相机")
+
+    url = best.get("image")
+    if not isinstance(url, str) or not url:
+        raise HTTPException(status_code=404, detail="该时刻的相机没有画面地址")
+    reason = _reject_cctv_url(url)
+    if reason:
+        raise HTTPException(status_code=400, detail=reason)
+    try:
+        data, ctype = await _fetch_cctv_image(url)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"上游取图失败: {local_data.err_text(exc)}") from exc
+
+    taken = str(items[0].get("timestamp") or params["date_time"])
+    try:
+        camera_archive.save_frame(cam, data, taken, origin="upstream")
+    except Exception:  # noqa: BLE001
+        pass
+    return _image_response(data, ctype, _frame_filename(cam, taken) if download else None)
+
+
+@router.delete("/cctv/history")
+async def cctv_history_clear(cam: str = Query(...)):
+    """清空某相机的本平台归档。"""
+    _require_cam(cam)
+    return {"cam": cam, "removed": camera_archive.clear_camera(cam)}
 
 
 # ── NASA EONET 自然事件（野火/风暴/火山/冰山等；免密钥，借鉴 OSIRIS 同款信源） ──

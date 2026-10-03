@@ -196,7 +196,14 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - GDELT 事件、冲突区与战线、雷达、网络威胁、断电、Telegram 信源
 - **监控画面**（独立侧栏面板）：多国交通局静态快照聚合（约 14 个信源，含港澳/加州/
   澳洲新南威尔士/安大略 511/不列颠哥伦比亚 DriveBC/卡尔加里等）+
-  人工核实的直播摄像头（YouTube 官方 iframe 嵌入播放），可筛选/检索/点击弹窗查看
+  人工核实的直播摄像头（YouTube 官方 iframe 嵌入播放），可筛选/检索/点击弹窗查看；
+  **窗口化查看器**（地图弹窗与侧栏面板两处入口，复用项目浮窗外壳，可拖动/缩放）支持
+  **下载**与**历史影像**——图片一律经服务端代理取回（跨域直链加 `download` 会被浏览器
+  忽略，且多数快照 CDN 不发 CORS 头），代理顺带承担「查看即留档」：每看一次就为该相机
+  留存一帧，历史由此累积。历史分两类并**在界面上如实分开标注**：本平台存档（用户实际
+  查看/下载时留存）与上游原生历史——实测 14 个源中**只有新加坡 LTA** 支持按时刻回溯
+  （可回溯 ≥1 年），其余源的原图会被上游原地覆盖，界面明确说明"上游不提供历史"而
+  不伪造时间轴。归档保留策略：每相机 200 帧 / 30 天 / 全局 2 GB，先到先淘汰
 - OONI 网络干预测量（国家级异常聚合，24h/7d/30d + ASN/趋势下钻）
 - OSM 社区灾害范围（damage:* 标注，非官方边界口径），搜索命中灾害标注自动展开范围图层
 - **Mapillary 街景覆盖**（需密钥，图层面板勾选）：众包街景影像，矢量瓦片按聚合点/
@@ -405,8 +412,9 @@ Global Geospatial Intelligence Platform/
 │   │   │                     tsunami_effects/wildfire_effects/storm_effects/
 │   │   │                     evacuation_effects/track_recorder
 │   │   │                     local_data（固定清单数据集与本地优先读盘）/
-│   │   │                     region_data（按选区派生的区域数据集）
-│   │   │                     …（共 31 个服务模块）
+│   │   │                     region_data（按选区派生的区域数据集）/
+│   │   │                     camera_archive（监控快照归档与保留淘汰）
+│   │   │                     …（共 32 个服务模块）
 │   │   ├── models/ schemas/    SQLAlchemy 模型与 Pydantic schema
 │   │   ├── core/              database / redis / celery_app
 │   │   ├── tasks/             ingestion / cleanup（Celery）
@@ -445,7 +453,8 @@ Global Geospatial Intelligence Platform/
 │       │                    evacuationStore/evacuationProgressStore/
 │       │                    plotStore/plotUiStore（战术标绘）/taiwanAdizStore（台海周边军事活动）/
 │       │                    geoSatStore（静止卫星云图）/hypsoStore（分层设色地形）/
-│       │                    rainPathStore（雨滴流向）/localDataStore（本地数据与区域数据集）
+│       │                    rainPathStore（雨滴流向）/localDataStore（本地数据与区域数据集）/
+│       │                    cameraViewerStore（监控画面查看器）
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -559,7 +568,7 @@ Copy-Item .env.example .env
 | 地点 | `/api/v1/places` | 地名搜索、逆地理编码、附近 POI |
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情 |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
-| 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询等 |
+| 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询等；监控画面另有 `/cctv`（快照+直播合并）、`/cctv/live`（纯本地直播清单，秒开）、`/cctv/snapshot`（图片代理，附 `download=1` 直接落盘，并「查看即留档」）、`/cctv/history`（列出本平台存档帧 + 该源是否支持上游原生历史）、`/cctv/history/frame`（取存档帧）、`/cctv/history/upstream`（按时刻向上游回溯，目前仅新加坡 LTA）、`DELETE /cctv/history`（清空某相机存档）。图片代理有严格主机白名单（实测种子 + 实时相机清单自我维护），并禁止重定向到白名单外主机 |
 | 雨滴流向 | `/api/v1/terrain` | `/rain-path`（一次性）、`/rain-path/stream`（NDJSON 进度流：progress → result → context）、`POST /rain-path/context`（沿途河流/湖库/行政区，Overpass + Nominatim） |
 | 静止卫星云图 | `/api/v1/weather/geosat` | `/latest`（GIBS 各产品最新可用时刻，读 GetCapabilities 并缓存 10 分钟；瓦片由浏览器直连 GIBS） |
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |

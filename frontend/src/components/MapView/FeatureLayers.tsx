@@ -13,7 +13,9 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, safeUrl } from "../../utils/html";
 import { STATIC_LAYERS, STATIC_POPUP_NOTE } from "../../utils/layerFreshness";
-import { showSharedPopup } from "../../utils/sharedPopup";
+import { showSharedPopup, getSharedPopupElement } from "../../utils/sharedPopup";
+import { useCameraViewerStore } from "../../store/cameraViewerStore";
+import { cameraIdFor } from "../../utils/cameraFilter";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 
@@ -24,8 +26,16 @@ interface FeatureDef {
   endpoint: string;
   kind: "line" | "circle" | "heatmap";
   paint: Record<string, unknown>;
-  popup: (p: any) => string;
+  /** 第二个参数是点击处的 [lon, lat]（来自要素几何或鼠标位置）——只有需要坐标的
+   *  少数模板（如监控画面要按坐标派生相机键）才用得上，既有模板只用 p。 */
+  popup: (p: any, at?: [number, number]) => string;
   cursor?: boolean;
+  /**
+   * 弹窗写入后立即调用，用于在弹窗内容里挂交互元素（少数图层需要，如监控画面的
+   * 「放大/下载」按钮）。沿用 sharedPopup 的既有约定：调用方在内容写入后取弹窗
+   * 容器，自己 querySelector 刚写入的元素并挂监听器，不侵入其字符串内容契约。
+   */
+  popupAfterRender?: (el: HTMLElement, p: any, at: [number, number]) => void;
 }
 
 /** 与公共 utils/html 的 row() 不同：空值整行省略（而非渲染占位符）。值一律转义。 */
@@ -33,6 +43,10 @@ function row(label: string, val: unknown): string {
   return val == null || val === "" ? "" :
     `<div class="row"><span class="label">${esc(label, "")}</span><span class="val">${esc(val)}</span></div>`;
 }
+
+/** 弹窗内的按钮样式。弹窗内容是 HTML 字符串，只能用内联 style。 */
+const POPUP_BTN = "padding:3px 8px;font-size:10px;cursor:pointer;background:transparent;color:var(--text-2);border:1px solid var(--border-2);text-decoration:none";
+const POPUP_BTN_PRIMARY = "padding:3px 8px;font-size:10px;cursor:pointer;background:var(--accent-dim);color:var(--accent-hi);border:1px solid var(--border-2)";
 
 /** Launch Library 2 的 net（预计发射时刻，ISO 8601）本地化展示；解析失败原样回显。 */
 function fmtLaunchNet(net: unknown): string {
@@ -176,8 +190,10 @@ export const DEFS: FeatureDef[] = [
       "circle-stroke-width": ["case", ["==", ["get", "kind"], "live"], 1.2, 0.6],
     },
     cursor: true,
-    popup: (p) => {
+    popup: (p, at) => {
       const isLive = p.kind === "live";
+      const lon = at ? at[0] : 0;
+      const lat = at ? at[1] : 0;
       const liveBadge = '<span style="display:inline-flex;align-items:center;gap:3px;font-size:8px;font-weight:700;' +
         'letter-spacing:.04em;color:#ff5a3c;margin-right:5px"><span style="width:5px;height:5px;border-radius:50%;' +
         'background:#ff5a3c;display:inline-block"></span>LIVE</span>';
@@ -186,7 +202,35 @@ export const DEFS: FeatureDef[] = [
         : p.feed_url
         ? `<img src="${safeUrl(p.feed_url)}" referrerpolicy="no-referrer" style="width:100%;max-height:150px;object-fit:cover;margin:4px 0;border:1px solid var(--border)"/>`
         : "";
-      return `<div class="ggip-popup-inner"><div class="popup-title">${isLive ? liveBadge : ""}${esc(p.name ?? "摄像头")}</div>${media}${row("城市", p.city)}${row("来源", p.source)}${isLive ? '<div style="font-size:9px;color:var(--text-3);margin-top:4px">直播画面归属原始信源(YouTube 官方嵌入)·非本平台运营</div>' : ""}</div>`;
+      // 快照的「放大/下载/历史」入口。此前这里只有一张小图，用户无从放大、下载或看历史。
+      // 下载走服务端代理：跨域直链加 download 会被浏览器忽略，多数快照 CDN 也不发 CORS 头。
+      const camKey = isLive
+        ? ""
+        : cameraIdFor("snapshot", String(p.source ?? ""), String(p.name || "未命名摄像头"), lon, lat);
+      const actions = isLive
+        ? `<button data-cctv-open="1" style="${POPUP_BTN_PRIMARY}">窗口化播放</button>`
+        : (p.feed_url ? `<button data-cctv-open="1" style="${POPUP_BTN_PRIMARY}">放大 / 历史</button>`
+           + `<a href="${API}/osint/cctv/snapshot?cam=${encodeURIComponent(camKey)}&url=${encodeURIComponent(String(p.feed_url))}&download=1"`
+           + ` download style="${POPUP_BTN}">下载</a>` : "");
+      return `<div class="ggip-popup-inner"><div class="popup-title">${isLive ? liveBadge : ""}${esc(p.name ?? "摄像头")}</div>${media}${row("城市", p.city)}${row("来源", p.source)}${actions ? `<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">${actions}</div>` : ""}${isLive ? '<div style="font-size:9px;color:var(--text-3);margin-top:4px">直播画面归属原始信源(YouTube 官方嵌入)·非本平台运营</div>' : '<div style="font-size:9px;color:var(--text-3);margin-top:4px">放大窗口内可下载与查看历史影像</div>'}</div>`;
+    },
+    popupAfterRender: (el, p, at) => {
+      const button = el.querySelector<HTMLElement>("[data-cctv-open]");
+      if (!button) return;
+      button.addEventListener("click", () => {
+        const kind = p.kind === "live" ? "live" : "snapshot";
+        const name = typeof p.name === "string" && p.name ? p.name : "未命名摄像头";
+        const source = typeof p.source === "string" ? p.source : "";
+        useCameraViewerStore.getState().open({
+          // 与 cameraFilter 派生规则一致：同一台相机在弹窗与面板里必须是同一个键
+          cam: cameraIdFor(kind, source, name, at[0], at[1]),
+          kind, name, source,
+          city: typeof p.city === "string" ? p.city : "",
+          lat: at[1], lon: at[0],
+          feed_url: typeof p.feed_url === "string" ? p.feed_url : null,
+          video_id: typeof p.video_id === "string" ? p.video_id : undefined,
+        });
+      });
     },
   },
   {
@@ -328,13 +372,17 @@ export default function FeatureLayers() {
         const f = e.features?.[0]; if (!f) return;
         const geom = f.geometry;
         const at = geom.type === "Point" ? (geom.coordinates as [number, number]) : e.lngLat;
-        let html = def.popup(f.properties);
+        let html = def.popup(f.properties, at as [number, number]);
         // 静态资料图层（硬编码设施清单）：在弹窗末尾统一附加提示，
         // 所有模板均以外层容器的 </div> 收尾，插在其前即落在内边距范围内。
         if (STATIC_LAYERS.has(def.id) && html.endsWith("</div>")) {
           html = html.slice(0, -"</div>".length) + STATIC_POPUP_NOTE + "</div>";
         }
         showSharedPopup(map, at as any, html, `feature:${def.id}`, { offset: 8, maxWidth: "260px" });
+        if (def.popupAfterRender) {
+          const el = getSharedPopupElement();
+          if (el) def.popupAfterRender(el, f.properties, at as [number, number]);
+        }
       };
       map.on("click", lId(def.id), onClick);
       handlers.push([lId(def.id), onClick]);

@@ -4,12 +4,21 @@
  * 面板自行拉取数据（不复用地图图层的 GeoJSON source），关闭对应图层不影响本面板。
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
+import { useCameraViewerStore, type CameraTarget } from "../../store/cameraViewerStore";
 import { parseCctvFeatureCollection, filterCameras, type CameraFeature, type CameraKind } from "../../utils/cameraFilter";
 
 const LIST_CAP = 200;
+const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+
+const actionBtn = (primary = false): CSSProperties => ({
+  padding: "3px 8px", fontSize: 10, cursor: "pointer",
+  background: primary ? "var(--accent-dim)" : "transparent",
+  color: primary ? "var(--accent-hi)" : "var(--text-2)",
+  border: "1px solid var(--border-2)",
+});
 
 // JSX 属性值不经过 HTML 解析，React 已经安全地把这些值原样赋给 DOM 属性——
 // utils/html 的 esc/safeUrl 是为拼接 setHTML() 用的 HTML 字符串设计的，用在这里
@@ -29,6 +38,7 @@ const KIND_TABS: { id: "all" | CameraKind; label: string }[] = [
 
 export default function CctvPanel() {
   const flyTo = useMapStore((s) => s.flyTo);
+  const openViewerStore = useCameraViewerStore((s) => s.open);
   // 复用地点搜索的地图图钉标记（同一个 mapStore 字段/同一个视觉样式）——飞过去后
   // 光有地图移动用户根本认不出一堆同色圆点里哪个是刚点的那个，必须钉一个标记。
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
@@ -107,6 +117,15 @@ export default function CctvPanel() {
       flyTo(c.lat, c.lon, 15);
       setSearchMarker({ lat: c.lat, lon: c.lon, label: c.name });
     }
+  };
+
+  /** 把面板里的相机交给浮窗查看器（放大/下载/历史都在那里）。 */
+  const openViewer = (c: CameraFeature) => {
+    const target: CameraTarget = {
+      cam: c.id, kind: c.kind, name: c.name, source: c.source, city: c.city,
+      lat: c.lat, lon: c.lon, feed_url: c.feed_url ?? null, video_id: c.video_id,
+    };
+    openViewerStore(target);
   };
 
   return (
@@ -247,9 +266,37 @@ export default function CctvPanel() {
                       ) : (
                         <div style={{ fontSize: 10, color: "var(--text-3)" }}>该摄像头暂无可用画面。</div>
                       )}
+
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6 }}>
+                        <button
+                          aria-label={`放大查看 ${c.name}`}
+                          style={actionBtn(true)}
+                          onClick={() => openViewer(c)}
+                        >
+                          {c.kind === "live" ? "窗口化播放" : "放大查看"}
+                        </button>
+                        {c.kind === "snapshot" && safeImgSrc(c.feed_url) && (
+                          // 走服务端代理：跨域直链加 download 会被浏览器忽略（变成跳转打开），
+                          // 而多数快照 CDN 不发 CORS 头，浏览器内 fetch 取 blob 也做不到
+                          <a
+                            aria-label={`下载 ${c.name} 当前画面`}
+                            href={`${API}/osint/cctv/snapshot?cam=${encodeURIComponent(c.id)}&url=${encodeURIComponent(c.feed_url as string)}&download=1`}
+                            download
+                            style={{ ...actionBtn(), textDecoration: "none", display: "inline-block" }}
+                          >
+                            下载当前画面
+                          </a>
+                        )}
+                      </div>
+
                       {c.kind === "live" && (
                         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
                           直播画面归属原始信源(YouTube 官方嵌入)·非本平台运营
+                        </div>
+                      )}
+                      {c.kind === "snapshot" && (
+                        <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4, lineHeight: 1.5 }}>
+                          窗口内可下载与查看历史影像——每次查看/下载都会为本平台留存一帧。
                         </div>
                       )}
                     </div>
