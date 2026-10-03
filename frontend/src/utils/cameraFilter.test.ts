@@ -48,6 +48,65 @@ describe("parseCctvFeatureCollection", () => {
     expect(out[0].id).not.toBe(out[1].id);
   });
 
+  // ── id 的稳定性：归档历史、UI 展开态都要靠它跨请求指向同一台相机 ──────────────
+  // 原实现是 `${kind}:${i}:${lon}:${lat}`，i 为遍历序号——上游换序、或某个源失败
+  // 掉出列表导致后面全体前移时，同一台相机就会拿到不同的 id。
+
+  it("相机 id 与列表顺序无关（上游换序后仍是同一台相机）", () => {
+    const camA = { type: "Feature", geometry: { type: "Point", coordinates: [-0.10, 51.50] },
+      properties: { kind: "snapshot", name: "Cam A", source: "TfL 伦敦", city: "London" } };
+    const camB = { type: "Feature", geometry: { type: "Point", coordinates: [-0.20, 51.60] },
+      properties: { kind: "snapshot", name: "Cam B", source: "TfL 伦敦", city: "London" } };
+
+    const first = parseCctvFeatureCollection(fc([camA, camB]));
+    const reordered = parseCctvFeatureCollection(fc([camB, camA]));
+
+    const idOf = (list: typeof first, name: string) => list.find((c) => c.name === name)!.id;
+    expect(idOf(reordered, "Cam A")).toBe(idOf(first, "Cam A"));
+    expect(idOf(reordered, "Cam B")).toBe(idOf(first, "Cam B"));
+  });
+
+  it("前面某个源整体掉线、后续相机前移时，id 不变", () => {
+    const rows = [1, 2, 3, 4, 5].map((n) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [100 + n, 20 + n] },
+      properties: { kind: "snapshot", name: `Cam ${n}`, source: "ODOT 俄勒冈", city: "Oregon" },
+    }));
+    const all = parseCctvFeatureCollection(fc(rows));
+    // 第 1、2 台掉线（源不可达），Cam 3 的序号从 3 变成 1
+    const shifted = parseCctvFeatureCollection(fc(rows.slice(2)));
+    expect(shifted.find((c) => c.name === "Cam 3")!.id).toBe(all.find((c) => c.name === "Cam 3")!.id);
+  });
+
+  it("同名同源但坐标不同 → 不同 id；同坐标同名但源不同 → 不同 id", () => {
+    const base = { kind: "snapshot", name: "路口", source: "Caltrans 加州", city: "LA" };
+    const out = parseCctvFeatureCollection(fc([
+      { type: "Feature", geometry: { type: "Point", coordinates: [-118.1, 34.1] }, properties: base },
+      { type: "Feature", geometry: { type: "Point", coordinates: [-118.2, 34.1] }, properties: base },
+      { type: "Feature", geometry: { type: "Point", coordinates: [-118.1, 34.1] },
+        properties: { ...base, source: "运输署 香港" } },
+    ]));
+    expect(new Set(out.map((c) => c.id)).size).toBe(3);
+  });
+
+  it("直播与快照即使坐标相同也不撞 id", () => {
+    const at = { type: "Feature" as const, geometry: { type: "Point", coordinates: [10, 20] } };
+    const out = parseCctvFeatureCollection(fc([
+      { ...at, properties: { kind: "snapshot", name: "同点", source: "S", city: "C" } },
+      { ...at, properties: { kind: "live", name: "同点", source: "S", city: "C", platform: "youtube", video_id: "x" } },
+    ]));
+    expect(out[0].id).not.toBe(out[1].id);
+  });
+
+  it("坐标浮点尾数抖动不会换 id（按 5 位小数归一）", () => {
+    const mk = (lon: number) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [lon, 51.5] },
+      properties: { kind: "snapshot", name: "Cam", source: "TfL 伦敦", city: "London" },
+    });
+    const a = parseCctvFeatureCollection(fc([mk(-0.100000001)]));
+    const b = parseCctvFeatureCollection(fc([mk(-0.100000004)]));
+    expect(a[0].id).toBe(b[0].id);
+  });
+
   it("skips features with missing/invalid point geometry", () => {
     const out = parseCctvFeatureCollection(fc([
       { type: "Feature", geometry: { type: "Point", coordinates: [1, 1] },
