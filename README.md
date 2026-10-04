@@ -197,13 +197,16 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **监控画面**（独立侧栏面板）：多国交通局静态快照聚合（约 14 个信源，含港澳/加州/
   澳洲新南威尔士/安大略 511/不列颠哥伦比亚 DriveBC/卡尔加里等）+
   人工核实的直播摄像头（YouTube 官方 iframe 嵌入播放），可筛选/检索/点击弹窗查看；
-  **窗口化查看器**（地图弹窗与侧栏面板两处入口，复用项目浮窗外壳，可拖动/缩放）支持
+  **窗口化查看器**（地图弹窗与侧栏面板两处入口，复用项目浮窗外壳，可拖动/缩放；
+  画面按比例自适配——`object-fit: contain`，窗口缩放时跟随且**不裁剪画面**，
+  小尺寸来源也能放大铺满可用区域）支持
   **下载**与**历史影像**——图片一律经服务端代理取回（跨域直链加 `download` 会被浏览器
   忽略，且多数快照 CDN 不发 CORS 头），代理顺带承担「查看即留档」：每看一次就为该相机
-  留存一帧，历史由此累积。历史分两类并**在界面上如实分开标注**：本平台存档（用户实际
-  查看/下载时留存）与上游原生历史——实测 14 个源中**只有新加坡 LTA** 支持按时刻回溯
-  （可回溯 ≥1 年），其余源的原图会被上游原地覆盖，界面明确说明"上游不提供历史"而
-  不伪造时间轴。归档保留策略：每相机 200 帧 / 30 天 / 全局 2 GB，先到先淘汰
+  留存一帧，历史由此累积（取图返回后历史列表即时刷新，刚留档那帧立刻可见）。历史分两类并
+  **在界面上如实分开标注**：本平台存档（用户实际查看/下载时留存）与上游原生历史——实测
+  14 个源中**只有新加坡 LTA** 支持按时刻回溯（可回溯 ≥1 年），其余源的原图会被上游原地
+  覆盖，界面明确说明“上游不提供历史”而不伪造时间轴。归档保留策略：每相机 200 帧 /
+  30 天 / 全局 2 GB，先到先淘汰
 - OONI 网络干预测量（国家级异常聚合，24h/7d/30d + ASN/趋势下钻）
 - OSM 社区灾害范围（damage:* 标注，非官方边界口径），搜索命中灾害标注自动展开范围图层
 - **Mapillary 街景覆盖**（需密钥，图层面板勾选）：众包街景影像，矢量瓦片按聚合点/
@@ -437,7 +440,7 @@ Global Geospatial Intelligence Platform/
 │   └── src/
 │       ├── App.tsx main.tsx
 │       ├── components/
-│       │   ├── MapView/       全部地图图层与交互（112 个组件）
+│       │   ├── MapView/       全部地图图层与交互（106 个组件，另有 7 个测试）
 │       │   ├── Layout/        Sidebar（21 个面板）/Header/StatusBar/DetailPanel
 │       │   ├── Simulation/    核打击 + 地震/洪水/海啸/野火/风暴/人员疏散推演面板
 │       │   ├── Recon/         RECON 网络情报面板
@@ -585,7 +588,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、各地交通局监控快照（TfL 伦敦 / WSDOT 华盛顿州 / 新加坡 LTA / 荷兰 RWS / 台湾公路局 THB / 新西兰 NZTA / 俄勒冈 ODOT / 密歇根 MiDrive / 香港运输署 / 加州 Caltrans / 澳洲 Live Traffic NSW / 安大略 511 / 不列颠哥伦比亚 DriveBC / 卡尔加里开放数据，共 14 个源）、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 

@@ -63,3 +63,6 @@ _reference/
 .superpowers/
 output/
 .cache/
+
+# archify 架构图工作目录（工具产物，含中间 candidate/visual-check 文件）
+.archify/
