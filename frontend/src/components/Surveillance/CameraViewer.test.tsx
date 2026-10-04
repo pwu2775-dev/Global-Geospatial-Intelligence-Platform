@@ -133,4 +133,35 @@ describe("CameraViewer", () => {
     // 本项目未启用 jest-dom，直接断言 textContent
     expect(alert.textContent).toMatch(/上游不可达或该时刻没有可用影像/);
   });
+
+  it("画面按比例自适配：填满可用区域，而不是停在原始尺寸", async () => {
+    mockFetch();
+    openWith(SNAPSHOT);
+    const img = (await screen.findByLabelText("监控画面查看器")).querySelector("img") as HTMLImageElement;
+
+    // maxWidth/maxHeight 只能限制、不能放大——小尺寸来源（香港运输署 320×240）
+    // 在大窗口里会缩成一小块，这正是用户报的"比例/大小没自适配"。
+    expect(img.style.width).toBe("100%");
+    expect(img.style.height).toBe("100%");
+    expect(img.style.objectFit).toBe("contain");
+  });
+
+  it("画面加载完成后重新拉取历史，刚留档的那一帧立刻可见", async () => {
+    const frame = { t: "2026-10-05T00:45:53Z", file: "20261005T004553Z.jpg", bytes: 1234, origin: "archive", present: true };
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call += 1;
+      // 第一次（取图之前）归档里还没有东西；取图后代理已把这一帧写进去
+      return { json: async () => ({ frames: call === 1 ? [] : [frame], native_history: false, native_note: "" }) };
+    }));
+
+    openWith(SNAPSHOT);
+    expect(await screen.findByText(/每次放大查看或下载都会自动留存一帧/)).toBeTruthy();
+
+    fireEvent.load(screen.getByLabelText("监控画面查看器").querySelector("img") as HTMLElement);
+
+    await waitFor(() => expect(screen.getByText(/本平台存档/)).toBeTruthy());
+    expect(screen.queryByText(/每次放大查看或下载都会自动留存一帧/)).toBeNull();
+    expect(call).toBeGreaterThan(1);
+  });
 });

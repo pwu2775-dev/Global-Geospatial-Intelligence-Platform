@@ -180,9 +180,18 @@ export default function CameraViewer() {
             ) : src ? (
               <img
                 src={src} alt={target.name} referrerPolicy="no-referrer"
-                onLoad={() => setLoading(false)}
+                onLoad={() => {
+                  setLoading(false);
+                  // 代理是「查看即留档」：这一帧刚被写进归档，历史列表必须跟上。
+                  // 历史原本是在取图**之前**拉的，所以刚打开时永远显示 0 帧——
+                  // 明明刚存下一帧却告诉用户"还没有存档"。
+                  void loadHistory(target.cam, target.source);
+                }}
                 onError={() => { setLoading(false); setError("画面加载失败：上游不可达或该时刻没有可用影像"); }}
-                style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                // 用 width/height 100% + object-fit: contain，而不是 maxWidth/maxHeight：
+                // 后者只能限制、不能放大，小尺寸来源（如香港运输署 320×240）在大窗口里
+                // 会缩成一小块。contain 保证完整画面可见且不变形，窗口缩放时自动跟随。
+                style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
               />
             ) : (
               <div style={{ fontSize: 11, color: "var(--text-3)" }}>{loading ? "正在取画面…" : "该摄像头暂无可用画面。"}</div>
