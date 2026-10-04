@@ -84,6 +84,17 @@ export default class ErrorBoundary extends Component<Props, State> {
             <div style={{ fontSize: 9, color: "var(--text-muted)", marginTop: 3 }}>
               地图与面板不受影响，可重试恢复图层。
             </div>
+            {/* 此前只把堆栈打到 console，浏览器一关就丢失了排查线索（真实事故：
+               "n is not defined" 只有一行 message，无从判断是哪个组件）。就地可展开。 */}
+            {error.stack && (
+              <details style={{ marginTop: 4 }}>
+                <summary style={{ fontSize: 9, color: "var(--text-muted)", cursor: "pointer" }}>显示堆栈</summary>
+                <pre style={{
+                  fontSize: 9, fontFamily: MONO, color: "var(--text-dim)", margin: "4px 0 0",
+                  maxHeight: 160, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word",
+                }}>{error.stack}</pre>
+              </details>
+            )}
           </div>
           <button
             onClick={this.retry}

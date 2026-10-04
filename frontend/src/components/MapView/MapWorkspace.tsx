@@ -138,8 +138,6 @@ export default function MapWorkspace() {
           <SpatialQuery />
           <SatelliteMosaicTool />
           <RegionExportTool />
-          {/* 监控画面查看器：挂在这里（而非「监控」面板内），切侧栏标签不会把它卸载 */}
-          <CameraViewer />
           <TerrainLayer />
           <GraticuleLayer />
           <TimezoneLayer />
@@ -219,6 +217,14 @@ export default function MapWorkspace() {
           <AgentFocusLayer />
           <UrbanThermalLayer />
           <HistoricalTyphoonLayer />
+        </ErrorBoundary>
+
+        {/* 监控画面查看器：**独立**的边界与挂载点。
+            ① 独立边界：一个浮层不该能连带卸载整片地图图层——此前它与图层共用一个边界，
+               查看器一旦抛错，225 行图层子树会被整体替换成故障提示。
+            ② 挂在这里而非侧栏面板内：切侧栏标签不会把它卸载。 */}
+        <ErrorBoundary variant="layers" label="监控画面查看器">
+          <CameraViewer />
         </ErrorBoundary>
 
         <LegendBar />
