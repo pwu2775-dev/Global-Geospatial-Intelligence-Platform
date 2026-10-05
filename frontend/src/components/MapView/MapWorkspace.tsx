@@ -73,6 +73,7 @@ import UserPinsLayer from "./UserPinsLayer";
 import PlotLayer from "./PlotLayer";
 import TaiwanAdizLayer from "./TaiwanAdizLayer";
 import GeoSatLayer from "./GeoSatLayer";
+import PolarCapLayer from "./PolarCapLayer";
 import HypsometricLayer from "./HypsometricLayer";
 import SubsolarLayer from "./SubsolarLayer";
 import RainPathLayer from "./RainPathLayer";
@@ -177,6 +178,7 @@ export default function MapWorkspace() {
           <PlotLayer />
           <TaiwanAdizLayer />
           <GeoSatLayer />
+        <PolarCapLayer />
           <HypsometricLayer />
           <SubsolarLayer />
           <RainPathLayer />
