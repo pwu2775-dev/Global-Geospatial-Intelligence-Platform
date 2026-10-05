@@ -13,7 +13,8 @@
 export interface TrailRendererOptions {
   colorOf: (ratio: number) => [number, number, number];
   alphaOf: (ratio: number, seg: number) => number;
-  widthOf: (seg: number) => number;
+  /** seg 为轨迹位置（0=尾），ratio 为速度比例；只关心 seg 的调用方可以忽略第二个参数。 */
+  widthOf: (seg: number, ratio: number) => number;
   trailLen: number;
   maxSegments: number;
   levels?: number;
@@ -36,7 +37,7 @@ export function createTrailRenderer(o: TrailRendererOptions) {
     const r = q / (levels - 1), seg = k / cnt;
     const [cr, cg, cb] = o.colorOf(r);
     styles[key] = `rgba(${cr},${cg},${cb},${o.alphaOf(r, seg).toFixed(3)})`;
-    widths[key] = o.widthOf(seg);
+    widths[key] = o.widthOf(seg, r);
   };
 
   return {

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import math
 import time
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from geoalchemy2.shape import to_shape
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +20,7 @@ from app.schemas.weather import (
     ForecastResponse,
     WeatherLayerInfo,
 )
+from app.services import land_mask
 from app.services.geo_service import GeoService
 from app.services.openmeteo import openmeteo_client
 from app.api.v1._errors import upstream_error
@@ -415,6 +417,25 @@ async def marine(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, 
 
 
 _marine_grid_cache: dict[str, tuple[float, object]] = {}
+
+
+@router.get("/land-mask")
+async def land_mask_bitmap(request: Request):
+    """0.25° 全球陆地位图（1=陆地），前端粒子流场用它让海流/海浪粒子在海岸线处终止。
+    由本地基础数据（Natural Earth 国家面）栅格化而来；格式见 app.services.land_mask。"""
+    mask = await asyncio.to_thread(land_mask.load)
+    if mask is None:
+        raise HTTPException(status_code=503, detail="缺少基础数据「国家边界」，无法生成陆地掩膜；请先在「本地数据」中下载。")
+    etag = '"' + hashlib.md5(mask).hexdigest() + '"'
+    cache = "public, max-age=86400"
+    inm = request.headers.get("if-none-match", "")
+    if etag in [t.strip().removeprefix("W/") for t in inm.split(",")]:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
+    return Response(
+        content=mask, media_type="application/octet-stream",
+        headers={"ETag": etag, "Cache-Control": cache, "X-Mask-Width": str(land_mask.WIDTH),
+                 "X-Mask-Height": str(land_mask.HEIGHT), "X-Mask-Cell": str(land_mask.CELL)},
+    )
 
 
 @router.get("/marine-grid")

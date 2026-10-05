@@ -43,6 +43,19 @@ describe("createTrailRenderer", () => {
     expect(widths).toEqual([`width:${1 + 0 / 8}`, `width:${1 + 6 / 8}`]);
   });
 
+  it("线宽可以随速度比例变化：同一位置的快粒子比慢粒子更粗", () => {
+    const r = createTrailRenderer({
+      colorOf: () => [0, 0, 0], alphaOf: () => 1, widthOf: (seg, ratio) => 1 + seg + 2 * ratio, trailLen: 8, maxSegments: 10,
+    });
+    r.add(0, 4, 8, 0, 0, 1, 1);   // 慢
+    r.add(1, 4, 8, 0, 0, 1, 1);   // 快
+    const { ctx, calls } = fakeCtx();
+    r.draw(ctx);
+    const widths = calls.filter((c) => c.startsWith("width:")).map((c) => Number(c.slice(6)));
+    expect(widths).toHaveLength(2);
+    expect(widths[1]).toBeGreaterThan(widths[0] + 1.9);
+  });
+
   it("reset 清空上一帧；超出容量安全丢弃", () => {
     const r = createTrailRenderer({ colorOf: () => [0, 0, 0], alphaOf: () => 1, widthOf: () => 1, trailLen: 8, maxSegments: 2 });
     r.add(0, 1, 8, 0, 0, 1, 1); r.add(0, 1, 8, 0, 0, 1, 1); r.add(0, 1, 8, 0, 0, 1, 1);

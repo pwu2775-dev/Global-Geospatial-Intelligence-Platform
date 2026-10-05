@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { useMapStore } from "../../store/mapStore";
+import {
+  WIND_RAMP, OCEAN_RAMP, WAVE_RAMP, WIND_MAX_KMH, OCEAN_MAX_KMH, WAVE_MAX_M, rampStops,
+} from "../../utils/flowScales";
 
 // 配置了该密钥时，温度/降水/云量/气压改用 OpenWeatherMap 官方栅格瓦片
 // （temp_new/precipitation_new/...），不再走后端 /weather/grid 的按视口
@@ -29,10 +32,10 @@ function liveRange(
   return [`${lo.toFixed(digits)}${unit}`, `${hi.toFixed(digits)}${unit}`];
 }
 
-const WIND_STOPS = [
-  "#111878","#0646c8","#0578ff","#14b4dc","#46dc96","#8cf050",
-  "#dcf028","#ffbe00","#ff7800","#dc1e00","#a00050",
-];
+// 风/海流/海浪的图例色阶与画布共用 utils/flowScales（之前图例是另一套颜色，和粒子对不上）
+const WIND_STOPS = rampStops(WIND_RAMP);
+const OCEAN_STOPS = rampStops(OCEAN_RAMP);
+const WAVE_STOPS = rampStops(WAVE_RAMP);
 const TEMP_STOPS = [
   "#1428c8","#1478c8","#6496a0","#64c864","#ffffff","#ffff00",
   "#ff6400","#ff0000","#a00000",
@@ -124,7 +127,7 @@ export default function LegendBar() {
     </Section>);
 
   if (has("weather-wind")) sections.push(
-    <Section key="w" title="风速（本视野当前范围）"><Grad stops={WIND_STOPS} labels={liveRange(weatherRanges, "wind_speed", " km/h")} /></Section>);
+    <Section key="w" title="风速（固定色阶，粒子越快越亮越粗）"><Grad stops={WIND_STOPS} labels={["静风", `${WIND_MAX_KMH}+ km/h`]} /></Section>);
   if (has("weather-temperature")) sections.push(
     <Section key="t" title="温度（本视野当前范围）"><Grad stops={TEMP_STOPS} labels={liveRange(weatherRanges, "temperature", "°C")} /></Section>);
   if (has("weather-precipitation")) sections.push(
@@ -144,16 +147,14 @@ export default function LegendBar() {
       <Item swatch={<Bar c="#ffffff" dash />} label="预报锥" />
     </Section>);
 
-  // 海浪 / 海流：色阶与 WaveCanvas / OceanCurrentCanvas 的 RAMP 一致(按本视野最大值归一化)
+  // 海浪 / 海流：固定色阶，与 WaveCanvas / OceanCurrentCanvas 共用 utils/flowScales
   if (has("weather-waves")) sections.push(
     <Section key="wv" title="海浪（粒子颜色=浪高）">
-      <Grad stops={["rgb(26,66,120)", "rgb(30,120,180)", "rgb(64,180,210)", "rgb(130,220,225)", "rgb(200,240,245)", "rgb(235,250,255)"]}
-        labels={["浪低", "本视野最大浪高"]} />
+      <Grad stops={WAVE_STOPS} labels={["0 m", `${WAVE_MAX_M}+ m`]} />
     </Section>);
   if (has("weather-ocean-current")) sections.push(
     <Section key="oc" title="海流（粒子颜色=流速）">
-      <Grad stops={["rgb(20,60,120)", "rgb(30,110,180)", "rgb(40,160,210)", "rgb(70,200,220)", "rgb(140,230,235)", "rgb(205,245,250)"]}
-        labels={["慢", "本视野最大流速"]} />
+      <Grad stops={OCEAN_STOPS} labels={["静水", `${+(OCEAN_MAX_KMH / 3.6).toFixed(1)}+ m/s`]} />
     </Section>);
   // NASA FIRMS 火点：颜色与半径随亮温(K)变化，取自 FirmsLayer
   if (has("osint-firms")) sections.push(
