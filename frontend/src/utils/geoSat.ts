@@ -60,6 +60,24 @@ export function frameTimes(latestIso: string, spanHours: number): string[] {
   return out;
 }
 
+/**
+ * 哪些帧此刻需要真的加载瓦片。
+ *
+ * 每帧一个 raster 源+图层，原先不管播不播放，跨度内全部帧（最多 36 个）都保持可见、只是透明度为 0，
+ * MapLibre 仍会为每个源逐个请求/上传瓦片——平移一下就是几十份瓦片负载（实测它是 26 个栅格图层里最大的一块开销）。
+ * 现在：播放时全部帧（预加载，才不会卡在空白帧）；暂停时只要当前帧及前后各 radius 帧（单步、拖时间轴不闪）。
+ * 单步按模 n 循环，所以窗口也首尾回绕。返回与帧等长的布尔数组。
+ */
+export function frameWindow(index: number, n: number, playing: boolean, radius = 1): boolean[] {
+  if (n <= 0) return [];
+  if (playing) return new Array(n).fill(true);
+  const cur = Math.min(Math.max(0, Math.round(index)), n - 1);
+  return Array.from({ length: n }, (_, i) => {
+    const d = Math.abs(i - cur);
+    return Math.min(d, n - d) <= radius;
+  });
+}
+
 export function tileUrl(product: SatProduct, timeIso: string): string {
   return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${product.layer}/default/${timeIso}/GoogleMapsCompatible_Level${product.maxZoom}/{z}/{y}/{x}.png`;
 }

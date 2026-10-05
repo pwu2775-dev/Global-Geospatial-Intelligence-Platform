@@ -61,7 +61,10 @@ export default function GeoSatPanel() {
             <span>{cur ? fmtUtc(cur) : ""}</span><span style={{ color: "var(--text-3)" }}>本地 {local}</span>
           </div>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>
-            第 {s.index + 1}/{frames.length} 帧 · 已加载 {pct}%{pct < 100 ? "（未加载完的帧播放时会等待）" : ""}
+            第 {s.index + 1}/{frames.length} 帧 ·{" "}
+            {s.playing
+              ? `已预加载 ${pct}%${pct < 100 ? "（未加载完的帧会等待）" : ""}`
+              : "暂停时只加载当前帧和相邻帧，点播放才预加载全部"}
           </div>
         </>
       ) : (

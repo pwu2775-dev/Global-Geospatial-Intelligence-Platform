@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { SATELLITES, findProduct, fmtUtc, frameTimes, productOrDefault, tileUrl } from "./geoSat";
+import { SATELLITES, findProduct, fmtUtc, frameTimes, frameWindow, productOrDefault, tileUrl } from "./geoSat";
+
+describe("frameWindow：哪些帧需要真的加载瓦片", () => {
+  const on = (w: boolean[]) => w.flatMap((v, i) => (v ? [i] : []));
+
+  it("播放时全部帧都要（预加载，播放才不会卡在空白帧）", () => {
+    expect(on(frameWindow(5, 18, true))).toHaveLength(18);
+  });
+
+  it("暂停时只要当前帧及前后各一帧（单步/拖时间轴不闪），其余不加载", () => {
+    expect(on(frameWindow(5, 18, false))).toEqual([4, 5, 6]);
+  });
+
+  it("首尾回绕：步进按模 n 循环，所以第 0 帧的前一帧是最后一帧", () => {
+    expect(on(frameWindow(0, 18, false))).toEqual([0, 1, 17]);
+    expect(on(frameWindow(17, 18, false))).toEqual([0, 16, 17]);
+  });
+
+  it("radius 可调；帧数很少时窗口覆盖全部", () => {
+    expect(on(frameWindow(5, 18, false, 0))).toEqual([5]);
+    expect(on(frameWindow(5, 18, false, 2))).toEqual([3, 4, 5, 6, 7]);
+    expect(on(frameWindow(0, 2, false))).toEqual([0, 1]);
+    expect(on(frameWindow(0, 3, false))).toEqual([0, 1, 2]);
+  });
+
+  it("没有帧时返回空；下标越界时钳制到合法范围", () => {
+    expect(frameWindow(0, 0, false)).toEqual([]);
+    expect(on(frameWindow(99, 6, false))).toEqual([0, 4, 5]);
+    expect(on(frameWindow(-3, 6, false))).toEqual([0, 1, 5]);
+  });
+});
 
 describe("geoSat", () => {
   it("目录：3 颗卫星、共 11 个产品，图层 id 唯一", () => {
