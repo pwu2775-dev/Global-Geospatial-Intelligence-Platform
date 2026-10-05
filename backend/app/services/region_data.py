@@ -227,22 +227,33 @@ async def _build_overpass(dataset_id: str, data_type: str, bbox: Sequence[float]
         res = await region_roads.fetch_roads(
             _canonical_bbox(bbox), osint_api._fetch_overpass_json, osint_api._OverpassTooLarge,
             osint_api._validate_overpass_query, progress)
-        collection = osint_api._overpass_to_geojson({"elements": res["elements"]}, limit=None)
         path = region_path(dataset_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        await asyncio.to_thread(path.write_text, json.dumps(collection, ensure_ascii=False), "utf-8")
+
+        def convert_and_write() -> int:
+            # 7.6 万条道路转 GeoJSON ≈ 2 s、序列化 ≈ 1.6 s、约 90 MB；全部放线程里，别占着事件循环
+            collection = osint_api._overpass_to_geojson({"elements": res["elements"]}, limit=None)
+            path.write_text(json.dumps(collection, ensure_ascii=False), "utf-8")
+            return len(collection["features"])
+
+        n_features = await asyncio.to_thread(convert_and_write)
         extra = {"osm_base": res["osm_base"], "road_detail": res["detail"].key, "tiles_total": res["tiles_total"],
                  "tiles_failed": res["tiles_failed"], "truncated": res["truncated"],
                  "warning": region_roads.warning_text(res)}
-        return path, len(collection["features"]), extra
+        return path, n_features, extra
     progress["message"] = "正在从 Overpass 取数…"
     raw = await osint_api._fetch_overpass_json(query)
-    collection = osint_api._overpass_to_geojson(raw, limit=None)
     path = region_path(dataset_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    await asyncio.to_thread(path.write_text, json.dumps(collection, ensure_ascii=False), "utf-8")
+
+    def convert_and_write() -> int:
+        collection = osint_api._overpass_to_geojson(raw, limit=None)
+        path.write_text(json.dumps(collection, ensure_ascii=False), "utf-8")
+        return len(collection["features"])
+
+    n_features = await asyncio.to_thread(convert_and_write)
     # osm_base 只作展示用的来源信息，不参与"有没有更新"的判断（见模块 docstring）
-    return path, len(collection["features"]), {"osm_base": (raw.get("osm3s") or {}).get("timestamp_osm_base")}
+    return path, n_features, {"osm_base": (raw.get("osm3s") or {}).get("timestamp_osm_base")}
 
 
 async def _build_elevation(dataset_id: str, bbox: Sequence[float],

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+from dataclasses import replace
 import time
 from collections import OrderedDict
 from typing import Awaitable, Callable
@@ -23,11 +24,13 @@ from app.api.v1._errors import client_error, upstream_error
 from app.services import rainpath as rp
 from app.services import rainpath_river as rr
 from app.services import rainpath_rivers as rv
-from app.services.terrarium import TERRARIUM_URL, decode_terrarium
+from app.services import dem_source
+from app.services.dem_source import DemSource
+from app.services.terrarium import decode_terrarium
 
 router = APIRouter(prefix="/terrain", tags=["terrain"])
 
-_TILES: "OrderedDict[tuple[int,int,int], object]" = OrderedDict()  # (z,x,y) → ndarray | False
+_TILES: "OrderedDict[tuple[str,int,int,int], object]" = OrderedDict()  # (源, z,x,y) → ndarray | False
 _TILE_CAP = 400
 _CTX_CACHE: dict[str, tuple[float, dict]] = {}
 CHUNK = 250
@@ -36,8 +39,17 @@ TIME_BUDGET_S = 25
 Emit = Callable[[dict], None]
 
 
-async def _get_tile(client: httpx.AsyncClient, z: int, x: int, y: int):
-    key = (z, x, y)
+async def _pick_source(prefer: str, lon: float, lat: float) -> DemSource:
+    """高程源：有 Mapterhorn 高精度覆盖就用它，否则 AWS Terrarium（探测失败一律退回 AWS）。"""
+    if prefer == "aws":
+        return dem_source.AWS
+    async with httpx.AsyncClient(headers={"User-Agent": "GGIP/1.0"}) as client:
+        return await dem_source.pick_source(client, lon, lat, prefer)
+
+
+async def _get_tile(client: httpx.AsyncClient, z: int, x: int, y: int, src: DemSource | None = None):
+    src = src or dem_source.AWS
+    key = (src.name, z, x, y)
     if key in _TILES:
         _TILES.move_to_end(key)
         return _TILES[key]
@@ -48,7 +60,7 @@ async def _get_tile(client: httpx.AsyncClient, z: int, x: int, y: int):
         r = None
         for attempt in range(3):
             try:
-                r = await client.get(TERRARIUM_URL.format(z=z, x=x, y=y))
+                r = await client.get(src.url.format(z=z, x=x, y=y))
                 break
             except httpx.TransportError:
                 if attempt == 2:
@@ -58,7 +70,7 @@ async def _get_tile(client: httpx.AsyncClient, z: int, x: int, y: int):
             val = False
         else:
             r.raise_for_status()
-            val = decode_terrarium(r.content)
+            val = decode_terrarium(r.content, src.tile_size)
     _TILES[key] = val
     while len(_TILES) > _TILE_CAP:
         _TILES.popitem(last=False)
@@ -116,11 +128,12 @@ async def _load_cell(net: rr.RiverNet, cell: tuple[int, int]) -> None:
 
 
 def _elev_at(tiles: dict, z: int, lon: float, lat: float) -> float | None:
-    px, py = rp.lonlat_to_pixel(lon, lat, z)
-    t = tiles.get((px // 256, py // 256))
+    ts = tiles.get("ts", 256)
+    px, py = rp.lonlat_to_pixel(lon, lat, z, ts)
+    t = tiles.get((px // ts, py // ts))
     if t is None or t is False:
         return None
-    return float(t[py % 256, px % 256])
+    return float(t[py % ts, px % ts])
 
 
 def _decimate(pts: list, limit: int) -> list:
@@ -133,12 +146,13 @@ def _decimate(pts: list, limit: int) -> list:
     return out
 
 
-async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -> dict:
+async def _trace_with(src: DemSource, lon: float, lat: float, emit: Emit | None = None, extra_notes: list[str] | None = None) -> dict:
     """DEM 下坡 + OSM 河网接续的混合追踪。返回结果 dict；emit 收到 progress 事件。失败抛 TraceFailure。"""
     t0 = time.time()
-    notes: list[str] = []
+    z, ts = src.zoom, src.tile_size
+    notes: list[str] = list(extra_notes or [])
     net_ok = True
-    tiles: dict = {}
+    tiles: dict = {"ts": ts}       # "ts" 记录瓦片边长，rainpath._elev 据此换算（AWS 256 / Mapterhorn 512）
     fetched = 0
     segs: list[dict] = []        # {"mode": "dem"|"river", "pts": [(lon,lat)], "elev": [..]|None, "names": [..], "pits": n, "steps": n}
     visited_ways: set[int] = set()
@@ -155,7 +169,7 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
         if not emit:
             return
         frac_max = max(frac_max, min(0.98, frac))
-        emit({"type": "progress", "stage": "trace", "steps": steps, "tiles": len(tiles), "km": round(km, 2),
+        emit({"type": "progress", "stage": "trace", "steps": steps, "tiles": len(tiles) - 1, "km": round(km, 2),
               "elev": None if elev is None else round(elev, 1), "start_elev": round(start_e, 1),
               "frac": round(frac_max, 3), "text": text, "coords": partial_coords(extra)})
 
@@ -192,17 +206,17 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
                 nonlocal fetched
                 keys = [(key[0] + dx, key[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
                 keys = [k for k in keys if k not in tiles]
-                got = await asyncio.gather(*[_get_tile(client, z, k[0], k[1]) for k in keys])
+                got = await asyncio.gather(*[_get_tile(client, z, k[0], k[1], src) for k in keys])
                 for k, g in zip(keys, got):
                     tiles[k] = g
                 fetched += len(keys)
 
-            px, py = rp.lonlat_to_pixel(lon, lat, z)
-            tx, ty = px // 256, py // 256
-            tiles[(tx, ty)] = await _get_tile(client, z, tx, ty)
+            px, py = rp.lonlat_to_pixel(lon, lat, z, ts)
+            tx, ty = px // ts, py // ts
+            tiles[(tx, ty)] = await _get_tile(client, z, tx, ty, src)
             if tiles[(tx, ty)] is False:
                 raise TraceFailure("该位置没有 DEM 数据", client=True)
-            start_e = float(tiles[(tx, ty)][py % 256, px % 256])
+            start_e = float(tiles[(tx, ty)][py % ts, px % ts])
             progress(0.0, start_e, start_e, 1, 0.02, "确定落点", None)
 
             cur = (lon, lat)
@@ -216,7 +230,7 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
             steps_total = 0
 
             while final_stop is None:
-                if time.time() - t0 > TOTAL_BUDGET_S or fetched >= 400:
+                if time.time() - t0 > TOTAL_BUDGET_S or fetched >= src.max_tile_fetch:
                     final_stop = "timeout"
                     break
                 switches += 1
@@ -262,30 +276,32 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
                     continue
 
                 # ── DEM 模式：从 cur 起顺地形下坡；每 20 步看一眼是否碰到河 ──
-                px, py = rp.lonlat_to_pixel(cur[0], cur[1], z)
-                key = (px // 256, py // 256)
+                px, py = rp.lonlat_to_pixel(cur[0], cur[1], z, ts)
+                key = (px // ts, py // ts)
                 if key not in tiles:
                     await need_tile(key)
                 if tiles.get(key) is False:
                     final_stop = "no_data"
                     break
-                e0 = float(tiles[key][py % 256, px % 256])
-                st = rp.TraceState(path=[(px, py, e0)])
+                e0 = float(tiles[key][py % ts, px % ts])
+                st = rp.TraceState(path=[(px, py, e0)], ts=ts)
                 st.visited.add((px, py))
                 snapped = False
                 n_emit = 0
                 while st.stop is None and not snapped:
-                    if time.time() - t0 > TOTAL_BUDGET_S or fetched >= 400:
+                    if time.time() - t0 > TOTAL_BUDGET_S or fetched >= src.max_tile_fetch:
                         st.stop = "max_steps"
                         break
                     try:
-                        rp.trace(tiles, z, st, chunk=20, lowland_m=LOWLAND_M)
+                        # D8 追踪 + 洼地鞍点 Dijkstra 是纯 CPU 循环（富士山 176 处洼地实测会把事件循环占到
+                        # 单次请求延迟 ~0.8 s），放到线程里跑，别拖垮同进程的其他接口（如「本地数据」列表）
+                        await asyncio.to_thread(rp.trace, tiles, z, st, chunk=20, lowland_m=LOWLAND_M)
                     except rp.NeedTile as need:
                         await need_tile(need.key)
                         continue
                     if st.stop is None and net_ok:
                         h = st.path[-1]
-                        hlon, hlat = rp.pixel_to_lonlat(h[0] + 0.5, h[1] + 0.5, z)
+                        hlon, hlat = rp.pixel_to_lonlat(h[0] + 0.5, h[1] + 0.5, z, ts)
                         ok, sn = await with_net(lambda: _NET.snap(hlon, hlat, NET_SNAP_DEM_M, exclude=visited_ways))
                         if sn is not None:
                             snap, snapped = sn, True
@@ -327,12 +343,12 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
             for s in segs:
                 if s["mode"] == "river" or s["elev"] is None:
                     for x, y in s["pts"]:
-                        px_, py_ = rp.lonlat_to_pixel(x, y, z)
-                        need_keys.add((px_ // 256, py_ // 256))
+                        px_, py_ = rp.lonlat_to_pixel(x, y, z, ts)
+                        need_keys.add((px_ // ts, py_ // ts))
             progress(total_km(), None, start_e, steps_total, 0.95, "读取沿程高程")
             missing = [k for k in need_keys if k not in tiles][:200]
             for i in range(0, len(missing), 20):
-                got = await asyncio.gather(*[_get_tile(client, z, k[0], k[1]) for k in missing[i:i + 20]])
+                got = await asyncio.gather(*[_get_tile(client, z, k[0], k[1], src) for k in missing[i:i + 20]])
                 for k, g in zip(missing[i:i + 20], got):
                     tiles[k] = g
     except TraceFailure:
@@ -386,7 +402,7 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
         "drop_m": round(coords[0][2] - coords[-1][2], 1), "steps": steps, "pits_crossed": pits,
         "stop": final_stop, "stop_text": rp.STOP_TEXT.get(final_stop, final_stop),
         "start": {"lon": lon, "lat": lat, "elev_m": round(start_e, 1)},
-        "dem": {"source": "AWS Terrain Tiles (Mapzen Terrarium)", "zoom": z, "tiles": len(tiles)},
+        "dem": {"source": src.label, "name": src.name, "zoom": z, "tile_size": ts, "tiles": len(tiles) - 1},
         "river_source": "OpenStreetMap waterway（按 OSM 约定沿下游方向绘制）" if river_km > 0 else None,
         "notes": notes + (["河道段高程取自 DEM 采样，并沿程取累计最小值（水不会往高处流）以消除平原河面的 DEM 噪声，剖面只反映大致落差"] if river_km > 0 else []),
         "caveat": "DEM 自然地形 + OSM 河道推算，不含城区管网/水闸/大坝，仅作示意，不可用于排水或防洪判断",
@@ -394,12 +410,34 @@ async def _run_trace(lon: float, lat: float, z: int, emit: Emit | None = None) -
     return out
 
 
+async def _run_trace(lon: float, lat: float, z: int | None = None, emit: Emit | None = None, prefer: str = "auto") -> dict:
+    """选高程源并追踪：有 Mapterhorn 高精度覆盖就先用它；它失败或走到覆盖边缘（no_data）就退回 AWS 重算并注明。
+    显式给了 z（旧参数）则按 AWS 该缩放级别算。"""
+    if z is not None:
+        return await _trace_with(replace(dem_source.AWS, zoom=z), lon, lat, emit)
+    src = await _pick_source(prefer, lon, lat)
+    if src.name == "aws":
+        return await _trace_with(src, lon, lat, emit)
+    try:
+        res = await _trace_with(src, lon, lat, emit)
+        if res.get("stop") != "no_data":
+            return res
+        why = "追踪途中走出了高精度覆盖范围"
+    except TraceFailure as exc:
+        why = f"高精度 DEM 取数失败（{exc}）"
+    note = f"{why}，已退回 AWS Terrarium（约 30 m）重新计算"
+    if emit:
+        emit({"type": "progress", "stage": "dem", "text": "高精度 DEM 不可用，退回 AWS Terrarium"})
+    return await _trace_with(dem_source.AWS, lon, lat, emit, [note])
+
+
 @router.get("/rain-path")
 async def rain_path(lon: float = Query(..., ge=-180, le=180), lat: float = Query(..., ge=-85, le=85),
-                    z: int = Query(12, ge=10, le=13)):
+                    z: int | None = Query(None, ge=10, le=13, description="指定则强制用 AWS 该缩放级别（旧参数）"),
+                    dem: str = Query("auto", pattern="^(auto|aws)$", description="auto=有 Mapterhorn 高精度覆盖就用它；aws=强制 AWS")):
     """一滴雨落在 (lon,lat)，沿 DEM 最陡下降方向流到哪里。"""
     try:
-        return await _run_trace(lon, lat, z)
+        return await _run_trace(lon, lat, z, prefer=dem)
     except TraceFailure as f:
         return client_error({"error": str(f)}) if f.client else upstream_error({"error": str(f)})
 
@@ -570,7 +608,8 @@ def _line(obj: dict) -> bytes:
 
 @router.get("/rain-path/stream")
 async def rain_path_stream(lon: float = Query(..., ge=-180, le=180), lat: float = Query(..., ge=-85, le=85),
-                           z: int = Query(12, ge=10, le=13)):
+                           z: int | None = Query(None, ge=10, le=13),
+                           dem: str = Query("auto", pattern="^(auto|aws)$")):
     """NDJSON 事件流：每行一个 JSON。type = progress | result | context | error。"""
     async def gen():
         q: asyncio.Queue = asyncio.Queue()
@@ -589,7 +628,7 @@ async def rain_path_stream(lon: float = Query(..., ge=-180, le=180), lat: float 
         yield _line({"type": "progress", "stage": "dem", "text": "获取 DEM 高程瓦片"})
         result: dict | None = None
         try:
-            async for tag, payload in pump(_run_trace(lon, lat, z, emit), "result"):
+            async for tag, payload in pump(_run_trace(lon, lat, z, emit, dem), "result"):
                 yield _line(payload)
                 if tag == "done":
                     result = payload

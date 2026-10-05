@@ -11,9 +11,18 @@ from app.api.router import api_v1_router
 from app.api.websocket import start_listeners, ws_router
 from app.config import settings
 from app.core.database import engine
+from app.core import httpx_tuning
 from app.core.redis import close_redis, redis_client
 from app.services.aisstream import ais_service
 from app.services.track_recorder import track_recorder
+
+
+import sys as _sys
+
+# 雨滴流向等纯 Python CPU 循环跑在工作线程里时，默认 5 ms 的 GIL 切换间隔会让事件循环线程每次拿锁都排队，
+# 实测同进程其他接口延迟从 ~30 ms 涨到 ~800 ms；调小到 0.5 ms 让出得更勤。
+_sys.setswitchinterval(0.0005)
+httpx_tuning.install()   # 每个 AsyncClient() 不再各自花 ~1 s 同步加载 CA 包（见模块说明）
 
 
 @asynccontextmanager

@@ -33,6 +33,7 @@ const CATEGORIES: SourceCategory[] = [
     icon: "basemap", title: "底图与影像",
     items: [
       { name: "CARTO / ESRI / OSM", note: "暗色·Positron·卫星影像·地形·标准底图，免密钥" },
+      { name: "Mapterhorn 地形瓦片", note: "有高精度覆盖的地区（日本/欧洲/美国部分地区）自动用于分层设色与雨滴流向，© Mapterhorn；免费公共端点，无公开限流/SLA，覆盖外与中国境内退回 AWS" },
       { name: "AWS Terrain Tiles（Mapzen Terrarium）", note: "全球 DEM，供 2D 地形阴影、分层设色地形与雨滴流向使用，免密钥，海底部分分辨率较粗" },
       { name: "OpenStreetMap / Overpass + Nominatim（雨滴流向）", note: "沿流路匹配命名河流/溪/运河与湖/水库/池塘，行政区反查；按就近要素推断，OSM 缺数据处会缺失或误配，Nominatim 限速 1 次/秒" },
       { name: "Sentinel-2 无云合成（EOX）", note: "约 10m 分辨率，免密钥，非商用" },

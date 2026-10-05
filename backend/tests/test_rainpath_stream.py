@@ -1,13 +1,23 @@
 import json
 
 import numpy as np
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1 import rainpath as api
+from app.services import dem_source
 from app.services import rainpath_river as rr
 
 Z = 12
+
+
+@pytest.fixture(autouse=True)
+def _aws_by_default(monkeypatch):
+    """默认不去探测 Mapterhorn 覆盖（不联网）；需要的用例自己覆盖 _pick_source。"""
+    async def pick(prefer, lon, lat):
+        return dem_source.AWS
+    monkeypatch.setattr(api, "_pick_source", pick)
 
 
 def _tile(tx, ty):
@@ -16,7 +26,7 @@ def _tile(tx, ty):
 
 
 def _client(monkeypatch, ctx=None, coast=True, tile_fn=None, ways=None):
-    async def fake_tile(_c, z, x, y):
+    async def fake_tile(_c, z, x, y, src=None):
         return (tile_fn or _tile)(x, y)
 
     async def fake_load(net, cell):
@@ -67,7 +77,7 @@ def test_stream_emits_progress_then_result_then_context(monkeypatch):
 
 
 def test_stream_error_event_on_no_data(monkeypatch):
-    async def none_tile(_c, z, x, y):
+    async def none_tile(_c, z, x, y, src=None):
         return False
     monkeypatch.setattr(api, "_get_tile", none_tile)
     app = FastAPI()
@@ -144,3 +154,98 @@ def test_lowland_without_any_river_stops_honestly(monkeypatch):
     assert d.status_code in (200, 400)
     if d.status_code == 200:
         assert j["stop"] == "lowland_flat"
+
+
+# ───────────── Mapterhorn（512 px）选源与回退 ─────────────
+
+def _mh_tile(tx, ty):
+    gx, _ = np.meshgrid(np.arange(512) + tx * 512, np.arange(512) + ty * 512)
+    return np.maximum(2400 - gx, 0).astype(np.float32)
+
+
+def _mh_client(monkeypatch, covered_x_max=None, picked=True):
+    """picked=True：_pick_source 返回 Mapterhorn；covered_x_max：Mapterhorn 瓦片 x 超过它就 404（False）。"""
+    async def fake_tile(_c, z, x, y, src=None):
+        if src is not None and src.name == "mapterhorn":
+            if covered_x_max is not None and x > covered_x_max:
+                return False
+            return _mh_tile(x, y)
+        return _tile(x, y)
+
+    async def pick(prefer, lon, lat):
+        return dem_source.mapterhorn_source() if picked and prefer != "aws" else dem_source.AWS
+
+    async def fake_coast(_lon, _lat):
+        return True
+
+    async def fake_load(net, cell):
+        net.add_ways([], cell)
+
+    monkeypatch.setattr(api, "_get_tile", fake_tile)
+    monkeypatch.setattr(api, "_pick_source", pick)
+    monkeypatch.setattr(api, "_coast_near", fake_coast)
+    monkeypatch.setattr(api, "_NET", rr.RiverNet())
+    monkeypatch.setattr(api, "_load_cell", fake_load)
+    app = FastAPI()
+    app.include_router(api.router)
+    return TestClient(app)
+
+
+def _mh_start():
+    from app.services import rainpath as rp
+    return rp.pixel_to_lonlat(700.5, 1_500_000.5, 13, 512)
+
+
+def test_mapterhorn_512px_tiles_trace_to_the_sea_and_report_source(monkeypatch):
+    lon, lat = _mh_start()
+    d = _mh_client(monkeypatch).get("/terrain/rain-path", params={"lon": lon, "lat": lat}).json()
+    assert d["stop"] == "sea"
+    assert d["dem"]["name"] == "mapterhorn" and d["dem"]["tile_size"] == 512 and d["dem"]["zoom"] == 13
+    assert "Mapterhorn" in d["dem"]["source"] and not d["notes"]
+    # 长度按 512 像素的地面分辨率换算：z13/512 ≈ 9.6 m/像素（×cos 纬度），东向约 1700 像素
+    from app.services import rainpath as rp
+    expect_km = 1700 * rp.metres_per_pixel(lat, 13, 512) / 1000
+    assert abs(d["length_km"] - expect_km) / expect_km < 0.1
+
+
+def test_mapterhorn_coverage_edge_falls_back_to_aws_with_a_note(monkeypatch):
+    lon, lat = _mh_start()
+    d = _mh_client(monkeypatch, covered_x_max=2).get("/terrain/rain-path", params={"lon": lon, "lat": lat}).json()
+    assert d["dem"]["name"] == "aws" and d["dem"]["tile_size"] == 256
+    assert any("退回 AWS" in n for n in d["notes"])
+    assert d["stop"] in ("sea", "sea_unverified", "lowland", "lowland_flat", "sink", "max_steps")
+
+
+def test_dem_aws_forces_aws_even_when_mapterhorn_is_available(monkeypatch):
+    lon, lat = _mh_start()
+    d = _mh_client(monkeypatch).get("/terrain/rain-path", params={"lon": lon, "lat": lat, "dem": "aws"}).json()
+    assert d["dem"]["name"] == "aws"
+
+
+def test_legacy_z_param_means_aws_at_that_zoom(monkeypatch):
+    lon, lat = _mh_start()
+    d = _mh_client(monkeypatch).get("/terrain/rain-path", params={"lon": lon, "lat": lat, "z": 12}).json()
+    assert d["dem"]["name"] == "aws" and d["dem"]["zoom"] == 12
+
+
+def test_mapterhorn_tiles_are_cached_separately_from_aws(monkeypatch):
+    api._TILES.clear()
+    import asyncio
+    calls = []
+
+    class R:
+        status_code = 200
+        content = b"x"
+        def raise_for_status(self): pass
+
+    class C:
+        async def get(self, url):
+            calls.append(url)
+            return R()
+
+    monkeypatch.setattr(api, "decode_terrarium", lambda b, size=256: np.zeros((size, size), dtype=np.float32))
+    mh = dem_source.mapterhorn_source()
+    a1 = asyncio.run(api._get_tile(C(), 13, 1, 1, mh))
+    a2 = asyncio.run(api._get_tile(C(), 13, 1, 1, dem_source.AWS))
+    assert a1.shape == (512, 512) and a2.shape == (256, 256)
+    assert calls[0].startswith("https://tiles.mapterhorn.com/13/1/1.webp") and "amazonaws" in calls[1]

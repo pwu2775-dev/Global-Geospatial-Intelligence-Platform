@@ -35,23 +35,23 @@ class NoData(Exception):
     pass
 
 
-def lonlat_to_pixel(lon: float, lat: float, z: int) -> tuple[int, int]:
-    n = 256 * (2 ** z)
+def lonlat_to_pixel(lon: float, lat: float, z: int, ts: int = 256) -> tuple[int, int]:
+    n = ts * (2 ** z)
     lat = max(-85.05112878, min(85.05112878, lat))
     px = (lon + 180) / 360 * n
     py = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
     return int(px), int(py)
 
 
-def pixel_to_lonlat(px: float, py: float, z: int) -> tuple[float, float]:
-    n = 256 * (2 ** z)
+def pixel_to_lonlat(px: float, py: float, z: int, ts: int = 256) -> tuple[float, float]:
+    n = ts * (2 ** z)
     lon = px / n * 360 - 180
     lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * py / n))))
     return lon, lat
 
 
-def metres_per_pixel(lat: float, z: int) -> float:
-    return 156543.03392 * math.cos(math.radians(lat)) / (2 ** z) * (256 / 256)
+def metres_per_pixel(lat: float, z: int, ts: int = 256) -> float:
+    return 156543.03392 * math.cos(math.radians(lat)) / (2 ** z) * (256 / ts)
 
 
 @dataclass
@@ -60,17 +60,19 @@ class TraceState:
     visited: set = field(default_factory=set)
     pits: int = 0
     stop: str | None = None
+    ts: int = 256                                      # 瓦片边长（像素），summarize 换算经纬度/米用
     water: dict = field(default_factory=dict)  # (px,py) → True=海(大片≤0 m) / False=小水体(河/湖面)
 
 
 def _elev(tiles: dict, px: int, py: int) -> float:
-    key = (px // TILE, py // TILE)
+    ts = tiles.get("ts", TILE)       # tiles 里可带 "ts" 记录瓦片边长（Mapterhorn 是 512），缺省 256
+    key = (px // ts, py // ts)
     t = tiles.get(key)
     if t is None:
         raise NeedTile(key)
     if t is False:  # 取不到的瓦片（404 等）
         raise NoData()
-    return float(t[py % TILE, px % TILE])
+    return float(t[py % ts, px % ts])
 
 
 def _spill(tiles: dict, z: int, sx: int, sy: int, e0: float) -> list[tuple[int, int]] | None:
@@ -193,12 +195,12 @@ def summarize(state: TraceState, z: int) -> dict:
         keep.append(pts[-1])
     coords = []
     for px, py, e in keep:
-        lon, lat = pixel_to_lonlat(px + 0.5, py + 0.5, z)
+        lon, lat = pixel_to_lonlat(px + 0.5, py + 0.5, z, state.ts)
         coords.append([round(lon, 6), round(lat, 6), round(e, 1)])
     length = 0.0
     for a, b in zip(pts, pts[1:]):
-        lat = pixel_to_lonlat(a[0], a[1], z)[1]
-        d = math.hypot(b[0] - a[0], b[1] - a[1]) * metres_per_pixel(lat, z)
+        lat = pixel_to_lonlat(a[0], a[1], z, state.ts)[1]
+        d = math.hypot(b[0] - a[0], b[1] - a[1]) * metres_per_pixel(lat, z, state.ts)
         length += d
     return {
         "coords": coords,

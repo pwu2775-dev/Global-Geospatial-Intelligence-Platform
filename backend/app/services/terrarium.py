@@ -56,11 +56,11 @@ def pick_zoom(bbox: BBox, cols: int) -> int:
     return max(8, min(13, z))
 
 
-def decode_terrarium(png_bytes: bytes) -> np.ndarray:
-    """解码 Terrarium PNG → (256, 256) float32 海拔（米）。"""
+def decode_terrarium(png_bytes: bytes, tile_size: int = TILE_SIZE) -> np.ndarray:
+    """解码 Terrarium 瓦片（PNG/WebP）→ (tile_size, tile_size) float32 海拔（米）。AWS 是 256，Mapterhorn 是 512。"""
     img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
-    if img.size != (TILE_SIZE, TILE_SIZE):
-        raise ValueError(f"Expected 256x256 tile, got {img.size[0]}x{img.size[1]}")
+    if img.size != (tile_size, tile_size):
+        raise ValueError(f"Expected {tile_size}x{tile_size} tile, got {img.size[0]}x{img.size[1]}")
     arr = np.array(img, dtype=np.uint8)
     R = arr[:, :, 0].astype(np.float32)
     G = arr[:, :, 1].astype(np.float32)
