@@ -240,6 +240,47 @@ async def read_local_json(dataset_id: str) -> Any | None:
         return None
 
 
+# 本地 JSON 的原始字节缓存：键为数据集 id，值为 ((mtime_ns, size), 字节 | None)。
+# 不缓存解析后的对象——国界这类 GeoJSON 解析成 Python 对象要几十 MB 内存；接口原样返回文件字节即可。
+# None 表示文件存在但不是合法 JSON（损坏），在文件变化之前不再重复校验。
+_raw_cache: dict[str, tuple[tuple[int, int], bytes | None]] = {}
+
+
+def _load_valid_json_bytes(path: Path) -> bytes | None:
+    try:
+        body = path.read_bytes()
+        json.loads(body)
+    except (OSError, ValueError):
+        return None
+    return body
+
+
+async def read_local_json_bytes(dataset_id: str) -> tuple[bytes, str] | None:
+    """已下载的 JSON 数据集的原始字节 + ETag；没下载过 / 文件损坏返回 None（调用方回退上游）。
+
+    相比 read_local_json（每次读盘+解析成对象，再由 FastAPI 逐层 jsonable_encoder 重新编码，
+    国界 3 MB 实测约 400 ms 且全程占着事件循环），这里只在文件变化时读盘并校验一次，
+    之后请求零解析、零编码，配合 ETag 还能让浏览器 304。
+    """
+    path = local_file_or_none(dataset_id)
+    if path is None:
+        return None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _raw_cache.get(dataset_id)
+    if hit is not None and hit[0] == key:
+        body = hit[1]
+    else:
+        body = await asyncio.to_thread(_load_valid_json_bytes, path)
+        _raw_cache[dataset_id] = (key, body)
+    if body is None:
+        return None
+    return body, f'"{key[0]:x}-{key[1]:x}"'
+
+
 def meta_path(dataset_id: str) -> Path:
     return LOCAL_DATA_DIR / f"{dataset_id}.meta.json"
 
@@ -495,5 +536,6 @@ def delete_dataset(dataset_id: str) -> dict:
     meta_path(dataset_id).unlink(missing_ok=True)
     local_path(dataset_id).with_suffix(".csv").unlink(missing_ok=True)
     _progress.pop(dataset_id, None)
+    _raw_cache.pop(dataset_id, None)
     before.update({"exists": False, "size_bytes": None, "fetched_at": None, "records": None, "state": "absent"})
     return before

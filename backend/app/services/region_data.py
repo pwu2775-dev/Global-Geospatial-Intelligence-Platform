@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
-from app.services import local_data
+from app.services import local_data, region_roads
 
 REGION_PREFIX = "region-"
 MAX_SPAN_DEGREES = 3.0        # 与 /osint/overpass、/osint/elevation-grid 的跨度上限一致
@@ -195,6 +195,7 @@ def _region_dataset(dataset_id: str) -> dict:
         "data_type": spec.id,
         "derived": True,
         "update_reason": meta.get("update_reason"),
+        "warning": meta.get("warning"),
     }
 
 
@@ -221,9 +222,22 @@ async def _build_overpass(dataset_id: str, data_type: str, bbox: Sequence[float]
     invalid = osint_api._validate_overpass_query(query)
     if invalid:
         raise ValueError(f"选区无法通过 Overpass 校验：{invalid}")
+    if data_type == "roads":
+        # 路网体量大：分级 + 分块 + 过大再分（见 region_roads），而不是一次查询撞 8 MB 上限
+        res = await region_roads.fetch_roads(
+            _canonical_bbox(bbox), osint_api._fetch_overpass_json, osint_api._OverpassTooLarge,
+            osint_api._validate_overpass_query, progress)
+        collection = osint_api._overpass_to_geojson({"elements": res["elements"]}, limit=None)
+        path = region_path(dataset_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(path.write_text, json.dumps(collection, ensure_ascii=False), "utf-8")
+        extra = {"osm_base": res["osm_base"], "road_detail": res["detail"].key, "tiles_total": res["tiles_total"],
+                 "tiles_failed": res["tiles_failed"], "truncated": res["truncated"],
+                 "warning": region_roads.warning_text(res)}
+        return path, len(collection["features"]), extra
     progress["message"] = "正在从 Overpass 取数…"
     raw = await osint_api._fetch_overpass_json(query)
-    collection = osint_api._overpass_to_geojson(raw)
+    collection = osint_api._overpass_to_geojson(raw, limit=None)
     path = region_path(dataset_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     await asyncio.to_thread(path.write_text, json.dumps(collection, ensure_ascii=False), "utf-8")

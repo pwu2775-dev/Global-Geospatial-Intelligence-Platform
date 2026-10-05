@@ -15,6 +15,16 @@ from app.api.v1 import humanitarian as hum
 from app.api.v1 import localdata as localdata_api
 from app.api.v1 import osint as osint_api
 from app.services import local_data
+from starlette.requests import Request
+
+
+def _req() -> Request:
+    return Request({"type": "http", "method": "GET", "headers": [], "query_string": b""})
+
+
+def _body(resp):
+    """本地副本现在以原始字节返回（Response）；上游回退仍是 dict。统一成可比较的对象。"""
+    return json.loads(resp.body) if hasattr(resp, "body") else resp
 
 
 # ── osint：行政区划 / 时区 / 空域边界优先读本地副本 ───────────────────────────
@@ -29,7 +39,7 @@ async def test_boundaries_prefers_local_copy(monkeypatch, tmp_path):
         raise AssertionError("有本地副本时不应发起上游请求")
 
     monkeypatch.setattr(osint_api.httpx, "AsyncClient", boom)
-    assert await osint_api.boundaries(level=0) == payload
+    assert _body(await osint_api.boundaries(_req(), level=0)) == payload
 
 
 @pytest.mark.asyncio
@@ -42,7 +52,7 @@ async def test_boundaries_falls_back_to_upstream_without_local_copy(monkeypatch,
     real_client = httpx.AsyncClient
     monkeypatch.setattr(osint_api.httpx, "AsyncClient", lambda **kw: real_client(transport=transport, **kw))
     osint_api._cache.clear()
-    assert await osint_api.boundaries(level=1) == upstream
+    assert _body(await osint_api.boundaries(_req(), level=1)) == upstream
 
 
 @pytest.mark.asyncio
@@ -56,7 +66,7 @@ async def test_boundaries_uses_local_copy_when_upstream_is_down(monkeypatch, tmp
         raise httpx.ConnectError("上游不可达")
 
     monkeypatch.setattr(osint_api.httpx, "AsyncClient", down)
-    assert await osint_api.boundaries(level=1) == payload
+    assert _body(await osint_api.boundaries(_req(), level=1)) == payload
 
 
 @pytest.mark.asyncio
@@ -69,7 +79,7 @@ async def test_airspace_prefers_local_copy(monkeypatch, tmp_path):
         raise AssertionError("有本地副本时不应发起上游请求")
 
     monkeypatch.setattr(osint_api.httpx, "AsyncClient", boom)
-    assert await osint_api.airspace_fir() == payload
+    assert _body(await osint_api.airspace_fir(_req())) == payload
 
 
 # ── humanitarian：国名词典优先读本地副本 ─────────────────────────────────────

@@ -42,6 +42,8 @@ export interface LocalDataset {
   derived?: boolean;
   /** update_available 为 null 时的原因说明，直接展示给用户，不要吞掉 */
   update_reason?: string | null;
+  /** 区域数据集的完整性提示：降级为主干道、部分分块失败、总量截断等（有则必须如实展示） */
+  warning?: string | null;
 }
 
 export interface DatasetProgress {

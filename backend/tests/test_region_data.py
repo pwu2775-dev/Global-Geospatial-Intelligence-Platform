@@ -114,7 +114,7 @@ async def test_region_admin_build_writes_geojson_and_meta(monkeypatch, tmp_path)
 
     seen: dict[str, str] = {}
 
-    async def fake_fetch(query: str) -> dict:
+    async def fake_fetch(query: str, **kw) -> dict:
         seen["query"] = query
         return _ADMIN_RAW
 
@@ -189,7 +189,7 @@ async def test_region_build_failure_sets_readable_progress_error(monkeypatch, tm
     monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
     from app.api.v1 import osint as osint_api
 
-    async def boom(query: str) -> dict:
+    async def boom(query: str, **kw) -> dict:
         raise RuntimeError("Overpass 失败：连接断开")
 
     monkeypatch.setattr(osint_api, "_fetch_overpass_json", boom)
@@ -222,7 +222,7 @@ async def test_regenerate_uses_recorded_selection(monkeypatch, tmp_path):
 
     calls: list[str] = []
 
-    async def fake_fetch(query: str) -> dict:
+    async def fake_fetch(query: str, **kw) -> dict:
         calls.append(query)
         return {"elements": []}
 
@@ -279,3 +279,30 @@ async def test_api_dispatches_region_ids_without_touching_static_registry(monkey
     assert checked["update_available"] is None
     assert (await localdata_api.delete(did))["exists"] is False
     assert region_data.list_region_datasets() == []
+
+
+@pytest.mark.asyncio
+async def test_roads_region_is_tiled_with_detail_level_and_not_truncated_at_8000(monkeypatch, tmp_path):
+    """大选区：按分级分块取、写 meta 说明降级；要素数不再被 _overpass_to_geojson 的 8000 静默截断。"""
+    monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
+    from app.api.v1 import osint as osint_api
+
+    queries: list[str] = []
+
+    async def fake_fetch(query: str, **kw) -> dict:
+        queries.append(query)
+        base = len(queries) * 10_000
+        return {"osm3s": {"timestamp_osm_base": "T"}, "elements": [
+            {"type": "way", "id": base + k, "tags": {"highway": "primary"},
+             "geometry": [{"lon": 113.0, "lat": 23.0}, {"lon": 113.001, "lat": 23.0}]} for k in range(5000)]}
+
+    monkeypatch.setattr(osint_api, "_fetch_overpass_json", fake_fetch)
+    started = region_data.start_region_download("roads", (112.5, 22.5, 114.0, 24.0))   # 跨度 1.5° → 主干道级
+    await region_data._tasks[started["id"]]
+
+    assert len(queries) == 9 and all('"highway"~"^(motorway|trunk|primary|secondary|tertiary)' in q for q in queries)
+    meta = local_data.read_meta(started["id"])
+    assert meta["road_detail"] == "major" and meta["records"] == 45_000 and meta["tiles_failed"] == 0
+    assert "主干道路" in meta["warning"]
+    listed = [d for d in region_data.list_region_datasets() if d["id"] == started["id"]][0]
+    assert listed["warning"] == meta["warning"] and listed["records"] == 45_000

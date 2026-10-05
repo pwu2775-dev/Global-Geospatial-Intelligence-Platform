@@ -13,6 +13,7 @@ import { useState, type CSSProperties } from "react";
 import apiClient from "../../api/client";
 import { useLocalDataStore, type RegionRequest } from "../../store/localDataStore";
 import { useRegionExportStore } from "../../store/regionExportStore";
+import { roadDetailNote } from "../../utils/regionRoads";
 
 const MAX_SPAN_DEG = 3.0;
 
@@ -171,6 +172,9 @@ export default function RegionDownloadSection() {
           "尚未选择区域：搜索地名，或点「在地图上框选」后在地图上拖出矩形（侧栏可折叠）"
         )}
       </div>
+      {selection && !tooBig && types.includes("roads") && (
+        <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 6, lineHeight: 1.6 }}>路网：{roadDetailNote(span)}</div>
+      )}
       {tooBig && (
         <div role="alert" style={{ fontSize: 10, color: "#fbbf24", marginBottom: 6, lineHeight: 1.6 }}>
           选区跨度 {span.toFixed(2)}° 超过 {MAX_SPAN_DEG}° 上限（Overpass 与高程接口的共同限制），请缩小范围后重试。

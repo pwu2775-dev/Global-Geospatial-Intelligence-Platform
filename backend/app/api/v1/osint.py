@@ -8,6 +8,7 @@ and provide RainViewer's latest radar timestamp.
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import re
 import time
@@ -18,7 +19,7 @@ from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, Body, HTTPException, Query, Response
+from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
 from app.api.v1 import osint_data as D
 from app.api.v1._errors import client_error, upstream_error
@@ -122,6 +123,20 @@ async def _cached_get_multi(key: str, urls: list[str], ttl: float):
                 last_exc = exc
                 continue
     raise last_exc or RuntimeError("all mirrors failed")
+
+
+def _etag_matches(header: str | None, etag: str) -> bool:
+    if not header:
+        return False
+    return any(part.strip().removeprefix("W/") == etag for part in header.split(","))
+
+
+def _json_bytes_response(request: Request, body: bytes, etag: str, max_age: int = 3600) -> Response:
+    """原样返回 JSON 字节 + ETag/Cache-Control；If-None-Match 命中返回 304。"""
+    headers = {"ETag": etag, "Cache-Control": f"public, max-age={max_age}"}
+    if _etag_matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
 
 
 async def _local_geojson(dataset_id: str) -> dict | None:
@@ -1330,7 +1345,7 @@ class _OverpassTooLarge(Exception):
     不应触发换镜像重试（换了也大概率还是太大）。"""
 
 
-async def _fetch_overpass_json(query: str) -> dict:
+async def _fetch_overpass_json(query: str, read_timeout: float = 35) -> dict:
     """按镜像顺序尝试，成功后记住可用镜像；全部连通性失败才抛出最后一个异常。"""
     global _overpass_ok_mirror
     order = ([_overpass_ok_mirror] if _overpass_ok_mirror else []) + [
@@ -1340,7 +1355,7 @@ async def _fetch_overpass_json(query: str) -> dict:
     async with _overpass_slots:
         for url in order:
             try:
-                async with httpx.AsyncClient(timeout=35) as client:
+                async with httpx.AsyncClient(timeout=read_timeout) as client:
                     async with client.stream(
                         "POST", url, data={"data": query}, headers={"User-Agent": "GGIP/1.0"},
                     ) as response:
@@ -1360,7 +1375,7 @@ async def _fetch_overpass_json(query: str) -> dict:
     raise last_exc or httpx.HTTPError("Overpass 无可用镜像")
 
 
-def _overpass_to_geojson(data: dict) -> dict:
+def _overpass_to_geojson(data: dict, limit: int | None = 8000) -> dict:
     """把 Overpass 的 elements 转成 GeoJSON FeatureCollection。
 
     从 /overpass 端点提取出来，供「区域数据集」复用——两处必须用同一套转换规则
@@ -1368,7 +1383,7 @@ def _overpass_to_geojson(data: dict) -> dict:
     「区域数据导出」和「下载到本地」两条路径上会得到不同的几何。
     """
     feats = []
-    for el in data.get("elements", [])[:8000]:
+    for el in (data.get("elements", []) if limit is None else data.get("elements", [])[:limit]):
         t = el.get("type")
         tags = el.get("tags", {}) or {}
         if t == "node" and el.get("lat") is not None:
@@ -2130,13 +2145,13 @@ async def point_terrain(lat: float = Query(...), lon: float = Query(...)):
 # ── 行政区划边界（Natural Earth，公有领域）──────────────────────────────────────
 
 @router.get("/boundaries")
-async def boundaries(level: int = Query(0, ge=0, le=1)):
+async def boundaries(request: Request, level: int = Query(0, ge=0, le=1)):
     """行政区划边界 GeoJSON（Natural Earth 50m）。level=0 国界 / level=1 一级行政区。
     属性含多语言名(NAME_ZH/NAME_EN 或 name_zh/name)。缓存 7 天。"""
     f = "ne_50m_admin_0_countries" if level == 0 else "ne_50m_admin_1_states_provinces"
-    local = await _local_geojson("ne-admin0" if level == 0 else "ne-admin1")
+    local = await local_data.read_local_json_bytes("ne-admin0" if level == 0 else "ne-admin1")
     if local is not None:
-        return local
+        return _json_bytes_response(request, *local)
     # jsDelivr 镜像优先（部分网络下 raw.githubusercontent.com 不可达），再退回 GitHub raw
     urls = [
         f"https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/{f}.geojson",
@@ -2222,13 +2237,41 @@ def _tz_offset_seconds(tzid: str | None) -> float | None:
     return offset.total_seconds() if offset is not None else None
 
 
+_tz_local_cache: dict[str, bytes] = {}
+
+
+def _build_tz_bytes(body: bytes) -> bytes:
+    raw = json.loads(body)
+    feats = []
+    for f in raw.get("features") or []:
+        props = dict(f.get("properties") or {})
+        props["utc_offset_seconds"] = _tz_offset_seconds(props.get("tzid"))
+        feats.append({**f, "properties": props})
+    out = {"type": "FeatureCollection", "features": feats,
+           "meta": {"source": "simplified-timezone-boundaries", "count": len(feats)}}
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 @router.get("/timezones")
-async def timezone_boundaries():
+async def timezone_boundaries(request: Request):
     """全球时区区划边界(简化版 IANA tzid 多边形，406 个)。数据来自
     dejurin/simplified-timezone-boundaries（基于 evansiroky/timezone-boundary-builder
     简化而来，MIT 协议），边界几何缓存 7 天；每个要素附带当前 UTC 偏移量
     (zoneinfo 现算，随夏令时变化，不随边界几何一起缓存)，供前端按偏移量分色。"""
-    raw = await _local_geojson("timezone-boundaries")
+    local = await local_data.read_local_json_bytes("timezone-boundaries")
+    if local is not None:
+        # 每个要素的 UTC 偏移随夏令时变化，所以不能原样返回文件；但整份结果按「文件版本 + 当前小时」缓存成字节，
+        # 一小时内只算一次（原先每次请求都重新解析 + 建 406 个要素 + 编码）。
+        body, file_etag = local
+        hour = int(time.time() // 3600)
+        etag = f'{file_etag[:-1]}-h{hour}"'
+        cached = _tz_local_cache.get(etag)
+        if cached is None:
+            cached = await asyncio.to_thread(_build_tz_bytes, body)
+            _tz_local_cache.clear()
+            _tz_local_cache[etag] = cached
+        return _json_bytes_response(request, cached, etag, max_age=600)
+    raw = None
     if raw is None:
         urls = [
             "https://cdn.jsdelivr.net/gh/dejurin/simplified-timezone-boundaries@main/output.geojson",
@@ -2250,12 +2293,12 @@ async def timezone_boundaries():
 
 
 @router.get("/airspace")
-async def airspace_fir():
+async def airspace_fir(request: Request):
     """全球航空空域区划：FIR/UIR 边界(VATSpy Data Project, GeoJSON, 约1038个)。
     属性含 id(FIR代码)/region/division/oceanic 及 label_lon/label_lat 标注坐标。"""
-    local = await _local_geojson("vatsim-boundaries")
+    local = await local_data.read_local_json_bytes("vatsim-boundaries")
     if local is not None:
-        return local
+        return _json_bytes_response(request, *local)
     urls = [
         "https://cdn.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",
         "https://fastly.jsdelivr.net/gh/vatsimnetwork/vatspy-data-project@master/Boundaries.geojson",

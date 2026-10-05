@@ -186,6 +186,18 @@ describe("LocalDataPanel", () => {
     expect(card.queryByText(/约 0 MB/)).toBeNull();
   });
 
+  it("区域路网被降级/分块失败/截断时，卡片如实展示 warning；没有 warning 时不显示", async () => {
+    await mount([
+      ds({ id: "region-roads-warn", name: "珠三角 · 路网", group: "region", derived: true, data_type: "roads",
+        bbox: [112.5, 22.5, 114, 24], exists: true, state: "ready",
+        warning: "选区较大，仅包含「主干道路」；2/9 个分块取数失败，对应位置缺路" }),
+      ds({ id: "region-roads-ok", name: "小区 · 路网", group: "region", derived: true, data_type: "roads",
+        bbox: [113, 23, 113.1, 23.1], exists: true, state: "ready", warning: null }),
+    ]);
+    expect(within(screen.getByTestId("ds-region-roads-warn")).getByText(/注意：选区较大，仅包含「主干道路」/)).toBeTruthy();
+    expect(within(screen.getByTestId("ds-region-roads-ok")).queryByText(/注意：/)).toBeNull();
+  });
+
   it("区域数据未生成时按钮是「生成到本地」，且汇总把它算进可下载条目", async () => {
     await mount([ds({
       id: "region-elevation-xyz", name: "选区 · 高程网格", group: "region", derived: true,

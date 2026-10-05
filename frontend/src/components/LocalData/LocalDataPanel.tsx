@@ -162,6 +162,9 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       </Row>
       <Row k="更新状态"><UpdateStatus d={d} /></Row>
       <Row k="上次检查">{d.last_checked_at ? `${localTime(d.last_checked_at)}（${relativeTime(d.last_checked_at)}）` : "从未检查"}</Row>
+      {isRegion && d.exists && d.warning && (
+        <div role="note" style={{ fontSize: 9.5, color: "#fbbf24", marginTop: 4, lineHeight: 1.6 }}>注意：{d.warning}</div>
+      )}
       {isRegion && d.exists && d.update_available === null && d.update_reason && (
         // 派生数据无法判断更新时的原因要如实展示，不能只留一个"未检查"让人以为是没点
         <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6 }}>{d.update_reason}</div>

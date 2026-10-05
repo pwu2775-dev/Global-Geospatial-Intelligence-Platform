@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from app.api.v1 import osint
 
+from starlette.requests import Request
+
+
+def _req() -> Request:
+    return Request({"type": "http", "method": "GET", "headers": [], "query_string": b""})
+
 
 def test_tz_offset_seconds_known_zone():
     # Asia/Shanghai 没有夏令时，偏移量恒为 +8h，不随日期变化——适合做稳定断言
@@ -30,7 +36,7 @@ async def test_timezone_boundaries_route_enriches_offset(monkeypatch):
 
     monkeypatch.setattr(osint, "_cached_get_multi", fake_cached_get_multi)
 
-    result = await osint.timezone_boundaries()
+    result = await osint.timezone_boundaries(_req())
 
     assert len(result["features"]) == 2
     shanghai = next(f for f in result["features"] if f["properties"]["tzid"] == "Asia/Shanghai")
@@ -46,5 +52,5 @@ async def test_timezone_boundaries_route_returns_502_on_upstream_failure(monkeyp
 
     monkeypatch.setattr(osint, "_cached_get_multi", fail)
 
-    result = await osint.timezone_boundaries()
+    result = await osint.timezone_boundaries(_req())
     assert result.status_code == 502
