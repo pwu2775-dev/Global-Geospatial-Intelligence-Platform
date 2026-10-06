@@ -2,10 +2,11 @@
 
 import { Cartesian2, Cartesian3, Cartographic, Math as CMath, type Viewer } from "cesium";
 import type { CesiumView } from "../../utils/cesium/cameraState";
+import { targetOrientation } from "../../utils/cesium/targetOrientation";
 
 /**
  * 读取当前 Cesium 视角：屏幕中心与椭球的交点作为目标点，
- * 相机到目标点的距离为 range，heading/pitch 取相机自身的（弧度）。
+ * 相机到目标点的距离为 range，heading/pitch 在目标点的东/北/天坐标系读取（弧度）。
  * 中心打在天空/椭球外（拿不到交点）时退化为相机正下方点 + 相机高度作为 range。
  */
 export function readCesiumView(viewer: Viewer): CesiumView | null {
@@ -21,8 +22,7 @@ export function readCesiumView(viewer: Viewer): CesiumView | null {
       lon: CMath.toDegrees(carto.longitude),
       lat: CMath.toDegrees(carto.latitude),
       range: Math.max(1, Cartesian3.distance(camera.positionWC, hit)),
-      heading: camera.heading,
-      pitch: camera.pitch,
+      ...targetOrientation(hit, camera.directionWC, camera.upWC),
     };
   }
   const pos = camera.positionCartographic;

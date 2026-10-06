@@ -2,6 +2,7 @@
 
 import { notchesFromWheel, smoothStep, ZOOM_PER_NOTCH } from "../../utils/cesium/wheelZoom";
 import { cursorRotation } from "../../utils/cesium/cursorRotation";
+import { boundedForward } from "../../utils/cesium/zoomBounds";
 import {
   CameraEventType, Cartesian2, Cartesian3, Color, ImageryLayer, Matrix3, Matrix4, PointPrimitiveCollection, Rectangle, SingleTileImageryProvider,
   SkyBox, TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
@@ -197,15 +198,12 @@ function installWheelZoom(viewer: Viewer): () => void {
     const center = pickEll(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2));
     const d = center ? Cartesian3.distance(cam.positionWC, center) : (cam.positionCartographic?.height ?? 0);
     const forward = d * (1 - Math.exp(step));   // 正 = 推近
-    cam.moveForward(forward);
     const carto = cam.positionCartographic;
     const ground = (carto && scene.globe.getHeight(carto)) ?? 0;
-    if (carto && ((forward > 0 && carto.height - ground < MIN_HEIGHT) || (forward < 0 && carto.height > MAX_HEIGHT))) {
-      cam.moveBackward(forward);   // 越界：撤回这一步并停止
-      remaining = 0;
-    } else {
-      keepUnderCursor();
-    }
+    const allowed = boundedForward(cam.positionWC, cam.directionWC, forward, ground + MIN_HEIGHT, MAX_HEIGHT, ellipsoid);
+    cam.moveForward(allowed);
+    if (Math.abs(allowed - forward) > 1e-6) remaining = 0;
+    keepUnderCursor();
     scene.requestRender();
     if (Math.abs(remaining) > 1e-4) raf = requestAnimationFrame(frame);
   };
