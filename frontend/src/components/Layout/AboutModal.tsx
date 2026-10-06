@@ -8,7 +8,7 @@ import { X } from "lucide-react";
 import FadeModal from "../common/FadeModal";
 
 const SOURCE_GROUPS: { title: string; items: string[] }[] = [
-  { title: "地图与地理基础", items: ["MapTiler", "Esri", "CARTO", "NASA GIBS", "EOX Sentinel-2", "Esri Wayback 历史影像", "OpenStreetMap / Overpass", "Natural Earth", "Nominatim", "天地图", "Bing Maps"] },
+  { title: "地图与地理基础", items: ["MapTiler", "Esri", "CARTO", "NASA GIBS", "EOX Sentinel-2", "Esri Wayback 历史影像", "OpenStreetMap / Overpass", "Natural Earth", "Nominatim", "天地图", "Bing Maps", "Mapterhorn / AWS 地形", "PROJ EGM96（三维高程基准）", "CesiumJS"] },
   { title: "航空", items: ["OpenSky Network", "adsb.lol", "airplanes.live", "VATSIM", "LiveATC", "adsbdb"] },
   { title: "海事", items: ["AISStream.io", "IMF PortWatch", "海图航标 (seamarks)"] },
   { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GOES / Himawari 静止卫星 (NASA GIBS)", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "USGS 地震", "Smithsonian 火山"] },
@@ -48,7 +48,8 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
           在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现航空、
           海事、气象海洋、灾害、经济、开源情报（OSINT）、网络情报（RECON）与广播电视等
           多域信息，并提供战术标绘（军标、路径、选区）与测量分析工具。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS
-          渲染动态图层。核心功能无需任何第三方账号即可运行，部分高级图层需免费 API 密钥
+          渲染动态图层；另有与之互斥的 Cesium 三维工作区（实验性原型、仍很粗糙，交互与画面都有明显缺陷；侧栏「视图模式」进入，
+          仅接入底图、地形、三维建筑、航空器与航天器，其余图层仅二维可用）。核心功能无需任何第三方账号即可运行，部分高级图层需免费 API 密钥
           （见左侧「密钥」面板）。
         </div>
 

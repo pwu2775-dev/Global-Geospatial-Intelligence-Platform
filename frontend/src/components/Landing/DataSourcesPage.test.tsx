@@ -35,6 +35,22 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/实时 ADS-B 位置/)).toBeTruthy();
   });
 
+  it("三维 Cesium 原型用到的数据源都登记了（含诚实的局限说明），已有的 Mapterhorn/AWS 条目仍在", () => {
+    render(<DataSourcesPage />);
+    // 既有，不能被挤掉
+    expect(screen.getByText("Mapterhorn 地形瓦片")).toBeTruthy();
+    expect(screen.getByText("AWS Terrain Tiles（Mapzen Terrarium）")).toBeTruthy();
+    // 新增
+    expect(screen.getByText(/EGM96 大地水准面/)).toBeTruthy();
+    expect(screen.getByText(/Esri Canvas/)).toBeTruthy();
+    expect(screen.getByText(/Natural Earth II/)).toBeTruthy();
+    expect(screen.getByText(/银河星空全景/)).toBeTruthy();
+    expect(screen.getByText(/陆地掩膜/)).toBeTruthy();
+    // 局限必须写明：CARTO 栅格占位图、星空素材授权未核实
+    expect(screen.getByText(/API KEY REQUIRED/)).toBeTruthy();
+    expect(screen.getByText(/素材由项目维护者提供，授权未在项目内核实/)).toBeTruthy();
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     render(<DataSourcesPage />);
     const buttons = screen.getAllByText("返回首页");

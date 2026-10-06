@@ -8,7 +8,7 @@
 
 ## 概述
 
-GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现多域态势。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS 5（含原生自定义 WebGL 图层）渲染 100+ 动态图层。界面为纯中文、军工/情报系统风格，无第三方账号即可运行核心功能（部分高级图层需免费 API 密钥）。
+GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现多域态势。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS 5（含原生自定义 WebGL 图层）渲染 100+ 动态图层，并提供与之互斥的 **Cesium 三维工作区（原型）**（见下文）。界面为纯中文、军工/情报系统风格，无第三方账号即可运行核心功能（部分高级图层需免费 API 密钥）。
 
 - 前端：`http://localhost:5173`
 - 后端 API 与文档：`http://localhost:8000/docs`
@@ -32,6 +32,17 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 2D 平面与 3D 球面（globe）投影；类 Google Earth 导航（右键拖动缩放、按住中键旋转/俯仰）
 - **一键「谷歌地球模式」**：三维地球 + 卫星影像 + 三维地形 + 大气辉光/星空/晨昏线组合；
   大气辉光、星空（银河带走向/色温/闪烁）与晨昏暮光带在「外观 → 三维视效」均有独立开关
+- **Cesium 三维工作区（原型，实验性，仍很粗糙，不建议用于正式场景）**：目前只是验证"二维 + 三维双引擎"路线可行的毛坯，
+  **未达到日常可用的完成度**。已知的突出问题：交互手感仍明显不如谷歌地球（用户反馈"手感糟糕"，具体动作待定位）；航空器图标是始终正对镜头的
+  广告牌，倾斜视角下像"贴在镜头前"，真实三维模型/平放图标方案未做；高程基准与地形的修复（见下）尚未经用户在真实场景验收；底图放大先糊后清。
+  侧栏「视图模式」→「三维 Cesium（原型）」进入，与 MapLibre 工作区**互斥**（同一时刻只挂一个引擎，
+  刷新后回到 MapLibre；顶部「返回二维」切回，视角双向交接，倾斜/方位一并带走）。CesiumJS 固定 1.146.0，不使用 Cesium ion。
+  已接入：底图（Esri 深/浅灰、街道、卫星与 OSM；CARTO 栅格瓦片现仅返回占位图，故三维里用 Esri 近似）、**三维地形**（Terrarium 高程经纬度瓦片，
+  源数据 Mapterhorn z12，覆盖两极）、**PLATEAU / OSM2World 3D Tiles**、**航空器**（真实高度 + 竖直线，点击沿用右侧详情）、**在轨航天器**（SGP4 推算 + 选中轨迹）。
+  高度统一为椭球高：地形与飞机的海拔加 EGM96 大地水准面起伏（东京约 +37 m），否则建筑会悬空。星空用 HDRI 转出的银河天空盒 + 锐利点状星；
+  滚轮缩放对标谷歌地球（每格 ×0.87、平滑、光标下地点不动、视角不歪）。三维内有独立的「三维图层与底图」面板，**其余图层仅在二维可用**。
+  已知限制：栅格底图放大时会先糊后清（谷歌地球用矢量，不糊）；气压高度未按当地气压修正；两极影像为 Natural Earth II / 纯色垫底，与底图有接缝；
+  中键倾斜与 Shift+左键环视未经自动化验证，惯性未与谷歌地球校准；二维分析工具（测量/框选统计/推演等）不在三维内。三维性能未做系统对照，不宣称优于二维。
 - 真实太阳位置晨昏线（夜半球变暗，含晨昏蒙影带）、**太阳直射点**（此刻太阳位于天顶的位置，含未来 24 小时日下点
   轨迹，点击查看赤纬与距回归线距离；客户端天文计算，精度约 0.1°，每 30 秒更新）、经纬网 / UTM / MGRS 军用格网
 - **雨滴流向**（图层「地形」组）：地图上右键任意陆地位置 →「雨滴流向何处」，一滴雨沿 DEM 最陡下降方向（D8，洼地按最低鞍点穿越）
@@ -134,10 +145,13 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 
 **气象与海洋**
 - 气象覆盖瓦片（云/降水/温度/气压，OpenWeatherMap）
-- 风场粒子动画、海流粒子动画、波浪粒子动画
+- 风场粒子动画、海流粒子动画、波浪粒子动画：三者共用一套粒子引擎——固定 1/60 秒步长（流速、彗尾长度不再随显示器刷新率变化）、
+  全页单 rAF 调度（地图在动时满帧、静止降到约 30 Hz）、按每帧耗时自适应粒子数；颜色/线宽/透明度随流速变化，色阶是固定物理量程（风 0–90 km/h、
+  海流 0–2 m/s、浪高 0–5 m），图例与粒子同一套。**海流/海浪不会窜到陆地**（`/weather/land-mask`，Natural Earth 国家面栅格化的 0.25° 陆地位图，
+  陆地占比 34.5 % 对真实约 29 %，海岸像素算作陆地，偏保守）。流场网格仍是后端固定 12×12 点，所以"够细"（对标 windy / earth.nullschool）需要换 GFS/HYCOM 数据源 + WebGL 粒子，尚未做
 - 天气预警、气象图（Meteogram）、热力图
 - **静止卫星云图**（图层「静止卫星云图」）：GOES-East / GOES-West / Himawari-9（葵花）的真彩色（GOES）、可见光、干净红外、
-  空气质量合成（Air Mass）产品，最近 1/3/6 小时每 10 分钟一帧，可播放/暂停/逐帧/调速，未加载完的帧播放时等待而不跳空白；
+  空气质量合成（Air Mass）产品，最近 1/3/6 小时每 10 分钟一帧，可播放/暂停/逐帧/调速，未加载完的帧播放时等待而不跳空白；暂停时只加载当前帧及前后各一帧（点播放才预加载全部，少发请求、省带宽与内存）；
   数据取自 NASA GIBS（网络墨卡托 WMTS，免密钥，相对拍摄约 1 小时延迟，非实时；GIBS 无 Sandwich、水汽、Meteosat）
 - 海冰范围（NASA GIBS）、潮汐站与实时潮位（NOAA CO-OPS）、气旋/台风路径（ArcGIS Active Hurricanes 主源，GDACS 回退）；
   **热带气旋详情面板**：所在海域与编号、首次观测/已持续、中心气压、24 小时强度变化（≥55 km/h 标「快速增强」）、
@@ -378,6 +392,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 |------|------|
 | 前端 | React 18 + TypeScript + Vite |
 | 地图 | MapLibre GL JS 5（球面投影 + 原生自定义 WebGL 图层）+ deck.gl（立体路网叠加）+ milsymbol（战术标绘军标）+ satellite.js + mgrs |
+| 三维（原型） | CesiumJS 1.146.0（精确锁版本，懒加载 chunk，不使用 ion；静态资源经 Vite 内联插件在 `/cesium/` 提供） |
 | 播放 | hls.js（HLS/.m3u8 音视频流） |
 | 图标 | lucide-react（树摇 ESM） |
 | 状态 | Zustand（含 persist 持久化） |
@@ -452,6 +467,7 @@ Global Geospatial Intelligence Platform/
 │       │   ├── Analysis/      密度/覆盖/交通/天文分析区块
 │       │   ├── Activity/      「动态」变化增量面板
 │       │   ├── LocalData/     「本地数据」面板 + 按区域下载区块
+│       │   ├── Cesium/        三维工作区（原型）：CesiumWorkspace/场景/图层控制/飞机·卫星·地形·3D Tiles 图层
 │       │   ├── Climate/ Power/ Keys/ Agent/ Space/ Surveillance/
 │       │   ├── Broadcast/ Economy/ ATC/ Appearance/ Landing/ common/
 │       ├── store/            mapStore/reconStore/dataStore/broadcastStore/
@@ -462,7 +478,9 @@ Global Geospatial Intelligence Platform/
 │       │                    plotStore/plotUiStore（战术标绘）/taiwanAdizStore（台海周边军事活动）/
 │       │                    geoSatStore（静止卫星云图）/hypsoStore（分层设色地形）/
 │       │                    rainPathStore（雨滴流向）/localDataStore（本地数据与区域数据集）/
-│       │                    cameraViewerStore（监控画面查看器）
+│       │                    cameraViewerStore（监控画面查看器）/engineStore（MapLibre↔Cesium 引擎切换）
+│       ├── utils/             particleSim/frameScheduler/flowScales/landMask（粒子引擎）、geoSat、polarCap、
+│       │                    cesium/（相机换算、地形、底图、大地水准面、滚轮缩放等纯函数）
 │       ├── api/ hooks/ styles/ types/
 │       └── ...
 ├── database/            PostGIS 初始化 SQL
@@ -579,6 +597,7 @@ Copy-Item .env.example .env
 | 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询等；监控画面另有 `/cctv`（快照+直播合并）、`/cctv/live`（纯本地直播清单，秒开）、`/cctv/snapshot`（图片代理，附 `download=1` 直接落盘，并「查看即留档」）、`/cctv/history`（列出本平台存档帧 + 该源是否支持上游原生历史）、`/cctv/history/frame`（取存档帧）、`/cctv/history/upstream`（按时刻向上游回溯，目前仅新加坡 LTA）、`DELETE /cctv/history`（清空某相机存档）。图片代理有严格主机白名单（实测种子 + 实时相机清单自我维护），并禁止重定向到白名单外主机 |
 | 雨滴流向 | `/api/v1/terrain` | `/rain-path`（一次性）、`/rain-path/stream`（NDJSON 进度流：progress → result → context）、`POST /rain-path/context`（沿途河流/湖库/行政区，Overpass + Nominatim） |
 | 静止卫星云图 | `/api/v1/weather/geosat` | `/latest`（GIBS 各产品最新可用时刻，读 GetCapabilities 并缓存 10 分钟；瓦片由浏览器直连 GIBS） |
+| 陆地掩膜 | `/api/v1/weather/land-mask` | 0.25° 全球陆地位图原始字节（1440×720，行主序、高位在前，第 0 行北纬 90°；ETag/304，`X-Mask-*` 头给尺寸），供海流/海浪粒子避陆；依赖本地基础数据 `ne_50m_admin_0_countries`，缺失时返回 503 并说明原因 |
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对） |
@@ -593,7 +612,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、Mapterhorn（© Mapterhorn，免费公共地形瓦片，无公开 SLA/限流条款，AWS 兜底）、各地交通局监控快照（TfL 伦敦 / WSDOT 华盛顿州 / 新加坡 LTA / 荷兰 RWS / 台湾公路局 THB / 新西兰 NZTA / 俄勒冈 ODOT / 密歇根 MiDrive / 香港运输署 / 加州 Caltrans / 澳洲 Live Traffic NSW / 安大略 511 / 不列颠哥伦比亚 DriveBC / 卡尔加里开放数据，共 14 个源）、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、Mapterhorn（© Mapterhorn，免费公共地形瓦片，无公开 SLA/限流条款，AWS 兜底）、各地交通局监控快照（TfL 伦敦 / WSDOT 华盛顿州 / 新加坡 LTA / 荷兰 RWS / 台湾公路局 THB / 新西兰 NZTA / 俄勒冈 ODOT / 密歇根 MiDrive / 香港运输署 / 加州 Caltrans / 澳洲 Live Traffic NSW / 安大略 511 / 不列颠哥伦比亚 DriveBC / 卡尔加里开放数据，共 14 个源）、OpenSky Network（含 OAuth2 机场航班）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、PROJ 数据 CDN（EGM96 大地水准面起伏网格，三维高程基准换算）、CesiumJS 自带的 Natural Earth II 全球影像（三维两极垫底）、Esri Canvas 深/浅灰与 World Street Map（三维底图）、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 
@@ -603,6 +622,7 @@ OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）�
 - **广播电台“no available server”**：Radio-Browser 主机偶发不可用，后端已内置多镜像（de2/de1/fr1/nl1/at1）容错。
 - **ATC 席位点击无声**：VATSIM 席位为语音网络（AFV），本身无音频流；点击时会尝试匹配该机场的 LiveATC 音频，LiveATC 以美国及主要机场覆盖为主，其余仅提供频率与 ATIS 文本。
 - **数据库相关报错**：PostGIS/Redis 未启动时后端会降级运行，地图核心功能不受影响。
+- **三维 Cesium 里建筑悬空 / 地形像融化**：判断前者是高程基准不一致（建筑椭球高 vs 地形海拔），已改用 EGM96 统一；后者判断为 AWS 地形 z13 级噪声，已把源数据封顶在 Mapterhorn z12。**这两项修复仅通过单元测试与数据比对，尚未经真实场景完整验收**，若仍异常请反馈具体位置。需要「三维地形」已开。浏览器窗口被遮挡时 Cesium 不渲染（rAF 暂停），切回前台即可。
 - **三维地球看不到星空/大气**：在侧栏「外观 → 三维视效」确认大气辉光与星空开关已开启；星空仅球面投影可见，且需要视野中有球面之外的天区（缩小视图）。晨昏线在「图层 → 环境天象 → 晨昏线」。「谷歌地球模式」会自动打开全套组合。
 
 ---
