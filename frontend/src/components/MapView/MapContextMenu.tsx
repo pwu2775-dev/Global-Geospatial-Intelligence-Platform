@@ -27,8 +27,9 @@ import { useEvacuationStore } from "../../store/evacuationStore";
 import { useRainPathStore } from "../../store/rainPathStore";
 import CoordCopyList from "./CoordCopyList";
 import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
+import { subscribeContextMenu } from "../../utils/contextMenuBus";
 
-interface MenuState { screenX: number; screenY: number; lon: number; lat: number }
+interface MenuState { screenX: number; screenY: number; lon: number; lat: number; engine: "maplibre" | "cesium" }
 
 const MENU_W = 210;
 const SUBMENU_W = 150;
@@ -125,13 +126,32 @@ export default function MapContextMenu() {
       } catch { /* 判断失败时不影响原有行为 */ }
       e.preventDefault();
       const rect = map.getContainer().getBoundingClientRect();
-      setMenu({ screenX: rect.left + e.point.x, screenY: rect.top + e.point.y, lon: e.lngLat.lng, lat: e.lngLat.lat });
+      setMenu({ screenX: rect.left + e.point.x, screenY: rect.top + e.point.y, lon: e.lngLat.lng, lat: e.lngLat.lat, engine: "maplibre" });
       setShowCoords(false);
       setHoverSub(null);
     };
     map.on("contextmenu", onCtx);
     return () => { map.off("contextmenu", onCtx); };
   }, [map]);
+
+  // 三维 Cesium 工作区经事件总线打开/关闭同一个菜单（它自己检测右键点击、相机移动）
+  useEffect(() => subscribeContextMenu(
+    (r) => {
+      if (blockedRef.current) return;
+      setMenu({ screenX: r.screenX, screenY: r.screenY, lon: r.lon, lat: r.lat, engine: r.engine });
+      setShowCoords(false);
+      setHoverSub(null);
+    },
+    () => setMenu(null),
+  ), []);
+
+  // Esc 关闭（二维三维通用）
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") setMenu(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
 
   // 地图移动/缩放/普通左键点击/Esc → 关闭菜单
   useEffect(() => {
@@ -178,11 +198,12 @@ export default function MapContextMenu() {
         {lat.toFixed(5)}°{lat >= 0 ? "N" : "S"}  {lon.toFixed(5)}°{lon >= 0 ? "E" : "W"}
       </div>
 
-      <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => addPin(lon, lat))}>添加图钉</div>
+      {/* 图钉/附近要素统计/雨滴流向依赖二维地图图层，三维 Cesium 里没有对应图层，只在二维显示 */}
+      {menu.engine === "maplibre" && <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => addPin(lon, lat))}>添加图钉</div>}
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>查询该点气象信息</div>
       <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>位置详情（当地时间/广播电视）</div>
-      <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>查询附近要素（半径 5km）</div>
-      <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>雨滴流向何处（沿地形下流）</div>
+      {menu.engine === "maplibre" && <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>查询附近要素（半径 5km）</div>}
+      {menu.engine === "maplibre" && <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>雨滴流向何处（沿地形下流）</div>}
 
       <div style={sepStyle} />
 

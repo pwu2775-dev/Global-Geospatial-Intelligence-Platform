@@ -30,14 +30,16 @@ export default function StatusBar() {
     <div style={{
       position: "absolute",
       bottom: 0,
-      left: "var(--sidebar-w)",
+      // 从屏幕最左边开始：左侧图标条在 status-h 处结束，状态栏若从 sidebar-w 才开始，
+      // 左下角会留出一块 sidebar-w × status-h 的空白角落；文字仍从图标条右侧起排
+      left: 0,
       right: 0,
-      zIndex: 15,
+      zIndex: 14,   // 低于侧栏（15），避免盖住侧栏底部的折叠按钮
       height: "var(--status-h)",
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
-      padding: "0 12px",
+      padding: "0 12px 0 calc(var(--sidebar-w) + 12px)",
       background: "rgba(5, 10, 20, 0.92)",
       borderTop: "1px solid var(--border)",
       backdropFilter: "blur(12px)",

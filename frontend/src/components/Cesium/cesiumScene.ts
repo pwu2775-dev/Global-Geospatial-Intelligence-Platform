@@ -1,84 +1,112 @@
-/** Cesium 场景外观与相机约束：银河天空盒、极冠、缩放范围。由 CesiumWorkspace 在创建 Viewer 后调用。 */
+/** Cesium 场景外观与相机约束：星表星空、极冠、缩放范围。由 CesiumWorkspace 在创建 Viewer 后调用。 */
 
 import { notchesFromWheel, smoothStep, ZOOM_PER_NOTCH } from "../../utils/cesium/wheelZoom";
 import { cursorRotation } from "../../utils/cesium/cursorRotation";
+import { dblClickZoomLn, isClick, keyAction } from "../../utils/cesium/mapControls";
+import { closeContextMenu, openContextMenu } from "../../utils/contextMenuBus";
+import { readCesiumView } from "./cesiumCamera";
 import { boundedForward } from "../../utils/cesium/zoomBounds";
 import {
-  CameraEventType, Cartesian2, Cartesian3, Color, ImageryLayer, Matrix3, Matrix4, PointPrimitiveCollection, Rectangle, SingleTileImageryProvider,
-  SkyBox, TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
+  BillboardCollection, CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, HeadingPitchRange, ImageryLayer, KeyboardEventModifier, Math as CMath,
+  Matrix3, Matrix4, PointPrimitiveCollection, Rectangle, ScreenSpaceEventHandler, ScreenSpaceEventType, SingleTileImageryProvider,
+  TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
 } from "cesium";
 import type { CesiumImagerySpec } from "../../utils/cesium/imagery";
+import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, glowGrid, starStyle } from "../../utils/cesium/starCatalog";
 
 /**
- * 天空盒换成高分辨率银河全景：Cesium 默认天空盒贴图分辨率低，在高分屏上被放大成一团团模糊的斑。
- * 面图由 frontend/scripts/hdri_to_cubemap.py 从等距柱状 HDRI（Starfield.hdr，6000x3000）转出，
- * 每面 2048px，放在 public/skybox/starfield/。天空盒画在大气层之后，低空蓝天会自然盖住它。
+ * 星空（对标 NASA「Eyes on the Solar System」，不用任何星空图片）：
+ *  - 点：真实星表（HYG，约 10 万颗）里不暗于 7.5 等的约 2.6 万颗，按视星等定大小/亮度、按色指数定颜色，画成点图元，永远锐利；
+ *  - 银河：用星表自身的密度算出一张 96×48 的弥散光网格，每格放一个程序生成的柔光点（canvas 径向渐变，不是图片素材）。
+ * 之前用 HDRI 贴图做天空盒，6000 像素宽的全景图在高分屏上被放大约 2 倍，星星必然发糊。
+ * 默认天空盒（低分辨率图片）和月亮（背光时是纯黑圆盘）关掉。
+ * 坐标系：星表是 J2000 赤道系；点集合的模型矩阵用 TEME→地固旋转并平移到相机位置（无视差、永远在无穷远）。
  */
-const SKY = "/skybox/starfield";
-export function installSkyBox(viewer: Viewer): () => void {
-  const scene = viewer.scene;
-  // 月亮默认只受太阳照明（onlySunLighting），背光时就是天上一个纯黑的圆盘；谷歌地球的地球视图也不画月亮
-  if (scene.moon) scene.moon.show = false;
-  const old = scene.skyBox;
-  scene.skyBox = new SkyBox({
-    sources: {
-      positiveX: `${SKY}/px.jpg`, negativeX: `${SKY}/nx.jpg`,
-      positiveY: `${SKY}/py.jpg`, negativeY: `${SKY}/ny.jpg`,
-      positiveZ: `${SKY}/pz.jpg`, negativeZ: `${SKY}/nz.jpg`,
-    },
-  });
-  // 贴图异步加载，完成后 requestRenderMode 下需要再画一帧
-  const timer = setTimeout(() => { if (!viewer.isDestroyed()) scene.requestRender(); }, 1500);
-  if (old && !old.isDestroyed()) old.destroy();
-  const removeStars = installStarPoints(viewer);
-  return () => { clearTimeout(timer); removeStars(); };
-}
-
+const STAR_MAX_MAG = 7.5;
 /** 星点放在以相机为中心的这个半径上：远在地球之后（最远缩放 2.5e7 m），又在默认远裁剪面 5e8 m 之内 */
 const STAR_RADIUS = 4e8;
-/** 相机低于此高度隐藏星点：此时多半看到大气蓝天，天空盒会被大气盖住，点图元却不会（会"白天见星"） */
+/** 相机低于此高度隐藏星空：此时多半看到大气蓝天，点图元却不会被大气盖住（会"白天见星"） */
 const STAR_MIN_HEIGHT = 120e3;
+const GLOW_W = 96;
+const GLOW_H = 48;
 
-/**
- * 锐利的点状星星：天空盒贴图分辨率有限（约 16.7px/度，屏幕约 33px/度），星星直接放在贴图里会被放大成斑，
- * 所以脚本把星星从全景图里检测出来（stars.json：[经度, 纬度, 相对亮度, r, g, b]），这里画成点图元，
- * 贴图只保留银河弥散光——天文馆软件和谷歌地球都是"点状星 + 淡银河"的做法。
- * 坐标系与天空盒一致：天空盒在 TEME 系采样（SkyBoxVS: czm_temeToPseudoFixed），星点集合的模型矩阵也用
- * TEME→地固旋转，并平移到相机位置（无视差、永远在无穷远）。
- */
-function installStarPoints(viewer: Viewer): () => void {
+/** 程序生成的柔光点（白色，中心不透明、边缘渐隐），用作银河弥散光的单元。 */
+function softDotCanvas(size = 128): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.45, "rgba(255,255,255,0.45)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return c;
+}
+
+export function installStarfield(viewer: Viewer): () => void {
   const scene = viewer.scene;
+  if (scene.moon) scene.moon.show = false;
+  if (scene.skyBox) scene.skyBox.show = false;
+  scene.backgroundColor = Color.BLACK;
+
   const stars = scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
+  const glow = scene.primitives.add(new BillboardCollection({ scene })) as BillboardCollection;
   let alive = true;
-  fetch(`${SKY}/stars.json`).then((r) => r.json()).then((list: number[][]) => {
-    if (!alive || viewer.isDestroyed()) return;
-    const d = Math.PI / 180;
-    for (const [lon, lat, f, r, g, b] of list) {
-      const cl = Math.cos(lat * d);
-      const s = Math.sqrt(f);
-      stars.add({
-        position: new Cartesian3(cl * Math.cos(lon * d) * STAR_RADIUS, cl * Math.sin(lon * d) * STAR_RADIUS, Math.sin(lat * d) * STAR_RADIUS),
-        pixelSize: 1 + 2.2 * s,
-        // 颜色向白色收一点：检测到的颜色是单像素的，饱和度偏高
-        color: new Color(0.45 + 0.55 * r, 0.45 + 0.55 * g, 0.45 + 0.55 * b, Math.min(1, 0.3 + 1.1 * s)),
-      });
-    }
-    scene.requestRender();
-  }).catch((e) => console.warn("stars.json:", e));
+
+  fetch(CATALOG_URL)
+    .then((r) => { if (!r.ok) throw new Error(`星表 ${r.status}`); return r.arrayBuffer(); })
+    .then((buf) => {
+      if (!alive || viewer.isDestroyed()) return;
+      const cat = decodeCatalog(buf);
+      const n = countUpToMag(cat, STAR_MAX_MAG);
+      for (let i = 0; i < n; i++) {
+        const [x, y, z] = directionOf(cat.ra[i], cat.dec[i]);
+        const s = starStyle(cat.mag[i], cat.ci[i]);
+        stars.add({
+          position: new Cartesian3(x * STAR_RADIUS, y * STAR_RADIUS, z * STAR_RADIUS),
+          pixelSize: s.size,
+          color: new Color(s.rgb[0], s.rgb[1], s.rgb[2], s.alpha),
+        });
+      }
+      const grid = glowGrid(cat, GLOW_W, GLOW_H);
+      const dot = softDotCanvas();
+      for (let y = 0; y < GLOW_H; y++) {
+        for (let x = 0; x < GLOW_W; x++) {
+          const v = grid[y * GLOW_W + x];
+          // 去掉低密度底噪（否则整个天空都是规则的灰点阵），只保留银河带本身
+          const w = Math.max(0, (v - 0.18) / 0.82);
+          if (w < 0.02) continue;
+          const [dx, dy, dz] = directionOf(((x + 0.5) / GLOW_W) * 2 * Math.PI, Math.PI / 2 - ((y + 0.5) / GLOW_H) * Math.PI);
+          const bb = glow.add({
+            position: new Cartesian3(dx * STAR_RADIUS, dy * STAR_RADIUS, dz * STAR_RADIUS),
+            scale: 2.6,                       // 每格约 3.75°，柔光点明显大于格子，相邻重叠成连续的带而不是点阵
+            color: new Color(0.80, 0.84, 1.0, 0.20 * w ** 1.1),
+          });
+          bb.setImage("ggip-glow", dot);
+        }
+      }
+      scene.requestRender();
+    })
+    .catch((e) => console.warn("星表加载失败，三维星空为空:", e));
 
   const rot = new Matrix3();
   const m = new Matrix4();
   const follow = () => {
     const cam = scene.camera;
     const r = Transforms.computeTemeToPseudoFixedMatrix(viewer.clock.currentTime, rot) ?? Matrix3.IDENTITY;
-    stars.modelMatrix = Matrix4.fromRotationTranslation(r, cam.positionWC, m);
-    stars.show = (cam.positionCartographic?.height ?? Infinity) > STAR_MIN_HEIGHT;
+    Matrix4.fromRotationTranslation(r, cam.positionWC, m);
+    stars.modelMatrix = m;
+    glow.modelMatrix = m;
+    const up = (cam.positionCartographic?.height ?? Infinity) > STAR_MIN_HEIGHT;
+    stars.show = up;
+    glow.show = up;
   };
   const remove = scene.preRender.addEventListener(follow);
   return () => {
     alive = false;
     remove();
-    if (!viewer.isDestroyed()) scene.primitives.remove(stars);
+    if (!viewer.isDestroyed()) { scene.primitives.remove(stars); scene.primitives.remove(glow); }
   };
 }
 
@@ -146,7 +174,9 @@ export function configureCamera(viewer: Viewer): () => void {
   c.enableCollisionDetection = true;
   // 滚轮缩放改由 installWheelZoom 接管（右键拖动、双指捏合仍用 Cesium 自带）
   c.zoomEventTypes = [CameraEventType.RIGHT_DRAG, CameraEventType.PINCH];
-  return installWheelZoom(viewer);
+  const wheel = installWheelZoom(viewer);
+  const controls = installMapControls(viewer, wheel.zoomBy);
+  return () => { controls(); wheel.dispose(); };
 }
 
 const MIN_HEIGHT = 30;
@@ -160,7 +190,8 @@ const MAX_HEIGHT = 2.5e7;
  * 先前的做法是相机沿"相机→光标地点"的直线移动：光标不在画面中心时相机会绕地球侧移，而朝向在世界系里
  * 不变，于是越滚越斜、地平线歪掉（用户实测"交互癫了"）。
  */
-function installWheelZoom(viewer: Viewer): () => void {
+interface WheelZoom { dispose: () => void; zoomBy: (lnFactor: number, anchor: Cartesian2 | null) => void }
+function installWheelZoom(viewer: Viewer): WheelZoom {
   const scene = viewer.scene;
   const canvas = scene.canvas;
   const ellipsoid = scene.globe.ellipsoid;
@@ -208,20 +239,157 @@ function installWheelZoom(viewer: Viewer): () => void {
     if (Math.abs(remaining) > 1e-4) raf = requestAnimationFrame(frame);
   };
 
+  /** 累加缩放：lnFactor 为对数视距倍率（正 = 拉远），anchor 为锚定的屏幕位置（null = 只沿视线缩放）。 */
+  const zoomBy = (lnFactor: number, anchor: Cartesian2 | null) => {
+    if (anchor) { cursor = anchor; target = pickEll(anchor); } else { target = null; }
+    remaining += lnFactor;
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+  };
+
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const n = notchesFromWheel(e.deltaY, e.deltaMode);
     if (n === 0) return;
     const r = canvas.getBoundingClientRect();
-    cursor = new Cartesian2(e.clientX - r.left, e.clientY - r.top);
     // 光标在太空里（拾取不到地表）时 target 为 null：只沿视线缩放
-    target = pickEll(cursor);
-    remaining += -n * Math.log(ZOOM_PER_NOTCH);   // n>0 拉远：ln(1/0.87)>0
-    if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    zoomBy(-n * Math.log(ZOOM_PER_NOTCH), new Cartesian2(e.clientX - r.left, e.clientY - r.top));   // n>0 拉远
   };
   canvas.addEventListener("wheel", onWheel, { passive: false });
+  return {
+    zoomBy,
+    dispose: () => {
+      canvas.removeEventListener("wheel", onWheel);
+      if (raf) cancelAnimationFrame(raf);
+    },
+  };
+}
+
+/**
+ * 与二维 MapLibre「三维地球模式」对齐的其余交互（纯计算见 utils/cesium/mapControls）：
+ *  - 双击放大一级、Shift+双击缩小一级（以光标处为锚点）；
+ *  - 键盘（画布获得焦点时）：方向键平移 100 px，Shift+左右旋转 15°、Shift+上下调俯仰 10°，+/- 缩放；
+ *  - 右键点击（几乎没动）弹出与二维同一个右键菜单，右键拖动仍是缩放（二维一致）。
+ * 先前双击在 Cesium 里没有任何反应。
+ */
+function installMapControls(viewer: Viewer, zoomBy: WheelZoom["zoomBy"]): () => void {
+  const scene = viewer.scene;
+  const canvas = scene.canvas;
+  const ellipsoid = scene.globe.ellipsoid;
+  const pickEll = (pos: Cartesian2) => scene.camera.pickEllipsoid(pos, ellipsoid) ?? null;
+  const center = () => new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2);
+
+  // 双击：先拿掉 Viewer 默认的"双击跟踪实体"，再注册我们的
+  viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  const handler = new ScreenSpaceEventHandler(canvas);
+  handler.setInputAction((e: { position: Cartesian2 }) => zoomBy(dblClickZoomLn(false), e.position), ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  handler.setInputAction((e: { position: Cartesian2 }) => zoomBy(dblClickZoomLn(true), e.position), ScreenSpaceEventType.LEFT_DOUBLE_CLICK, KeyboardEventModifier.SHIFT);
+
+  // 平滑动画：每帧取走剩余量的一部分
+  const animate = (frame: (dtMs: number) => boolean) => {
+    let last = performance.now();
+    const tick = (t: number) => {
+      if (viewer.isDestroyed()) return;
+      const more = frame(t - last);
+      last = t;
+      scene.requestRender();
+      if (more) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+
+  /** 平移：把"画面中心偏移 (dx,dy) 像素处的地点"转到画面中心（方向键按屏幕方向，不受方位影响）。 */
+  const pan = (dx: number, dy: number) => {
+    const c = center();
+    const from = pickEll(new Cartesian2(c.x + dx, c.y + dy)), to = pickEll(c);
+    if (!from || !to) return;
+    const rot = cursorRotation(to, from);
+    if (!rot) return;
+    let remaining = rot.angle;
+    animate((dt) => {
+      const step = smoothStep(remaining, dt, 90);
+      remaining -= step;
+      scene.camera.rotate(rot.axis, -step);   // 与滚轮锚定同一约定：Camera.rotate 转相机，取负角
+      return remaining > 1e-6;
+    });
+  };
+
+  /**
+   * 绕画面中心地点改方位/俯仰（角度，度）。快速连按时目标累加（不是各自从当前读数起算，否则两段动画互相覆盖，
+   * 实测先右 15° 再左 15° 会停在 +13.67° 而不是回到原位）：动画进行中沿用同一个目标点与最终角度，
+   * 每帧向最终角度指数趋近。
+   */
+  const orient: { running: boolean; target: Cartesian3; range: number; heading: number; pitch: number; toHeading: number; toPitch: number } =
+    { running: false, target: new Cartesian3(), range: 0, heading: 0, pitch: 0, toHeading: 0, toPitch: 0 };
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__ggipOrient = orient;   // 调试句柄（仅开发）
+  const reorient = (dBearing: number, dPitch: number) => {
+    if (!orient.running) {
+      const v0 = readCesiumView(viewer);
+      if (!v0) return;
+      orient.target = Cartesian3.fromDegrees(v0.lon, v0.lat, 0);
+      orient.range = v0.range;
+      orient.heading = orient.toHeading = v0.heading;
+      orient.pitch = orient.toPitch = v0.pitch;
+    }
+    orient.toHeading += CMath.toRadians(dBearing);
+    orient.toPitch = Math.max(CMath.toRadians(-90), Math.min(CMath.toRadians(-5), orient.toPitch + CMath.toRadians(dPitch)));
+    if (orient.running) return;
+    orient.running = true;
+    animate((dt) => {
+      const f = 1 - Math.exp(-dt / 70);
+      orient.heading += (orient.toHeading - orient.heading) * f;
+      orient.pitch += (orient.toPitch - orient.pitch) * f;
+      const done = Math.abs(orient.toHeading - orient.heading) < 1e-4 && Math.abs(orient.toPitch - orient.pitch) < 1e-4;
+      if (done) { orient.heading = orient.toHeading; orient.pitch = orient.toPitch; orient.running = false; }
+      scene.camera.lookAt(orient.target, new HeadingPitchRange(orient.heading, orient.pitch, orient.range));
+      scene.camera.lookAtTransform(Matrix4.IDENTITY);
+      return !done;
+    });
+  };
+
+  if (!canvas.hasAttribute("tabindex")) canvas.tabIndex = 0;
+  const onPointerDown = () => canvas.focus({ preventScroll: true });
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const a = keyAction(e.key, e.shiftKey);
+    if (!a) return;
+    e.preventDefault();
+    if (a.type === "pan") pan(a.dx, a.dy);
+    else if (a.type === "bearing") reorient(a.deg, 0);
+    else if (a.type === "pitch") reorient(0, a.deg);
+    else zoomBy(-a.levels * Math.LN2, center());
+  };
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("keydown", onKeyDown);
+
+  // 右键：点击 = 菜单；拖动 = 缩放（Cesium 自带，不拦截）
+  let rightDown: { x: number; y: number; t: number } | null = null;
+  const onMouseDown = (e: MouseEvent) => {
+    closeContextMenu();
+    rightDown = e.button === 2 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  };
+  const onMouseUp = (e: MouseEvent) => {
+    if (e.button !== 2 || !rightDown) return;
+    const d = rightDown; rightDown = null;
+    if (!isClick(e.clientX - d.x, e.clientY - d.y, performance.now() - d.t)) return;
+    const r = canvas.getBoundingClientRect();
+    const hit = pickEll(new Cartesian2(e.clientX - r.left, e.clientY - r.top));
+    if (!hit) return;   // 点在球体外的太空里：不弹菜单（与二维一致）
+    const g = Cartographic.fromCartesian(hit);
+    openContextMenu({ screenX: e.clientX, screenY: e.clientY, lon: CMath.toDegrees(g.longitude), lat: CMath.toDegrees(g.latitude), engine: "cesium" });
+  };
+  const onContextMenu = (e: Event) => e.preventDefault();
+  canvas.addEventListener("mousedown", onMouseDown);
+  window.addEventListener("mouseup", onMouseUp);
+  canvas.addEventListener("contextmenu", onContextMenu);
+  const removeMoveStart = scene.camera.moveStart.addEventListener(closeContextMenu);
+
   return () => {
-    canvas.removeEventListener("wheel", onWheel);
-    if (raf) cancelAnimationFrame(raf);
+    handler.destroy();
+    canvas.removeEventListener("pointerdown", onPointerDown);
+    canvas.removeEventListener("keydown", onKeyDown);
+    canvas.removeEventListener("mousedown", onMouseDown);
+    window.removeEventListener("mouseup", onMouseUp);
+    canvas.removeEventListener("contextmenu", onContextMenu);
+    removeMoveStart();
   };
 }

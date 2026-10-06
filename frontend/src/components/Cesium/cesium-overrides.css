@@ -1,0 +1,9 @@
+/* Cesium 版权标识（左下角 logo + "Data attribution"）：Viewer 默认贴屏幕最底边，会被我们的状态栏盖住。
+   整体上移到状态栏上方，并留出左侧图标条的宽度（图标条在 status-h 处结束，其上方才是地图区域）。 */
+.cesium-viewer-bottom {
+  bottom: var(--status-h) !important;
+  z-index: 16;                 /* 高于状态栏（14）与侧栏（15），保证 logo 与归属说明可点击 */
+  left: var(--sidebar-w) !important;
+  right: auto !important;
+  width: auto !important;
+}

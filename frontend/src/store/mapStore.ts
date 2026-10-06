@@ -107,6 +107,10 @@ interface MapState {
   roadLaneLines: boolean;
   roadCrosswalks: boolean;
 
+  // 三维 Cesium 工作区视效：远景云层（拉近渐隐）、太阳天体显示
+  cesiumClouds: boolean;
+  cesiumSun: boolean;
+
   // 右下角比例尺开关
   showScaleBar: boolean;
 
@@ -165,6 +169,8 @@ interface MapState {
   setRoadLaneLines: (v: boolean) => void;
   setRoadCrosswalks: (v: boolean) => void;
   setShowScaleBar: (v: boolean) => void;
+  setCesiumClouds: (v: boolean) => void;
+  setCesiumSun: (v: boolean) => void;
   setMaxZoomExtended: (v: boolean) => void;
   setCursor: (c: [number, number] | null) => void;
   setCameraAltitude: (m: number) => void;
@@ -210,6 +216,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   acShowStemAlt: false,
   roadLaneLines: true,
   roadCrosswalks: true,
+  cesiumClouds: true,
+  cesiumSun: true,
   showScaleBar: true,
   maxZoomExtended: false,
   flyTarget: null,
@@ -248,6 +256,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setRoadLaneLines: (roadLaneLines) => set({ roadLaneLines }),
   setRoadCrosswalks: (roadCrosswalks) => set({ roadCrosswalks }),
   setShowScaleBar: (showScaleBar) => set({ showScaleBar }),
+  setCesiumClouds: (cesiumClouds) => set({ cesiumClouds }),
+  setCesiumSun: (cesiumSun) => set({ cesiumSun }),
   setMaxZoomExtended: (maxZoomExtended) => set({ maxZoomExtended }),
 
   setBasemaps: (basemaps) => set({ basemaps }),
@@ -306,6 +316,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     roadLaneLines: s.roadLaneLines,
     roadCrosswalks: s.roadCrosswalks,
     showScaleBar: s.showScaleBar,
+    cesiumClouds: s.cesiumClouds,
+    cesiumSun: s.cesiumSun,
     maxZoomExtended: s.maxZoomExtended,
     _layers: Array.from(s.activeLayerIds),
   }) as any,

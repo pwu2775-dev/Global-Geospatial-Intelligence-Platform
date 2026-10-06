@@ -16,9 +16,10 @@ describe("notchesFromWheel：把不同浏览器/设备的滚轮增量换算成�
   });
 });
 
-describe("缩放幅度（对标谷歌地球实测：5 格 13,774 km → 7,003 km，每格 ×0.87）", () => {
-  it("ZOOM_PER_NOTCH ≈ 0.87", () => {
-    expect(ZOOM_PER_NOTCH).toBeCloseTo((7003 / 13774) ** (1 / 5), 2);
+describe("缩放幅度（对标谷歌地球实测：放大 1/2/3/5 格总共 ×0.67/0.59/0.50/0.43）", () => {
+  it("ZOOM_PER_NOTCH 取各档每格倍率 0.84/0.77/0.80/0.84 的中间值 0.8", () => {
+    expect(ZOOM_PER_NOTCH).toBeGreaterThanOrEqual(0.77);
+    expect(ZOOM_PER_NOTCH).toBeLessThanOrEqual(0.84);
   });
 });
 

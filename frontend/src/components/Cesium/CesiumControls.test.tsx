@@ -18,6 +18,20 @@ describe("三维工作区直接控制", () => {
     expect(useMapStore.getState().activeLayerIds.has("space-satellites")).toBe(true);
     expect(useMapStore.getState().activeLayerIds.has("weather-wind")).toBe(true);
   });
+  it("远景云层与太阳天体各有开关，默认都开，设置写进 store（会被持久化）", () => {
+    useMapStore.setState({ cesiumClouds: true, cesiumSun: true });
+    render(<CesiumControls />);
+    const clouds = screen.getByRole("checkbox", { name: /云层/ }) as HTMLInputElement;
+    const sun = screen.getByRole("checkbox", { name: /太阳/ }) as HTMLInputElement;
+    expect(clouds.checked).toBe(true);
+    expect(sun.checked).toBe(true);
+    fireEvent.click(clouds);
+    fireEvent.click(sun);
+    expect(useMapStore.getState().cesiumClouds).toBe(false);
+    expect(useMapStore.getState().cesiumSun).toBe(false);
+    fireEvent.click(sun);
+    expect(useMapStore.getState().cesiumSun).toBe(true);
+  });
   it("底图选择与共享 store 同步，未知二维底图显示实际三维回退值", () => {
     useMapStore.setState({activeBasemapId:"gsi-photo"});
     render(<CesiumControls />);

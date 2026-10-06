@@ -15,6 +15,8 @@ export default function CesiumControls() {
   const layers = useMapStore((s) => s.activeLayerIds);
   const basemap = useMapStore((s) => s.activeBasemapId);
   const stems = useMapStore((s) => s.acShowStems);
+  const clouds = useMapStore((s) => s.cesiumClouds);
+  const sun = useMapStore((s) => s.cesiumSun);
   const spec = cesiumImageryFor(basemap);
   return (
     <details open style={{
@@ -35,6 +37,13 @@ export default function CesiumControls() {
       </label>)}
       <label style={{ display: "flex", gap: 8, marginTop: 12, cursor: "pointer" }}>
         <input type="checkbox" checked={stems} onChange={(e) => useMapStore.getState().setAcShowStems(e.target.checked)} />航空器高度线
+      </label>
+      <div style={{ borderTop: "1px solid var(--border-2)", margin: "12px 0 4px", paddingTop: 8, color: "var(--text-3)" }}>视效</div>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={clouds} onChange={(e) => useMapStore.getState().setCesiumClouds(e.target.checked)} />云层（拉远可见，放大消失）
+      </label>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={sun} onChange={(e) => useMapStore.getState().setCesiumSun(e.target.checked)} />太阳天体
       </label>
     </details>
   );

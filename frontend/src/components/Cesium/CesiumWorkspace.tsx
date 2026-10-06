@@ -7,18 +7,21 @@ import {
   ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, Viewer,
 } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
+import "./cesium-overrides.css";
 import ErrorBoundary from "../common/ErrorBoundary";
 import Header from "../Layout/Header";
 import DetailPanel from "../Layout/DetailPanel";
 import StatusBar from "../Layout/StatusBar";
 import { CesiumContext } from "./CesiumContext";
 import { readCesiumView } from "./cesiumCamera";
-import { configureCamera, installPolarFill, installSkyBox } from "./cesiumScene";
+import { configureCamera, installPolarFill, installStarfield } from "./cesiumScene";
 import CesiumTerrainLayer from "./CesiumTerrainLayer";
 import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
 import CesiumSatellitesLayer from "./CesiumSatellitesLayer";
 import CesiumControls from "./CesiumControls";
+import CesiumCloudLayer from "./CesiumCloudLayer";
+import MapContextMenu from "../MapView/MapContextMenu";
 import { useEngineStore } from "../../store/engineStore";
 import { useMapStore } from "../../store/mapStore";
 import { cesiumImageryFor } from "../../utils/cesium/imagery";
@@ -98,7 +101,7 @@ export default function CesiumWorkspace() {
     }, ScreenSpaceEventType.MOUSE_MOVE);
 
     const removeWheel = configureCamera(v);
-    const removeSky = installSkyBox(v);
+    const removeSky = installStarfield(v);
 
     // 相机状态写回 mapStore：顶栏"中心"、底栏缩放/视高/方位都读它（二维由 MapView 写，三维要自己写）。
     // 移动中按帧节流写中心与视高；停下（moveEnd）再写一次完整视角——也就是切回二维时的视角。
@@ -148,6 +151,15 @@ export default function CesiumWorkspace() {
     return installPolarFill(viewer, cesiumImageryFor(activeBasemapId));
   }, [viewer, activeBasemapId]);
 
+  // 太阳天体显示开关：太阳本体与其光晕（sunBloom）一起开关
+  const cesiumSun = useMapStore((s) => s.cesiumSun);
+  useEffect(() => {
+    if (!viewer || viewer.isDestroyed()) return;
+    if (viewer.scene.sun) viewer.scene.sun.show = cesiumSun;
+    viewer.scene.sunBloom = cesiumSun;
+    viewer.scene.requestRender();
+  }, [viewer, cesiumSun]);
+
   const spec = cesiumImageryFor(activeBasemapId);
 
   return (
@@ -162,6 +174,7 @@ export default function CesiumWorkspace() {
             <CesiumTiles3DLayer />
             <CesiumAircraftLayer />
             <CesiumSatellitesLayer />
+            <CesiumCloudLayer />
           </>
         </ErrorBoundary>
 
@@ -183,6 +196,7 @@ export default function CesiumWorkspace() {
         </div>
 
         <CesiumControls />
+        <MapContextMenu />
         <DetailPanel />
         <StatusBar />
       </div>

@@ -44,11 +44,13 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/EGM96 大地水准面/)).toBeTruthy();
     expect(screen.getByText(/Esri Canvas/)).toBeTruthy();
     expect(screen.getByText(/Natural Earth II/)).toBeTruthy();
-    expect(screen.getByText(/银河星空全景/)).toBeTruthy();
+    expect(screen.getByText(/HYG 恒星星表/)).toBeTruthy();
+    expect(screen.getByText(/Live Cloud Maps/)).toBeTruthy();
     expect(screen.getByText(/陆地掩膜/)).toBeTruthy();
-    // 局限必须写明：CARTO 栅格占位图、星空素材授权未核实
+    // 局限必须写明：CARTO 栅格占位图、云图非实时、银河无暗尘带
     expect(screen.getByText(/API KEY REQUIRED/)).toBeTruthy();
-    expect(screen.getByText(/素材由项目维护者提供，授权未在项目内核实/)).toBeTruthy();
+    expect(screen.getByText(/每 3 小时更新、非实时/)).toBeTruthy();
+    expect(screen.getByText(/银河没有暗尘带/)).toBeTruthy();
   });
 
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
