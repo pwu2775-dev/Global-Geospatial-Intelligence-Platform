@@ -6,8 +6,10 @@ import DataSourcesPage from "./components/Landing/DataSourcesPage";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 import { useApplyAppearance } from "./hooks/useAppearance";
 import { useUIStore } from "./store/uiStore";
+import { useEngineStore } from "./store/engineStore";
 
 const MapWorkspace = lazy(() => import("./components/MapView/MapWorkspace"));
+const CesiumWorkspace = lazy(() => import("./components/Cesium/CesiumWorkspace"));
 const MIN_MAP_WIDTH = 1024;
 
 function useDesktopMapSupport() {
@@ -46,6 +48,7 @@ function DesktopRequired() {
 
 export default function App() {
   const view = useUIStore((s) => s.view);
+  const engine = useEngineStore((s) => s.engine);
   const desktopMapSupported = useDesktopMapSupport();
   useApplyAppearance();
 
@@ -57,8 +60,19 @@ export default function App() {
   }
   if (!desktopMapSupported) return <DesktopRequired />;
 
+  const fallbackStyle = { minHeight: "100dvh", display: "grid", placeItems: "center", background: "var(--bg-0)", color: "var(--text-2)" } as const;
+  // 两个引擎工作区互斥：同一时刻只挂载一个
+  if (engine === "cesium") {
+    return (
+      <ErrorBoundary label="Cesium 三维工作区">
+        <Suspense fallback={<div style={fallbackStyle}>正在加载 Cesium 三维工作区…</div>}>
+          <CesiumWorkspace />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
   return (
-    <Suspense fallback={<div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", background: "var(--bg-0)", color: "var(--text-2)" }}>正在加载态势地图…</div>}>
+    <Suspense fallback={<div style={fallbackStyle}>正在加载态势地图…</div>}>
       <MapWorkspace />
     </Suspense>
   );

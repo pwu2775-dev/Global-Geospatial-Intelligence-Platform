@@ -24,6 +24,7 @@
     "@loaders.gl/gltf": "^4.4.5",
     "@loaders.gl/tiles": "^4.4.5",
     "axios": "^1.7.0",
+    "cesium": "1.146.0",
     "hls.js": "^1.6.16",
     "lucide-react": "^1.37.0",
     "mapillary-js": "^4.1.2",

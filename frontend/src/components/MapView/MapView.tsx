@@ -252,6 +252,9 @@ export default function MapView({ onMapReady }: MapViewProps) {
       style,
       center: [longitude, latitude],
       zoom,
+      // 方位/俯仰也要恢复：从 Cesium 三维工作区切回、或刷新页面时，否则总是回到正北俯视
+      bearing: useMapStore.getState().bearing,
+      pitch: useMapStore.getState().pitch,
       minZoom: 1,
       maxZoom: maxZoomExtended ? EXTENDED_MAX_ZOOM : BASE_MAX_ZOOM,
       maxPitch: 85,               // 放平到接近地平线（谷歌地球式低空贴地观察；默认仅 60）

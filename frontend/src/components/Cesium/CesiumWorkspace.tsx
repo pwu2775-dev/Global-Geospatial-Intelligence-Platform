@@ -1,0 +1,157 @@
+/** Cesium 三维工作区（原型）：与 MapWorkspace 互斥，由 App 按 engineStore 懒加载。 */
+
+import "./cesiumBase"; // 必须先于 cesium：设置 CESIUM_BASE_URL
+import { useEffect, useState } from "react";
+import {
+  Cartesian2, Cartesian3, Cartographic, HeadingPitchRange, ImageryLayer, Math as CMath, Matrix4,
+  ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, Viewer,
+} from "cesium";
+import "cesium/Build/Cesium/Widgets/widgets.css";
+import ErrorBoundary from "../common/ErrorBoundary";
+import Header from "../Layout/Header";
+import DetailPanel from "../Layout/DetailPanel";
+import StatusBar from "../Layout/StatusBar";
+import { CesiumContext } from "./CesiumContext";
+import { readCesiumView } from "./cesiumCamera";
+import CesiumTerrainLayer from "./CesiumTerrainLayer";
+import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
+import CesiumAircraftLayer from "./CesiumAircraftLayer";
+import CesiumSatellitesLayer from "./CesiumSatellitesLayer";
+import { useEngineStore } from "../../store/engineStore";
+import { useMapStore } from "../../store/mapStore";
+import { cesiumImageryFor } from "../../utils/cesium/imagery";
+import { cesiumToMaplibre, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
+
+declare global {
+  interface Window { __ggipCesium?: Viewer | null }
+}
+
+function makeBaseLayer(basemapId: string): ImageryLayer {
+  const spec = cesiumImageryFor(basemapId);
+  return new ImageryLayer(new UrlTemplateImageryProvider({
+    url: spec.url,
+    subdomains: spec.subdomains,
+    maximumLevel: spec.maximumLevel,
+    credit: spec.attribution,
+  }));
+}
+
+/** 切回二维：读当前 Cesium 视角 -> 写回 mapStore -> 切引擎。 */
+function backToMaplibre(viewer: Viewer | null) {
+  if (viewer && !viewer.isDestroyed()) {
+    const v = readCesiumView(viewer);
+    if (v) {
+      const c = viewer.scene.canvas;
+      const m = cesiumToMaplibre(v, { width: c.clientWidth, height: c.clientHeight });
+      // 字段名要换成 mapStore 的 longitude/latitude——直接传 MapLibreView（lon/lat）时 TS 不做多余属性检查，
+      // 经纬度会静默丢失，只有 zoom/bearing/pitch 生效
+      useMapStore.getState().setViewport({
+        longitude: m.lon, latitude: m.lat, zoom: m.zoom, bearing: m.bearing, pitch: m.pitch,
+      });
+    }
+  }
+  useEngineStore.getState().setEngine("maplibre");
+}
+
+export default function CesiumWorkspace() {
+  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const activeBasemapId = useMapStore((s) => s.activeBasemapId);
+
+  // 创建 / 销毁 Viewer
+  useEffect(() => {
+    if (!container) return;
+    const ms = useMapStore.getState();
+    const view: MapLibreView = useEngineStore.getState().cameraHandoff ?? {
+      lon: ms.longitude, lat: ms.latitude, zoom: ms.zoom, bearing: ms.bearing, pitch: ms.pitch,
+    };
+
+    // 完全不依赖 Cesium ion：显式底图、地形用默认椭球、关掉所有会访问 ion 的控件
+    const v = new Viewer(container, {
+      baseLayer: makeBaseLayer(ms.activeBasemapId),
+      baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
+      navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
+      infoBox: false, selectionIndicator: false,
+      requestRenderMode: true,
+      maximumRenderTimeChange: Infinity,
+    });
+    // DPR 不超过 2
+    const dpr = window.devicePixelRatio || 1;
+    v.useBrowserRecommendedResolution = false;
+    v.resolutionScale = Math.min(dpr, 2) / dpr;
+
+    // 初始视角：MapLibre 视角 -> Cesium lookAt，随后解除锁定让用户自由操作
+    const canvas = v.scene.canvas;
+    const c = maplibreToCesium(view, { width: canvas.clientWidth, height: canvas.clientHeight });
+    v.camera.lookAt(Cartesian3.fromDegrees(c.lon, c.lat, 0), new HeadingPitchRange(c.heading, c.pitch, c.range));
+    v.camera.lookAtTransform(Matrix4.IDENTITY);
+
+    // 光标坐标 -> Header 的光标读数
+    const handler = new ScreenSpaceEventHandler(canvas);
+    handler.setInputAction((e: { endPosition: Cartesian2 }) => {
+      const p = v.camera.pickEllipsoid(e.endPosition, v.scene.globe.ellipsoid);
+      if (!p) { useMapStore.getState().setCursor(null); return; }
+      const g = Cartographic.fromCartesian(p);
+      useMapStore.getState().setCursor([CMath.toDegrees(g.longitude), CMath.toDegrees(g.latitude)]);
+    }, ScreenSpaceEventType.MOUSE_MOVE);
+
+    window.__ggipCesium = v;
+    setViewer(v);
+    return () => {
+      setViewer(null); // Provider 先置 null，图层组件先卸载资源
+      handler.destroy();
+      window.__ggipCesium = null;
+      if (!v.isDestroyed()) v.destroy();
+    };
+  }, [container]);
+
+  // 底图切换：替换最底层
+  useEffect(() => {
+    if (!viewer || viewer.isDestroyed()) return;
+    const layers = viewer.imageryLayers;
+    const old = layers.length > 0 ? layers.get(0) : null;
+    layers.add(makeBaseLayer(activeBasemapId), 0);
+    if (old) layers.remove(old, true);
+    viewer.scene.requestRender();
+  }, [viewer, activeBasemapId]);
+
+  const spec = cesiumImageryFor(activeBasemapId);
+
+  return (
+    <CesiumContext.Provider value={viewer}>
+      <div style={{ width: "100vw", height: "100vh", overflow: "hidden", position: "relative", background: "var(--bg-0)" }}>
+        <Header />
+        <div ref={setContainer} style={{ position: "absolute", inset: 0 }} />
+
+        <ErrorBoundary variant="layers" label="Cesium 图层">
+          <>
+            <CesiumTerrainLayer />
+            <CesiumTiles3DLayer />
+            <CesiumAircraftLayer />
+            <CesiumSatellitesLayer />
+          </>
+        </ErrorBoundary>
+
+        <button
+          onClick={() => backToMaplibre(viewer)}
+          style={{
+            position: "absolute", top: 64, left: 16, zIndex: 20, padding: "9px 16px", cursor: "pointer",
+            color: "var(--accent-hi)", background: "var(--accent-dim)", border: "1px solid var(--accent)",
+            fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700, letterSpacing: "0.06em",
+          }}
+        >返回二维（MapLibre）</button>
+        <div style={{
+          position: "absolute", top: 106, left: 16, zIndex: 20, padding: "5px 10px", maxWidth: 320,
+          background: "var(--bg-0)", border: "1px solid var(--border-2)", color: "var(--text-2)",
+          fontFamily: "var(--font-mono)", fontSize: 10, lineHeight: 1.6, opacity: 0.92,
+        }}>
+          Cesium 三维原型：底图 + 已接入图层，其余图层仅在二维可用
+          <div style={{ color: "var(--text-3)" }}>底图：{spec.id}</div>
+        </div>
+
+        <DetailPanel />
+        <StatusBar />
+      </div>
+    </CesiumContext.Provider>
+  );
+}

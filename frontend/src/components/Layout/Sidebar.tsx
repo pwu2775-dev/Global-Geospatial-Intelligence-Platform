@@ -30,6 +30,7 @@ import AgentPanel from "../Agent/AgentPanel";
 import AboutModal from "./AboutModal";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
+import { useEngineStore } from "../../store/engineStore";
 import { useUIStore } from "../../store/uiStore";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 
@@ -89,6 +90,27 @@ function GoogleEarthButton() {
       </svg>
       <span>{active ? "退出谷歌地球模式" : "谷歌地球模式"}</span>
     </button>
+  );
+}
+
+// ── 进入 Cesium 三维工作区（原型）：以当前视角交接 ───────────────────────────────
+function EnterCesiumButton() {
+  const enter = () => {
+    const s = useMapStore.getState();
+    useEngineStore.getState().setEngine("cesium", {
+      lon: s.longitude, lat: s.latitude, zoom: s.zoom, bearing: s.bearing, pitch: s.pitch,
+    });
+  };
+  return (
+    <button
+      onClick={enter}
+      title="切换到 Cesium 三维工作区（原型，仅底图与已接入图层）"
+      style={{
+        marginTop: 6, width: "100%", padding: "7px 8px", cursor: "pointer", fontSize: 11,
+        border: "1px dashed var(--accent)", background: "transparent", color: "var(--accent-hi)",
+        letterSpacing: "0.02em",
+      }}
+    >三维 Cesium（原型）</button>
   );
 }
 
@@ -584,6 +606,7 @@ export default function Sidebar() {
                 <div style={{ marginTop: 16 }}>
                   <div className="section-label">视图模式</div>
                   <ProjectionToggle />
+                  <EnterCesiumButton />
                 </div>
                 <div style={{ marginTop: 16 }}>
                   <div className="section-label">底图</div>
