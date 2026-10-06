@@ -7,7 +7,7 @@ import { closeContextMenu, openContextMenu } from "../../utils/contextMenuBus";
 import { readCesiumView } from "./cesiumCamera";
 import { boundedForward } from "../../utils/cesium/zoomBounds";
 import {
-  BillboardCollection, CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, HeadingPitchRange, ImageryLayer, KeyboardEventModifier, Math as CMath,
+  BlendingState, CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, EllipsoidGeometry, GeometryInstance, HeadingPitchRange, ImageryLayer, Material, MaterialAppearance, Primitive, KeyboardEventModifier, Math as CMath,
   Matrix3, Matrix4, PointPrimitiveCollection, Rectangle, ScreenSpaceEventHandler, ScreenSpaceEventType, SingleTileImageryProvider,
   TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
 } from "cesium";
@@ -17,7 +17,7 @@ import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, glowGrid, starSt
 /**
  * 星空（对标 NASA「Eyes on the Solar System」，不用任何星空图片）：
  *  - 点：真实星表（HYG，约 10 万颗）里不暗于 7.5 等的约 2.6 万颗，按视星等定大小/亮度、按色指数定颜色，画成点图元，永远锐利；
- *  - 银河：用星表自身的密度算出一张 96×48 的弥散光网格，每格放一个程序生成的柔光点（canvas 径向渐变，不是图片素材）。
+ *  - 银河：用星表暗星的颗数密度算出 256×128 的密度图，贴在以相机为中心的天球上，着色器里按方向采样（canvas 程序生成，不是图片素材）。
  * 之前用 HDRI 贴图做天空盒，6000 像素宽的全景图在高分屏上被放大约 2 倍，星星必然发糊。
  * 默认天空盒（低分辨率图片）和月亮（背光时是纯黑圆盘）关掉。
  * 坐标系：星表是 J2000 赤道系；点集合的模型矩阵用 TEME→地固旋转并平移到相机位置（无视差、永远在无穷远）。
@@ -27,20 +27,39 @@ const STAR_MAX_MAG = 7.5;
 const STAR_RADIUS = 4e8;
 /** 相机低于此高度隐藏星空：此时多半看到大气蓝天，点图元却不会被大气盖住（会"白天见星"） */
 const STAR_MIN_HEIGHT = 120e3;
-const GLOW_W = 96;
-const GLOW_H = 48;
+const GLOW_W = 256;
+const GLOW_H = 128;
 
-/** 程序生成的柔光点（白色，中心不透明、边缘渐隐），用作银河弥散光的单元。 */
-function softDotCanvas(size = 128): HTMLCanvasElement {
+/**
+ * 银河弥散光：一个以相机为中心的天球，片元着色器按方向采样星表密度图（canvas，程序生成，不是图片素材）。
+ * 之前用 96×48 个广告牌，广告牌是屏幕像素大小，宽视野下每个有几百像素，成了一团团灰斑；天球随视野缩放且双线性过渡。
+ */
+const MILKY_GAIN = 0.2;
+const MILKY_SOURCE = `
+  czm_material czm_getMaterial(czm_materialInput materialInput) {
+    czm_material material = czm_getDefaultMaterial(materialInput);
+    // 视线方向（地固系）→ 赤道惯性系 → 赤经赤纬；天球以相机为中心，所以片元相对相机的方向就是天球方向
+    vec3 f = normalize(mat3(czm_inverseView) * -materialInput.positionToEyeEC);
+    vec3 dir = vec3(dot(axisX, f), dot(axisY, f), dot(axisZ, f));
+    vec2 uv = vec2(atan(dir.y, dir.x) / 6.28318530718, 0.5 + asin(clamp(dir.z, -1.0, 1.0)) / 3.14159265359);
+    float v = textureLod(image, vec2(fract(uv.x), uv.y), 0.0).r;
+    v = smoothstep(0.42, 1.0, v);
+    material.diffuse = mix(vec3(0.60, 0.68, 0.92), vec3(0.95, 0.93, 0.90), v * v);
+    material.alpha = pow(v, 1.4) * gain;
+    return material;
+  }
+`;
+
+function densityCanvas(grid: Float32Array, w: number, h: number): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = c.height = size;
+  c.width = w; c.height = h;
   const g = c.getContext("2d")!;
-  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(0.45, "rgba(255,255,255,0.45)");
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, size, size);
+  const img = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const v = Math.round(grid[i] * 255);
+    img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
   return c;
 }
 
@@ -51,7 +70,8 @@ export function installStarfield(viewer: Viewer): () => void {
   scene.backgroundColor = Color.BLACK;
 
   const stars = scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
-  const glow = scene.primitives.add(new BillboardCollection({ scene })) as BillboardCollection;
+  let sky: Primitive | null = null;
+  let milky: Material | null = null;
   let alive = true;
 
   fetch(CATALOG_URL)
@@ -69,23 +89,21 @@ export function installStarfield(viewer: Viewer): () => void {
           color: new Color(s.rgb[0], s.rgb[1], s.rgb[2], s.alpha),
         });
       }
-      const grid = glowGrid(cat, GLOW_W, GLOW_H);
-      const dot = softDotCanvas();
-      for (let y = 0; y < GLOW_H; y++) {
-        for (let x = 0; x < GLOW_W; x++) {
-          const v = grid[y * GLOW_W + x];
-          // 去掉低密度底噪（否则整个天空都是规则的灰点阵），只保留银河带本身
-          const w = Math.max(0, (v - 0.18) / 0.82);
-          if (w < 0.02) continue;
-          const [dx, dy, dz] = directionOf(((x + 0.5) / GLOW_W) * 2 * Math.PI, Math.PI / 2 - ((y + 0.5) / GLOW_H) * Math.PI);
-          const bb = glow.add({
-            position: new Cartesian3(dx * STAR_RADIUS, dy * STAR_RADIUS, dz * STAR_RADIUS),
-            scale: 2.6,                       // 每格约 3.75°，柔光点明显大于格子，相邻重叠成连续的带而不是点阵
-            color: new Color(0.80, 0.84, 1.0, 0.20 * w ** 1.1),
-          });
-          bb.setImage("ggip-glow", dot);
-        }
-      }
+      milky = new Material({
+        fabric: { type: "GgipMilkyWay", uniforms: { image: densityCanvas(glowGrid(cat, GLOW_W, GLOW_H), GLOW_W, GLOW_H).toDataURL("image/png"), gain: MILKY_GAIN, axisX: new Cartesian3(1, 0, 0), axisY: new Cartesian3(0, 1, 0), axisZ: new Cartesian3(0, 0, 1) }, source: MILKY_SOURCE },
+        translucent: true,
+      });
+      sky = scene.primitives.add(new Primitive({
+        geometryInstances: new GeometryInstance({
+          geometry: new EllipsoidGeometry({ radii: new Cartesian3(STAR_RADIUS * 0.95, STAR_RADIUS * 0.95, STAR_RADIUS * 0.95), stackPartitions: 48, slicePartitions: 96, vertexFormat: MaterialAppearance.MaterialSupport.BASIC.vertexFormat }),
+        }),
+        appearance: new MaterialAppearance({
+          material: milky, flat: true, translucent: true, closed: false,
+          renderState: { blending: BlendingState.ADDITIVE_BLEND, depthMask: false, depthTest: { enabled: true }, cull: { enabled: false } },
+        }),
+        asynchronous: false,
+        show: false,
+      })) as Primitive;
       scene.requestRender();
     })
     .catch((e) => console.warn("星表加载失败，三维星空为空:", e));
@@ -97,16 +115,19 @@ export function installStarfield(viewer: Viewer): () => void {
     const r = Transforms.computeTemeToPseudoFixedMatrix(viewer.clock.currentTime, rot) ?? Matrix3.IDENTITY;
     Matrix4.fromRotationTranslation(r, cam.positionWC, m);
     stars.modelMatrix = m;
-    glow.modelMatrix = m;
+    if (sky) sky.modelMatrix = m;
+    if (milky) {   // 地固 → 惯性是 TEME→地固旋转的逆（转置）：惯性系第 i 个分量 = r 的第 i 列与地固方向的点积
+      Matrix3.getColumn(r, 0, milky.uniforms.axisX); Matrix3.getColumn(r, 1, milky.uniforms.axisY); Matrix3.getColumn(r, 2, milky.uniforms.axisZ);
+    }
     const up = (cam.positionCartographic?.height ?? Infinity) > STAR_MIN_HEIGHT;
     stars.show = up;
-    glow.show = up;
+    if (sky) sky.show = up;
   };
   const remove = scene.preRender.addEventListener(follow);
   return () => {
     alive = false;
     remove();
-    if (!viewer.isDestroyed()) { scene.primitives.remove(stars); scene.primitives.remove(glow); }
+    if (!viewer.isDestroyed()) { scene.primitives.remove(stars); if (sky) scene.primitives.remove(sky); }
   };
 }
 

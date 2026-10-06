@@ -34,11 +34,13 @@ const CLOUD_SOURCE = `
     float c = texture(image, materialInput.st).r;
     // 这是红外云图：晴空陆地近黑、海面中灰、云才是亮白（实测中位亮度 0.84，大半是云或海面灰），
     // 所以只有足够亮的才算云，阈值取 0.60–0.96（实测 0.50 起会把中纬度海面灰度也当成云，整个地球蒙一层白雾）
-    c = smoothstep(0.60, 0.96, c);
-    // 静止卫星看不到两极：|纬度| > ~70° 的部分是涂抹出来的大片白，60°–78° 渐隐到 0
+    // 实测中位亮度：50°N 0.81、70°N 0.92（冷地表在红外里也是亮的），所以阈值抬到 0.78–0.98，
+    // 且纬度渐隐从 35° 就开始，免得高纬陆地整片蒙白（谷歌地球的云是零散的灰白色，不是一层雾）
+    c = smoothstep(0.78, 0.98, c);
     float lat = abs((materialInput.st.t - 0.5) * 3.14159265);
-    c *= 1.0 - smoothstep(1.047, 1.361, lat);
-    material.diffuse = vec3(1.0);
+    c *= 1.0 - smoothstep(0.61, 1.05, lat);
+    // 云带一点灰蓝，不是纯白
+    material.diffuse = vec3(0.92, 0.95, 1.0);
     material.alpha = c * opacity;
     return material;
   }

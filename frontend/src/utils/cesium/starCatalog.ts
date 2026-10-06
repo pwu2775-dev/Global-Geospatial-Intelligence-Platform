@@ -83,26 +83,33 @@ export function directionOf(ra: number, dec: number): [number, number, number] {
  * 局限：只有星的密度，没有暗尘带，银河不如照片精细——但永远不糊。
  */
 export function glowGrid(cat: StarCatalog, W: number, H: number): Float32Array {
-  const g = new Float32Array(W * H);
+  // 按"颗数"而不是亮度流量累加：流量被亮星主导，一颗天狼星就是一团光斑（早先的"灰蓝大团块"）；
+  // 银河是大量暗星的集合，数暗星的密度才能得到平滑的带。最亮的几百颗（< 4 等）已经画成点，不参与。
+  let g = new Float32Array(W * H);
   for (let i = 0; i < cat.count; i++) {
+    if (cat.mag[i] < 4) continue;
     const x = Math.min(W - 1, Math.floor((cat.ra[i] / (2 * Math.PI)) * W));
     const y = Math.min(H - 1, Math.max(0, Math.floor(((Math.PI / 2 - cat.dec[i]) / Math.PI) * H)));
-    g[y * W + x] += 10 ** (-0.4 * (cat.mag[i] - 6));
+    // 极区的格子在天球上更小：按单位立体角折算
+    g[y * W + x] += 1 / Math.max(0.2, Math.cos(cat.dec[i]));
   }
-  // 3×3 平滑（经度环绕）
-  const s = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let sum = 0, w = 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const yy = y + dy; if (yy < 0 || yy >= H) continue;
-      const k = dx === 0 && dy === 0 ? 2 : 1;
-      sum += g[yy * W + ((x + dx + W) % W)] * k; w += k;
+  // 三次 3×3 平滑 ≈ 高斯模糊（经度环绕），把统计噪声抹成连续的带
+  for (let pass = 0; pass < 3; pass++) {
+    const s = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let sum = 0, w = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        const k = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1;
+        sum += g[yy * W + ((x + dx + W) % W)] * k; w += k;
+      }
+      s[y * W + x] = sum / w;
     }
-    s[y * W + x] = sum / w;
+    g = s;
   }
-  const sorted = Float32Array.from(s).sort();
-  const ref = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))];
+  const sorted = Float32Array.from(g).sort();
+  const ref = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))];
   if (!(ref > 0)) return new Float32Array(W * H);
-  for (let i = 0; i < s.length; i++) s[i] = clamp01(s[i] / ref);
-  return s;
+  for (let i = 0; i < g.length; i++) g[i] = clamp01(g[i] / ref);
+  return g;
 }

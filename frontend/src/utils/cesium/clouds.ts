@@ -22,7 +22,7 @@ export const CLOUD_SHELL_HEIGHT_M = 20_000;
  */
 export const CLOUD_FADE_START_M = 6_000_000;
 export const CLOUD_FADE_END_M = 16_000_000;
-export const CLOUD_MAX_OPACITY = 0.85;
+export const CLOUD_MAX_OPACITY = 0.7;
 
 /** 相机高度 → 云层不透明度（smoothstep，非法输入按 0）。 */
 export function cloudOpacity(heightM: number): number {

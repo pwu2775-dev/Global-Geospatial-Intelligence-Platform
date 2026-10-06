@@ -100,6 +100,14 @@ describe("glowGrid：用星表自身的密度算出银河弥散光（不用图�
     expect(Math.max(...g)).toBeLessThanOrEqual(1);
     expect(Math.min(...g)).toBeGreaterThanOrEqual(0);
   });
+  it("一颗孤立的亮星不会形成光斑，而一片暗星会", () => {
+    const stars = [{ raDeg: 90, decDeg: 0, mag: -1.4, bv: 0 }];            // 天狼星式的亮星：只画成点
+    for (let i = 0; i < 300; i++) stars.push({ raDeg: 200 + (i % 20), decDeg: -5 + (i % 10), mag: 7, bv: 0.6 });
+    const g = glowGrid(decodeCatalog(encode(stars)), 72, 36);
+    const at = (raDeg: number, decDeg: number) => g[Math.floor((90 - decDeg) / 5) * 72 + Math.floor(raDeg / 5)];
+    expect(at(90, 0)).toBe(0);
+    expect(at(205, 0)).toBeGreaterThan(0.5);
+  });
   it("空星表不产生 NaN", () => {
     const g = glowGrid(decodeCatalog(encode([])), 8, 4);
     expect(Array.from(g).every((v) => v === 0)).toBe(true);
