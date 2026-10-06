@@ -18,10 +18,11 @@ import CesiumTerrainLayer from "./CesiumTerrainLayer";
 import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
 import CesiumSatellitesLayer from "./CesiumSatellitesLayer";
+import CesiumControls from "./CesiumControls";
 import { useEngineStore } from "../../store/engineStore";
 import { useMapStore } from "../../store/mapStore";
 import { cesiumImageryFor } from "../../utils/cesium/imagery";
-import { cesiumToMaplibre, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
+import { cesiumToMaplibre, cesiumViewport, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
 
 declare global {
   interface Window { __ggipCesium?: Viewer | null }
@@ -107,8 +108,7 @@ export default function CesiumWorkspace() {
       if (v.isDestroyed()) return;
       const cv = readCesiumView(v);
       if (cv) {
-        const m = cesiumToMaplibre(cv, { width: canvas.clientWidth, height: canvas.clientHeight });
-        useMapStore.getState().setViewport({ longitude: m.lon, latitude: m.lat, zoom: m.zoom, bearing: m.bearing, pitch: m.pitch });
+        useMapStore.getState().setViewport(cesiumViewport(cv, { width: canvas.clientWidth, height: canvas.clientHeight }));
       }
       const h = v.camera.positionCartographic?.height;
       if (h !== undefined && Number.isFinite(h)) useMapStore.getState().setCameraAltitude(h);
@@ -182,6 +182,7 @@ export default function CesiumWorkspace() {
           <div style={{ color: "var(--text-3)" }}>底图：{spec.id}</div>
         </div>
 
+        <CesiumControls />
         <DetailPanel />
         <StatusBar />
       </div>

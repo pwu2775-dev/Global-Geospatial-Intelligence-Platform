@@ -154,3 +154,9 @@ export function cesiumToMaplibre(
     pitch: clamp(finite(view.pitch) * RAD2DEG + 90, 0, MAPLIBRE_MAX_PITCH),
   };
 }
+
+/** 三维状态栏采用的视角字段。 */
+export function cesiumViewport(view: CesiumView, viewport: Viewport) {
+  const m = cesiumToMaplibre(view, viewport);
+  return {longitude: m.lon, latitude: clamp(finite(view.lat), -90, 90), zoom: m.zoom, bearing: m.bearing, pitch: m.pitch};
+}

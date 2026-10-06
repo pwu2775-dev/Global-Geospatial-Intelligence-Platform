@@ -1,0 +1,57 @@
+[
+  {
+    "cycle": 1,
+    "maplibre": {
+      "canvas": 1,
+      "destroyed": "1"
+    },
+    "cesium": {
+      "canvas": 1,
+      "destroyed": "1"
+    }
+  },
+  {
+    "cycle": 2,
+    "maplibre": {
+      "canvas": 1,
+      "destroyed": "2"
+    },
+    "cesium": {
+      "canvas": 1,
+      "destroyed": "2"
+    }
+  },
+  {
+    "cycle": 3,
+    "maplibre": {
+      "canvas": 1,
+      "destroyed": "3"
+    },
+    "cesium": {
+      "canvas": 1,
+      "destroyed": "3"
+    }
+  },
+  {
+    "cycle": 4,
+    "maplibre": {
+      "canvas": 1,
+      "destroyed": "4"
+    },
+    "cesium": {
+      "canvas": 1,
+      "destroyed": "4"
+    }
+  },
+  {
+    "cycle": 5,
+    "maplibre": {
+      "canvas": 1,
+      "destroyed": "5"
+    },
+    "cesium": {
+      "canvas": 1,
+      "destroyed": "5"
+    }
+  }
+]

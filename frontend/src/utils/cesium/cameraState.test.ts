@@ -10,6 +10,7 @@ import {
   cesiumFovy,
   maplibreToCesium,
   cesiumToMaplibre,
+  cesiumViewport,
   type MapLibreView,
   type Viewport,
 } from "./cameraState";
@@ -121,6 +122,13 @@ describe("maplibreToCesium", () => {
 });
 
 describe("cesiumToMaplibre", () => {
+  it("三维状态栏保留真实极区纬度，切回二维才夹到墨卡托上限", () => {
+    for (const lat of [89, -89]) {
+      const v = { lon: 120, lat, range: 8e6, heading: 0, pitch: -Math.PI / 2 };
+      expect(cesiumViewport(v, VP).latitude).toBe(lat);
+      expect(Math.abs(cesiumToMaplibre(v, VP).lat)).toBe(MAPLIBRE_MAX_LAT);
+    }
+  });
   it("range = 0 时 zoom = 22", () => {
     const m = cesiumToMaplibre({ lon: 0, lat: 0, range: 0, heading: 0, pitch: -Math.PI / 2 }, VP);
     expect(m.zoom).toBe(MAPLIBRE_MAX_ZOOM);
