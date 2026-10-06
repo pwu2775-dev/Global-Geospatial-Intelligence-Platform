@@ -1,6 +1,7 @@
 /** Cesium 场景外观与相机约束：银河天空盒、极冠、缩放范围。由 CesiumWorkspace 在创建 Viewer 后调用。 */
 
 import { notchesFromWheel, smoothStep, ZOOM_PER_NOTCH } from "../../utils/cesium/wheelZoom";
+import { cursorRotation } from "../../utils/cesium/cursorRotation";
 import {
   CameraEventType, Cartesian2, Cartesian3, Color, ImageryLayer, Matrix3, Matrix4, PointPrimitiveCollection, Rectangle, SingleTileImageryProvider,
   SkyBox, TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
@@ -175,11 +176,9 @@ function installWheelZoom(viewer: Viewer): () => void {
     if (!target) return;
     const now = pickEll(cursor);
     if (!now) return;
-    const a = Cartesian3.normalize(now, new Cartesian3());
-    const b = Cartesian3.normalize(target, new Cartesian3());
-    const angle = Math.acos(Math.min(1, Math.max(-1, Cartesian3.dot(a, b))));
-    if (angle < 1e-10) return;
-    const axis = Cartesian3.normalize(Cartesian3.cross(a, b, new Cartesian3()), new Cartesian3());
+    const rotation = cursorRotation(now, target);
+    if (!rotation) return;
+    const { axis, angle } = rotation;
     const cam = scene.camera;
     // Camera.rotate 转的是相机（等效于地球反向转），所以取负角；浏览器实测确认方向（正角时 40/40 次转反）。
     // 保留结果校验兜底：万一转反就转回来
