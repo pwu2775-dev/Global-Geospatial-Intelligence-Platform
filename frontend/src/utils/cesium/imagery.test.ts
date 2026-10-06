@@ -22,6 +22,34 @@ describe("cesiumImageryFor", () => {
     }
   });
 
+  it("每个底图都有两极分开的极冠颜色（北极海、南极冰盖），深色底图北极比南极暗", () => {
+    for (const id of ["carto-dark", "carto-positron", "carto-voyager", "esri-satellite", "maptiler-satellite", "osm-standard", "unknown"]) {
+      const p = cesiumImageryFor(id).poles;
+      expect(p.north).toMatch(/^#[0-9a-f]{6}$/);
+      expect(p.south).toMatch(/^#[0-9a-f]{6}$/);
+      expect(p.north).not.toBe(p.south);
+    }
+    const d = cesiumImageryFor("carto-dark").poles;
+    expect(parseInt(d.north.slice(1, 3), 16)).toBeLessThan(parseInt(d.south.slice(1, 3), 16));
+  });
+
+  it("深色与卫星底图在两极垫真实影像；深色底图去色并压暗（数值为浏览器实测调定）", () => {
+    expect(cesiumImageryFor("esri-satellite").underlay).toEqual({ brightness: 1, contrast: 1, saturation: 1 });
+    const u = cesiumImageryFor("carto-dark").underlay!;
+    expect(u.saturation).toBe(0);
+    expect(u.brightness).toBeLessThan(0.5);
+    // 浅色系明暗相反，调色逼近不了，不配 underlay（用纯色极冠）
+    expect(cesiumImageryFor("carto-positron").underlay).toBeUndefined();
+  });
+
+  it("地面大气只给自然色的卫星影像开：制图风格底图开了会整体泛白", () => {
+    expect(cesiumImageryFor("esri-satellite").groundAtmosphere).toBe(true);
+    expect(cesiumImageryFor("maptiler-satellite").groundAtmosphere).toBe(true);
+    for (const id of ["carto-dark", "carto-positron", "carto-voyager", "osm-standard"]) {
+      expect(cesiumImageryFor(id).groundAtmosphere ?? false).toBe(false);
+    }
+  });
+
   it("OSM 标准底图", () => {
     expect(cesiumImageryFor("osm-standard").url).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
   });

@@ -1,11 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { WebMercatorTilingScheme } from "cesium";
+import { GeographicTilingScheme } from "cesium";
 import {
-  decodeTerrarium, resampleHeights, tileUrl, createTerrariumTerrainProvider, TERRARIUM_URL,
+  decodeTerrarium, tileUrl, createTerrariumTerrainProvider, TERRARIUM_URL,
   defaultTileUrl, MAPTERHORN_GLOBAL_MAX_LEVEL, MAX_CONCURRENT,
+  geoTileRect, mercatorZoomFor, mercatorLocate, sampleTile, polarBlend,
+  tilesForGeoTile, heightsForGeoTile, POLE_HEIGHT_NORTH, POLE_HEIGHT_SOUTH, MERCATOR_MAX_LAT, GEO_MAX_LEVEL,
+  type HeightTile,
 } from "./terrariumTerrain";
 
 const px = (...p: number[][]) => new Uint8ClampedArray(p.flatMap(([r, g, b]) => [r, g, b, 255]));
+const constTile = (h: number, size = 4): HeightTile => ({ heights: new Float32Array(size * size).fill(h), size });
 
 describe("decodeTerrarium", () => {
   it("R=128,G=0,B=0 -> 0 m（海平面）", () => {
@@ -26,59 +30,83 @@ describe("decodeTerrarium", () => {
   });
 });
 
-describe("resampleHeights", () => {
-  // 2x2 源：[[0,10],[20,30]]（第 0 行在北）
-  const src = new Float32Array([0, 10, 20, 30]);
+describe("经纬度瓦片（覆盖两极，Mercator 方案到 ±85.05° 为止会在两极留洞）", () => {
+  it("geoTileRect 与 Cesium GeographicTilingScheme 一致：level 0 为 2x1，y=0 在北", () => {
+    const s = new GeographicTilingScheme();
+    for (const [x, y, l] of [[0, 0, 0], [1, 0, 0], [3, 2, 4], [40, 7, 5]]) {
+      const r = s.tileXYToRectangle(x, y, l);
+      const g = geoTileRect(x, y, l);
+      const deg = 180 / Math.PI;
+      expect(g.west).toBeCloseTo(r.west * deg, 9);
+      expect(g.east).toBeCloseTo(r.east * deg, 9);
+      expect(g.north).toBeCloseTo(r.north * deg, 9);
+      expect(g.south).toBeCloseTo(r.south * deg, 9);
+    }
+  });
 
-  it("输出尺寸 = outSize^2", () => {
-    expect(resampleHeights(src, 2, 2, 65).length).toBe(65 * 65);
+  it("mercatorZoomFor：赤道取 level+1（经度跨度相同），高纬按 1/cos 降级，避免一张瓦片要取十几行 Mercator 瓦片", () => {
+    expect(mercatorZoomFor(4, 0, 13)).toBe(5);
+    expect(mercatorZoomFor(4, 62, 13)).toBe(4);      // 1/cos62≈2.13 → 降 1 级
+    expect(mercatorZoomFor(4, -80, 13)).toBe(3);     // 1/cos80≈5.76 → 降 2 级
+    expect(mercatorZoomFor(12, 0, 13)).toBe(13);
+    expect(mercatorZoomFor(20, 0, 13)).toBe(13);     // 不超过数据最深级
+    expect(mercatorZoomFor(0, 89.9, 13)).toBe(0);    // 不低于 0
   });
-  it("四个角点精确等于源图四角像素", () => {
-    const o = resampleHeights(src, 2, 2, 5);
-    expect(o[0]).toBe(0);            // 西北
-    expect(o[4]).toBe(10);           // 东北
-    expect(o[20]).toBe(20);          // 西南
-    expect(o[24]).toBe(30);          // 东南
-  });
-  it("奇数 outSize 的中点 = 四像素平均", () => {
-    expect(resampleHeights(src, 2, 2, 3)[4]).toBeCloseTo(15, 5);
-  });
-  it("边中点线性：上边中点 = 5，左边中点 = 10", () => {
-    const o = resampleHeights(src, 2, 2, 3);
-    expect(o[1]).toBeCloseTo(5, 5);
-    expect(o[3]).toBeCloseTo(10, 5);
-  });
-  it("256 源偶数边长：中心样本 = 中间两像素平均（几何中点在像素边界上）", () => {
-    const big = new Float32Array(256 * 256);
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) big[y * 256 + x] = x; // 随列线性增
-    const o = resampleHeights(big, 256, 256, 65);
-    expect(o[32]).toBeCloseTo(127.5, 4);      // 第 0 行中点
-    expect(o[0]).toBe(0);
-    expect(o[64]).toBe(255);
-  });
-  it("NaN/Infinity 源值按 0 处理，输出全为有限数", () => {
-    const bad = new Float32Array([NaN, Infinity, -Infinity, 8]);
-    const o = resampleHeights(bad, 2, 2, 5);
-    expect(Array.from(o).every(Number.isFinite)).toBe(true);
-    expect(o[24]).toBe(8);
-  });
-  it("非法参数抛错", () => {
-    expect(() => resampleHeights(src, 2, 2, 1)).toThrow();
-    expect(() => resampleHeights(src, 4, 4, 5)).toThrow();
-  });
-});
 
-describe("Cesium 瓦片坐标与 XYZ 一致", () => {
-  it("WebMercatorTilingScheme：y=0 在北，z=1 的 (0,0) 为西北象限", () => {
-    const s = new WebMercatorTilingScheme();
-    expect(s.getNumberOfXTilesAtLevel(0)).toBe(1);
-    expect(s.getNumberOfYTilesAtLevel(0)).toBe(1);
-    const nw = s.tileXYToRectangle(0, 0, 1);
-    const sw = s.tileXYToRectangle(0, 1, 1);
-    expect(nw.north).toBeGreaterThan(sw.north);   // y 小 = 更北
-    expect(nw.west).toBeCloseTo(-Math.PI, 6);
-    expect(nw.east).toBeCloseTo(0, 6);
-    expect(nw.south).toBeCloseTo(0, 6);           // 赤道
+  it("mercatorLocate：经纬度 -> Mercator 瓦片号 + 瓦片内比例（0..1，y 向南）", () => {
+    expect(mercatorLocate(-180, 0, 1)).toMatchObject({ tx: 0, ty: 1, fx: 0, fy: 0 });
+    const p = mercatorLocate(90, 0, 1);
+    expect(p.tx).toBe(1);
+    expect(p.fx).toBeCloseTo(0.5, 9);
+    // 越过 Mercator 边界的纬度夹到边界：最北一行的顶边
+    expect(mercatorLocate(10, 89, 3)).toMatchObject({ ty: 0 });
+    expect(mercatorLocate(10, 89, 3).fy).toBeCloseTo(0, 6);
+    expect(mercatorLocate(10, -89, 3)).toMatchObject({ ty: 7 });
+    expect(mercatorLocate(10, -89, 3).fy).toBeCloseTo(1, 6);
+    // 东边界 180° 不越界
+    expect(mercatorLocate(180, 0, 2).tx).toBe(3);
+  });
+
+  it("sampleTile 双线性：像素中心在 (i+0.5)/size，边缘夹紧", () => {
+    const t: HeightTile = { heights: new Float32Array([0, 10, 20, 30]), size: 2 };
+    expect(sampleTile(t, 0.5, 0.5)).toBeCloseTo(15, 6);
+    expect(sampleTile(t, 0, 0)).toBe(0);
+    expect(sampleTile(t, 1, 1)).toBe(30);
+    expect(sampleTile(t, 0.5, 0)).toBeCloseTo(5, 6);
+    expect(sampleTile({ heights: new Float32Array([NaN, 1, 1, 1]), size: 2 }, 0, 0)).toBe(0);
+  });
+
+  it("polarBlend：Mercator 范围内不变；越界后线性过渡到极点高程（北极海平面、南极冰盖）", () => {
+    expect(polarBlend(123, 80)).toBe(123);
+    expect(polarBlend(123, MERCATOR_MAX_LAT)).toBeCloseTo(123, 6);
+    expect(polarBlend(123, 90)).toBe(POLE_HEIGHT_NORTH);
+    expect(polarBlend(123, -90)).toBe(POLE_HEIGHT_SOUTH);
+    const mid = (90 + MERCATOR_MAX_LAT) / 2;
+    expect(polarBlend(100, -mid)).toBeCloseTo((100 + POLE_HEIGHT_SOUTH) / 2, 6);
+  });
+
+  it("tilesForGeoTile：需要的 Mercator 瓦片少（赤道 ≤2，极区也 ≤4），且都在合法范围内", () => {
+    const eq = tilesForGeoTile(32, 15, 5, 65, 13);   // 赤道附近
+    expect(eq.length).toBeGreaterThan(0);
+    expect(eq.length).toBeLessThanOrEqual(2);
+    const polar = tilesForGeoTile(0, 0, 5, 65, 13);   // 北极
+    expect(polar.length).toBeLessThanOrEqual(4);
+    for (const t of [...eq, ...polar]) {
+      const n = 2 ** t.z;
+      expect(t.x).toBeGreaterThanOrEqual(0); expect(t.x).toBeLessThan(n);
+      expect(t.y).toBeGreaterThanOrEqual(0); expect(t.y).toBeLessThan(n);
+    }
+  });
+
+  it("heightsForGeoTile：常数源 -> 常数高度；北极行（第 0 行）收敛到同一极点高程，不会一圈参差", () => {
+    const eq = heightsForGeoTile(32, 15, 5, 9, 13, () => constTile(500));
+    expect(eq.length).toBe(81);
+    expect(Array.from(eq).every((h) => h === 500)).toBe(true);
+    const north = heightsForGeoTile(0, 0, 5, 9, 13, () => constTile(500));
+    for (let i = 0; i < 9; i++) expect(north[i]).toBe(POLE_HEIGHT_NORTH);
+    // 缺失的源瓦片（404/未取到）按 0 处理
+    const miss = heightsForGeoTile(32, 15, 5, 5, 13, () => null);
+    expect(Array.from(miss).every((h) => h === 0)).toBe(true);
   });
 });
 
@@ -96,16 +124,28 @@ describe("createTerrariumTerrainProvider", () => {
   it("在途上限足以撑满一屏：单瓦片 ~0.4–0.7s，8 个并发每秒只能取 ~12 张，全球视角要几十张", () => {
     expect(MAX_CONCURRENT).toBeGreaterThanOrEqual(16);
   });
-  it("请求回调使用 (level,x,y) 对应的 URL，返回 samples^2 高度", async () => {
+  it("用经纬度瓦片方案（覆盖两极）", () => {
+    expect(createTerrariumTerrainProvider().tilingScheme).toBeInstanceOf(GeographicTilingScheme);
+  });
+  it("请求回调按 tilesForGeoTile 取源瓦片，返回 samples^2 高度；显式模板优先", async () => {
     const urls: string[] = [];
     const p = createTerrariumTerrainProvider({ samples: 5, load: (u) => { urls.push(u); return flat(); } });
-    const data = await p.requestTileGeometry(3, 2, 4);
-    expect(urls[0]).toBe("https://tiles.mapterhorn.com/4/3/2.webp");
-    const p2 = createTerrariumTerrainProvider({ samples: 5, urlTemplate: TERRARIUM_URL, load: (u) => { urls.push(u); return flat(); } });
-    await p2.requestTileGeometry(3, 2, 4);
-    expect(urls[1]).toContain("terrarium/4/3/2.png");   // 显式模板优先
+    const data = await p.requestTileGeometry(32, 15, 5);
+    const need = tilesForGeoTile(32, 15, 5, 5, 13).map((t) => defaultTileUrl(t.x, t.y, t.z));
+    expect(urls.sort()).toEqual(need.sort());
     expect(data).toBeDefined();
-    expect(p.hasWaterMask).toBe(false);
+    const urls2: string[] = [];
+    const p2 = createTerrariumTerrainProvider({ samples: 5, urlTemplate: TERRARIUM_URL, load: (u) => { urls2.push(u); return flat(); } });
+    await p2.requestTileGeometry(32, 15, 5);
+    expect(urls2.every((u) => u.includes("terrarium/"))).toBe(true);
+  });
+  it("同一源瓦片被相邻请求复用（缓存），不重复下载", async () => {
+    let n = 0;
+    const p = createTerrariumTerrainProvider({ samples: 5, load: () => { n++; return flat(); } });
+    await p.requestTileGeometry(32, 15, 5);
+    const first = n;
+    await p.requestTileGeometry(32, 15, 5);
+    expect(n).toBe(first);
   });
   it("404（load 返回 null）-> 平地，不抛错", async () => {
     const p = createTerrariumTerrainProvider({ samples: 5, load: () => Promise.resolve(null) });
@@ -128,9 +168,10 @@ describe("createTerrariumTerrainProvider", () => {
     await first;
     expect(p.requestTileGeometry(1, 0, 1)).toBeDefined();
   });
-  it("超过 maxLevel 声明无数据", () => {
-    const p = createTerrariumTerrainProvider({ maxLevel: 13 });
-    expect(p.getTileDataAvailable(0, 0, 13)).toBe(true);
-    expect(p.getTileDataAvailable(0, 0, 14)).toBe(false);
+  it("超过最深级别声明无数据（经纬度 level L 对应 Mercator z=L+1，数据到 z13）", () => {
+    const p = createTerrariumTerrainProvider();
+    expect(GEO_MAX_LEVEL).toBe(12);
+    expect(p.getTileDataAvailable(0, 0, 12)).toBe(true);
+    expect(p.getTileDataAvailable(0, 0, 13)).toBe(false);
   });
 });

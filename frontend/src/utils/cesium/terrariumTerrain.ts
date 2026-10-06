@@ -1,28 +1,31 @@
 /**
- * 把 AWS Terrarium PNG 瓦片适配成 Cesium 地形（原型）。
+ * 把 Terrarium 高程瓦片（Mapterhorn / AWS）适配成 Cesium 地形（原型）。
  *
  * Cesium 的 CesiumTerrainProvider 只吃 quantized-mesh / heightmap 的 layer.json 服务，
  * 不认 Terrain-RGB / Terrarium。这里用 CustomHeightmapTerrainProvider：每个瓦片回调里
- * 取 PNG -> 解码成米 -> 重采样成 (SAMPLES x SAMPLES) 高度图交给 Cesium 建网格。
+ * 取 Terrarium 瓦片 -> 解码成米 -> 按经纬度采样成 (SAMPLES x SAMPLES) 高度图交给 Cesium 建网格。
  *
- * 瓦片坐标：Terrarium 是 Web Mercator XYZ（y=0 在北）。Cesium WebMercatorTilingScheme 的
- * tileXYToNativeRectangle 里 north = 顶 - y*瓦片高（@cesium/engine/Source/Core/WebMercatorTilingScheme.js:198），
- * 即 y=0 同样在北、level 0 为 1x1，所以 (x, y, level) 与 XYZ 一一对应，无需翻转（测试里有断言）。
+ * 瓦片方案用**经纬度**（GeographicTilingScheme，level 0 为 2x1、覆盖 ±90°），而不是 Web Mercator：
+ * 地形提供者的瓦片方案决定了地球网格本身覆盖到哪里，Mercator 方案只到 ±85.05°，两极会留下一个
+ * 透出太空的圆洞（拾取不到地表，鼠标也无法拖进去）。代价是每个经纬度瓦片要按经纬度去
+ * Mercator 源瓦片里取样（tilesForGeoTile / heightsForGeoTile），源瓦片做了缓存复用。
+ * 85.05° 以外没有源数据：从边界值线性过渡到极点高程（polarBlend），保证极点处收敛成一个点。
  *
  * 已知限制（原型）：
- *  - 高度图相邻瓦片边缘样本各取各的（本瓦片边缘处的重采样值），同一条边两侧数值来自不同源瓦片，
- *    且双线性与 Cesium 自带 skirt 并存时，高分辨率下接缝处可能有轻微台阶；
+ *  - 相邻瓦片共享边上的样本取自同一位置，数值一致；但双线性与 Cesium skirt 并存，高分辨率下仍可能有细小台阶；
  *  - 无顶点法线（光照用椭球法线，起伏阴影弱）、无水面掩膜；
  *  - z≤12 用 Mapterhorn（全球覆盖、更快），z13 用 AWS；Mapterhorn 更深的高精度数据需要逐瓦片探测覆盖，原型没接；
- *  - 每瓦片 65x65 采样，源图 256x256 被降采样，细节低于二维 MapLibre 的地形。
+ *  - 极冠（|纬度|>85.05°）没有真实高程，只是平滑过渡到常数。
  */
 
-import { CustomHeightmapTerrainProvider, WebMercatorTilingScheme } from "cesium";
+import { CustomHeightmapTerrainProvider, GeographicTilingScheme } from "cesium";
 
 /** 来自 components/MapView/TerrainLayer.tsx:29-38（awsDemSpec）：AWS Terrarium 瓦片模板 */
 export const TERRARIUM_URL = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
 /** Terrarium 数据实际最深 z15；二维 awsDemSpec 声明 maxzoom 13，三维先取 13 与二维一致（更深只会多请求、收益小） */
 export const TERRARIUM_MAX_LEVEL = 13;
+/** 经纬度 level L 的经度跨度与 Mercator z=L+1 相同，所以经纬度最深 level = 13 - 1 */
+export const GEO_MAX_LEVEL = TERRARIUM_MAX_LEVEL - 1;
 /** 每瓦片高度图边长（Cesium 推荐 2^n+1） */
 export const HEIGHTMAP_SAMPLES = 65;
 /**
@@ -34,10 +37,18 @@ export const HEIGHTMAP_SAMPLES = 65;
 export const MAPTERHORN_URL = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp";
 export const MAPTERHORN_GLOBAL_MAX_LEVEL = 12;
 /**
- * 同时在途的瓦片请求上限；超出时回调返回 undefined，Cesium 会稍后重试（CustomHeightmapTerrainProvider.requestTileGeometry 的约定）。
+ * 同时在途的（经纬度）瓦片请求上限；超出时回调返回 undefined，Cesium 会稍后重试（CustomHeightmapTerrainProvider.requestTileGeometry 的约定）。
  * 原先 8：单瓦片 0.4–0.7s 时每秒只能取 ~12 张，全球视角一屏要几十张，地形会排队好几秒。
  */
 export const MAX_CONCURRENT = 24;
+/** 已解码源瓦片的缓存条数（Mapterhorn 512² Float32 约 1MB/张） */
+export const SOURCE_CACHE_SIZE = 160;
+
+/** Web Mercator 纬度上限 */
+export const MERCATOR_MAX_LAT = 85.0511287798;
+/** 极点高程：北极是海（海冰），南极点冰面约 2835 m */
+export const POLE_HEIGHT_NORTH = 0;
+export const POLE_HEIGHT_SOUTH = 2800;
 
 /**
  * Terrarium 解码：高程(m) = R*256 + G + B/256 - 32768。
@@ -56,42 +67,118 @@ export function decodeTerrarium(rgba: Uint8ClampedArray, width: number, height: 
   return out;
 }
 
+// ── 经纬度瓦片 ↔ Mercator 源瓦片（纯函数）──────────────────────────────────────
+
+/** 经纬度瓦片范围（度），与 Cesium GeographicTilingScheme 一致：level L 为 2^(L+1) x 2^L，y=0 在北。 */
+export function geoTileRect(x: number, y: number, level: number) {
+  const span = 180 / 2 ** level;
+  const west = -180 + x * span;
+  const north = 90 - y * span;
+  return { west, east: west + span, north, south: north - span };
+}
+
 /**
- * 双线性重采样到 outSize x outSize（行主序，第 0 行在北）。
- * 对齐约定：输出样本 i 落在瓦片的几何位置 i/(outSize-1)（0=瓦片边缘，1=对侧边缘，
- * Cesium 高度图第一/最后样本正好在瓦片边上）；源像素 j 的中心在几何位置 (j+0.5)/srcW。
- * 故源坐标 u = i/(outSize-1)*srcW - 0.5，并夹到 [0, srcW-1]：
- *   - 四个输出角点精确等于源图四角像素值；
- *   - outSize 为奇数时中点 = 源图中心（srcW 偶数时为中间两像素的平均）。
- * 非有限值（NaN/Infinity）按 0 处理，避免污染 Cesium 网格包围盒。
+ * 取样用的 Mercator 级别：经纬度 level L 与 Mercator z=L+1 经度跨度相同；高纬 Mercator 瓦片在纬度方向
+ * 被拉伸（每张覆盖的纬度约为经度跨度×cos），按 log2(1/cos) 降级，避免一张经纬度瓦片要取十几行源瓦片。
  */
-export function resampleHeights(src: Float32Array, srcW: number, srcH: number, outSize: number): Float32Array {
-  if (!(outSize >= 2) || !Number.isInteger(outSize)) throw new Error("resampleHeights: outSize 必须是 >=2 的整数");
-  if (srcW < 1 || srcH < 1 || src.length < srcW * srcH) throw new Error("resampleHeights: 源尺寸与数据长度不符");
-  const out = new Float32Array(outSize * outSize);
-  const at = (x: number, y: number) => {
-    const v = src[y * srcW + x];
-    return Number.isFinite(v) ? v : 0;
-  };
-  const clamp = (v: number, hi: number) => (v < 0 ? 0 : v > hi ? hi : v);
-  for (let j = 0; j < outSize; j++) {
-    const v = clamp((j / (outSize - 1)) * srcH - 0.5, srcH - 1);
-    const y0 = Math.floor(v), y1 = Math.min(y0 + 1, srcH - 1), fy = v - y0;
-    for (let i = 0; i < outSize; i++) {
-      const u = clamp((i / (outSize - 1)) * srcW - 0.5, srcW - 1);
-      const x0 = Math.floor(u), x1 = Math.min(x0 + 1, srcW - 1), fx = u - x0;
-      const top = at(x0, y0) * (1 - fx) + at(x1, y0) * fx;
-      const bot = at(x0, y1) * (1 - fx) + at(x1, y1) * fx;
-      out[j * outSize + i] = top * (1 - fy) + bot * fy;
+export function mercatorZoomFor(level: number, centerLat: number, maxZoom: number): number {
+  const c = Math.max(Math.cos((centerLat * Math.PI) / 180), 1e-6);
+  const k = Math.floor(Math.log2(1 / c));
+  return Math.max(0, Math.min(maxZoom, level + 1 - k));
+}
+
+/** 经纬度 -> Mercator 瓦片号与瓦片内比例（fx 向东、fy 向南，0..1）；纬度夹到 Mercator 范围。 */
+export function mercatorLocate(lon: number, lat: number, z: number) {
+  const n = 2 ** z;
+  const la = Math.max(-MERCATOR_MAX_LAT, Math.min(MERCATOR_MAX_LAT, lat));
+  const wx = ((lon + 180) / 360) * n;
+  const wy = ((1 - Math.asinh(Math.tan((la * Math.PI) / 180)) / Math.PI) / 2) * n;
+  const tx = Math.max(0, Math.min(n - 1, Math.floor(wx)));
+  const ty = Math.max(0, Math.min(n - 1, Math.floor(wy)));
+  return { tx, ty, fx: wx - tx, fy: wy - ty };
+}
+
+export interface HeightTile { heights: Float32Array; size: number }
+
+/** 瓦片内双线性取样：像素中心在 (i+0.5)/size，越界夹到边缘像素；非有限值按 0。 */
+export function sampleTile(t: HeightTile, fx: number, fy: number): number {
+  const s = t.size;
+  const clamp = (v: number) => (v < 0 ? 0 : v > s - 1 ? s - 1 : v);
+  const u = clamp(fx * s - 0.5), v = clamp(fy * s - 0.5);
+  const x0 = Math.floor(u), y0 = Math.floor(v);
+  const x1 = Math.min(x0 + 1, s - 1), y1 = Math.min(y0 + 1, s - 1);
+  const ax = u - x0, ay = v - y0;
+  const at = (x: number, y: number) => { const h = t.heights[y * s + x]; return Number.isFinite(h) ? h : 0; };
+  const top = at(x0, y0) * (1 - ax) + at(x1, y0) * ax;
+  const bot = at(x0, y1) * (1 - ax) + at(x1, y1) * ax;
+  return top * (1 - ay) + bot * ay;
+}
+
+/** 越过 Mercator 边界后，从边界高程线性过渡到极点高程（极点处所有经度收敛成同一个值）。 */
+export function polarBlend(h: number, lat: number): number {
+  const a = Math.abs(lat);
+  if (a <= MERCATOR_MAX_LAT) return h;
+  const t = Math.min(1, (a - MERCATOR_MAX_LAT) / (90 - MERCATOR_MAX_LAT));
+  const pole = lat > 0 ? POLE_HEIGHT_NORTH : POLE_HEIGHT_SOUTH;
+  return h * (1 - t) + pole * t;
+}
+
+/** 遍历经纬度瓦片的 samples x samples 采样点（行主序，第 0 行在北），给出所在源瓦片。 */
+function forEachSample(
+  x: number, y: number, level: number, samples: number, maxZoom: number,
+  fn: (idx: number, lat: number, tx: number, ty: number, fx: number, fy: number, z: number) => void,
+) {
+  const r = geoTileRect(x, y, level);
+  const z = mercatorZoomFor(level, (r.north + r.south) / 2, maxZoom);
+  const span = r.east - r.west;
+  // 边上的样本向瓦片内侧挪一点点再定位源瓦片：正好落在源瓦片边界上的点归属内侧那张，
+  // 否则会为一列/一行边界样本多取一整张源瓦片（取值仍在该瓦片边缘，结果相同）
+  const eps = span * 1e-9;
+  const n = samples - 1;
+  for (let j = 0; j < samples; j++) {
+    const lat = r.north - (j / n) * span;
+    const latIn = Math.min(r.north - eps, Math.max(r.south + eps, lat));
+    for (let i = 0; i < samples; i++) {
+      const lon = r.west + (i / n) * span;
+      const lonIn = Math.min(r.east - eps, Math.max(r.west + eps, lon));
+      const p = mercatorLocate(lonIn, latIn, z);
+      // 源瓦片内比例用真实（未挪动）的位置重算，保证共享边上的样本两侧取值一致
+      const q = mercatorLocate(lon, lat, z);
+      const fx = q.fx + (q.tx - p.tx), fy = q.fy + (q.ty - p.ty);
+      fn(j * samples + i, lat, p.tx, p.ty, fx, fy, z);
     }
   }
+}
+
+/** 一张经纬度瓦片需要的 Mercator 源瓦片（去重）。 */
+export function tilesForGeoTile(x: number, y: number, level: number, samples: number, maxZoom: number) {
+  const seen = new Map<string, { x: number; y: number; z: number }>();
+  forEachSample(x, y, level, samples, maxZoom, (_i, _lat, tx, ty, _fx, _fy, z) => {
+    const k = `${z}/${tx}/${ty}`;
+    if (!seen.has(k)) seen.set(k, { x: tx, y: ty, z });
+  });
+  return [...seen.values()];
+}
+
+/** 由已取到的源瓦片算出经纬度瓦片的高度图；getTile 返回 null（404/缺失）时该处按 0。 */
+export function heightsForGeoTile(
+  x: number, y: number, level: number, samples: number, maxZoom: number,
+  getTile: (tx: number, ty: number, z: number) => HeightTile | null,
+): Float32Array {
+  const out = new Float32Array(samples * samples);
+  forEachSample(x, y, level, samples, maxZoom, (idx, lat, tx, ty, fx, fy, z) => {
+    const t = getTile(tx, ty, z);
+    out[idx] = polarBlend(t ? sampleTile(t, fx, fy) : 0, lat);
+  });
   return out;
 }
+
+// ── 取数 ─────────────────────────────────────────────────────────────────────
 
 export interface TilePixels { rgba: Uint8ClampedArray; width: number; height: number }
 
 /**
- * 加载并解码一张 PNG。404 -> null（该处无数据，按平地处理）；网络错误/其他状态码 -> 抛错
+ * 加载并解码一张瓦片图片。404 -> null（该处无数据，按平地处理）；网络错误/其他状态码 -> 抛错
  * （Cesium 会把该瓦片标失败并用父级瓦片上采样，比塌成海平面更接近真实）。
  */
 export async function loadTilePixels(url: string, signal?: AbortSignal): Promise<TilePixels | null> {
@@ -115,6 +202,7 @@ export async function loadTilePixels(url: string, signal?: AbortSignal): Promise
 
 export interface TerrariumOptions {
   urlTemplate?: string;
+  /** 经纬度瓦片最深 level */
   maxLevel?: number;
   samples?: number;
   maxConcurrent?: number;
@@ -131,30 +219,47 @@ export function defaultTileUrl(x: number, y: number, level: number): string {
   return tileUrl(level <= MAPTERHORN_GLOBAL_MAX_LEVEL ? MAPTERHORN_URL : TERRARIUM_URL, x, y, level);
 }
 
-/** 创建 Terrarium 地形提供者。全程不依赖 Cesium ion。 */
+/** 创建 Terrarium 地形提供者（经纬度瓦片方案，覆盖两极）。全程不依赖 Cesium ion。 */
 export function createTerrariumTerrainProvider(opts: TerrariumOptions = {}): CustomHeightmapTerrainProvider {
   const urlOf = opts.urlTemplate
     ? (x: number, y: number, z: number) => tileUrl(opts.urlTemplate!, x, y, z)
     : defaultTileUrl;
-  const maxLevel = opts.maxLevel ?? TERRARIUM_MAX_LEVEL;
+  const maxLevel = opts.maxLevel ?? GEO_MAX_LEVEL;
   const samples = opts.samples ?? HEIGHTMAP_SAMPLES;
   const maxConcurrent = opts.maxConcurrent ?? MAX_CONCURRENT;
   const load = opts.load ?? ((u: string) => loadTilePixels(u));
   let inflight = 0;
 
+  // 源瓦片缓存（Map 按插入顺序，命中时挪到最后 = 简单 LRU）。失败的不缓存，下次可重试。
+  const cache = new Map<string, Promise<HeightTile | null>>();
+  const getSource = (x: number, y: number, z: number): Promise<HeightTile | null> => {
+    const key = `${z}/${x}/${y}`;
+    const hit = cache.get(key);
+    if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
+    const p = load(urlOf(x, y, z)).then((px) => px
+      ? { heights: decodeTerrarium(px.rgba, px.width, px.height), size: px.width }
+      : null);
+    p.catch(() => cache.delete(key));
+    cache.set(key, p);
+    while (cache.size > SOURCE_CACHE_SIZE) cache.delete(cache.keys().next().value!);
+    return p;
+  };
+
   const provider = new CustomHeightmapTerrainProvider({
     width: samples,
     height: samples,
-    tilingScheme: new WebMercatorTilingScheme(),
+    tilingScheme: new GeographicTilingScheme(),
     credit: "© Mapterhorn · © AWS Terrain Tiles",
     callback: (x, y, level) => {
       // 返回 undefined = "请求过多，稍后重试"（同一 d.ts：requestTileGeometry 注释）
       if (inflight >= maxConcurrent) return undefined;
       inflight++;
-      return load(urlOf(x, y, level))
-        .then((px) => {
-          if (!px) return new Float32Array(samples * samples); // 404：无数据，平地
-          return resampleHeights(decodeTerrarium(px.rgba, px.width, px.height), px.width, px.height, samples);
+      const need = tilesForGeoTile(x, y, level, samples, TERRARIUM_MAX_LEVEL);
+      return Promise.all(need.map((t) => getSource(t.x, t.y, t.z)))
+        .then((tiles) => {
+          const byKey = new Map(need.map((t, i) => [`${t.z}/${t.x}/${t.y}`, tiles[i]]));
+          return heightsForGeoTile(x, y, level, samples, TERRARIUM_MAX_LEVEL,
+            (tx, ty, z) => byKey.get(`${z}/${tx}/${ty}`) ?? null);
         })
         .finally(() => { inflight--; });
     },

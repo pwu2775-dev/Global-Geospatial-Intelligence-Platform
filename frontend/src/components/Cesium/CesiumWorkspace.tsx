@@ -13,6 +13,7 @@ import DetailPanel from "../Layout/DetailPanel";
 import StatusBar from "../Layout/StatusBar";
 import { CesiumContext } from "./CesiumContext";
 import { readCesiumView } from "./cesiumCamera";
+import { configureCamera, installPolarFill, installSkyBox } from "./cesiumScene";
 import CesiumTerrainLayer from "./CesiumTerrainLayer";
 import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
@@ -95,10 +96,39 @@ export default function CesiumWorkspace() {
       useMapStore.getState().setCursor([CMath.toDegrees(g.longitude), CMath.toDegrees(g.latitude)]);
     }, ScreenSpaceEventType.MOUSE_MOVE);
 
+    const removeWheel = configureCamera(v);
+    const removeSky = installSkyBox(v);
+
+    // 相机状态写回 mapStore：顶栏"中心"、底栏缩放/视高/方位都读它（二维由 MapView 写，三维要自己写）。
+    // 移动中按帧节流写中心与视高；停下（moveEnd）再写一次完整视角——也就是切回二维时的视角。
+    let syncFrame: number | null = null;
+    const syncView = () => {
+      syncFrame = null;
+      if (v.isDestroyed()) return;
+      const cv = readCesiumView(v);
+      if (cv) {
+        const m = cesiumToMaplibre(cv, { width: canvas.clientWidth, height: canvas.clientHeight });
+        useMapStore.getState().setViewport({ longitude: m.lon, latitude: m.lat, zoom: m.zoom, bearing: m.bearing, pitch: m.pitch });
+      }
+      const h = v.camera.positionCartographic?.height;
+      if (h !== undefined && Number.isFinite(h)) useMapStore.getState().setCameraAltitude(h);
+    };
+    v.camera.percentageChanged = 0.01;
+    const removeChanged = v.camera.changed.addEventListener(() => {
+      if (syncFrame === null) syncFrame = requestAnimationFrame(syncView);
+    });
+    const removeMoveEnd = v.camera.moveEnd.addEventListener(syncView);
+    syncView();
+
     window.__ggipCesium = v;
     setViewer(v);
     return () => {
       setViewer(null); // Provider 先置 null，图层组件先卸载资源
+      removeChanged();
+      removeMoveEnd();
+      if (syncFrame !== null) cancelAnimationFrame(syncFrame);
+      removeSky();
+      removeWheel();
       handler.destroy();
       window.__ggipCesium = null;
       if (!v.isDestroyed()) v.destroy();
@@ -113,6 +143,9 @@ export default function CesiumWorkspace() {
     layers.add(makeBaseLayer(activeBasemapId), 0);
     if (old) layers.remove(old, true);
     viewer.scene.requestRender();
+    viewer.scene.globe.showGroundAtmosphere = cesiumImageryFor(activeBasemapId).groundAtmosphere ?? false;
+    // 两极（影像覆盖不到）：垫全球影像或纯色极冠，随底图
+    return installPolarFill(viewer, cesiumImageryFor(activeBasemapId));
   }, [viewer, activeBasemapId]);
 
   const spec = cesiumImageryFor(activeBasemapId);
