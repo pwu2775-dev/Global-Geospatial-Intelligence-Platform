@@ -19,13 +19,17 @@
  */
 
 import { CustomHeightmapTerrainProvider, GeographicTilingScheme } from "cesium";
+import { loadGeoid, type Geoid } from "./geoid";
 
 /** 来自 components/MapView/TerrainLayer.tsx:29-38（awsDemSpec）：AWS Terrarium 瓦片模板 */
 export const TERRARIUM_URL = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
-/** Terrarium 数据实际最深 z15；二维 awsDemSpec 声明 maxzoom 13，三维先取 13 与二维一致（更深只会多请求、收益小） */
-export const TERRARIUM_MAX_LEVEL = 13;
-/** 经纬度 level L 的经度跨度与 Mercator z=L+1 相同，所以经纬度最深 level = 13 - 1 */
-export const GEO_MAX_LEVEL = TERRARIUM_MAX_LEVEL - 1;
+/**
+ * 源瓦片最深 Mercator 级别：Mapterhorn z12（全球覆盖、平滑，约 19 m/像素）。不再用 AWS z13：
+ * 东京实测 AWS z13 相邻像素最大差 42 m、高程最高 90 m（Mapterhorn z12 为 15 m / 35 m），噪声让影像贴在地形上"融化"。
+ */
+export const TERRARIUM_MAX_LEVEL = 12;
+/** 经纬度最深 level：比源图再细一级（从 z12 源图双线性取样，网格更密、不引入噪声；每瓦片 65 样点，level 13 约 37 m 间距） */
+export const GEO_MAX_LEVEL = TERRARIUM_MAX_LEVEL + 1;
 /** 每瓦片高度图边长（Cesium 推荐 2^n+1） */
 export const HEIGHTMAP_SAMPLES = 65;
 /**
@@ -126,7 +130,7 @@ export function polarBlend(h: number, lat: number): number {
 /** 遍历经纬度瓦片的 samples x samples 采样点（行主序，第 0 行在北），给出所在源瓦片。 */
 function forEachSample(
   x: number, y: number, level: number, samples: number, maxZoom: number,
-  fn: (idx: number, lat: number, tx: number, ty: number, fx: number, fy: number, z: number) => void,
+  fn: (idx: number, lat: number, tx: number, ty: number, fx: number, fy: number, z: number, lon: number) => void,
 ) {
   const r = geoTileRect(x, y, level);
   const z = mercatorZoomFor(level, (r.north + r.south) / 2, maxZoom);
@@ -145,7 +149,7 @@ function forEachSample(
       // 源瓦片内比例用真实（未挪动）的位置重算，保证共享边上的样本两侧取值一致
       const q = mercatorLocate(lon, lat, z);
       const fx = q.fx + (q.tx - p.tx), fy = q.fy + (q.ty - p.ty);
-      fn(j * samples + i, lat, p.tx, p.ty, fx, fy, z);
+      fn(j * samples + i, lat, p.tx, p.ty, fx, fy, z, lon);
     }
   }
 }
@@ -160,15 +164,19 @@ export function tilesForGeoTile(x: number, y: number, level: number, samples: nu
   return [...seen.values()];
 }
 
-/** 由已取到的源瓦片算出经纬度瓦片的高度图；getTile 返回 null（404/缺失）时该处按 0。 */
+/**
+ * 由已取到的源瓦片算出经纬度瓦片的高度图；getTile 返回 null（404/缺失）时该处按 0。
+ * geoid：大地水准面起伏 N(经度, 纬度)。Terrarium 是海拔，Cesium 要椭球高，椭球高 = 海拔 + N（见 utils/cesium/geoid）。
+ */
 export function heightsForGeoTile(
   x: number, y: number, level: number, samples: number, maxZoom: number,
   getTile: (tx: number, ty: number, z: number) => HeightTile | null,
+  geoid: Geoid = () => 0,
 ): Float32Array {
   const out = new Float32Array(samples * samples);
-  forEachSample(x, y, level, samples, maxZoom, (idx, lat, tx, ty, fx, fy, z) => {
+  forEachSample(x, y, level, samples, maxZoom, (idx, lat, tx, ty, fx, fy, z, lon) => {
     const t = getTile(tx, ty, z);
-    out[idx] = polarBlend(t ? sampleTile(t, fx, fy) : 0, lat);
+    out[idx] = polarBlend(t ? sampleTile(t, fx, fy) : 0, lat) + geoid(lon, lat);
   });
   return out;
 }
@@ -206,6 +214,8 @@ export interface TerrariumOptions {
   maxLevel?: number;
   samples?: number;
   maxConcurrent?: number;
+  /** 大地水准面（测试可注入），默认加载 EGM96 */
+  geoid?: () => Promise<Geoid>;
   /** 注入像素加载器（测试用），默认 loadTilePixels */
   load?: (url: string) => Promise<TilePixels | null>;
 }
@@ -228,6 +238,7 @@ export function createTerrariumTerrainProvider(opts: TerrariumOptions = {}): Cus
   const samples = opts.samples ?? HEIGHTMAP_SAMPLES;
   const maxConcurrent = opts.maxConcurrent ?? MAX_CONCURRENT;
   const load = opts.load ?? ((u: string) => loadTilePixels(u));
+  const geoidOf = opts.geoid ?? loadGeoid;
   let inflight = 0;
 
   // 源瓦片缓存（Map 按插入顺序，命中时挪到最后 = 简单 LRU）。失败的不缓存，下次可重试。
@@ -255,11 +266,11 @@ export function createTerrariumTerrainProvider(opts: TerrariumOptions = {}): Cus
       if (inflight >= maxConcurrent) return undefined;
       inflight++;
       const need = tilesForGeoTile(x, y, level, samples, TERRARIUM_MAX_LEVEL);
-      return Promise.all(need.map((t) => getSource(t.x, t.y, t.z)))
-        .then((tiles) => {
+      return Promise.all([geoidOf(), Promise.all(need.map((t) => getSource(t.x, t.y, t.z)))])
+        .then(([geoid, tiles]) => {
           const byKey = new Map(need.map((t, i) => [`${t.z}/${t.x}/${t.y}`, tiles[i]]));
           return heightsForGeoTile(x, y, level, samples, TERRARIUM_MAX_LEVEL,
-            (tx, ty, z) => byKey.get(`${z}/${tx}/${ty}`) ?? null);
+            (tx, ty, z) => byKey.get(`${z}/${tx}/${ty}`) ?? null, geoid);
         })
         .finally(() => { inflight--; });
     },

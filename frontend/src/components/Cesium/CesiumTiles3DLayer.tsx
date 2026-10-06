@@ -4,8 +4,9 @@
  * 不使用 Cesium ion。
  */
 
-import { useEffect } from "react";
-import { Cesium3DTileset, type Viewer } from "cesium";
+import { useEffect, useState } from "react";
+import { Cartesian3, Cartographic, Cesium3DTileset, Math as CMath, Matrix4, type Viewer } from "cesium";
+import { loadGeoid, type Geoid } from "../../utils/cesium/geoid";
 import { useCesium } from "./CesiumContext";
 import { useMapStore } from "../../store/mapStore";
 import { useLayerStatusStore } from "../../store/layerStatusStore";
@@ -25,9 +26,35 @@ const MAX_SSE = 16;
 const CACHE_BYTES = 256 * 1024 * 1024;
 const CACHE_OVERFLOW_BYTES = 256 * 1024 * 1024;
 
+/**
+ * 高程基准：PLATEAU / OSM2World 的高度是椭球高。开着三维地形时，地形已换算成椭球高（海拔 + 大地水准面起伏 N，
+ * 见 utils/cesium/geoid），建筑自然落地；关掉地形时地表就是椭球面，比真实海平面低 N（东京约 37 m），
+ * 建筑会悬空 N——此时把整个 tileset 沿其中心的竖直方向下移 N。一个 tileset 只能用一个值
+ * （取包围球中心处的 N；PLATEAU 覆盖全日本，各地 N 约 25–45 m，残差约 ±10 m）。
+ */
+function applyDatumOffset(ts: Cesium3DTileset, terrainOn: boolean, geoid: Geoid) {
+  const center = ts.boundingSphere.center;
+  const carto = Cartographic.fromCartesian(center);
+  if (terrainOn || !carto) { ts.modelMatrix = Matrix4.IDENTITY.clone(); return; }
+  const n = geoid(CMath.toDegrees(carto.longitude), CMath.toDegrees(carto.latitude));
+  const up = Cartesian3.normalize(center, new Cartesian3());
+  ts.modelMatrix = Matrix4.fromTranslation(Cartesian3.multiplyByScalar(up, -n, up));
+}
+
 /** 开关一个 tileset；异步加载与开关/卸载竞态时丢弃过期结果并销毁。 */
 function useTileset(viewer: Viewer | null, spec: TilesetSpec) {
   const on = useMapStore((s) => s.activeLayerIds.has(spec.layerId));
+  const terrainOn = useMapStore((s) => s.activeLayerIds.has("terrain-3d"));
+  const [tileset, setTileset] = useState<Cesium3DTileset | null>(null);
+  const [geoid, setGeoid] = useState<Geoid | null>(null);
+  useEffect(() => { let alive = true; loadGeoid().then((g) => { if (alive) setGeoid(() => g); }); return () => { alive = false; }; }, []);
+
+  // 地形开关或数据就绪时更新基准偏移
+  useEffect(() => {
+    if (!viewer || viewer.isDestroyed() || !tileset || tileset.isDestroyed() || !geoid) return;
+    applyDatumOffset(tileset, terrainOn, geoid);
+    viewer.scene.requestRender();
+  }, [viewer, tileset, terrainOn, geoid]);
 
   useEffect(() => {
     if (!viewer || viewer.isDestroyed() || !on) return;
@@ -49,6 +76,7 @@ function useTileset(viewer: Viewer | null, spec: TilesetSpec) {
         useLayerStatusStore.getState().markError(spec.layerId, `${spec.label} 三维瓦片加载失败：${e?.message ?? "未知错误"}`);
       });
       viewer.scene.primitives.add(ts);
+      setTileset(ts);
       useLayerStatusStore.getState().markOk(spec.layerId);
       viewer.scene.requestRender();
     }).catch((err: unknown) => {
@@ -59,6 +87,7 @@ function useTileset(viewer: Viewer | null, spec: TilesetSpec) {
 
     return () => {
       cancelled = true;
+      setTileset(null);
       useLayerStatusStore.getState().clear(spec.layerId);
       if (tileset && !viewer.isDestroyed()) {
         viewer.scene.primitives.remove(tileset); // PrimitiveCollection 默认移除即销毁

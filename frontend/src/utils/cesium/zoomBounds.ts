@@ -7,7 +7,10 @@ export function boundedForward(position: Cartesian3, direction: Cartesian3, forw
     Cartesian3.multiplyByScalar(direction, forward * fraction, candidate);
     Cartesian3.add(position, candidate, candidate);
     const height = ellipsoid.cartesianToCartographic(candidate)?.height;
-    return height !== undefined && Number.isFinite(height) && height >= min && height <= max;
+    if (height === undefined || !Number.isFinite(height)) return false;
+    // 只检查移动方向上的边界：已经低于下限（地形晚到、地面变高）时要能拉远脱身，高于上限时要能推近，
+    // 双向检查会让这两种情况每一步都判越界、返回 0，滚轮卡死
+    return forward > 0 ? height >= min : height <= max;
   };
   if (allowed(1)) return forward;
   // 只截掉越界部分，大滚轮事件也能平滑到达边界。

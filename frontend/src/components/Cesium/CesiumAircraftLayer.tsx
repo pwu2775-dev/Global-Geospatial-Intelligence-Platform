@@ -1,8 +1,9 @@
 /**
  * Cesium 飞机图层：渲染 dataStore.aircraft（由 useCesiumAircraft 取数）。
  *
- * 原型简化：ADS-B 报告的是气压高度（相对标准气压面/近似海平面），这里直接当椭球高使用，
- * 未做 EGM96 大地水准面 / 气压基准换算（迁移可行性文档「隐藏成本」第 1 条）。
+ * 高度：ADS-B 报告的是气压高度（相对标准气压面，近似海拔）。按海拔处理并加上 EGM96 大地水准面起伏 N
+ * 换成椭球高（与地形同一基准，见 utils/cesium/geoid）；气压高度本身与真实海拔的偏差（随当地气压变化，
+ * 可达数百米）仍未修正（迁移可行性文档「隐藏成本」第 1 条）。
  * 地面飞机 alt=0；开了地形后会被地表遮挡，故图元设置了近距离关闭深度测试。
  *
  * 用 BillboardCollection（不用 Entity，量级 3000）按 icao24 复用；竖直线用 PolylineCollection。
@@ -11,7 +12,7 @@
  */
 
 import "./cesiumBase";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BillboardCollection, Cartesian3, Color, Material, NearFarScalar, PolylineCollection,
   ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin,
@@ -23,6 +24,7 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { AC_BANDS, aircraftBandId, headingToRotation } from "../../utils/cesium/aircraftStyle";
 import { claimPick, handleBlankClick, PICK_TOLERANCE } from "./cesiumPick";
+import { loadGeoid, type Geoid } from "../../utils/cesium/geoid";
 
 const BASE_SCALE = 0.5;
 const SEL_SCALE = 0.8;
@@ -67,6 +69,10 @@ export default function CesiumAircraftLayer() {
 
   // 取数：图层开启且 viewer 就绪才轮询
   useCesiumAircraft(viewer, active);
+
+  // 大地水准面：加载完成前按 N=0（加载后数据同步 effect 会重跑）
+  const [geoid, setGeoid] = useState<Geoid>(() => () => 0);
+  useEffect(() => { let alive = true; loadGeoid().then((g) => { if (alive) setGeoid(() => g); }); return () => { alive = false; }; }, []);
 
   const billboardsRef = useRef<BillboardCollection | null>(null);
   const linesRef = useRef<PolylineCollection | null>(null);
@@ -156,7 +162,9 @@ export default function CesiumAircraftLayer() {
         || Math.abs(a.longitude) > 180 || Math.abs(a.latitude) > 90) continue;
       seen.add(a.icao24);
       const alt = a.on_ground ? 0 : Math.max(0, a.altitude ?? 0);
-      const pos = Cartesian3.fromDegrees(a.longitude, a.latitude, alt);
+      // 海拔 → 椭球高：+N（与地形同一基准）
+      const n = geoid(a.longitude, a.latitude);
+      const pos = Cartesian3.fromDegrees(a.longitude, a.latitude, alt + n);
       const band = aircraftBandId(a.altitude, a.on_ground);
       const sel = a.icao24 === selIcao;
       const rotation = headingToRotation(a.heading);
@@ -186,7 +194,7 @@ export default function CesiumAircraftLayer() {
 
       // 竖直线：地面点 -> 飞机；地面/极低飞机不画
       if (acShowStems && alt > STEM_MIN_ALT) {
-        const ground = Cartesian3.fromDegrees(a.longitude, a.latitude, 0);
+        const ground = Cartesian3.fromDegrees(a.longitude, a.latitude, n);   // 海平面处
         // 每条线必须有自己的 Material：PolylineCollection.remove 会连同材质一起 destroy，
         // 共用一个材质时移除任意一条线都会让其余线渲染时报 "This object was destroyed"
         const color = stemColorsRef.current.get(band)!;
@@ -209,7 +217,7 @@ export default function CesiumAircraftLayer() {
       entries.delete(id);
     }
     viewer.scene.requestRender();
-  }, [viewer, active, aircraft, selIcao, acShowStems]);
+  }, [viewer, active, aircraft, selIcao, acShowStems, geoid]);
 
   return null;
 }

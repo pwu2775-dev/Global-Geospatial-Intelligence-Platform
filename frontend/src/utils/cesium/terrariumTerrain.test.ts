@@ -4,7 +4,7 @@ import {
   decodeTerrarium, tileUrl, createTerrariumTerrainProvider, TERRARIUM_URL,
   defaultTileUrl, MAPTERHORN_GLOBAL_MAX_LEVEL, MAX_CONCURRENT,
   geoTileRect, mercatorZoomFor, mercatorLocate, sampleTile, polarBlend,
-  tilesForGeoTile, heightsForGeoTile, POLE_HEIGHT_NORTH, POLE_HEIGHT_SOUTH, MERCATOR_MAX_LAT, GEO_MAX_LEVEL,
+  tilesForGeoTile, heightsForGeoTile, POLE_HEIGHT_NORTH, POLE_HEIGHT_SOUTH, MERCATOR_MAX_LAT, GEO_MAX_LEVEL, TERRARIUM_MAX_LEVEL,
   type HeightTile,
 } from "./terrariumTerrain";
 
@@ -108,6 +108,24 @@ describe("经纬度瓦片（覆盖两极，Mercator 方案到 ±85.05° 为止�
     const miss = heightsForGeoTile(32, 15, 5, 5, 13, () => null);
     expect(Array.from(miss).every((h) => h === 0)).toBe(true);
   });
+
+  it("加上大地水准面起伏：Terrarium 是海拔，Cesium 要椭球高（否则 PLATEAU 等椭球高建筑悬空）", () => {
+    const seen: [number, number][] = [];
+    const h = heightsForGeoTile(32, 15, 5, 3, 13, () => constTile(500), (lon, lat) => { seen.push([lon, lat]); return 37; });
+    expect(Array.from(h).every((v) => v === 537)).toBe(true);
+    // 起伏按每个样点自己的经纬度取：瓦片西北角 (0°, 5.625°)
+    expect(seen[0][0]).toBeCloseTo(0, 9);
+    expect(seen[0][1]).toBeCloseTo(5.625, 9);
+  });
+
+  it("provider 等大地水准面就绪后再出高度，并把 N 加进去", async () => {
+    const flat0 = () => Promise.resolve({ rgba: px([128, 0, 0], [128, 0, 0], [128, 0, 0], [128, 0, 0]), width: 2, height: 2 });
+    let calls = 0;
+    const p = createTerrariumTerrainProvider({ samples: 5, load: flat0, geoid: () => Promise.resolve(() => { calls++; return 37; }) });
+    const data = await p.requestTileGeometry(32, 15, 5);
+    expect(data).toBeDefined();
+    expect(calls).toBe(25);   // 5x5 个样点各取一次 N
+  });
 });
 
 describe("createTerrariumTerrainProvider", () => {
@@ -170,8 +188,16 @@ describe("createTerrariumTerrainProvider", () => {
   });
   it("超过最深级别声明无数据（经纬度 level L 对应 Mercator z=L+1，数据到 z13）", () => {
     const p = createTerrariumTerrainProvider();
-    expect(GEO_MAX_LEVEL).toBe(12);
-    expect(p.getTileDataAvailable(0, 0, 12)).toBe(true);
-    expect(p.getTileDataAvailable(0, 0, 13)).toBe(false);
+    // 源数据封顶在 Mapterhorn z12（AWS z13 在东京有高达 90 m 的噪声，实测相邻像素差 42 m，draped 影像会"融化"）；
+    // 经纬度网格再细两级，从 z12 源图双线性取样，网格更密但不引入噪声
+    expect(TERRARIUM_MAX_LEVEL).toBe(12);
+    expect(GEO_MAX_LEVEL).toBe(13);
+    expect(p.getTileDataAvailable(0, 0, 13)).toBe(true);
+    expect(p.getTileDataAvailable(0, 0, 14)).toBe(false);
+  });
+  it("任何经纬度级别取的源瓦片都不超过 z12（不再用 AWS 的噪声级别）", () => {
+    const need = tilesForGeoTile(7000, 2800, GEO_MAX_LEVEL, 65, TERRARIUM_MAX_LEVEL);
+    expect(need.length).toBeGreaterThan(0);
+    for (const t of need) expect(t.z).toBeLessThanOrEqual(12);
   });
 });
