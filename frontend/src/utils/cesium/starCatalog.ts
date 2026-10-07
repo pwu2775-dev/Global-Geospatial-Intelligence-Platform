@@ -1,7 +1,7 @@
 /**
  * 三维星空的数据与样式（纯函数）：不用任何星空图片。做法与 NASA「Eyes on the Solar System」一致——
  * 真实星表（HYG：Hipparcos/Yale/Gliese 合并，约 10 万颗，J2000 赤经赤纬 + 视星等 + 色指数）画成锐利的点，
- * 银河弥散光不是贴图而是用星表自身的密度算出来的。图片贴图在高分屏上放大后必然发糊，点永远锐利。
+ * 星表中的恒星绘制为点图元，在高分屏上保持锐利。
  *
  * 二进制格式见 scripts/star_catalog.py：8 字节头（'STAR' + uint32 数量）+ 每颗 6 字节
  * （uint16 赤经、int16 赤纬、uint8 (星等+2)*20、uint8 (色指数+0.5)*80），按星等从亮到暗排序。
@@ -75,41 +75,4 @@ export function starStyle(mag: number, bv: number): { size: number; alpha: numbe
 export function directionOf(ra: number, dec: number): [number, number, number] {
   const c = Math.cos(dec);
   return [c * Math.cos(ra), c * Math.sin(ra), Math.sin(dec)];
-}
-
-/**
- * 银河弥散光：把全部恒星的流量（10^(-0.4·(mag-6))）按赤经赤纬累加到 W×H 网格（行 0 在北），
- * 轻度模糊后用高分位归一化到 0..1。银河带就是星最密的地方，所以密度图自然呈银河形状。
- * 局限：只有星的密度，没有暗尘带，银河不如照片精细——但永远不糊。
- */
-export function glowGrid(cat: StarCatalog, W: number, H: number): Float32Array {
-  // 按"颗数"而不是亮度流量累加：流量被亮星主导，一颗天狼星就是一团光斑（早先的"灰蓝大团块"）；
-  // 银河是大量暗星的集合，数暗星的密度才能得到平滑的带。最亮的几百颗（< 4 等）已经画成点，不参与。
-  let g = new Float32Array(W * H);
-  for (let i = 0; i < cat.count; i++) {
-    if (cat.mag[i] < 4) continue;
-    const x = Math.min(W - 1, Math.floor((cat.ra[i] / (2 * Math.PI)) * W));
-    const y = Math.min(H - 1, Math.max(0, Math.floor(((Math.PI / 2 - cat.dec[i]) / Math.PI) * H)));
-    // 极区的格子在天球上更小：按单位立体角折算
-    g[y * W + x] += 1 / Math.max(0.2, Math.cos(cat.dec[i]));
-  }
-  // 三次 3×3 平滑 ≈ 高斯模糊（经度环绕），把统计噪声抹成连续的带
-  for (let pass = 0; pass < 3; pass++) {
-    const s = new Float32Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      let sum = 0, w = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const yy = y + dy; if (yy < 0 || yy >= H) continue;
-        const k = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1;
-        sum += g[yy * W + ((x + dx + W) % W)] * k; w += k;
-      }
-      s[y * W + x] = sum / w;
-    }
-    g = s;
-  }
-  const sorted = Float32Array.from(g).sort();
-  const ref = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))];
-  if (!(ref > 0)) return new Float32Array(W * H);
-  for (let i = 0; i < g.length; i++) g[i] = clamp01(g[i] / ref);
-  return g;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { decodeCatalog, bvToRgb, starStyle, glowGrid, directionOf, CATALOG_HEADER_BYTES, RECORD_BYTES, countUpToMag } from "./starCatalog";
+import { decodeCatalog, bvToRgb, starStyle, directionOf, CATALOG_HEADER_BYTES, RECORD_BYTES, countUpToMag } from "./starCatalog";
 
 /** 按 scripts/star_catalog.py 的格式编码（测试用）。 */
 function encode(stars: { raDeg: number; decDeg: number; mag: number; bv: number }[]): ArrayBuffer {
@@ -63,19 +63,35 @@ describe("bvToRgb：色指数 → 恒星颜色", () => {
 });
 
 describe("starStyle：星等 → 像素大小与亮度", () => {
-  it("越亮越大、越不透明，单调；暗星仍有 1px 以上和可见的透明度", () => {
-    let prevS = Infinity, prevA = Infinity;
-    for (let mag = -1.5; mag <= 7.5; mag += 0.5) {
-      const s = starStyle(mag, 0.65);
-      expect(s.size).toBeLessThanOrEqual(prevS);
-      expect(s.alpha).toBeLessThanOrEqual(prevA);
-      prevS = s.size; prevA = s.alpha;
+  it("星等数值越小，size 和 alpha 都不减", () => {
+    let fainter = starStyle(7.5, 0.65);
+    for (let step = 1; step <= 180; step++) {
+      const brighter = starStyle(7.5 - step * 0.05, 0.65);
+      expect(brighter.size).toBeGreaterThanOrEqual(fainter.size);
+      expect(brighter.alpha).toBeGreaterThanOrEqual(fainter.alpha);
+      fainter = brighter;
     }
-    const faint = starStyle(7.5, 0.65), bright = starStyle(-1.4, 0);
-    expect(faint.size).toBeGreaterThanOrEqual(1);
-    expect(faint.alpha).toBeGreaterThan(0.1);
-    expect(bright.size).toBeGreaterThan(4);
-    expect(bright.alpha).toBe(1);
+    expect(starStyle(-1.5, 0.65).size).toBeGreaterThan(starStyle(7.5, 0.65).size);
+    expect(starStyle(-1.5, 0.65).alpha).toBeGreaterThan(starStyle(7.5, 0.65).alpha);
+  });
+  it("-1.5…7.5 等内的 size、alpha 和 rgb 分量保持在显示范围", () => {
+    for (let step = 0; step <= 180; step++) {
+      const mag = -1.5 + step * 0.05;
+      for (const bv of [-0.4, 0.65, 2]) {
+        const { size, alpha, rgb } = starStyle(mag, bv);
+        expect(Number.isFinite(size)).toBe(true);
+        expect(size).toBeGreaterThanOrEqual(1);
+        expect(size).toBeLessThanOrEqual(5.6);
+        expect(Number.isFinite(alpha)).toBe(true);
+        expect(alpha).toBeGreaterThanOrEqual(0.2);
+        expect(alpha).toBeLessThanOrEqual(1);
+        for (const component of rgb) {
+          expect(Number.isFinite(component)).toBe(true);
+          expect(component).toBeGreaterThanOrEqual(0);
+          expect(component).toBeLessThanOrEqual(1);
+        }
+      }
+    }
   });
 });
 
@@ -85,31 +101,5 @@ describe("directionOf：赤经赤纬 → 单位方向（J2000，x 指向春分�
     expect(eq[0]).toBeCloseTo(1, 9);
     expect(pole[2]).toBeCloseTo(1, 9);
     expect(r90[1]).toBeCloseTo(1, 9);
-  });
-});
-
-describe("glowGrid：用星表自身的密度算出银河弥散光（不用图片）", () => {
-  it("星集中在赤道带 → 赤道行比极区行亮；归一化到 0..1", () => {
-    const stars = [];
-    for (let i = 0; i < 400; i++) stars.push({ raDeg: (i * 37) % 360, decDeg: ((i % 7) - 3) * 1.0, mag: 6 + (i % 5) * 0.4, bv: 0.5 });
-    for (let i = 0; i < 20; i++) stars.push({ raDeg: i * 18, decDeg: 80, mag: 8, bv: 0.5 });
-    const g = glowGrid(decodeCatalog(encode(stars)), 36, 18);
-    expect(g.length).toBe(36 * 18);
-    const rowSum = (r: number) => { let s = 0; for (let x = 0; x < 36; x++) s += g[r * 36 + x]; return s; };
-    expect(rowSum(8) + rowSum(9)).toBeGreaterThan(rowSum(0) + rowSum(1));
-    expect(Math.max(...g)).toBeLessThanOrEqual(1);
-    expect(Math.min(...g)).toBeGreaterThanOrEqual(0);
-  });
-  it("一颗孤立的亮星不会形成光斑，而一片暗星会", () => {
-    const stars = [{ raDeg: 90, decDeg: 0, mag: -1.4, bv: 0 }];            // 天狼星式的亮星：只画成点
-    for (let i = 0; i < 300; i++) stars.push({ raDeg: 200 + (i % 20), decDeg: -5 + (i % 10), mag: 7, bv: 0.6 });
-    const g = glowGrid(decodeCatalog(encode(stars)), 72, 36);
-    const at = (raDeg: number, decDeg: number) => g[Math.floor((90 - decDeg) / 5) * 72 + Math.floor(raDeg / 5)];
-    expect(at(90, 0)).toBe(0);
-    expect(at(205, 0)).toBeGreaterThan(0.5);
-  });
-  it("空星表不产生 NaN", () => {
-    const g = glowGrid(decodeCatalog(encode([])), 8, 4);
-    expect(Array.from(g).every((v) => v === 0)).toBe(true);
   });
 });
