@@ -28,20 +28,65 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * 手工 mipmap 金字塔 4096 / 2048 / 1024 / 512（每级 2×2 平均）：Cesium 的 Material 贴图没有 mipmap，
+ * 全球视角下一个屏幕像素对应十几个纹素，直接采样会走样成细碎的白点；而只用一张缩小图，大屏上地球直径近千像素时又会糊成一团
+ * （实测两种都出现过）。着色器按屏幕空间导数选级并在相邻两级之间混合：地球大时用高清、小时用低级。
+ * 缩小后的级别编码成 PNG 再重新加载成 Image（Material 会深拷贝 canvas，直接传 canvas 会报错）。
+ */
+async function buildPyramid(img: HTMLImageElement): Promise<HTMLImageElement[]> {
+  const levels: HTMLImageElement[] = [img];
+  let src: CanvasImageSource = img;
+  let w = img.naturalWidth, h = img.naturalHeight;
+  for (let i = 1; i < 4; i++) {
+    w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d")!;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    g.drawImage(src, 0, 0, w, h);
+    src = c;
+    levels.push(await loadImage(c.toDataURL("image/png")));
+  }
+  return levels;
+}
+
+const PYRAMID_UNIFORMS = ["image0", "image1", "image2", "image3"] as const;
+
 const CLOUD_SOURCE = `
+  // 屏幕上一个像素对应多少个 4096 图的纹素 → 选金字塔级别（lod 0 = 4096）
+  float cloudLod(vec2 st) {
+    vec2 t = st * vec2(4096.0, 2048.0);
+    return clamp(log2(max(1.0, max(length(dFdx(t)), length(dFdy(t))))), 0.0, 3.0);
+  }
+  float cloudTex(vec2 st, float lod) {
+    float v = 0.0;
+    v += texture(image0, st).r * max(0.0, 1.0 - abs(lod - 0.0));
+    v += texture(image1, st).r * max(0.0, 1.0 - abs(lod - 1.0));
+    v += texture(image2, st).r * max(0.0, 1.0 - abs(lod - 2.0));
+    v += texture(image3, st).r * max(0.0, 1.0 - abs(lod - 3.0));
+    return v;
+  }
+  float cloudAt(vec2 st, float lod) {
+    // 实测中位亮度：50°N 0.81、70°N 0.92（冷地表在红外里也是亮的），阈值取 0.74–0.97，
+    // 纬度渐隐 46°–72°（红外拼接图在高纬不可靠）
+    float c = smoothstep(0.74, 0.97, cloudTex(st, lod));
+    float lat = abs((st.t - 0.5) * 3.14159265);
+    return c * (1.0 - smoothstep(0.80, 1.26, lat));
+  }
   czm_material czm_getMaterial(czm_materialInput materialInput) {
     czm_material material = czm_getDefaultMaterial(materialInput);
-    float c = texture(image, materialInput.st).r;
-    // 这是红外云图：晴空陆地近黑、海面中灰、云才是亮白（实测中位亮度 0.84，大半是云或海面灰），
-    // 所以只有足够亮的才算云，阈值取 0.60–0.96（实测 0.50 起会把中纬度海面灰度也当成云，整个地球蒙一层白雾）
-    // 实测中位亮度：50°N 0.81、70°N 0.92（冷地表在红外里也是亮的），所以阈值抬到 0.78–0.98，
-    // 且纬度渐隐从 35° 就开始，免得高纬陆地整片蒙白（谷歌地球的云是零散的灰白色，不是一层雾）
-    c = smoothstep(0.78, 0.98, c);
-    float lat = abs((materialInput.st.t - 0.5) * 3.14159265);
-    c *= 1.0 - smoothstep(0.61, 1.05, lat);
-    // 云带一点灰蓝，不是纯白
-    material.diffuse = vec3(0.92, 0.95, 1.0);
-    material.alpha = c * opacity;
+    vec2 st = materialInput.st;
+    float lod = cloudLod(st);
+    float c = cloudAt(st, lod);
+    // 立体感：朝光源（左上）约 2 个屏幕像素处的邻点更稀 → 受光云缘，提亮；背光一侧压暗。偏移按所选级别缩放，不随缩放变成大片涂抹
+    vec2 off = vec2(-2.0, 2.0) * exp2(lod) / vec2(4096.0, 2048.0);
+    float relief = clamp(c - cloudAt(st + off, lod), -0.35, 0.35);
+    // 云随昼夜明暗：与地表共用同一光源（相机左上方）
+    float lit = dot(normalize(materialInput.normalEC), czm_lightDirectionEC);
+    float day = mix(0.04, 1.0, smoothstep(-0.12, 0.3, lit));
+    material.diffuse = vec3(1.0) * (0.92 + 0.4 * relief) * day;
+    material.alpha = clamp(c * 1.6, 0.0, 1.0) * opacity;
     return material;
   }
 `;
@@ -58,9 +103,9 @@ export default function CesiumCloudLayer() {
     let removePre: (() => void) | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
 
-    const build = (img: HTMLImageElement) => {
+    const build = (levels: HTMLImageElement[]) => {
       material = new Material({
-        fabric: { type: "GgipCloud", uniforms: { image: img, opacity: 0 }, source: CLOUD_SOURCE },
+        fabric: { type: "GgipCloud", uniforms: { image0: levels[0], image1: levels[1], image2: levels[2], image3: levels[3], opacity: 0 }, source: CLOUD_SOURCE },
         translucent: true,
       });
       shell = new Primitive({
@@ -88,13 +133,13 @@ export default function CesiumCloudLayer() {
       viewer.scene.requestRender();
     };
 
-    loadImage(cloudImageUrl(Date.now())).then((img) => {
+    loadImage(cloudImageUrl(Date.now())).then(buildPyramid).then((levels) => {
       if (cancelled || viewer.isDestroyed()) return;
-      build(img);
+      build(levels);
       // 云图每 3 小时更新：到点换图（失败就保留旧图）
       timer = setInterval(() => {
-        loadImage(cloudImageUrl(Date.now())).then((n) => {
-          if (!cancelled && material && !viewer.isDestroyed()) { material.uniforms.image = n; viewer.scene.requestRender(); }
+        loadImage(cloudImageUrl(Date.now())).then(buildPyramid).then((n) => {
+          if (!cancelled && material && !viewer.isDestroyed()) { PYRAMID_UNIFORMS.forEach((k, i) => { material!.uniforms[k] = n[i]; }); viewer.scene.requestRender(); }
         }).catch(() => { /* 保留旧图 */ });
       }, CLOUD_REFRESH_MS);
     }).catch((e) => console.warn(e.message));

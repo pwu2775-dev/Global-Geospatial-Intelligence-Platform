@@ -14,7 +14,7 @@ import DetailPanel from "../Layout/DetailPanel";
 import StatusBar from "../Layout/StatusBar";
 import { CesiumContext } from "./CesiumContext";
 import { readCesiumView } from "./cesiumCamera";
-import { configureCamera, installPolarFill, installStarfield } from "./cesiumScene";
+import { configureCamera, installLook, installPolarFill, installStarfield } from "./cesiumScene";
 import CesiumTerrainLayer from "./CesiumTerrainLayer";
 import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
@@ -143,12 +143,16 @@ export default function CesiumWorkspace() {
     if (!viewer || viewer.isDestroyed()) return;
     const layers = viewer.imageryLayers;
     const old = layers.length > 0 ? layers.get(0) : null;
-    layers.add(makeBaseLayer(activeBasemapId), 0);
+    const base = makeBaseLayer(activeBasemapId);
+    layers.add(base, 0);
     if (old) layers.remove(old, true);
     viewer.scene.requestRender();
-    viewer.scene.globe.showGroundAtmosphere = cesiumImageryFor(activeBasemapId).groundAtmosphere ?? false;
-    // 两极（影像覆盖不到）：垫全球影像或纯色极冠，随底图
-    return installPolarFill(viewer, cesiumImageryFor(activeBasemapId));
+    const spec = cesiumImageryFor(activeBasemapId);
+    viewer.scene.globe.showGroundAtmosphere = spec.groundAtmosphere ?? false;
+    // 两极（影像覆盖不到）：垫全球影像或纯色极冠，随底图；卫星底图再套远景观感（调色 + 左上打光）
+    const disposePolar = installPolarFill(viewer, spec);
+    const disposeLook = spec.groundAtmosphere ? installLook(viewer, base) : null;
+    return () => { disposeLook?.(); disposePolar(); };
   }, [viewer, activeBasemapId]);
 
   // 太阳天体显示开关：太阳本体与其光晕（sunBloom）一起开关

@@ -7,11 +7,12 @@ import { closeContextMenu, openContextMenu } from "../../utils/contextMenuBus";
 import { readCesiumView } from "./cesiumCamera";
 import { boundedForward } from "../../utils/cesium/zoomBounds";
 import {
-  BlendingState, CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, EllipsoidGeometry, GeometryInstance, HeadingPitchRange, ImageryLayer, Material, MaterialAppearance, Primitive, KeyboardEventModifier, Math as CMath,
+  BlendingState, CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, DirectionalLight, EllipsoidGeometry, GeometryInstance, HeadingPitchRange, ImageryLayer, Material, MaterialAppearance, Primitive, KeyboardEventModifier, Math as CMath,
   Matrix3, Matrix4, PointPrimitiveCollection, Rectangle, ScreenSpaceEventHandler, ScreenSpaceEventType, SingleTileImageryProvider,
-  TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
+  SunLight, TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
 } from "cesium";
 import type { CesiumImagerySpec } from "../../utils/cesium/imagery";
+import { gradeFor, lightDirection } from "../../utils/cesium/look";
 import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, glowGrid, starStyle } from "../../utils/cesium/starCatalog";
 
 /**
@@ -128,6 +129,36 @@ export function installStarfield(viewer: Viewer): () => void {
     alive = false;
     remove();
     if (!viewer.isDestroyed()) { scene.primitives.remove(stars); if (sky) scene.primitives.remove(sky); }
+  };
+}
+
+/**
+ * 远景观感（见 utils/cesium/look）：按相机高度给卫星底图调色，并让光源跟着相机走（左上方打光），
+ * 地球右下方柔和过渡到黑夜。只用于自然色的卫星底图；拉近后（Cesium 的 lightingFade 区间）光照自动淡出，近看不受影响。
+ * 返回清理函数：还原调色、光源和光照开关。
+ */
+export function installLook(viewer: Viewer, base: ImageryLayer): () => void {
+  const scene = viewer.scene;
+  const globe = scene.globe;
+  const prevLight = scene.light;
+  const light = new DirectionalLight({ direction: new Cartesian3(0, 0, -1) });
+  scene.light = light;
+  globe.enableLighting = true;
+  const remove = scene.preRender.addEventListener(() => {
+    const cam = scene.camera;
+    const g = gradeFor(cam.positionCartographic?.height ?? 0);
+    base.hue = g.hue; base.saturation = g.saturation; base.brightness = g.brightness;
+    const d = lightDirection([cam.directionWC.x, cam.directionWC.y, cam.directionWC.z], [cam.rightWC.x, cam.rightWC.y, cam.rightWC.z], [cam.upWC.x, cam.upWC.y, cam.upWC.z]);
+    light.direction = new Cartesian3(d[0], d[1], d[2]);
+  });
+  scene.requestRender();
+  return () => {
+    remove();
+    if (viewer.isDestroyed()) return;
+    globe.enableLighting = false;
+    scene.light = prevLight ?? new SunLight();
+    if (!base.isDestroyed()) { base.hue = 0; base.saturation = 1; base.brightness = 1; }
+    scene.requestRender();
   };
 }
 
