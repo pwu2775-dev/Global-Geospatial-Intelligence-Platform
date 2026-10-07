@@ -13,13 +13,22 @@ describe("cesiumImageryFor", () => {
     expect(cesiumImageryFor("carto-dark").maximumLevel).toBe(16);
   });
 
-  it("卫星底图指向 Esri World_Imagery，最大级别 19", () => {
+  it("卫星底图：主底图 Sentinel-2 无云镶嵌（带 EOX 署名），近景（地形层级 ≥ 8）叠 Esri World_Imagery 到 19 级", () => {
     for (const id of ["esri-satellite", "maptiler-satellite"]) {
       const s = cesiumImageryFor(id);
-      expect(s.url).toBe("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}");
-      expect(s.maximumLevel).toBe(19);
+      expect(s.url).toContain("tiles.maps.eox.at/wmts/1.0.0/s2cloudless-");
+      expect(s.url).toContain("{z}/{y}/{x}");
+      expect(s.attribution).toContain("EOX");
+      expect(s.attribution).toContain("Copernicus");
       expect(s.subdomains).toBeUndefined();
+      expect(s.overlays).toHaveLength(1);
+      expect(s.overlays![0].url).toBe("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}");
+      expect(s.overlays![0].maximumLevel).toBe(19);
+      expect(s.overlays![0].minimumTerrainLevel).toBeGreaterThanOrEqual(6);
     }
+  });
+  it("非卫星底图没有叠加层", () => {
+    expect(cesiumImageryFor("carto-dark").overlays).toBeUndefined();
   });
 
   it("每个底图都有两极分开的极冠颜色（北极海、南极冰盖），深色底图北极比南极暗", () => {

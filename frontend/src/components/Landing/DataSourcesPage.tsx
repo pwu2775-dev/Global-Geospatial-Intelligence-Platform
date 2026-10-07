@@ -47,6 +47,7 @@ const CATEGORIES: SourceCategory[] = [
       { name: "Bing Maps 卫星影像（Microsoft）", note: "需免费密钥，后端代理转换 quadkey 瓦片地址" },
       { name: "Esri Wayback", note: "约 195+ 历史发布批次，可逐格标注真实拍摄日期" },
       { name: "天地图（国家基础地理信息中心）", note: "官方现行边界注记，非中立参考，需服务端配置密钥" },
+      { name: "Sentinel-2 cloudless（EOX）", note: "Cesium 三维卫星底图的远中景：10 m 全球无云镶嵌（含 Copernicus Sentinel 数据）；需按 EOX 要求署名，其免费层使用条款（疑为非商用）未能在线核实，商用前须自行确认" },
       { name: "Marine Regions（VLIZ 弗拉芒海洋研究所）", note: "海上边界（EEZ 专属经济区边界线：基线/12海里/200海里/中间线/条约线/未划定），WMS 瓦片，CC BY 4.0，无需密钥；数据集参考，非法律认定" },
     ],
   },

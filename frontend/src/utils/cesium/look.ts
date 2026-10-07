@@ -6,20 +6,25 @@
  *    光源方向跟着相机走（不跟真实太阳走），所以无论怎么转，总是左上亮、右下暗。
  */
 
-export const LOOK_NEAR_M = 2_000_000;
-export const LOOK_FAR_M = 12_000_000;
+export const LOOK_NEAR_M = 1_500_000;
+export const LOOK_FAR_M = 8_000_000;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-export interface ImageryGrade { hue: number; saturation: number; brightness: number }
+export interface ImageryGrade { hue: number; saturation: number; brightness: number; gamma: number; contrast: number }
 
-/** 相机离地高度 → 影像调色。Cesium 的 hue 负值把青绿推向蓝紫（正值反而更青，实测）。 */
+/**
+ * 相机离地高度 → 影像调色。远景底图是 Sentinel-2 无云镶嵌：色调自然但偏暗偏灰，海成了深藏青，
+ * 远看不如谷歌地球那种明亮的蓝。数值是在真实浏览器里对着 7.5 Mm 视角逐步调出来的（量像素：海 (100,138,186)，谷歌地球约 (115,146,202)）。
+ * 注意 Cesium 的 gamma > 1 才是提亮（着色器里是 pow(c, 1/gamma)）；hue 负值把青绿推向蓝。
+ * 1.5 Mm 以内完全是原图色，不影响细看。
+ */
 export function gradeFor(heightM: number): ImageryGrade {
   const t = Number.isFinite(heightM) ? smooth(LOOK_NEAR_M, LOOK_FAR_M, heightM) : 0;
-  return { hue: -0.4 * t, saturation: 1 - 0.25 * t, brightness: 1 + 0.1 * t };
+  return { hue: -0.05 * t, saturation: 1 + 0.5 * t, brightness: 1 + 0.15 * t, gamma: 1 + 0.55 * t, contrast: 1 - 0.08 * t };
 }
 
 type V3 = [number, number, number];

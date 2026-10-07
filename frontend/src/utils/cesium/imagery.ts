@@ -25,6 +25,11 @@ export interface CesiumImagerySpec {
    * 深色/浅色这类制图风格底图开了会被整体提亮发白（实测深色底图远看成了灰蓝色），所以默认关。
    */
   groundAtmosphere?: boolean;
+  /**
+   * 叠在主底图之上的额外影像层，只在地形层级 ≥ minimumTerrainLevel 时显示（近景才用）。
+   * 卫星底图用它实现"远中景 Sentinel-2 无云镶嵌、近景换更锐利的 Esri 影像"。
+   */
+  overlays?: { url: string; maximumLevel: number; minimumTerrainLevel: number; attribution: string }[];
 }
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
@@ -37,6 +42,15 @@ const ESRI_CANVAS_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors";
 // 极冠颜色：栅格底图同样是 Web Mercator，只到 ±85.05°，两极露出地球底色。颜色取自各底图 z2 瓦片
 // 最北/最南一行的众数色（2026-10-06 实测）：北极是海、南极是冰盖，所以两极分开配色。
 const SAT_POLES = { north: "#1f6473", south: "#f5f8ff" };
+// 卫星底图：EOX「Sentinel-2 cloudless 2024」（10 m 全球无云镶嵌，色调统一无接缝，远中景观感远好于 Esri 的拼接影像）
+// 作主底图，近景（地形层级 ≥ 8，约 250 km 以内）叠 Esri World Imagery（城区约 1 m，更锐利）。
+// EOX 署名要求见其网站；其免费层的使用条款（疑为非商用）我没能在线核实，上线商用前须自行确认。
+const S2_CLOUDLESS = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg";
+const S2_ATTR = "Sentinel-2 cloudless — https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)";
+const SAT_HYBRID = {
+  url: S2_CLOUDLESS, maximumLevel: 14, attribution: `${S2_ATTR}; © Esri`,
+  overlays: [{ url: ESRI_SAT, maximumLevel: 19, minimumTerrainLevel: 8, attribution: "© Esri" }],
+};
 const SAT_UNDERLAY = { brightness: 1, contrast: 1, saturation: 1 };
 const SPECS: Record<string, Omit<CesiumImagerySpec, "id">> = {
   "carto-dark": {
@@ -54,9 +68,9 @@ const SPECS: Record<string, Omit<CesiumImagerySpec, "id">> = {
     url: `${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`,
     maximumLevel: 19, attribution: ESRI_CANVAS_ATTR, poles: { north: "#bbe6f7", south: "#ffffff" },
   },
-  "esri-satellite": { url: ESRI_SAT, maximumLevel: 19, attribution: "© Esri", poles: SAT_POLES, underlay: SAT_UNDERLAY, groundAtmosphere: true },
+  "esri-satellite": { ...SAT_HYBRID, poles: SAT_POLES, underlay: SAT_UNDERLAY, groundAtmosphere: true },
   // MapTiler 卫星需密钥且是矢量混合样式，三维原型统一用免密钥的 Esri 影像
-  "maptiler-satellite": { url: ESRI_SAT, maximumLevel: 19, attribution: "© Esri", poles: SAT_POLES, underlay: SAT_UNDERLAY, groundAtmosphere: true },
+  "maptiler-satellite": { ...SAT_HYBRID, poles: SAT_POLES, underlay: SAT_UNDERLAY, groundAtmosphere: true },
   "osm-standard": {
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     // OSM 标准样式的海色 / 冰川色（样式规范值）

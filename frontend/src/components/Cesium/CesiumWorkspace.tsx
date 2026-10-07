@@ -1,7 +1,7 @@
 /** Cesium 三维工作区（原型）：与 MapWorkspace 互斥，由 App 按 engineStore 懒加载。 */
 
 import "./cesiumBase"; // 必须先于 cesium：设置 CESIUM_BASE_URL
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Cartesian2, Cartesian3, Cartographic, HeadingPitchRange, ImageryLayer, Math as CMath, Matrix4,
   ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, Viewer,
@@ -21,6 +21,7 @@ import CesiumBordersLayer from "./CesiumBordersLayer";
 import CesiumPointLayers from "./CesiumPointLayers";
 import CesiumShipsLayer from "./CesiumShipsLayer";
 import { UI_TEXT } from "./cesiumUi";
+import { staleBaseLayers, type BaseStackRecord } from "../../utils/cesium/baseStack";
 import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
 import CesiumSatellitesLayer from "./CesiumSatellitesLayer";
@@ -36,14 +37,19 @@ declare global {
   interface Window { __ggipCesium?: Viewer | null }
 }
 
-function makeBaseLayer(basemapId: string): ImageryLayer {
+/** 主底图 + 叠加层（卫星底图近景叠 Esri），自下而上排列。 */
+function makeBaseLayers(basemapId: string): ImageryLayer[] {
   const spec = cesiumImageryFor(basemapId);
-  return new ImageryLayer(new UrlTemplateImageryProvider({
+  const main = new ImageryLayer(new UrlTemplateImageryProvider({
     url: spec.url,
     subdomains: spec.subdomains,
     maximumLevel: spec.maximumLevel,
     credit: spec.attribution,
   }));
+  const overlays = (spec.overlays ?? []).map((o) => new ImageryLayer(new UrlTemplateImageryProvider({
+    url: o.url, maximumLevel: o.maximumLevel, credit: o.attribution,
+  }), { minimumTerrainLevel: o.minimumTerrainLevel }));
+  return [main, ...overlays];
 }
 
 /** 切回二维：读当前 Cesium 视角 -> 写回 mapStore -> 切引擎。 */
@@ -65,6 +71,8 @@ function backToMaplibre(viewer: Viewer | null) {
 
 export default function CesiumWorkspace() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
+  /** 当前底图图层栈（主底图 + 叠加层）及其所属 viewer，切换底图时整套替换（viewer 重建后旧栈作废，见 baseStack） */
+  const stackRef = useRef<BaseStackRecord<ImageryLayer> | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const activeBasemapId = useMapStore((s) => s.activeBasemapId);
 
@@ -78,7 +86,7 @@ export default function CesiumWorkspace() {
 
     // 完全不依赖 Cesium ion：显式底图、地形用默认椭球、关掉所有会访问 ion 的控件
     const v = new Viewer(container, {
-      baseLayer: makeBaseLayer(ms.activeBasemapId),
+      baseLayer: makeBaseLayers(ms.activeBasemapId)[0],
       baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
       navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
       infoBox: false, selectionIndicator: false,
@@ -147,16 +155,18 @@ export default function CesiumWorkspace() {
   useEffect(() => {
     if (!viewer || viewer.isDestroyed()) return;
     const layers = viewer.imageryLayers;
-    const old = layers.length > 0 ? layers.get(0) : null;
-    const base = makeBaseLayer(activeBasemapId);
-    layers.add(base, 0);
-    if (old) layers.remove(old, true);
+    // 上一套底图（主 + 叠加）整套移除；首次进入时底图是 Viewer 创建时放进去的第 0 层
+    const old = staleBaseLayers(stackRef.current, viewer, layers.length > 0 ? [layers.get(0)] : []);
+    const stack = makeBaseLayers(activeBasemapId);
+    stack.forEach((l, i) => layers.add(l, i));
+    stackRef.current = { owner: viewer, layers: stack };
+    for (const o of old) if (!o.isDestroyed()) layers.remove(o, true);
     viewer.scene.requestRender();
     const spec = cesiumImageryFor(activeBasemapId);
     viewer.scene.globe.showGroundAtmosphere = spec.groundAtmosphere ?? false;
     // 两极（影像覆盖不到）：垫全球影像或纯色极冠，随底图；卫星底图再套远景观感（调色 + 左上打光）
     const disposePolar = installPolarFill(viewer, spec);
-    const disposeLook = spec.groundAtmosphere ? installLook(viewer, base) : null;
+    const disposeLook = spec.groundAtmosphere ? installLook(viewer, stack) : null;
     return () => { disposeLook?.(); disposePolar(); };
   }, [viewer, activeBasemapId]);
 
