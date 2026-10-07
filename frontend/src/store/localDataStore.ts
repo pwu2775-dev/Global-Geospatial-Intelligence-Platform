@@ -21,7 +21,7 @@ const timers: Record<string, ReturnType<typeof setTimeout>> = {};
 
 /** 「按区域下载」的请求体。bbox 为 [w,s,e,n]；polygon 只影响高程裁切。 */
 export interface RegionRequest {
-  data_type: "admin" | "roads" | "elevation";
+  data_type: "admin" | "admin_tdt" | "roads" | "elevation";
   bbox: [number, number, number, number];
   polygon?: number[][] | null;
   place?: string | null;

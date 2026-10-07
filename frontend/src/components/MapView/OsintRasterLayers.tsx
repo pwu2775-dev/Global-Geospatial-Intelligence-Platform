@@ -29,6 +29,8 @@ interface RasterDef {
   defaultOpacity: number;
   maxzoom?: number;
   attribution: string;
+  /** [起, 止] 缩放级：超出源有效级别后位图被放大会发糊，从"起"到"止"渐隐，交给矢量图层接手 */
+  fadeOut?: [number, number];
   /** 额外的栅格绘制属性（如抬高暗部亮度） */
   paint?: Record<string, number>;
 }
@@ -85,9 +87,17 @@ const RASTERS: RasterDef[] = [
   // 经后端 /map/tile/tianditu-boundary 代理转发，密钥留在服务端不下发到前端）。
   // 这是官方现行边界口径的直接展示，不是本平台编制的中立参考数据——与
   // admin-disputed（南海争议声索线，多方参考）分属两种性质，互不替代。
-  { id: "admin-tianditu-boundary", defaultOpacity: 0.9, maxzoom: 18, attribution: "天地图 / 国家基础地理信息中心",
+  // 实测（2026-10）该层 z11 起返回空白瓦片（213 字节全透明），有效数据只到 z10：maxzoom=10 让 MapLibre 过采样 z10，
+  // 否则放大后线直接消失；但过采样的位图放大后发糊发粗，所以 z11→z13 渐隐，近景交给矢量边界线（OSM/争议线）。
+  { id: "admin-tianditu-boundary", defaultOpacity: 0.9, maxzoom: 10, fadeOut: [11, 13], attribution: "天地图 / 国家基础地理信息中心",
     tiles: () => [`${API}/map/tile/tianditu-boundary/{z}/{x}/{y}.png`] },
 ];
+
+function opacityValue(def: RasterDef, opacity: number) {
+  return def.fadeOut
+    ? ["interpolate", ["linear"], ["zoom"], def.fadeOut[0], opacity, def.fadeOut[1], 0]
+    : opacity;
+}
 
 const sId = (id: string) => `${id}-rsrc`;
 const lId = (id: string) => `${id}-rlyr`;
@@ -136,12 +146,12 @@ export default function OsintRasterLayers() {
       if (!map.getSource(sId(def.id))) {
         try {
           map.addSource(sId(def.id), { type: "raster", tiles, tileSize: 256, maxzoom: def.maxzoom ?? 19, attribution: def.attribution });
-          map.addLayer({ id: lId(def.id), type: "raster", source: sId(def.id), paint: { "raster-opacity": opacity, ...def.paint } }, before);
+          map.addLayer({ id: lId(def.id), type: "raster", source: sId(def.id), paint: { "raster-opacity": opacityValue(def, opacity) as never, ...def.paint } }, before);
         } catch { /* */ }
       } else {
         // 仅当透明度真正变化时才写入，避免 setPaintProperty→styledata→reconcile 死循环闪烁
         if (map.getLayer(lId(def.id)) && lastOpRef.current[def.id] !== opacity) {
-          map.setPaintProperty(lId(def.id), "raster-opacity", opacity);
+          map.setPaintProperty(lId(def.id), "raster-opacity", opacityValue(def, opacity) as never);
           lastOpRef.current[def.id] = opacity;
         }
         if (def.id === "osint-radar") {

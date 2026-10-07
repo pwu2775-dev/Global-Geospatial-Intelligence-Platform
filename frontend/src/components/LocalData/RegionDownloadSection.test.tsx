@@ -71,6 +71,17 @@ describe("RegionDownloadSection", () => {
     expect(screen.getByText(/尚未选择区域/)).toBeTruthy();
   });
 
+  it("可勾选「行政区划边界（天地图）」，以 admin_tdt 类别提交", async () => {
+    useRegionExportStore.setState({ bbox: { west: 113.75, south: 22.45, east: 114.15, north: 22.8 }, polygon: null });
+    render(<RegionDownloadSection />);
+
+    fireEvent.click(screen.getByLabelText("行政区划边界（天地图）"));
+    fireEvent.click(screen.getByLabelText("路网"));      // 默认勾选路网，取消它只留天地图
+    fireEvent.click(screen.getByLabelText("按选区下载到本地"));
+    await waitFor(() => expect(createRegion).toHaveBeenCalledTimes(1));
+    expect(createRegion).toHaveBeenCalledWith(expect.objectContaining({ data_type: "admin_tdt" }));
+  });
+
   it("使用地图框选，并按勾选的类别逐类提交", async () => {
     useRegionExportStore.setState({ bbox: { west: 113, south: 23, east: 113.5, north: 23.5 }, polygon: null });
     render(<RegionDownloadSection />);

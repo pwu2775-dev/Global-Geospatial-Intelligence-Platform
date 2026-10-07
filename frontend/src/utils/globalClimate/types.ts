@@ -37,7 +37,7 @@ export interface LocalDataset {
   bbox?: number[] | null;
   /** 地名搜索定位选区时的名称，仅用于展示 */
   place?: string | null;
-  data_type?: "admin" | "roads" | "elevation" | null;
+  data_type?: "admin" | "admin_tdt" | "roads" | "elevation" | null;
   /** 派生数据（按选区从上游算出来），没有单一上游版本可比 */
   derived?: boolean;
   /** update_available 为 null 时的原因说明，直接展示给用户，不要吞掉 */

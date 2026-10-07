@@ -17,7 +17,7 @@ router = APIRouter(prefix="/localdata", tags=["localdata"])
 class RegionRequest(BaseModel):
     """按区域下载的请求体。bbox 为 w,s,e,n；polygon 仅影响高程裁切。"""
 
-    data_type: str = Field(..., description="admin | roads | elevation")
+    data_type: str = Field(..., description="admin | admin_tdt | roads | elevation")
     bbox: list[float] = Field(..., min_length=4, max_length=4, description="w,s,e,n")
     polygon: list[list[float]] | None = Field(default=None, description="选区多边形 [[lon,lat], …]")
     place: str | None = Field(default=None, description="地名搜索结果作为选区时的名称，仅用于展示")

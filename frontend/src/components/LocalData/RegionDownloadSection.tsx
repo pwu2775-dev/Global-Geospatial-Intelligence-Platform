@@ -19,6 +19,7 @@ const MAX_SPAN_DEG = 3.0;
 
 const DATA_TYPES: { id: RegionRequest["data_type"]; label: string; hint: string }[] = [
   { id: "admin", label: "行政区划边界", hint: "Overpass · GeoJSON" },
+  { id: "admin_tdt", label: "行政区划边界（天地图）", hint: "仅中国境内 · 官方口径 · GeoJSON" },
   { id: "roads", label: "路网", hint: "Overpass · GeoJSON" },
   { id: "elevation", label: "高程网格", hint: "Open-Meteo · ASCII Grid" },
 ];

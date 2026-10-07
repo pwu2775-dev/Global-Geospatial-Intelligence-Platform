@@ -57,6 +57,12 @@ DATA_TYPES: dict[str, DataTypeSpec] = {
         "派生数据：Overpass 不提供按区域的变更版本（其 osm_base 是全球基准时刻，"
         "任何地方有编辑都会前进），无法判断本选区是否已变；需要最新数据请用「重新生成」",
     ),
+    "admin_tdt": DataTypeSpec(
+        "admin_tdt", "行政区划边界（天地图）", ".geojson",
+        "天地图（国家地理信息公共服务平台）行政区划查询 API", "https://lbs.tianditu.gov.cn/server/administrative2.html",
+        "天地图服务条款；官方现行口径，使用时须标注数据来源「天地图」，授权范围请自行核对。仅覆盖中国境内",
+        "派生数据：天地图行政区划接口不提供数据版本，无法判断上游是否变化；需要最新数据请用「重新生成」",
+    ),
     "roads": DataTypeSpec(
         "roads", "路网", ".geojson",
         "OpenStreetMap / Overpass API", "https://overpass-api.de/",
@@ -256,6 +262,18 @@ async def _build_overpass(dataset_id: str, data_type: str, bbox: Sequence[float]
     return path, n_features, {"osm_base": (raw.get("osm3s") or {}).get("timestamp_osm_base")}
 
 
+async def _build_tianditu_admin(dataset_id: str, bbox: Sequence[float], progress: dict) -> tuple[Path, int, dict]:
+    from app.services import tianditu_admin
+
+    collection = await tianditu_admin.fetch_admin_collection(_canonical_bbox(bbox), progress)
+    path = region_path(dataset_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(path.write_text, json.dumps(collection, ensure_ascii=False), "utf-8")
+    return path, len(collection["features"]), {
+        "warning": "天地图接口返回的是简化边界（顶点稀疏，区县尤其粗），适合示意与底图叠加，不适合精确量算",
+    }
+
+
 async def _build_elevation(dataset_id: str, bbox: Sequence[float],
                            polygon: Sequence[Sequence[float]] | None, progress: dict) -> tuple[Path, int, dict]:
     from app.api.v1 import osint as osint_api
@@ -294,6 +312,8 @@ async def _build(dataset_id: str, data_type: str, bbox: Sequence[float],
     try:
         if data_type == "elevation":
             path, records, extra = await _build_elevation(dataset_id, bbox, polygon, progress)
+        elif data_type == "admin_tdt":
+            path, records, extra = await _build_tianditu_admin(dataset_id, bbox, progress)
         else:
             path, records, extra = await _build_overpass(dataset_id, data_type, bbox, progress)
     except Exception as exc:  # noqa: BLE001
