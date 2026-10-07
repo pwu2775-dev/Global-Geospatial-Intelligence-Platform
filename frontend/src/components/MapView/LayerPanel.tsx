@@ -145,6 +145,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "admin-countries":       { name: "国家边界", desc: "全球国界(Natural Earth)" },
   "admin-provinces":       { name: "省/州界", desc: "一级行政区(Natural Earth)" },
   "admin-disputed":        { name: "南海争议声索线", desc: "中立参考·经典九段线(标注声索方,非官方边界认定)·暂缺2023年新增台湾以东段·默认关闭" },
+  "admin-eez":             { name: "海上边界(EEZ)", desc: "专属经济区边界线·基线/12海里/200海里/中间线/条约线/争议线·Marine Regions(VLIZ)·非官方法律认定" },
   "admin-tianditu-boundary": { name: "官方边界注记(天地图)", desc: "国家基础地理信息中心官方现行边界·非中立参考·需服务端配置TIANDITU_API_KEY" },
   "user-plot":             { name: "战术标绘", desc: "军标·路径·选区·文字标注·仅存于本机浏览器，可导入导出 GeoJSON" },
   "user-pins":             { name: "我的图钉", desc: "右键菜单手动添加的标注点·仅存于本机浏览器" },
@@ -188,12 +189,12 @@ function loadCollapsedGroups(): Record<string, boolean> {
 const OPACITY_LAYERS = new Set([
   "osint-satellite", "osint-fires", "osint-radar", "osint-population", "osint-landcover",
   "osint-ndvi", "osint-landcover-10m",
-  "infrastructure-railways", "infrastructure-seamarks",
+  "infrastructure-railways", "infrastructure-seamarks", "admin-eez",
 ]);
 const DEFAULT_OPACITY: Record<string, number> = {
   "osint-satellite": 1.0, "osint-fires": 0.9, "osint-radar": 0.7, "osint-population": 0.75, "osint-landcover": 0.75,
   "osint-ndvi": 0.8, "osint-landcover-10m": 0.75,
-  "infrastructure-railways": 0.85, "infrastructure-seamarks": 0.9,
+  "infrastructure-railways": 0.85, "infrastructure-seamarks": 0.9, "admin-eez": 0.9,
 };
 
 // ── 图层数据状态指示 ─────────────────────────────────────────────────────────

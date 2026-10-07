@@ -494,6 +494,16 @@ export default function LegendBar() {
       <Item swatch={<Dot c="#ffd24d" stroke="#3a2a06" />} label="我的图钉（右键菜单添加，仅存于本机浏览器）" />
     </Section>);
 
+  if (has("admin-eez")) sections.push(
+    <Section key="eez" title="海上边界（专属经济区·Marine Regions/VLIZ）">
+      <Item swatch={<Bar c="#4a8f8f" />} label="12 海里领海线" />
+      <Item swatch={<Bar c="#1f3d3d" />} label="200 海里专属经济区外缘" />
+      <Item swatch={<Bar c="#2f6b3a" />} label="中间线（等距线）" />
+      <Item swatch={<Bar c="#3a4ad0" />} label="条约划定边界" />
+      <Item swatch={<Bar c="#e0584a" dash />} label="未划定 / 争议（虚线）" />
+      <Item swatch={<Bar c="#9a9a9a" dash />} label="基线（群岛 / 正常 / 直线）" />
+    </Section>);
+
   if (has("admin-tianditu-boundary")) sections.push(
     <Section key="tdt" title="官方边界注记（天地图·国家基础地理信息中心现行口径）">
       <Item swatch={<Bar c="#8ec6ff" />} label="含最新南海诸线与陆地边界标注" />

@@ -29,6 +29,8 @@ interface RasterDef {
   defaultOpacity: number;
   maxzoom?: number;
   attribution: string;
+  /** 额外的栅格绘制属性（如抬高暗部亮度） */
+  paint?: Record<string, number>;
 }
 
 const DATE = gibsDate();
@@ -73,6 +75,12 @@ const RASTERS: RasterDef[] = [
   // 夜光/光污染（NASA GIBS / VIIRS Black Marble 2016 年度合成，无需密钥；城市灯光分布即光污染直观图）
   { id: "night-lights", defaultOpacity: 0.9, maxzoom: 8, attribution: "NASA GIBS / VIIRS Black Marble",
     tiles: () => ["https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png"] },
+  // 海上边界（专属经济区 EEZ 边界线：基线、12/200 海里、中间线、条约线、争议线，VLIZ Marine Regions，CC BY 4.0，
+  // 无需密钥，WMS 放开 CORS；线型/颜色是 VLIZ 官方样式，图例见 LegendBar）
+  { id: "admin-eez", defaultOpacity: 0.9, maxzoom: 12,
+    // VLIZ 的 200 海里/12 海里线是深青色，叠在深色底图上几乎看不见：抬高暗部亮度（只作用于有线的像素，透明处不受影响）
+    paint: { "raster-brightness-min": 0.2 }, attribution: "Marine Regions (VLIZ) · Maritime Boundaries v12, CC BY 4.0",
+    tiles: () => ["https://geo.vliz.be/geoserver/MarineRegions/wms?service=WMS&version=1.1.1&request=GetMap&layers=eez_boundaries&styles=&format=image%2Fpng&transparent=true&srs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}"] },
   // 天地图官方"全球境界"边界注记（国家基础地理信息中心；需 TIANDITU_API_KEY，
   // 经后端 /map/tile/tianditu-boundary 代理转发，密钥留在服务端不下发到前端）。
   // 这是官方现行边界口径的直接展示，不是本平台编制的中立参考数据——与
@@ -128,7 +136,7 @@ export default function OsintRasterLayers() {
       if (!map.getSource(sId(def.id))) {
         try {
           map.addSource(sId(def.id), { type: "raster", tiles, tileSize: 256, maxzoom: def.maxzoom ?? 19, attribution: def.attribution });
-          map.addLayer({ id: lId(def.id), type: "raster", source: sId(def.id), paint: { "raster-opacity": opacity } }, before);
+          map.addLayer({ id: lId(def.id), type: "raster", source: sId(def.id), paint: { "raster-opacity": opacity, ...def.paint } }, before);
         } catch { /* */ }
       } else {
         // 仅当透明度真正变化时才写入，避免 setPaintProperty→styledata→reconcile 死循环闪烁
