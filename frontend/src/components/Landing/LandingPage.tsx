@@ -620,9 +620,11 @@ const LANDING_CSS = `
 }
 
 .ggipl-rail { position: relative; z-index: 8; background: rgba(10,10,10,.86); backdrop-filter: blur(8px); }
-.ggipl-caps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--border); }
-.ggipl-cap:nth-child(5n) { border-right: 0; }
-.ggipl-cap:nth-child(n+6) { border-top: 1px solid var(--border-subtle); }
+.ggipl-caps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+/* 11 张卡：6 列排成 6 + 4，最后一张（文字最长的 Cesium 原型）占 2 列补满第二行，不再单独成行 */
+.ggipl-cap:nth-child(6n), .ggipl-cap:last-child { border-right: 0; }
+.ggipl-cap:nth-child(n+7) { border-top: 1px solid var(--border-subtle); }
+.ggipl-cap:last-child { grid-column: span 2; }
 /* 能力卡是真按钮（点击进入地图），因此需要完整重置浏览器默认按钮样式 */
 .ggipl-cap {
   -webkit-appearance: none; appearance: none;
@@ -669,7 +671,7 @@ const LANDING_CSS = `
   .ggipl-flights { left: 4%; width: 92%; top: auto; bottom: 190px; height: 150px; }
   .ggipl-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ggipl-cap { border-bottom: 1px solid var(--border-subtle); }
-  .ggipl-cap:nth-child(5n) { border-right: 1px solid var(--border-subtle); }
+  .ggipl-cap:nth-child(6n) { border-right: 1px solid var(--border-subtle); }
   .ggipl-cap:nth-child(2n) { border-right: 0; }
 }
 `;
