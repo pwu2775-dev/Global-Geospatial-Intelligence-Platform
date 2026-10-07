@@ -13,6 +13,8 @@ import {
 } from "cesium";
 import type { CesiumImagerySpec } from "../../utils/cesium/imagery";
 import { gradeFor, lightDirection } from "../../utils/cesium/look";
+import { sseForHeight } from "../../utils/cesium/surfaceDetail";
+import { atmosphereFor } from "../../utils/cesium/atmosphere";
 import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, starStyle } from "../../utils/cesium/starCatalog";
 
 /**
@@ -68,6 +70,76 @@ export function installStarfield(viewer: Viewer): () => void {
     alive = false;
     remove();
     if (!viewer.isDestroyed()) scene.primitives.remove(stars);
+  };
+}
+
+/** Apply height-dependent sky and ground scattering; restore the pre-install values on disposal. */
+export function installAtmosphere(viewer: Viewer): () => void {
+  const scene = viewer.scene;
+  const sky = scene.skyAtmosphere;
+  const ground = scene.globe;
+  if (!sky) return () => {};
+
+  const beforeSky = {
+    atmosphereLightIntensity: sky.atmosphereLightIntensity,
+    atmosphereRayleighCoefficient: sky.atmosphereRayleighCoefficient,
+    atmosphereRayleighScaleHeight: sky.atmosphereRayleighScaleHeight,
+    saturationShift: sky.saturationShift,
+    brightnessShift: sky.brightnessShift,
+  };
+  const beforeGround = {
+    atmosphereLightIntensity: ground.atmosphereLightIntensity,
+    atmosphereRayleighCoefficient: ground.atmosphereRayleighCoefficient,
+    atmosphereRayleighScaleHeight: ground.atmosphereRayleighScaleHeight,
+    atmosphereSaturationShift: ground.atmosphereSaturationShift,
+    atmosphereBrightnessShift: ground.atmosphereBrightnessShift,
+    atmosphereHueShift: ground.atmosphereHueShift,
+  };
+
+  const setRayleigh = (target: typeof sky | typeof ground, [x, y, z]: [number, number, number]) => {
+    const current = target.atmosphereRayleighCoefficient;
+    if (current.x !== x || current.y !== y || current.z !== z) target.atmosphereRayleighCoefficient = new Cartesian3(x, y, z);
+  };
+
+  const update = () => {
+    const { sky: nextSky, ground: nextGround } = atmosphereFor(scene.camera.positionCartographic?.height ?? NaN);
+    if (sky.atmosphereLightIntensity !== nextSky.atmosphereLightIntensity) sky.atmosphereLightIntensity = nextSky.atmosphereLightIntensity;
+    setRayleigh(sky, nextSky.atmosphereRayleighCoefficient);
+    if (sky.atmosphereRayleighScaleHeight !== nextSky.atmosphereRayleighScaleHeight) sky.atmosphereRayleighScaleHeight = nextSky.atmosphereRayleighScaleHeight;
+    if (sky.saturationShift !== nextSky.saturationShift) sky.saturationShift = nextSky.saturationShift;
+    if (sky.brightnessShift !== nextSky.brightnessShift) sky.brightnessShift = nextSky.brightnessShift;
+    if (ground.atmosphereLightIntensity !== nextGround.atmosphereLightIntensity) ground.atmosphereLightIntensity = nextGround.atmosphereLightIntensity;
+    setRayleigh(ground, nextGround.atmosphereRayleighCoefficient);
+    if (ground.atmosphereRayleighScaleHeight !== nextGround.atmosphereRayleighScaleHeight) ground.atmosphereRayleighScaleHeight = nextGround.atmosphereRayleighScaleHeight;
+    if (ground.atmosphereSaturationShift !== nextGround.atmosphereSaturationShift) ground.atmosphereSaturationShift = nextGround.atmosphereSaturationShift;
+    if (ground.atmosphereBrightnessShift !== nextGround.atmosphereBrightnessShift) ground.atmosphereBrightnessShift = nextGround.atmosphereBrightnessShift;
+    if (ground.atmosphereHueShift !== nextGround.atmosphereHueShift) ground.atmosphereHueShift = nextGround.atmosphereHueShift;
+  };
+  const remove = scene.preRender.addEventListener(update);
+  update();
+  return () => {
+    remove();
+    if (viewer.isDestroyed()) return;
+    Object.assign(sky, beforeSky);
+    Object.assign(ground, beforeGround);
+    scene.requestRender();
+  };
+}
+
+/**
+ * 地表细节：按相机高度调 globe.maximumScreenSpaceError（见 utils/cesium/surfaceDetail），
+ * 远景用更高层级的瓦片，去掉低层级放大造成的颗粒感。只在值变化时写；清理时还原安装前的值。
+ */
+export function installSurfaceDetail(viewer: Viewer): () => void {
+  const globe = viewer.scene.globe;
+  const original = globe.maximumScreenSpaceError;
+  const remove = viewer.scene.preRender.addEventListener(() => {
+    const sse = sseForHeight(viewer.scene.camera.positionCartographic?.height ?? NaN);
+    if (Math.abs(globe.maximumScreenSpaceError - sse) > 1e-6) globe.maximumScreenSpaceError = sse;
+  });
+  return () => {
+    remove();
+    if (!viewer.isDestroyed()) { viewer.scene.globe.maximumScreenSpaceError = original; viewer.scene.requestRender(); }
   };
 }
 

@@ -14,7 +14,7 @@ import DetailPanel from "../Layout/DetailPanel";
 import StatusBar from "../Layout/StatusBar";
 import { CesiumContext } from "./CesiumContext";
 import { readCesiumView } from "./cesiumCamera";
-import { configureCamera, installLook, installPolarFill, installStarfield } from "./cesiumScene";
+import { configureCamera, installAtmosphere, installLook, installPolarFill, installStarfield, installSurfaceDetail } from "./cesiumScene";
 import CesiumTerrainLayer from "./CesiumTerrainLayer";
 import CesiumOverlayLayers from "./CesiumOverlayLayers";
 import CesiumBordersLayer from "./CesiumBordersLayer";
@@ -115,6 +115,8 @@ export default function CesiumWorkspace() {
 
     const removeWheel = configureCamera(v);
     const removeSky = installStarfield(v);
+    const removeAtmosphere = installAtmosphere(v);
+    const removeSurfaceDetail = installSurfaceDetail(v);
 
     // 相机状态写回 mapStore：顶栏"中心"、底栏缩放/视高/方位都读它（二维由 MapView 写，三维要自己写）。
     // 移动中按帧节流写中心与视高；停下（moveEnd）再写一次完整视角——也就是切回二维时的视角。
@@ -143,6 +145,8 @@ export default function CesiumWorkspace() {
       removeChanged();
       removeMoveEnd();
       if (syncFrame !== null) cancelAnimationFrame(syncFrame);
+      removeAtmosphere();
+      removeSurfaceDetail();
       removeSky();
       removeWheel();
       handler.destroy();
