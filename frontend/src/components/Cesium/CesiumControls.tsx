@@ -1,10 +1,14 @@
 import { useMapStore } from "../../store/mapStore";
 import { cesiumImageryFor } from "../../utils/cesium/imagery";
+import { UI_TEXT } from "./cesiumUi";
 
-const LAYERS = [
-  ["aircraft", "航空器"], ["space-satellites", "在轨航天器"], ["terrain-3d", "三维地形"],
-  ["osint-plateau", "PLATEAU 日本建筑"], ["osint-osm2world", "OSM2World 中欧建筑"],
-] as const;
+/** 三维图层按类分组（id 与二维一致，开关状态共用） */
+const GROUPS: { title: string; items: readonly (readonly [string, string])[] }[] = [
+  { title: "实时目标", items: [["aircraft", "航空器"], ["ships", "船舶（AIS）"], ["space-satellites", "在轨航天器"]] },
+  { title: "地形与建筑", items: [["terrain-3d", "三维地形"], ["osint-plateau", "PLATEAU 日本建筑"], ["osint-osm2world", "OSM2World 中欧建筑"]] },
+  { title: "事件与设施", items: [["osint-quakes", "地震（24 小时）"], ["osint-volcanoes", "火山"], ["osint-air-accidents", "航空事故记录"], ["osint-marine-casualties", "海难记录"], ["transport-ports", "港口在港船舶"], ["infrastructure-airports", "机场"]] },
+  { title: "边界与影像", items: [["admin-countries", "国界线"], ["admin-eez", "海上边界（EEZ）"], ["osint-fires", "活动火点"], ["night-lights", "夜光"], ["weather-sea-ice", "海冰浓度"]] },
+];
 const BASEMAPS = [
   ["carto-dark", "深灰底图"], ["carto-positron", "浅灰底图"], ["carto-voyager", "街道底图"],
   ["esri-satellite", "卫星影像"], ["osm-standard", "OpenStreetMap"],
@@ -22,7 +26,7 @@ export default function CesiumControls() {
     <details open style={{
       position: "absolute", top: 166, left: 16, zIndex: 20, width: 270, padding: "10px 12px",
       background: "var(--bg-0)", border: "1px solid var(--border-2)", color: "var(--text-2)",
-      fontFamily: "var(--font-mono)", fontSize: 12,
+      ...UI_TEXT, fontSize: 13, lineHeight: 1.5,
     }}>
       <summary style={{ cursor: "pointer", color: "var(--accent-hi)" }}>三维图层与底图</summary>
       <label style={{ display: "block", margin: "12px 0" }}>三维底图
@@ -32,9 +36,14 @@ export default function CesiumControls() {
           {BASEMAPS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
-      {LAYERS.map(([id, label]) => <label key={id} style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
-        <input type="checkbox" checked={layers.has(id)} onChange={() => useMapStore.getState().toggleLayer(id)} />{label}
-      </label>)}
+      {GROUPS.map((g) => (
+        <div key={g.title}>
+          <div style={{ borderTop: "1px solid var(--border-2)", margin: "10px 0 2px", paddingTop: 6, color: "var(--text-3)", fontSize: 11 }}>{g.title}</div>
+          {g.items.map(([id, label]) => <label key={id} style={{ display: "flex", gap: 8, margin: "6px 0", cursor: "pointer" }}>
+            <input type="checkbox" checked={layers.has(id)} onChange={() => useMapStore.getState().toggleLayer(id)} />{label}
+          </label>)}
+        </div>
+      ))}
       <label style={{ display: "flex", gap: 8, marginTop: 12, cursor: "pointer" }}>
         <input type="checkbox" checked={stems} onChange={(e) => useMapStore.getState().setAcShowStems(e.target.checked)} />航空器高度线
       </label>

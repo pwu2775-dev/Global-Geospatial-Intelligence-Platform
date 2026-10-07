@@ -16,6 +16,11 @@ import { CesiumContext } from "./CesiumContext";
 import { readCesiumView } from "./cesiumCamera";
 import { configureCamera, installLook, installPolarFill, installStarfield } from "./cesiumScene";
 import CesiumTerrainLayer from "./CesiumTerrainLayer";
+import CesiumOverlayLayers from "./CesiumOverlayLayers";
+import CesiumBordersLayer from "./CesiumBordersLayer";
+import CesiumPointLayers from "./CesiumPointLayers";
+import CesiumShipsLayer from "./CesiumShipsLayer";
+import { UI_TEXT } from "./cesiumUi";
 import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
 import CesiumSatellitesLayer from "./CesiumSatellitesLayer";
@@ -175,6 +180,10 @@ export default function CesiumWorkspace() {
         <ErrorBoundary variant="layers" label="Cesium 图层">
           <>
             <CesiumTerrainLayer />
+            <CesiumOverlayLayers />
+            <CesiumBordersLayer />
+            <CesiumPointLayers />
+            <CesiumShipsLayer />
             <CesiumTiles3DLayer />
             <CesiumAircraftLayer />
             <CesiumSatellitesLayer />
@@ -187,13 +196,13 @@ export default function CesiumWorkspace() {
           style={{
             position: "absolute", top: 64, left: 16, zIndex: 20, padding: "9px 16px", cursor: "pointer",
             color: "var(--accent-hi)", background: "var(--accent-dim)", border: "1px solid var(--accent)",
-            fontFamily: "var(--font-mono)", fontSize: 12, fontWeight: 700, letterSpacing: "0.06em",
+            ...UI_TEXT, fontSize: 13, fontWeight: 600, letterSpacing: "0.02em",
           }}
         >返回二维（MapLibre）</button>
         <div style={{
           position: "absolute", top: 106, left: 16, zIndex: 20, padding: "5px 10px", maxWidth: 320,
           background: "var(--bg-0)", border: "1px solid var(--border-2)", color: "var(--text-2)",
-          fontFamily: "var(--font-mono)", fontSize: 10, lineHeight: 1.6, opacity: 0.92,
+          ...UI_TEXT, fontSize: 11, lineHeight: 1.6, opacity: 0.92,
         }}>
           Cesium 三维原型：底图 + 已接入图层，其余图层仅在二维可用
           <div style={{ color: "var(--text-3)" }}>底图：{spec.id}</div>

@@ -68,25 +68,27 @@ const CLOUD_SOURCE = `
     return v;
   }
   float cloudAt(vec2 st, float lod) {
-    // 实测中位亮度：50°N 0.81、70°N 0.92（冷地表在红外里也是亮的），阈值取 0.74–0.97，
-    // 纬度渐隐 46°–72°（红外拼接图在高纬不可靠）
-    float c = smoothstep(0.74, 0.97, cloudTex(st, lod));
+    // 5 点平均（半径约 1.5 个所选级别的纹素）：软化云缘，避免阈值化后的锯齿"泡沫"边
+    vec2 r = 1.5 * exp2(lod) / vec2(4096.0, 2048.0);
+    float v = cloudTex(st, lod) * 0.4
+      + 0.15 * (cloudTex(st + vec2(r.x, 0.0), lod) + cloudTex(st - vec2(r.x, 0.0), lod)
+              + cloudTex(st + vec2(0.0, r.y), lod) + cloudTex(st - vec2(0.0, r.y), lod));
+    // 这是红外云图（冷地表在高纬也偏亮，50°N 中位 0.81、70°N 0.92）：宽区间的"厚度"而不是硬阈值——
+    // 0.52 以下没有云，之后逐渐变厚；纬度渐隐 46°–72°
+    float c = smoothstep(0.52, 0.99, v);
     float lat = abs((st.t - 0.5) * 3.14159265);
     return c * (1.0 - smoothstep(0.80, 1.26, lat));
   }
   czm_material czm_getMaterial(czm_materialInput materialInput) {
     czm_material material = czm_getDefaultMaterial(materialInput);
     vec2 st = materialInput.st;
-    float lod = cloudLod(st);
-    float c = cloudAt(st, lod);
-    // 立体感：朝光源（左上）约 2 个屏幕像素处的邻点更稀 → 受光云缘，提亮；背光一侧压暗。偏移按所选级别缩放，不随缩放变成大片涂抹
-    vec2 off = vec2(-2.0, 2.0) * exp2(lod) / vec2(4096.0, 2048.0);
-    float relief = clamp(c - cloudAt(st + off, lod), -0.35, 0.35);
+    float c = cloudAt(st, cloudLod(st));
     // 云随昼夜明暗：与地表共用同一光源（相机左上方）
     float lit = dot(normalize(materialInput.normalEC), czm_lightDirectionEC);
     float day = mix(0.04, 1.0, smoothstep(-0.12, 0.3, lit));
-    material.diffuse = vec3(1.0) * (0.92 + 0.4 * relief) * day;
-    material.alpha = clamp(c * 1.6, 0.0, 1.0) * opacity;
+    // 薄处偏灰蓝、厚处纯白；不透明度随厚度非线性增长，薄云半透明、风暴核心不透明（谷歌地球的云是连续的厚度渐变，不是一块块的"白团"）
+    material.diffuse = mix(vec3(0.78, 0.84, 0.95), vec3(1.0), smoothstep(0.15, 0.85, c)) * day;
+    material.alpha = pow(c, 1.25) * 1.05 * opacity;
     return material;
   }
 `;
