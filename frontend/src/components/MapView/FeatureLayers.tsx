@@ -123,6 +123,18 @@ export const DEFS: FeatureDef[] = [
     cursor: true,
     popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.Volcano_Name ?? "火山")}</div>${row("类型", p.Primary_Volcano_Type)}${row("国家", p.Country)}${row("末次喷发", p.Last_Eruption_Year)}${row("海拔", p.Elevation ? p.Elevation + " m" : "")}</div>`,
   },
+  // ── 事故记录（Wikidata 知名事故，非官方数据库；圆点大小按遇难人数）──
+  ...(["aviation", "maritime"] as const).map((kind): FeatureDef => ({
+    id: kind === "aviation" ? "osint-air-accidents" : "osint-marine-casualties",
+    endpoint: `/osint/accidents/${kind}`, kind: "circle", cursor: true,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "deaths"], 0], 0, 4, 20, 5.5, 100, 8, 500, 13],
+      "circle-color": kind === "aviation" ? "#ff8a5c" : "#4fc3d9",
+      "circle-opacity": 0.6,
+      "circle-stroke-color": kind === "aviation" ? "#ffd2bf" : "#bdeef7", "circle-stroke-width": 1.1,
+    },
+    popup: (p) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>${row("日期", p.date)}${row("遇难人数", p.deaths != null ? `${p.deaths.toLocaleString()} 人` : "未记载")}${row("类型", kind === "aviation" ? "航空事故" : "海难")}${p.url ? `<div class="row"><span class="label">来源</span><span class="val"><a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">Wikidata ${esc(p.qid)}</a></span></div>` : ""}</div>`,
+  })),
   // ── 批次三：环境 / 赛博 / 全球新闻 ──
   {
     id: "space-aurora", endpoint: "/osint/aurora", kind: "heatmap",

@@ -11,6 +11,8 @@ import BroadcastPanel from "../Broadcast/BroadcastPanel";
 import CctvPanel from "../Surveillance/CctvPanel";
 import AppearancePanel from "../Appearance/AppearancePanel";
 import ATCPanel from "../ATC/ATCPanel";
+import AviationPanel from "../Aviation/AviationPanel";
+import MaritimePanel from "../Maritime/MaritimePanel";
 import BaseMapSwitcher from "../MapView/BaseMapSwitcher";
 import SearchBox from "../common/SearchBox";
 import SanctionsPanel from "./SanctionsPanel";
@@ -318,11 +320,11 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
     icon: Map,
   },
   {
-    id: "aircraft", label: "航班",
+    id: "aircraft", label: "航空",
     icon: Plane,
   },
   {
-    id: "ships", label: "船舶",
+    id: "ships", label: "海事",
     icon: Ship,
   },
   {
@@ -650,10 +652,11 @@ export default function Sidebar() {
 
             {activeTab === "osm" && <OverpassPanel />}
 
-            {activeTab === "aircraft" && <><AircraftPanel /><ATCPanel /></>}
+            {activeTab === "aircraft" && <AviationPanel live={<><AircraftPanel /><ATCPanel /></>} />}
 
             {activeTab === "ships" && (
-              <div style={{ fontSize: 12 }}>
+              <MaritimePanel live={
+                <div style={{ fontSize: 12 }}>
                 {shipStats ? (
                   <>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 14 }}>
@@ -701,6 +704,7 @@ export default function Sidebar() {
                   <div style={{ color: "var(--text-3)", fontSize: 11, paddingTop: 4 }}>请启用船舶图层以获取数据。</div>
                 )}
               </div>
+              } />
             )}
 
             {activeTab === "weather" && <ClimatePanel onGoLocalData={() => setActiveTab("localdata")} />}

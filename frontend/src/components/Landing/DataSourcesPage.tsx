@@ -53,7 +53,8 @@ const CATEGORIES: SourceCategory[] = [
   {
     icon: "aviation", title: "航空",
     items: [
-      { name: "OpenSky Network", note: "实时 ADS-B 位置；机场到/离港列表需免费 OAuth2 注册" },
+      { name: "OpenSky Network", note: "实时 ADS-B 位置与全球通行量汇总（覆盖不均，非全球真实航班总数）；机场到/离港列表需免费 OAuth2 注册" },
+      { name: "Wikidata（航空事故 / 海难记录）", note: "CC0，知名事故的坐标/日期/遇难人数；非官方事故数据库，不代表全部事故（ASN、IOM 等对程序化访问返回 403，不可用）" },
       { name: "adsbdb", note: "机型全称/照片/注册运营方增强信息" },
       { name: "LiveATC", note: "机场管制塔实时音频频道，覆盖以美国及主要机场为主" },
       { name: "VATSIM", note: "在线虚拟管制席位、呼号/频率/ATIS 文本" },
@@ -63,7 +64,7 @@ const CATEGORIES: SourceCategory[] = [
     icon: "maritime", title: "海事",
     items: [
       { name: "AISStream", note: "实时 AIS 船舶位置，需密钥" },
-      { name: "PortWatch（IMF）", note: "全球港口在港船舶统计与中断事件，卫星 AIS 日级估算" },
+      { name: "PortWatch（IMF）", note: "全球港口在港船舶、28 个海运要冲日过船量（滞后约 7 天）与中断事件，卫星 AIS 日级估算" },
     ],
   },
   {

@@ -494,6 +494,13 @@ export default function LegendBar() {
       <Item swatch={<Dot c="#ffd24d" stroke="#3a2a06" />} label="我的图钉（右键菜单添加，仅存于本机浏览器）" />
     </Section>);
 
+  if (has("osint-air-accidents") || has("osint-marine-casualties")) sections.push(
+    <Section key="accidents" title="事故记录（Wikidata 知名事故·非完整）">
+      {has("osint-air-accidents") && <Item swatch={<Dot c="#ff8a5c" stroke="#ffd2bf" />} label="航空事故" />}
+      {has("osint-marine-casualties") && <Item swatch={<Dot c="#4fc3d9" stroke="#bdeef7" />} label="海难" />}
+      <Item swatch={<Dot c="#888" />} label="圆点越大遇难人数越多；未记载人数的最小" />
+    </Section>);
+
   if (has("admin-eez")) sections.push(
     <Section key="eez" title="海上边界（专属经济区·Marine Regions/VLIZ）">
       <Item swatch={<Bar c="#4a8f8f" />} label="12 海里领海线" />

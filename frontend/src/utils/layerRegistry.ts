@@ -146,6 +146,8 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/transport/bikeshare/stations": ["transport-bikeshare"],
   "/osint/eonet": ["osint-eonet"],
   "/osint/disputed-boundaries": ["admin-disputed"],
+  "/osint/accidents/aviation": ["osint-air-accidents"],
+  "/osint/accidents/maritime": ["osint-marine-casualties"],
   "/osint/firms": ["osint-firms"],
   "/recon/ipintel": ["osint-recon"],
   "/recon/ssl": ["osint-recon"],

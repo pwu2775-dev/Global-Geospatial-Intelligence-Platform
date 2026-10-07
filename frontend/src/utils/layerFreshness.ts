@@ -29,6 +29,7 @@ export const STATIC_LAYERS: ReadonlySet<string> = new Set([
   // 这两个后端本身已在各自弹窗里标注"静态/半静态"，此处一并纳入统一注册表，
   // 使图层面板与弹窗的口径保持一致，不必在两处分别维护判断逻辑。
   "routes-chokepoints",
+  "osint-air-accidents", "osint-marine-casualties",
   "conflict-zones",
 ]);
 

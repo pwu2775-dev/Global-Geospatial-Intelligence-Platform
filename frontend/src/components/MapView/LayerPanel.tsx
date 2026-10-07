@@ -62,6 +62,8 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-airquality":      { name: "空气质量", desc: "PM2.5/US AQI·主要城市(Open-Meteo)" },
   "osint-cyber":           { name: "僵尸网络C2", desc: "abuse.ch 活跃C2服务器·已定位" },
   "weather-geosat":        { name: "静止卫星云图", desc: "GOES-East/West · Himawari-9 · 真彩/可见光/红外/气团 · 10 分钟一帧可播放 · NASA GIBS(约1小时延迟)" },
+  "osint-air-accidents":   { name: "航空事故记录", desc: "Wikidata 知名航空事故（含日期与遇难人数）·非官方数据库，不代表全部事故·圆点按遇难人数分级" },
+  "osint-marine-casualties": { name: "海难记录", desc: "Wikidata 知名海事灾难/沉船（含日期与遇难人数）·非官方数据库，不代表全部事故·圆点按遇难人数分级" },
   "osint-taiwan-adiz":     { name: "台海周边军事活动", desc: "台湾国防部每日通报·解放军机舰/气球活动区域与防空识别区·示意图非实测" },
   "osint-ooni":            { name: "网络干预测量", desc: "OONI 国家级异常与已确认测量聚合" },
   "weather-alerts":        { name: "天气预警(美NWS)", desc: "官方活跃预警·仅美国" },
