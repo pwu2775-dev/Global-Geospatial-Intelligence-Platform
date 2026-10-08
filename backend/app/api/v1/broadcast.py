@@ -9,12 +9,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from urllib.parse import urlencode, urlsplit
 
 import httpx
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from app.services.key_store import key_store, request_with_rotation
 
@@ -24,9 +25,6 @@ router = APIRouter(prefix="/broadcast", tags=["broadcast"])
 _RB_MIRRORS = [
     "https://de2.api.radio-browser.info",
     "https://de1.api.radio-browser.info",
-    "https://fr1.api.radio-browser.info",
-    "https://nl1.api.radio-browser.info",
-    "https://at1.api.radio-browser.info",
 ]
 _rb_ok: list[str] = []  # 记住可用镜像，后续优先复用
 
@@ -88,15 +86,15 @@ def _norm_station(s: dict) -> dict:
     }
 
 
-async def _rb_fetch(path_qs: str, timeout: float = 15.0) -> list:
-    """在可用镜像间容错请求 Radio-Browser（返回 JSON 列表，全部失败则空）。"""
+async def _rb_fetch(path_qs: str, timeout: float = 8.0) -> list:
+    """竞速当前镜像，总预算小于前端 15 秒；故障绝不伪装为成功空结果。"""
     order = _rb_ok + [m for m in _RB_MIRRORS if m not in _rb_ok]
     async with httpx.AsyncClient(timeout=timeout, headers=_UA, follow_redirects=True) as client:
-        for base in order:
+        async def fetch(base: str):
             try:
                 r = await client.get(base + path_qs)
                 if r.status_code != 200:
-                    continue
+                    return None
                 data = r.json()
                 if isinstance(data, list):
                     if base not in _rb_ok:
@@ -104,8 +102,23 @@ async def _rb_fetch(path_qs: str, timeout: float = 15.0) -> list:
                         del _rb_ok[3:]
                     return data
             except (httpx.HTTPError, ValueError):
-                continue
-    return []
+                pass
+            return None
+        tasks = [asyncio.create_task(fetch(base)) for base in order]
+        try:
+            async with asyncio.timeout(timeout):
+                for completed in asyncio.as_completed(tasks):
+                    data = await completed
+                    if data is not None:
+                        return data
+        except TimeoutError:
+            pass
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+    raise HTTPException(status_code=503, detail="广播目录暂不可用（Radio-Browser 请求失败），请稍后重试。")
 
 
 async def _rb_search(params: dict, cache_key: str, ttl: float = 300.0) -> list[dict]:
@@ -114,7 +127,7 @@ async def _rb_search(params: dict, cache_key: str, ttl: float = 300.0) -> list[d
     if hit and now - hit[0] < ttl:
         return hit[1]  # type: ignore[return-value]
     data = await _rb_fetch("/json/stations/search?" + urlencode(params))
-    out = [_norm_station(s) for s in data if s.get("url_resolved") or s.get("url")]
+    out = [_norm_station(s) for s in data if isinstance(s, dict) and (s.get("url_resolved") or s.get("url"))]
     _cache[cache_key] = (now, out)
     return out
 

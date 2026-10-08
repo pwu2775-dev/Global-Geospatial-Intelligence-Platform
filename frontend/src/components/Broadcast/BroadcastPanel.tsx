@@ -103,24 +103,37 @@ function RadioTab() {
   const [country, setCountry] = useState("");
   const [list, setList] = useState<RadioStation[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
+  const request = useRef<AbortController | null>(null);
 
   const load = async () => {
     const id = ++seq.current;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
+    setError(null);
+    setList([]);
     try {
       const r = await apiClient.get("/broadcast/radio/search", {
         params: { q: q.trim(), country, limit: 80 },
+        signal: controller.signal,
       });
       if (id === seq.current) setList(r.data?.stations ?? []);
-    } catch {
-      if (id === seq.current) setList([]);
+    } catch (failure: any) {
+      if (id === seq.current && !controller.signal.aborted) {
+        const detail = failure?.response?.data?.detail;
+        setError(typeof detail === "string" ? detail : failure?.code === "ECONNABORTED" ?
+          "广播目录请求超时，请重试。" : "广播目录加载失败，请检查后端或信源连接后重试。");
+      }
     } finally {
       if (id === seq.current) setLoading(false);
     }
   };
 
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [country]);
+  useEffect(() => () => { ++seq.current; request.current?.abort(); }, []);
 
   const toNP = (s: RadioStation): NowPlaying => ({
     kind: "radio", name: s.name, url: s.url, needsResolve: s.needs_resolve,
@@ -138,7 +151,11 @@ function RadioTab() {
         ))}
       </div>
       {loading && <Hint text="检索中…" />}
-      {!loading && list.length === 0 && <Hint text="无结果，换个关键词或国家试试。" />}
+      {!loading && error && <div role="alert" style={{ fontSize: 11, color: "var(--text-2)", lineHeight: 1.7 }}>
+        <div>{error}</div>
+        <button onClick={load} style={{ ...chip(false), marginTop: 8 }}>重试</button>
+      </div>}
+      {!loading && !error && list.length === 0 && <Hint text="无结果，换个关键词或国家试试。" />}
       <div>
         {list.map((s) => (
           <MediaRow

@@ -11,6 +11,7 @@ import { disposeMap } from "../../utils/mapLifecycle";
 import { skyForProjection } from "../../utils/mapSky";
 import { activeMaptilerKey, advanceMaptilerKey } from "../../utils/maptilerKeys";
 import { styleReady } from "../../utils/styleReady";
+import { installMapDragNavigation } from "../../utils/mapDragNavigation";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
@@ -211,13 +212,15 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [mapObj, setMapObj] = useState<maplibregl.Map | null>(null);
   const mapRef    = useRef<maplibregl.Map | null>(null);
-  const currentBM = useRef("carto-dark");
   const cleanupNavRef = useRef<(() => void) | null>(null);
 
   const longitude = useMapStore((s) => s.longitude);
   const latitude = useMapStore((s) => s.latitude);
   const zoom = useMapStore((s) => s.zoom);
   const activeBasemapId = useMapStore((s) => s.activeBasemapId);
+  // 首次构造也必须使用持久化的底图；否则加载默认样式后却将它标记为用户底图，
+  // 底图切换 effect 会跳过纠正，卫星模式也会留下整套矢量图层与地形渲染开销。
+  const currentBM = useRef(activeBasemapId);
   const activeLayerIds = useMapStore((s) => s.activeLayerIds);
   const setViewport = useMapStore((s) => s.setViewport);
   const flyTarget = useMapStore((s) => s.flyTarget);
@@ -276,41 +279,17 @@ export default function MapView({ onMapReady }: MapViewProps) {
     try { m.scrollZoom.setZoomRate(1 / 200); m.scrollZoom.setWheelZoomRate(1 / 200); } catch { /* */ }
 
     // ── 谷歌地球式自定义拖拽：右键=缩放（上下），中键(按住滚轮)=旋转+俯仰 ──
-    {
-      const canvas = m.getCanvas();
-      let drag: null | "zoom" | "orbit" = null;
-      let lx = 0, ly = 0;
-      const onDown = (e: MouseEvent) => {
+    let customDragging = false;
+    cleanupNavRef.current = installMapDragNavigation(m,
+      () => {
         const st = useMapStore.getState();
-        const inTool = st.measureMode !== "off" || st.queryMode !== "off";
-        if (e.button === 2 && !inTool) { drag = "zoom"; ly = e.clientY; e.preventDefault(); }
-        else if (e.button === 1) { drag = "orbit"; lx = e.clientX; ly = e.clientY; e.preventDefault(); }
-        if (drag) { canvas.style.cursor = drag === "zoom" ? "ns-resize" : "move"; }
-      };
-      const onMove = (e: MouseEvent) => {
-        if (!drag) return;
-        if (drag === "zoom") {
-          const dy = e.clientY - ly; ly = e.clientY;
-          m.setZoom(m.getZoom() - dy * 0.011);            // 上拖放大 / 下拖缩小
-        } else {
-          const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
-          m.setBearing(m.getBearing() + dx * 0.4);        // 向左拖=画面向左转 / 向右拖=向右转
-          m.setPitch(Math.max(0, Math.min(85, m.getPitch() - dy * 0.4))); // 下拖=俯视(垂直) / 上拖=放平(贴地平线)
-        }
-      };
-      const onUp = () => { if (drag) { drag = null; canvas.style.cursor = ""; } };
-      const onCtx = (e: Event) => e.preventDefault();     // 屏蔽右键浏览器菜单（测量撤销走 MapLibre contextmenu 事件，不受影响）
-      canvas.addEventListener("mousedown", onDown);
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
-      canvas.addEventListener("contextmenu", onCtx);
-      cleanupNavRef.current = () => {
-        canvas.removeEventListener("mousedown", onDown);
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
-        canvas.removeEventListener("contextmenu", onCtx);
-      };
-    }
+        return st.measureMode !== "off" || st.queryMode !== "off";
+      },
+      (active) => {
+        customDragging = active;
+        if (!active) persistViewport();
+      },
+    );
 
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     m.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
@@ -331,6 +310,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
       useMapStore.getState().setCameraAltitude(Number.isFinite(alt) ? alt : 0);
     };
     const persistViewport = () => {
+      // jumpTo 每次都会发 moveend，自定义拖动中不能把每帧误当成手势结束。
+      if (customDragging) return;
       const c = m.getCenter();
       setViewport({
         longitude: c.lng,

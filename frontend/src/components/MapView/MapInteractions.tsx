@@ -55,6 +55,7 @@ import { useRegionExportStore } from "../../store/regionExportStore";
 import { fetchAircraftTrack } from "../../api/aircraft";
 import { fetchShipTrack } from "../../api/ships";
 import { styleReady } from "../../utils/styleReady";
+import { createHoverQuery, groupHoverLayers } from "../../utils/hoverQuery";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -87,8 +88,9 @@ const INTERACTIVE = [
 const boxAround = (p: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
   [[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]];
 
-// 悬停命中检测节流间隔。点查询实测约 14 ms，120 ms 间隔下主线程占用约 12%。
-const HOVER_THROTTLE_MS = 120;
+// 鼠标停留后再检测。Firefox + 73 业务图层一次全量悬停查询约 140 ms；
+// 按源分帧执行并允许新手势取消，不能用固定节流继续制造长任务。
+const HOVER_DELAY_MS = 80;
 
 function nearestFeature(map: maplibregl.Map, feats: maplibregl.MapGeoJSONFeature[], p: maplibregl.Point) {
   let best: maplibregl.MapGeoJSONFeature | null = null, bd = Infinity;
@@ -297,42 +299,53 @@ export default function MapInteractions() {
 
     // 可交互图层清单只随图层增删变化，缓存下来；否则每次 mousemove 都要
     // 重建 ~80 元素数组并逐个 getLayer。
-    let pickLayers: string[] | null = null;
-    const invalidatePick = () => { pickLayers = null; };
-    const getPickLayers = () => {
-      if (!pickLayers) {
-        pickLayers = [...INTERACTIVE, "ggip-aero-runway", "ggip-aero-taxi", "ggip-aero-apron"]
-          .filter((id) => map.getLayer(id));
-      }
-      return pickLayers;
+    let pickGroups: string[][] | null = null;
+    let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+    const canHover = () => !thermalClickClaimed()
+      && measureRef.current === "off" && queryRef.current === "off"
+      && !nukePickRef.current && !mosaicRef.current && !regionExportRef.current && !plotRef.current
+      && !map.isMoving() && !map.isZooming() && !map.isRotating();
+    const hover = createHoverQuery(
+      (point, layers) => canHover() && map.queryRenderedFeatures([point.x, point.y], { layers }).length > 0,
+      (hit) => { if (canHover()) map.getCanvas().style.cursor = hit ? "pointer" : ""; },
+    );
+    const cancelHover = () => {
+      if (hoverTimer !== null) clearTimeout(hoverTimer);
+      hoverTimer = null;
+      hover.cancel();
     };
-
-    let lastMove = 0;
+    const invalidatePick = () => { cancelHover(); pickGroups = null; };
+    const getPickGroups = () => pickGroups ??= groupHoverLayers(
+      [...INTERACTIVE, "ggip-aero-runway", "ggip-aero-taxi", "ggip-aero-apron"],
+      (id) => {
+        const layer = map.getLayer(id);
+        return layer ? { source: layer.source, visibility: map.getLayoutProperty(id, "visibility") } : undefined;
+      },
+    );
     const onMove = (e: maplibregl.MapMouseEvent) => {
+      cancelHover();
       if (thermalClickClaimed()) { map.getCanvas().style.cursor = "crosshair"; return; }
       if (measureRef.current !== "off" || queryRef.current !== "off" || nukePickRef.current || mosaicRef.current || regionExportRef.current || plotRef.current) { map.getCanvas().style.cursor = "crosshair"; return; }
       // 拖拽/缩放过程中不做命中查询（queryRenderedFeatures 在平移时开销大 → 卡顿）
       if (map.isMoving() || map.isZooming() || map.isRotating()) return;
-      const now = performance.now();
-      if (now - lastMove < HOVER_THROTTLE_MS) return;
-      lastMove = now;
-      const layers = getPickLayers();
-      if (!layers.length) { map.getCanvas().style.cursor = ""; return; }
-      // 悬停只用来切换指针样式，用点查询而不是 5px 容差盒。
-      // 实测 44 个可交互图层下：盒查询约 60 ms（与盒大小无关，MapLibre 的
-      // 盒路径本身就贵得多），点查询约 14 ms。原来 90 ms 节流配 60 ms 盒查询
-      // 等于约 70% 主线程被“什么都没命中”的悬停检测吃掉，光标严重不跟手。
-      // 点击路径仍保留 5px 盒，所以小目标依然好点中。
-      const feats = map.queryRenderedFeatures(e.point, { layers });
-      map.getCanvas().style.cursor = feats.length ? "pointer" : "";
+      const point = { x: e.point.x, y: e.point.y };
+      hoverTimer = setTimeout(() => {
+        hoverTimer = null;
+        if (!map.isMoving() && !map.isZooming() && !map.isRotating()) hover.request(point, getPickGroups());
+      }, HOVER_DELAY_MS);
     };
 
     map.on("click", onClick);
     map.on("mousemove", onMove);
+    map.on("movestart", cancelHover);
+    map.on("mouseout", cancelHover);
     map.on("styledata", invalidatePick);
     return () => {
+      cancelHover();
       map.off("click", onClick);
       map.off("mousemove", onMove);
+      map.off("movestart", cancelHover);
+      map.off("mouseout", cancelHover);
       map.off("styledata", invalidatePick);
     };
   }, [map, setSelected]);

@@ -10,12 +10,14 @@ const mockState = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
+vi.mock("../../utils/maptilerKeys", () => ({ activeMaptilerKey: () => null, advanceMaptilerKey: vi.fn() }));
+
 vi.mock("maplibre-gl", () => {
   class FakeMap {
     private handlers = new Map<string, Set<(...args: any[]) => void>>();
     private canvas = document.createElement("canvas");
 
-    constructor() {
+    constructor(public options: any) {
       mockState.instances.push(this);
     }
 
@@ -37,12 +39,18 @@ vi.mock("maplibre-gl", () => {
     getZoom() { return 2; }
     getBearing() { return 0; }
     getPitch() { return 0; }
+    getMinZoom() { return 1; }
+    getMaxZoom() { return 24; }
+    getMaxPitch() { return 85; }
+    stop = vi.fn();
+    jumpTo = vi.fn(() => { this.fire("move"); this.fire("moveend"); });
     isStyleLoaded() { return false; }
     getSource() { return undefined; }
     getLayer() { return undefined; }
     addControl() { return this; }
     setProjection() { return this; }
     setMaxZoom() { return this; }
+    setStyle = vi.fn();
     scrollZoom = { setZoomRate: vi.fn(), setWheelZoomRate: vi.fn() };
     remove() { mockState.calls.push("remove"); }
   }
@@ -59,6 +67,49 @@ vi.mock("maplibre-gl", () => {
 import MapView from "./MapView";
 
 describe("MapView teardown", () => {
+  it("自定义角度拖动每帧一次相机更新，松手才持久化视角", async () => {
+    mockState.instances.length = 0;
+    const original = useMapStore.getState().setViewport;
+    const setViewport = vi.fn();
+    useMapStore.setState({ setViewport });
+    const view = render(<MapView />);
+    try {
+      const map = mockState.instances[0];
+      map.getCanvas().dispatchEvent(new MouseEvent("mousedown", { button: 1, clientX: 100, clientY: 100 }));
+      for (let i = 1; i <= 10; i++) window.dispatchEvent(new MouseEvent("mousemove", { clientX: 100 + i, clientY: 100 - i }));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      expect(map.jumpTo).toHaveBeenCalledTimes(1);
+      expect(setViewport).not.toHaveBeenCalled();
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 1 }));
+      expect(setViewport).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+      await Promise.resolve();
+      useMapStore.setState({ setViewport: original });
+    }
+  });
+
+  it("首次加载直接使用用户保存的卫星底图，不加载默认矢量底图", async () => {
+    mockState.instances.length = 0;
+    const original = useMapStore.getState().activeBasemapId;
+    useMapStore.setState({ activeBasemapId: "esri-satellite" });
+    const view = render(<MapView />);
+    try {
+      const map = mockState.instances[0];
+      expect(map.options.style).toMatchObject({
+        sources: { rt: { type: "raster" } },
+        layers: [{ id: "rt", type: "raster", source: "rt" }],
+      });
+      expect(map.options.style.sources.rt.tiles[0]).toContain("World_Imagery");
+      expect(map.setStyle).not.toHaveBeenCalled();
+      expect(useMapStore.getState().activeBasemapId).toBe("esri-satellite");
+    } finally {
+      view.unmount();
+      await Promise.resolve();
+      useMapStore.setState({ activeBasemapId: original });
+    }
+  });
+
   it("拖动中不持久化 viewport，只在 moveend 写入一次", async () => {
     mockState.instances.length = 0;
     const original = useMapStore.getState().setViewport;

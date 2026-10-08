@@ -23,12 +23,10 @@ export default function CesiumControls() {
   const sun = useMapStore((s) => s.cesiumSun);
   const spec = cesiumImageryFor(basemap);
   return (
-    <details open style={{
-      position: "absolute", top: 166, left: 16, zIndex: 20, width: 270, padding: "10px 12px",
-      background: "var(--bg-0)", border: "1px solid var(--border-2)", color: "var(--text-2)",
-      ...UI_TEXT, fontSize: 13, lineHeight: 1.5,
-    }}>
-      <summary style={{ cursor: "pointer", color: "var(--accent-hi)" }}>三维图层与底图</summary>
+    <details open className="cesium-controls" style={{ ...UI_TEXT, fontSize: 13, lineHeight: 1.5 }}>
+      <summary>三维图层与底图</summary>
+      <div className="cesium-controls-body">
+      <p style={{ color: "var(--text-3)", fontSize: 11, margin: "4px 0" }}>实验性工作区 · 仅支持下列图层</p>
       <label style={{ display: "block", margin: "12px 0" }}>三维底图
         <select aria-label="三维底图" value={spec.id === "maptiler-satellite" ? "esri-satellite" : spec.id}
           onChange={(e) => useMapStore.getState().setActiveBasemap(e.target.value)}
@@ -37,12 +35,12 @@ export default function CesiumControls() {
         </select>
       </label>
       {GROUPS.map((g) => (
-        <div key={g.title}>
-          <div style={{ borderTop: "1px solid var(--border-2)", margin: "10px 0 2px", paddingTop: 6, color: "var(--text-3)", fontSize: 11 }}>{g.title}</div>
+        <details key={g.title} open className="cesium-control-group">
+          <summary>{g.title}</summary>
           {g.items.map(([id, label]) => <label key={id} style={{ display: "flex", gap: 8, margin: "6px 0", cursor: "pointer" }}>
             <input type="checkbox" checked={layers.has(id)} onChange={() => useMapStore.getState().toggleLayer(id)} />{label}
           </label>)}
-        </div>
+        </details>
       ))}
       <label style={{ display: "flex", gap: 8, marginTop: 12, cursor: "pointer" }}>
         <input type="checkbox" checked={stems} onChange={(e) => useMapStore.getState().setAcShowStems(e.target.checked)} />航空器高度线
@@ -54,6 +52,10 @@ export default function CesiumControls() {
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
         <input type="checkbox" checked={sun} onChange={(e) => useMapStore.getState().setCesiumSun(e.target.checked)} />太阳天体
       </label>
+      <p style={{ fontSize: 11, color: "var(--text-3)", margin: "12px 0 0", lineHeight: 1.8 }}>
+        左键拖动地球 · 滚轮缩放<br />中键拖动旋转 / 倾斜 · 右键点击菜单
+      </p>
+      </div>
     </details>
   );
 }

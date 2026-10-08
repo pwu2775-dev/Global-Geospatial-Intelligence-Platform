@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cesiumImageryFor } from "./imagery";
+import { cesiumImageryFor, nearImageryAlpha } from "./imagery";
 
 describe("cesiumImageryFor", () => {
   it("carto 系列不再用 CARTO 栅格（只返回 API KEY REQUIRED 占位图），改用免密钥的 Esri 近似底图", () => {
@@ -13,7 +13,7 @@ describe("cesiumImageryFor", () => {
     expect(cesiumImageryFor("carto-dark").maximumLevel).toBe(16);
   });
 
-  it("卫星底图：主底图 Sentinel-2 无云镶嵌（带 EOX 署名），近景（地形层级 ≥ 8）叠 Esri World_Imagery 到 19 级", () => {
+  it("卫星底图：主底图 Sentinel-2 无云镶嵌（带 EOX 署名），近景渐入 Esri World_Imagery 到 19 级", () => {
     for (const id of ["esri-satellite", "maptiler-satellite"]) {
       const s = cesiumImageryFor(id);
       expect(s.url).toContain("tiles.maps.eox.at/wmts/1.0.0/s2cloudless-");
@@ -24,7 +24,7 @@ describe("cesiumImageryFor", () => {
       expect(s.overlays).toHaveLength(1);
       expect(s.overlays![0].url).toBe("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}");
       expect(s.overlays![0].maximumLevel).toBe(19);
-      expect(s.overlays![0].minimumTerrainLevel).toBeGreaterThanOrEqual(6);
+      expect(s.overlays![0].fade).toEqual({fullHeight:150_000,hiddenHeight:400_000});
     }
   });
   it("非卫星底图没有叠加层", () => {
@@ -69,4 +69,15 @@ describe("cesiumImageryFor", () => {
     expect(s.url).toContain("World_Dark_Gray_Base");
     expect(s.attribution.length).toBeGreaterThan(0);
   });
+});
+
+it("近景影像连续淡入，而不是地形层级切换时整块换色；远景隐藏避免全球预加载", () => {
+  const fade = {fullHeight:150_000,hiddenHeight:400_000};
+  expect(nearImageryAlpha(500_000,fade)).toBe(0);
+  expect(nearImageryAlpha(100_000,fade)).toBe(1);
+  const middle = nearImageryAlpha(250_000,fade);
+  expect(middle).toBeGreaterThan(0);
+  expect(middle).toBeLessThan(1);
+  expect(Math.abs(nearImageryAlpha(250_001,fade)-middle)).toBeLessThan(0.0001);
+  expect(nearImageryAlpha(NaN,fade)).toBe(0);
 });

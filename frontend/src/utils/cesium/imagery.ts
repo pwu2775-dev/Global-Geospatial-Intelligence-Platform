@@ -26,10 +26,10 @@ export interface CesiumImagerySpec {
    */
   groundAtmosphere?: boolean;
   /**
-   * 叠在主底图之上的额外影像层，只在地形层级 ≥ minimumTerrainLevel 时显示（近景才用）。
+   * 叠在主底图之上的额外影像层，按相机高度淡入（近景才用）。
    * 卫星底图用它实现"远中景 Sentinel-2 无云镶嵌、近景换更锐利的 Esri 影像"。
    */
-  overlays?: { url: string; maximumLevel: number; minimumTerrainLevel: number; attribution: string }[];
+  overlays?: { url: string; maximumLevel: number; fade: { fullHeight: number; hiddenHeight: number }; attribution: string }[];
 }
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
@@ -43,13 +43,13 @@ const ESRI_CANVAS_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors";
 // 最北/最南一行的众数色（2026-10-06 实测）：北极是海、南极是冰盖，所以两极分开配色。
 const SAT_POLES = { north: "#1f6473", south: "#f5f8ff" };
 // 卫星底图：EOX「Sentinel-2 cloudless 2024」（10 m 全球无云镶嵌，色调统一无接缝，远中景观感远好于 Esri 的拼接影像）
-// 作主底图，近景（地形层级 ≥ 8，约 250 km 以内）叠 Esri World Imagery（城区约 1 m，更锐利）。
+// 作主底图，400→150 km 间渐入 Esri World Imagery（城区约 1 m，更锐利），远景不请求近景层。
 // EOX 署名要求见其网站；其免费层的使用条款（疑为非商用）我没能在线核实，上线商用前须自行确认。
 const S2_CLOUDLESS = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg";
 const S2_ATTR = "Sentinel-2 cloudless — https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)";
 const SAT_HYBRID = {
   url: S2_CLOUDLESS, maximumLevel: 14, attribution: `${S2_ATTR}; © Esri`,
-  overlays: [{ url: ESRI_SAT, maximumLevel: 19, minimumTerrainLevel: 8, attribution: "© Esri" }],
+  overlays: [{ url: ESRI_SAT, maximumLevel: 19, fade: { fullHeight: 150_000, hiddenHeight: 400_000 }, attribution: "© Esri" }],
 };
 const SAT_UNDERLAY = { brightness: 1, contrast: 1, saturation: 1 };
 const SPECS: Record<string, Omit<CesiumImagerySpec, "id">> = {
@@ -83,4 +83,12 @@ export const DEFAULT_CESIUM_BASEMAP = "carto-dark";
 export function cesiumImageryFor(activeBasemapId: string): CesiumImagerySpec {
   const id = SPECS[activeBasemapId] ? activeBasemapId : DEFAULT_CESIUM_BASEMAP;
   return { id, ...SPECS[id] };
+}
+
+/** 近景影像在对数高度上 smoothstep 淡入，两端斜率为零。 */
+export function nearImageryAlpha(height: number, fade: { fullHeight: number; hiddenHeight: number }): number {
+  if (!Number.isFinite(height) || height >= fade.hiddenHeight) return 0;
+  if (height <= fade.fullHeight) return 1;
+  const t = Math.log(fade.hiddenHeight / height) / Math.log(fade.hiddenHeight / fade.fullHeight);
+  return t * t * (3 - 2 * t);
 }

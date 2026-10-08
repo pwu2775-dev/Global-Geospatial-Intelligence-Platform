@@ -1,6 +1,9 @@
 /** Cesium 场景外观与相机约束：星表星空、极冠、缩放范围。由 CesiumWorkspace 在创建 Viewer 后调用。 */
 
-import { notchesFromWheel, smoothStep, ZOOM_PER_NOTCH } from "../../utils/cesium/wheelZoom";
+import { accumulateZoom, notchesFromWheel, smoothStep, ZOOM_PER_NOTCH } from "../../utils/cesium/wheelZoom";
+import { createCameraMotion, createInputLease, type CameraMotion } from "../../utils/cesium/cameraMotion";
+import { zoomReference } from "../../utils/cesium/zoomReference";
+import { targetOrientation } from "../../utils/cesium/targetOrientation";
 import { cursorRotation } from "../../utils/cesium/cursorRotation";
 import { dblClickZoomLn, isClick, keyAction } from "../../utils/cesium/mapControls";
 import { closeContextMenu, openContextMenu } from "../../utils/contextMenuBus";
@@ -230,23 +233,47 @@ function installPolarCaps(viewer: Viewer, poles: { north: string; south: string 
  * 最远 2.5 万 km（整个地球满屏略有余量），否则滚轮一直缩小会飞到太空深处、只剩太阳和星星；
  * 最近 30 m，配合碰撞检测不钻进地形和建筑。
  */
-export function configureCamera(viewer: Viewer): () => void {
+export interface CameraNavigation {
+  dispose: () => void;
+  zoom: (levels: number) => void;
+  orient: (north: boolean, top: boolean) => void;
+}
+export function configureCamera(viewer: Viewer): CameraNavigation {
   const c = viewer.scene.screenSpaceCameraController;
   c.minimumZoomDistance = MIN_HEIGHT;
   c.maximumZoomDistance = MAX_HEIGHT;
   c.enableCollisionDetection = true;
   // 滚轮缩放改由 installWheelZoom 接管（右键拖动、双指捏合仍用 Cesium 自带）
   c.zoomEventTypes = [CameraEventType.RIGHT_DRAG, CameraEventType.PINCH];
-  const wheel = installWheelZoom(viewer);
-  const controls = installMapControls(viewer, wheel.zoomBy);
-  return () => { controls(); wheel.dispose(); };
+  const lease = createInputLease(c);
+  const motion = createCameraMotion(requestAnimationFrame, cancelAnimationFrame, () => performance.now(), lease.release);
+  const prepare = () => { viewer.camera.cancelFlight(); lease.custom(); };
+  const wheel = installWheelZoom(viewer, motion, prepare);
+  const controls = installMapControls(viewer, wheel.zoomBy, motion, prepare);
+  const takeover = () => { motion.cancel(); lease.native(); };
+  const blur = () => motion.cancel();
+  const hidden = () => { if (document.hidden) motion.cancel(); };
+  const canvas = viewer.scene.canvas;
+  canvas.addEventListener("pointerdown", takeover);
+  window.addEventListener("blur", blur);
+  document.addEventListener("visibilitychange", hidden);
+  return {
+    zoom: (levels) => wheel.zoomBy(-levels * Math.LN2, new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)),
+    orient: controls.orient,
+    dispose: () => {
+      canvas.removeEventListener("pointerdown", takeover);
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", hidden);
+      motion.cancel(); lease.native(); controls.dispose(); wheel.dispose();
+    },
+  };
 }
 
 const MIN_HEIGHT = 30;
 const MAX_HEIGHT = 2.5e7;
 
 /**
- * 谷歌地球式滚轮缩放（实测行为见 utils/cesium/wheelZoom）：每格视距 ×0.87、平滑动画、光标下的地点不动，
+ * 谷歌地球式滚轮缩放（实测行为见 utils/cesium/wheelZoom）：每格视距 ×0.8、平滑动画、光标下的地点不动，
  * 并且**相对地表的视角不变**（俯视时一直俯视）。每帧两步：
  *  1. 沿视线方向推近/拉远（朝向不变），推进量按到画面中心地表点的距离算；
  *  2. 让相机绕地心转一个角度，把缩放前光标下的地点转回光标下——绕地心转动不改变相机相对地表的姿态。
@@ -254,22 +281,19 @@ const MAX_HEIGHT = 2.5e7;
  * 不变，于是越滚越斜、地平线歪掉（用户实测"交互癫了"）。
  */
 interface WheelZoom { dispose: () => void; zoomBy: (lnFactor: number, anchor: Cartesian2 | null) => void }
-function installWheelZoom(viewer: Viewer): WheelZoom {
+function installWheelZoom(viewer: Viewer, motion: CameraMotion, prepare: () => void): WheelZoom {
   const scene = viewer.scene;
   const canvas = scene.canvas;
   const ellipsoid = scene.globe.ellipsoid;
   let remaining = 0;               // 剩余的对数缩放量（ln 倍率，正 = 拉远）
   let target: Cartesian3 | null = null;   // 光标下的地表点（椭球面）
   let cursor = new Cartesian2();
-  let raf = 0;
-  let last = 0;
-
-  const pickEll = (pos: Cartesian2) => scene.camera.pickEllipsoid(pos, ellipsoid) ?? null;
+  let referenceEllipsoid = ellipsoid;
 
   /** 绕地心转动相机，使屏幕位置 cursor 下的地表点回到 target。 */
   const keepUnderCursor = () => {
     if (!target) return;
-    const now = pickEll(cursor);
+    const now = scene.camera.pickEllipsoid(cursor, referenceEllipsoid);
     if (!now) return;
     const rotation = cursorRotation(now, target);
     if (!rotation) return;
@@ -278,18 +302,16 @@ function installWheelZoom(viewer: Viewer): WheelZoom {
     // Camera.rotate 转的是相机（等效于地球反向转），所以取负角；浏览器实测确认方向（正角时 40/40 次转反）。
     // 保留结果校验兜底：万一转反就转回来
     cam.rotate(axis, -angle);
-    const check = pickEll(cursor);
+    const check = scene.camera.pickEllipsoid(cursor, referenceEllipsoid);
     if (check && Cartesian3.distance(check, target) > Cartesian3.distance(now, target)) cam.rotate(axis, 2 * angle);
   };
 
-  const frame = (t: number) => {
-    raf = 0;
-    if (viewer.isDestroyed()) return;
-    const step = smoothStep(remaining, t - last);
-    last = t;
+  const frame = (dt: number) => {
+    if (viewer.isDestroyed()) return false;
+    const step = smoothStep(remaining, dt);
     remaining -= step;
     const cam = scene.camera;
-    const center = pickEll(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2));
+    const center = cam.pickEllipsoid(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2), referenceEllipsoid);
     const d = center ? Cartesian3.distance(cam.positionWC, center) : (cam.positionCartographic?.height ?? 0);
     const forward = d * (1 - Math.exp(step));   // 正 = 推近
     const carto = cam.positionCartographic;
@@ -299,14 +321,24 @@ function installWheelZoom(viewer: Viewer): WheelZoom {
     if (Math.abs(allowed - forward) > 1e-6) remaining = 0;
     keepUnderCursor();
     scene.requestRender();
-    if (Math.abs(remaining) > 1e-4) raf = requestAnimationFrame(frame);
+    return Math.abs(remaining) > 1e-4;
   };
 
   /** 累加缩放：lnFactor 为对数视距倍率（正 = 拉远），anchor 为锚定的屏幕位置（null = 只沿视线缩放）。 */
   const zoomBy = (lnFactor: number, anchor: Cartesian2 | null) => {
-    if (anchor) { cursor = anchor; target = pickEll(anchor); } else { target = null; }
-    remaining += lnFactor;
-    if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!Number.isFinite(lnFactor) || lnFactor === 0) return;
+    const running = motion.running("zoom");
+    if (!running) remaining = 0;
+    if (anchor) {
+      if (!running || Cartesian2.distance(cursor, anchor) > 2) {
+        cursor = Cartesian2.clone(anchor);
+        const reference = zoomReference(scene, anchor);
+        target = reference.target;
+        referenceEllipsoid = reference.ellipsoid;
+      }
+    } else { target = null; referenceEllipsoid = ellipsoid; }
+    remaining = accumulateZoom(remaining, lnFactor);
+    if (!running) { motion.start("zoom", frame); prepare(); }
   };
 
   const onWheel = (e: WheelEvent) => {
@@ -322,7 +354,7 @@ function installWheelZoom(viewer: Viewer): WheelZoom {
     zoomBy,
     dispose: () => {
       canvas.removeEventListener("wheel", onWheel);
-      if (raf) cancelAnimationFrame(raf);
+      if (motion.running("zoom")) motion.cancel();
     },
   };
 }
@@ -334,7 +366,7 @@ function installWheelZoom(viewer: Viewer): WheelZoom {
  *  - 右键点击（几乎没动）弹出与二维同一个右键菜单，右键拖动仍是缩放（二维一致）。
  * 先前双击在 Cesium 里没有任何反应。
  */
-function installMapControls(viewer: Viewer, zoomBy: WheelZoom["zoomBy"]): () => void {
+function installMapControls(viewer: Viewer, zoomBy: WheelZoom["zoomBy"], motion: CameraMotion, prepare: () => void) {
   const scene = viewer.scene;
   const canvas = scene.canvas;
   const ellipsoid = scene.globe.ellipsoid;
@@ -348,16 +380,14 @@ function installMapControls(viewer: Viewer, zoomBy: WheelZoom["zoomBy"]): () => 
   handler.setInputAction((e: { position: Cartesian2 }) => zoomBy(dblClickZoomLn(true), e.position), ScreenSpaceEventType.LEFT_DOUBLE_CLICK, KeyboardEventModifier.SHIFT);
 
   // 平滑动画：每帧取走剩余量的一部分
-  const animate = (frame: (dtMs: number) => boolean) => {
-    let last = performance.now();
-    const tick = (t: number) => {
-      if (viewer.isDestroyed()) return;
-      const more = frame(t - last);
-      last = t;
+  const animate = (kind: "pan" | "orient", frame: (dtMs: number) => boolean) => {
+    motion.start(kind, (dt) => {
+      if (viewer.isDestroyed()) return false;
+      const more = frame(dt);
       scene.requestRender();
-      if (more) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+      return more;
+    });
+    prepare();
   };
 
   /** 平移：把"画面中心偏移 (dx,dy) 像素处的地点"转到画面中心（方向键按屏幕方向，不受方位影响）。 */
@@ -368,7 +398,7 @@ function installMapControls(viewer: Viewer, zoomBy: WheelZoom["zoomBy"]): () => 
     const rot = cursorRotation(to, from);
     if (!rot) return;
     let remaining = rot.angle;
-    animate((dt) => {
+    animate("pan", (dt) => {
       const step = smoothStep(remaining, dt, 90);
       remaining -= step;
       scene.camera.rotate(rot.axis, -step);   // 与滚轮锚定同一约定：Camera.rotate 转相机，取负角
@@ -384,20 +414,24 @@ function installMapControls(viewer: Viewer, zoomBy: WheelZoom["zoomBy"]): () => 
   const orient: { running: boolean; target: Cartesian3; range: number; heading: number; pitch: number; toHeading: number; toPitch: number } =
     { running: false, target: new Cartesian3(), range: 0, heading: 0, pitch: 0, toHeading: 0, toPitch: 0 };
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__ggipOrient = orient;   // 调试句柄（仅开发）
-  const reorient = (dBearing: number, dPitch: number) => {
-    if (!orient.running) {
+  const reorient = (dBearing: number, dPitch: number, north = false, top = false) => {
+    const running = motion.running("orient");
+    if (!running) {
       const v0 = readCesiumView(viewer);
       if (!v0) return;
-      orient.target = Cartesian3.fromDegrees(v0.lon, v0.lat, 0);
-      orient.range = v0.range;
-      orient.heading = orient.toHeading = v0.heading;
-      orient.pitch = orient.toPitch = v0.pitch;
+      orient.target = zoomReference(scene, center()).target ?? Cartesian3.fromDegrees(v0.lon, v0.lat, 0);
+      orient.range = Cartesian3.distance(scene.camera.positionWC, orient.target);
+      const attitude = targetOrientation(orient.target, scene.camera.directionWC, scene.camera.upWC);
+      orient.heading = orient.toHeading = attitude.heading;
+      orient.pitch = orient.toPitch = attitude.pitch;
     }
     orient.toHeading += CMath.toRadians(dBearing);
     orient.toPitch = Math.max(CMath.toRadians(-90), Math.min(CMath.toRadians(-5), orient.toPitch + CMath.toRadians(dPitch)));
-    if (orient.running) return;
+    if (north) orient.toHeading = orient.heading + CMath.negativePiToPi(-orient.heading);
+    if (top) orient.toPitch = -CMath.PI_OVER_TWO;
+    if (running) return;
     orient.running = true;
-    animate((dt) => {
+    animate("orient", (dt) => {
       const f = 1 - Math.exp(-dt / 70);
       orient.heading += (orient.toHeading - orient.heading) * f;
       orient.pitch += (orient.toPitch - orient.pitch) * f;
@@ -441,18 +475,18 @@ function installMapControls(viewer: Viewer, zoomBy: WheelZoom["zoomBy"]): () => 
     openContextMenu({ screenX: e.clientX, screenY: e.clientY, lon: CMath.toDegrees(g.longitude), lat: CMath.toDegrees(g.latitude), engine: "cesium" });
   };
   const onContextMenu = (e: Event) => e.preventDefault();
-  canvas.addEventListener("mousedown", onMouseDown);
-  window.addEventListener("mouseup", onMouseUp);
+  canvas.addEventListener("pointerdown", onMouseDown);
+  window.addEventListener("pointerup", onMouseUp);
   canvas.addEventListener("contextmenu", onContextMenu);
   const removeMoveStart = scene.camera.moveStart.addEventListener(closeContextMenu);
 
-  return () => {
+  return { orient: (north: boolean, top: boolean) => reorient(0, 0, north, top), dispose: () => {
     handler.destroy();
     canvas.removeEventListener("pointerdown", onPointerDown);
     canvas.removeEventListener("keydown", onKeyDown);
-    canvas.removeEventListener("mousedown", onMouseDown);
-    window.removeEventListener("mouseup", onMouseUp);
+    canvas.removeEventListener("pointerdown", onMouseDown);
+    window.removeEventListener("pointerup", onMouseUp);
     canvas.removeEventListener("contextmenu", onContextMenu);
     removeMoveStart();
-  };
+  } };
 }

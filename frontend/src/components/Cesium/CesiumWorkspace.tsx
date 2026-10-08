@@ -26,11 +26,14 @@ import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
 import CesiumSatellitesLayer from "./CesiumSatellitesLayer";
 import CesiumControls from "./CesiumControls";
+import CesiumNavigation from "./CesiumNavigation";
+import { installGestureFeedback } from "./cesiumGestures";
+import type { CameraNavigation } from "./cesiumScene";
 import CesiumCloudLayer from "./CesiumCloudLayer";
 import MapContextMenu from "../MapView/MapContextMenu";
 import { useEngineStore } from "../../store/engineStore";
 import { useMapStore } from "../../store/mapStore";
-import { cesiumImageryFor } from "../../utils/cesium/imagery";
+import { cesiumImageryFor, nearImageryAlpha } from "../../utils/cesium/imagery";
 import { cesiumToMaplibre, cesiumViewport, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
 
 declare global {
@@ -48,7 +51,7 @@ function makeBaseLayers(basemapId: string): ImageryLayer[] {
   }));
   const overlays = (spec.overlays ?? []).map((o) => new ImageryLayer(new UrlTemplateImageryProvider({
     url: o.url, maximumLevel: o.maximumLevel, credit: o.attribution,
-  }), { minimumTerrainLevel: o.minimumTerrainLevel }));
+  }), { alpha: 0, show: false }));
   return [main, ...overlays];
 }
 
@@ -71,6 +74,7 @@ function backToMaplibre(viewer: Viewer | null) {
 
 export default function CesiumWorkspace() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [navigation, setNavigation] = useState<CameraNavigation | null>(null);
   /** 当前底图图层栈（主底图 + 叠加层）及其所属 viewer，切换底图时整套替换（viewer 重建后旧栈作废，见 baseStack） */
   const stackRef = useRef<BaseStackRecord<ImageryLayer> | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -113,7 +117,9 @@ export default function CesiumWorkspace() {
       useMapStore.getState().setCursor([CMath.toDegrees(g.longitude), CMath.toDegrees(g.latitude)]);
     }, ScreenSpaceEventType.MOUSE_MOVE);
 
-    const removeWheel = configureCamera(v);
+    const cameraNavigation = configureCamera(v);
+    setNavigation(cameraNavigation);
+    const removeGestures = installGestureFeedback(v);
     const removeSky = installStarfield(v);
     const removeAtmosphere = installAtmosphere(v);
     const removeSurfaceDetail = installSurfaceDetail(v);
@@ -142,13 +148,15 @@ export default function CesiumWorkspace() {
     setViewer(v);
     return () => {
       setViewer(null); // Provider 先置 null，图层组件先卸载资源
+      setNavigation(null);
       removeChanged();
       removeMoveEnd();
       if (syncFrame !== null) cancelAnimationFrame(syncFrame);
       removeAtmosphere();
       removeSurfaceDetail();
       removeSky();
-      removeWheel();
+      cameraNavigation.dispose();
+      removeGestures();
       handler.destroy();
       window.__ggipCesium = null;
       if (!v.isDestroyed()) v.destroy();
@@ -171,7 +179,18 @@ export default function CesiumWorkspace() {
     // 两极（影像覆盖不到）：垫全球影像或纯色极冠，随底图；卫星底图再套远景观感（调色 + 左上打光）
     const disposePolar = installPolarFill(viewer, spec);
     const disposeLook = spec.groundAtmosphere ? installLook(viewer, stack) : null;
-    return () => { disposeLook?.(); disposePolar(); };
+    const updateFade = () => {
+      const height = viewer.camera.positionCartographic.height;
+      spec.overlays?.forEach((overlay, index) => {
+        const layer = stack[index + 1];
+        const alpha = nearImageryAlpha(height, overlay.fade);
+        layer.alpha = alpha;
+        layer.show = alpha > 0;
+      });
+    };
+    updateFade();
+    const removeFade = viewer.scene.preRender.addEventListener(updateFade);
+    return () => { removeFade(); disposeLook?.(); disposePolar(); };
   }, [viewer, activeBasemapId]);
 
   // 太阳天体显示开关：太阳本体与其光晕（sunBloom）一起开关
@@ -182,8 +201,6 @@ export default function CesiumWorkspace() {
     viewer.scene.sunBloom = cesiumSun;
     viewer.scene.requestRender();
   }, [viewer, cesiumSun]);
-
-  const spec = cesiumImageryFor(activeBasemapId);
 
   return (
     <CesiumContext.Provider value={viewer}>
@@ -213,16 +230,8 @@ export default function CesiumWorkspace() {
             ...UI_TEXT, fontSize: 13, fontWeight: 600, letterSpacing: "0.02em",
           }}
         >返回二维（MapLibre）</button>
-        <div style={{
-          position: "absolute", top: 106, left: 16, zIndex: 20, padding: "5px 10px", maxWidth: 320,
-          background: "var(--bg-0)", border: "1px solid var(--border-2)", color: "var(--text-2)",
-          ...UI_TEXT, fontSize: 11, lineHeight: 1.6, opacity: 0.92,
-        }}>
-          Cesium 三维原型：底图 + 已接入图层，其余图层仅在二维可用
-          <div style={{ color: "var(--text-3)" }}>底图：{spec.id}</div>
-        </div>
-
         <CesiumControls />
+        <CesiumNavigation navigation={navigation} />
         <MapContextMenu />
         <DetailPanel />
         <StatusBar />

@@ -13,8 +13,16 @@ const MAX_NOTCHES_PER_EVENT = 10;
 
 /** 滚轮增量 → 格数（正 = 拉远）。deltaMode：0 像素（一格约 100）、1 行（一格约 3 行）、2 页。 */
 export function notchesFromWheel(deltaY: number, deltaMode: number): number {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 0;
   const n = deltaMode === 0 ? deltaY / 100 : deltaMode === 1 ? deltaY / 3 : Math.sign(deltaY) * Infinity;
   return Math.max(-MAX_NOTCHES_PER_EVENT, Math.min(MAX_NOTCHES_PER_EVENT, n));
+}
+
+/** 反向输入丢弃旧方向余量；累计最多保留四倍视距，避免连续事件产生长时间失控滑行。 */
+export function accumulateZoom(remaining: number, delta: number): number {
+  if (!Number.isFinite(delta)) return Number.isFinite(remaining) ? remaining : 0;
+  const previous = Number.isFinite(remaining) && remaining * delta >= 0 ? remaining : 0;
+  return Math.max(-Math.log(4), Math.min(Math.log(4), previous + delta));
 }
 
 /** 本帧应完成的部分：剩余量 remaining 中取走 1-exp(-dt/τ)，dt 异常时有界。 */

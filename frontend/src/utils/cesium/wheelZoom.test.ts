@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { notchesFromWheel, ZOOM_PER_NOTCH, smoothStep } from "./wheelZoom";
+import { notchesFromWheel, ZOOM_PER_NOTCH, smoothStep, accumulateZoom } from "./wheelZoom";
 
 describe("notchesFromWheel：把不同浏览器/设备的滚轮增量换算成格数（正 = 缩小/拉远）", () => {
   it("像素模式（Chrome/Edge 一格 100）与行模式（Firefox 一格 3 行）都算 1 格", () => {
@@ -21,6 +21,17 @@ describe("缩放幅度（对标谷歌地球实测：放大 1/2/3/5 格总共 ×0
     expect(ZOOM_PER_NOTCH).toBeGreaterThanOrEqual(0.77);
     expect(ZOOM_PER_NOTCH).toBeLessThanOrEqual(0.84);
   });
+});
+
+it("零页增量/无效事件不能污染相机动画", () => {
+  expect(notchesFromWheel(0, 2)).toBe(0);
+  expect(notchesFromWheel(NaN, 0)).toBe(0);
+  expect(notchesFromWheel(Infinity, 0)).toBe(0);
+});
+it("反向滚动立即接管，而不是先消耗前一方向的余量", () => {
+  expect(accumulateZoom(1, -0.2)).toBeCloseTo(-0.2);
+  expect(accumulateZoom(-0.3, -0.2)).toBeCloseTo(-0.5);
+  expect(Math.abs(accumulateZoom(10, 10))).toBeLessThanOrEqual(Math.log(4));
 });
 
 describe("smoothStep：剩余对数缩放量按时间常数指数趋近，帧率无关", () => {
