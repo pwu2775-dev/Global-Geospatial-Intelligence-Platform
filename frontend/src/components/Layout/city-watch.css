@@ -1,0 +1,65 @@
+.header-city-slot { flex: 1 1 0; min-width: 70px; margin: 0 16px; }
+.city-watch-bar { display: flex; align-items: center; gap: 5px; min-width: 0; width: 100%; font-family: var(--font-body); }
+.city-watch-strip { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.city-watch-strip::-webkit-scrollbar { display: none; }
+.city-watch-chip, .city-watch-manage { border: 1px solid var(--border); background: transparent; color: var(--text-2); display: inline-flex; align-items: center; gap: 7px; padding: 4px 7px; height: 25px; font-size: 10px; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+.city-watch-chip:hover, .city-watch-chip.is-open, .city-watch-manage:hover { color: var(--text-1); border-color: var(--border-strong); background: var(--bg-2); }
+.city-watch-chip time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--accent-hi); }
+.city-watch-name { font-weight: 600; }
+.city-watch-weather { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); }
+.city-watch-warning { color: var(--amber); font-size: 9px; }
+.city-watch-muted { color: var(--text-3); font-size: 9px; }
+.city-watch-popup { position: fixed; z-index: 100; width: 320px; max-width: calc(100vw - 16px); max-height: calc(100vh - var(--header-h) - 28px); overflow-y: auto; background: var(--bg-1); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--text-1); padding: 15px; font: 12px/1.5 var(--font-body); animation: city-watch-reveal 120ms ease-out; }
+@keyframes city-watch-reveal { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+.city-watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.city-watch-heading strong { font-size: 14px; }
+.city-watch-heading small { display: block; color: var(--text-3); font-size: 10px; margin-top: 2px; }
+.city-watch-heading > svg { color: var(--accent); }
+.city-watch-time { font: 26px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: .04em; margin-top: 12px; }
+.city-watch-date { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-2); }
+.city-watch-zone { font-size: 10px; color: var(--text-3); margin-top: 3px; }
+.city-watch-detail { --city-card-dark: #0b1016; background: var(--city-card-dark); padding: 0; }
+.city-watch-hero { position: relative; isolation: isolate; min-height: 182px; overflow: hidden; background: var(--city-card-dark); }
+.city-watch-landmark { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 75% 0%; filter: saturate(.55) brightness(.8) contrast(1.1); pointer-events: none; }
+.city-watch-landmark.is-portrait { object-fit: cover; object-position: 50% 0%; }
+.city-watch-hero::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(11,16,22,.72) 0%, rgba(11,16,22,.46) 42%, rgba(11,16,22,.10) 100%), linear-gradient(180deg, rgba(11,16,22,.04) 0%, rgba(11,16,22,.08) 55%, rgba(11,16,22,.40) 82%, var(--city-card-dark) 100%); }
+.city-watch-hero-content { position: relative; z-index: 2; padding: 15px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+.city-watch-hero-content .city-watch-time, .city-watch-hero-content strong { color: #f2f5f8; }
+.city-watch-hero-content .city-watch-date { color: #b7c3ce; }
+.city-watch-hero-content small, .city-watch-hero-content .city-watch-zone { color: #8191a0; }
+.city-watch-weather-body { position: relative; padding: 0 15px 15px; background: var(--city-card-dark); }
+.city-watch-weather-body .city-watch-condition { margin-top: 0; border-top: 0; }
+.city-watch-photo-credit { margin-top: 8px; color: var(--text-3); font-size: 9px; line-height: 1.5; }
+.city-watch-photo-credit a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border-strong); }
+.city-watch-photo-credit a:hover { color: var(--accent-hi); }
+.city-watch-condition { display: flex; align-items: center; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.city-watch-condition b { margin-left: auto; font: 20px var(--font-mono); }
+.city-watch-condition svg { width: 17px; height: 17px; }
+.city-watch-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-top: 14px; }
+.city-watch-metrics > div { display: flex; justify-content: space-between; align-items: baseline; gap: 5px; }
+.city-watch-metrics dt { color: var(--text-3); font-size: 10px; }
+.city-watch-metrics dd { font-family: var(--font-mono); font-size: 11px; }
+.city-watch-freshness { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; color: var(--text-3); font-size: 10px; }
+.city-watch-freshness button { color: var(--accent-hi); border: 0; background: transparent; font-size: 10px; cursor: pointer; }
+.city-watch-source { color: var(--text-3); font-size: 9px; margin-top: 3px; }
+.city-watch-actions { display: flex; gap: 8px; margin-top: 14px; }
+.city-watch-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1; color: var(--text-2); background: var(--bg-2); border: 1px solid var(--border); padding: 6px; font-size: 11px; cursor: pointer; }
+.city-watch-actions button:first-child { color: var(--accent-hi); border-color: var(--accent); }
+.city-watch-switch { display: flex; align-items: center; gap: 7px; margin: 13px 0; font-size: 11px; cursor: pointer; }
+.city-watch-switch input { accent-color: var(--accent); }
+.city-watch-switch span { margin-left: auto; font-family: var(--font-mono); color: var(--text-3); }
+.city-watch-search { display: block; width: 100%; padding: 8px; border: 1px solid var(--border); background: var(--bg-0); color: var(--text-1); font: 11px var(--font-body); margin-bottom: 8px; }
+.city-watch-options { max-height: 310px; overflow: auto; }
+.city-watch-options > button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; background: transparent; color: var(--text-2); border: 0; border-bottom: 1px solid var(--border); text-align: left; padding: 8px; cursor: pointer; }
+.city-watch-options > button:hover { background: var(--bg-2); }
+.city-watch-options > button[aria-pressed="true"] { color: var(--accent-hi); background: var(--accent-dim); }
+.city-watch-options b { display: block; font: 600 12px var(--font-body); }
+.city-watch-options small { display: block; font: 10px var(--font-body); color: var(--text-3); margin-top: 2px; }
+.city-watch-options > p { color: var(--text-3); padding: 16px 0; font-size: 11px; }
+.city-watch-note { color: var(--text-3); font-size: 10px; line-height: 1.7; margin-top: 12px; }
+.city-watch-close { display: flex; border: 0; background: transparent; color: var(--text-3); cursor: pointer; padding: 3px; }
+.city-watch-popup button:disabled { opacity: .45; cursor: default; }
+.city-watch-bar button:focus-visible, .city-watch-popup button:focus-visible, .city-watch-popup input:focus-visible { outline: 1px solid var(--accent-hi); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .city-watch-popup { animation: none; } }
+@media (max-width: 1600px) { .ggip-header--cities .header-cursor { display: none; } .header-city-slot { margin: 0 9px; } }
+@media (max-width: 1280px) { .ggip-header--cities .header-center { display: none; } }

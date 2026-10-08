@@ -9,10 +9,12 @@ import type {
 
 export async function fetchCurrentWeather(
   lat: number,
-  lon: number
+  lon: number,
+  signal?: AbortSignal,
 ): Promise<CurrentWeather> {
   const response = await apiClient.get<CurrentWeather>("/weather/current", {
     params: { lat, lon },
+    signal,
   });
   return response.data;
 }

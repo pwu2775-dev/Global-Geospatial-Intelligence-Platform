@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import PresetSwitcher from "./PresetSwitcher";
@@ -11,7 +11,7 @@ function formatAge(iso: string | null, now: number): string {
 function CursorReadout() {
   const cursor = useMapStore((s) => s.cursor);
   return (
-    <div style={{ fontSize: 9, letterSpacing: "0.06em", fontFamily: "monospace", color: cursor ? "var(--accent-hi)" : "var(--text-faint)" }}>
+    <div className="header-cursor" style={{ fontSize: 9, letterSpacing: "0.06em", fontFamily: "monospace", color: cursor ? "var(--accent-hi)" : "var(--text-faint)" }}>
       <span style={{ color: "var(--text-faint)" }}>光标 </span>
       {cursor
         ? <>{cursor[1] >= 0 ? "N" : "S"}&nbsp;{Math.abs(cursor[1]).toFixed(4)}&deg;&nbsp;{cursor[0] >= 0 ? "E" : "W"}&nbsp;{Math.abs(cursor[0]).toFixed(4)}&deg;</>
@@ -46,14 +46,14 @@ function DataChannelStatus() {
   );
 }
 
-export default function Header() {
+export default function Header({ children }: { children?: ReactNode }) {
   const aircraftStats = useDataStore((s) => s.aircraftStats);
   const shipStats = useDataStore((s) => s.shipStats);
   const longitude = useMapStore((s) => s.longitude);
   const latitude = useMapStore((s) => s.latitude);
 
   return (
-    <header style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, height: "var(--header-h)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 14px", background: "var(--bg-1)", borderBottom: "1px solid var(--border)", backdropFilter: "blur(20px)" }}>
+    <header className={children ? "ggip-header--cities" : undefined} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, height: "var(--header-h)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 14px", background: "var(--bg-1)", borderBottom: "1px solid var(--border)", backdropFilter: "blur(20px)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" style={{ flexShrink: 0 }} aria-hidden>
           <circle cx="9" cy="9" r="7.5" stroke="var(--accent)" strokeWidth="1"/>
@@ -66,13 +66,15 @@ export default function Header() {
           <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.12em", marginTop: 1 }}>全球地理情报平台</div>
         </div>
         <div style={{ width: 1, height: 24, background: "var(--border)", margin: "0 6px" }} />
-        <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.06em", fontFamily: "monospace" }}>
+        <div className="header-center" style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.06em", fontFamily: "monospace" }}>
           <span style={{ color: "var(--text-faint)" }}>中心 </span>
           {latitude >= 0 ? "N" : "S"}&nbsp;{Math.abs(latitude).toFixed(3)}&deg;&nbsp;
           {longitude >= 0 ? "E" : "W"}&nbsp;{Math.abs(longitude).toFixed(3)}&deg;
         </div>
         <CursorReadout />
       </div>
+
+      {children && <div className="header-city-slot">{children}</div>}
 
       <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 11 }}>
         <PresetSwitcher />

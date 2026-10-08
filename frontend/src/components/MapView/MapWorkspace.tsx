@@ -6,6 +6,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import ErrorBoundary from "../common/ErrorBoundary";
 import MediaPlayer from "../Broadcast/MediaPlayer";
 import Header from "../Layout/Header";
+import CityWatchBar from "../Layout/CityWatchBar";
+import { OnlinePhotoWindow } from "../Layout/OnlinePhotos";
 import Sidebar from "../Layout/Sidebar";
 import DetailPanel from "../Layout/DetailPanel";
 import StatusBar from "../Layout/StatusBar";
@@ -127,7 +129,8 @@ export default function MapWorkspace() {
   return (
     <MapContext.Provider value={mapInstance}>
       <div style={{ width: "100vw", height: "100vh", overflow: "hidden", background: "var(--bg-0)" }}>
-        <Header />
+        <Header><CityWatchBar /></Header>
+        <OnlinePhotoWindow />
         <MapView onMapReady={setMapInstance} />
         <GlobeFX />
         <MapDiagnostics />

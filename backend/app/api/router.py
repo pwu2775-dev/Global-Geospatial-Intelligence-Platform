@@ -21,6 +21,7 @@ from app.api.v1.mcp_catalog import router as mcp_catalog_router
 from app.api.v1.mcp_focus import router as mcp_focus_router
 from app.api.v1.osint import router as osint_router
 from app.api.v1.places import router as places_router
+from app.api.v1.photos import router as photos_router
 from app.api.v1.power import router as power_router
 from app.api.v1.recon import router as recon_router
 from app.api.v1.routes_net import router as routes_net_router
@@ -60,6 +61,7 @@ api_v1_router.include_router(mcp_admin_router)
 api_v1_router.include_router(mcp_catalog_router)
 api_v1_router.include_router(mcp_focus_router)
 api_v1_router.include_router(places_router)
+api_v1_router.include_router(photos_router)
 api_v1_router.include_router(power_router)
 api_v1_router.include_router(ships_router)
 api_v1_router.include_router(routes_net_router)

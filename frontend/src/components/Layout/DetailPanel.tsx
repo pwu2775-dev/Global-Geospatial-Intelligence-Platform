@@ -17,6 +17,8 @@ import type { AircraftMeta, ShipDetail, CurrentWeather, ForecastResponse, RadioS
 import { coord, observedAt, ageText } from "../../utils/entityFormat";
 import { fmtUtcOffset } from "../../utils/timezoneFormat";
 import CoordCopyList from "../MapView/CoordCopyList";
+import { LocationPhotos } from "./OnlinePhotos";
+import { useEngineStore } from "../../store/engineStore";
 
 const WX_ZH: Record<number, string> = {
   0:"晴",1:"晴间多云",2:"多云",3:"阴",45:"雾",48:"雨凇雾",
@@ -1224,6 +1226,7 @@ function LocalClock({ lat, lon }: { lat: number; lon: number }) {
  */
 function LocationView({ lat, lon }: { lat: number; lon: number }) {
   const setSelected = useDataStore((s) => s.setSelected);
+  const engine = useEngineStore(s => s.engine);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -1247,6 +1250,8 @@ function LocationView({ lat, lon }: { lat: number; lon: number }) {
           该地区广播电视
         </button>
       </div>
+
+      {engine === "maplibre" && <LocationPhotos key={`${lat}:${lon}`} lat={lat} lon={lon} />}
 
       <div>
         <div style={{ fontSize: 10, color: "var(--text-dim)", letterSpacing: "0.08em", marginBottom: 2 }}>复制坐标（多格式）</div>
