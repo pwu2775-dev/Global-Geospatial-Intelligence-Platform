@@ -1,3 +1,5 @@
+import { aircraftProvenance } from "../../utils/localTargets";
+import { useDisplayedAircraft } from "../../hooks/useDisplayedTargets";
 /**
  * 三维航空器层 —— 按 **真实气压高度** 悬浮渲染，仅在三维地球模式下生效。
  *
@@ -370,11 +372,11 @@ function buildAircraftLayer(
 
 export default function Aircraft3DLayer() {
   const map = useMap();
-  const aircraft = useDataStore((s) => s.aircraft);
+  const aircraft = useDisplayedAircraft();
   const selected = useDataStore((s) => s.selected);
   const setSelected = useDataStore((s) => s.setSelected);
   const projection = useMapStore((s) => s.projection);
-  const showAircraft = useMapStore((s) => s.activeLayerIds.has("aircraft"));
+  const showAircraft = useMapStore((s) => (s.activeLayerIds.has("aircraft") || s.activeLayerIds.has("aircraft-local")));
   const acShowStems = useMapStore((s) => s.acShowStems);
   const acShowStemAlt = useMapStore((s) => s.acShowStemAlt);
   const terrain3d = useMapStore((s) => s.activeLayerIds.has("terrain-3d"));
@@ -489,6 +491,7 @@ export default function Aircraft3DLayer() {
       setSelected({
         kind: "aircraft",
         props: {
+          ...aircraftProvenance(a),
           icao24: a.icao24, callsign: a.callsign?.trim(), country: a.origin_country,
           altitude: a.altitude, velocity: a.velocity, heading: a.heading,
           vertical_rate: a.vertical_rate, squawk: a.squawk, on_ground: a.on_ground ? 1 : 0,

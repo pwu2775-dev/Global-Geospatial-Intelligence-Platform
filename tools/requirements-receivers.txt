@@ -1,0 +1,2 @@
+# Only needed for actual AIS NMEA input. ADS-B and DEMO use Python's standard library.
+pyais==2.20.0

@@ -1,3 +1,4 @@
+import { useDisplayedAircraft, useDisplayedShips } from "../../hooks/useDisplayedTargets";
 /**
  * 地图交互中枢：
  *  - 点击路由：测量模式 → 加测点；否则点中飞机/船 → 选中（右侧详情面板），点空白 → 该点天气。
@@ -274,7 +275,7 @@ export default function MapInteractions() {
       if (id === AC_LAYER) {
         setSelected({ kind: "aircraft", props: { ...(f.properties as Record<string, unknown>), _lon: c[0], _lat: c[1] } });
       } else if (id === SHIP_LAYER_MOVING || id === SHIP_LAYER_STOPPED) {
-        setSelected({ kind: "ship", mmsi: Number((f.properties as any).mmsi) });
+        setSelected({ kind: "ship", mmsi: Number((f.properties as any).mmsi), local: String((f.properties as any).source || "").startsWith("local-ais") });
       } else if (id === SAT_LAYER) {
         const p = f.properties as any;
         setSelected({ kind: "satellite", norad: String(p.norad), name: String(p.name) });
@@ -491,8 +492,8 @@ export default function MapInteractions() {
   }, [map, vertices, measureMode, route, cursor, finished, density]);
 
   // ── 选中实体 → 航迹（历史累积 + 预测）+ 发光 + 图表数据 ───────────────────────
-  const aircraft = useDataStore((s) => s.aircraft);
-  const ships = useDataStore((s) => s.ships);
+  const aircraft = useDisplayedAircraft();
+  const ships = useDisplayedShips();
   const setSelectedTrack = useDataStore((s) => s.setSelectedTrack);
 
   const selRef = useRef(selected); selRef.current = selected;
@@ -515,6 +516,7 @@ export default function MapInteractions() {
       const icao = String((sel.props as any).icao24 || "");
       const a = acRef.current.find((x) => x.icao24 === icao);
       if (a && a.longitude != null) return { lon: a.longitude, lat: a.latitude, alt: a.altitude ?? 0, spd: (a.velocity ?? 0) * 3.6, hdg: a.heading ?? 0, predMin: 15, predSpd: a.velocity ?? 0 };
+      if (String(sel.props.source || "").startsWith("local-sdr")) return null;
       const p = sel.props as any;
       return { lon: Number(p._lon), lat: Number(p._lat), alt: Number(p.altitude) || 0, spd: (Number(p.velocity) || 0) * 3.6, hdg: Number(p.heading) || 0, predMin: 15, predSpd: Number(p.velocity) || 0 };
     }
@@ -593,10 +595,11 @@ export default function MapInteractions() {
 
     if (selected.kind === "aircraft") {
       const icao = String((selected.props as any).icao24 || "");
-      if (icao) fetchAircraftTrack(icao).then((t) => seed(t.coordinates)).catch(() => seed([]));
+      if (icao && !String(selected.props.source || "").startsWith("local-sdr")) fetchAircraftTrack(icao).then((t) => seed(t.coordinates)).catch(() => seed([]));
       else seed([]);
     } else if (selected.kind === "ship") {
-      fetchShipTrack(selected.mmsi).then((c) => seed(c)).catch(() => seed([]));
+      if (!selected.local) fetchShipTrack(selected.mmsi).then((c) => seed(c)).catch(() => seed([]));
+      else seed([]);
     }
     return () => { cancelled = true; };
   }, [map, selected, appendPoint, redraw, removeTrack, setSelectedTrack]);

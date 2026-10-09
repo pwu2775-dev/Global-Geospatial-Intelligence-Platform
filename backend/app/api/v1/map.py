@@ -383,6 +383,14 @@ async def get_map_layers():
         ],
         "overlays": [
             {
+                "id": "ships-local", "name": "Local AIS Receiver", "description": "User configured LAN AIS receivers",
+                "type": "geojson", "refresh_interval": 2, "enabled_by_default": False,
+            },
+            {
+                "id": "aircraft-local", "name": "Local SDR ADS-B", "description": "User configured local readsb/dump1090 receivers",
+                "type": "geojson", "refresh_interval": 2, "enabled_by_default": False,
+            },
+            {
                 "id": "aircraft",
                 "name": "Flight Tracking (ADS-B)",
                 "description": "Real-time aircraft positions worldwide",

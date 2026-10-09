@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1.aircraft import router as aircraft_router
+from app.api.v1.local_receivers import router as local_receivers_router
 from app.api.v1.api_keys import router as api_keys_router
 from app.api.v1.atc import router as atc_router
 from app.api.v1.broadcast import router as broadcast_router
@@ -49,6 +50,7 @@ from app.api.v1.wildfire_simulation import router as wildfire_simulation_router
 api_v1_router = APIRouter(prefix="/api/v1")
 
 api_v1_router.include_router(aircraft_router)
+api_v1_router.include_router(local_receivers_router)
 api_v1_router.include_router(atc_router)
 api_v1_router.include_router(broadcast_router)
 api_v1_router.include_router(hf_router)

@@ -1,3 +1,5 @@
+import { useDisplayedAircraft, getDisplayedAircraft } from "../../hooks/useDisplayedTargets";
+import { aircraftProvenance } from "../../utils/localTargets";
 /**
  * Cesium 飞机图层：渲染 dataStore.aircraft（由 useCesiumAircraft 取数）。
  *
@@ -61,14 +63,15 @@ function makePlaneCanvas(color: string): HTMLCanvasElement {
 
 export default function CesiumAircraftLayer() {
   const viewer = useCesium();
-  const active = useMapStore((s) => s.activeLayerIds.has("aircraft"));
+  const active = useMapStore((s) => (s.activeLayerIds.has("aircraft") || s.activeLayerIds.has("aircraft-local")));
   const acShowStems = useMapStore((s) => s.acShowStems);
-  const aircraft = useDataStore((s) => s.aircraft);
+  const aircraft = useDisplayedAircraft();
   const selected = useDataStore((s) => s.selected);
   const selIcao = selected?.kind === "aircraft" ? String((selected.props as any)?.icao24 ?? "") : "";
 
   // 取数：图层开启且 viewer 就绪才轮询
-  useCesiumAircraft(viewer, active);
+  const onlineActive = useMapStore((s) => s.activeLayerIds.has("aircraft"));
+  useCesiumAircraft(viewer, onlineActive);
 
   // 大地水准面：加载完成前按 N=0（加载后数据同步 effect 会重跑）
   const [geoid, setGeoid] = useState<Geoid>(() => () => 0);
@@ -109,13 +112,14 @@ export default function CesiumAircraftLayer() {
         handleBlankClick(viewer, m.position);
         return;
       }
-      const a = useDataStore.getState().aircraft.find((x) => x.icao24 === hit.icao24);
+      const a = getDisplayedAircraft().find((x) => x.icao24 === hit.icao24);
       if (!a) return;
       claimPick();
       // 形状与 MapInteractions / Aircraft3DLayer 一致（二维 aircraftToGeoJSON 的属性集 + _lat/_lon）
       useDataStore.getState().setSelected({
         kind: "aircraft",
         props: {
+          ...aircraftProvenance(a),
           icao24: a.icao24, callsign: a.callsign?.trim() || a.icao24.toUpperCase(),
           country: a.origin_country || "未知", altitude: a.altitude ?? null,
           velocity: a.velocity ?? null, heading: a.heading ?? 0,
@@ -164,7 +168,8 @@ export default function CesiumAircraftLayer() {
       const alt = a.on_ground ? 0 : Math.max(0, a.altitude ?? 0);
       // 海拔 → 椭球高：+N（与地形同一基准）
       const n = geoid(a.longitude, a.latitude);
-      const pos = Cartesian3.fromDegrees(a.longitude, a.latitude, alt + n);
+      const height = !a.on_ground && a.geometric_altitude != null ? a.geometric_altitude : alt + n;
+      const pos = Cartesian3.fromDegrees(a.longitude, a.latitude, height);
       const band = aircraftBandId(a.altitude, a.on_ground);
       const sel = a.icao24 === selIcao;
       const rotation = headingToRotation(a.heading);

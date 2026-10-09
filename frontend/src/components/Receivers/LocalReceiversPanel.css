@@ -1,0 +1,24 @@
+.local-receivers-panel { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; color: var(--text); font-size: 11px; line-height: 1.5; }
+.local-receivers-panel h4 { font-size: 11px; font-weight: 600; }
+.lr-help, .lr-muted { color: var(--text-dim); }
+.lr-form, .lr-receiver, .lr-probe { border: 1px solid var(--border); background: var(--surface); padding: 9px; min-width: 0; }
+.lr-form fieldset { border: 0; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; min-width: 0; }
+.lr-form label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lr-form input:not([type=checkbox]), .lr-form select { width: 100%; min-width: 0; background: var(--bg-secondary); color: var(--text); border: 1px solid var(--border-strong); border-radius: 3px; padding: 6px; font: inherit; }
+.lr-coordinates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.lr-form .lr-checkbox { flex-direction: row; align-items: center; gap: 6px; }
+.lr-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.local-receivers-panel button { cursor: pointer; font: inherit; color: var(--text-secondary); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 3px; padding: 5px 7px; }
+.local-receivers-panel button:hover { background: var(--surface-hover); color: var(--text); }
+.local-receivers-panel button:disabled { cursor: wait; opacity: .55; }
+.local-receivers-panel .lr-layer { align-self: flex-start; }
+.local-receivers-panel .lr-layer[aria-pressed=true] { border-color: var(--info); }
+.lr-url { overflow-wrap: anywhere; color: var(--text-dim); margin-top: 3px; }
+.lr-status { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
+.lr-status span { font-size: 10px; }
+.lr-status-error, .lr-error { color: var(--critical); }
+.lr-status-stale, .lr-demo { color: var(--elevated); }
+.lr-demo { font-weight: 600; }
+.lr-targets { display: flex; flex-direction: column; gap: 5px; }
+.local-receivers-panel .lr-target { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; overflow-wrap: anywhere; }
+.lr-target span { color: var(--text-dim); font-size: 10px; }

@@ -1,3 +1,4 @@
+import { useDisplayedShips } from "../../hooks/useDisplayedTargets";
 /** Cesium 船舶图层：渲染 dataStore.ships（由 useCesiumShips 取数）。航行中青色、停泊灰色；点击打开船舶详情。 */
 
 import "./cesiumBase";
@@ -19,9 +20,10 @@ const MOVING_KNOTS = 0.5;
 
 export default function CesiumShipsLayer() {
   const viewer = useCesium();
-  const active = useMapStore((s) => s.activeLayerIds.has("ships"));
-  const ships = useDataStore((s) => s.ships);
-  useCesiumShips(viewer, active);
+  const active = useMapStore((s) => (s.activeLayerIds.has("ships") || s.activeLayerIds.has("ships-local")));
+  const ships = useDisplayedShips();
+  const onlineActive = useMapStore((s) => s.activeLayerIds.has("ships"));
+  useCesiumShips(viewer, onlineActive);
 
   useEffect(() => {
     if (!viewer || viewer.isDestroyed() || !active) return;
@@ -49,7 +51,7 @@ export default function CesiumShipsLayer() {
       const mmsi = pick(m.position);
       if (mmsi == null) return;
       claimPick();
-      useDataStore.getState().setSelected({ kind: "ship", mmsi });
+      useDataStore.getState().setSelected({ kind: "ship", mmsi, local: ships.find(s => s.mmsi === mmsi)?.source?.startsWith("local-ais") });
     }, ScreenSpaceEventType.LEFT_CLICK);
 
     return () => {

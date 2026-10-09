@@ -1,10 +1,11 @@
+import { aircraftProvenance } from "../../utils/localTargets";
+import { useDisplayedAircraft } from "../../hooks/useDisplayedTargets";
 /** 地图主组件 — 底图 + GPU 渲染的飞机符号图层（GeoJSON，高性能不卡顿）。 */
 
 import { useEffect, useRef, useState, useCallback, createContext, useContext } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapStore } from "../../store/mapStore";
-import { useDataStore } from "../../store/dataStore";
 import type { AircraftPosition } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
 import { disposeMap } from "../../utils/mapLifecycle";
@@ -191,6 +192,7 @@ function aircraftToGeoJSON(list: AircraftPosition[]): GeoJSON.FeatureCollection 
         type: "Feature",
         geometry: { type: "Point", coordinates: [a.longitude, a.latitude] },
         properties: {
+          ...aircraftProvenance(a),
           icao24: a.icao24,
           callsign: a.callsign?.trim() || a.icao24.toUpperCase(),
           country: a.origin_country || "未知",
@@ -229,8 +231,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const projection = useMapStore((s) => s.projection);
   const waybackReleaseNum = useMapStore((s) => s.waybackReleaseNum);
   const maxZoomExtended = useMapStore((s) => s.maxZoomExtended);
-  const aircraft = useDataStore((s) => s.aircraft);
-  const showAircraft = activeLayerIds.has("aircraft");
+  const aircraft = useDisplayedAircraft();
+  const showAircraft = (activeLayerIds.has("aircraft") || activeLayerIds.has("aircraft-local"));
 
   // 飞向目标（搜索、点击气旋列表等触发）
   useEffect(() => {

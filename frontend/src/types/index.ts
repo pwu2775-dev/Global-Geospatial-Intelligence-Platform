@@ -47,6 +47,15 @@ export interface MapStylesResponse {
 // ---- Aircraft Types ----
 
 export interface AircraftPosition {
+  receiver_id?: string;
+  receiver_name?: string;
+  rssi?: number | null;
+  position_age?: number;
+  message_age?: number;
+  geometric_altitude?: number | null;
+  altitude_reference?: "barometric" | "ellipsoid" | "unknown";
+  message_type?: string;
+  local_demo?: boolean;
   icao24: string;
   callsign: string | null;
   origin_country: string | null;
@@ -116,6 +125,18 @@ export interface WeatherLayerInfo {
 // ---- Ship (AIS) Types ----
 
 export interface ShipPosition {
+  source?: string;
+  receiver_id?: string;
+  receiver_name?: string;
+  position_age?: number;
+  local_demo?: boolean;
+  imo?: number | null;
+  callsign?: string | null;
+  destination?: string | null;
+  draught?: number | null;
+  length?: number | null;
+  width?: number | null;
+  nav_status?: number | null;
   mmsi: number;
   name: string;
   latitude: number;
@@ -205,7 +226,7 @@ export interface SatelliteInfo {
 // 选中实体（右侧详情面板驱动）
 export type Selected =
   | { kind: "aircraft"; props: Record<string, unknown> }
-  | { kind: "ship"; mmsi: number }
+  | { kind: "ship"; mmsi: number; local?: boolean }
   | { kind: "weather"; lat: number; lon: number }
   | { kind: "cyclone"; name: string }
   | { kind: "satellite"; norad: string; name: string }

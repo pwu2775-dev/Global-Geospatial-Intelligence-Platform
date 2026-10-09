@@ -6,6 +6,7 @@ import FloatingPanel, { makePanelGeom, PanelSampleMeta, localTimeLabel } from ".
 import { useDataStore } from "../../store/dataStore";
 import { fetchAircraftMeta } from "../../api/aircraft";
 import { fetchShipDetail } from "../../api/ships";
+import { useLocalReceiversStore } from "../../store/localReceiversStore";
 import { fetchCurrentWeather, fetchWeatherForecast, fetchAirQuality, fetchMarine } from "../../api/weather";
 import { weekdayZh } from "../../utils/weatherTime";
 import Meteogram from "./Meteogram";
@@ -97,7 +98,12 @@ interface AdsbdbAircraft {
   url_photo_thumbnail?: string | null;
 }
 
-function AircraftView({ props }: { props: Record<string, any> }) {
+function AircraftView({ props: selectedProps }: { props: Record<string, any> }) {
+  const isLocal = String(selectedProps.source || "").startsWith("local-sdr");
+  const latest = useLocalReceiversStore(s => s.snapshot?.aircraft.find(a => a.icao24 === String(selectedProps.icao24)));
+  const fresh = latest?.time_position != null && Date.now() / 1000 - latest.time_position <= 60;
+  const props = isLocal && fresh ? { ...selectedProps, ...latest,
+    on_ground: latest.on_ground ? 1 : 0, _lat: latest.latitude, _lon: latest.longitude } : selectedProps;
   const [meta, setMeta] = useState<AircraftMeta | null>(null);
   const [ad, setAd] = useState<AdsbdbAircraft | null>(null);
   const [photoOk, setPhotoOk] = useState(true);
@@ -105,17 +111,17 @@ function AircraftView({ props }: { props: Record<string, any> }) {
   useEffect(() => {
     setMeta(null);
     const icao = String(props.icao24 || "");
-    if (!icao) return;
+    if (!/^[0-9a-f]{6}$/i.test(icao) || props.local_demo) return;
     const controller = new AbortController();
     fetchAircraftMeta(icao, controller.signal).then(setMeta).catch(() => {});
     return () => controller.abort();
-  }, [props.icao24]);
+  }, [props.icao24, props.local_demo]);
 
   useEffect(() => {
     setAd(null);
     setPhotoOk(true);
     const icao = String(props.icao24 || "").trim();
-    if (!icao) return;
+    if (!/^[0-9a-f]{6}$/i.test(icao) || props.local_demo) return;
     const controller = new AbortController();
     apiClient.get(`/aircraft/${encodeURIComponent(icao)}/adsbdb`, { signal: controller.signal })
       .then((r) => {
@@ -128,7 +134,7 @@ function AircraftView({ props }: { props: Record<string, any> }) {
 
   const alt = props.altitude != null ? `${Math.round(props.altitude).toLocaleString()} m` : "—";
   const spd = props.velocity != null ? `${Math.round(props.velocity * 3.6)} km/h` : "—";
-  const hdg = props.heading != null ? `${Math.round(props.heading)}°` : "—";
+  const hdg = props.heading_known !== false && props.heading != null ? `${Math.round(props.heading)}°` : "—";
   const vr  = props.vertical_rate != null && props.vertical_rate !== ""
     ? `${Number(props.vertical_rate) > 0.5 ? "↑" : Number(props.vertical_rate) < -0.5 ? "↓" : "→"} ${Math.abs(Number(props.vertical_rate)).toFixed(1)} m/s` : "—";
   const adPhoto = ad?.url_photo_thumbnail || ad?.url_photo || null;
@@ -166,8 +172,14 @@ function AircraftView({ props }: { props: Record<string, any> }) {
         </>
       )}
 
-      <SectionTitle>实时状态</SectionTitle>
+      <SectionTitle>{isLocal && !fresh ? "最后已知状态" : "实时状态"}</SectionTitle>
+      {isLocal && !fresh && <div style={{ color: "var(--amber)", marginBottom: 8 }}>本地目标位置已过期或接收机不可用，不再作为实时目标绘制</div>}
+      <Row label="数据源" value={props.source} />
+      {props.receiver_name && <Row label="本地接收机" value={props.receiver_name} />}
+      {props.rssi != null && <Row label="RSSI" value={`${Number(props.rssi).toFixed(1)} dBFS`} />}
+      {props.local_demo && <div style={{ color: "var(--amber)", marginBottom: 8 }}>DEMO · 非真实接收数据</div>}
       <Row label="高度" value={alt} />
+      {props.geometric_altitude != null && <Row label="GNSS 椭球高" value={`${Math.round(props.geometric_altitude)} m`} />}
       <Row label="地速" value={spd} />
       <Row label="航向" value={hdg} />
       <Row label="升降率" value={vr} />
@@ -182,7 +194,7 @@ function AircraftView({ props }: { props: Record<string, any> }) {
         数据时效：{ageText(props.last_contact)}
       </div>
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 2 }}>
-        注册信息来自 OpenSky · 航迹为服务端连续记录 + 实时延伸
+        {String(props.source || "").startsWith("local-sdr") ? "本地接收机观测 · 航迹在当前浏览器临时延伸" : "注册信息来自 OpenSky · 航迹为服务端连续记录 + 实时延伸"}
       </div>
       {ad && (
         <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 2 }}>
@@ -194,17 +206,23 @@ function AircraftView({ props }: { props: Record<string, any> }) {
 }
 
 // ── 船舶 ──────────────────────────────────────────────────────────────────────
-function ShipView({ mmsi }: { mmsi: number }) {
-  const [d, setD] = useState<ShipDetail | null>(null);
+function ShipView({ mmsi, local = false }: { mmsi: number; local?: boolean }) {
+  const [remote, setD] = useState<ShipDetail | null>(null);
+  const localShip = useLocalReceiversStore(s => s.snapshot?.ships.find(ship => ship.mmsi === mmsi));
+  const fresh = localShip && Date.now() / 1000 - localShip.ts <= 300;
+  const d: ShipDetail | null = fresh ? { ...localShip, imo: localShip.imo ?? null, callsign: localShip.callsign ?? null,
+    destination: localShip.destination ?? null, length: localShip.length ?? null, width: localShip.width ?? null,
+    draught: localShip.draught ?? null, nav_status: localShip.nav_status ?? null, eta: null } : remote;
   const track = useDataStore((s) => s.selectedTrack);
   useEffect(() => {
     setD(null);
+    if (local) return;
     const controller = new AbortController();
     fetchShipDetail(mmsi, controller.signal).then(setD).catch(() => {});
     return () => controller.abort();
-  }, [mmsi]);
+  }, [mmsi, local]);
 
-  if (!d) return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>加载船舶数据…</div>;
+  if (!d) return <div style={{ color: "var(--text-muted)", fontSize: 12 }}>{local ? "本地船舶位置已过期或接收机不可用" : "加载船舶数据…"}</div>;
 
   const sog = d.sog != null ? `${d.sog.toFixed(1)} kn` : "—";
   const cog = d.cog != null ? `${Math.round(d.cog)}°` : "—";
@@ -225,6 +243,9 @@ function ShipView({ mmsi }: { mmsi: number }) {
       <Row label="吃水" value={d.draught != null ? `${d.draught} m` : null} />
 
       <SectionTitle>航行信息</SectionTitle>
+      <Row label="数据源" value={d.source} />
+      {d.receiver_name && <Row label="本地接收机" value={d.receiver_name} />}
+      {d.local_demo && <div style={{ color: "var(--amber)", marginBottom: 8 }}>DEMO · 非真实接收数据</div>}
       <Row label="状态" value={d.nav_status != null ? (NAV_ZH[d.nav_status] ?? d.nav_status) : null} />
       <Row label="航速" value={sog} />
       <Row label="航向" value={cog} />
@@ -240,7 +261,7 @@ function ShipView({ mmsi }: { mmsi: number }) {
         数据时效：{ageText(d.ts * 1000)}
       </div>
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 2 }}>
-        数据来自 AISStream · 航迹为服务端连续记录 + 实时延伸
+        {d.receiver_name ? "本地 AIS 接收机观测 · 航迹在当前浏览器临时延伸" : "数据来自 AISStream · 航迹为服务端连续记录 + 实时延伸"}
       </div>
     </div>
   );
@@ -1358,7 +1379,7 @@ export default function DetailPanel() {
 
       <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
         {selected.kind === "aircraft" && <AircraftView props={selected.props as Record<string, any>} />}
-        {selected.kind === "ship" && <ShipView mmsi={selected.mmsi} />}
+        {selected.kind === "ship" && <ShipView mmsi={selected.mmsi} local={selected.local} />}
         {selected.kind === "cyclone" && <CycloneView name={selected.name} />}
         {selected.kind === "satellite" && <SatelliteView name={selected.name} />}
         {selected.kind === "airport" && <AirportView props={selected.props as Record<string, any>} />}

@@ -1,10 +1,10 @@
+import { useDisplayedShips } from "../../hooks/useDisplayedTargets";
 /** 船舶 AIS 图层 — 用 MapLibre GeoJSON 源高效渲染，无 Emoji，SVG 三角船标。 */
 
 import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
-import { useDataStore } from "../../store/dataStore";
 import type { ShipPosition } from "../../types";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
@@ -37,6 +37,7 @@ function shipsToGeoJSON(ships: ShipPosition[]): GeoJSON.FeatureCollection {
         type: "Feature",
         geometry: { type: "Point", coordinates: [s.longitude, s.latitude] },
         properties: {
+          source: s.source ?? "aisstream",
           mmsi: s.mmsi,
           name: s.name || String(s.mmsi),
           type_name: s.type_name,
@@ -53,8 +54,8 @@ function shipsToGeoJSON(ships: ShipPosition[]): GeoJSON.FeatureCollection {
 
 export default function ShipLayer() {
   const map = useMap();
-  const showShips = useMapStore((s) => s.activeLayerIds.has("ships"));
-  const ships = useDataStore((s) => s.ships);
+  const showShips = useMapStore((s) => (s.activeLayerIds.has("ships") || s.activeLayerIds.has("ships-local")));
+  const ships = useDisplayedShips();
   const shipsRef = useRef(ships); shipsRef.current = ships;
 
   // 结构性、幂等：用 shipsRef 读取最新数据起建，不在图层已存在时重复写入

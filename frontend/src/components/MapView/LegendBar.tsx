@@ -89,7 +89,7 @@ export default function LegendBar() {
 
   const sections: React.ReactNode[] = [];
 
-  if (has("aircraft")) sections.push(
+  if (has("aircraft") || has("aircraft-local")) sections.push(
     <Section key="ac" title="航班高度">
       <Item swatch={<Plane c="#48a8d8" />} label="> 10 000 m" />
       <Item swatch={<Plane c="#38b888" />} label="5–10 000 m" />
@@ -98,7 +98,7 @@ export default function LegendBar() {
       <Item swatch={<Plane c="#d05030" />} label="地面" />
     </Section>);
 
-  if (has("ships")) sections.push(
+  if (has("ships") || has("ships-local")) sections.push(
     <Section key="sh" title="船舶类型">
       <Item swatch={<Dot c="#48a8d8" />} label="货船" />
       <Item swatch={<Dot c="#d87030" />} label="油轮" />

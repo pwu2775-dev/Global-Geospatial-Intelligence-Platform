@@ -5,6 +5,7 @@ import LandingPage from "./components/Landing/LandingPage";
 import DataSourcesPage from "./components/Landing/DataSourcesPage";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 import { useApplyAppearance } from "./hooks/useAppearance";
+import { useLocalReceiversFeed } from "./hooks/useDisplayedTargets";
 import { useUIStore } from "./store/uiStore";
 import { useEngineStore } from "./store/engineStore";
 
@@ -51,6 +52,7 @@ export default function App() {
   const engine = useEngineStore((s) => s.engine);
   const desktopMapSupported = useDesktopMapSupport();
   useApplyAppearance();
+  useLocalReceiversFeed();
 
   if (view === "landing") {
     return <ErrorBoundary label="首页"><LandingPage /></ErrorBoundary>;

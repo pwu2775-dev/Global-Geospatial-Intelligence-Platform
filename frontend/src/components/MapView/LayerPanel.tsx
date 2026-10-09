@@ -35,6 +35,8 @@ const SAT_SEL_STYLES = [{ id: "bracket", name: "角框" }, { id: "ring", name: "
 // 图层中文名称映射（状态栏亦复用此表展示异常图层名）
 export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "aircraft":              { name: "航班",   desc: "ADS-B 实时位置" },
+  "aircraft-local":        { name: "本地 SDR ADS-B", desc: "用户配置的局域网接收机 · 航空 → 本地 SDR 设置连接" },
+  "ships-local":           { name: "本地 AIS 接收机", desc: "用户配置的局域网 AIS · 海事 → 本地 AIS 设置连接" },
   "ships":                 { name: "船舶",   desc: "AIS 实时船位" },
   "weather-wind":          { name: "风场",   desc: "10m 高度风场粒子" },
   "weather-temperature":   { name: "温度",   desc: "2m 气温分布" },
