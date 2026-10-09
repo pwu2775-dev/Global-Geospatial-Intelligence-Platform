@@ -18,6 +18,35 @@ export interface AirportHit {
   lon: number; lat: number;
 }
 
+export interface CountryFacet {
+  code: string;
+  count: number;
+}
+
+export interface AirportBrowseParams {
+  q?: string;
+  type?: string;
+  country?: string;
+  sched?: boolean;
+  iata_only?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AirportBrowseResponse {
+  query: string; type: string; country: string; sched: boolean; iata_only: boolean;
+  limit: number; offset: number;
+  total: number; returned: number;
+  airports: AirportHit[];
+  countries: CountryFacet[];
+  /** 有关键词时按相关度，否则按「热门」启发式。 */
+  sort: "popularity" | "relevance";
+  /** 「热门」的排序口径说明，必须原样展示——它不是客流排名。 */
+  popularity_note: string;
+  types: string[];
+  attribution: string;
+}
+
 export type AccidentKind = "aviation" | "maritime";
 
 export interface AccidentProps {
@@ -34,6 +63,18 @@ export async function fetchGlobalTraffic(): Promise<GlobalTraffic> {
 export async function searchAirports(q: string, signal?: AbortSignal): Promise<AirportHit[]> {
   const r = await apiClient.get<{ results: AirportHit[] }>("/aviation/airports/search", { params: { q, limit: 20 }, signal });
   return r.data.results;
+}
+
+/**
+ * 机场浏览：不传条件时按「热门」启发式给出前若干座，支持关键词与多维筛选 + 分页。
+ * 传了关键词（≥2 字符）时后端改用相关度排序，`sort` 字段会如实告知用的是哪种。
+ */
+export async function browseAirports(
+  params: AirportBrowseParams, signal?: AbortSignal,
+): Promise<AirportBrowseResponse> {
+  return (await apiClient.get<AirportBrowseResponse>("/aviation/airports/browse", {
+    params, signal, timeout: 40000,
+  })).data;
 }
 
 export async function fetchAccidents(kind: AccidentKind): Promise<AccidentCollection> {
@@ -126,6 +167,8 @@ export interface LowVisibilityAirport {
   lat: number;
   lon: number;
   visibility: string | null;
+  /** 云底：BKN/OVC 最低一层云高；上游没给 BKN/OVC 层时为 null（不猜）。 */
+  ceiling_ft: number | null;
   observed_at: string | null;
   raw: string;
 }

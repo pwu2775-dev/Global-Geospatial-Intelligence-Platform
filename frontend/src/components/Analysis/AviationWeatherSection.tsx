@@ -1,5 +1,8 @@
 /**
- * 分析面板——全球航空气象统计区块（NOAA/NWS AWC）。
+ * 全球航空气象统计区块（NOAA/NWS AWC）——两处共用同一个组件：
+ *   · 分析面板：以 `variant="section"` 夹在其它分析区块之间，自带区块标题；
+ *   · 航空页：以 `variant="view"` 作为「气象」子页的全部内容，标题由子标签承担，不再重复。
+ * 两处的读数与开关行为完全一致，只是版面不同，避免两套实现各自漂移。
  *
  * 与图层共用同一份后端快照：数据独立拉取，图层开关只控制落图，不影响这里的读数。
  * 10 分钟轮询与后端快照 TTL 对齐，不对上游造成额外压力。
@@ -21,6 +24,8 @@ import {
 
 const POLL_MS = 600000;          // 与后端 METAR/SIGMET 快照 TTL（600s）对齐
 const VISIBLE_AIRPORTS = 15;
+/** 筛选状态下最多列出多少座；再多就提示补充条件，而不是把 DOM 撑爆。 */
+const MAX_FILTERED = 200;
 
 function Hint({ text }: { text: string }) {
   return (
@@ -64,11 +69,17 @@ function BarRow({ label, value, max, color }: { label: string; value: number; ma
   );
 }
 
-export default function AviationWeatherSection() {
+export default function AviationWeatherSection(
+  { variant = "section" }: { variant?: "section" | "view" },
+) {
   const flyTo = useMapStore((s) => s.flyTo);
+  const toggleLayer = useMapStore((s) => s.toggleLayer);
+  const metarLayerOn = useMapStore((s) => s.activeLayerIds.has("weather-aviation-metar"));
+  const sigmetLayerOn = useMapStore((s) => s.activeLayerIds.has("weather-aviation-sigmet"));
   const [data, setData] = useState<AviationSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [filter, setFilter] = useState("");
 
   const load = useCallback(() => {
     fetchAviationSummary()
@@ -89,13 +100,58 @@ export default function AviationWeatherSection() {
   const hazards = data?.hazards ?? [];
   const maxHazard = Math.max(1, ...hazards.map((h) => h.count));
   const lowVis = data?.low_visibility_airports ?? [];
-  const shownAirports = showAll ? lowVis : lowVis.slice(0, VISIBLE_AIRPORTS);
+  // 一个输入框同时按报站代码与类别筛（如 "CY" 或 "LIFR"），比再摆两个下拉更省地方
+  const fterm = filter.trim().toLowerCase();
+  const matched = fterm
+    ? lowVis.filter((a) =>
+        a.station.toLowerCase().includes(fterm)
+        || a.flight_category.toLowerCase().includes(fterm))
+    : lowVis;
+  const shownAirports = fterm
+    ? matched.slice(0, MAX_FILTERED)
+    : (showAll ? lowVis : lowVis.slice(0, VISIBLE_AIRPORTS));
 
   return (
     <>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 14 }}>
-        <Plane size={12} strokeWidth={1.8} />全球航空气象（实测）
-      </div>
+      {/* 分析面板里本区块夹在多个区块之间，需要自己的标题；
+          航空页里它已经是「气象」子页的全部内容，再顶一个标题就重复了。 */}
+      {variant === "section" && (
+        <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 14 }}>
+          <Plane size={12} strokeWidth={1.8} />全球航空气象（实测）
+        </div>
+      )}
+
+      {/* 读数与图层开关互不依赖：图层没开也能看统计，开关只控制落图。 */}
+      <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0", marginTop: variant === "view" ? 0 : 4 }}>
+        <div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>在地图上显示机场实测飞行类别</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>NOAA/NWS AWC · 全球约 5,200 个 METAR 报站 · 未给类别的站不绘制</div>
+        </div>
+        <div className="toggle-switch" style={{ flexShrink: 0 }}>
+          <input
+            type="checkbox"
+            aria-label="在地图上显示机场实测飞行类别"
+            checked={metarLayerOn}
+            onChange={() => toggleLayer("weather-aviation-metar")}
+          />
+          <span className="toggle-slider" />
+        </div>
+      </label>
+      <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0" }}>
+        <div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>在地图上显示 SIGMET 危险区</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>在效危险区多边形 · 原始签发权属各 FIR 气象当局，AWC 仅聚合</div>
+        </div>
+        <div className="toggle-switch" style={{ flexShrink: 0 }}>
+          <input
+            type="checkbox"
+            aria-label="在地图上显示 SIGMET 危险区"
+            checked={sigmetLayerOn}
+            onChange={() => toggleLayer("weather-aviation-sigmet")}
+          />
+          <span className="toggle-slider" />
+        </div>
+      </label>
 
       {error && <Hint text={error} />}
 
@@ -139,40 +195,61 @@ export default function AviationWeatherSection() {
           )}
 
           <div style={{ fontSize: 9, color: "var(--text-3)", margin: "10px 0 3px" }}>
-            IFR / LIFR 机场（按能见度与云底判据，共 {lowVis.length.toLocaleString()} 座）
+            IFR / LIFR 机场（按能见度与云底判据，共 {lowVis.length.toLocaleString()} 座
+            {fterm ? `，匹配 ${matched.length.toLocaleString()} 座` : ""}）
           </div>
           {lowVis.length === 0 ? (
             <div style={{ fontSize: 9, color: "var(--text-3)" }}>当前没有 IFR / LIFR 报站。</div>
           ) : (
-            <div style={{ border: "1px solid var(--border-2)", maxHeight: 180, overflowY: "auto" }}>
-              {shownAirports.map((a) => (
-                <button
-                  key={a.station}
-                  onClick={() => flyTo(a.lat, a.lon, 9)}
-                  title="在地图上定位"
-                  style={{
-                    display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left",
-                    padding: "4px 6px", font: "inherit", fontSize: 9, cursor: "pointer",
-                    background: "transparent", color: "var(--text-2)", border: "none",
-                    borderBottom: "1px solid var(--border)",
-                  }}
-                >
-                  <span style={{
-                    fontFamily: "var(--font-mono)", fontWeight: 700, color: "#0a0f0c",
-                    background: FLIGHT_CATEGORY_COLORS[a.flight_category as "IFR" | "LIFR"] ?? "var(--text-faint)",
-                    padding: "0 4px", flexShrink: 0,
-                  }}>
-                    {a.flight_category}
-                  </span>
-                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", flexShrink: 0 }}>{a.station}</span>
-                  <span style={{ color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {a.visibility != null ? `能见度 ${a.visibility} 英里` : "能见度未报"}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <>
+              <input
+                value={filter} onChange={(e) => setFilter(e.target.value)}
+                placeholder="筛选报站（ICAO 代码或类别，如 CY、LIFR）…"
+                aria-label="筛选 IFR/LIFR 报站"
+                style={{
+                  width: "100%", boxSizing: "border-box", padding: "4px 6px", marginBottom: 4,
+                  fontSize: 10, background: "var(--bg-2)", color: "var(--text-1)",
+                  border: "1px solid var(--border-2)", outline: "none",
+                }}
+              />
+              {shownAirports.length === 0 ? (
+                <div style={{ fontSize: 9, color: "var(--text-3)" }}>没有匹配「{filter}」的报站。</div>
+              ) : (
+                <div style={{ border: "1px solid var(--border-2)", maxHeight: 180, overflowY: "auto" }}>
+                  {shownAirports.map((a) => (
+                    <button
+                      key={a.station}
+                      onClick={() => flyTo(a.lat, a.lon, 9)}
+                      title="在地图上定位"
+                      style={{
+                        display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left",
+                        padding: "4px 6px", font: "inherit", fontSize: 9, cursor: "pointer",
+                        background: "transparent", color: "var(--text-2)", border: "none",
+                        borderBottom: "1px solid var(--border)",
+                      }}
+                    >
+                      <span style={{
+                        fontFamily: "var(--font-mono)", fontWeight: 700, color: "#0a0f0c",
+                        background: FLIGHT_CATEGORY_COLORS[a.flight_category as "IFR" | "LIFR"] ?? "var(--text-faint)",
+                        padding: "0 4px", flexShrink: 0,
+                      }}>
+                        {a.flight_category}
+                      </span>
+                      <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", flexShrink: 0 }}>{a.station}</span>
+                      {/* 能见度与云底都要给：类别由两者任一触发，只给能见度时
+                          「IFR 且能见度 15 英里」看起来像 bug（实测有 57 座如此，云底才是原因） */}
+                      <span style={{ color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {a.visibility != null ? `能见度 ${a.visibility} 英里` : "能见度未报"}
+                        {" · "}
+                        {a.ceiling_ft != null ? `云底 ${a.ceiling_ft} ft` : "云底未报"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
-          {lowVis.length > VISIBLE_AIRPORTS && (
+          {!fterm && lowVis.length > VISIBLE_AIRPORTS && (
             <button
               onClick={() => setShowAll((v) => !v)}
               style={{
@@ -181,8 +258,13 @@ export default function AviationWeatherSection() {
                 border: "1px solid var(--border-2)",
               }}
             >
-              {showAll ? "只显示前 15 座" : `展开其余 ${(lowVis.length - VISIBLE_AIRPORTS).toLocaleString()} 座`}
+              {showAll ? `只显示前 ${VISIBLE_AIRPORTS} 座` : `展开其余 ${(lowVis.length - VISIBLE_AIRPORTS).toLocaleString()} 座`}
             </button>
+          )}
+          {fterm && matched.length > MAX_FILTERED && (
+            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
+              匹配较多，只列出前 {MAX_FILTERED} 座，请再补充筛选条件。
+            </div>
           )}
 
           <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
