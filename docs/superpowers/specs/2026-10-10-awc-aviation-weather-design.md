@@ -100,7 +100,10 @@ SIGMET 记录：
 ```
 
 - 只保留 `valid_to > now` 的条目（过期区不得继续画在地图上）。
-- `ring` 至少 4 点且首尾闭合才生成几何，否则丢弃该条并计入 `meta.dropped`。
+- 环未显式闭合（首点 != 末点）且点数 ≥ 3 时**自动补上闭合点**，计入 `meta.auto_closed`。
+  上游实测 156 条中有 **30 条**如此（均为合法 `AREA` 多边形，只是没重复首点）；GeoJSON 要求
+  Polygon 环闭合，**丢弃它们等于少报约 19% 的在效危险区**。
+- 闭合后仍不足 4 个位置的条目构不成 Polygon，计入 `meta.dropped`（实测仅 1 条）。
 
 ### 后端接口（`backend/app/api/v1/aviation.py` 扩充，前缀 `/api/v1/aviation`）
 
@@ -175,7 +178,7 @@ Cesium 三维接入（README 已声明其余图层仅二维可用）；SIGMET �
 ## 测试与验证
 
 - 后端 `backend/tests/test_awc.py`：重复列名按索引解析、字面量 `"null"`、缺能见度/云底、
-  数值缺失不写 0、无坐标站剔除、快照 TTL 与失败回退 `stale`、SIGMET 过期过滤与非闭合环丢弃、
+  数值缺失不写 0、无坐标站剔除、快照 TTL 与失败回退 `stale`、SIGMET 过期过滤与未闭合环自动闭合、
   端点返回形状与 `ids` 校验。
 - 前端：两个图层的配色/弹窗、`AirportWeather` 三态、分析聚合、图层登记（沿用
   `FeatureLayers.defs.test.ts` 的注册表校验思路）。
