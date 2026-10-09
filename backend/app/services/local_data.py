@@ -203,6 +203,20 @@ DATASETS: dict[str, DatasetSpec] = {
             "https://www.eurocontrol.int/performance/data/download/csv/airport_traffic_2025.csv",
             "EUROCONTROL 公开 CSV；使用与再发布须遵其条款并署名", "eurocontrol-airport-traffic-2025.csv", 8.3,
         ),
+        DatasetSpec(
+            "owid-energy", "全球能源数据集（Our World in Data）", "base",
+            "各国逐年能源与电力结构，约 2.3 万行 × 130 列：煤/油/气/核/水/风/光/生物质各自的"
+            "消费量、发电量、占比与人均，另有电力需求、一次能源消费、单位 GDP 能耗与电力碳强度。"
+            "免密钥，用于「能源」面板的全球能源结构与跨国对比（年度口径）",
+            "Our World in Data（整理自 Energy Institute 统计评论、Ember 等）",
+            # 首选 OWID 自己的对象存储；jsDelivr 对这个 9.2 MB 文件返回 0 字节（实测），故不用它
+            "https://nyc3.digitaloceanspaces.com/owid-public/data/energy/owid-energy-data.csv",
+            "CC BY 4.0，引用 Our World in Data", "owid-energy-data.csv", 9.2,
+            mirrors=(
+                "https://files.ourworldindata.org/data/energy/owid-energy-data.csv",
+                "https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv",
+            ),
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。
