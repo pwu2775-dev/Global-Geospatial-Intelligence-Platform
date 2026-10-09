@@ -22,6 +22,7 @@ import type { Cbers4aScene, Sentinel2Scene, TransitFeed, VantorAcquisition, Vant
 import type { OoniCategory, OoniCounts, OoniDetailTab, OoniWindow } from "../../api/ooni";
 import OoniTrendChart from "./OoniTrendChart";
 import TransportSection from "./TransportSection";
+import AviationWeatherSection from "./AviationWeatherSection";
 import AstroSection from "./AstroSection";
 import UrbanThermalSection from "./UrbanThermalSection";
 
@@ -753,6 +754,7 @@ export default function AnalysisPanel() {
       <VantorSection />
       <TransitSection />
       <TransportSection />
+      <AviationWeatherSection />
       <AstroSection />
       <UrbanThermalSection />
     </div>
