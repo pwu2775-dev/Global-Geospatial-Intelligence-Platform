@@ -261,3 +261,74 @@ async def test_sigmet_drops_impossible_latitude(monkeypatch):
     items, _ = await awc.sigmets()
     assert len(items) == 1
     assert all(abs(p[1]) <= 90 for p in items[0]["ring"])
+
+
+# ── 站点参考表（本地优先）────────────────────────────────────────────────────
+
+STATIONS_XML = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<response><data num_results="2">'
+    "<Station><station_id>VHHH</station_id><wmo_id/><faa_id/>"
+    "<latitude>22.3090</latitude><longitude>113.9220</longitude><elevation_m>9</elevation_m>"
+    "<site>Hong Kong Intl</site><state>HK</state><country>HK</country><site_type/></Station>"
+    "<Station><station_id>41001</station_id><wmo_id/><faa_id/>"
+    "<latitude>34.5610</latitude><longitude>-72.6310</longitude>"
+    "<site>Cape Hatteras 150E</site><site_type/></Station>"
+    "</data></response>"
+)
+
+
+def test_parses_station_reference_xml():
+    st = awc.parse_stations_xml(STATIONS_XML)
+    assert set(st) == {"VHHH", "41001"}
+    v = st["VHHH"]
+    assert v["name"] == "Hong Kong Intl"
+    assert v["country"] == "HK" and v["state"] == "HK"
+    assert v["lat"] == pytest.approx(22.309) and v["lon"] == pytest.approx(113.922)
+    assert v["elev_m"] == 9.0
+
+
+def test_station_reference_does_not_fabricate_missing_fields():
+    # 海浮标没有国家/州/海拔——必须是 None，不能编造
+    b = awc.parse_stations_xml(STATIONS_XML)["41001"]
+    assert b["country"] is None and b["state"] is None and b["elev_m"] is None
+    assert b["name"] == "Cape Hatteras 150E"
+
+
+def test_station_xml_garbage_is_empty_not_an_exception():
+    assert awc.parse_stations_xml("not xml at all") == {}
+    assert awc.parse_stations_xml("") == {}
+
+
+@pytest.mark.asyncio
+async def test_station_reference_prefers_local_file(monkeypatch, tmp_path):
+    import gzip
+
+    from app.services import local_data
+
+    awc.reset_cache()
+    path = tmp_path / "awc-stations.xml.gz"
+    path.write_bytes(gzip.compress(STATIONS_XML.encode("utf-8")))
+    monkeypatch.setattr(local_data, "local_file_or_none", lambda _id: path)
+
+    async def boom(*_a, **_k):
+        raise AssertionError("本地已有站点表时不得再打上游")
+
+    monkeypatch.setattr(awc, "_fetch_text", boom)
+    st = await awc.station_reference()
+    assert set(st) == {"VHHH", "41001"}
+
+
+@pytest.mark.asyncio
+async def test_station_reference_falls_back_to_empty_on_failure(monkeypatch):
+    from app.services import local_data
+
+    awc.reset_cache()
+    monkeypatch.setattr(local_data, "local_file_or_none", lambda _id: None)
+
+    async def boom(*_a, **_k):
+        raise RuntimeError("upstream down")
+
+    monkeypatch.setattr(awc, "_fetch_text", boom)
+    # 站名只是锦上添花，取不到要降级成空表，而不是把航空气象接口拖挂
+    assert await awc.station_reference() == {}

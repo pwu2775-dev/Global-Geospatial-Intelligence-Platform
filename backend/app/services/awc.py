@@ -294,8 +294,86 @@ async def taf_for(ident: str) -> dict | None:
     return rec
 
 
+_STATIONS_URL = "https://aviationweather.gov/data/cache/stations.cache.xml.gz"
+STATIONS_DATASET_ID = "awc-stations"
+
+# 站点参考表缓存：键为 (路径, mtime, size) 或 "upstream"
+_station_cache: dict = {"key": None, "stations": {}}
+
+
+def parse_stations_xml(text: str) -> dict[str, dict]:
+    """解析 AWC 站点参考 XML → {station_id: record}。纯函数，无 IO。
+
+    实测 9,947 站。站名在 `<site>` 元素里而不是 `<name>`；很多站是海浮标/船舶，
+    没有 country/state —— 缺失就不填，不要编造。
+    """
+    import xml.etree.ElementTree as ET
+
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return {}
+    out: dict[str, dict] = {}
+    for st in root.iter("Station"):
+        sid = (st.findtext("station_id") or "").strip().upper()
+        if not sid:
+            continue
+        out[sid] = {
+            "station": sid,
+            "name": (st.findtext("site") or "").strip() or None,
+            "country": (st.findtext("country") or "").strip() or None,
+            "state": (st.findtext("state") or "").strip() or None,
+            "elev_m": _num(st.findtext("elevation_m") or ""),
+            "lat": _num(st.findtext("latitude") or ""),
+            "lon": _num(st.findtext("longitude") or ""),
+        }
+    return out
+
+
+async def station_reference() -> dict[str, dict]:
+    """AWC 全球气象站参考表（半静态，**本地优先**）：{station_id: {name, country, ...}}。
+
+    METAR 快照里**没有站名**，这份参考表补上站名/国家/州/海拔，让图层弹窗显示
+    "Hong Kong Intl" 而不是只有 VHHH。
+
+    取不到时返回空字典并让调用方降级（只显示代码）——**不抛异常**，因为站名只是锦上添花，
+    不该让它把整个航空气象接口拖挂。
+    """
+    from app.services import local_data
+
+    path = local_data.local_file_or_none(STATIONS_DATASET_ID)
+    if path is not None:
+        try:
+            stat = path.stat()
+            key = (str(path), stat.st_mtime, stat.st_size)
+        except OSError:
+            key = None
+    else:
+        key = "upstream"
+
+    if key is not None and _station_cache["key"] == key and _station_cache["stations"]:
+        return _station_cache["stations"]
+
+    try:
+        if path is not None:
+            import gzip
+            raw = path.read_bytes()
+            text = gzip.decompress(raw).decode("utf-8", errors="replace") \
+                if raw[:2] == b"\x1f\x8b" else raw.decode("utf-8", errors="replace")
+        else:
+            text = await _fetch_text(_STATIONS_URL)
+    except Exception:
+        return _station_cache["stations"]  # 有旧的就用旧的，没有就空
+
+    stations = await asyncio.to_thread(parse_stations_xml, text)
+    if stations:
+        _station_cache["key"] = key
+        _station_cache["stations"] = stations
+    return stations
+
+
 def reset_cache() -> None:
-    """清空四个缓存对象的内容（保持对象本身存在）。"""
+    """清空全部缓存对象的内容（保持对象本身存在）。"""
     _metar_cache["ts"] = 0.0
     _metar_cache["stations"] = None
     _metar_cache["meta"] = {}
@@ -303,3 +381,5 @@ def reset_cache() -> None:
     _sigmet_cache["items"] = None
     _sigmet_cache["meta"] = {}
     _taf_cache.clear()
+    _station_cache["key"] = None
+    _station_cache["stations"] = {}

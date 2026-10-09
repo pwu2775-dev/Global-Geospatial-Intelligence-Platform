@@ -168,6 +168,41 @@ DATASETS: dict[str, DatasetSpec] = {
             "https://download.geofabrik.de/europe/luxembourg-latest.osm.pbf",
             "Open Database License (ODbL)，须署名 OpenStreetMap 贡献者", "luxembourg-latest.osm.pbf", 45.4,
         ),
+        DatasetSpec(
+            "unlocode", "全球贸易地点代码表（UN/LOCODE）", "base",
+            "联合国欧洲经济委员会发布的港口/机场/公路铁路场站/内陆物流/边境口岸统一代码表，"
+            "约 11.6 万条，含坐标、8 位功能码与 IATA 码；供港口与机场的代码关联、检索与定位。"
+            "三个 CSV 分片是同一张表按行拆分，zip 内另有 32 MB 的 TTL 与 41 MB 的 XML（本项目不读）",
+            "UNECE（联合国欧洲经济委员会）",
+            "https://unlocode.unece.org/downloads/unlocode-latest.zip",
+            "UNECE 公开发布的代码表；引用与再发布须注明 UNECE 来源", "unlocode-latest.zip", 13.2,
+        ),
+        DatasetSpec(
+            "awc-stations", "全球气象站参考表（NOAA/NWS AWC）", "base",
+            "AWC 的全球气象站清单，实测 9,947 站，含站名、国家/州、经纬度与海拔。"
+            "METAR 快照本身**没有站名**，这份半静态参考表补上站名，"
+            "让「机场实测飞行类别」图层的弹窗能显示站名而不是只有代码",
+            "NOAA/NWS Aviation Weather Center",
+            "https://aviationweather.gov/data/cache/stations.cache.xml.gz",
+            "美国联邦政府作品，公有领域", "awc-stations.xml.gz", 0.36,
+        ),
+        # EUROCONTROL 的年度 CSV：一次 5–8 MB、130 万行级别，面板每次打开都重新下载
+        # 太浪费，落到本地后消费方优先读盘。逐年一份，未下载的年份仍会实时走上游。
+        DatasetSpec(
+            "eurocontrol-airport-traffic-2026", "欧洲机场每日运行量 2026（EUROCONTROL）", "base",
+            "欧洲 377 座机场的**每日**航班量（起飞/到达/合计），覆盖 2026-01-01 至 2026-08-31。"
+            "IFR 口径仅 95 座机场提供（其余只有总量），界面须如实分开标注",
+            "EUROCONTROL（欧洲航空安全组织）AIU",
+            "https://www.eurocontrol.int/performance/data/download/csv/airport_traffic_2026.csv",
+            "EUROCONTROL 公开 CSV；使用与再发布须遵其条款并署名", "eurocontrol-airport-traffic-2026.csv", 5.6,
+        ),
+        DatasetSpec(
+            "eurocontrol-airport-traffic-2025", "欧洲机场每日运行量 2025（EUROCONTROL）", "base",
+            "同上，2025 全年（130,297 行）",
+            "EUROCONTROL（欧洲航空安全组织）AIU",
+            "https://www.eurocontrol.int/performance/data/download/csv/airport_traffic_2025.csv",
+            "EUROCONTROL 公开 CSV；使用与再发布须遵其条款并署名", "eurocontrol-airport-traffic-2025.csv", 8.3,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。

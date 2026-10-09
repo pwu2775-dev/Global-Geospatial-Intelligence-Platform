@@ -128,34 +128,46 @@ async def get_metar(ids: str = Query(...)):
 
 @router.get("/metar/global")
 async def get_metar_global():
-    """全球机场飞行类别点图层。无类别的站不入图（该图层只画有类别的站）。"""
+    """全球机场飞行类别点图层。无类别的站不入图（该图层只画有类别的站）。
+
+    METAR 快照本身**没有站名**，这里用 AWC 站点参考表（半静态、本地优先）补上
+    `name`/`country`；参考表取不到时这两个字段缺失，前端只显示站号即可——
+    站名是锦上添花，不该让它把整个图层拖挂。
+    """
     try:
         stations, meta = await awc.metar_stations()
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"type": "FeatureCollection", "features": [],
                                "error": f"AWC 不可用: {exc}", "attribution": awc.ATTR})
+    ref = await awc.station_reference()
     features = []
     for rec in stations.values():
         cat = rec.get("flight_category")
         if cat is None:
             continue
+        props = {
+            "station": rec["station"],
+            "flight_category": cat,
+            "observed_at": rec.get("observed_at"),
+            "temp_c": rec.get("temp_c"),
+            "dewp_c": rec.get("dewp_c"),
+            "wind_dir": rec.get("wind_dir"),
+            "wind_kt": rec.get("wind_kt"),
+            "visibility": rec.get("visibility"),
+            "raw": rec.get("raw"),
+        }
+        extra = ref.get(rec["station"])
+        if extra:
+            props["name"] = extra.get("name")
+            props["country"] = extra.get("country")
         features.append({
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [rec["lon"], rec["lat"]]},
-            "properties": {
-                "station": rec["station"],
-                "flight_category": cat,
-                "observed_at": rec.get("observed_at"),
-                "temp_c": rec.get("temp_c"),
-                "dewp_c": rec.get("dewp_c"),
-                "wind_dir": rec.get("wind_dir"),
-                "wind_kt": rec.get("wind_kt"),
-                "visibility": rec.get("visibility"),
-                "raw": rec.get("raw"),
-            },
+            "properties": props,
         })
     return {"type": "FeatureCollection", "features": features,
-            "meta": meta, "attribution": awc.ATTR}
+            "meta": {**meta, "station_reference": len(ref)},
+            "attribution": awc.ATTR}
 
 
 @router.get("/sigmets")

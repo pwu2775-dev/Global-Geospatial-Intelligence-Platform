@@ -86,6 +86,8 @@ export function awxPopup(p: Record<string, any>): string {
     wind = row("风向风速", p.gust_kt != null ? `${base}（阵风 ${String(p.gust_kt)} kt）` : base);
   }
 
+  // 站名来自 AWC 站点参考表（本地优先）；取不到就不显示，不退化成编造的占位
+  const name = p.name != null && p.name !== "" ? String(p.name) : "";
   const vis = p.visibility != null && p.visibility !== ""
     ? row("能见度", String(p.visibility))
     : "";
@@ -95,15 +97,19 @@ export function awxPopup(p: Record<string, any>): string {
     ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border-2);font-size:10px;line-height:1.6;opacity:.85">${esc(p.raw)}</div>`
     : "";
 
+  const where = p.country != null && p.country !== "" ? row("国家/地区", String(p.country)) : "";
+
   return `
     <div class="ggip-popup-inner">
       <div class="popup-title">${esc(p.station ?? "未知报站")}</div>
+      ${name ? `<div style="font-size:10px;color:var(--text-2);margin-bottom:3px">${esc(name)}</div>` : ""}
       ${catRow}
       ${observed ? row("观测", observed) : ""}
-      ${tempDew}${wind}${vis}${qnh}${elev}
+      ${tempDew}${wind}${vis}${qnh}${elev}${where}
       ${raw}
       <div style="margin-top:5px;font-size:9px;line-height:1.5;opacity:.55">
-        来源 NOAA/NWS Aviation Weather Center 全球 METAR 快照
+        来源 NOAA/NWS Aviation Weather Center 全球 METAR 快照${name
+          ? "；站名取自 AWC 站点参考表" : "；上游未提供该站站名"}
       </div>
     </div>`;
 }

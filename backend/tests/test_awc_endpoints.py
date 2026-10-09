@@ -52,10 +52,16 @@ def app(monkeypatch):
             return None
         return {"icaoId": "VHHH", "rawTAF": "TAF VHHH 091400Z 0915/1015 10010KT"}
 
+    async def station_ref():
+        # 不 stub 的话端点会真的去读本地站点表/打上游，测试就不再是离线的了
+        return {"VHHH": {"station": "VHHH", "name": "Hong Kong Intl", "country": "HK",
+                         "state": "HK", "elev_m": 9.0, "lat": 22.309, "lon": 113.922}}
+
     monkeypatch.setattr(awc, "metar_stations", stations)
     monkeypatch.setattr(awc, "sigmets", sig)
     monkeypatch.setattr(awc, "metar_for", metar_for)
     monkeypatch.setattr(awc, "taf_for", taf_for)
+    monkeypatch.setattr(awc, "station_reference", station_ref)
     a = FastAPI()
     a.include_router(router)
     return a
@@ -94,6 +100,26 @@ async def test_global_geojson_excludes_uncategorized(app):
         f = next(f for f in body["features"] if f["properties"]["station"] == "VHHH")
         assert f["geometry"] == {"type": "Point", "coordinates": [113.922, 22.309]}
         assert f["properties"]["flight_category"] == "VFR"
+        # METAR 快照没有站名，靠站点参考表补上
+        assert f["properties"]["name"] == "Hong Kong Intl"
+        assert f["properties"]["country"] == "HK"
+        assert body["meta"]["station_reference"] == 1
+
+
+@pytest.mark.asyncio
+async def test_global_geojson_survives_missing_station_reference(app, monkeypatch):
+    """站点参考表拿不到时只是没有站名，不能把整个图层拖挂。"""
+    async def empty():
+        return {}
+
+    monkeypatch.setattr(awc, "station_reference", empty)
+    async with _client(app) as c:
+        r = await c.get("/aviation/metar/global")
+        assert r.status_code == 200
+        body = r.json()
+        assert len(body["features"]) == 2
+        assert "name" not in body["features"][0]["properties"]
+        assert body["meta"]["station_reference"] == 0
 
 
 @pytest.mark.asyncio
