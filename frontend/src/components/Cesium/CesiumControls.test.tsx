@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import CesiumControls from "./CesiumControls";
 import { useMapStore } from "../../store/mapStore";
 
-beforeEach(() => useMapStore.setState({activeBasemapId:"carto-dark",activeLayerIds:new Set(["weather-wind"])}));
+beforeEach(() => useMapStore.setState({activeBasemapId:"carto-dark",cesiumBasemapId:null,activeLayerIds:new Set(["weather-wind"])}));
 afterEach(cleanup);
 
 describe("三维工作区直接控制", () => {
@@ -32,12 +32,21 @@ describe("三维工作区直接控制", () => {
     fireEvent.click(sun);
     expect(useMapStore.getState().cesiumSun).toBe(true);
   });
-  it("底图选择与共享 store 同步，未知二维底图显示实际三维回退值", () => {
+  it("三维切换底图不覆盖二维底图，并保存独立选择", () => {
     useMapStore.setState({activeBasemapId:"gsi-photo"});
     render(<CesiumControls />);
     const select = screen.getByRole("combobox", {name:"三维底图"}) as HTMLSelectElement;
     expect(select.value).toBe("carto-dark");
     fireEvent.change(select, {target:{value:"esri-satellite"}});
-    expect(useMapStore.getState().activeBasemapId).toBe("esri-satellite");
+    expect(useMapStore.getState().activeBasemapId).toBe("gsi-photo");
+    expect(useMapStore.getState().cesiumBasemapId).toBe("esri-satellite");
+    expect(useMapStore.getState().activeLayerIds).toEqual(new Set(["weather-wind"]));
+    cleanup();
+    useMapStore.getState().setActiveBasemap("carto-positron");
+    render(<CesiumControls />);
+    expect((screen.getByRole("combobox", {name:"三维底图"}) as HTMLSelectElement).value).toBe("esri-satellite");
+    const stored = JSON.parse(localStorage.getItem("ggip-map-settings") || "{}");
+    expect(stored.state.cesiumBasemapId).toBe("esri-satellite");
+    expect(stored.state.activeBasemapId).toBe("carto-positron");
   });
 });

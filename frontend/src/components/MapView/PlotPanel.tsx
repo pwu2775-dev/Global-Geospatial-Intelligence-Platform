@@ -23,7 +23,7 @@ const fmtLen = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Ma
 const fmtArea = (m2: number) => (m2 >= 1e6 ? `${(m2 / 1e6).toFixed(2)} km²` : `${Math.round(m2)} m²`);
 
 const btn = (on: boolean): React.CSSProperties => ({
-  border: `1px solid ${on ? "var(--live)" : "var(--border)"}`, background: on ? "rgba(68,255,136,0.14)" : "var(--surface)",
+  border: `1px solid ${on ? "var(--live)" : "var(--border)"}`, background: on ? "var(--accent-dim)" : "var(--surface)",
   color: on ? "var(--live)" : "var(--text-dim)", padding: "3px 8px", fontSize: 11, cursor: "pointer", borderRadius: 3,
 });
 
@@ -127,7 +127,7 @@ export default function PlotPanel() {
           <div style={{ display: "flex", gap: 4 }}>
             {COLORS.map((c) => (
               <button key={c} aria-label={`颜色 ${c}`} onClick={() => ui.set({ color: c })}
-                style={{ width: 18, height: 18, background: c, border: ui.color === c ? "2px solid #fff" : "1px solid var(--border)", cursor: "pointer", padding: 0 }} />
+                style={{ width: 18, height: 18, background: c, border: ui.color === c ? "2px solid var(--text-1)" : "1px solid var(--border)", cursor: "pointer", padding: 0 }} />
             ))}
           </div>
           {ui.tool === "line" && (
@@ -162,7 +162,7 @@ export default function PlotPanel() {
             <div style={{ display: "flex", gap: 4 }}>
               {COLORS.map((c) => (
                 <button key={c} aria-label={`设为 ${c}`} onClick={() => usePlotStore.getState().update(selected.id, { color: c })}
-                  style={{ width: 16, height: 16, background: c, border: selected.color === c ? "2px solid #fff" : "1px solid var(--border)", cursor: "pointer", padding: 0 }} />
+                  style={{ width: 16, height: 16, background: c, border: selected.color === c ? "2px solid var(--text-1)" : "1px solid var(--border)", cursor: "pointer", padding: 0 }} />
               ))}
             </div>
           )}
@@ -195,7 +195,7 @@ export default function PlotPanel() {
             return (
               <div key={it.id} onClick={() => usePlotStore.getState().select(it.id)}
                 style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 4px", cursor: "pointer", opacity: it.hidden ? 0.45 : 1,
-                  background: it.id === selectedId ? "rgba(255,255,255,0.08)" : "transparent" }}>
+                  background: it.id === selectedId ? "var(--overlay-medium)" : "transparent" }}>
                 <span style={{ width: 8, height: 8, background: affColor, flex: "none" }} />
                 <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {KIND_ZH[it.kind]} · {it.label || "（无标签）"}

@@ -70,8 +70,8 @@ export default function GeoSatPanel() {
       ) : (
         <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{s.error ?? "正在获取最新云图时间…"}</div>
       )}
-      {s.error && frames.length > 0 && <div role="alert" style={{ fontSize: 10, color: "#ff8a80", marginTop: 4 }}>{s.error}</div>}
-      {s.stale && <div style={{ fontSize: 10, color: "#ffcc66", marginTop: 4 }}>NASA GIBS 暂不可达，时间信息来自缓存</div>}
+      {s.error && frames.length > 0 && <div role="alert" style={{ fontSize: 10, color: "var(--critical)", marginTop: 4 }}>{s.error}</div>}
+      {s.stale && <div style={{ fontSize: 10, color: "var(--amber)", marginTop: 4 }}>NASA GIBS 暂不可达，时间信息来自缓存</div>}
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
         <span style={{ fontSize: 9, color: "var(--text-3)", width: 28 }}>透明</span>

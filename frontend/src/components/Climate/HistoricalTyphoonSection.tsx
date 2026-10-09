@@ -209,7 +209,7 @@ export default function HistoricalTyphoonSection({ onGoLocalData }: Props) {
         </label>
       </div>
 
-      {error && <div role="alert" style={{ color: "#f87171", fontSize: 10.5 }}>检索失败：{error}</div>}
+      {error && <div role="alert" style={{ color: "var(--critical)", fontSize: 10.5 }}>检索失败：{error}</div>}
 
       {results.length > 0 && (
         <div data-testid="typhoon-summary" style={{ border: "1px solid var(--border-2)", padding: 6 }}>
@@ -236,7 +236,7 @@ export default function HistoricalTyphoonSection({ onGoLocalData }: Props) {
       )}
 
       {detailLoading && <div style={{ color: "var(--text-3)" }}>正在读取路径…</div>}
-      {detailError && <div role="alert" style={{ color: "#f87171", fontSize: 10.5 }}>读取路径失败：{detailError}</div>}
+      {detailError && <div role="alert" style={{ color: "var(--critical)", fontSize: 10.5 }}>读取路径失败：{detailError}</div>}
 
       {selected && stats && (
         <div data-testid="typhoon-detail" style={{ border: "1px solid var(--accent)", padding: 8 }}>

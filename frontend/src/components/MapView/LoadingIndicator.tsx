@@ -71,7 +71,7 @@ export default function LoadingIndicator() {
       zIndex: 18, pointerEvents: "none",
       opacity: active ? 1 : 0, transition: "opacity 0.35s ease, transform 0.35s ease",
       display: "flex", alignItems: "center", gap: 9,
-      background: "rgba(8,12,18,0.82)", border: "1px solid var(--border-strong)",
+      background: "var(--status-bg)", border: "1px solid var(--border-strong)",
       backdropFilter: "blur(14px)", padding: "6px 12px 7px",
       fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-2)",
       minWidth: 178,
@@ -88,7 +88,7 @@ export default function LoadingIndicator() {
           <span style={{ letterSpacing: "0.04em" }}>地景加载</span>
           <span style={{ color: "var(--live)", fontWeight: 700 }}>{pct}%</span>
         </div>
-        <div style={{ height: 2.5, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+        <div style={{ height: 2.5, background: "var(--control-track)", overflow: "hidden" }}>
           <div style={{
             height: "100%", width: `${pct}%`, background: "var(--live)",
             transition: "width 0.2s linear", boxShadow: "0 0 6px var(--live)",

@@ -137,7 +137,7 @@ export default function CctvPanel() {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 12 }}>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
           <div className="section-label" style={{ marginBottom: 4 }}>直播源</div>
-          <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "#ff5a3c", lineHeight: 1 }}>
+          <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--critical)", lineHeight: 1 }}>
             {liveCount}
           </div>
         </div>
@@ -230,7 +230,7 @@ export default function CctvPanel() {
                   }}>
                     <span style={{
                       width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
-                      background: c.kind === "live" ? "#ff5a3c" : "#30d0c0",
+                      background: c.kind === "live" ? "var(--critical)" : "#30d0c0",
                     }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -241,7 +241,7 @@ export default function CctvPanel() {
                       </div>
                     </div>
                     {c.kind === "live" && (
-                      <span style={{ fontSize: 8, fontWeight: 700, color: "#ff5a3c", flexShrink: 0, letterSpacing: "0.04em" }}>LIVE</span>
+                      <span style={{ fontSize: 8, fontWeight: 700, color: "var(--critical)", flexShrink: 0, letterSpacing: "0.04em" }}>LIVE</span>
                     )}
                   </div>
 

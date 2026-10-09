@@ -57,6 +57,8 @@ interface MapState {
 
   // Basemap
   activeBasemapId: string;
+  /** 三维底图独立保存；旧设置首次进入 Cesium 时从二维底图初始化。 */
+  cesiumBasemapId: string | null;
   basemaps: Basemap[];
 
   // Map projection: 平面墨卡托 / 三维地球
@@ -147,6 +149,7 @@ interface MapState {
   setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
   setBasemaps: (basemaps: Basemap[]) => void;
   setActiveBasemap: (id: string) => void;
+  setCesiumBasemap: (id: string) => void;
   setProjection: (p: "mercator" | "globe") => void;
   setGlobeAtmosphere: (v: boolean) => void;
   setGlobeStarfield: (v: boolean) => void;
@@ -190,6 +193,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   pitch: 0,
 
   activeBasemapId: "carto-dark",
+  cesiumBasemapId: null,
   basemaps: [],
   projection: "mercator",
   globeAtmosphere: true,
@@ -263,6 +267,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setBasemaps: (basemaps) => set({ basemaps }),
 
   setActiveBasemap: (id) => set({ activeBasemapId: id }),
+  setCesiumBasemap: (id) => set({ cesiumBasemapId: id }),
 
   setProjection: (projection) => set({ projection }),
 
@@ -301,6 +306,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     longitude: s.longitude, latitude: s.latitude, zoom: s.zoom,
     bearing: s.bearing, pitch: s.pitch,
     activeBasemapId: s.activeBasemapId,
+    cesiumBasemapId: s.cesiumBasemapId,
     projection: s.projection,
     globeAtmosphere: s.globeAtmosphere,
     globeStarfield: s.globeStarfield,

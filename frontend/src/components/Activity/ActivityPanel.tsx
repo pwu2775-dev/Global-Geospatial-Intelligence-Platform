@@ -20,10 +20,10 @@ const SOURCE_ZH: Record<FeedSourceKey, string> = {
 };
 
 const KIND_META: Record<FeedEvent["kind"], { icon: typeof Plus; label: string; color: string }> = {
-  added: { icon: Plus, label: "新增", color: "#3f8ce8" },
-  upgraded: { icon: ArrowUp, label: "升级", color: "#e8443a" },
-  downgraded: { icon: ArrowDown, label: "降级", color: "#2fc47a" },
-  removed: { icon: XIcon, label: "消失", color: "#8a8a8a" },
+  added: { icon: Plus, label: "新增", color: "var(--info)" },
+  upgraded: { icon: ArrowUp, label: "升级", color: "var(--critical)" },
+  downgraded: { icon: ArrowDown, label: "降级", color: "var(--normal)" },
+  removed: { icon: XIcon, label: "消失", color: "var(--text-3)" },
 };
 
 const FILTERS: { id: FeedSourceKey | "all"; label: string }[] = [

@@ -59,6 +59,15 @@
 .city-watch-note { color: var(--text-3); font-size: 10px; line-height: 1.7; margin-top: 12px; }
 .city-watch-close { display: flex; border: 0; background: transparent; color: var(--text-3); cursor: pointer; padding: 3px; }
 .city-watch-popup button:disabled { opacity: .45; cursor: default; }
+:root[data-theme="light"] .city-watch-detail { --city-card-dark: #fafbfd; }
+:root[data-theme="light"] .city-watch-landmark { filter: saturate(.75) brightness(1.03); }
+:root[data-theme="light"] .city-watch-hero::after { background: linear-gradient(90deg, rgba(250,251,253,.94) 0%, rgba(250,251,253,.82) 42%, rgba(250,251,253,.12) 100%), linear-gradient(180deg, rgba(250,251,253,.05) 0%, rgba(250,251,253,.08) 55%, rgba(250,251,253,.55) 82%, var(--city-card-dark) 100%); }
+:root[data-theme="light"] .city-watch-hero-content { text-shadow: 0 1px 5px rgba(255,255,255,.8); }
+:root[data-theme="light"] .city-watch-hero-content .city-watch-time,
+:root[data-theme="light"] .city-watch-hero-content strong { color: var(--text-1); }
+:root[data-theme="light"] .city-watch-hero-content .city-watch-date,
+:root[data-theme="light"] .city-watch-hero-content small,
+:root[data-theme="light"] .city-watch-hero-content .city-watch-zone { color: #344253; }
 .city-watch-bar button:focus-visible, .city-watch-popup button:focus-visible, .city-watch-popup input:focus-visible { outline: 1px solid var(--accent-hi); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .city-watch-popup { animation: none; } }
 @media (max-width: 1600px) { .ggip-header--cities .header-cursor { display: none; } .header-city-slot { margin: 0 9px; } }

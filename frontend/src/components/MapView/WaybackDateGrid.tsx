@@ -189,7 +189,7 @@ export default function WaybackDateGrid() {
       <div style={{
         position: "absolute", top: 64, left: "50%", transform: "translateX(-50%)", zIndex: 5,
         pointerEvents: "none", fontSize: 10, color: "var(--text-2)",
-        background: "rgba(6,12,20,0.85)", border: "1px solid var(--border, #2a2a2a)", padding: "4px 10px",
+        background: "var(--bg-1)", border: "1px solid var(--border, #2a2a2a)", padding: "4px 10px",
       }}>
         拍摄日期网格只在正俯视、不旋转、平面模式下可用——当前有俯仰角/旋转或处于三维地球，恢复默认视角再看
       </div>
@@ -209,7 +209,7 @@ export default function WaybackDateGrid() {
         }}>
           <span style={{
             fontSize: 10, fontFamily: "var(--font-mono, monospace)",
-            color: "var(--text-1, #e8e8e8)", background: "rgba(6,12,20,0.85)",
+            color: "var(--text-1, #e8e8e8)", background: "var(--bg-1)",
             border: "1px solid var(--border, #2a2a2a)", padding: "1px 5px", whiteSpace: "nowrap",
           }}>
             {c.loading ? "查询中…" : (c.date || "无数据")}

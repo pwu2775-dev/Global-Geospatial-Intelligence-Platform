@@ -24,7 +24,7 @@ function buildMarkerEl(label: string): HTMLElement {
         <circle cx="11" cy="11" r="3.5" fill="var(--accent-hi, #44ff88)"/>
       </svg>
       <span style="display:inline-block; margin-top:2px; padding:1px 5px; font-size:9px; font-family:var(--font-mono,monospace);
-        color:var(--text-1,#e8e8e8); background:rgba(6,12,20,0.92); border:1px solid var(--border,#2a2a2a);
+        color:var(--text-1,#e8e8e8); background:var(--bg-1); border:1px solid var(--border,#2a2a2a);
         white-space:nowrap; max-width:160px; overflow:hidden; text-overflow:ellipsis;">${esc(label)}</span>
     </div>
   `;

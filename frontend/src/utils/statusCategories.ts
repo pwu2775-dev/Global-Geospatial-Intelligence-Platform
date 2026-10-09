@@ -11,7 +11,7 @@ export interface StatusResp {
   checked_at: number;
 }
 
-export const STATUS_COLOR: Record<string, string> = { up: "#44ff88", slow: "#ffaa00", down: "#ff4444" };
+export const STATUS_COLOR: Record<string, string> = { up: "var(--live)", slow: "var(--elevated)", down: "var(--critical)" };
 export const STATUS_LABEL: Record<string, string> = { up: "正常", slow: "缓慢", down: "中断" };
 
 export const CAT_ZH: Record<string, string> = {

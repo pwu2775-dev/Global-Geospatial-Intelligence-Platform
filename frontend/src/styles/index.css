@@ -48,6 +48,12 @@
   --overlay-medium:rgba(255,255,255,0.10);
   --shadow:        0 4px 20px rgba(0,0,0,0.6);
   --shadow-sm:     0 1px 6px rgba(0,0,0,0.5);
+  --panel-bg:      #0c0c0c;
+  --status-bg:     rgba(5,10,20,0.92);
+  --control-track: #222222;
+  --scrollbar:     #333333;
+  --scrollbar-hover: #555555;
+  --on-accent:     #0a0a0a;
 
   /* 字体（等宽主导，战术终端质感） */
   --font-mono: 'Cascadia Code', 'JetBrains Mono', 'SF Mono', 'Consolas', 'DejaVu Sans Mono', monospace;
@@ -166,15 +172,15 @@ html, body, #root {
 /* ── 滚动条 ─── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #333; border-radius: 0; }
-::-webkit-scrollbar-thumb:hover { background: #555; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
 
 /* ── 拨动开关 ─── */
 .toggle-switch { position: relative; display: inline-block; width: 28px; height: 15px; flex-shrink: 0; }
 .toggle-switch input { opacity: 0; width: 0; height: 0; }
 .toggle-slider {
   position: absolute; cursor: pointer; inset: 0;
-  background: #222; border: 1px solid var(--border-strong);
+  background: var(--control-track); border: 1px solid var(--border-strong);
   transition: all 0.15s;
 }
 .toggle-slider::before {
@@ -232,4 +238,18 @@ html, body, #root {
 
   --accent-hi:  var(--live);              /* 激活/重点 → 磷光绿 */
   --accent-dim: rgba(68, 255, 136, 0.10);
+  --bg-3:       var(--surface-hover);
+  --surface-2:  var(--bg-2);
+  --danger:     var(--critical);
 }
+
+/* Native controls and portal content inherit the same theme as the workspace. */
+button, input, select, textarea { font-family: inherit; }
+input, select, textarea { accent-color: var(--accent-hi); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+:root[data-theme="light"] { scrollbar-color: var(--scrollbar) var(--bg-2); }
+:root[data-theme="light"] .maplibregl-ctrl-icon { filter: none; }
+:root[data-theme="light"] .maplibregl-ctrl-attrib { background: var(--bg-1); color: var(--text-2); }
+:root[data-theme="light"] .maplibregl-ctrl-attrib a { color: var(--text-2); }
+:root[data-theme="light"] button:disabled { opacity: .65; }

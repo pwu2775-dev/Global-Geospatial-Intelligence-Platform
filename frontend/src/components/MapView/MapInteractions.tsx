@@ -687,7 +687,7 @@ export default function MapInteractions() {
               useMapStore.getState().setMeasureMode("off");
             }}
             style={{
-              border: "1px solid var(--live)", background: "rgba(68,255,136,0.14)", color: "var(--live)",
+              border: "1px solid var(--live)", background: "var(--accent-dim)", color: "var(--live)",
               fontSize: 11, padding: "2px 8px", cursor: "pointer", fontFamily: "var(--font-mono)",
             }}
           >存为标绘</button>

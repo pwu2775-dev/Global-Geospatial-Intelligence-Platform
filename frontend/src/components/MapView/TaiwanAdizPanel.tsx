@@ -6,7 +6,7 @@
 import { useTaiwanAdizStore, type AdizTotals } from "../../store/taiwanAdizStore";
 
 const chip = (on: boolean): React.CSSProperties => ({
-  border: `1px solid ${on ? "var(--live)" : "var(--border)"}`, background: on ? "rgba(68,255,136,0.14)" : "transparent",
+  border: `1px solid ${on ? "var(--live)" : "var(--border)"}`, background: on ? "var(--accent-dim)" : "transparent",
   color: on ? "var(--live)" : "var(--text-2)", fontSize: 10, padding: "2px 8px", cursor: "pointer", borderRadius: 3,
 });
 const dateInput: React.CSSProperties = {
@@ -79,8 +79,8 @@ export default function TaiwanAdizPanel() {
       </div>
 
       {s.loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>加载中…</div>}
-      {s.error && <div role="alert" style={{ fontSize: 10, color: "#ff8a80", marginTop: 6 }}>{s.error}</div>}
-      {meta?.stale && <div style={{ fontSize: 10, color: "#ffcc66", marginTop: 6 }}>数据源暂不可达，显示的是缓存的旧数据</div>}
+      {s.error && <div role="alert" style={{ fontSize: 10, color: "var(--critical)", marginTop: 6 }}>{s.error}</div>}
+      {meta?.stale && <div style={{ fontSize: 10, color: "var(--amber)", marginTop: 6 }}>数据源暂不可达，显示的是缓存的旧数据</div>}
       {totals && <Totals t={totals} />}
       {activity && activity.features.length === 0 && !s.loading && (
         <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>所选日期没有可显示的图形（当日通报可能未附示意图）</div>

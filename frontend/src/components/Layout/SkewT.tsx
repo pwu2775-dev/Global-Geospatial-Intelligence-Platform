@@ -167,10 +167,10 @@ export default function SkewT({ surface, levels, fillHeight }: {
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px", fontSize: 9, color: "var(--text-3)", marginBottom: 6 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#f8704a" strokeWidth={1.6} /></svg>温度
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="var(--high)" strokeWidth={1.6} /></svg>温度
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#3ea0e8" strokeWidth={1.6} /></svg>露点
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="var(--info)" strokeWidth={1.6} /></svg>露点
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
           <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#5ec87a" strokeWidth={1.6} /></svg>地面气块干绝热线
@@ -219,13 +219,13 @@ export default function SkewT({ surface, levels, fillHeight }: {
                 fill="var(--text-3)" fontFamily="var(--font-mono)">{t}°</text>
             ))}
             {/* 露点/温度曲线 */}
-            {dewPath && <path d={`M${dewPath}`} fill="none" stroke="#3ea0e8" strokeWidth={1.6} />}
-            <path d={`M${tempPath}`} fill="none" stroke="#f8704a" strokeWidth={1.8} />
+            {dewPath && <path d={`M${dewPath}`} fill="none" stroke="var(--info)" strokeWidth={1.6} />}
+            <path d={`M${tempPath}`} fill="none" stroke="var(--high)" strokeWidth={1.8} />
             {/* 数据点 */}
             {allPoints.map((p, i) => {
               const y = pressureToY(p.pressure_hpa, geom);
               return (
-                <circle key={i} cx={skewedX(p.temp_c as number, y, geom)} cy={y} r={1.6} fill="#f8704a" />
+                <circle key={i} cx={skewedX(p.temp_c as number, y, geom)} cy={y} r={1.6} fill="var(--high)" />
               );
             })}
             {/* 悬停十字线 + 曲线上的读数点 */}
@@ -233,10 +233,10 @@ export default function SkewT({ surface, levels, fillHeight }: {
               <>
                 <line x1={0} y1={hoverY} x2={plotW} y2={hoverY} stroke="var(--text-1)" strokeWidth={1} strokeDasharray="2,2" opacity={0.55} />
                 {hv?.temp_c != null && (
-                  <circle cx={skewedX(hv.temp_c, hoverY, geom)} cy={hoverY} r={2.6} fill="none" stroke="#f8704a" strokeWidth={1.4} />
+                  <circle cx={skewedX(hv.temp_c, hoverY, geom)} cy={hoverY} r={2.6} fill="none" stroke="var(--high)" strokeWidth={1.4} />
                 )}
                 {hv?.dewpoint_c != null && (
-                  <circle cx={skewedX(hv.dewpoint_c, hoverY, geom)} cy={hoverY} r={2.6} fill="none" stroke="#3ea0e8" strokeWidth={1.4} />
+                  <circle cx={skewedX(hv.dewpoint_c, hoverY, geom)} cy={hoverY} r={2.6} fill="none" stroke="var(--info)" strokeWidth={1.4} />
                 )}
               </>
             )}
@@ -286,8 +286,8 @@ export default function SkewT({ surface, levels, fillHeight }: {
               padding: "4px 7px", fontSize: 10, lineHeight: 1.5, color: "var(--text-1)",
               whiteSpace: "nowrap", boxShadow: "0 2px 10px rgba(0,0,0,0.4)", fontFamily: "var(--font-mono)",
             }}>
-              <div style={{ color: "#f8704a" }}>温度 {hv.temp_c != null ? hv.temp_c.toFixed(1) + "°C" : "—"}</div>
-              <div style={{ color: "#3ea0e8" }}>露点 {hv.dewpoint_c != null ? hv.dewpoint_c.toFixed(1) + "°C" : "—"}</div>
+              <div style={{ color: "var(--high)" }}>温度 {hv.temp_c != null ? hv.temp_c.toFixed(1) + "°C" : "—"}</div>
+              <div style={{ color: "var(--info)" }}>露点 {hv.dewpoint_c != null ? hv.dewpoint_c.toFixed(1) + "°C" : "—"}</div>
             </div>
           </>
         )}

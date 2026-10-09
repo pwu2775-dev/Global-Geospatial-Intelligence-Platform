@@ -10,14 +10,14 @@ const GROUPS: { title: string; items: readonly (readonly [string, string])[] }[]
   { title: "边界与影像", items: [["admin-countries", "国界线"], ["admin-eez", "海上边界（EEZ）"], ["osint-fires", "活动火点"], ["night-lights", "夜光"], ["weather-sea-ice", "海冰浓度"]] },
 ];
 const BASEMAPS = [
-  ["carto-dark", "深灰底图"], ["carto-positron", "浅灰底图"], ["carto-voyager", "街道底图"],
-  ["esri-satellite", "卫星影像"], ["osm-standard", "OpenStreetMap"],
+  ["carto-dark", "Esri World Dark Gray Canvas"], ["carto-positron", "Esri World Light Gray Canvas"], ["carto-voyager", "Esri World Street Map"],
+  ["esri-satellite", "EOX Sentinel-2 cloudless 2024 + Esri World Imagery"], ["osm-standard", "OpenStreetMap Standard"],
 ] as const;
 
-/** 只展示已接入三维的控制，共用状态但不挂载二维图层。 */
+/** 图层开关共用，底图独立保存；不挂载二维图层。 */
 export default function CesiumControls() {
   const layers = useMapStore((s) => s.activeLayerIds);
-  const basemap = useMapStore((s) => s.activeBasemapId);
+  const basemap = useMapStore((s) => s.cesiumBasemapId ?? s.activeBasemapId);
   const stems = useMapStore((s) => s.acShowStems);
   const clouds = useMapStore((s) => s.cesiumClouds);
   const sun = useMapStore((s) => s.cesiumSun);
@@ -28,12 +28,13 @@ export default function CesiumControls() {
       <div className="cesium-controls-body">
       <p style={{ color: "var(--text-3)", fontSize: 11, margin: "4px 0" }}>实验性工作区 · 仅支持下列图层</p>
       <label style={{ display: "block", margin: "12px 0" }}>三维底图
-        <select aria-label="三维底图" value={spec.id === "maptiler-satellite" ? "esri-satellite" : spec.id}
-          onChange={(e) => useMapStore.getState().setActiveBasemap(e.target.value)}
+        <select aria-label="三维底图" value={["maptiler-satellite", "satellite-global-hd"].includes(spec.id) ? "esri-satellite" : spec.id}
+          onChange={(e) => useMapStore.getState().setCesiumBasemap(e.target.value)}
           style={{ width: "100%", marginTop: 6, background: "var(--bg-1)", color: "var(--text-1)", padding: 6 }}>
           {BASEMAPS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
+      <p style={{ fontSize: 10, color: "var(--text-3)", overflowWrap: "anywhere" }}>{spec.attribution}</p>
       {GROUPS.map((g) => (
         <details key={g.title} open className="cesium-control-group">
           <summary>{g.title}</summary>

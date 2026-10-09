@@ -171,7 +171,7 @@ function ToolButton<M extends string>({
           borderBottom: roundBottom ? undefined : "none",
           borderTopLeftRadius: roundTop ? 3 : 0, borderTopRightRadius: roundTop ? 3 : 0,
           borderBottomLeftRadius: roundBottom ? 3 : 0, borderBottomRightRadius: roundBottom ? 3 : 0,
-          background: active ? "rgba(68,255,136,0.14)" : "var(--surface)",
+          background: active ? "var(--accent-dim)" : "var(--surface)",
           color: active ? "var(--live)" : "var(--text-dim)",
           cursor: "pointer", padding: 0,
         }}

@@ -225,8 +225,8 @@ export default function MediaPlayer() {
   return (
     <div style={{
       position: "absolute", left: x, top: y, width: w, height: h, zIndex: 40,
-      background: "rgba(6, 11, 20, 0.94)", border: "1px solid var(--border-strong, var(--border))",
-      borderRadius: 4, boxShadow: "0 6px 24px rgba(0,0,0,0.55)", backdropFilter: "blur(14px)",
+      background: "var(--bg-1)", border: "1px solid var(--border-strong, var(--border))",
+      borderRadius: 4, boxShadow: "var(--shadow)", backdropFilter: "blur(14px)",
       overflow: "hidden", display: "flex", flexDirection: "column",
       fontFamily: '"JetBrains Mono", "Cascadia Code", "Consolas", monospace',
     }}>
@@ -237,10 +237,10 @@ export default function MediaPlayer() {
           display: "flex", alignItems: "center", gap: 7, padding: "6px 8px", flexShrink: 0,
           borderBottom: "1px solid var(--border-2, var(--border))",
           cursor: pinned ? "default" : "move", userSelect: "none",
-          background: "rgba(255,255,255,0.03)",
+          background: "var(--overlay-light)",
         }}
       >
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke={isTv ? "#5ab0ff" : "#44ff88"} strokeWidth="1.3" style={{ flexShrink: 0 }}>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke={isTv ? "var(--info)" : "var(--live)"} strokeWidth="1.3" style={{ flexShrink: 0 }}>
           {isTv
             ? <><rect x="1.5" y="3" width="13" height="9" rx="1" /><path d="M6 14.5 L10 14.5" /></>
             : <><circle cx="8" cy="9" r="4.5" /><path d="M8 4.5 L13 2" /></>}
@@ -261,7 +261,7 @@ export default function MediaPlayer() {
       </div>
 
       {/* 舞台：电视=视频；电台=台标卡片 */}
-      <div ref={stageRef} style={{ flex: 1, minHeight: 0, position: "relative", background: "#000", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div ref={stageRef} style={{ flex: 1, minHeight: 0, position: "relative", background: isTv ? "#000" : "var(--bg-0)", display: "flex", alignItems: "center", justifyContent: "center" }}>
         {isTv ? (
           <video
             key="tv"
@@ -288,7 +288,7 @@ export default function MediaPlayer() {
                 {now.favicon
                   ? <img src={now.favicon} alt="" width={icon} height={icon} style={{ objectFit: "cover" }}
                       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-                  : <svg width={icon * 0.46} height={icon * 0.46} viewBox="0 0 16 16" fill="none" stroke="#44ff88" strokeWidth="1.1"><circle cx="8" cy="9" r="4.5" /><path d="M8 4.5 L13 2" /><circle cx="8" cy="9" r="1.2" fill="#44ff88" /></svg>}
+                  : <svg width={icon * 0.46} height={icon * 0.46} viewBox="0 0 16 16" fill="none" stroke="var(--live)" strokeWidth="1.1"><circle cx="8" cy="9" r="4.5" /><path d="M8 4.5 L13 2" /><circle cx="8" cy="9" r="1.2" fill="var(--live)" /></svg>}
               </div>
               <div style={{ fontSize: font, lineHeight: 1.35, color: status === "error" ? "var(--red, #ff5a5a)" : "var(--text-3)",
                 whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -300,7 +300,7 @@ export default function MediaPlayer() {
         {/* 电视缓冲/错误提示（叠加） */}
         {isTv && (status === "loading" || status === "error") && (
           <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 10, color: status === "error" ? "var(--red, #ff5a5a)" : "var(--text-2)",
+            fontSize: 10, color: status === "error" ? "#ffb4b4" : "#ffffff",
             background: "rgba(0,0,0,0.35)", textAlign: "center", padding: 10 }}>
             {status === "error" ? errMsg : "缓冲中…"}
           </div>
@@ -316,7 +316,7 @@ export default function MediaPlayer() {
             : <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2 L13 8 L4 14 Z" /></svg>}
         </button>
         {/* 收藏 */}
-        <button onClick={() => toggleFavorite(now)} title={fav ? "取消收藏" : "加入收藏"} style={{ ...iconBtn, color: fav ? "#ffce4a" : "var(--text-2)", borderColor: fav ? "#ffce4a" : "var(--border-2, var(--border))" }}>
+        <button onClick={() => toggleFavorite(now)} title={fav ? "取消收藏" : "加入收藏"} style={{ ...iconBtn, color: fav ? "var(--amber)" : "var(--text-2)", borderColor: fav ? "var(--amber)" : "var(--border-2, var(--border))" }}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.2">
             <path d="M8 1.7 L10 6 L14.5 6.3 L11 9.3 L12.2 13.8 L8 11.2 L3.8 13.8 L5 9.3 L1.5 6.3 L6 6 Z" />
           </svg>
@@ -325,11 +325,11 @@ export default function MediaPlayer() {
         {/* 播放时间线（右端=实时；有 DVR 窗口时可拖动定位） */}
         <div onMouseDown={onTimelineDown} title={tl.seekable ? "拖动定位（右端为直播）" : "直播中"}
           style={{ flex: 1, position: "relative", height: 16, display: "flex", alignItems: "center", cursor: tl.seekable ? "pointer" : "default" }}>
-          <div style={{ position: "absolute", left: 0, right: 0, height: 4, borderRadius: 2, background: "rgba(255,255,255,0.14)" }} />
+          <div style={{ position: "absolute", left: 0, right: 0, height: 4, borderRadius: 2, background: "var(--control-track)" }} />
           <div style={{ position: "absolute", left: 0, width: `${frac * 100}%`, height: 4, borderRadius: 2, background: "var(--live, #44ff88)" }} />
           {tl.seekable && (
             <div style={{ position: "absolute", left: `${frac * 100}%`, width: 11, height: 11, marginLeft: -5.5,
-              borderRadius: "50%", background: "#fff", boxShadow: "0 0 3px rgba(0,0,0,0.6)" }} />
+              borderRadius: "50%", background: "var(--text-1)", boxShadow: "var(--shadow-sm)" }} />
           )}
         </div>
 
@@ -342,8 +342,8 @@ export default function MediaPlayer() {
         {/* 直播徽标：亮=已在直播边缘；暗=落后，点击回到直播 */}
         <button onClick={goLive} title={atLive ? "直播中" : "回到直播"} disabled={atLive}
           style={{ display: "flex", alignItems: "center", gap: 3, flexShrink: 0, background: "transparent", border: "none",
-            cursor: atLive ? "default" : "pointer", padding: "0 2px", color: atLive ? "#ff5a5a" : "var(--text-3)" }}>
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: atLive ? "#ff5a5a" : "var(--text-3)" }} />
+            cursor: atLive ? "default" : "pointer", padding: "0 2px", color: atLive ? "var(--critical)" : "var(--text-3)" }}>
+          <span style={{ width: 6, height: 6, borderRadius: "50%", background: atLive ? "var(--critical)" : "var(--text-3)" }} />
           <span style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: "0.06em" }}>LIVE</span>
         </button>
 

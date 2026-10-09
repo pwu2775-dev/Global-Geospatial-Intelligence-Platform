@@ -262,7 +262,7 @@ export default function SearchBox() {
                 </div>
                 <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2, letterSpacing: "0.04em" }}>
                   {resultTypeLabel(place.place_type, place.category)} · {place.lat.toFixed(4)}, {place.lon.toFixed(4)}
-                  {place.is_disaster && <span style={{ marginLeft: 6, color: "#ff8a55", border: "1px solid #9b4b32", padding: "1px 3px" }}>灾害标注</span>}
+                  {place.is_disaster && <span style={{ marginLeft: 6, color: "var(--high)", border: "1px solid #9b4b32", padding: "1px 3px" }}>灾害标注</span>}
                 </div>
               </button>
             );

@@ -41,15 +41,15 @@ function localTime(iso: string): string {
 
 const STATE_META: Record<DatasetState, { label: string; color: string }> = {
   absent: { label: "未下载", color: "var(--text-3)" },
-  ready: { label: "已就绪", color: "#4ade80" },
+  ready: { label: "已就绪", color: "var(--normal)" },
   downloading: { label: "下载中", color: "var(--accent-hi, #60a5fa)" },
-  building: { label: "构建中", color: "#fbbf24" },
-  error: { label: "出错", color: "#f87171" },
+  building: { label: "构建中", color: "var(--amber)" },
+  error: { label: "出错", color: "var(--critical)" },
 };
 
 const btn = (primary = false, danger = false): CSSProperties => ({
   padding: "4px 9px", fontSize: 10.5, cursor: "pointer", background: primary ? "var(--accent-dim)" : "transparent",
-  color: danger ? "#f87171" : primary ? "var(--accent-hi)" : "var(--text-2)",
+  color: danger ? "var(--critical)" : primary ? "var(--accent-hi)" : "var(--text-2)",
   border: `1px solid ${danger ? "#f8717166" : "var(--border-2)"}`,
 });
 
@@ -64,8 +64,8 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
 
 function UpdateStatus({ d }: { d: LocalDataset }) {
   if (!d.exists) return <span style={{ color: "var(--text-3)" }}>—</span>;
-  if (d.update_available === true) return <span data-testid="upd-true" style={{ color: "#fbbf24" }}>有可用更新</span>;
-  if (d.update_available === false) return <span data-testid="upd-false" style={{ color: "#4ade80" }}>已是最新</span>;
+  if (d.update_available === true) return <span data-testid="upd-true" style={{ color: "var(--amber)" }}>有可用更新</span>;
+  if (d.update_available === false) return <span data-testid="upd-false" style={{ color: "var(--normal)" }}>已是最新</span>;
   return <span data-testid="upd-null" style={{ color: "var(--text-3)" }}>未检查</span>;
 }
 
@@ -75,7 +75,7 @@ function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: Data
   return (
     <div style={{ marginTop: 6 }}>
       {building ? (
-        <div style={{ fontSize: 10.5, color: "#fbbf24" }}>正在构建索引{p?.message ? `：${p.message}` : "…"}</div>
+        <div style={{ fontSize: 10.5, color: "var(--amber)" }}>正在构建索引{p?.message ? `：${p.message}` : "…"}</div>
       ) : (
         <>
           <div
@@ -107,7 +107,7 @@ function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: Data
  */
 function RegionProgress({ p, state }: { p: DatasetProgress | undefined; state: DatasetState }) {
   return (
-    <div style={{ marginTop: 6, fontSize: 10.5, color: state === "building" ? "#fbbf24" : "var(--accent-hi, #60a5fa)" }}>
+    <div style={{ marginTop: 6, fontSize: 10.5, color: state === "building" ? "var(--amber)" : "var(--accent-hi, #60a5fa)" }}>
       {p?.message || (state === "building" ? "正在构建索引…" : "正在取数…")}
     </div>
   );
@@ -142,7 +142,7 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       </div>
       {d.description && <div style={{ fontSize: 10, color: "var(--text-3)", margin: "3px 0 5px", overflowWrap: "anywhere" }}>{d.description}</div>}
       {big && !d.exists && (
-        <div style={{ fontSize: 10, color: "#fbbf24", marginBottom: 5 }}>
+        <div style={{ fontSize: 10, color: "var(--amber)", marginBottom: 5 }}>
           下载量级大(约 {d.approx_download_mb} MB)，首次构建索引需要几分钟，请保持面板打开。
         </div>
       )}
@@ -163,7 +163,7 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       <Row k="更新状态"><UpdateStatus d={d} /></Row>
       <Row k="上次检查">{d.last_checked_at ? `${localTime(d.last_checked_at)}（${relativeTime(d.last_checked_at)}）` : "从未检查"}</Row>
       {isRegion && d.exists && d.warning && (
-        <div role="note" style={{ fontSize: 9.5, color: "#fbbf24", marginTop: 4, lineHeight: 1.6 }}>注意：{d.warning}</div>
+        <div role="note" style={{ fontSize: 9.5, color: "var(--amber)", marginTop: 4, lineHeight: 1.6 }}>注意：{d.warning}</div>
       )}
       {isRegion && d.exists && d.update_available === null && d.update_reason && (
         // 派生数据无法判断更新时的原因要如实展示，不能只留一个"未检查"让人以为是没点
@@ -173,7 +173,7 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       {busy && (isRegion
         ? <RegionProgress p={progress} state={d.state} />
         : <ProgressBar p={progress} state={d.state} />)}
-      {err && <div role="alert" style={{ fontSize: 10.5, color: "#f87171", marginTop: 5, overflowWrap: "anywhere" }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 10.5, color: "var(--critical)", marginTop: 5, overflowWrap: "anywhere" }}>{err}</div>}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
         {!d.exists && (
@@ -194,7 +194,7 @@ function DatasetCard({ d }: { d: LocalDataset }) {
         )}
         {d.exists && confirmDel && (
           <>
-            <span style={{ fontSize: 10.5, color: "#f87171", alignSelf: "center" }}>确认删除本地数据？</span>
+            <span style={{ fontSize: 10.5, color: "var(--critical)", alignSelf: "center" }}>确认删除本地数据？</span>
             <button aria-label={`确认删除 ${d.name}`} style={btn(false, true)} onClick={() => { setConfirmDel(false); remove(d.id); }}>确认</button>
             <button aria-label="取消删除" style={btn()} onClick={() => setConfirmDel(false)}>取消</button>
           </>
@@ -220,12 +220,12 @@ function onlineKeyState(d: LocalDataset): { label: string; color: string; hint: 
   const env = d.key_source ? KEY_SOURCE_ENV[d.key_source] : undefined;
   if (check()) {
     return {
-      label: "密钥已配置", color: "#4ade80",
+      label: "密钥已配置", color: "var(--normal)",
       hint: "已配置不代表当前一定可用；某把密钥失效或额度耗尽时，地图会自动回退到免密钥底图",
     };
   }
   return {
-    label: "密钥未配置", color: "#fbbf24",
+    label: "密钥未配置", color: "var(--amber)",
     hint: env ? `未配置 ${env} 时这块底图在底图切换器中不可用` : "未配置密钥时这块底图在底图切换器中不可用",
   };
 }
@@ -347,7 +347,7 @@ export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } =
           <button aria-label="刷新" disabled={loading} style={btn()} onClick={() => load()}>{loading ? "刷新中…" : "刷新"}</button>
         </div>
       </div>
-      {error && <div role="alert" style={{ fontSize: 11, color: "#f87171", marginBottom: 8, overflowWrap: "anywhere" }}>{error}</div>}
+      {error && <div role="alert" style={{ fontSize: 11, color: "var(--critical)", marginBottom: 8, overflowWrap: "anywhere" }}>{error}</div>}
       {!error && loading && filteredDatasets.length === 0 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>加载中…</div>}
       {activeGroups.map((g) => {
         const items = filteredDatasets.filter((d) => d.group === g.key);

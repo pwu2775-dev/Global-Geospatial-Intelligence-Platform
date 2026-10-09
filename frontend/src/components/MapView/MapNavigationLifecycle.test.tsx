@@ -101,6 +101,7 @@ describe("MapView teardown", () => {
         layers: [{ id: "rt", type: "raster", source: "rt" }],
       });
       expect(map.options.style.sources.rt.tiles[0]).toContain("World_Imagery");
+      expect(map.options.style.sources.rt.tiles[0]).toContain("blankTile=false");
       expect(map.setStyle).not.toHaveBeenCalled();
       expect(useMapStore.getState().activeBasemapId).toBe("esri-satellite");
     } finally {

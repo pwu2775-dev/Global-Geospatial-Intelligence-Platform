@@ -62,7 +62,7 @@ function FavoritesMenu() {
           style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform 0.12s", flexShrink: 0 }}>
           <path d="M2,3.5 L5,6.5 L8,3.5" />
         </svg>
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="#ffce4a" stroke="#ffce4a" strokeWidth="1">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="var(--amber)" stroke="var(--amber)" strokeWidth="1">
           <path d="M8 1.7 L10 6 L14.5 6.3 L11 9.3 L12.2 13.8 L8 11.2 L3.8 13.8 L5 9.3 L1.5 6.3 L6 6 Z" />
         </svg>
         <span style={{ flex: 1, fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--text-2)" }}>收藏</span>
@@ -309,7 +309,7 @@ function MediaRow({ active, logo, title, sub, onPlay, onToggleFav, fav, square }
       {onToggleFav && (
         <button onClick={(e) => { e.stopPropagation(); onToggleFav(); }} title={fav ? "取消收藏" : "加入收藏"}
           style={{ flexShrink: 0, background: "transparent", border: "none", cursor: "pointer", padding: 2,
-            color: fav ? "#ffce4a" : "var(--text-3)", display: "flex" }}>
+            color: fav ? "var(--amber)" : "var(--text-3)", display: "flex" }}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.2">
             <path d="M8 1.7 L10 6 L14.5 6.3 L11 9.3 L12.2 13.8 L8 11.2 L3.8 13.8 L5 9.3 L1.5 6.3 L6 6 Z" />
           </svg>

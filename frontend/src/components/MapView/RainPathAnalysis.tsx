@@ -67,7 +67,7 @@ function Profile({ a, onHover, height }: { a: RainAnalysis; onHover: (i: number 
           </g>
         ))}
         <path d={`${d}L${x(km[km.length - 1])},${y(minE)}L${x(0)},${y(minE)}Z`} fill="rgba(74,179,255,.16)" />
-        <path d={d} fill="none" stroke="#4ab3ff" strokeWidth="1.6" />
+        <path d={d} fill="none" stroke="var(--info)" strokeWidth="1.6" />
         <text x={L} y={H - 5} fontSize="9" fill="var(--text-3)">0 km</text>
         <text x={W - R} y={H - 5} textAnchor="end" fontSize="9" fill="var(--text-3)">{a.totalKm.toFixed(1)} km</text>
         {hi != null && (
@@ -108,7 +108,7 @@ export default function RainPathAnalysis() {
       {() => (
         <div style={{ paddingBottom: 8 }}>
           {progress && progress.stage !== "done" && <div style={{ marginBottom: 8 }}><RainProgress p={progress} /></div>}
-          {error && <div style={{ color: "#ff8a8a", fontSize: 11 }}>{error}</div>}
+          {error && <div style={{ color: "var(--critical)", fontSize: 11 }}>{error}</div>}
           {!result && loading && !error && <div style={muted}>结果出来后这里会显示概览、高程剖面、流经水体与地形分析。</div>}
 
           {result && a && (
@@ -182,7 +182,7 @@ export default function RainPathAnalysis() {
                     <div style={{ ...muted, marginTop: 4 }}>入海口海表温度：<span style={mono}>{context.hydrology.sst.value} {context.hydrology.sst.unit}</span></div>
                   )}
                   <div style={{ ...muted, marginTop: 3 }}>河流水温：无免费的全球开放数据，未提供。{context.hydrology.caveat}</div>
-                  {context.hydrology.notes.map((n) => <div key={n} style={{ ...muted, color: "#e0a050" }}>{n}</div>)}
+                  {context.hydrology.notes.map((n) => <div key={n} style={{ ...muted, color: "var(--amber)" }}>{n}</div>)}
                 </>
               )}
 
@@ -213,7 +213,7 @@ export default function RainPathAnalysis() {
                 坡度/海拔带来自抽稀后的折线，只反映沿程大趋势；水体按 OSM 命名要素就近匹配，可能缺失或误配；大型湖泊（多边形关系）未纳入。<br />
                 {context?.attribution ?? "河名/湖库 © OpenStreetMap contributors (ODbL)；行政区 Nominatim"}
               </div>
-              {[...(result.notes ?? []), ...(context?.notes ?? [])].map((n) => <div key={n} style={{ ...muted, color: "#e0a050" }}>{n}</div>)}
+              {[...(result.notes ?? []), ...(context?.notes ?? [])].map((n) => <div key={n} style={{ ...muted, color: "var(--amber)" }}>{n}</div>)}
             </>
           )}
         </div>

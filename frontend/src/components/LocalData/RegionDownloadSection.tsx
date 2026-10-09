@@ -177,7 +177,7 @@ export default function RegionDownloadSection() {
         <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 6, lineHeight: 1.6 }}>路网：{roadDetailNote(span)}</div>
       )}
       {tooBig && (
-        <div role="alert" style={{ fontSize: 10, color: "#fbbf24", marginBottom: 6, lineHeight: 1.6 }}>
+        <div role="alert" style={{ fontSize: 10, color: "var(--amber)", marginBottom: 6, lineHeight: 1.6 }}>
           选区跨度 {span.toFixed(2)}° 超过 {MAX_SPAN_DEG}° 上限（Overpass 与高程接口的共同限制），请缩小范围后重试。
         </div>
       )}

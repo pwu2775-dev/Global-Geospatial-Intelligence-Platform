@@ -34,8 +34,8 @@ const DAYS_OPTIONS: { id: number; label: string }[] = [
 
 // LL2 status_abbrev 常见取值 → 展示色，未识别的落到默认灰
 const STATUS_COLOR: Record<string, string> = {
-  Go: "#44ff88", TBD: "#ffaa00", TBC: "#ffaa00", Hold: "#ffaa00",
-  "In Flight": "#00d0ff", Success: "#00d0ff", Failure: "#ff4444", "Partial Failure": "#ff8c42",
+  Go: "var(--live)", TBD: "var(--amber)", TBC: "var(--amber)", Hold: "var(--amber)",
+  "In Flight": "var(--info)", Success: "var(--info)", Failure: "var(--critical)", "Partial Failure": "var(--high)",
 };
 
 function fmtNet(net: string | null, kind: Kind): { abs: string; badge: string } {

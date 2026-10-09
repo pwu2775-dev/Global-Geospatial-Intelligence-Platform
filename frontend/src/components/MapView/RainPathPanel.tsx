@@ -24,7 +24,7 @@ export default function RainPathPanel() {
   return (
     <div style={{ marginTop: 6, fontSize: 10, color: "var(--text-2)", display: "flex", flexDirection: "column", gap: 4 }}>
       {progress && progress.stage !== "done" && <RainProgress p={progress} />}
-      {error && <div style={{ color: "#ff8a8a" }}>{error}</div>}
+      {error && <div style={{ color: "var(--critical)" }}>{error}</div>}
       {result && (
         <>
           <div style={row}><span>落点 → 终点高程</span><span style={mono}>{Math.round(result.start_elev_m)} → {Math.round(result.end_elev_m)} m</span></div>

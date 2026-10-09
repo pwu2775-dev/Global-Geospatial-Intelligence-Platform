@@ -85,7 +85,7 @@ function TreasurySection() {
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>
             {debt.date}
             {debt.change != null && (
-              <span style={{ color: debt.change >= 0 ? "#ff6b5a" : "#44cc88", marginLeft: 6 }}>
+              <span style={{ color: debt.change >= 0 ? "var(--critical)" : "var(--normal)", marginLeft: 6 }}>
                 {debt.change >= 0 ? "▲" : "▼"} ${bigNum(Math.abs(debt.change))}
               </span>
             )}
@@ -327,7 +327,7 @@ function Row({ label, value, change, sub }: {
         {change != null && change !== 0 && (
           <span style={{
             fontSize: 9, marginLeft: 5, fontFamily: "var(--font-mono)",
-            color: change > 0 ? "#ff6b5a" : "#44cc88",
+            color: change > 0 ? "var(--critical)" : "var(--normal)",
           }}>{change > 0 ? "▲" : "▼"}{Math.abs(change).toFixed(2)}</span>
         )}
       </div>

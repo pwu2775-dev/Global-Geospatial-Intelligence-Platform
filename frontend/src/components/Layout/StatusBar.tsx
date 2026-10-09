@@ -40,7 +40,7 @@ export default function StatusBar() {
       alignItems: "center",
       justifyContent: "space-between",
       padding: "0 12px 0 calc(var(--sidebar-w) + 12px)",
-      background: "rgba(5, 10, 20, 0.92)",
+      background: "var(--status-bg)",
       borderTop: "1px solid var(--border)",
       backdropFilter: "blur(12px)",
       fontFamily: '"JetBrains Mono", "Cascadia Code", "Consolas", monospace',

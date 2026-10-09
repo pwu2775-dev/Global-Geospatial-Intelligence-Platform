@@ -15,7 +15,7 @@ export default function RainProgress({ p }: { p: P }) {
         <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{pct}%</span>
       </div>
       <div style={{ height: 5, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 3, overflow: "hidden" }}>
-        <div style={{ width: `${pct}%`, height: "100%", background: p.stage === "done" ? "#44ff88" : "#4ab3ff", transition: "width .25s" }} />
+        <div style={{ width: `${pct}%`, height: "100%", background: p.stage === "done" ? "var(--live)" : "var(--info)", transition: "width .25s" }} />
       </div>
       <div style={{ display: "flex", gap: 4, fontSize: 9 }}>
         {STAGE_LABELS.map((s, i) => {
@@ -24,7 +24,7 @@ export default function RainProgress({ p }: { p: P }) {
           return (
             <span key={s.key} style={{
               flex: 1, textAlign: "center", padding: "1px 0", borderRadius: 2,
-              color: done ? "#44ff88" : on ? "#4ab3ff" : "var(--text-3)",
+              color: done ? "var(--live)" : on ? "var(--info)" : "var(--text-3)",
               border: `1px solid ${done ? "rgba(68,255,136,.4)" : on ? "rgba(74,179,255,.5)" : "var(--border)"}`,
             }}>{done ? "✓ " : ""}{s.label}</span>
           );

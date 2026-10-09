@@ -30,7 +30,7 @@ const THEME_CSS = `
 }
 :root[data-theme="light"] .ut-dash {
   --ut-surface: #fcfcfb; --ut-tipbg: #ffffff;
-  --ut-ink: #0b0b0b; --ut-ink2: #52514e; --ut-muted: #898781;
+  --ut-ink: #0b0b0b; --ut-ink2: #52514e; --ut-muted: #61605b;
   --ut-grid: #e1e0d9; --ut-axis: #c3c2b7; --ut-night: #eeede8;
   --ut-s1: #2a78d6; --ut-s2: #eb6834; --ut-s3: #1baf7a; --ut-s4: #eda100;
   --ut-pos: #e34948; --ut-neg: #2a78d6; --ut-mid: #f0efec; --ut-seq: #2a78d6;

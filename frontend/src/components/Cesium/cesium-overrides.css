@@ -39,11 +39,11 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  background: rgba(12,16,19,.94);
+  background: var(--bg-1);
   border: 1px solid var(--border-2);
   color: var(--text-2);
   border-radius: 6px;
-  box-shadow: 0 4px 20px #0005;
+  box-shadow: var(--shadow);
 }
 .cesium-controls > summary {
   position: sticky;
@@ -67,7 +67,7 @@
   padding: 5px;
   border: 1px solid var(--border-2);
   border-radius: 6px;
-  background: rgba(12,16,19,.94);
+  background: var(--bg-1);
 }
 .cesium-navigation button {
   min-width: 34px;

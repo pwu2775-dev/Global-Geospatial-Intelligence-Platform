@@ -90,18 +90,18 @@ export default function StatusTopology() {
     <div>
       {/* 核心链路：前端 —— 后端 API */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-        <NodeBox label="前端" sub="当前浏览器会话" color="#44ff88" />
-        <Connector color={backendUp ? "#44ff88" : failed ? "#ff4444" : UNKNOWN_COLOR} />
+        <NodeBox label="前端" sub="当前浏览器会话" color="var(--live)" />
+        <Connector color={backendUp ? "var(--live)" : failed ? "var(--critical)" : UNKNOWN_COLOR} />
         <NodeBox
           label="后端 API"
           sub={backendUp ? "FastAPI · 可达" : failed ? "无法连接" : "检测中…"}
-          color={backendUp ? "#44ff88" : failed ? "#ff4444" : UNKNOWN_COLOR}
+          color={backendUp ? "var(--live)" : failed ? "var(--critical)" : UNKNOWN_COLOR}
         />
         <Connector color={backendUp ? "var(--border-2)" : UNKNOWN_COLOR} />
       </div>
 
       {failed && (
-        <div style={{ fontSize: 11, color: "#ff4444", textAlign: "center", padding: "8px 0" }}>
+        <div style={{ fontSize: 11, color: "var(--critical)", textAlign: "center", padding: "8px 0" }}>
           无法连接后端，拓扑图无法展开——检查后端进程是否在运行
         </div>
       )}

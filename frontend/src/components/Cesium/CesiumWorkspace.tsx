@@ -3,7 +3,7 @@
 import "./cesiumBase"; // 必须先于 cesium：设置 CESIUM_BASE_URL
 import { useEffect, useRef, useState } from "react";
 import {
-  Cartesian2, Cartesian3, Cartographic, HeadingPitchRange, ImageryLayer, Math as CMath, Matrix4,
+  Cartesian2, Cartesian3, Cartographic, ClockStep, HeadingPitchRange, ImageryLayer, Math as CMath, Matrix4,
   ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, Viewer,
 } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
@@ -78,25 +78,31 @@ export default function CesiumWorkspace() {
   /** 当前底图图层栈（主底图 + 叠加层）及其所属 viewer，切换底图时整套替换（viewer 重建后旧栈作废，见 baseStack） */
   const stackRef = useRef<BaseStackRecord<ImageryLayer> | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const activeBasemapId = useMapStore((s) => s.activeBasemapId);
+  const activeBasemapId = useMapStore((s) => s.cesiumBasemapId ?? s.activeBasemapId);
 
   // 创建 / 销毁 Viewer
   useEffect(() => {
     if (!container) return;
     const ms = useMapStore.getState();
+    const initialBasemap = ms.cesiumBasemapId ?? ms.activeBasemapId;
+    if (ms.cesiumBasemapId === null) ms.setCesiumBasemap(initialBasemap);
     const view: MapLibreView = useEngineStore.getState().cameraHandoff ?? {
       lon: ms.longitude, lat: ms.latitude, zoom: ms.zoom, bearing: ms.bearing, pitch: ms.pitch,
     };
 
     // 完全不依赖 Cesium ion：显式底图、地形用默认椭球、关掉所有会访问 ion 的控件
     const v = new Viewer(container, {
-      baseLayer: makeBaseLayers(ms.activeBasemapId)[0],
+      baseLayer: makeBaseLayers(initialBasemap)[0],
       baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
       navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
       infoBox: false, selectionIndicator: false,
+      shouldAnimate: true,
       requestRenderMode: true,
-      maximumRenderTimeChange: Infinity,
+      // 静止视角每 30 秒更新太阳/星空，不因时间推进强制每帧重绘。
+      maximumRenderTimeChange: 30,
     });
+    // 使用系统当前时间；从后台恢复时直接追上现实时间，不累积计时偏差。
+    v.clock.clockStep = ClockStep.SYSTEM_CLOCK;
     // DPR 不超过 2
     const dpr = window.devicePixelRatio || 1;
     v.useBrowserRecommendedResolution = false;
@@ -193,12 +199,15 @@ export default function CesiumWorkspace() {
     return () => { removeFade(); disposeLook?.(); disposePolar(); };
   }, [viewer, activeBasemapId]);
 
-  // 太阳天体显示开关：太阳本体与其光晕（sunBloom）一起开关
+  // 收敛原生太阳光晕，关闭额外 bloom，避免发绿的光团与夸张六角星芒。
   const cesiumSun = useMapStore((s) => s.cesiumSun);
   useEffect(() => {
     if (!viewer || viewer.isDestroyed()) return;
-    if (viewer.scene.sun) viewer.scene.sun.show = cesiumSun;
-    viewer.scene.sunBloom = cesiumSun;
+    if (viewer.scene.sun) {
+      viewer.scene.sun.show = cesiumSun;
+      viewer.scene.sun.glowFactor = 0.15;
+    }
+    viewer.scene.sunBloom = false;
     viewer.scene.requestRender();
   }, [viewer, cesiumSun]);
 

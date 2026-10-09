@@ -198,7 +198,7 @@ export default function CameraViewer() {
             )}
           </div>
 
-          {error && <div role="alert" style={{ fontSize: 10.5, color: "#f87171", lineHeight: 1.6 }}>{error}</div>}
+          {error && <div role="alert" style={{ fontSize: 10.5, color: "var(--critical)", lineHeight: 1.6 }}>{error}</div>}
 
           {!isLive && (
             <div style={{ flexShrink: 0, borderTop: "1px solid var(--border-2)", paddingTop: 7 }}>
@@ -206,7 +206,7 @@ export default function CameraViewer() {
                 历史影像 <span style={{ color: "var(--text-3)", fontWeight: 400 }}>（{frames.length} 帧）</span>
               </div>
               {nativeNote && (
-                <div style={{ fontSize: 9.5, color: nativeHistory ? "#4ade80" : "var(--text-3)", lineHeight: 1.6, marginBottom: 5 }}>
+                <div style={{ fontSize: 9.5, color: nativeHistory ? "var(--normal)" : "var(--text-3)", lineHeight: 1.6, marginBottom: 5 }}>
                   {nativeNote}
                 </div>
               )}

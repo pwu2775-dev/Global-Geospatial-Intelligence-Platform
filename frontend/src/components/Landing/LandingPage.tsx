@@ -595,7 +595,7 @@ const LANDING_CSS = `
 .ggipl-btn {
   font-family: var(--font-body); font-size: 14px; font-weight: 700; letter-spacing: .06em;
   padding: 12px 28px; cursor: pointer;
-  border: 1px solid var(--live); background: var(--live); color: #0a0a0a;
+  border: 1px solid var(--live); background: var(--live); color: var(--on-accent);
   display: inline-flex; align-items: center; gap: 10px;
   transition: box-shadow .18s, transform .18s;
 }
@@ -619,7 +619,10 @@ const LANDING_CSS = `
   color: var(--text-faint);
 }
 
-.ggipl-rail { position: relative; z-index: 8; background: rgba(10,10,10,.86); backdrop-filter: blur(8px); }
+.ggipl-rail { position: relative; z-index: 8; background: var(--bg-1); backdrop-filter: blur(8px); }
+:root[data-theme="light"] .ggipl-film-fade {
+  background: linear-gradient(90deg, var(--bg) 0%, rgba(238,241,245,.96) 10%, rgba(238,241,245,.80) 22%, rgba(238,241,245,.38) 42%, transparent 64%), linear-gradient(180deg, var(--bg) 0%, transparent 24%, transparent 76%, var(--bg) 100%);
+}
 .ggipl-caps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); }
 /* 11 张卡：6 列排成 6 + 4，最后一张（文字最长的 Cesium 原型）占 2 列补满第二行，不再单独成行 */
 .ggipl-cap:nth-child(6n), .ggipl-cap:last-child { border-right: 0; }

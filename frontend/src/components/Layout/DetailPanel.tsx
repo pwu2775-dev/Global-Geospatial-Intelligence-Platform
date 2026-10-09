@@ -1324,7 +1324,7 @@ export default function DetailPanel() {
       position: "absolute",
       top: "var(--header-h)", right: 0, bottom: "var(--status-h)",
       width: panelWidth, zIndex: 16,
-      background: "#0c0c0c", borderLeft: "1px solid var(--border)",
+      background: "var(--panel-bg)", borderLeft: "1px solid var(--border)",
       // 实色无 backdrop-filter：与左侧边栏同理（Firefox 毛玻璃叠 WebGL 会抖动闪烁）
       transition: resizing ? "none" : "width 0.18s ease",
       display: "flex", flexDirection: "column",

@@ -446,7 +446,7 @@ export default function StreetviewPanel() {
         {showInfo && (
           <div style={{
             position: "absolute", left: 10, top: 10, zIndex: 3, maxWidth: 260,
-            background: "rgba(6, 11, 20, 0.88)", border: "1px solid var(--border-strong)", borderRadius: 3,
+            background: "var(--bg-1)", border: "1px solid var(--border-strong)", borderRadius: 3,
             padding: "8px 10px", fontSize: 10.5, color: "var(--text-1)", backdropFilter: "blur(10px)",
             pointerEvents: "auto",
           }}>
@@ -478,7 +478,7 @@ export default function StreetviewPanel() {
                         style={{
                           padding: "3px 6px", fontSize: 9.5, fontFamily: "var(--font-mono)",
                           border: `1px solid ${active ? "var(--live, #44ff88)" : "var(--border-2, var(--border))"}`,
-                          background: active ? "rgba(68,255,136,0.15)" : "transparent",
+                          background: active ? "var(--accent-dim)" : "transparent",
                           color: active ? "var(--live, #44ff88)" : "var(--text-2)",
                           cursor: active ? "default" : "pointer",
                         }}>

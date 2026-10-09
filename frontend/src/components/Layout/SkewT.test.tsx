@@ -46,10 +46,10 @@ describe("SkewT", () => {
 
   it("温度/露点曲线的折线端点与对应的数据点圆圈完全重合（不该有 6px 的错位）", () => {
     const { container } = render(<SkewT surface={surface} levels={levels()} />);
-    const tempPath = container.querySelector('path[stroke="#f8704a"]')!;
+    const tempPath = container.querySelector('path[stroke="var(--high)"]')!;
     const d = tempPath.getAttribute("d")!;
     // 折线第一个点（allPoints[0]，气压最大即地面）应与地面数据圆圈的 cy 一致
-    const dots = [...container.querySelectorAll('circle[fill="#f8704a"]')];
+    const dots = [...container.querySelectorAll('circle[fill="var(--high)"]')];
     const firstDotCy = Number(dots[0].getAttribute("cy"));
     const firstPathY = Number(d.slice(1).split("L")[0].split(",")[1]); // 去掉开头的 "M"
     // path 坐标经过 toFixed(1) 四舍五入，只需精确到 0.1px（不是要验证浮点精度，
@@ -60,7 +60,7 @@ describe("SkewT", () => {
   it("缺失露点的层不参与露点曲线但不影响温度曲线（不编造数据）", () => {
     const { container } = render(<SkewT surface={surface} levels={levels()} />);
     // 温度曲线的点：5 层 + 地面 = 6 个
-    const tempDots = container.querySelectorAll('circle[fill="#f8704a"]');
+    const tempDots = container.querySelectorAll('circle[fill="var(--high)"]');
     expect(tempDots.length).toBe(6);
   });
 

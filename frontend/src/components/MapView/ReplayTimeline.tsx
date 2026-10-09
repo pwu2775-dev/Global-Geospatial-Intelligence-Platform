@@ -26,7 +26,7 @@ const barStyle: React.CSSProperties = {
   gap: 10,
   padding: "0 12px",
   height: 34,
-  background: "rgba(5, 10, 20, 0.92)",
+  background: "var(--status-bg)",
   borderTop: "1px solid var(--border)",
   backdropFilter: "blur(12px)",
   fontFamily: '"JetBrains Mono", "Cascadia Code", "Consolas", monospace',

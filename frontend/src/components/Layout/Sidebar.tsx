@@ -492,7 +492,7 @@ export default function Sidebar() {
         // 实色 + 无 backdrop-filter：Firefox/WebRender 对「blur 叠加持续重绘的
         // WebGL 画布」存在闪烁类渲染缺陷，侧栏逐帧重采样毛玻璃会出现上下明暗
         // 抖动（--bg-1 本就 96% 不透明，改实色视觉上几乎无差）
-        background: "#0c0c0c",
+        background: "var(--panel-bg)",
         borderRight: "1px solid var(--border)",
       }}>
         {TABS.map((tab) => (
@@ -571,7 +571,7 @@ export default function Sidebar() {
           position: "relative",
           display: "flex",
           flexDirection: "column",
-          background: "#0c0c0c",
+          background: "var(--panel-bg)",
           borderRight: "1px solid var(--border)",
           overflow: "hidden",
         }}>

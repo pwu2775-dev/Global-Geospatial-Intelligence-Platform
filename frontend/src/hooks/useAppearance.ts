@@ -1,6 +1,7 @@
 /** 将外观设置应用到根元素（覆盖 CSS 设计变量 + 页面缩放）。在 App 顶层调用一次。 */
 
 import { useEffect } from "react";
+import { themeAccent } from "../utils/themeContrast";
 import {
   useAppearanceStore, LIGHT_VARS, FONT_VARS, MANAGED_VARS,
 } from "../store/appearanceStore";
@@ -21,6 +22,8 @@ export function useApplyAppearance() {
 
   useEffect(() => {
     const st = document.documentElement.style;
+    document.documentElement.dataset.theme = theme;
+    st.colorScheme = theme;
     // 先清空受管变量与缩放，保证切回默认时恢复 index.css 基线
     MANAGED_VARS.forEach((k) => st.removeProperty(k));
     st.removeProperty("zoom");
@@ -30,10 +33,11 @@ export function useApplyAppearance() {
       for (const [k, v] of Object.entries(LIGHT_VARS)) st.setProperty(k, v);
     }
     // 强调色（重点高亮 / 激活态 / 在线绿）
-    st.setProperty("--live", accent);
-    st.setProperty("--green", accent);
-    st.setProperty("--accent-hi", accent);
-    st.setProperty("--accent-dim", hexToRgba(accent, 0.10));
+    const readableAccent = themeAccent(accent, theme);
+    st.setProperty("--live", readableAccent);
+    st.setProperty("--green", readableAccent);
+    st.setProperty("--accent-hi", readableAccent);
+    st.setProperty("--accent-dim", hexToRgba(readableAccent, 0.10));
     // 字体
     const f = FONT_VARS[font];
     if (f) st.setProperty("--font-body", f);

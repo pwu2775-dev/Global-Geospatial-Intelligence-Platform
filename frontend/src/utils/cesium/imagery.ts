@@ -1,5 +1,5 @@
 /**
- * Cesium 底图映射：mapStore.activeBasemapId -> 栅格瓦片 URL 模板与参数（纯函数，便于测试）。
+ * Cesium 独立底图映射：mapStore.cesiumBasemapId -> 栅格瓦片 URL 模板与参数（纯函数，便于测试）。
  * 只覆盖能直接以 {z}/{x}/{y} 栅格瓦片访问的底图；矢量样式底图（MapLibre style.json）
  * 在 Cesium 里用对应的栅格底图近似（见 SPECS 上方注释），未知 id 一律回退 carto-dark 的近似。
  */
@@ -44,7 +44,7 @@ const ESRI_CANVAS_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors";
 const SAT_POLES = { north: "#1f6473", south: "#f5f8ff" };
 // 卫星底图：EOX「Sentinel-2 cloudless 2024」（10 m 全球无云镶嵌，色调统一无接缝，远中景观感远好于 Esri 的拼接影像）
 // 作主底图，400→150 km 间渐入 Esri World Imagery（城区约 1 m，更锐利），远景不请求近景层。
-// EOX 署名要求见其网站；其免费层的使用条款（疑为非商用）我没能在线核实，上线商用前须自行确认。
+// EOX 2024 为 CC BY-NC-SA 4.0，需保留官方署名；许可见 https://eox.at/2025/03/sentinel-2-cloudless-2024/ 。
 const S2_CLOUDLESS = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg";
 const S2_ATTR = "Sentinel-2 cloudless — https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)";
 const SAT_HYBRID = {
@@ -69,6 +69,7 @@ const SPECS: Record<string, Omit<CesiumImagerySpec, "id">> = {
     maximumLevel: 19, attribution: ESRI_CANVAS_ATTR, poles: { north: "#bbe6f7", south: "#ffffff" },
   },
   "esri-satellite": { ...SAT_HYBRID, poles: SAT_POLES, underlay: SAT_UNDERLAY, groundAtmosphere: true },
+  "satellite-global-hd": { ...SAT_HYBRID, poles: SAT_POLES, underlay: SAT_UNDERLAY, groundAtmosphere: true },
   // MapTiler 卫星需密钥且是矢量混合样式，三维原型统一用免密钥的 Esri 影像
   "maptiler-satellite": { ...SAT_HYBRID, poles: SAT_POLES, underlay: SAT_UNDERLAY, groundAtmosphere: true },
   "osm-standard": {

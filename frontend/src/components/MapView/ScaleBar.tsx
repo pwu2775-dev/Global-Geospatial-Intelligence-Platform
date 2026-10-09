@@ -81,7 +81,7 @@ export default function ScaleBar() {
 
   if (!bar || !showScaleBar) return null;
   const w = bar.w, half = w / 2, q = w / 4;
-  const light = "rgba(222,232,242,0.92)", dark = "rgba(222,232,242,0.10)";
+  const light = "var(--text-1)", dark = "var(--bg-2)";
 
   return (
     <div
@@ -94,13 +94,13 @@ export default function ScaleBar() {
         zIndex: 15,
         pointerEvents: "none",
         padding: "6px 11px 6px",
-        background: "rgba(5, 10, 20, 0.82)",
+        background: "var(--status-bg)",
         border: "1px solid var(--border)",
         borderRadius: 3,
         backdropFilter: "blur(10px)",
         fontFamily: '"JetBrains Mono", "Cascadia Code", "Consolas", monospace',
         color: "var(--text-2)",
-        boxShadow: "0 2px 10px rgba(0,0,0,0.45)",
+        boxShadow: "var(--shadow-sm)",
         transition: "right 0.18s ease",
       }}
     >
@@ -114,7 +114,7 @@ export default function ScaleBar() {
         {/* 明暗相间分段条 */}
         {[0, 1, 2, 3].map((i) => (
           <rect key={i} x={i * q} y={14} width={q} height={7}
-            fill={i % 2 === 0 ? light : dark} stroke="rgba(222,232,242,0.85)" strokeWidth={0.6} />
+            fill={i % 2 === 0 ? light : dark} stroke="var(--text-2)" strokeWidth={0.6} />
         ))}
         {/* 主刻度（0 / 半 / 全，向下延伸）*/}
         {[0, half, w].map((x, i) => (
@@ -122,7 +122,7 @@ export default function ScaleBar() {
         ))}
         {/* 次刻度（四分位）*/}
         {[q, 3 * q].map((x, i) => (
-          <line key={"m" + i} x1={x} x2={x} y1={14} y2={24} stroke="rgba(222,232,242,0.6)" strokeWidth={0.6} />
+          <line key={"m" + i} x1={x} x2={x} y1={14} y2={24} stroke="var(--text-2)" strokeWidth={0.6} />
         ))}
       </svg>
 

@@ -12,6 +12,7 @@ import { skyForProjection } from "../../utils/mapSky";
 import { activeMaptilerKey, advanceMaptilerKey } from "../../utils/maptilerKeys";
 import { styleReady } from "../../utils/styleReady";
 import { installMapDragNavigation } from "../../utils/mapDragNavigation";
+import { GLOBAL_SATELLITE_ID, globalSatelliteStyle } from "../../utils/globalSatellite";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
@@ -51,7 +52,7 @@ function gibsDate(): string {
 
 const RASTER_CONFIGS: Record<string, { tiles: string[]; attribution: string; maxzoom?: number }> = {
   "esri-satellite": {
-    tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+    tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"],
     attribution: "© Esri",
   },
   "esri-terrain": {
@@ -109,10 +110,11 @@ const WAYBACK_FALLBACK_RELEASE = 26334;
 const WAYBACK_ATTRIBUTION = "Esri, Maxar, Earthstar Geographics (Wayback)";
 
 function isRasterBasemap(id: string): boolean {
-  return id === WAYBACK_ID || !!RASTER_CONFIGS[id];
+  return id === GLOBAL_SATELLITE_ID || id === WAYBACK_ID || !!RASTER_CONFIGS[id];
 }
 
 function buildRasterStyle(id: string, waybackReleaseNum?: number | null): maplibregl.StyleSpecification {
+  if (id === GLOBAL_SATELLITE_ID) return globalSatelliteStyle();
   const cfg = id === WAYBACK_ID
     ? {
         tiles: [`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${waybackReleaseNum ?? WAYBACK_FALLBACK_RELEASE}/{z}/{y}/{x}`],

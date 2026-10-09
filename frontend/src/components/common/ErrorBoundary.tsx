@@ -64,7 +64,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             transform: "translateX(-50%)", zIndex: 40,
             display: "flex", alignItems: "center", gap: 10,
             padding: "8px 12px", maxWidth: 560,
-            background: "rgba(12,12,12,0.96)", backdropFilter: "blur(20px)",
+            background: "var(--bg-1)", backdropFilter: "blur(20px)",
             border: "1px solid var(--critical)", boxShadow: "var(--shadow)",
           }}
         >

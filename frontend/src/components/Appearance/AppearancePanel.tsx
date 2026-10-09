@@ -96,7 +96,7 @@ export default function AppearancePanel() {
         </button>
       </div>
       <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: showPicker ? 8 : 16 }}>
-        当前 <span style={{ fontFamily: "var(--font-mono)", color: accent }}>{accent.toUpperCase()}</span>
+        当前 <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{accent.toUpperCase()}</span>
       </div>
       {showPicker && <ColorPicker value={accent} onChange={setAccent} onClose={() => setShowPicker(false)} />}
 
