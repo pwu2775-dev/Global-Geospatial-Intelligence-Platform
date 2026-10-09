@@ -35,6 +35,15 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/实时 ADS-B 位置/)).toBeTruthy();
   });
 
+  it("AWC 航空气象登记了实测飞行类别与 SIGMET，并写明口径与局限", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText(/Aviation Weather Center/)).toBeTruthy();
+    // 不得把聚合方说成原始签发方；不得暗示会自行推算缺失类别
+    expect(screen.getByText(/AWC 只是聚合方/)).toBeTruthy();
+    expect(screen.getByText(/也不按能见度\/云底自行推算/)).toBeTruthy();
+    expect(screen.getByText(/各站观测时刻而非请求时刻/)).toBeTruthy();
+  });
+
   it("三维 Cesium 原型用到的数据源都登记了（含诚实的局限说明），已有的 Mapterhorn/AWS 条目仍在", () => {
     render(<DataSourcesPage />);
     // 既有，不能被挤掉

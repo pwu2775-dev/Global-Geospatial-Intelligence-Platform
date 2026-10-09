@@ -58,6 +58,7 @@ const CATEGORIES: SourceCategory[] = [
     icon: "aviation", title: "航空",
     items: [
       { name: "OpenSky Network", note: "实时 ADS-B 位置与全球通行量汇总（覆盖不均，非全球真实航班总数）；机场到/离港列表需免费 OAuth2 注册" },
+      { name: "Aviation Weather Center（NOAA/NWS AWC）", note: "免密钥的实测航空气象：全球约 5,200 个 METAR 报站的实测飞行类别（VFR/MVFR/IFR/LIFR）与在效 SIGMET 危险区多边形（火山灰/雷暴/颠簸/积冰/热带气旋）。METAR 约每小时更新一次，页面显示的是各站观测时刻而非请求时刻；SIGMET 由各 FIR 气象当局签发，AWC 只是聚合方。上游未给出飞行类别的站不绘制，也不按能见度/云底自行推算；覆盖不到的位置如实留空" },
       { name: "Wikidata（航空事故 / 海难记录）", note: "CC0，知名事故的坐标/日期/遇难人数；非官方事故数据库，不代表全部事故（ASN、IOM 等对程序化访问返回 403，不可用）" },
       { name: "adsbdb", note: "机型全称/照片/注册运营方增强信息" },
       { name: "LiveATC", note: "机场管制塔实时音频频道，覆盖以美国及主要机场为主" },
