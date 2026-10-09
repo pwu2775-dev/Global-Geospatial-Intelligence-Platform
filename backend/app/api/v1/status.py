@@ -64,6 +64,9 @@ def _services() -> list[tuple[str, str, str, str]]:
         # 探测根路径没有意义(该服务器只有具体 mount 路径下才有内容，根路径恒 404)；
         # 换成 atc.py 实际探测用的同款真实 mount(ATL 塔台)。
         ("LiveATC 音频流", "aircraft", "https://d.liveatc.net/katl_twr", "HEAD"),
+        # AWC 是免密钥的公开接口；探针用最小查询(单站 METAR)而不是全量快照，
+        # 免得每次状态轮询都去拉 261 KB。
+        ("AWC 航空气象", "aircraft", "https://aviationweather.gov/api/data/metar?ids=VHHH&format=json", "GET"),
 
         # ── 广播/电视/电台 ──
         ("Radio-Browser 电台目录", "broadcast", "https://de1.api.radio-browser.info/json/stats", "GET"),

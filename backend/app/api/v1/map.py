@@ -503,6 +503,26 @@ async def get_map_layers():
                 "enabled_by_default": False,
             },
             {
+                "id": "weather-aviation-metar",
+                "name": "Airport Flight Category (METAR)",
+                "description": "Observed flight category (VFR/MVFR/IFR/LIFR) from METAR reports at "
+                               "~5,200 stations worldwide (NOAA/NWS Aviation Weather Center, public "
+                               "domain). Stations whose category the upstream does not provide are "
+                               "not plotted; observation time is shown per station.",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
+                "id": "weather-aviation-sigmet",
+                "name": "SIGMET Hazard Areas",
+                "description": "In-force international SIGMET hazard areas (volcanic ash, thunderstorm, "
+                               "turbulence, icing, tropical cyclone) as polygons, aggregated by "
+                               "NOAA/NWS Aviation Weather Center. Each SIGMET is issued by the FIR "
+                               "meteorological authority named in its text, not by the aggregator.",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
                 "id": "infrastructure-railways",
                 "name": "Railways",
                 "description": "OpenRailwayMap network",
