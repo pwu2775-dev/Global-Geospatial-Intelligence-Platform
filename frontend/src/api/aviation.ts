@@ -157,7 +157,8 @@ export async function fetchAirportTaf(icao: string, signal?: AbortSignal): Promi
     params: { ids: icao }, signal, timeout: 30000,
   });
   const rec = r.data.tafs?.[0];
-  return rec ? (rec.raw ?? rec.raw_taf ?? null) : null;
+  // raw 才是 TAF 原文；raw_taf 是上游整条原始记录，只作排查用，不参与回退
+  return rec ? (rec.raw ?? null) : null;
 }
 
 export async function fetchAviationSummary(signal?: AbortSignal): Promise<AviationSummary> {
