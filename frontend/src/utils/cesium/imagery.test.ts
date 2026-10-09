@@ -22,9 +22,16 @@ describe("cesiumImageryFor", () => {
       expect(s.attribution).toContain("Copernicus");
       expect(s.subdomains).toBeUndefined();
       expect(s.overlays).toHaveLength(1);
-      expect(s.overlays![0].url).toBe("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}");
+      expect(s.overlays![0].url).toBe("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false");
       expect(s.overlays![0].maximumLevel).toBe(19);
       expect(s.overlays![0].fade).toEqual({fullHeight:150_000,hiddenHeight:400_000});
+    }
+  });
+  it("三种卫星入口都将缺失瓦片作为 404，保留可用地区的 19 级细节", () => {
+    for (const id of ["esri-satellite", "maptiler-satellite", "satellite-global-hd"]) {
+      const overlay = cesiumImageryFor(id).overlays![0];
+      expect(new URL(overlay.url).searchParams.get("blankTile")).toBe("false");
+      expect(overlay.maximumLevel).toBe(19);
     }
   });
   it("非卫星底图没有叠加层", () => {

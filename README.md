@@ -25,7 +25,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 **底图与地图交互**
 - 列表显示实际产品名称、提供方与来源链接；有 MapTiler 密钥时矢量项对应 MapTiler Streets / Voyager，无密钥时对应 CARTO。Esri World Imagery 始终可选。
 - **全球高清卫星 · EOX + Esri（MapLibre）**：远景采用 Sentinel-2 cloudless 2024 无云合成，6～9 级渐入 Esri World Imagery，9 级起近景完整显示 Esri；真实清晰度和拍摄日期随地区变化。EOX 2024 为 CC BY-NC-SA 4.0，来源与许可随底图署名显示。
-- Esri 卫星底图与全球组合底图对缺失瓦片请求返回 404，而非灰色占位图片；MapLibre 自动加载有效父级瓦片，继续放大时显示已有影像，不伪造更高分辨率细节。
+- MapLibre 与 Cesium 的 Esri 卫星请求均让缺失瓦片返回 404，而非灰色占位图片；两种引擎自动加载有效父级瓦片，继续放大时显示已有影像，不伪造更高分辨率细节。
 - 多底图切换：CARTO 暗色 / Positron、ESRI 卫星影像、ESRI 地形、OSM 标准，
   以及两个免密钥高质量卫星源——**Sentinel-2 无云合成**（EOX，~10m 分辨率，非商用）与
   **NASA GIBS 近实时真彩**（含真实云层，逐日更新）；有 MapTiler 密钥时另有 HD 卫星/地形

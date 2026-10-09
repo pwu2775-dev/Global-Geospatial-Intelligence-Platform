@@ -33,7 +33,9 @@ export interface CesiumImagerySpec {
 }
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
-const ESRI_SAT = `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`;
+// 缺失细节应返回 404；Cesium 将失败的影像替换为有效祖先瓦片。
+// 默认 HTTP 200 灰色占位图会被当作正常纹理，阻止这一回退。
+const ESRI_SAT = `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false`;
 const ESRI_CANVAS_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors";
 
 // 矢量底图在三维里的栅格近似：不用 CARTO 栅格瓦片——basemaps.cartocdn.com 的 dark_all/light_all/voyager
