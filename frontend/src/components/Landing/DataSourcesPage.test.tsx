@@ -44,6 +44,19 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/各站观测时刻而非请求时刻/)).toBeTruthy();
   });
 
+  it("登记了 EUROCONTROL 与 UN/LOCODE，并写明 IFR 口径与坐标覆盖率的真实局限", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText(/EUROCONTROL（欧洲航空安全组织）AIU/)).toBeTruthy();
+    // IFR 不是子集关系，这一点必须写出来
+    expect(screen.getByText(/不构成子集关系/)).toBeTruthy();
+    expect(screen.getByText(/界面不把它当占比展示/)).toBeTruthy();
+
+    expect(screen.getByText("UNECE UN/LOCODE")).toBeTruthy();
+    // 坐标覆盖率必须写出来，否则用户以为筛出来的机场都能落图
+    expect(screen.getByText(/机场类仅约三分之一带坐标/)).toBeTruthy();
+    expect(screen.getByText(/无坐标的条目不能落图/)).toBeTruthy();
+  });
+
   it("三维 Cesium 原型用到的数据源都登记了（含诚实的局限说明），已有的 Mapterhorn/AWS 条目仍在", () => {
     render(<DataSourcesPage />);
     // 既有，不能被挤掉

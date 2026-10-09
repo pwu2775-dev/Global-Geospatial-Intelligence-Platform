@@ -6,6 +6,7 @@ import AccidentSearchView from "../common/AccidentSearchView";
 import MacroView from "./MacroView";
 import ChokepointView from "./ChokepointView";
 import PortSearchView from "./PortSearchView";
+import LocodeSearch from "./LocodeSearch";
 import LocalReceiversPanel from "../Receivers/LocalReceiversPanel";
 
 type View = "live" | "macro" | "choke" | "ports" | "accidents" | "local";
@@ -20,7 +21,7 @@ export default function MaritimePanel({ live }: { live: ReactNode }) {
       {view === "local" && <LocalReceiversPanel kind="ais" />}
       {view === "macro" && <MacroView />}
       {view === "choke" && <ChokepointView />}
-      {view === "ports" && <PortSearchView />}
+      {view === "ports" && <><PortSearchView /><LocodeSearch /></>}
       {view === "accidents" && <AccidentSearchView kind="maritime" />}
     </div>
   );

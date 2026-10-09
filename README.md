@@ -110,7 +110,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **AI Agent 接入（MCP）**：独立的 MCP 服务器进程（`mcp_server/`，stdio 传输），把平台
   数据能力暴露给外部 AI Agent 做跨域态势研判。刻意**不做"一个端点一个工具"的全量映射**
   （150 个工具会占满 Agent 上下文并显著劣化其工具选择准确率），而是收敛成少量语义工具 +
-  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 105 个图层的精简清单，再用
+  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 107 个图层的精简清单，再用
   `ggip_describe_layer` 按需读取单图层完整参数与已知限制，最后用 6 个取数工具
   （要素/冲突/灾害/气象/动目标/地名）按 `layer_id` 取数。共 **19 个工具**，`tools/list`
   序列化仅约 16 KB。除取数外还有：地形/路径/受限 OSM 查询、历史轨迹与回放、七类推演、
@@ -144,6 +144,11 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   的两处入口（面板内不再重复区块标题），都给出类别分布、未给类别计数、危险区类型分布与 IFR/LIFR
   机场清单（可点击定位；支持按报站代码或类别筛选，并**同时给出能见度与云底**——飞行类别由两者任一触发，只显示能见度时「IFR 且能见度 15 英里」看着像 bug，实测 241 座里 159 座其实是云底触发），并各带两个「在地图上显示…」开关，读数与图层开关互不依赖；
   **SIGMET 取数失败时计数显示为「—」并说明不是 0**，不显示成「当前没有危险区」
+- **欧洲官方运行量**（EUROCONTROL AIU，公开 CSV、免密钥）：航空页「通行量」标签内给出欧洲约 377 座
+  机场的**每日**航班量（起飞/到达/合计），可选年份（2016 年起）与日期闭区间，含日度趋势迷你图与
+  机场排行。**IFR 口径只有部分机场提供**（2026 年 95/377 座），且 IFR 与总量**不是同一计量口径、
+  不构成子集关系**（实测 13.9% 的行 IFR 反而大于总量）——界面把两句口径说明原样展示，
+  **不做占比/差额计算**。按 EUROCONTROL 发布周期更新，非实时；可在「本地数据」面板按年下载以加速
 - 机场到/离港航班列表（OpenSky OAuth2，需免费注册 client_credentials）
 - 军机图层、机场与空域图层、航路网络与航线
 - 服务端航迹录制（track recorder），支持轨迹查看
@@ -152,6 +157,10 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 **海事**
 - 船舶 AIS 实时位置（AISStream，需密钥）
 - 港口、航道咽喉要道（chokepoints）、海运航线、海图航标（seamarks）
+- **UN/LOCODE 全球贸易地点代码检索**（UNECE，免密钥）：约 11.6 万条，含港口/机场/公路铁路场站/
+  内陆枢纽/边境口岸/邮局/管道（8 位功能码）、坐标与 IATA 码，可按代码/名称/IATA 检索并按功能
+  与国家筛选，带坐标的条目可一键定位。**约 8 成条目带坐标、机场类仅约三分之一带坐标**，
+  界面如实标出「无坐标」且不提供定位（不猜坐标）；本表约 13 MB，可在「本地数据」面板下载
 
 **交通实时**
 - 全球港口在港船舶与中断事件（PortWatch/IMF）、咽喉要道日度通行
@@ -219,8 +228,8 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
     按名称/年份/海盆/强度检索，选中后在地图上按强度分段着色显示完整路径）
 - **「本地数据」侧栏标签**：按分组列出可下载数据集——**台风**（历史台风库等大体量数据集）、
   **气候**（各指标序列）、**基础数据**（国界/一级行政区、全球空域、国家元数据、时区区划、
-  OSM 区域提取这些各面板反复向上的小体量数据，下载后服务端优先读本地副本，省掉后端重启或
-  缓存过期后的重下）、**区域数据**（按选区生成，见下）、**在线底图**（需密钥的 MapTiler 底图，
+  OSM 区域提取、**UN/LOCODE 代码表**、**AWC 全球气象站参考表**、**EUROCONTROL 逐年机场运行量**
+  这些各面板反复向上游要的数据，下载后服务端优先读本地副本，省掉后端重启或缓存过期后的重下）、**区域数据**（按选区生成，见下）、**在线底图**（需密钥的 MapTiler 底图，
   只显示密钥配置状态与入口，**不提供下载**——瓦片按需逐块取，不存在整份下载）。
   每条显示体量/记录数/生成时间与更新检查（对比上游 ETag；拿不到上游版本时返回 null 并
   写明原因，**绝不显示成「已是最新」**），支持删除
@@ -393,7 +402,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 地图广播电台图层与短波接收站图层，点击城市查看当地节目
 
 **系统状态**（独立「状态」侧栏面板）
-- 信源列表：全部外部数据源（40 项）实时可用性探测，SSE 渐进式加载逐项显示，
+- 信源列表：全部外部数据源（42 项）实时可用性探测，SSE 渐进式加载逐项显示，
   避免整屏轮询闪烁
 - 状态拓扑图：前端 → 后端 → 信源分类的可视化拓扑，可展开查看具体信源与其消费方
   （图层/面板/工具）之间的依赖关系；共享资源依赖表标注单点故障（如 MapTiler/Overpass/
@@ -614,6 +623,8 @@ Copy-Item .env.example .env
 | 分组 | 前缀 | 说明 |
 |------|------|------|
 | 航空 | `/api/v1/aircraft` | 实时航班、单机详情（含 adsbdb 机型）、历史轨迹、机场到/离港、统计 |
+| 欧洲运行量 | `/api/v1/eurocontrol` | `/years`（可用年份与其中已下载到本地的年份）、`/traffic?year=&start=&end=&top=`（某年机场每日运行量汇总：日度序列、机场排行、总量，并附 `ifr_note` 与 `ifr_basis_note` 两句口径说明）。上游失败返回 502 |
+| 地点代码 | `/api/v1/locode` | `/search?q=&function=&country=&limit=&offset=`（UN/LOCODE 检索，三条件至少给一个，否则返回空并说明；响应带功能 facet 与坐标覆盖率）、`/{code}`（按 5 位代码精确查找）。上游下载失败且无本地副本时返回 502 |
 | 航空气象 | `/api/v1/aviation` | `/global-traffic`（OpenSky 汇总）、`/airports/search`（OurAirports 关键词检索）、`/airports/browse`（机场浏览：有关键词按相关度、否则按「热门」启发式给出前 N 座，支持类型/国家/定期航班/IATA 筛选与 offset 分页；响应带 `sort`、`popularity_note` 与国家 facet，**「热门」口径须原样展示，不得改写成客流排名**）、`/metar?ids=`（指定机场实测 METAR，读全球快照索引，0 次额外上游请求）、`/metar/global`（全量飞行类别点图层；**未给出类别的站不入要素集合**）、`/sigmets`（在效 SIGMET 危险区多边形，未显式闭合的环自动补闭合点）、`/taf?ids=`（TAF 原文）、`/summary`（类别分布 + 危险区类型分布 + IFR/LIFR 机场清单；SIGMET 单独失败时附 `sigmets_error`，不让整个端点失败）。上游不可用且无历史快照时返回 **502** 并说明原因，不返回空集合冒充「无气象」 |
 | 空管 | `/api/v1/atc` | `/airport`（LiveATC 音频）、`/vatsim`（在线管制席位） |
 | 广电 | `/api/v1/broadcast` | 电台搜索/附近/热门、Shoutcast、流解析、电视频道（iptv-org + Free-TV） |
@@ -639,16 +650,16 @@ Copy-Item .env.example .env
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对） |
 | 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件 |
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` 六类灾害/事件推演子路由 |
-| 状态 | `/api/v1/status` | 服务健康、40 项外部数据源可用性探测 |
+| 状态 | `/api/v1/status` | 服务健康、42 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
-| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：11 个数据域 / 105 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注）；实时推送见 `/ws/mcp/calls`、`/ws/mcp/focus` |
+| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：11 个数据域 / 107 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注）；实时推送见 `/ws/mcp/calls`、`/ws/mcp/focus` |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 ---
 
 ## 数据源
 
-OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、Mapterhorn（© Mapterhorn，免费公共地形瓦片，无公开 SLA/限流条款，AWS 兜底）、各地交通局监控快照（TfL 伦敦 / WSDOT 华盛顿州 / 新加坡 LTA / 荷兰 RWS / 台湾公路局 THB / 新西兰 NZTA / 俄勒冈 ODOT / 密歇根 MiDrive / 香港运输署 / 加州 Caltrans / 澳洲 Live Traffic NSW / 安大略 511 / 不列颠哥伦比亚 DriveBC / 卡尔加里开放数据，共 14 个源）、OpenSky Network（含 OAuth2 机场航班）、NOAA/NWS Aviation Weather Center（AWC，免密钥：全球 METAR/TAF 实测与在效 SIGMET；SIGMET 原始签发权属各 FIR 气象当局）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Marine Regions（VLIZ，海上边界 EEZ）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、PROJ 数据 CDN（EGM96 大地水准面起伏网格，三维高程基准换算）、CesiumJS 自带的 Natural Earth II 全球影像（三维两极垫底）、Esri Canvas 深/浅灰与 World Street Map（三维底图）、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、Mapterhorn（© Mapterhorn，免费公共地形瓦片，无公开 SLA/限流条款，AWS 兜底）、各地交通局监控快照（TfL 伦敦 / WSDOT 华盛顿州 / 新加坡 LTA / 荷兰 RWS / 台湾公路局 THB / 新西兰 NZTA / 俄勒冈 ODOT / 密歇根 MiDrive / 香港运输署 / 加州 Caltrans / 澳洲 Live Traffic NSW / 安大略 511 / 不列颠哥伦比亚 DriveBC / 卡尔加里开放数据，共 14 个源）、OpenSky Network（含 OAuth2 机场航班）、NOAA/NWS Aviation Weather Center（AWC，免密钥：全球 METAR/TAF 实测、在效 SIGMET 与全球气象站参考表；SIGMET 原始签发权属各 FIR 气象当局）、UNECE UN/LOCODE（全球贸易运输地点代码表，免密钥）、EUROCONTROL AIU（欧洲机场每日运行量公开 CSV，免密钥；IFR 与总量非同一口径）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Marine Regions（VLIZ，海上边界 EEZ）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、PROJ 数据 CDN（EGM96 大地水准面起伏网格，三维高程基准换算）、CesiumJS 自带的 Natural Earth II 全球影像（三维两极垫底）、Esri Canvas 深/浅灰与 World Street Map（三维底图）、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 
