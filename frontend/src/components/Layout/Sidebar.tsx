@@ -344,7 +344,7 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
     icon: TrendingUp,
   },
   {
-    id: "power", label: "电力",
+    id: "power", label: "能源",
     icon: Zap,
   },
   {
