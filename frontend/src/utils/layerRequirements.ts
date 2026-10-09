@@ -52,6 +52,8 @@ export const LAYER_REQUIREMENTS: Record<string, LayerRequirement> = {
   "transit-vehicles": { requiresServerCredential: "TRANSITLAND_API_KEY" },
   "space-satellites": { degradesOutsideGlobe: true },
   aircraft: { degradesOutsideGlobe: true },
+  // 该图层的 circle 层带 minzoom: 3，低于 3 级打开开关会是"毫无反应"的空画面
+  "weather-aviation-metar": { minZoom: 3 },
 };
 
 /** 一条待展示的提示。level=blocked 表示当前完全不会出数据。 */

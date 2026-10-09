@@ -27,6 +27,8 @@ import TideLayer from "./TideLayer";
 import WeatherHeatmap from "./WeatherHeatmap";
 import CycloneLayer from "./CycloneLayer";
 import AirportsLayer from "./AirportsLayer";
+import AirportWeatherLayer from "./AirportWeatherLayer";
+import SigmetLayer from "./SigmetLayer";
 import SearchResultMarker from "./SearchResultMarker";
 import WaybackDateGrid from "./WaybackDateGrid";
 import DensityGrid from "./DensityGrid";
@@ -202,6 +204,8 @@ export default function MapWorkspace() {
           <WeatherHeatmap />
           <CycloneLayer />
           <AirportsLayer />
+          <AirportWeatherLayer />
+          <SigmetLayer />
           <PortsLayer />
           <ShipLayer />
           <SearchResultMarker />

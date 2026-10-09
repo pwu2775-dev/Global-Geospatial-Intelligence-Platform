@@ -139,6 +139,8 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "terrain-3d":            { name: "三维地形", desc: "高程立体起伏" },
   "terrain-contours":      { name: "等高线", desc: "高程等值线" },
   "routes-air":            { name: "航空航线网", desc: "全球航线(OpenFlights)" },
+  "weather-aviation-metar":  { name: "机场实测飞行类别", desc: "全球约 5,200 个 METAR 报站的实测飞行类别(VFR/MVFR/IFR/LIFR)·NOAA/NWS AWC·未给出类别的站不绘制，也不自行推算" },
+  "weather-aviation-sigmet": { name: "全球 SIGMET 危险区", desc: "在效 SIGMET 危险区多边形(火山灰/雷暴/颠簸/积冰/热带气旋)·经 NOAA/NWS AWC 聚合·原始签发权属各 FIR 气象当局" },
   "routes-sea":            { name: "海运航线网", desc: "主要海运走廊" },
   "env-subsolar":          { name: "太阳直射点", desc: "此刻太阳位于天顶的位置·含未来24小时日下点轨迹·每30秒更新" },
   "env-terminator":        { name: "晨昏线", desc: "昼夜分界 / 晨昏区" },

@@ -5,6 +5,9 @@ import { useMapStore } from "../../store/mapStore";
 import {
   WIND_RAMP, OCEAN_RAMP, WAVE_RAMP, WIND_MAX_KMH, OCEAN_MAX_KMH, WAVE_MAX_M, rampStops,
 } from "../../utils/flowScales";
+import {
+  FLIGHT_CATEGORY_COLORS, FLIGHT_CATEGORY_ZH, HAZARD_COLORS, HAZARD_ZH,
+} from "../../utils/aviationWeather";
 
 // 配置了该密钥时，温度/降水/云量/气压改用 OpenWeatherMap 官方栅格瓦片
 // （temp_new/precipitation_new/...），不再走后端 /weather/grid 的按视口
@@ -145,6 +148,25 @@ export default function LegendBar() {
       <Item swatch={<Dot c="#ff8f20" />} label="3 级" />
       <Item swatch={<Dot c="#ff3060" />} label="4–5 级" />
       <Item swatch={<Bar c="#ffffff" dash />} label="预报锥" />
+    </Section>);
+
+  // 航空气象：色表与图层组件共用 utils/aviationWeather，避免地图和图例两套口径。
+  // 缺失类别的站不绘制，所以图例只有四档，没有"未知"档。
+  if (has("weather-aviation-metar")) sections.push(
+    <Section key="awx" title="机场实测飞行类别（METAR）">
+      <Item swatch={<Dot c={FLIGHT_CATEGORY_COLORS.VFR} />} label={`VFR ${FLIGHT_CATEGORY_ZH.VFR}`} />
+      <Item swatch={<Dot c={FLIGHT_CATEGORY_COLORS.MVFR} />} label={`MVFR ${FLIGHT_CATEGORY_ZH.MVFR}`} />
+      <Item swatch={<Dot c={FLIGHT_CATEGORY_COLORS.IFR} />} label={`IFR ${FLIGHT_CATEGORY_ZH.IFR}`} />
+      <Item swatch={<Dot c={FLIGHT_CATEGORY_COLORS.LIFR} />} label={`LIFR ${FLIGHT_CATEGORY_ZH.LIFR}`} />
+    </Section>);
+
+  if (has("weather-aviation-sigmet")) sections.push(
+    <Section key="sig" title="SIGMET 危险区">
+      <Item swatch={<Dot c={HAZARD_COLORS.VA} />} label={`${HAZARD_ZH.VA} VA`} />
+      <Item swatch={<Dot c={HAZARD_COLORS.TS} />} label={`${HAZARD_ZH.TS} TS`} />
+      <Item swatch={<Dot c={HAZARD_COLORS.TURB} />} label={`${HAZARD_ZH.TURB} TURB`} />
+      <Item swatch={<Dot c={HAZARD_COLORS.ICE} />} label={`${HAZARD_ZH.ICE} ICE`} />
+      <Item swatch={<Dot c={HAZARD_COLORS.TC} />} label={`${HAZARD_ZH.TC} TC`} />
     </Section>);
 
   // 海浪 / 海流：固定色阶，与 WaveCanvas / OceanCurrentCanvas 共用 utils/flowScales
