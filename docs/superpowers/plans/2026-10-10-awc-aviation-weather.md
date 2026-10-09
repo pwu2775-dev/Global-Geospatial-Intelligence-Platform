@@ -546,3 +546,33 @@ git rev-parse HEAD && git rev-parse origin/cesium-prototype   # 必须一致
 - **类型一致性：** `parse_metar_csv` 返回 `dict[str, dict]`，任务 2 的端点与任务 4 的
   `MetarStation` 字段名逐一对齐（`station`/`flight_category`/`observed_at`/`temp_c`/
   `wind_kt`/`visibility`/`raw`）；`SIGMET_PICK_LAYERS` 只在任务 6 定义并使用。
+
+---
+
+## 实现期间对计划的修正（事后如实记录）
+
+1. **任务 1：SIGMET 未闭合环由「丢弃」改为「自动补闭合点」。** 计划与原始规格都写成
+   "环未闭合即丢弃"，实测上游 156 条里有 **30 条**是合法 `AREA` 多边形但没重复首点，
+   按原规则会少报约 **19%** 的在效危险区（其中 15 条雷暴、12 条颠簸）。改为自动闭合，
+   可落图数 126 → **155**；`meta` 增加 `auto_closed` 计数。
+2. **任务 1：新增经度展开。** 上游对部分 FIR（马加丹 UHMM、楠迪 NZZO）用 **0–360 东向
+   连续经度**（西经 177°56′ 报成 `182.067`）。直接归一到 ±180 会让环跨 352°，MapLibre
+   画出**横贯全球的假带**。改为环经度跨度 > 180° 时把负经度整体 +360 使其连续；实测
+   异常环 0 条。
+3. **任务 2：`/metar` 必须先 `metar_stations()` 再 `metar_for()`。** 计划里的调用顺序反了；
+   `metar_for` 只读内存快照，冷缓存时首请求会返回**空数组却带正常 meta**，正是规格禁止的
+   "用空数据冒充无数据"。
+4. **任务 8：`AirportWeather` 独立成文件** `Layout/AirportWeather.tsx`，不再内联在
+   `DetailPanel.tsx`。原因：`DetailPanel` 未导出 `Row`/`SectionTitle`，且**没有任何测试
+   导入过 DetailPanel**（会牵连 maplibre 等重依赖）；项目本身也是 `Meteogram`/
+   `SoundingChart`/`PointWeatherHistory`/`OnlinePhotos` 各自成文件的写法。
+5. **任务 7 增补** `AviationWeatherRegistration.test.tsx`：钉住"新图层不会漏登记到
+   LayerPanel 的中文名与图例"——这两处漏掉只会静默降级，不会报错。
+6. **任务 10 增补**：首页「数据源与覆盖」页（`Landing/DataSourcesPage.tsx`）与首页能力条
+   同步登记 AWC（能力卡数量被测试断言为 11 张，故只扩写描述、不加卡）；并顺带修正 README
+   目录树里**既有的**过时计数（服务模块 32 → 实测 42、MapView 组件 106 → 实测 108）。
+7. **任务 11 的浏览器验证与截图由用户自行完成**，本次不产出 `output/` 截图。
+8. **未处理**：后端全量 `ruff check` 有 42 个既有告警（`rainpath.py` 16 个及若干测试文件的
+   B905/B023/F401），全部位于本工作未触碰的文件，属既有 lint 债，不在本次范围。
+   另有两项既有测试失败（`test_mcp_catalog` 与 `test_urban_thermal` 的 FastAPI 路由表断言），
+   已用 `git stash` 在干净 HEAD 上复现确认与本次改动无关。
