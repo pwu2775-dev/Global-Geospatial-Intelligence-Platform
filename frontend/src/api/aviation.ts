@@ -88,8 +88,10 @@ interface MetarResponse {
 
 interface TafRecord {
   station: string;
+  /** TAF 原文（或上游的 raw_text 回退）。 */
   raw: string | null;
-  raw_taf?: string | null;
+  /** 上游返回的整条原始记录，仅供排查，不是字符串。 */
+  raw_taf?: Record<string, unknown> | null;
 }
 
 interface TafResponse {
