@@ -30,6 +30,29 @@ async def test_check_update_unknown_when_transport_fails(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_check_update_blames_itself_not_upstream_when_never_downloaded(monkeypatch, tmp_path):
+    """从未下载时说"我们还没下载"，不能甩锅成"上游未提供可比较的版本信息"。
+
+    实测 AWC 的 stations.cache.xml.gz 与 EUROCONTROL 的年度 CSV 都带 ETag；
+    本地没有可比对的版本，责任在本平台，不在上游。
+    """
+    monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
+    client = httpx.AsyncClient
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={"etag": '"abc"', "content-length": "3"}, content=b"abc"))
+    monkeypatch.setattr(local_data.httpx, "AsyncClient", lambda **kw: client(transport=transport, **kw))
+
+    first = await local_data.check_update("co2")
+    assert first["update_available"] is None
+    assert first["reason"] == "尚未下载到本地，没有可比对的版本"
+
+    # 第二次调用时 check_update 已经写过 meta，措辞不能因此变成"上游未提供"
+    second = await local_data.check_update("co2")
+    assert second["update_available"] is None
+    assert second["reason"] == "尚未下载到本地，没有可比对的版本"
+
+
+@pytest.mark.asyncio
 async def test_background_download_deduplicates(monkeypatch, tmp_path):
     monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
     async def slow(_):

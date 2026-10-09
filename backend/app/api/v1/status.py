@@ -51,6 +51,8 @@ def _services() -> list[tuple[str, str, str, str]]:
         ("OSRM 路由", "geo", "https://router.project-osrm.org/route/v1/driving/13.388,52.517;13.397,52.529", "GET"),
         ("RDAP 注册信息", "geo", "https://rdap.org/ip/1.1.1.1", "GET"),
         ("IP 地理定位 (ipwho.is)", "geo", "https://ipwho.is/1.1.1.1", "GET"),
+        # 用 HEAD 只确认 13 MB 的代码表可下载，不真的拉下来。
+        ("UNECE UN/LOCODE 代码表", "geo", "https://unlocode.unece.org/downloads/unlocode-latest.zip", "HEAD"),
 
         # ── 底图/影像瓦片 ──
         ("Esri 世界影像", "basemap", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/0/0/0", "HEAD"),
@@ -67,6 +69,8 @@ def _services() -> list[tuple[str, str, str, str]]:
         # AWC 是免密钥的公开接口；探针用最小查询(单站 METAR)而不是全量快照，
         # 免得每次状态轮询都去拉 261 KB。
         ("AWC 航空气象", "aircraft", "https://aviationweather.gov/api/data/metar?ids=VHHH&format=json", "GET"),
+        # 用 HEAD 只取响应头，不下载 5–8 MB 的年度 CSV。
+        ("EUROCONTROL 机场运行量", "aircraft", "https://www.eurocontrol.int/performance/data/download/csv/airport_traffic_2026.csv", "HEAD"),
 
         # ── 广播/电视/电台 ──
         ("Radio-Browser 电台目录", "broadcast", "https://de1.api.radio-browser.info/json/stats", "GET"),

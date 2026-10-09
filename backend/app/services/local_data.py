@@ -556,7 +556,14 @@ async def check_update(dataset_id: str) -> dict:
             elif (meta.get("source_size_bytes") or meta.get("size_bytes")) is not None and length and length.isdigit():
                 result, reason = int(length) != (meta.get("source_size_bytes") or meta["size_bytes"]), "Content-Length 比较"
             else:
-                reason = "上游未提供可比较的版本信息"
+                # 分清两种情况，别把"我们还没下载"说成"上游没提供"：
+                # 实测 AWC 的 stations.cache.xml.gz 与 EUROCONTROL 的年度 CSV 都带 ETag，
+                # 只是本地没有可比对的版本。判据用"是否存在任何可比对的版本信息"，
+                # 而不是 meta 是否为空——check_update 自己会写 meta，第二次调用时它已非空。
+                comparable = any(meta.get(k) for k in
+                                 ("etag", "last_modified", "source_size_bytes", "size_bytes"))
+                reason = ("尚未下载到本地，没有可比对的版本" if not comparable
+                          else "上游未提供可比较的版本信息")
     except httpx.HTTPError as exc:
         reason = f"上游不可达: {err_text(exc)}"
     meta.update({"id": dataset_id, "update_available": result, "last_checked_at": _now()})
