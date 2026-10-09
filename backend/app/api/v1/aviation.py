@@ -1,4 +1,5 @@
-"""航空页的两个后端能力：全球航班通行量（OpenSky 汇总）与机场检索（OurAirports）。"""
+"""航空页的后端能力：全球航班通行量（OpenSky 汇总）、机场检索与浏览（OurAirports）、
+AWC 实测航空气象（全球 METAR 快照 / SIGMET / TAF / 统计）。"""
 
 from __future__ import annotations
 
@@ -13,7 +14,20 @@ from app.services import air_traffic, airport_search, awc
 
 router = APIRouter(prefix="/aviation", tags=["aviation"])
 
-_parsed: dict = {"ts": None, "features": []}
+_parsed: dict = {"ts": None, "features": [], "countries": []}
+
+
+def _airport_features() -> list[dict]:
+    """OurAirports 全量要素（按构建时间戳缓存解析结果）。
+
+    国家 facet 也在这里一并算好：它要遍历约 7 万条要素，不该每个浏览请求都重算一遍。
+    """
+    ts = places._ap_cache["ts"]
+    if _parsed["ts"] != ts:
+        _parsed["features"] = json.loads(places._ap_cache["full"])["features"]
+        _parsed["countries"] = airport_search.country_facet(_parsed["features"])
+        _parsed["ts"] = ts
+    return _parsed["features"]
 
 
 @router.get("/global-traffic")
@@ -32,12 +46,47 @@ async def search_airports(q: str = Query(..., min_length=2, max_length=60), limi
         await places._ensure_airports()
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"airport data unavailable: {exc}") from exc
-    ts = places._ap_cache["ts"]
-    if _parsed["ts"] != ts:
-        _parsed["features"] = json.loads(places._ap_cache["full"])["features"]
-        _parsed["ts"] = ts
-    return {"query": q, "results": airport_search.search(_parsed["features"], q, limit),
+    return {"query": q, "results": airport_search.search(_airport_features(), q, limit),
             "attribution": "OurAirports（公有领域）；英文名称"}
+
+
+@router.get("/airports/browse")
+async def browse_airports(
+    q: str = Query("", max_length=60),
+    type: str = Query(""),
+    country: str = Query("", max_length=2),
+    sched: bool = Query(False),
+    iata_only: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """机场列表：不传条件时按「热门」启发式给出前 N 座，支持关键词与多维筛选 + 分页。
+
+    **"热门"不是客流排名**——OurAirports 不含旅客量/起降量字段，排序口径见
+    `popularity_note`，由前端原样展示，不得改写成"最繁忙机场"。
+    传了关键词（≥2 字符）时改用相关度排序，与 `/airports/search` 同一套打分。
+    """
+    if type and type not in airport_search.AIRPORT_TYPES:
+        raise HTTPException(status_code=400, detail="未知机场类型")
+    try:
+        await places._ensure_airports()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"airport data unavailable: {exc}") from exc
+
+    airports, total = airport_search.browse(
+        _airport_features(), query=q, type_=type, country=country,
+        sched=sched, iata_only=iata_only, limit=limit, offset=offset,
+    )
+    return {
+        "query": q, "type": type, "country": country, "sched": sched, "iata_only": iata_only,
+        "limit": limit, "offset": offset,
+        "total": total, "returned": len(airports), "airports": airports,
+        "countries": _parsed["countries"],
+        "sort": "relevance" if len((q or "").strip()) >= 2 else "popularity",
+        "popularity_note": airport_search.POPULARITY_NOTE,
+        "types": list(airport_search.AIRPORT_TYPES),
+        "attribution": "OurAirports（公有领域）；英文名称",
+    }
 
 
 # ── NOAA/NWS AWC 航空气象（METAR / SIGMET / TAF / 统计）────────────────────────
@@ -144,6 +193,20 @@ async def get_taf(ids: str = Query(...)):
     return {"tafs": tafs, "meta": {}, "attribution": awc.ATTR}
 
 
+def _ceiling_ft(rec: dict) -> int | None:
+    """云底（ceiling）的标准定义：云量达到 BKN/OVC 的最低一层云高。
+
+    为什么要给这个字段：飞行类别由**能见度或云底任一**触发，列表只显示能见度时，
+    "IFR 且能见度 15 英里"看起来像 bug——实测 241 座 IFR/LIFR 里有 159 座是云底触发
+    （如 CYZH 能见度 6 英里、云底 700 ft）。给不出 BKN/OVC 层时返回 None（不猜）。
+    """
+    bases = [
+        c["base_ft"] for c in (rec.get("clouds") or [])
+        if (c.get("cover") or "").upper() in ("BKN", "OVC") and c.get("base_ft") is not None
+    ]
+    return min(bases) if bases else None
+
+
 @router.get("/summary")
 async def get_summary():
     """飞行类别统计 + 危险区类型分布 + 低能见度（IFR/LIFR）机场清单。
@@ -172,6 +235,7 @@ async def get_summary():
                 "lat": rec["lat"],
                 "lon": rec["lon"],
                 "visibility": rec.get("visibility"),
+                "ceiling_ft": _ceiling_ft(rec),
                 "observed_at": rec.get("observed_at"),
                 "raw": rec.get("raw"),
             })
