@@ -19,6 +19,7 @@ import { coord, observedAt, ageText } from "../../utils/entityFormat";
 import { fmtUtcOffset } from "../../utils/timezoneFormat";
 import CoordCopyList from "../MapView/CoordCopyList";
 import { LocationPhotos } from "./OnlinePhotos";
+import AirportWeather from "./AirportWeather";
 import { useEngineStore } from "../../store/engineStore";
 
 const WX_ZH: Record<number, string> = {
@@ -626,6 +627,8 @@ function AirportView({ props }: { props: Record<string, any> }) {
       )}
 
       {ident && <AirportFlights icao={ident} />}
+
+      {ident && <AirportWeather icao={ident} />}
 
       {ident && <AirportAtc icao={ident} />}
 
