@@ -89,6 +89,8 @@ def _services() -> list[tuple[str, str, str, str]]:
         # ── 交通 ──
         ("IMF PortWatch 港口", "transport", "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/PortWatch_ports/FeatureServer/1?f=json", "GET"),
         ("Digitraffic 列车定位", "transport", "https://rata.digitraffic.fi/api/v1/train-locations/latest", "GET"),
+        ("Digitraffic 芬兰 AIS", "transport", "https://meri.digitraffic.fi/api/ais/v1/locations", "GET"),
+        ("NOAA NDBC 浮标站", "weather", "https://www.ndbc.noaa.gov/activestations.xml", "HEAD"),
         ("CityBikes 共享单车", "transport", "https://api.citybik.es/v2/networks?fields=id", "GET"),
 
         # ── 经济 ──

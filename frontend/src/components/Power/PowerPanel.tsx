@@ -14,6 +14,7 @@ import { usePowerStore, type PowerUsRegion } from "../../store/powerStore";
 import FuelsSection from "./FuelsSection";
 import WorldEnergySection from "./WorldEnergySection";
 import RenewableResourceSection from "./RenewableResourceSection";
+import PowerPlantsSection from "./PowerPlantsSection";
 
 export default function PowerPanel() {
   return (
@@ -24,6 +25,7 @@ export default function PowerPanel() {
       <FuelsSection />
       <WorldEnergySection />
       <RenewableResourceSection />
+      <PowerPlantsSection />
     </div>
   );
 }
