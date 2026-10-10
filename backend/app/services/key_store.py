@@ -142,6 +142,13 @@ KEY_SOURCES: dict[str, KeySource] = {
             (KeyField("api_key", "API Key"),),
             "http://api.shoutcast.com/", ("shoutcast_api_key",),
         ),
+        KeySource(
+            "census", "US Census 美国人口普查",
+            (KeyField("api_key", "API Key"),),
+            "https://api.census.gov/data/key_signup.html", ("census_api_key",),
+            "美国人口普查官方统计 API：州/县总人口等（2020 decennial、PEP 年度估计）。"
+            "免费 key，注册即给；未配置时该面板显示「未配置密钥」。key 走 query 参数 key=。",
+        ),
     ]
 }
 
