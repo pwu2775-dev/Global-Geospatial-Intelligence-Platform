@@ -1,6 +1,7 @@
 /**
- * 侧栏「电力」面板：美国精选平衡区域(BA)实时负荷/发电构成、英国全国口径、
- * 全球电网分区名录（无实时数据，仅供检索参考——如实标注，不编造数值）。
+ * 侧栏「能源」面板：美国精选平衡区域(BA)实时负荷/发电构成、英国全国口径、
+ * 全球电网分区名录（无实时数据，仅供检索参考——如实标注，不编造数值）；
+ * 另追加油气与燃料、全球能源结构（EIA/OWID/World Bank）、点位可再生资源三块。
  *
  * 与地图联动：点击列表行会 flyTo 该点位并高亮 PowerLiveLayer 的地图标注；
  * 点击地图标注同样会写入 usePowerStore 的 selected，反向展开面板对应行。
@@ -10,6 +11,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { usePowerStore, type PowerUsRegion } from "../../store/powerStore";
+import FuelsSection from "./FuelsSection";
+import WorldEnergySection from "./WorldEnergySection";
+import RenewableResourceSection from "./RenewableResourceSection";
 
 export default function PowerPanel() {
   return (
@@ -17,6 +21,9 @@ export default function PowerPanel() {
       <UsSection />
       <UkSection />
       <ZonesSection />
+      <FuelsSection />
+      <WorldEnergySection />
+      <RenewableResourceSection />
     </div>
   );
 }
