@@ -95,6 +95,8 @@ def _services() -> list[tuple[str, str, str, str]]:
 
         # ── 经济 ──
         ("World Bank 数据", "economy", "https://api.worldbank.org/v2/country?format=json&per_page=1", "GET"),
+        ("Eurostat 统计 API", "economy", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/mar_go_aa?format=JSON&lang=EN", "GET"),
+        ("UNCTADstat 连通性指数", "economy", "https://unctadstat-api.unctad.org/api/reportMetadata/US.LSCI", "GET"),
 
         # ── 航天 ──
         ("CelesTrak 卫星轨道", "space", "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle", "GET"),

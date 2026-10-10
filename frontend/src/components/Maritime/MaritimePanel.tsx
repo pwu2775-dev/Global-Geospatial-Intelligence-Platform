@@ -7,12 +7,13 @@ import MacroView from "./MacroView";
 import ChokepointView from "./ChokepointView";
 import PortSearchView from "./PortSearchView";
 import LocodeSearch from "./LocodeSearch";
+import MaritimeStatsSection from "./MaritimeStatsSection";
 import LocalReceiversPanel from "../Receivers/LocalReceiversPanel";
 import FinnishAisView from "./FinnishAisView";
 import BuoysView from "./BuoysView";
 
-type View = "live" | "macro" | "choke" | "ports" | "accidents" | "local" | "fi" | "buoys";
-const VIEWS: readonly [View, string][] = [["live", "实时"], ["local", "本地 AIS"], ["fi", "芬兰 AIS"], ["buoys", "浮标实测"], ["macro", "概览"], ["choke", "要冲"], ["ports", "港口"], ["accidents", "事故"]];
+type View = "live" | "macro" | "choke" | "ports" | "stats" | "accidents" | "local" | "fi" | "buoys";
+const VIEWS: readonly [View, string][] = [["live", "实时"], ["local", "本地 AIS"], ["fi", "芬兰 AIS"], ["buoys", "浮标实测"], ["macro", "概览"], ["choke", "要冲"], ["ports", "港口"], ["stats", "统计"], ["accidents", "事故"]];
 
 export default function MaritimePanel({ live }: { live: ReactNode }) {
   const [view, setView] = useState<View>("live");
@@ -26,6 +27,7 @@ export default function MaritimePanel({ live }: { live: ReactNode }) {
       {view === "macro" && <MacroView />}
       {view === "choke" && <ChokepointView />}
       {view === "ports" && <><PortSearchView /><LocodeSearch /></>}
+      {view === "stats" && <MaritimeStatsSection />}
       {view === "accidents" && <AccidentSearchView kind="maritime" />}
     </div>
   );

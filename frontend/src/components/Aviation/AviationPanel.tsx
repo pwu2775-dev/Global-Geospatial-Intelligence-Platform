@@ -5,6 +5,7 @@ import SubTabs from "../common/SubTabs";
 import AccidentSearchView from "../common/AccidentSearchView";
 import GlobalTrafficView from "./GlobalTrafficView";
 import EurocontrolSection from "./EurocontrolSection";
+import EurostatAviationSection from "./EurostatAviationSection";
 import AirportSearchView from "./AirportSearchView";
 import LocalReceiversPanel from "../Receivers/LocalReceiversPanel";
 import AviationWeatherSection from "../Analysis/AviationWeatherSection";
@@ -19,7 +20,7 @@ export default function AviationPanel({ live }: { live: ReactNode }) {
       <SubTabs tabs={VIEWS} value={view} onChange={setView} />
       {view === "live" && live}
       {view === "local" && <LocalReceiversPanel kind="adsb" />}
-      {view === "traffic" && <><GlobalTrafficView /><EurocontrolSection /></>}
+      {view === "traffic" && <><GlobalTrafficView /><EurocontrolSection /><EurostatAviationSection /></>}
       {view === "airports" && <AirportSearchView />}
       {view === "weather" && <AviationWeatherSection variant="view" />}
       {view === "accidents" && <AccidentSearchView kind="aviation" />}

@@ -109,6 +109,17 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/缺失字段标「—」，不补 0/)).toBeTruthy();
   });
 
+  it("Eurostat 与 UNCTAD 登记了，且写明非实时/基准口径", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText("Eurostat 航空统计")).toBeTruthy();
+    expect(screen.getByText("Eurostat 海运统计")).toBeTruthy();
+    expect(screen.getByText(/季度数据滞后约 10 个月、年度约 16 个月/)).toBeTruthy();
+    expect(screen.getByText("UNCTAD LSCI / PLSCI")).toBeTruthy();
+    expect(screen.getByText(/2023 Q1 = 100/)).toBeTruthy();
+    // 不是实时船位，别让人误当成货量/船位
+    expect(screen.getByText(/不是货量或实时船位/)).toBeTruthy();
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     render(<DataSourcesPage />);
     const buttons = screen.getAllByText("返回首页");

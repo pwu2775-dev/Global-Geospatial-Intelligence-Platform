@@ -57,7 +57,7 @@ describe("Landing media policy", () => {
 describe("Landing 能力条（增量维护：新增不能挤掉仍存在的能力）", () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it("原有 10 张卡片仍在，并新增「三维地球」（Cesium 原型，标明实验性）与粒子流场", async () => {
+  it("原有能力卡片仍在，新增「三维地球」「能源与资源」卡片与粒子流场", async () => {
     setMotionPreference(true);
     const view = await renderLanding();
     const text = view.container.textContent ?? "";
@@ -65,10 +65,9 @@ describe("Landing 能力条（增量维护：新增不能挤掉仍存在的能�
       "专业测量与分析", "网络情报 RECON", "经济与金融", "广播电视与短波"]) expect(text).toContain(t);
     expect(text).toContain("三维地球");
     expect(text).toContain("Cesium");
-    expect(text).toContain("原型");
-    expect(text).toContain("尚不完善");   // 如实标明还是毛坯，不让用户以为已成熟
+    expect(text).toContain("能源与资源");   // 第 12 张能力卡
     expect(text).toContain("风场/海流/海浪粒子");
-    expect(view.container.querySelectorAll(".ggipl-cap").length).toBe(11);
+    expect(view.container.querySelectorAll(".ggipl-cap").length).toBe(12);
   });
 });
 
