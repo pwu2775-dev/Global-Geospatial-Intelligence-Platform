@@ -40,6 +40,7 @@ from app.api.v1.accidents import router as accidents_router
 from app.api.v1.aviation import router as aviation_router
 from app.api.v1.eurocontrol import router as eurocontrol_router
 from app.api.v1.locode import router as locode_router
+from app.api.v1.ocean import router as ocean_router
 from app.api.v1.taiwan_adiz import router as taiwan_adiz_router
 from app.api.v1.geosat import router as geosat_router
 from app.api.v1.rainpath import router as rainpath_router
@@ -89,6 +90,7 @@ api_v1_router.include_router(accidents_router)
 api_v1_router.include_router(aviation_router)
 api_v1_router.include_router(eurocontrol_router)
 api_v1_router.include_router(locode_router)
+api_v1_router.include_router(ocean_router)
 api_v1_router.include_router(rainpath_router)
 api_v1_router.include_router(geosat_router)
 api_v1_router.include_router(weather_history_router)

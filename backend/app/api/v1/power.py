@@ -20,7 +20,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 
 from app.api.v1._errors import upstream_error
-from app.services import owid_energy, renewable_resource
+from app.services import owid_energy, power_plants, renewable_resource
 from app.services.key_store import key_store
 
 router = APIRouter(prefix="/power", tags=["power"])
@@ -640,3 +640,40 @@ async def renewable_resource_at(lat: float = Query(..., description="纬度 -90.
         # 不返回 200 空壳假装成功：两个信源都失败时给 502，并把各自原因一并带上
         return upstream_error({**result, "error": "NASA POWER 与 Global Solar Atlas 均不可用"})
     return result
+
+
+# ── 全球电厂清单（WRI 快照库，本地优先，免密钥）─────────────────────────────────
+
+
+@router.get("/plants")
+async def power_plants_browse(
+    country: str | None = Query(None, description="ISO 3166-1 alpha-3 三字码或国名，子串/前缀匹配"),
+    fuel: str | None = Query(None, description="primary_fuel 精确值，如 Coal/Gas/Hydro"),
+    min_capacity: float | None = Query(None, ge=0, description="容量下限(MW)"),
+    q: str | None = Query(None, description="电厂名称关键字"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """检索全球电厂清单（WRI 快照库，装机数据截至各电厂 year_of_capacity_data，非实时）。"""
+    try:
+        items, meta = await power_plants.load()
+    except (httpx.HTTPError, ValueError, OSError, RuntimeError) as exc:
+        return upstream_error({"error": f"全球电厂清单不可用：{exc}", "items": [], "total": 0})
+    page, total = power_plants.browse(
+        items, country=(country or "").strip() or None, fuel=fuel,
+        min_capacity=min_capacity, q=(q or "").strip() or None, limit=limit, offset=offset)
+    return {"items": page, "total": total, "meta": meta, "attribution": power_plants.ATTRIBUTION}
+
+
+@router.get("/plants/facets")
+async def power_plants_facets():
+    """电厂清单筛选面：燃料与国家的聚合（供前端下拉）。"""
+    try:
+        items, meta = await power_plants.load()
+    except (httpx.HTTPError, ValueError, OSError, RuntimeError) as exc:
+        return upstream_error({"error": f"全球电厂清单不可用：{exc}",
+                               "fuels": [], "countries": []})
+    return {"fuels": power_plants.fuel_facets(items),
+            "countries": power_plants.countries(items),
+            "stats": power_plants.stats(items),
+            "meta": meta, "attribution": power_plants.ATTRIBUTION}

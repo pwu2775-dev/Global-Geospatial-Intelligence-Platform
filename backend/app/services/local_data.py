@@ -217,6 +217,16 @@ DATASETS: dict[str, DatasetSpec] = {
                 "https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv",
             ),
         ),
+        DatasetSpec(
+            "wri-power-plants", "全球电厂清单（WRI）", "base",
+            "约 3.5 万座电厂的国别、名称、装机容量(MW)、经纬度、燃料类型、投运年份、业主与"
+            "估算发电量(GWh)。用于「能源」面板的全球电厂检索与落图；**装机数据截至各电厂"
+            "year_of_capacity_data 字段（实测约 2000–2019，非实时）**。免密钥。",
+            "World Resources Institute Global Power Plant Database",
+            # 该文件 >9 MB，jsDelivr 实测对这类大文件返回 0 字节，故不设镜像、只有 GitHub 单地址
+            "https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv",
+            "CC BY 4.0，引用 WRI Global Power Plant Database", "wri-power-plants.csv", 11.4,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。
