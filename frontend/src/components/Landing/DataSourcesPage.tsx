@@ -213,6 +213,10 @@ const CATEGORIES: SourceCategory[] = [
     icon: "admin", title: "行政区划 / 地名 / 地质",
     items: [
       { name: "Natural Earth", note: "国家边界、省/州界" },
+      { name: "GADM", note: "全球行政区划边界（国/省/市/县四级，GeoJSON），免密钥。**边界系第三方整理，不构成官方领土主张，仅作参考图层**；各国可用层级不同" },
+      { name: "WorldPop", note: "全球 100m 高分辨率人口**栅格**目录（DOI/许可/下载链接），免密钥。**只提供下载链接、不提供按经纬度取人口值**；数据是随机森林 dasymetric **模型估算**，不是普查登记数" },
+      { name: "GHSL（全球人居栅格）", note: "Copernicus 全球人口/建成区栅格（COG 下载）。**无机器可读目录**，本平台仅登记入口与状态，不做在线查询；与现有的 NASA SEDAC GPW 人口栅格图层是同类可替代产品" },
+      { name: "US Census", note: "美国州/县**官方十年普查**人口（2020，权威矢量统计），需免费 CENSUS_API_KEY。**仅美国**；未配置密钥时界面如实显示「未配置密钥」" },
       { name: "Macrostrat", note: "地质图与地层柱（同上，太空与科研栏亦引用）" },
       { name: "Nominatim", note: "地名搜索与逆地理编码代理" },
       { name: "mledoze/countries", note: "国家元数据" },

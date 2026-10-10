@@ -120,6 +120,24 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/不是货量或实时船位/)).toBeTruthy();
   });
 
+  it("GADM / WorldPop / GHSL / Census 登记了，且写明各自局限", () => {
+    render(<DataSourcesPage />);
+    // GADM：不构成官方领土主张
+    expect(screen.getByText("GADM")).toBeTruthy();
+    expect(screen.getByText(/不构成官方领土主张/)).toBeTruthy();
+    // WorldPop：只给下载链接、模型估算
+    expect(screen.getByText("WorldPop")).toBeTruthy();
+    expect(screen.getByText(/不提供按经纬度取人口值/)).toBeTruthy();
+    expect(screen.getByText(/模型估算/)).toBeTruthy();
+    // GHSL：无机器目录、仅登记入口
+    expect(screen.getByText(/GHSL（全球人居栅格）/)).toBeTruthy();
+    expect(screen.getByText(/无机器可读目录/)).toBeTruthy();
+    // Census：需 key、权威官方普查
+    expect(screen.getByText("US Census")).toBeTruthy();
+    expect(screen.getByText(/官方十年普查/)).toBeTruthy();
+    expect(screen.getByText(/未配置密钥/)).toBeTruthy();
+  });
+
   it("Argo / GBIF / NWIS 登记了，且写明各自的实测口径与局限", () => {
     render(<DataSourcesPage />);
     // Argo：水下剖面、非实时船位
