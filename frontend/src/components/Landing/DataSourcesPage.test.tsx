@@ -57,6 +57,25 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/无坐标的条目不能落图/)).toBeTruthy();
   });
 
+  it("能源类新增信源都登记了，且写明各自的推算性质与未接入状态", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText("Our World in Data 全球能源数据集")).toBeTruthy();
+    // OWID 表里混着聚合实体，这一点必须写出来
+    expect(screen.getByText(/不当作国家/)).toBeTruthy();
+
+    expect(screen.getByText("NASA POWER")).toBeTruthy();
+    expect(screen.getByText(/不是当前实测/)).toBeTruthy();
+
+    expect(screen.getByText("Global Solar Atlas（Solargis）")).toBeTruthy();
+    expect(screen.getByText(/不是现场实测/)).toBeTruthy();
+
+    // 三个单位变体不可互换，这一点必须写出来
+    expect(screen.getByText(/三者不可互相换算/)).toBeTruthy();
+    // ENTSO-E 未接入，须如实标注而不是漏掉
+    expect(screen.getByText("ENTSO-E Transparency Platform")).toBeTruthy();
+    expect(screen.getByText(/未接入/)).toBeTruthy();
+  });
+
   it("三维 Cesium 原型用到的数据源都登记了（含诚实的局限说明），已有的 Mapterhorn/AWS 条目仍在", () => {
     render(<DataSourcesPage />);
     // 既有，不能被挤掉

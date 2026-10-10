@@ -228,7 +228,8 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
     按名称/年份/海盆/强度检索，选中后在地图上按强度分段着色显示完整路径）
 - **「本地数据」侧栏标签**：按分组列出可下载数据集——**台风**（历史台风库等大体量数据集）、
   **气候**（各指标序列）、**基础数据**（国界/一级行政区、全球空域、国家元数据、时区区划、
-  OSM 区域提取、**UN/LOCODE 代码表**、**AWC 全球气象站参考表**、**EUROCONTROL 逐年机场运行量**
+  OSM 区域提取、**UN/LOCODE 代码表**、**AWC 全球气象站参考表**、**EUROCONTROL 逐年机场运行量**、
+  **OWID 全球能源数据集**
   这些各面板反复向上游要的数据，下载后服务端优先读本地副本，省掉后端重启或缓存过期后的重下）、**区域数据**（按选区生成，见下）、**在线底图**（需密钥的 MapTiler 底图，
   只显示密钥配置状态与入口，**不提供下载**——瓦片按需逐块取，不存在整份下载）。
   每条显示体量/记录数/生成时间与更新检查（对比上游 ETag；拿不到上游版本时返回 null 并
@@ -315,13 +316,27 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - FRED：22 项美国宏观指标，按利率/通胀/就业/增长/货币/风险分组（需免费密钥）
 - EIA：WTI / Brent 原油与亨利港天然气价格（需免费密钥）
 
-**电力**（独立「电力」面板，与「经济」的宏观价格口径区分——这里是电网运行数据）
-- 美国：EIA 精选 40 个平衡区域(BA)，逐小时实时负荷 + 分燃料发电构成，点击列表行
-  或地图标注均可展开（需免费密钥，与经济面板共用 `EIA_API_KEY`）
-- 英国：Carbon Intensity API 全国口径实时碳强度 + 发电燃料构成（免密钥）
-- 全球其余地区：Electricity Maps 免费层仅提供约 350 个电网分区名录（无实时数值），
-  作为可搜索名录展示，不在地图上标注、不编造数值——不存在统一的全球实时电力
-  数据源，如实反映这一拼图现状
+**能源**（独立「能源」面板，四条腿；与「经济」的宏观价格口径区分——这里是运行与结构数据）
+- **电力运行**：美国 EIA 精选 40 个平衡区域(BA)，逐小时实时负荷 + 分燃料发电构成，点击列表行
+  或地图标注均可展开（需免费密钥，与经济面板共用 `EIA_API_KEY`）；英国 Carbon Intensity API
+  全国口径实时碳强度 + 发电燃料构成（免密钥）；全球其余地区：Electricity Maps 免费层仅提供
+  约 350 个电网分区名录（**无实时数值**），作为可搜索名录展示，不在地图上标注、不编造数值
+- **油气与燃料**：EIA 美国天然气库存（周，BCF，Lower 48 工作气）、原油产量（月）、煤炭产量
+  （年，short tons，US Total），各带迷你趋势；**美国原油进口来源国排行**只统计上游表里
+  `originType=CTY` 的国家级行——该表同时混着 World / OPEC / Non-OPEC / "Canada (Region)"
+  这类聚合层级，纳入会重复计数、占比之和超过 100%；原油与天然气价格沿用经济面板同一接口，
+  不重复实现
+- **全球能源结构（年度）**：EIA 国际能源统计（各国一次能源的生产/消费 + 五类构成，单位统一为
+  quadrillion Btu）；OWID 全球能源数据集（1900–2024 各国能源与电力结构：可再生占比、人均、
+  单位 GDP 能耗、电力碳强度；**已按 ISO 三字码排除 World / Europe / High-income 这类聚合实体**）；
+  World Bank 三个能源指标（可再生发电占比、人均能源使用、可再生占最终能源消费）。
+  **口径必须分开讲**：五类构成是 quadrillion Btu、一次能源总量是 MTOE，而上游对同一序列还会
+  额外返回 TJ 变体，**三者不可互相换算**——本项目只取 MTOE，否则中国 2024 消费会被显示成
+  1.8 亿而不是 4298
+- **可再生资源（点位评估）**：NASA POWER（任意点位的太阳辐照、10/50 米风速、风向、气温）与
+  Global Solar Atlas（PVOUT kWh/kWp、GHI/DNI/DIF、最佳倾角）。两者**都是模型/再分析推算值，
+  不是现场实测**，且 NASA POWER 是 **2001–2020 的 20 年气候态**——界面原样标注方法与数据期；
+  两个信源分别取数，一个失败不影响另一个，**失败不渲染成 0**
 
 **网络情报（RECON，「情报」面板）**——全部被动查询、免密钥，可地理定位的结果一键落图
 - DNS 解析（DoH，A/AAAA/MX/NS/TXT/CNAME/SOA）
@@ -631,7 +646,7 @@ Copy-Item .env.example .env
 | 短波 | `/api/v1/hf` | `/receivers`（KiwiSDR 接收站）、`/nearby`、`/bands`（频率速查表） |
 | 人道 | `/api/v1/humanitarian` | `/acled`（武装冲突事件）、`/reliefweb`（灾害）、`/who`（疾病暴发）、`/osm-disaster`（OSM 灾情范围） |
 | 经济 | `/api/v1/economy` | `/treasury`、`/worldbank`、`/trade`（免密钥）、`/fred`、`/energy`（需密钥） |
-| 电力 | `/api/v1/power` | `/us/regions`、`/uk`、`/zones`（均免密钥）、`/us?ba=`（需 EIA 密钥） |
+| 能源 | `/api/v1/power` | 电力：`/us/regions`、`/uk`、`/zones`（免密钥）、`/us?ba=`（需 EIA 密钥）。油气燃料：`/fuels/us`（天然气库存/原油产量/煤炭产量，单项上游失败不影响其余）、`/fuels/imports`（只统计国家级来源）。全球结构：`/world/countries`、`/world/energy`（五类构成 + 一次能源序列，**只取 MTOE，不混 TJ/QBTU**）、`/world/owid/{countries,series,compare}`、`/world/wb`。可再生资源：`/resource?lat=&lon=`（两信源分别取数，都失败才 502 并附各自原因） |
 | 城市热环境 | `/api/v1/urban-thermal` | `/inputs?lat=&lon=&radius_km=&date=` 或 `?bbox=w,s,e,n`（手动选区，二选一；免密钥，拼装土地利用/OSM/气象/海温/DEM 真实输入；冷启动可能需 30–60 秒） |
 | 全球气候 | `/api/v1/climate` | `/overview`（CO2/CH4/N2O、全球温度距平、ERA5 气温、OISST 海温、北极海冰、海洋热含量、全球排放；海平面暂无可靠源，如实标注）、`/series/{id}`、`/emissions/top`、`/air-quality`（40 城 PM2.5/US AQI，Open-Meteo CAMS 模式值）；数据首次访问时缓存到 `backend/data/local/` |
 | 历史台风 | `/api/v1/typhoons/history` | `/status` `/search` `/seasons` `/{sid}`；数据为 NOAA IBTrACS v04r01 1980 年至今（约 4800 个风暴），需先在「本地数据」标签下载并构建本地索引（约 144 MB，构建后约 35 MB） |
@@ -659,7 +674,7 @@ Copy-Item .env.example .env
 
 ## 数据源
 
-OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、Mapterhorn（© Mapterhorn，免费公共地形瓦片，无公开 SLA/限流条款，AWS 兜底）、各地交通局监控快照（TfL 伦敦 / WSDOT 华盛顿州 / 新加坡 LTA / 荷兰 RWS / 台湾公路局 THB / 新西兰 NZTA / 俄勒冈 ODOT / 密歇根 MiDrive / 香港运输署 / 加州 Caltrans / 澳洲 Live Traffic NSW / 安大略 511 / 不列颠哥伦比亚 DriveBC / 卡尔加里开放数据，共 14 个源）、OpenSky Network（含 OAuth2 机场航班）、NOAA/NWS Aviation Weather Center（AWC，免密钥：全球 METAR/TAF 实测、在效 SIGMET 与全球气象站参考表；SIGMET 原始签发权属各 FIR 气象当局）、UNECE UN/LOCODE（全球贸易运输地点代码表，免密钥）、EUROCONTROL AIU（欧洲机场每日运行量公开 CSV，免密钥；IFR 与总量非同一口径）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Marine Regions（VLIZ，海上边界 EEZ）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、PROJ 数据 CDN（EGM96 大地水准面起伏网格，三维高程基准换算）、CesiumJS 自带的 Natural Earth II 全球影像（三维两极垫底）、Esri Canvas 深/浅灰与 World Street Map（三维底图）、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
+OpenStreetMap / Overpass、Geofabrik（OpenStreetMap 区域 .osm.pbf 提取）、Mapterhorn（© Mapterhorn，免费公共地形瓦片，无公开 SLA/限流条款，AWS 兜底）、各地交通局监控快照（TfL 伦敦 / WSDOT 华盛顿州 / 新加坡 LTA / 荷兰 RWS / 台湾公路局 THB / 新西兰 NZTA / 俄勒冈 ODOT / 密歇根 MiDrive / 香港运输署 / 加州 Caltrans / 澳洲 Live Traffic NSW / 安大略 511 / 不列颠哥伦比亚 DriveBC / 卡尔加里开放数据，共 14 个源）、OpenSky Network（含 OAuth2 机场航班）、NOAA/NWS Aviation Weather Center（AWC，免密钥：全球 METAR/TAF 实测、在效 SIGMET 与全球气象站参考表；SIGMET 原始签发权属各 FIR 气象当局）、UNECE UN/LOCODE（全球贸易运输地点代码表，免密钥）、EUROCONTROL AIU（欧洲机场每日运行量公开 CSV，免密钥；IFR 与总量非同一口径）、EIA Open Data（三个域：电力运行、油气煤燃料、国际能源统计；需免费密钥；**一次能源总额只取 MTOE，不混同序列的 TJ/QBTU 变体**）、Our World in Data 全球能源数据集（CC BY 4.0，1900–2024 各国能源与电力结构，本地数据集）、World Bank 能源指标（可再生发电占比等）、NASA POWER（任意点位可再生资源，免密钥，**2001–2020 气候态、非当前实测**）、Global Solar Atlas / Solargis（免密钥，**模型推算值**）、Open-Meteo（含 marine、air-quality、GloFAS 洪水、elevation 高程）、NASA GIBS（含 Black Marble 夜光）、NASA FIRMS、NOAA CO-OPS、RainViewer、USGS、GDELT、SWPC、DeepStateMap、OpenInfraMap、Natural Earth、dejurin/simplified-timezone-boundaries（时区区划）、VATSIM vatspy-data-project（空域边界）、天地图（国家基础地理信息中心，官方边界注记）、Marine Regions（VLIZ，海上边界 EEZ）、Macrostrat（地质）、PortWatch (IMF)、OVapi、Digitraffic / Fintraffic、TomTom（道路拥堵瓦片/事故检索）、Transitland（全球公交/地铁 GTFS 聚合）、adsbdb、NVD、blockstream.info、Blockscout、OpenSanctions / OFAC、OONI、abuse.ch、IODA、AWS Terrain Tiles、PROJ 数据 CDN（EGM96 大地水准面起伏网格，三维高程基准换算）、CesiumJS 自带的 Natural Earth II 全球影像（三维两极垫底）、Esri Canvas 深/浅灰与 World Street Map（三维底图）、Esri Wayback、mledoze/countries、Radio-Browser、iptv-org、Free-TV/IPTV、KiwiSDR、Shoutcast、LiveATC、VATSIM、AISStream、Nominatim、ACLED、ReliefWeb (UN OCHA)、WHO、U.S. Treasury FiscalData、World Bank、UN Comtrade、FRED、EIA、CityBikes、CelesTrak / The Space Devs（航天）、Element 84 Earth Search（Sentinel-2 场景目录）、INPE Brazil Data Cube STAC（CBERS-4A/WPM 场景目录）、Vantor Open Data Program（原 Maxar Open Data，灾害事件影像目录）、OSRM（人员疏散推演与路线规划的道路网络路由，project-osrm.org 公共演示服务器）、Mapillary（众包街景影像，CC BY-SA 4.0）、Project PLATEAU / 国土交通省（日本三维城市模型 3D Tiles）、OSM2World（OSM 生成的三维瓦片，覆盖中欧）、3D Model Repository / 3dmr.eu（FOSSGIS 运营的 OSM 社区众包三维模型）、中華民國國防部每日通报（air.mnd.gov.tw，经 Median Monitor 配准整理，台海周边军事活动）、NASA GIBS 静止卫星产品（GOES-R ABI / Himawari-9 AHI，静止卫星云图）、milsymbol（军标渲染库，MIT）、CARTO / ESRI / MapTiler / Bing 底图等。灾害推演模块中核打击/地震/洪水/海啸/野火/风暴基于公开发表的效应标度律自行计算，外部数据源全部是增强项而非前置条件；人员疏散推演额外依赖 OSRM 路网路由与 Overpass 疏散目的地检索。各数据源遵循其自身许可，使用前请自行确认。
 
 ---
 
