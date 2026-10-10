@@ -44,13 +44,18 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
 
       <div style={{ padding: "16px 22px" }}>
         <div style={{ fontSize: 11.5, lineHeight: 1.85, color: "var(--text-2)", marginBottom: 18 }}>
-          基于全球开放数据源的地理空间态势感知与可视化平台。聚合数十个公开数据源，
-          在一张可交互的全球地图（支持球面投影，类 Google Earth 操作）上实时呈现航空、
-          海事、气象海洋、灾害、经济、开源情报（OSINT）、网络情报（RECON）与广播电视等
-          多域信息，并提供战术标绘（军标、路径、选区）与测量分析工具。后端以 FastAPI 提供带缓存的数据代理与空间查询，前端以 MapLibre GL JS
-          渲染动态图层；另有与之互斥的 Cesium 三维工作区（实验性原型、仍很粗糙，交互与画面都有明显缺陷；侧栏「视图模式」进入，
-          仅接入底图、地形、三维建筑、航空器与航天器，其余图层仅二维可用）。核心功能无需任何第三方账号即可运行，部分高级图层需免费 API 密钥
-          （见左侧「密钥」面板）。
+          <p style={{ margin: "0 0 10px" }}>
+            GGIP 将来自世界各地的公开数据汇集到一张可交互的地图中，让你从地理位置出发，
+            探索航空与海运动态、天气与海洋变化、灾害事件、基础设施、经济与开源情报。
+            从全球概览到一个地点的细节，可以按需组合图层、查看时间变化，
+            并使用测量、标绘与空间分析工具开展研究。
+          </p>
+          <p style={{ margin: 0 }}>
+            平面地图与三维地球提供不同的观察视角：浏览卫星影像与历史底图，
+            探索地形和城市建筑，追踪飞机、船舶与在轨航天器。
+            你也可以关注城市的当地时间与天气、收听广播，
+            或连接自己的 ADS-B / AIS 接收机，将本地观测融入地图。
+          </p>
         </div>
 
         <div className="section-label" style={{ marginBottom: 8 }}>主要数据信源</div>
@@ -67,9 +72,9 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
             fontSize: 9.5, lineHeight: 1.7, color: "var(--text-3)",
             marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border-2)",
           }}>
-            以上为分类概览，完整信源清单与实时可用性见左侧「状态」标签页；各信源版权与
-            使用条款归其各自所有者。地图数据 © OpenStreetMap 贡献者。本项目不产生官方
-            权威数据，所有推演/估算类功能均在对应面板内标注方法与局限。
+            感谢开放数据提供方与社区的持续贡献。完整信源及连接状态可在「状态」面板查看，
+            数据来源与分析方法随各项功能展示。地图数据 © OpenStreetMap 贡献者；
+            其他数据与影像署名见对应图层。
           </div>
         </div>
     </FadeModal>
