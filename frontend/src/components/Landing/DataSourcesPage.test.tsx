@@ -94,6 +94,21 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/银河没有暗尘带/)).toBeTruthy();
   });
 
+  it("三个新免密钥源都登记了，且各写明地域/口径/非实时局限", () => {
+    render(<DataSourcesPage />);
+    // 芬兰 AIS：仅芬兰经济区，不是全球
+    expect(screen.getByText("Digitraffic 芬兰 AIS")).toBeTruthy();
+    expect(screen.getByText(/仅芬兰经济区、不是全球/)).toBeTruthy();
+    // WRI 电厂：非实时快照
+    expect(screen.getByText("WRI 全球电厂清单")).toBeTruthy();
+    expect(screen.getByText(/快照库，非实时/)).toBeTruthy();
+    expect(screen.getByText(/2000–2019/)).toBeTruthy();
+    // NDBC 浮标：现场实测、缺失不补 0
+    expect(screen.getByText("NOAA NDBC")).toBeTruthy();
+    expect(screen.getByText(/DART 海啸浮标实时站表/)).toBeTruthy();
+    expect(screen.getByText(/缺失字段标「—」，不补 0/)).toBeTruthy();
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     render(<DataSourcesPage />);
     const buttons = screen.getAllByText("返回首页");

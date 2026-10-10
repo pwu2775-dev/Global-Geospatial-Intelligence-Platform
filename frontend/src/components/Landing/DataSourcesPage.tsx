@@ -70,6 +70,7 @@ const CATEGORIES: SourceCategory[] = [
     icon: "maritime", title: "海事",
     items: [
       { name: "AISStream", note: "实时 AIS 船舶位置，需密钥" },
+      { name: "Digitraffic 芬兰 AIS", note: "芬兰经济区实时船位**实测**（约 850 艘，含航速/航向/航行状态），免密钥；**仅芬兰经济区、不是全球**，约每分钟更新" },
       { name: "PortWatch（IMF）", note: "全球港口在港船舶、28 个海运要冲日过船量（滞后约 7 天）与中断事件，卫星 AIS 日级估算" },
       { name: "UNECE UN/LOCODE", note: "联合国欧洲经济委员会的全球贸易运输地点代码表，免密钥：约 11.6 万条，含港口/机场/公路铁路场站/内陆枢纽/边境口岸/邮局/管道（8 位功能码）、坐标与 IATA 码，用于代码关联与检索。**约 8 成条目带坐标，机场类仅约三分之一带坐标**，无坐标的条目不能落图" },
     ],
@@ -92,6 +93,7 @@ const CATEGORIES: SourceCategory[] = [
       { name: "Open-Meteo", note: "当前/预报/历史归档/海洋网格/空气质量/GloFAS 洪水/探空等压面，免密钥" },
       { name: "OpenWeatherMap", note: "气象覆盖瓦片：云量/降水/温度/气压" },
       { name: "NOAA CO-OPS", note: "美国验潮站实时潮位与高低潮预测" },
+      { name: "NOAA NDBC", note: "全球浮标/固定站/DART 海啸浮标实时站表与**现场实测**观测（风向/风速/波高/气压/海温等，约 10 分钟更新），免密钥；缺失字段标「—」，不补 0" },
       { name: "NASA GIBS", note: "两极海冰范围（AMSR2）" },
       { name: "陆地掩膜（Natural Earth 国家面栅格化）", note: "海流/海浪粒子避开陆地：后端把本地 ne_50m_admin_0_countries 栅格成 0.25° 位图；陆地占比 34.5%（真实约 29%，海岸像素算陆地，偏保守）；需先在「本地数据」下载国界，缺失时如实返回 503" },
       { name: "NASA GIBS 静止卫星（GOES-East/West · Himawari-9）", note: "真彩/可见光/干净红外/空气质量合成，10 分钟一帧，约 1 小时延迟，非实时；无 Sandwich/水汽/Meteosat" },
@@ -118,6 +120,7 @@ const CATEGORIES: SourceCategory[] = [
       { name: "World Bank 能源指标", note: "免密钥：可再生发电占比、人均能源使用、可再生占最终能源消费（年度，覆盖全球）" },
       { name: "NASA POWER", note: "免密钥：任意点位的太阳辐照（水平面总/直接法向/散射/晴空）、10 米与 50 米风速、风向、气温。**是 2001–2020 的 20 年气候态、来自 MERRA-2 等再分析，不是当前实测**" },
       { name: "Global Solar Atlas（Solargis）", note: "免密钥：任意点位的 PVOUT（光伏发电量 kWh/kWp）、GHI/DNI/DIF/GTI、最佳倾角与年均温。**为 Solargis 模型推算值，不是现场实测**；数据期见其 layers 元数据" },
+      { name: "WRI 全球电厂清单", note: "约 3.5 万座电厂的国别、容量(MW)、经纬度、燃料类型、投运年份、估算发电量，免密钥，CC BY 4.0，本地数据集。**快照库，非实时：装机数据截至各电厂 year_of_capacity_data（实测约 2000–2019）**；容量/年份缺失标「—」不补 0" },
       { name: "Carbon Intensity API", note: "英国全国口径实时负荷/发电构成/碳强度" },
       { name: "Electricity Maps", note: "免费层的 `/v3/zones` 只提供全球约 350 个电网分区**名录**（无实时数值）；实时碳强度/构成需付费，免费层限 1 个分区、50 次/小时" },
       { name: "ENTSO-E Transparency Platform", note: "欧洲输电运营商联盟：日前电价、分燃料发电、负荷、跨境潮流，维度比 EIA 更丰富。**未接入**——注册后还需人工发邮件申请（约 3 个工作日），须用户本人操作" },
