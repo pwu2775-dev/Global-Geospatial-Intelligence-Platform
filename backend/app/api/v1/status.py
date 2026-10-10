@@ -39,6 +39,9 @@ def _services() -> list[tuple[str, str, str, str]]:
         ("Open-Meteo 历史归档", "weather", "https://archive-api.open-meteo.com/v1/archive?latitude=0&longitude=0&start_date=2024-01-01&end_date=2024-01-01&daily=temperature_2m_max", "GET"),
         ("Open-Meteo 海洋浪高", "weather", "https://marine-api.open-meteo.com/v1/marine?latitude=0&longitude=0&current=wave_height", "GET"),
         ("NWS 气象预警", "weather", "https://api.weather.gov/alerts/active?status=actual&message_type=alert", "GET"),
+        ("Argo 海洋浮标 (EMODnet)", "weather", "https://erddap.emodnet-physics.eu/erddap/tabledap/ArgoFloats.dds", "GET"),
+        ("USGS NWIS 水文", "weather", "https://waterservices.usgs.gov/nwis/iv/?format=json&sites=01646500&parameterCd=00060&siteStatus=all", "GET"),
+        ("GBIF 生物多样性", "geo", "https://api.gbif.org/v1/occurrence/search?limit=1", "GET"),
 
         # ── 灾害增强信源 ──
         ("NASA EONET 自然事件", "hazard", "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=1", "GET"),

@@ -120,6 +120,19 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/不是货量或实时船位/)).toBeTruthy();
   });
 
+  it("Argo / GBIF / NWIS 登记了，且写明各自的实测口径与局限", () => {
+    render(<DataSourcesPage />);
+    // Argo：水下剖面、非实时船位
+    expect(screen.getByText("Argo 海洋剖面浮标")).toBeTruthy();
+    expect(screen.getByText(/非实时船位/)).toBeTruthy();
+    // GBIF：聚合库、不代表完整分布
+    expect(screen.getByText("GBIF 生物多样性")).toBeTruthy();
+    expect(screen.getByText(/不代表某物种完整分布/)).toBeTruthy();
+    // NWIS：仅美国
+    expect(screen.getByText("USGS NWIS 水文")).toBeTruthy();
+    expect(screen.getByText(/仅美国，非全球/)).toBeTruthy();
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     render(<DataSourcesPage />);
     const buttons = screen.getAllByText("返回首页");

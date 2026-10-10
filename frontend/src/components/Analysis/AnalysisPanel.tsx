@@ -25,6 +25,8 @@ import TransportSection from "./TransportSection";
 import AviationWeatherSection from "./AviationWeatherSection";
 import AstroSection from "./AstroSection";
 import UrbanThermalSection from "./UrbanThermalSection";
+import BiodiversitySection from "./BiodiversitySection";
+import HydrologySection from "./HydrologySection";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -757,6 +759,8 @@ export default function AnalysisPanel() {
       <AviationWeatherSection />
       <AstroSection />
       <UrbanThermalSection />
+      <BiodiversitySection />
+      <HydrologySection />
     </div>
   );
 }
