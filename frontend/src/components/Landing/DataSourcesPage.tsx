@@ -221,6 +221,7 @@ const CATEGORIES: SourceCategory[] = [
       { name: "US Census", note: "美国州/县**官方十年普查**人口（2020，权威矢量统计），需免费 CENSUS_API_KEY。**仅美国**；未配置密钥时界面如实显示「未配置密钥」" },
       { name: "Macrostrat", note: "地质图与地层柱（同上，太空与科研栏亦引用）" },
       { name: "Nominatim", note: "地名搜索与逆地理编码代理" },
+      { name: "OpenCage 地理编码", note: "正向/反向地理编码，需免费 OPENCAGE_API_KEY（2500 次/天）。**第三方数据，地址与边界来自 OSM 等贡献者，不构成官方领土主张**；confidence 是置信度(0~10)非精度米数；无结果与上游失败是两回事" },
       { name: "mledoze/countries", note: "国家元数据" },
     ],
   },

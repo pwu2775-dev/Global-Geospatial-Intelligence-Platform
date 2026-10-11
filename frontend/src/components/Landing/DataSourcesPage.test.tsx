@@ -122,9 +122,9 @@ describe("DataSourcesPage", () => {
 
   it("GADM / WorldPop / GHSL / Census 登记了，且写明各自局限", () => {
     render(<DataSourcesPage />);
-    // GADM：不构成官方领土主张
+    // GADM：不构成官方领土主张（与 OpenCage 的同名词句分开断言，取 GADM 专属措辞）
     expect(screen.getByText("GADM")).toBeTruthy();
-    expect(screen.getByText(/不构成官方领土主张/)).toBeTruthy();
+    expect(screen.getByText(/边界系第三方整理，不构成官方领土主张/)).toBeTruthy();
     // WorldPop：只给下载链接、模型估算
     expect(screen.getByText("WorldPop")).toBeTruthy();
     expect(screen.getByText(/不提供按经纬度取人口值/)).toBeTruthy();
@@ -169,6 +169,14 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/不可跨污染物比大小或换算 AQI/)).toBeTruthy();
     // -9999 无数据填充值按缺失处理，不写 0
     expect(screen.getByText(/-9999 无数据填充值按缺失处理，不写 0/)).toBeTruthy();
+  });
+
+  it("OpenCage 地理编码登记了，且写明第三方数据不构成领土主张、置信度非精度", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText("OpenCage 地理编码")).toBeTruthy();
+    expect(screen.getByText(/第三方数据，地址与边界来自 OSM 等贡献者，不构成官方领土主张/)).toBeTruthy();
+    expect(screen.getByText(/confidence 是置信度\(0~10\)非精度米数/)).toBeTruthy();
+    expect(screen.getByText(/无结果与上游失败是两回事/)).toBeTruthy();
   });
 
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {

@@ -31,6 +31,7 @@ import PopulationSection from "./PopulationSection";
 import GadmSection from "./GadmSection";
 import UcdpSection from "./UcdpSection";
 import OpenAQSection from "./OpenAQSection";
+import OpenCageSection from "./OpenCageSection";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -769,6 +770,7 @@ export default function AnalysisPanel() {
       <GadmSection />
       <UcdpSection />
       <OpenAQSection />
+      <OpenCageSection />
     </div>
   );
 }
