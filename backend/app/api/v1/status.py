@@ -125,6 +125,13 @@ def _services() -> list[tuple[str, str, str, str]]:
             ("OpenAQ 空气质量", "weather", "https://api.openaq.org/v3/parameters?limit=1", "GET",
              {"X-API-Key": key_store.active_value("openaq")}),
         )
+    # OpenCage key 走 query 参数，未配置时不探测（不带 key 恒 401）。
+    if key_store.is_configured("opencage"):
+        svc.append(
+            ("OpenCage 地理编码", "geo",
+             f"https://api.opencagedata.com/geocode/v1/json?q=Berlin&limit=1&key={key_store.active_value('opencage')}",
+             "GET"),
+        )
     return svc
 
 

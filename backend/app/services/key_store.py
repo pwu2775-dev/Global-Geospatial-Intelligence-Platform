@@ -157,6 +157,14 @@ KEY_SOURCES: dict[str, KeySource] = {
             "认证走 ``X-API-Key`` 请求头（无 key / 无效 key 返回 401）。v1/v2 端点已退役（410），"
             "仅 v3 可用。未配置时该面板显示「未配置密钥」且**不请求上游**。",
         ),
+        KeySource(
+            "opencage", "OpenCage 地理编码",
+            (KeyField("api_key", "API Key"),),
+            "https://opencagedata.com/", ("opencage_api_key",),
+            "正向（地名→坐标）与反向（坐标→地名）地理编码。免费层 **2500 次/天**，注册即给；"
+            "认证走 query 参数 ``key=``（无 key / 无效 key 返回 HTTP 401 ``unknown API key``）。"
+            "未配置时该面板显示「未配置密钥」且**不请求上游**。数据需按 OpenCage 署名要求注明 OSM 贡献者。",
+        ),
     ]
 }
 
@@ -556,6 +564,25 @@ async def _test_openaq(v: dict) -> tuple[bool, str]:
     return False, f"HTTP {r.status_code}"
 
 
+async def _test_opencage(v: dict) -> tuple[bool, str]:
+    # key 走 query 参数；无 key 返回 401 "missing API key"，无效返回 401 "unknown API key"。
+    r = await _get("https://api.opencagedata.com/geocode/v1/json",
+                   params={"q": "Berlin", "key": v.get("api_key", ""), "limit": 1})
+    if r.status_code == 200:
+        try:
+            code = (r.json().get("status") or {}).get("code")
+        except ValueError:
+            code = None
+        if code == 200:
+            return True, "正常"
+        return False, f"上游 status.code={code}"
+    if r.status_code == 401:
+        return False, "密钥无效（missing/unknown API key）"
+    if r.status_code in (402, 403, 429):
+        return False, f"HTTP {r.status_code}：额度耗尽或受限"
+    return False, f"HTTP {r.status_code}"
+
+
 TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "openweather": _test_openweather,
     "maptiler": _test_maptiler,
@@ -575,6 +602,7 @@ TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "opensky_oauth": _test_opensky_oauth,
     "shoutcast": _test_shoutcast,
     "openaq": _test_openaq,
+    "opencage": _test_opencage,
 }
 
 
