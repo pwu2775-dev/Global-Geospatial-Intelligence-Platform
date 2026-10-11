@@ -159,6 +159,18 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/仅美国，非全球/)).toBeTruthy();
   });
 
+  it("OpenAQ 空气质量登记了，且写明覆盖随上报而异、不可跨污染物换算 AQI", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText("OpenAQ 空气质量")).toBeTruthy();
+    // 覆盖随上报而异，查不到站点/污染物不等于空气达标
+    expect(screen.getByText(/覆盖随各站点上报而异/)).toBeTruthy();
+    expect(screen.getByText(/不等于该处空气达标/)).toBeTruthy();
+    // 不同污染物数值不可跨污染物比大小/换算 AQI
+    expect(screen.getByText(/不可跨污染物比大小或换算 AQI/)).toBeTruthy();
+    // -9999 无数据填充值按缺失处理，不写 0
+    expect(screen.getByText(/-9999 无数据填充值按缺失处理，不写 0/)).toBeTruthy();
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     render(<DataSourcesPage />);
     const buttons = screen.getAllByText("返回首页");
