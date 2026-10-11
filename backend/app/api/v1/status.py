@@ -92,6 +92,7 @@ def _services() -> list[tuple[str, str, str, str]]:
         ("GDELT 事件数据库", "humanitarian", "https://api.gdeltproject.org/api/v2/doc/doc?query=test&mode=pointdata&format=csv&timespan=1h&maxrecords=1", "GET"),
         ("DeepStateMap 战线", "humanitarian", "https://deepstatemap.live/api/history/last", "GET"),
         ("OONI 网络审查测量", "humanitarian", "https://api.ooni.io/api/v1/measurements?limit=1", "GET"),
+        ("UCDP 冲突事件库", "humanitarian", "https://ucdp.uu.se/downloads/ged/ged241-csv.zip", "HEAD"),
 
         # ── 交通 ──
         ("IMF PortWatch 港口", "transport", "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/PortWatch_ports/FeatureServer/1?f=json", "GET"),

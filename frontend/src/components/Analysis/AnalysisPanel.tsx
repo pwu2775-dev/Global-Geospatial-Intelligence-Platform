@@ -29,6 +29,7 @@ import BiodiversitySection from "./BiodiversitySection";
 import HydrologySection from "./HydrologySection";
 import PopulationSection from "./PopulationSection";
 import GadmSection from "./GadmSection";
+import UcdpSection from "./UcdpSection";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -765,6 +766,7 @@ export default function AnalysisPanel() {
       <HydrologySection />
       <PopulationSection />
       <GadmSection />
+      <UcdpSection />
     </div>
   );
 }

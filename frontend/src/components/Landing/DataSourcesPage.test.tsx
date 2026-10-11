@@ -138,6 +138,14 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/未配置密钥/)).toBeTruthy();
   });
 
+  it("UCDP 冲突事件库登记了，且写明死亡阈值与估计口径", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText(/UCDP（乌普萨拉冲突数据计划）/)).toBeTruthy();
+    expect(screen.getByText(/仅收录达死亡阈值的冲突/)).toBeTruthy();
+    expect(screen.getByText(/死亡数是 UCDP 估计、可能修订/)).toBeTruthy();
+    expect(screen.getByText(/坐标随精度递减/)).toBeTruthy();
+  });
+
   it("Argo / GBIF / NWIS 登记了，且写明各自的实测口径与局限", () => {
     render(<DataSourcesPage />);
     // Argo：水下剖面、非实时船位

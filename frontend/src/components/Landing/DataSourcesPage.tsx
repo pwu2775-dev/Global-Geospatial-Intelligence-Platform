@@ -179,6 +179,7 @@ const CATEGORIES: SourceCategory[] = [
     icon: "conflict", title: "人道主义与冲突",
     items: [
       { name: "ACLED", note: "武装冲突/爆炸/抗议事件，含伤亡，需免费凭据" },
+      { name: "UCDP（乌普萨拉冲突数据计划）", note: "武装冲突地理事件库 GED v24.1，免密钥（本地数据集）：约 35 万条暴力事件（1989–2023）。**仅收录达死亡阈值的冲突（≥25 死亡/年），低于阈值不收录；死亡数是 UCDP 估计、可能修订；坐标随精度递减，不是精确点位**" },
       { name: "ReliefWeb（UN OCHA）", note: "联合国灾害通报，需免费 appname" },
       { name: "WHO", note: "疫情通报，按国名解析落图" },
       { name: "DeepStateMap", note: "乌克兰战线实时占领区" },
