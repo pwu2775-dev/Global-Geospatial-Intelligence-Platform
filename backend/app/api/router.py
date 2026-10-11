@@ -49,6 +49,7 @@ from app.api.v1.nwis import router as nwis_router
 from app.api.v1.gadm import router as gadm_router
 from app.api.v1.worldpop import router as worldpop_router
 from app.api.v1.census import router as census_router
+from app.api.v1.ucdp import router as ucdp_router
 from app.api.v1.taiwan_adiz import router as taiwan_adiz_router
 from app.api.v1.geosat import router as geosat_router
 from app.api.v1.rainpath import router as rainpath_router
@@ -107,6 +108,7 @@ api_v1_router.include_router(nwis_router)
 api_v1_router.include_router(gadm_router)
 api_v1_router.include_router(worldpop_router)
 api_v1_router.include_router(census_router)
+api_v1_router.include_router(ucdp_router)
 api_v1_router.include_router(rainpath_router)
 api_v1_router.include_router(geosat_router)
 api_v1_router.include_router(weather_history_router)

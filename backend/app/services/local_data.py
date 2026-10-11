@@ -227,6 +227,17 @@ DATASETS: dict[str, DatasetSpec] = {
             "https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv",
             "CC BY 4.0，引用 WRI Global Power Plant Database", "wri-power-plants.csv", 11.4,
         ),
+        DatasetSpec(
+            "ucdp-ged", "武装冲突事件库（UCDP GED）", "base",
+            "乌普萨拉大学冲突数据计划（UCDP）的地理事件数据集 v24.1：约 35 万条暴力事件"
+            "（1989–2023），每条含冲突类型、冲突方、国家/地区、经纬度、日期与死亡估计（low/high/best）。"
+            "用于冲突态势的检索与落图；**死亡数为 UCDP 估计、可能修订；仅收录达死亡阈值的冲突（"
+            "state-based/one-sided/non-state 均 ≥25 死亡/年），低于阈值不收录；坐标精度随 where_prec 递减**。"
+            "免密钥。",
+            "UPPDP（乌普萨拉冲突数据计划）",
+            "https://ucdp.uu.se/downloads/ged/ged241-csv.zip",
+            "UCDP 免费开放，引用 UCDP/UPPDP", "ged241-csv.zip", 29.9,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。
