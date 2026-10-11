@@ -149,6 +149,14 @@ KEY_SOURCES: dict[str, KeySource] = {
             "美国人口普查官方统计 API：州/县总人口等（2020 decennial、PEP 年度估计）。"
             "免费 key，注册即给；未配置时该面板显示「未配置密钥」。key 走 query 参数 key=。",
         ),
+        KeySource(
+            "openaq", "OpenAQ 全球空气质量",
+            (KeyField("api_key", "API Key"),),
+            "https://explore.openaq.org/", ("openaq_api_key",),
+            "全球实测空气质量（PM2.5/PM10/NO2/O3 等）聚合平台 v3 API。免费 key，注册即给；"
+            "认证走 ``X-API-Key`` 请求头（无 key / 无效 key 返回 401）。v1/v2 端点已退役（410），"
+            "仅 v3 可用。未配置时该面板显示「未配置密钥」且**不请求上游**。",
+        ),
     ]
 }
 
@@ -536,6 +544,18 @@ async def _test_shoutcast(v: dict) -> tuple[bool, str]:
     return False, f"HTTP {r.status_code}"
 
 
+async def _test_openaq(v: dict) -> tuple[bool, str]:
+    # v3 用 X-API-Key 请求头；无 key / 无效 key 稳定 401。用最小参数列表查询做健康检测。
+    headers = {**_UA, "X-API-Key": v.get("api_key", "")}
+    async with httpx.AsyncClient(timeout=15, headers=headers, follow_redirects=True) as c:
+        r = await c.get("https://api.openaq.org/v3/parameters", params={"limit": 1})
+    if r.status_code == 200:
+        return True, "正常"
+    if r.status_code == 401:
+        return False, "密钥无效或未激活（新申请的 Key 通常需几分钟生效）"
+    return False, f"HTTP {r.status_code}"
+
+
 TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "openweather": _test_openweather,
     "maptiler": _test_maptiler,
@@ -554,6 +574,7 @@ TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "opensky": _test_opensky,
     "opensky_oauth": _test_opensky_oauth,
     "shoutcast": _test_shoutcast,
+    "openaq": _test_openaq,
 }
 
 

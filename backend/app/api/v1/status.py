@@ -118,13 +118,22 @@ def _services() -> list[tuple[str, str, str, str]]:
     if key_store.is_configured("fred"):
         svc.append(("FRED 经济数据", "economy",
                     f"https://api.stlouisfed.org/fred/series/observations?series_id=GNPCA&file_type=json&api_key={key_store.active_value('fred')}", "GET"))
+    # OpenAQ v3 用 X-API-Key 请求头鉴权（不进 URL）；探针机制默认只带 User-Agent，故这里
+    # 额外带上 headers（第 5 元组元素）。不带 key 恒 401，未配置时不探测，直接反映"未配置"。
+    if key_store.is_configured("openaq"):
+        svc.append(
+            ("OpenAQ 空气质量", "weather", "https://api.openaq.org/v3/parameters?limit=1", "GET",
+             {"X-API-Key": key_store.active_value("openaq")}),
+        )
     return svc
 
 
-async def _probe(client: httpx.AsyncClient, name: str, cat: str, url: str, method: str) -> dict:
+async def _probe(client: httpx.AsyncClient, name: str, cat: str, url: str, method: str,
+                 headers: dict | None = None) -> dict:
     t0 = time.perf_counter()
     try:
-        async with client.stream(method, url, headers={"User-Agent": "GGIP/1.0"}) as r:
+        req_headers = {"User-Agent": "GGIP/1.0", **(headers or {})}
+        async with client.stream(method, url, headers=req_headers) as r:
             ms = round((time.perf_counter() - t0) * 1000)
             ok = r.status_code < 400
             status = "up" if ok else "down"
