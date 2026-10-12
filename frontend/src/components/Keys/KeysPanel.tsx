@@ -8,9 +8,9 @@
  */
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 import apiClient from "../../api/client";
-import { maptilerKeyCount } from "../../utils/maptilerKeys";
+import { getMaptilerFrontendKeySettings, maptilerKeyCount, resetMaptilerFrontendKeys, saveMaptilerFrontendKeys } from "../../utils/maptilerKeys";
 
 type KeyField = { name: string; label: string };
 type KeyHealth = { ok: boolean; detail: string; checked_at: number } | null;
@@ -45,6 +45,100 @@ function HealthBadge({ h }: { h: KeyHealth }) {
       {h.detail.length > 18 ? `${h.detail.slice(0, 18)}…` : h.detail}
       <span style={{ color: "var(--text-3)" }}>· {timeAgo(h.checked_at)}</span>
     </span>
+  );
+}
+
+function FrontendMaptilerKeySettings({ onChanged }: { onChanged: () => void }) {
+  const current = getMaptilerFrontendKeySettings();
+  const [editing, setEditing] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+
+  const beginEdit = () => {
+    setDraft(current.keys.join(", "));
+    setError("");
+    setEditing(true);
+  };
+
+  const save = () => {
+    try {
+      saveMaptilerFrontendKeys(draft);
+      setEditing(false);
+      setRevealed(false);
+      setError("");
+      onChanged();
+    } catch {
+      setError("浏览器未允许本地存储，无法保存底图密钥。");
+    }
+  };
+
+  const reset = () => {
+    try {
+      resetMaptilerFrontendKeys();
+      setEditing(false);
+      setRevealed(false);
+      setError("");
+      onChanged();
+    } catch {
+      setError("浏览器未允许本地存储，无法恢复构建配置。");
+    }
+  };
+
+  return (
+    <div style={{ margin: "7px 0 9px", padding: "7px 8px", border: "1px solid var(--border-2)", background: "var(--bg-1, #0c0c0c)" }}>
+      <div style={{ fontSize: 9.5, color: "var(--text-2)", marginBottom: 5 }}>
+        前端底图密钥 · {current.source === "browser" ? "本浏览器覆盖配置" : "VITE_MAPTILER_API_KEY 构建配置"} · {current.keys.length} 把
+      </div>
+      {!editing ? (
+        <>
+          {revealed && current.keys.length > 0 && (
+            <div style={{ margin: "5px 0 7px", display: "grid", gap: 4 }}>
+              {current.keys.map((key, index) => (
+                <div key={index} style={{ fontSize: 9, fontFamily: "var(--font-mono)", color: "var(--text-2)", overflowWrap: "anywhere" }}>
+                  {index + 1}. {key}
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 5 }}>
+            {current.keys.length > 0 && <button type="button" onClick={() => setRevealed((value) => !value)}
+              style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 7px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 9.5 }}>
+              {revealed ? <EyeOff size={11} /> : <Eye size={11} />}{revealed ? "隐藏" : "查看密钥"}
+            </button>}
+            <button type="button" onClick={beginEdit}
+              style={{ flex: 1, padding: "4px 7px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 9.5 }}>
+              {current.keys.length ? "修改前端密钥" : "配置前端密钥"}
+            </button>
+            {current.overridden && <button type="button" onClick={reset}
+              style={{ padding: "4px 7px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 9.5 }}>
+              恢复 .env
+            </button>}
+          </div>
+        </>
+      ) : (
+        <>
+          <div style={{ display: "flex", gap: 5 }}>
+            <input aria-label="MapTiler 前端密钥列表" type={revealed ? "text" : "password"} value={draft}
+              onChange={(event) => setDraft(event.target.value)} placeholder="密钥1, 密钥2（英文逗号分隔）"
+              autoComplete="off" spellCheck={false}
+              style={{ flex: 1, minWidth: 0, boxSizing: "border-box", padding: "5px 7px", fontSize: 10, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)" }} />
+            <button type="button" onClick={() => setRevealed((value) => !value)} aria-label={revealed ? "隐藏输入的密钥" : "显示输入的密钥"}
+              style={{ display: "flex", alignItems: "center", padding: "0 6px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer" }}>
+              {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+            </button>
+          </div>
+          <div style={{ fontSize: 8.5, color: "var(--text-3)", lineHeight: 1.5, marginTop: 4 }}>
+            保存后仅存于本浏览器，并优先于 VITE_MAPTILER_API_KEY；刷新页面后生效。客户端密钥会用于浏览器地图请求。
+          </div>
+          {error && <div role="alert" style={{ color: "var(--red, #d05030)", fontSize: 9, marginTop: 4 }}>{error}</div>}
+          <div style={{ display: "flex", gap: 5, marginTop: 6 }}>
+            <button type="button" onClick={save} style={{ flex: 1, padding: "5px 7px", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)", cursor: "pointer", fontSize: 9.5 }}>保存并刷新页面生效</button>
+            <button type="button" onClick={() => { setEditing(false); setError(""); }} style={{ padding: "5px 8px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 9.5 }}>取消</button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -157,6 +251,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
           {s.note && (
             <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, margin: "8px 0" }}>{s.note}</div>
           )}
+          {s.id === "maptiler" && <FrontendMaptilerKeySettings onChanged={onChanged} />}
 
           {!editing && s.keys.length > 0 && (
             <div style={{ marginTop: 8 }}>
