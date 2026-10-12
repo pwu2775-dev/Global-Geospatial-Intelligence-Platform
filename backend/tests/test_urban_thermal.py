@@ -549,9 +549,12 @@ async def test_out_of_range_params_are_422(client, qs):
 
 
 def test_router_registered_in_root_router():
+    from fastapi import FastAPI
     from app.api.router import api_v1_router
 
-    paths = {getattr(r, "path", "") for r in api_v1_router.routes}
+    app = FastAPI()
+    app.include_router(api_v1_router)
+    paths = set(app.openapi()["paths"])
     assert "/api/v1/urban-thermal/inputs" in paths
 
 

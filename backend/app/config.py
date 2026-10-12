@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     # 免费注册 client_credentials 应用后填入，留空则该端点返回 enabled=false）
     opensky_client_id: str = ""
     opensky_client_secret: str = ""
+    # GeoNames Web Services requires a registered username; user-managed credentials live in key_store.
+    geonames_username: str = ""
     openmeteo_base_url: str = "https://api.open-meteo.com/v1"
     nominatim_base_url: str = "https://nominatim.openstreetmap.org"
     nominatim_user_agent: str = "GGIP/1.0"
@@ -97,7 +99,6 @@ class Settings(BaseSettings):
     tianditu_api_key: str = ""
     # RECON 工具 SSRF 防护：默认拒绝私有/保留地址目标；仅排查自有资产时显式放开
     recon_allow_private: bool = False
-
     # Ingestion intervals (seconds)
     opensky_ingest_interval: int = 10
     openmeteo_ingest_interval: int = 900  # 15 minutes

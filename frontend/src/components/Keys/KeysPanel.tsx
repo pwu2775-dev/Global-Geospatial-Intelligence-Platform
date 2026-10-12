@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 import apiClient from "../../api/client";
+import { maptilerKeyCount } from "../../utils/maptilerKeys";
 
 type KeyField = { name: string; label: string };
 type KeyHealth = { ok: boolean; detail: string; checked_at: number } | null;
@@ -55,6 +56,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
   const [testing, setTesting] = useState<number | "active" | null>(null);
   const [testMsg, setTestMsg] = useState<Record<number, string>>({});
   const badge = originBadge(s);
+  const frontendMaptilerKeys = s.id === "maptiler" ? maptilerKeyCount() : 0;
 
   const startEdit = () => {
     const initial = s.keys.length && s.origin === "user"
@@ -131,7 +133,18 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
         {open ? <ChevronDown size={13} strokeWidth={2} /> : <ChevronRight size={13} strokeWidth={2} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 12, color: "var(--text-1)", fontWeight: 600 }}>{s.name_zh}</div>
-          <div style={{ fontSize: 9.5, color: badge.color, marginTop: 1 }}>{badge.text}</div>
+          {s.id === "maptiler" ? (
+            <div style={{ fontSize: 9, lineHeight: 1.5, marginTop: 2 }}>
+              <div style={{ color: frontendMaptilerKeys ? "var(--live)" : "var(--text-3)" }}>
+                底图密钥：{frontendMaptilerKeys ? `已配置 · ${frontendMaptilerKeys} 把轮询` : "未配置"}
+              </div>
+              <div style={{ color: s.configured ? badge.color : "var(--text-3)" }}>
+                后端密钥（等高线/探针）：{s.configured ? badge.text : "未配置 · 可选"}
+              </div>
+            </div>
+          ) : (
+            <div style={{ fontSize: 9.5, color: badge.color, marginTop: 1 }}>{badge.text}</div>
+          )}
         </div>
         <a href={s.docs_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
            title="申请密钥" style={{ color: "var(--text-3)", display: "flex" }}>

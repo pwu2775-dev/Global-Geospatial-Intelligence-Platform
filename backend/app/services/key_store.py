@@ -58,7 +58,7 @@ KEY_SOURCES: dict[str, KeySource] = {
             (KeyField("api_key", "API Key"),),
             "https://www.maptiler.com/cloud/", ("maptiler_api_key",),
             "卫星/地形/街道底图。前端 VITE_MAPTILER_API_KEY 已有独立的多密钥轮询与"
-            "免密钥自动回退，此处主要用于后端探针（等高线等）与集中查看。",
+            "免密钥自动回退，此处仅管理后端独立密钥（探针、等高线等）；此处未配置不代表前端底图未配置。",
         ),
         KeySource(
             "aisstream", "AISStream.io 船舶 AIS",
@@ -164,6 +164,13 @@ KEY_SOURCES: dict[str, KeySource] = {
             "正向（地名→坐标）与反向（坐标→地名）地理编码。免费层 **2500 次/天**，注册即给；"
             "认证走 query 参数 ``key=``（无 key / 无效 key 返回 HTTP 401 ``unknown API key``）。"
             "未配置时该面板显示「未配置密钥」且**不请求上游**。数据需按 OpenCage 署名要求注明 OSM 贡献者。",
+        ),
+        KeySource(
+            "geonames", "GeoNames 全球地名",
+            (KeyField("username", "用户名"),),
+            "https://www.geonames.org/login", ("geonames_username",),
+            "全球地名搜索、附近居民点及地名详情。需 GeoNames 免费用户名；每个用户名每天 10,000 credits、每小时 1,000 credits。"
+            "搜索/详情通常每次 1 credit，附近居民点每次 3 credits。结果按 CC BY 4.0 署名 GeoNames；未配置时不请求上游。",
         ),
     ]
 }
@@ -583,6 +590,29 @@ async def _test_opencage(v: dict) -> tuple[bool, str]:
     return False, f"HTTP {r.status_code}"
 
 
+async def _test_geonames(v: dict) -> tuple[bool, str]:
+    username = (v.get("username") or "").strip()
+    if not username:
+        return False, "GeoNames 用户名不能为空"
+    async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as client:
+        response = await client.get(
+            "https://secure.geonames.org/searchJSON",
+            params={"name": "Shenzhen", "country": "CN", "maxRows": 1,
+                    "style": "SHORT", "username": username},
+        )
+    if response.status_code != 200:
+        return False, f"HTTP {response.status_code}"
+    try:
+        payload = response.json()
+    except ValueError:
+        return False, "GeoNames 返回非 JSON"
+    status = payload.get("status") or {}
+    if status:
+        # Never reflect the supplied username or upstream request URL in key health text.
+        return False, f"GeoNames 错误码 {status.get('value', 'unknown')}"
+    return True, "正常"
+
+
 TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "openweather": _test_openweather,
     "maptiler": _test_maptiler,
@@ -603,6 +633,7 @@ TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "shoutcast": _test_shoutcast,
     "openaq": _test_openaq,
     "opencage": _test_opencage,
+    "geonames": _test_geonames,
 }
 
 

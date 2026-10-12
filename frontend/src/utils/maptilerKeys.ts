@@ -66,3 +66,8 @@ export function advanceMaptilerKey(): boolean {
 export function hasAnyMaptilerKey(): boolean {
   return _keys.length > 0;
 }
+
+/** Number of frontend MapTiler keys embedded by Vite; never returns key values. */
+export function maptilerKeyCount(): number {
+  return _keys.length;
+}

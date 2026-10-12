@@ -52,6 +52,7 @@ from app.api.v1.census import router as census_router
 from app.api.v1.ucdp import router as ucdp_router
 from app.api.v1.openaq import router as openaq_router
 from app.api.v1.opencage import router as opencage_router
+from app.api.v1.geonames import router as geonames_router
 from app.api.v1.taiwan_adiz import router as taiwan_adiz_router
 from app.api.v1.geosat import router as geosat_router
 from app.api.v1.rainpath import router as rainpath_router
@@ -113,6 +114,7 @@ api_v1_router.include_router(census_router)
 api_v1_router.include_router(ucdp_router)
 api_v1_router.include_router(openaq_router)
 api_v1_router.include_router(opencage_router)
+api_v1_router.include_router(geonames_router)
 api_v1_router.include_router(rainpath_router)
 api_v1_router.include_router(geosat_router)
 api_v1_router.include_router(weather_history_router)

@@ -57,7 +57,8 @@ def test_catalog_key_sources_exist():
 
 def test_catalog_endpoints_exist_in_fastapi_route_table():
     app = create_app()
-    paths = {route.path for route in app.routes}
+    # FastAPI resolves included routers when generating its public API schema.
+    paths = set(app.openapi()["paths"])
     missing_endpoints = {
         layer.id: f"/api/v1{layer.endpoint}"
         for layer in LAYERS
