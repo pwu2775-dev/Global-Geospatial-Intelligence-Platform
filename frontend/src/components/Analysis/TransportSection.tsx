@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { TrainFront } from "lucide-react";
+import AnnualTransportStatistics from "../common/AnnualTransportStatistics";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
@@ -225,6 +226,7 @@ export default function TransportSection() {
         </div>
       )}
 
+      <AnnualTransportStatistics />
       <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
         <div>
           数据：<a href="https://portwatch.imf.org/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>PortWatch (IMF)</a>

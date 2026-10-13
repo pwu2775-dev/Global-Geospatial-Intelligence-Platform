@@ -32,6 +32,7 @@
 from __future__ import annotations
 
 import time
+import re
 
 import httpx
 
@@ -223,3 +224,39 @@ async def fetch_plsci(port: str | None = None, version: str = DEFAULT_VERSION) -
     返回全部港口，**按实体分组且不求和**。
     """
     return await _series(PLSCI, str(port).strip() if port else None, version)
+
+
+async def transport_statistics(country: str, kind: str = "fleet", metric: str = "ships") -> dict:
+    """已有 UNCTAD 适配器的年度扩展；Year 为整数，不是季度表的 Code 对象。"""
+    if not re.fullmatch(r"\d{3,7}", country):
+        raise ValueError("经济体需使用 UN M49 数字码，如 156")
+    specs = {
+        ("fleet", "ships"): ("US.MerchantFleet", "M6900", "艘"),
+        ("fleet", "dwt"): ("US.MerchantFleet", "M2300", "载重吨 DWT"),
+        ("fleet", "gt"): ("US.MerchantFleet", "M7000", "总吨 GT"),
+        ("port", "median-time"): ("US.PortCalls", "M3761", "天"),
+    }
+    if (kind, metric) not in specs:
+        raise ValueError("未知船队/在港统计指标")
+    report, measure, unit = specs[(kind, metric)]
+    extra = "ShipType/Code eq '0'" if kind == "fleet" else "CommercialMarket/Code eq '00' and Frequency/Code eq 'A'"
+    payload = await fetch(report, filters={"culture": "en",
+        "$select": f"Economy/Code,Economy/Label,Year,{measure}/Value",
+        "$filter": f"Economy/Code eq '{country}' and {extra}"})
+    points = {}
+    label = None
+    for row in payload["value"]:
+        if str((row.get("Economy") or {}).get("Code")) != country:
+            raise RuntimeError("UNCTAD 返回了非请求经济体，拒绝混合统计")
+        year = str(row.get("Year", ""))
+        if not re.fullmatch(r"\d{4}", year):
+            raise RuntimeError("UNCTAD 年度字段异常")
+        if year in points:
+            raise RuntimeError("UNCTAD 同年出现多条序列，拒绝重复求和")
+        points[year] = _num((row.get(measure) or {}).get("Value"))
+        label = (row.get("Economy") or {}).get("Label") or label
+    years = [str(y) for y in range(int(min(points)), int(max(points)) + 1)] if points else []
+    return {"dataset": report, "country": country, "label": label, "metric": metric,
+            "time": years, "values": [points.get(y) for y in years], "unit_label": unit,
+            "attribution": ATTRIBUTION,
+            "note": "年度统计，非实时。船队按船旗注册经济体归属，覆盖 100 GT 及以上机动商船；DWT 与 GT 不同。" if kind == "fleet" else "经济体年度在港时间中位数，单位天；基于 AIS 推导，并非某个港口的即时拥堵或官方装卸记录。"}

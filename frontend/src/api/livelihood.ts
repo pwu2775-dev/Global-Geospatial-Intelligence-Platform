@@ -1,0 +1,11 @@
+import apiClient from "./client";
+import type { MacroCountry } from "./macro";
+export interface LivelihoodIndicator { id: string; label: string; unit: string; family: "wdi" | "wgi"; description: string; source: string; source_code: string; source_id: number; method_url: string; direction: "higher" | "lower"; scale: string }
+export interface LivelihoodMetric extends LivelihoodIndicator { source_last_updated?: string; source_checked_at?: string; value: number | null; period: string | null; status: string; note: string; lower?: number | null; upper?: number | null; standard_error?: number | null; confidence_level?: number; uncertainty_status?: string }
+export interface LivelihoodSeries extends LivelihoodIndicator { source_last_updated?: string; source_checked_at?: string; country: string; time: string[]; values: (number | null)[]; status: string; note: string; lower?: (number | null)[]; upper?: (number | null)[]; standard_errors?: (number | null)[]; uncertainty_status?: string[] }
+export interface LivelihoodCompare { indicator: string; label: string; unit: string; source: string; note: string; period: string | null; rows: (LivelihoodMetric & { code: string; name: string; flag: string | null })[] }
+const config = (signal?: AbortSignal) => ({ signal, timeout: 90000 });
+export const fetchLivelihoodCatalog = async (signal?: AbortSignal) => (await apiClient.get<{countries: MacroCountry[]; indicators: LivelihoodIndicator[]; note: string}>("/livelihood/catalog", config(signal))).data;
+export const fetchLivelihoodSnapshot = async (country: string, year: string, family: "wdi" | "wgi", signal?: AbortSignal) => (await apiClient.get<{country: string; label: string; metrics: Record<string, LivelihoodMetric>}>("/livelihood/snapshot", {...config(signal), params: {country, year, family}})).data;
+export const fetchLivelihoodSeries = async (country: string, indicator: string, signal?: AbortSignal) => (await apiClient.get<LivelihoodSeries>("/livelihood/series", {...config(signal), params: {country, indicator, start: 1960, end: new Date().getUTCFullYear()}})).data;
+export const fetchLivelihoodCompare = async (countries: string[], indicator: string, year: string, signal?: AbortSignal) => (await apiClient.get<LivelihoodCompare>("/livelihood/compare", {...config(signal), params: {countries: countries.join(","), indicator, year}})).data;

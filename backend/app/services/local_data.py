@@ -238,6 +238,17 @@ DATASETS: dict[str, DatasetSpec] = {
             "https://ucdp.uu.se/downloads/ged/ged241-csv.zip",
             "UCDP 免费开放，引用 UCDP/UPPDP", "ged241-csv.zip", 29.9,
         ),
+        DatasetSpec(
+            "undp-hdi", "人类发展指数 HDI 序列（UNDP HDR）", "base",
+            "联合国开发计划署《人类发展报告》综合指数完整时间序列（2025 年报告、1990–2023 年的 HDI，"
+            "2010 年起的 IHDI，以及 GNI 人均、预期寿命、在校/受教育年限等分量）。"
+            "用于宏观「民生与治理」视图的综合发展指数；**HDI 衡量健康、教育、生活水平三项，"
+            "不是民权或自由度评分；数值 0–1，越大越高，不同年份同尺度可直接比较**。免密钥。",
+            "UNDP Human Development Reports",
+            "https://hdr.undp.org/sites/default/files/2025_HDR/HDR25_Composite_indices_complete_time_series.csv",
+            "UNDP HDR 公开数据，引用 UNDP Human Development Reports（署名要求见其数据条款）",
+            "undp-hdi-composite-indices.csv", 2.0,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。

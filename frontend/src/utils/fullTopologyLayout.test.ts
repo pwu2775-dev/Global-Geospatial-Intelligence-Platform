@@ -32,8 +32,10 @@ describe("buildFullTopologyLayout", () => {
 
   it("draws one edge per (service, consumer) pair, colored by the service's status", () => {
     const layout = buildFullTopologyLayout([svc("USGS 地震", "geo", "down")]);
-    expect(layout.edges).toHaveLength(1);
-    expect(layout.edges[0].color).toBe("var(--critical)");
+    expect(layout.consumerRows.map(c => c.label)).toEqual(expect.arrayContaining(["地震", "宏观全球事件背景", "宏观风险 · 地震"]));
+    expect(layout.edges).toHaveLength(3);
+    expect(new Set(layout.edges.map(e => e.key)).size).toBe(3);
+    expect(layout.edges.every(e => e.color === "var(--critical)")).toBe(true);
   });
 
   it("a service with no registered consumer produces zero edges but still gets a row", () => {

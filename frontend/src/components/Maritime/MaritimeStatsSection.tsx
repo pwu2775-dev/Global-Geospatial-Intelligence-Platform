@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState } from "react";
+import TransportSourceExtensions from "../common/TransportSourceExtensions";
 import {
   fetchEurostatMaritime, fetchUnctadLsci, fetchUnctadPlsci,
   type EurostatMaritimeResponse, type UnctadResponse,
@@ -265,6 +266,8 @@ export default function MaritimeStatsSection() {
         <EurostatMaritimeBlock />
         <UnctadBlock />
       </div>
+      <TransportSourceExtensions mode="port" />
+      <TransportSourceExtensions mode="unctad" />
     </div>
   );
 }

@@ -11,6 +11,10 @@ from app.api.v1.atc import router as atc_router
 from app.api.v1.broadcast import router as broadcast_router
 from app.api.v1.earthquake_simulation import router as earthquake_simulation_router
 from app.api.v1.economy import router as economy_router
+from app.api.v1.macro import router as macro_router
+from app.api.v1.livelihood import router as livelihood_router
+from app.api.v1.macro_risks import router as macro_risks_router
+from app.api.v1.macro_organizations import router as macro_organizations_router
 from app.api.v1.evacuation_simulation import router as evacuation_simulation_router
 from app.api.v1.flood_simulation import router as flood_simulation_router
 from app.api.v1.hfradio import router as hf_router
@@ -53,6 +57,7 @@ from app.api.v1.ucdp import router as ucdp_router
 from app.api.v1.openaq import router as openaq_router
 from app.api.v1.opencage import router as opencage_router
 from app.api.v1.geonames import router as geonames_router
+from app.api.v1.hdi import router as hdi_router
 from app.api.v1.taiwan_adiz import router as taiwan_adiz_router
 from app.api.v1.geosat import router as geosat_router
 from app.api.v1.rainpath import router as rainpath_router
@@ -71,6 +76,10 @@ api_v1_router.include_router(broadcast_router)
 api_v1_router.include_router(hf_router)
 api_v1_router.include_router(humanitarian_router)
 api_v1_router.include_router(economy_router)
+api_v1_router.include_router(macro_router)
+api_v1_router.include_router(livelihood_router)
+api_v1_router.include_router(macro_risks_router)
+api_v1_router.include_router(macro_organizations_router)
 api_v1_router.include_router(weather_router)
 api_v1_router.include_router(map_router)
 api_v1_router.include_router(models3d_router)
@@ -115,6 +124,7 @@ api_v1_router.include_router(ucdp_router)
 api_v1_router.include_router(openaq_router)
 api_v1_router.include_router(opencage_router)
 api_v1_router.include_router(geonames_router)
+api_v1_router.include_router(hdi_router)
 api_v1_router.include_router(rainpath_router)
 api_v1_router.include_router(geosat_router)
 api_v1_router.include_router(weather_history_router)

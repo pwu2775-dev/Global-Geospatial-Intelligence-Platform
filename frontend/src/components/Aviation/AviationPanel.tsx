@@ -9,9 +9,11 @@ import EurostatAviationSection from "./EurostatAviationSection";
 import AirportSearchView from "./AirportSearchView";
 import LocalReceiversPanel from "../Receivers/LocalReceiversPanel";
 import AviationWeatherSection from "../Analysis/AviationWeatherSection";
+import NavaidsView from "./NavaidsView";
+import TransportSourceExtensions from "../common/TransportSourceExtensions";
 
-type View = "live" | "traffic" | "airports" | "weather" | "accidents" | "local";
-const VIEWS: readonly [View, string][] = [["live", "实时"], ["local", "本地 SDR"], ["traffic", "通行量"], ["airports", "机场"], ["weather", "气象"], ["accidents", "事故"]];
+type View = "live" | "traffic" | "airports" | "weather" | "accidents" | "local" | "navaids";
+const VIEWS: readonly [View, string][] = [["live", "实时"], ["local", "本地 SDR"], ["traffic", "通行量"], ["airports", "机场"], ["navaids", "导航设施"], ["weather", "气象"], ["accidents", "事故"]];
 
 export default function AviationPanel({ live }: { live: ReactNode }) {
   const [view, setView] = useState<View>("live");
@@ -20,7 +22,8 @@ export default function AviationPanel({ live }: { live: ReactNode }) {
       <SubTabs tabs={VIEWS} value={view} onChange={setView} />
       {view === "live" && live}
       {view === "local" && <LocalReceiversPanel kind="adsb" />}
-      {view === "traffic" && <><GlobalTrafficView /><EurocontrolSection /><EurostatAviationSection /></>}
+      {view === "traffic" && <><GlobalTrafficView /><EurocontrolSection /><EurostatAviationSection /><TransportSourceExtensions mode="airport" /></>}
+      {view === "navaids" && <NavaidsView />}
       {view === "airports" && <AirportSearchView />}
       {view === "weather" && <AviationWeatherSection variant="view" />}
       {view === "accidents" && <AccidentSearchView kind="aviation" />}

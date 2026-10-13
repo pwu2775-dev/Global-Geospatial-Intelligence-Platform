@@ -179,7 +179,8 @@ function WorldBankSection() {
   const [inds, setInds] = useState<{ id: string; name: string; unit: string }[]>([]);
   const [sel, setSel] = useState("NY.GDP.MKTP.CD");
   const [vals, setVals] = useState<WbValue[]>([]);
-  const [meta, setMeta] = useState<{ name: string; unit: string }>({ name: "", unit: "" });
+  const [meta, setMeta] = useState<{ name: string; unit: string; note?: string }>({ name: "", unit: "" });
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -188,14 +189,17 @@ function WorldBankSection() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
-    apiClient.get("/economy/worldbank", { params: { indicator: sel } })
+    setError(false); setVals([]);
+    apiClient.get("/economy/worldbank", { params: { indicator: sel }, signal: controller.signal })
       .then((r) => {
         setVals(r.data?.values ?? []);
-        setMeta({ name: r.data?.name ?? "", unit: r.data?.unit ?? "" });
+        setMeta({ name: r.data?.name ?? "", unit: r.data?.unit ?? "", note: r.data?.note });
       })
-      .catch(() => setVals([]))
-      .finally(() => setLoading(false));
+      .catch(() => { if (!controller.signal.aborted) { setVals([]); setError(true); } })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [sel]);
 
   const max = vals.length ? Math.max(...vals.map((v) => Math.abs(v.value))) : 1;
@@ -210,10 +214,12 @@ function WorldBankSection() {
         {inds.map((i) => <option key={i.id} value={i.id}>{i.name}（{i.unit}）</option>)}
       </select>
       {loading && <Hint text="加载中…" />}
-      {!loading && vals.length === 0 && <Hint text="该指标暂无数据。" />}
+      {error && <Hint text="世界银行数据暂不可用，请稍后重试。" />}
+      {!loading && !error && vals.length === 0 && <Hint text="该指标暂无数据。" />}
+      {!loading && !error && <Hint text={`${meta.unit} · ${meta.note ?? "年度官方统计"}`} />}
       {vals.map((v) => (
         <BarRow key={v.code} label={v.country} sub={v.year}
-          value={meta.unit === "%" ? `${v.value.toFixed(2)}%` : bigNum(v.value)}
+          value={meta.unit === "%" ? `${v.value.toFixed(2)}%` : bigNum(v.value, meta.unit)}
           pct={Math.abs(v.value) / max} />
       ))}
     </Section>

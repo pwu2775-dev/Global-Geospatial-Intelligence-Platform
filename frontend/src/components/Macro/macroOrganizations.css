@@ -1,0 +1,30 @@
+.macro-workspace .organization-selectors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5em;margin-bottom:1em}
+.macro-workspace .organization-selector{display:flex;align-items:center;text-align:left;gap:.65em;padding:.6em .7em;min-height:78px;color:var(--ink);font:inherit;cursor:pointer;min-width:0}
+.macro-workspace .organization-selector:hover{background:var(--raised)}
+.macro-workspace .organization-badge{width:3.7em;height:3.5em;object-fit:contain;flex-shrink:0;background:white}
+.macro-workspace .organization-selector strong{font-size:1em}
+.macro-workspace .macro-organizations small{display:block;color:var(--muted);font-size:.78em;margin-top:.3em;font-weight:400}
+.macro-workspace .organization-summary{margin-bottom:1em}
+.macro-workspace .organization-notes{display:flex;flex-wrap:wrap;gap:.5em 1.5em;padding:.8em 1em;color:var(--muted);font-size:.8em;line-height:1.7}
+.macro-workspace .organization-notes a{color:var(--blue)}
+.macro-workspace .organization-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.macro-workspace .organization-coverage{color:var(--gold);font-size:.8em;margin:.7em 0 .3em}
+.macro-workspace .organization-table-scroll{overflow-x:auto}
+.macro-workspace .organization-table{width:100%;border-collapse:collapse;font-size:.83em;min-width:610px}
+.macro-workspace .organization-table caption{text-align:left;color:var(--muted);padding:.9em 1em;font-size:.9em}
+.macro-workspace .organization-table th,.macro-workspace .organization-table td{padding:.8em 1em;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums}
+.macro-workspace .organization-table th:first-child,.macro-workspace .organization-table td:first-child{text-align:left}
+.macro-workspace .organization-table th{color:var(--muted);font-weight:500;background:var(--raised)}
+.macro-workspace .organization-member{display:flex;align-items:center;gap:.6em}
+@container(max-width:650px){.macro-workspace .organization-metrics{grid-template-columns:1fr}.macro-workspace .organization-summary .panel-head{flex-wrap:wrap;gap:.7em}}
+
+.macro-workspace .organization-selector>span{min-width:0}
+.macro-workspace .organization-selector small{line-height:1.3}
+.macro-workspace .organization-filter{display:flex;align-items:center;gap:.75em;margin:.6em 0;color:var(--muted);font-size:.8em}
+.macro-workspace .organization-filter input{flex:1;min-width:100px;max-width:320px;border:1px solid var(--line);border-radius:0;background:var(--raised);color:var(--ink);padding:.55em .7em;font:inherit}
+.macro-workspace .organization-filter input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.macro-workspace .organization-participants{display:flex;align-items:center;flex-wrap:wrap;gap:.8em;padding:.7em 1em;border-top:1px solid var(--line);font-size:.8em;color:var(--muted)}
+.macro-workspace .organization-participants a{display:flex;align-items:center;gap:.6em;color:var(--ink);text-decoration:none}
+@container(max-width:900px){.macro-workspace .organization-selectors{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:650px){.macro-workspace .organization-selectors{grid-template-columns:repeat(2,minmax(0,1fr))}.macro-workspace .organization-filter{flex-wrap:wrap}.macro-workspace .organization-filter span{flex-basis:100%}}
+@container(max-width:380px){.macro-workspace .organization-selectors{grid-template-columns:1fr}}

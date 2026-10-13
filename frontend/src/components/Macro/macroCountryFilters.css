@@ -1,0 +1,11 @@
+.macro-workspace .macro-country-filters { margin:.8em 0; padding:.7em .9em; border:1px solid var(--line); border-radius:0; background:var(--panel); color:var(--ink); }
+.macro-workspace .macro-country-filters summary { cursor:pointer; font-size:.85em; font-weight:600; }
+.macro-workspace .macro-country-filters summary span { margin-left:1em; font-size:.85em; font-weight:400; color:var(--muted); }
+.macro-workspace .macro-country-filter-fields { display:flex; flex-wrap:wrap; align-items:end; gap:.7em; margin-top:.8em; }
+.macro-workspace .macro-country-filter-fields label { display:flex; flex-direction:column; gap:.4em; min-width:130px; flex:1; color:var(--muted); font-size:.78em; }
+.macro-workspace .macro-country-filter-fields input,.macro-workspace .macro-country-filter-fields select { padding:.5em; width:100%; min-width:0; border:1px solid var(--line); border-radius:0; color:var(--ink); background:var(--raised); font:inherit; }
+.macro-workspace .macro-country-filter-fields button,.macro-workspace .macro-country-filters p button { padding:.5em .7em; border:1px solid var(--line); border-radius:0; background:var(--raised); color:var(--ink); font-size:.78em; }
+.macro-workspace .macro-country-filters p { margin:.7em 0 0; font-size:.75em; line-height:1.6; color:var(--muted); }
+.macro-workspace .macro-country-filters a { color:var(--blue); }
+.macro-workspace .macro-country-filter-note { border-left:2px solid var(--gold); padding-left:.7em; }
+@container(max-width:600px) { .macro-workspace .macro-country-filter-fields label { min-width:150px; } }

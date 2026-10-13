@@ -1,0 +1,15 @@
+.livelihood-workspace { display: grid; gap: 12px; min-width: 0; }
+.livelihood-groups,.livelihood-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.livelihood-groups [aria-selected="true"] { color: var(--accent-hi); border-color: var(--accent-hi); background: var(--bg-2); }
+.livelihood-controls label { display:flex; gap:8px; align-items:center; color:var(--text-2); }
+.livelihood-controls select { min-width:120px; max-width:100%; padding:6px 8px; border:1px solid var(--border-2); border-radius:0; background:var(--bg-2); color:var(--text-1); font:inherit; }
+.livelihood-summary { padding:12px; display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; color:var(--text-2); }
+.livelihood-summary strong { font-size:clamp(20px,1.8vw,30px); color:var(--text-1); font-variant-numeric:tabular-nums; }
+.livelihood-country-select { display:flex; flex-wrap:wrap; gap:8px 14px; padding:10px; max-height:160px; overflow:auto; }
+.livelihood-country-select label { display:flex; gap:5px; align-items:center; }
+.livelihood-table { max-height:320px; overflow:auto; }
+.livelihood-table table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+.livelihood-table th,.livelihood-table td { padding:7px 12px; text-align:left; border-bottom:1px solid var(--border-2); color:var(--text-2); }
+.livelihood-table th { background:var(--bg-2); position:sticky; top:0; color:var(--text-1); }
+.livelihood-workspace .panel-footer a { color:var(--accent-hi); }
+@media(max-width:600px) { .livelihood-controls { align-items:stretch; } .livelihood-controls label { width:100%; } .livelihood-controls select { flex:1; min-width:0; } }

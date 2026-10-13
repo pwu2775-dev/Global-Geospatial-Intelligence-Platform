@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import time
+import re
 
 import httpx
 
@@ -36,6 +37,10 @@ DATASETS = {
     "mar_go_aa": "海运货物总量",   # rep_mar=国家/港口，unit=THS_T 千吨
     "avia_paoc": "航空旅客",       # geo=国家
     "avia_gooc": "航空货运",       # geo=国家
+    "avia_paoa": "机场月度旅客/商业客运航班",
+    "avia_gooa": "机场月度货邮吞吐",
+    "mar_tf_qm": "港口季度到港船次",
+    **{f"mar_go_qm_c{year}": "港口季度集装箱 TEU" for year in range(2008, 2027, 2)},
 }
 
 # 航空 kind -> (数据集 code, tra_meas 度量, unit 单位)。实测 CAF_PAS/CAF_FRM 对 DE
@@ -276,3 +281,52 @@ async def aviation_movements(country: str | None = None, kind: str = "passengers
         "attribution": ATTRIBUTION,
         "note": AVIATION_NOTE,
     }
+
+
+async def airport_statistics(airport: str, kind: str = "passengers", frequency: str = "M") -> dict:
+    airport = airport.strip().upper()
+    if not re.fullmatch(r"[A-Z]{2}_[A-Z0-9]{4}", airport):
+        raise ValueError("机场代码格式为国家_ICAO，如 DE_EDDF")
+    if frequency not in {"M", "Q", "A"}:
+        raise ValueError("频率只能为 M/月、Q/季度、A/年度")
+    metrics = {"passengers": ("avia_paoa", "PAS_CRD", "PAS", "人次"),
+               "freight": ("avia_gooa", "FRM_LD_NLD", "T", "吨"),
+               "flights": ("avia_paoa", "CAF_PAS", "FLIGHT", "商业客运航班架次")}
+    if kind not in metrics:
+        raise ValueError("未知机场统计指标")
+    dataset, measure, unit, label = metrics[kind]
+    filters = {"rep_airp": airport, "freq": frequency, "tra_meas": measure,
+               "unit": unit, "schedule": "TOTAL", "tra_cov": "TOTAL", "sinceTimePeriod": "2015"}
+    parsed = _single_transport_series(await fetch(dataset, filters))
+    return {**parsed, "dataset": dataset, "airport": airport, "kind": kind, "unit_label": label,
+            "attribution": ATTRIBUTION, "note": "机场官方统计，非实时；客流为承运旅客，货邮为装卸货邮总吨数，航班指标仅含商业客运航班；缺失期保留为空。"}
+
+
+async def port_statistics(port: str, kind: str = "containers", period_end: int = 2026) -> dict:
+    port = port.strip().upper()
+    if not re.fullmatch(r"[A-Z]{2}_[A-Z0-9]{6}", port):
+        raise ValueError("港口代码格式如 NL_0NLRTM")
+    if kind == "vessels":
+        dataset = "mar_tf_qm"
+        filters = {"rep_mar": port, "unit": "NR", "vessel": "TOTAL", "tonnage": "TOTAL", "sinceTimePeriod": "2015"}
+        unit = "到港船次"
+    elif kind == "containers":
+        if period_end not in range(2008, 2027, 2):
+            raise ValueError("集装箱数据分片末年须为 2008–2026 的偶数年")
+        dataset = f"mar_go_qm_c{period_end}"
+        filters = {"rep_mar": port, "unit": "TEU", "par_mar": "TOTAL", "direct": "TOTAL", "cargo": "TOTAL", "loadstat": "TOTAL"}
+        unit = "TEU"
+    else:
+        raise ValueError("未知港口统计指标")
+    parsed = _single_transport_series(await fetch(dataset, filters))
+    return {**parsed, "dataset": dataset, "port": port, "kind": kind, "unit_label": unit,
+            "attribution": ATTRIBUTION, "note": "港口季度官方统计，非实时；TEU 包含重箱与空箱，船次不是不同船舶数量；地区、方向和分类均过滤为单一合计口径。"}
+
+
+def _single_transport_series(payload: dict) -> dict:
+    if len(payload.get("id", [])) != len(payload.get("size", [])):
+        raise RuntimeError("Eurostat 维度结构异常")
+    for name, size in zip(payload.get("id", []), payload.get("size", []), strict=True):
+        if name != "time" and size > 1:
+            raise RuntimeError(f"Eurostat {name} 维度未收敛为单条序列，拒绝重复求和")
+    return parse_jsonstat(payload)

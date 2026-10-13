@@ -384,20 +384,30 @@ async def gdelt_news():
     if key in _cache and now - _cache[key][0] < 1800:
         return _cache[key][1]
     empty = {"type": "FeatureCollection", "features": [], "meta": {"source": "GDELT", "note": "上游限流或暂无数据，稍后自动刷新"}}
+
+    def fallback(status: str) -> dict:
+        cached_at, payload = _cache.get(key, (None, empty))
+        # Add response metadata without poisoning the reusable successful cache.
+        return {**payload, "meta": {**payload.get("meta", {}), "stale": True,
+                "upstream_status": status, "cached_at": cached_at,
+                "source_updated_at": cached_at}}
+
     q = quote("conflict OR protest OR disaster OR attack")
     url = f"https://api.gdeltproject.org/api/v2/doc/doc?query={q}&mode=pointdata&format=csv&timespan=24h&maxrecords=200"
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             r = await client.get(url, headers={"User-Agent": "Mozilla/5.0 GGIP/1.0"})
         if r.status_code != 200 or "<!DOCTYPE" in r.text or "limit" in r.text.lower():
-            return _cache.get(key, (0, empty))[1]
+            return fallback(f"HTTP {r.status_code} or rate-limited payload")
         feats = _parse_gdelt_pointdata(r.text)
         if not feats:
-            return _cache.get(key, (0, empty))[1]
+            return fallback("empty or unparseable payload")
         return _store(key, now, {"type": "FeatureCollection", "features": feats,
-                                 "meta": {"source": "GDELT DOC 2.0", "realtime": True}})
+                                 "meta": {"source": "GDELT DOC 2.0", "realtime": True,
+                                          "stale": False, "upstream_status": "ok",
+                                          "cached_at": now, "source_updated_at": now}})
     except Exception:  # noqa: BLE001
-        return _cache.get(key, (0, empty))[1]
+        return fallback("request failed")
 
 
 # ── 批次四：CCTV / 互联网中断 / 海事要冲 / 制裁检索 / Telegram ────────────────────

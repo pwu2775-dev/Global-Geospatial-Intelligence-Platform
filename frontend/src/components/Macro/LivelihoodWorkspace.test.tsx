@@ -1,0 +1,30 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+const hdi = vi.hoisted(() => ({ fetchHdiCatalog: vi.fn(), fetchHdiSnapshot: vi.fn(), fetchHdiSeries: vi.fn(), fetchHdiCompare: vi.fn() }));
+const social = vi.hoisted(() => ({ fetchLivelihoodCatalog: vi.fn(), fetchLivelihoodSnapshot: vi.fn(), fetchLivelihoodSeries: vi.fn(), fetchLivelihoodCompare: vi.fn() }));
+const exportMacro = vi.hoisted(()=>vi.fn());
+vi.mock('./macroUi',()=>({exportMacro}));
+vi.mock('../../api/hdi', () => hdi); vi.mock('../../api/livelihood', () => social);
+vi.mock('./HdiCard', () => ({ safeSourceUrl: (v: string) => v?.startsWith('https:') ? v : undefined, developmentValue: (v: number | null) => v == null ? '—' : String(v) }));
+vi.mock('./MacroCharts', () => ({ MacroTrendChart: () => <div>趋势图</div>, MacroCompareChart: ({ period }: {period: string}) => <div>同期 {period}</div> }));
+import LivelihoodWorkspace from './LivelihoodWorkspace';
+it('exports untrimmed raw history along with the current snapshot and actual comparison period', async () => {
+ render(<LivelihoodWorkspace {...props}/>); await screen.findByText('同期 2023'); fireEvent.click(screen.getByText('导出原始 CSV'));
+ const rows=exportMacro.mock.calls[0][1] as unknown[][];
+ const records=rows.slice(1).map(row=>Object.fromEntries(rows[0].map((field,i)=>[String(field),row[i]])));
+ expect(records.filter(r=>r.record_type==='history')).toEqual(expect.arrayContaining([expect.objectContaining({period:'2022',value:null,status:'missing'}),expect.objectContaining({period:'2023',value:0,status:'ok'})]));
+ expect(records.filter(r=>r.record_type==='snapshot')).toHaveLength(1);
+ expect(records.filter(r=>r.record_type==='comparison')).toHaveLength(2);
+ expect(records.filter(r=>r.record_type==='comparison').every(r=>r.period==='2023')).toBe(true);
+});
+const meta = {id:'hdi', label:'HDI', unit:'指数 (0–1)', minYear:1990,maxYear:2023,years:[2022,2023]};
+const props = {country:'CHN', countries:['CHN','USA'], candidateCountries:[],year:'latest',refreshKey:0};
+afterEach(cleanup); beforeEach(() => { vi.clearAllMocks(); hdi.fetchHdiCatalog.mockResolvedValue({indicators:[meta], dataset:{version:'2025 HDR'}}); hdi.fetchHdiSnapshot.mockResolvedValue({country:'China',label:'HDI',value:0,period:'2023',unit:meta.unit,source:'UNDP'}); hdi.fetchHdiSeries.mockResolvedValue({time:['2022','2023'],values:[null,0],unit:meta.unit,source:'UNDP'}); hdi.fetchHdiCompare.mockResolvedValue({period:'2023',items:[{iso3:'CHN',country:'China',value:0,status:'ok'},{iso3:'USA',country:'USA',value:.9,status:'ok'}],source:'UNDP'}); social.fetchLivelihoodCatalog.mockResolvedValue({indicators:[{id:'rule_of_law',label:'法治',family:'wgi',unit:'标准化估计',description:'不是完整人权指数',source:'World Bank WGI'}]}); social.fetchLivelihoodSnapshot.mockResolvedValue({metrics:{rule_of_law:{value:null,period:'2022',status:'missing',unit:'标准化估计'}}}); social.fetchLivelihoodSeries.mockResolvedValue({time:['2022'],values:[null],lower:[null],upper:[null],unit:'标准化估计',source:'WGI'}); social.fetchLivelihoodCompare.mockResolvedValue({period:'2022',rows:[{code:'CHN',name:'中国',value:0,lower:-.2,upper:.2,status:'ok',uncertainty_status:'ok'}],source:'WGI'}); });
+it('loads only selected group, preserves zero and common period', async () => {render(<LivelihoodWorkspace {...props}/>); expect(await screen.findByText('同期 2023')).toBeTruthy(); expect(social.fetchLivelihoodSnapshot).not.toHaveBeenCalled(); expect(screen.getByText(/2025 HDR/)).toBeTruthy(); });
+it('aborts old requests on country change', async () => {const view=render(<LivelihoodWorkspace {...props}/>); await screen.findByText('同期 2023'); const signal=hdi.fetchHdiSnapshot.mock.calls[0][2]; view.rerender(<LivelihoodWorkspace {...props} country="USA"/>); expect(signal.aborted).toBe(true); });
+it('governance labels uncertainty and keeps missing distinct from zero', async () => {render(<LivelihoodWorkspace {...props}/>); fireEvent.click(screen.getByRole('tab',{name:'权利与治理'})); await waitFor(() => expect(social.fetchLivelihoodSnapshot).toHaveBeenCalledWith('CHN','latest','wgi',expect.any(AbortSignal))); expect((await screen.findAllByText(/90% 区间/)).length).toBeGreaterThan(0); expect(screen.getByText('-0.2 – 0.2')).toBeTruthy(); });
+
+it('keeps export disabled until every selected request settles', async () => { let resolve!: (v: unknown) => void; hdi.fetchHdiCompare.mockReturnValue(new Promise(r => {resolve=r;})); render(<LivelihoodWorkspace {...props}/>); await waitFor(() => expect(hdi.fetchHdiSeries).toHaveBeenCalled()); expect((screen.getByText('导出原始 CSV') as HTMLButtonElement).disabled).toBe(true); expect(screen.queryByText('来源缺失')).toBeNull(); resolve({period:null,items:[],source:'UNDP'}); await waitFor(() => expect((screen.getByText('导出原始 CSV') as HTMLButtonElement).disabled).toBe(false)); });
+it('switching groups cancels prior requests and retains exportable snapshot and comparison after history failure', async () => {render(<LivelihoodWorkspace {...props}/>); await screen.findByText('同期 2023'); const signal=hdi.fetchHdiSeries.mock.calls[0][4]; social.fetchLivelihoodSeries.mockRejectedValue(new Error('upstream failed')); fireEvent.click(screen.getByRole('tab',{name:'权利与治理'})); expect(signal.aborted).toBe(true); expect(await screen.findByText('历史序列：upstream failed')).toBeTruthy(); expect((screen.getByText('导出原始 CSV') as HTMLButtonElement).disabled).toBe(false); });
+it('period selection leaves the historical plot mounted and does not refetch the series', async () => { render(<LivelihoodWorkspace {...props}/>); await screen.findByText('同期 2023'); const plot=screen.getByText('趋势图'); fireEvent.change(screen.getByLabelText('观测年份'),{target:{value:'2023'}}); expect(screen.getByText('趋势图')).toBe(plot); await waitFor(()=>expect(hdi.fetchHdiSnapshot).toHaveBeenLastCalledWith('CHN','2023',expect.any(AbortSignal),'hdi')); expect(hdi.fetchHdiSeries).toHaveBeenCalledTimes(1); expect(screen.getByText('趋势图')).toBe(plot); });

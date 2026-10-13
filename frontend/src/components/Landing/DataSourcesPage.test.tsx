@@ -179,6 +179,13 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/无结果与上游失败是两回事/)).toBeTruthy();
   });
 
+  it("UNDP HDR 人类发展指数登记了，且写明不是民权/自由/治理评分", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText("UNDP HDR 人类发展指数")).toBeTruthy();
+    expect(screen.getByText(/HDI 是健康\/教育\/生活水平三项的综合指数，不是民权\/自由\/治理评分/)).toBeTruthy();
+    expect(screen.getByText(/IHDI 仅 2010 年起有值/)).toBeTruthy();
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     render(<DataSourcesPage />);
     const buttons = screen.getAllByText("返回首页");

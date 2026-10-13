@@ -5,6 +5,11 @@ Probes check small API responses or headers; never download entire datasets.
 
 # (display name, category, production source or minimal query, method)
 ADDITIONAL_SERVICES = [
+    ("OurAirports 导航设施", "aircraft", "https://davidmegginson.github.io/ourairports-data/navaids.csv", "HEAD"),
+    ("Eurostat 机场统计", "aircraft", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/avia_paoa?rep_airp=DE_EDDF&freq=M&unit=PAS&tra_meas=PAS_CRD&schedule=TOTAL&tra_cov=TOTAL&lastTimePeriod=1", "GET"),
+    ("Eurostat 港口季度统计", "transport", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/mar_tf_qm?rep_mar=NL_0NLRTM&unit=NR&vessel=TOTAL&tonnage=TOTAL&lastTimePeriod=1", "GET"),
+    ("UNCTAD 商船队", "transport", "https://unctadstat-api.unctad.org/api/reportMetadata/US.MerchantFleet", "GET"),
+    ("UNCTAD 在港绩效", "transport", "https://unctadstat-api.unctad.org/api/reportMetadata/US.PortCalls", "GET"),
     ("EOX Sentinel-2 2024 Cesium", "basemap", "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/0/0/0.jpg", "HEAD"),
     ("Marine Regions 海上边界", "geo", "https://geo.vliz.be/geoserver/MarineRegions/wms?service=WMS&request=GetCapabilities", "HEAD"),
     ("OpenInfraMap 基础设施", "infra", "https://openinframap.org/map/power/0/0/0.pbf", "HEAD"),
@@ -49,6 +54,9 @@ ADDITIONAL_SERVICES = [
     ("UN Comtrade 贸易", "economy", "https://comtradeapi.un.org/public/v1/preview/C/A/HS?period=2023&reporterCode=156&cmdCode=TOTAL&maxRecords=1", "GET"),
     ("英国 Carbon Intensity", "economy", "https://api.carbonintensity.org.uk/intensity", "GET"),
     ("OWID 能源数据", "economy", "https://nyc3.digitaloceanspaces.com/owid-public/data/energy/owid-energy-data.csv", "HEAD"),
+    ("OWID 政治体制分类", "economy", "https://ourworldindata.org/grapher/political-regime.metadata.json", "GET", {"User-Agent": "GGIP/1.0"}),
+    ("UNDP HDR 人类发展指数", "economy", "https://hdr.undp.org/sites/default/files/2025_HDR/HDR25_Composite_indices_complete_time_series.csv", "HEAD"),
+    ("World Bank WGI 治理指标", "economy", "https://api.worldbank.org/v2/sources/3/indicators?format=json&per_page=1", "GET"),
     ("WRI 全球发电厂", "infra", "https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv", "HEAD"),
     ("WHO 疾病暴发", "humanitarian", "https://www.who.int/api/news/diseaseoutbreaknews?$top=1", "GET"),
     ("OpenSanctions OFAC", "humanitarian", "https://data.opensanctions.org/datasets/latest/us_ofac_sdn/targets.simple.csv", "HEAD"),

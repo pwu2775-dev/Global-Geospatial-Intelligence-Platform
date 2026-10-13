@@ -14,6 +14,26 @@ from app.services import eurostat
 router = APIRouter(prefix="/eurostat", tags=["eurostat"])
 
 
+@router.get("/airport")
+async def airport(airport: str, kind: str = "passengers", frequency: str = "M"):
+    try:
+        return await eurostat.airport_statistics(airport, kind, frequency)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except (httpx.HTTPError, RuntimeError, OSError) as exc:
+        return upstream_error({"error": f"Eurostat 机场统计不可用：{exc}"})
+
+
+@router.get("/port")
+async def port(port: str, kind: str = "containers", period_end: int = 2026):
+    try:
+        return await eurostat.port_statistics(port, kind, period_end)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except (httpx.HTTPError, RuntimeError, OSError) as exc:
+        return upstream_error({"error": f"Eurostat 港口统计不可用：{exc}"})
+
+
 @router.get("/maritime-goods")
 async def maritime_goods(
     country: str | None = Query(None, description="国家或港口代码 rep_mar，如 DE / BE_0BE001；不传则返回所有实体"),

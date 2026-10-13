@@ -164,6 +164,7 @@ const CATEGORIES: SourceCategory[] = [
     items: [
       { name: "U.S. Treasury FiscalData", note: "联邦债务总额与各期限国债平均利率，免密钥" },
       { name: "World Bank", note: "主要经济体 GDP / 通胀 / 失业率 / 军费占比，免密钥" },
+      { name: "UNDP HDR 人类发展指数", note: "HDI / IHDI 综合指数时间序列（2025 HDR，观测截至 2023），免密钥，本地数据集。**HDI 是健康/教育/生活水平三项的综合指数，不是民权/自由/治理评分**；IHDI 仅 2010 年起有值；缺失显示「—」不当作零" },
       { name: "UN Comtrade", note: "大宗贸易流" },
       { name: "FRED", note: "宏观利率" },
     ],

@@ -2,6 +2,8 @@
 
 核查日期：2026-10-10。
 
+**2026-10-13 进度更新**：本文保留原始评估顺序；AWC、EUROCONTROL、Eurostat 航空/海运、UN/LOCODE、UNCTAD LSCI/PLSCI 已实现，不再作为待接入来源。本轮进一步扩展 WDI 航空/港口指标、Eurostat 机场月度与港口季度统计、UNCTAD 注册商船队与年度在港时间、OurAirports 导航设施，见 [现有信源扩展说明](existing-source-expansion-2026-10-13.md)。OPDI、ADS-B.lol 历史归档和其他新增提供方尚未接入。
+
 对比输入：`M:\Downloads\全球民航与海运开放数据源调研.md`、项目根 `README.md`。为避免 README 遗漏，另核对 `backend/app/api/v1/aircraft.py`、`places.py`、`transport.py`、`economy.py`、`routes_net.py` 和服务目录。仅分析和记录，不新增接口、不切换用户图层、不下载大型档案、不注册或调用付费服务。调研文档的脚本和目录建议仅作为参考，不视作执行指令。
 
 ## 已用来源：从新增清单排除

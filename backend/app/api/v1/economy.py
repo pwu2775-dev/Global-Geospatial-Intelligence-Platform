@@ -19,6 +19,7 @@ import httpx
 from fastapi import APIRouter, Query
 
 from app.services.key_store import key_store
+from app.api.v1._errors import upstream_error
 
 router = APIRouter(prefix="/economy", tags=["economy"])
 
@@ -251,11 +252,22 @@ async def treasury():
 
 WB_INDICATORS: list[tuple[str, str, str]] = [
     ("NY.GDP.MKTP.CD", "GDP 总量", "美元"),
+    ("NY.GDP.PCAP.CD", "人均 GDP（现价美元）", "美元/人"),
     ("NY.GDP.MKTP.KD.ZG", "GDP 增长率", "%"),
     ("FP.CPI.TOTL.ZG", "通货膨胀率", "%"),
     ("SL.UEM.TOTL.ZS", "失业率", "%"),
     ("MS.MIL.XPND.GD.ZS", "军费占GDP比重", "%"),
     ("NE.EXP.GNFS.ZS", "出口占GDP比重", "%"),
+    ("IS.AIR.PSGR", "航空载客量（注册承运人）", "人次"),
+    ("IS.AIR.DPRT", "航空起飞次数（注册承运人）", "架次"),
+    ("IS.AIR.GOOD.MT.K1", "航空货运周转量", "百万吨公里"),
+    ("IS.SHP.GOOD.TU", "集装箱港口运输量", "TEU"),
+    ("IS.RRS.GOOD.MT.K6", "铁路货运周转量", "百万吨公里"),
+    ("IS.RRS.PASG.KM", "铁路客运周转量", "百万人公里"),
+    ("IS.RRS.TOTL.KM", "铁路线路长度", "公里"),
+    ("SP.POP.TOTL", "人口规模", "人"),
+    ("SP.DYN.CBRT.IN", "粗出生率", "‰"),
+    ("SP.DYN.CDRT.IN", "粗死亡率", "‰"),
 ]
 WB_COUNTRIES = "USA;CHN;JPN;DEU;IND;GBR;FRA;RUS;KOR;BRA"
 WB_CN: dict[str, str] = {
@@ -276,9 +288,9 @@ async def worldbank(indicator: str = Query("NY.GDP.MKTP.CD", max_length=40)):
         return c
     try:
         j = await _get_json(f"{_WORLDBANK}/country/{WB_COUNTRIES}/indicator/{indicator}",
-                            {"format": "json", "mrv": 1, "per_page": 60})
+                            {"format": "json", "mrnev": 1, "per_page": 60})
     except (httpx.HTTPError, ValueError):
-        return {"values": [], "note": "World Bank 暂不可达。"}
+        return upstream_error({"error": "World Bank 暂不可达。"})
     rows = j[1] if isinstance(j, list) and len(j) > 1 and isinstance(j[1], list) else []
     out = []
     for r in rows:
@@ -298,6 +310,7 @@ async def worldbank(indicator: str = Query("NY.GDP.MKTP.CD", max_length=40)):
         "name": meta[1] if meta else indicator,
         "unit": meta[2] if meta else "",
         "values": out, "source": "World Bank",
+        "note": "年度官方统计；各国最新可用年份可能不同。航空指标按注册承运人归属，不代表境内机场吞吐量；吨公里是运输周转量，TEU 是箱量。" if indicator.startswith("IS.") else "年度统计，各国最新可用年份可能不同。",
     })
 
 

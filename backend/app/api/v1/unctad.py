@@ -8,7 +8,7 @@ LSCI = 经济体班轮航运连通性指数；PLSCI = 港口班轮航运连通�
 from __future__ import annotations
 
 import httpx
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, HTTPException
 
 from app.api.v1._errors import upstream_error
 from app.services import unctad
@@ -21,6 +21,13 @@ async def _run(coro, label: str):
         return await coro
     except (httpx.HTTPError, RuntimeError, OSError) as exc:
         return upstream_error({"error": f"UNCTAD {label} 数据不可用：{exc}"})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.get("/transport")
+async def transport(country: str, kind: str = "fleet", metric: str = "ships"):
+    return await _run(unctad.transport_statistics(country, kind, metric), "船队/在港统计")
 
 
 @router.get("/lsci")

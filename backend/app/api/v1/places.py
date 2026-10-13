@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import time
+import math
 from pathlib import Path
 
 import httpx
@@ -84,6 +85,57 @@ def _f(v: str):
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+_nav_cache: dict = {"ts": 0, "items": None, "retrieved_at": None, "stale": False}
+_nav_lock = asyncio.Lock()
+
+
+def _parse_navaids(text: str) -> list[dict]:
+    items = []
+    for row in csv.DictReader(io.StringIO(text)):
+        lat, lon = _f(row.get("latitude_deg")), _f(row.get("longitude_deg"))
+        if lat is None or lon is None or not math.isfinite(lat) or not math.isfinite(lon) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            continue
+        frequency = _f(row.get("frequency_khz"))
+        if frequency is not None and not math.isfinite(frequency):
+            frequency = None
+        items.append({"id": row.get("id"), "ident": row.get("ident"), "name": row.get("name"),
+                      "type": row.get("type"), "latitude": lat, "longitude": lon,
+                      "country": row.get("iso_country"), "airport": row.get("associated_airport"),
+                      "frequency_khz": frequency, "dme_channel": row.get("dme_channel") or None})
+    return items
+
+
+@router.get("/navaids")
+async def navaids(q: str = Query("", max_length=100), country: str = Query("", max_length=2),
+                  airport: str = Query("", max_length=8), limit: int = Query(50, ge=1, le=100),
+                  offset: int = Query(0, ge=0, le=100000)):
+    async with _nav_lock:
+        if _nav_cache["items"] is None or time.time() - _nav_cache["ts"] > 86400:
+            try:
+                raw = await _download_with_retry(f"{_OURAIRPORTS}/navaids.csv")
+                parsed = _parse_navaids(raw.decode("utf-8-sig"))
+                if not parsed:
+                    raise ValueError("导航设施数据格式异常")
+                saved = {"items": parsed, "retrieved_at": time.time()}
+                _disk_save("ourairports-navaids.json", json.dumps(saved).encode())
+                _nav_cache.update(saved, ts=time.time(), stale=False)
+            except (httpx.HTTPError, ValueError):
+                disk = _disk_load("ourairports-navaids.json")
+                if _nav_cache["items"] is None and disk:
+                    _nav_cache.update(json.loads(disk))
+                if _nav_cache["items"] is None:
+                    raise HTTPException(502, "OurAirports 导航设施暂不可用") from None
+                _nav_cache.update(ts=time.time() - 86400 + 300, stale=True)
+    query = q.strip().casefold()
+    rows = [r for r in _nav_cache["items"]
+            if (not country or r["country"] == country.upper())
+            and (not airport or r["airport"] == airport.upper())
+            and (not query or query in " ".join(str(r.get(k) or "") for k in ("ident", "name", "type", "airport")).casefold())]
+    return {"items": rows[offset:offset+limit], "total": len(rows), "offset": offset,
+            "retrieved_at": _nav_cache["retrieved_at"], "stale": _nav_cache["stale"],
+            "source": "OurAirports · Public Domain", "note": "导航设施参考资料，频率单位 kHz；非运行状态或航行通告，不能用作实际导航。"}
 
 
 async def _build_airports() -> None:

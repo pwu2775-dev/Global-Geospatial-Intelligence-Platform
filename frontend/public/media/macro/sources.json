@@ -1,0 +1,28 @@
+{
+  "flags": {
+    "library": "flag-icons",
+    "version": "7.3.2",
+    "source": "https://github.com/lipis/flag-icons",
+    "license": "MIT",
+    "ratio": "4:3",
+    "package_url": "https://registry.npmjs.org/flag-icons/-/flag-icons-7.3.2.tgz",
+    "package_sha256": "9477c5252afe0e99dd2d4408b664c83e7c7c80785c7983751d5c7a020198a731",
+    "asset_count": 271,
+    "distribution": "Unmodified package/flags/4x3 SVGs; includes ISO territories and regional flags",
+    "retrieved_at": "2026-10-13"
+  },
+  "map": {
+    "source": "https://github.com/nvkelso/natural-earth-vector",
+    "dataset": "ne_110m_admin_0_countries",
+    "license": "Public domain",
+    "projection": "equirectangular"
+  },
+  "countries": {
+    "source": "World Bank Country API",
+    "url": "https://api.worldbank.org/v2/country?format=json&per_page=400",
+    "scope": "Official economies excluding region/income aggregates, plus WLD",
+    "coordinates": "Official capital coordinates; invalid/missing values remain null",
+    "names": "Existing Chinese labels retained; other names are World Bank official English labels",
+    "cache": "6 hour success cache; 60 second failure fallback to 13 offline entries"
+  }
+}

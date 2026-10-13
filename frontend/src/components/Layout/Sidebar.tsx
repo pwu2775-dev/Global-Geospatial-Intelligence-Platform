@@ -1,10 +1,10 @@
 /** 左侧可折叠控制面板 */
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database,
-  type LucideIcon,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2,
+  Factory, type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
 import BroadcastPanel from "../Broadcast/BroadcastPanel";
@@ -18,6 +18,7 @@ import SearchBox from "../common/SearchBox";
 import SanctionsPanel from "./SanctionsPanel";
 import ReconPanel from "../Recon/ReconPanel";
 import EconomyPanel from "../Economy/EconomyPanel";
+import ProductionPanel from "../Production/ProductionPanel";
 import PowerPanel from "../Power/PowerPanel";
 import LocalDataPanel from "../LocalData/LocalDataPanel";
 import ClimatePanel from "../Climate/ClimatePanel";
@@ -35,6 +36,8 @@ import { useMapStore } from "../../store/mapStore";
 import { useEngineStore } from "../../store/engineStore";
 import { useUIStore } from "../../store/uiStore";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
+import { useMacroStore } from "../../store/macroStore";
+const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
 // 只判断"是否配置过密钥"，不代表当前一定有效——密钥失效时点进 maptiler-satellite
@@ -304,7 +307,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -340,8 +343,16 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
     icon: Cctv,
   },
   {
+    id: "macro", label: "宏观",
+    icon: Globe2,
+  },
+  {
     id: "economy", label: "经济",
     icon: TrendingUp,
+  },
+  {
+    id: "production", label: "生产",
+    icon: Factory,
   },
   {
     id: "power", label: "能源",
@@ -401,6 +412,7 @@ const PANEL_MAX = 680;
 const STRIP_W = 44;
 
 export default function Sidebar() {
+  const macroOpen = useMacroStore(s => s.open);
   const [collapsed,  setCollapsed]  = useState(false);
   const [activeTab,  setActiveTab]  = useState<Tab>("layers");
   const [aboutOpen,  setAboutOpen]  = useState(false);
@@ -445,6 +457,7 @@ export default function Sidebar() {
   const setMaxZoomExtended = useMapStore((s) => s.setMaxZoomExtended);
 
   const handleTabClick = (id: Tab) => {
+    if (id === "macro") { const macro = useMacroStore.getState(); macro.setCountry("WLD"); macro.setPage("overview"); macro.setOpen(true); setActiveTab(id); setCollapsed(true); return; }
     if (collapsed) { setCollapsed(false); setActiveTab(id); }
     else if (activeTab === id) setCollapsed(true);
     else setActiveTab(id);
@@ -500,7 +513,7 @@ export default function Sidebar() {
             key={tab.id}
             title={tab.label}
             onClick={() => handleTabClick(tab.id)}
-            style={tabBtnStyle(!collapsed && activeTab === tab.id)}
+            style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}
           >
             <tab.icon size={15} strokeWidth={1.5} absoluteStrokeWidth />
             <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{tab.label}</span>
@@ -723,6 +736,7 @@ export default function Sidebar() {
             {activeTab === "recon" && <ReconPanel />}
 
             {activeTab === "analysis" && <AnalysisPanel />}
+            {activeTab === "production" && <ProductionPanel />}
 
             {activeTab === "simulation" && <SimulationPanel />}
 
@@ -756,6 +770,9 @@ export default function Sidebar() {
       )}
 
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "35vw", top: "30vh", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850 }}>正在加载宏观工作台…</div>}>
+        <MacroWorkspace onNavigate={tab => { useMacroStore.getState().setOpen(false); setActiveTab(tab); setCollapsed(false); }} />
+      </Suspense>}
     </div>
   );
 }
