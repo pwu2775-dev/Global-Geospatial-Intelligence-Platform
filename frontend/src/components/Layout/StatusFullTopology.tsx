@@ -4,7 +4,7 @@
  * 不依赖 DOM 测量，滚动/数据变化都不会错位。
  */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { STATUS_COLOR, type Svc } from "../../utils/statusCategories";
 import { buildFullTopologyLayout } from "../../utils/fullTopologyLayout";
 
@@ -21,6 +21,13 @@ interface Props {
 
 export default function StatusFullTopology({ services, onClose }: Props) {
   const { rows, consumerRows, edges } = useMemo(() => buildFullTopologyLayout(services), [services]);
+  const [hovered, setHovered] = useState<{ kind: "source" | "consumer"; id: string } | null>(null);
+  const highlighted = edges.filter((e) => hovered?.kind === "source"
+    ? rows[e.serviceRow].name === hovered.id
+    : hovered?.kind === "consumer" && consumerRows[e.consumerRow].label === hovered.id);
+  const sourceRows = new Set(highlighted.map((e) => e.serviceRow));
+  const targetRows = new Set(highlighted.map((e) => e.consumerRow));
+  const highlightedKeys = new Set(highlighted.map((e) => e.key));
   const height = Math.max(rows.length, consumerRows.length, 1) * ROW_H + 8;
 
   return (
@@ -49,7 +56,7 @@ export default function StatusFullTopology({ services, onClose }: Props) {
         </div>
         <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 10 }}>
           左：每个外部信源（圆点按实时状态着色）；右：已核实的具体图层/底图/面板/工具。
-          连线颜色跟随左侧信源当前状态；未连线的信源节点表示尚未核实具体消费方，不代表没有影响。
+          悬停或聚焦任一节点，高亮它的信源/消费方和连线；移开恢复全部连线。圆点始终保留服务状态颜色。
         </div>
         <div style={{ position: "relative", width: TOTAL_W, height }}>
           <svg width={TOTAL_W} height={height} style={{ position: "absolute", top: 0, left: 0, pointerEvents: "none" }}>
@@ -62,17 +69,26 @@ export default function StatusFullTopology({ services, onClose }: Props) {
                 <path
                   key={e.key}
                   d={`M ${x1} ${y1} C ${midX} ${y1} ${midX} ${y2} ${x2} ${y2}`}
-                  stroke={e.color} strokeWidth={1.2} fill="none" opacity={0.55}
+                  data-highlighted={highlightedKeys.has(e.key)}
+                  stroke={highlightedKeys.has(e.key) ? "var(--accent)" : e.color}
+                  strokeWidth={highlightedKeys.has(e.key) ? 2.5 : 1.2} fill="none"
+                  opacity={hovered ? highlightedKeys.has(e.key) ? 1 : 0.08 : 0.55}
                 />
               );
             })}
           </svg>
 
           {rows.map((s, i) => (
-            <div key={s.name} style={{
+            <div key={s.name} tabIndex={0} data-highlighted={sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name)}
+              title={`${s.name}${s.error ? ` · ${s.error}` : ""}\n消费方：${edges.filter((e) => e.serviceRow === i).map((e) => consumerRows[e.consumerRow].label).join("、") || "暂无登记"}`}
+              onMouseEnter={() => setHovered({ kind: "source", id: s.name })} onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered({ kind: "source", id: s.name })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: 0, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,
               display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-1)",
-              background: "var(--bg-2)", border: "1px solid var(--border-2)", padding: "0 6px", overflow: "hidden",
+              background: sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name) ? "var(--accent-dim)" : "var(--bg-2)",
+              border: `1px solid ${sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name) ? "var(--accent)" : "var(--border-2)"}`,
+              opacity: !hovered || sourceRows.has(i) || (hovered.kind === "source" && hovered.id === s.name) ? 1 : 0.35,
+              padding: "0 6px", overflow: "hidden",
             }}>
               <span style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: STATUS_COLOR[s.status] }} />
               <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</span>
@@ -80,10 +96,16 @@ export default function StatusFullTopology({ services, onClose }: Props) {
           ))}
 
           {consumerRows.map((c, i) => (
-            <div key={c.label} style={{
+            <div key={c.label} tabIndex={0} data-highlighted={targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label)}
+              title={`${c.label}\n信源：${edges.filter((e) => e.consumerRow === i).map((e) => rows[e.serviceRow].name).join("、")}`}
+              onMouseEnter={() => setHovered({ kind: "consumer", id: c.label })} onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered({ kind: "consumer", id: c.label })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: COL_W + GAP_W, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,
               display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-1)",
-              background: "var(--bg-2)", border: "1px solid var(--border-2)", padding: "0 6px", overflow: "hidden",
+              background: targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label) ? "var(--accent-dim)" : "var(--bg-2)",
+              border: `1px solid ${targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label) ? "var(--accent)" : "var(--border-2)"}`,
+              opacity: !hovered || targetRows.has(i) || (hovered.kind === "consumer" && hovered.id === c.label) ? 1 : 0.35,
+              padding: "0 6px", overflow: "hidden",
             }}>
               <span style={{ fontSize: 8, color: "var(--text-3)", border: "1px solid var(--border-2)", padding: "0 3px", flexShrink: 0 }}>
                 {KIND_ZH[c.kind]}

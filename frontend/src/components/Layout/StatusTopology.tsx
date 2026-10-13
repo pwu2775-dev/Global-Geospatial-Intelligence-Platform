@@ -48,6 +48,7 @@ export default function StatusTopology() {
   const byName = useRef<Map<string, Svc>>(new Map());
 
   const load = () => {
+    const received = new Set<string>();
     esRef.current?.close();
     setStreaming(true);
     setFailed(false);
@@ -59,6 +60,7 @@ export default function StatusTopology() {
       setEverConnected(true);
       try {
         const svc: Svc = JSON.parse(e.data);
+        received.add(svc.name);
         byName.current.set(svc.name, svc);
         setServices(Array.from(byName.current.values()));
       } catch { /* */ }
@@ -69,6 +71,8 @@ export default function StatusTopology() {
         const payload = JSON.parse(e.data);
         setSummary(payload.summary);
         setCheckedAt(payload.checked_at);
+        for (const name of byName.current.keys()) if (!received.has(name)) byName.current.delete(name);
+        setServices(Array.from(byName.current.values()));
       } catch { /* */ }
       setStreaming(false);
       es.close();

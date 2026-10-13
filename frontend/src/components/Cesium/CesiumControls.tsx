@@ -23,7 +23,11 @@ export default function CesiumControls() {
   const basemap = useMapStore((s) => s.cesiumBasemapId ?? s.activeBasemapId);
   const stems = useMapStore((s) => s.acShowStems);
   const clouds = useMapStore((s) => s.cesiumClouds);
+  const cloudStatus = useMapStore((s) => s.cesiumCloudStatus);
   const sun = useMapStore((s) => s.cesiumSun);
+  const realistic = useMapStore((s) => s.cesiumRealisticLighting);
+  const nightLights = useMapStore((s) => s.cesiumNightLights);
+  const edgeShadow = useMapStore((s) => s.cesiumEdgeShadow);
   const spec = cesiumImageryFor(basemap);
   return (
     <details open className="cesium-controls" style={{ ...UI_TEXT, fontSize: 13, lineHeight: 1.5 }}>
@@ -43,7 +47,7 @@ export default function CesiumControls() {
       {GROUPS.map((g) => (
         <details key={g.title} open className="cesium-control-group">
           <summary>{g.title}</summary>
-          {g.items.map(([id, label]) => <label key={id} style={{ display: "flex", gap: 8, margin: "6px 0", cursor: "pointer" }}>
+          {g.items.filter(([id]) => id !== "night-lights" || !realistic).map(([id, label]) => <label key={id} style={{ display: "flex", gap: 8, margin: "6px 0", cursor: "pointer" }}>
             <input type="checkbox" checked={layers.has(id)} onChange={() => useMapStore.getState().toggleLayer(id)} />{label}
           </label>)}
         </details>
@@ -53,8 +57,21 @@ export default function CesiumControls() {
       </label>
       <div style={{ borderTop: "1px solid var(--border-2)", margin: "12px 0 4px", paddingTop: 8, color: "var(--text-3)" }}>视效</div>
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={realistic} onChange={(e) => useMapStore.getState().setCesiumRealisticLighting(e.target.checked)} />现实昼夜（跟随当前时间）
+      </label>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={nightLights} disabled={!realistic} onChange={(e) => useMapStore.getState().setCesiumNightLights(e.target.checked)} />夜间区域显示夜光地图
+      </label>
+      <p style={{ fontSize: 10, color: "var(--text-3)", margin: "4px 0" }}>晨昏边界随现实太阳位置移动；夜光为 NASA Black Marble 历史合成影像。</p>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={edgeShadow} disabled={realistic} onChange={(e) => useMapStore.getState().setCesiumEdgeShadow(e.target.checked)} />边缘阴影（非现实模式）
+      </label>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
         <input type="checkbox" checked={clouds} onChange={(e) => useMapStore.getState().setCesiumClouds(e.target.checked)} />云层（拉远可见，放大消失）
       </label>
+      {clouds && <p style={{ fontSize: 10, color: cloudStatus === "error" ? "var(--critical)" : "var(--text-3)", margin: "4px 0" }}>
+        {cloudStatus === "ready" ? "云图已加载 · 低于 3,000 km 隐藏，10,000 km 完整显示" : cloudStatus === "error" ? "云图加载失败 · 每分钟自动重试" : "正在加载全球云图…"}
+      </p>}
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
         <input type="checkbox" checked={sun} onChange={(e) => useMapStore.getState().setCesiumSun(e.target.checked)} />太阳天体
       </label>

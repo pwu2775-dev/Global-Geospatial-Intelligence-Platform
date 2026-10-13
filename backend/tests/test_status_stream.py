@@ -9,8 +9,15 @@ from __future__ import annotations
 import json
 
 import httpx
+import pytest
 
 from app.api.v1 import status as status_mod
+
+
+@pytest.fixture(autouse=True)
+def isolate_optional_sources(monkeypatch):
+    monkeypatch.setattr(status_mod, "_extra_status_tasks", lambda names: [])
+    monkeypatch.setattr(status_mod.local_receivers, "list_receivers", lambda: [])
 
 
 def _mock_client(monkeypatch, handler):

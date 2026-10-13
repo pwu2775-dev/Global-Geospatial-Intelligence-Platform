@@ -1,23 +1,24 @@
 /** /status/services 响应的共享类型 + 分类聚合逻辑（供列表视图与拓扑视图复用，避免定义漂移）。 */
 
 export interface Svc {
-  name: string; category: string; status: "up" | "slow" | "down";
+  name: string; category: string; status: "up" | "slow" | "down" | "unknown";
   http: number | null; latency_ms: number | null; error?: string;
 }
 
 export interface StatusResp {
   services: Svc[];
-  summary: { up: number; slow: number; down: number; total: number };
+  summary: { up: number; slow: number; down: number; unknown?: number; total: number };
   checked_at: number;
 }
 
-export const STATUS_COLOR: Record<string, string> = { up: "var(--live)", slow: "var(--elevated)", down: "var(--critical)" };
-export const STATUS_LABEL: Record<string, string> = { up: "正常", slow: "缓慢", down: "中断" };
+export const STATUS_COLOR: Record<string, string> = { up: "var(--live)", slow: "var(--elevated)", down: "var(--critical)", unknown: "var(--text-3)" };
+export const STATUS_LABEL: Record<string, string> = { up: "正常", slow: "缓慢", down: "中断", unknown: "未检测" };
 
 export const CAT_ZH: Record<string, string> = {
   weather: "气象", hazard: "灾害", geo: "地质", military: "军事", aircraft: "航空",
   infra: "基础设施", imagery: "影像", search: "搜索", basemap: "底图", internal: "内部",
   broadcast: "广播电视", humanitarian: "人道/冲突", transport: "交通", economy: "经济", space: "航天",
+  receiver: "本地接收机",
 };
 
 export interface CategorySummary {
@@ -27,7 +28,7 @@ export interface CategorySummary {
   worst: Svc["status"];
 }
 
-const RANK: Record<Svc["status"], number> = { up: 0, slow: 1, down: 2 };
+const RANK: Record<Svc["status"], number> = { up: 0, unknown: 1, slow: 2, down: 3 };
 
 /** 按 category 分组，算出组内最严重的状态，按"最差的组优先"排序（方便一眼看出哪里出问题）。 */
 export function summarizeByCategory(services: Svc[]): CategorySummary[] {

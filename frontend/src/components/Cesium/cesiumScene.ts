@@ -10,12 +10,12 @@ import { closeContextMenu, openContextMenu } from "../../utils/contextMenuBus";
 import { readCesiumView } from "./cesiumCamera";
 import { boundedForward } from "../../utils/cesium/zoomBounds";
 import {
-  CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, DirectionalLight, HeadingPitchRange, ImageryLayer, KeyboardEventModifier, Math as CMath,
+  CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, HeadingPitchRange, ImageryLayer, KeyboardEventModifier, Math as CMath,
   Matrix3, Matrix4, PointPrimitiveCollection, Rectangle, ScreenSpaceEventHandler, ScreenSpaceEventType, SingleTileImageryProvider,
-  SunLight, TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
+  TileMapServiceImageryProvider, Transforms, buildModuleUrl, type Viewer,
 } from "cesium";
 import type { CesiumImagerySpec } from "../../utils/cesium/imagery";
-import { gradeFor, lightDirection } from "../../utils/cesium/look";
+import { gradeFor } from "../../utils/cesium/look";
 import { sseForHeight } from "../../utils/cesium/surfaceDetail";
 import { atmosphereFor } from "../../utils/cesium/atmosphere";
 import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, starStyle } from "../../utils/cesium/starCatalog";
@@ -147,30 +147,20 @@ export function installSurfaceDetail(viewer: Viewer): () => void {
 }
 
 /**
- * 远景观感（见 utils/cesium/look）：按相机高度给卫星底图调色，并让光源跟着相机走（左上方打光），
- * 地球右下方柔和过渡到黑夜。只用于自然色的卫星底图；拉近后（Cesium 的 lightingFade 区间）光照自动淡出，近看不受影响。
- * 返回清理函数：还原调色、光源和光照开关。
+ * 按相机高度给卫星底图调色；太阳与昼夜光照由现实模式独立管理。
+ * 返回清理函数：还原调色。
  */
 export function installLook(viewer: Viewer, layers: ImageryLayer[]): () => void {
   const scene = viewer.scene;
-  const globe = scene.globe;
-  const prevLight = scene.light;
-  const light = new DirectionalLight({ direction: new Cartesian3(0, 0, -1) });
-  scene.light = light;
-  globe.enableLighting = true;
   const remove = scene.preRender.addEventListener(() => {
     const cam = scene.camera;
     const g = gradeFor(cam.positionCartographic?.height ?? 0);
     for (const base of layers) { base.hue = g.hue; base.saturation = g.saturation; base.brightness = g.brightness; base.gamma = g.gamma; base.contrast = g.contrast; }
-    const d = lightDirection([cam.directionWC.x, cam.directionWC.y, cam.directionWC.z], [cam.rightWC.x, cam.rightWC.y, cam.rightWC.z], [cam.upWC.x, cam.upWC.y, cam.upWC.z]);
-    light.direction = new Cartesian3(d[0], d[1], d[2]);
   });
   scene.requestRender();
   return () => {
     remove();
     if (viewer.isDestroyed()) return;
-    globe.enableLighting = false;
-    scene.light = prevLight ?? new SunLight();
     for (const base of layers) if (!base.isDestroyed()) { base.hue = 0; base.saturation = 1; base.brightness = 1; base.gamma = 1; base.contrast = 1; }
     scene.requestRender();
   };

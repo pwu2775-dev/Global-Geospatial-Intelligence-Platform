@@ -24,6 +24,7 @@ export default function StatusServiceList() {
   const byName = useRef<Map<string, Svc>>(new Map());
 
   const load = () => {
+    const received = new Set<string>();
     esRef.current?.close();
     setStreaming(true);
 
@@ -33,6 +34,7 @@ export default function StatusServiceList() {
     es.onmessage = (e) => {
       try {
         const svc: Svc = JSON.parse(e.data);
+        received.add(svc.name);
         byName.current.set(svc.name, svc);
         setServices(Array.from(byName.current.values()));
       } catch { /* 单条解析失败跳过，不中断整体流 */ }
@@ -42,6 +44,8 @@ export default function StatusServiceList() {
         const payload = JSON.parse(e.data);
         setSummary(payload.summary);
         setCheckedAt(payload.checked_at);
+        for (const name of byName.current.keys()) if (!received.has(name)) byName.current.delete(name);
+        setServices(Array.from(byName.current.values()));
       } catch { /* */ }
       setStreaming(false);
       es.close();
@@ -59,7 +63,7 @@ export default function StatusServiceList() {
     <div>
       {/* 汇总 */}
       <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-        {([["正常", summary?.up, "#44ff88"], ["缓慢", summary?.slow, "#ffaa00"], ["中断", summary?.down, "#ff4444"]] as const).map(([l, v, c]) => (
+        {([["正常", summary?.up, "var(--live)"], ["缓慢", summary?.slow, "var(--elevated)"], ["中断", summary?.down, "var(--critical)"], ["未检测", summary ? summary.unknown ?? 0 : undefined, "var(--text-3)"]] as const).map(([l, v, c]) => (
           <div key={l} style={{ flex: 1, border: "1px solid var(--border)", background: "var(--bg-2)", padding: "6px 4px", textAlign: "center" }}>
             <div style={{ fontSize: 16, fontWeight: 700, color: c, fontFamily: "var(--font-mono)" }}>{v ?? "—"}</div>
             <div style={{ fontSize: 9, color: "var(--text-3)" }}>{l}</div>
@@ -91,7 +95,7 @@ export default function StatusServiceList() {
             <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: STATUS_COLOR[s.status], fontWeight: 600 }}>
               {s.latency_ms != null ? `${s.latency_ms}ms` : STATUS_LABEL[s.status]}
             </div>
-            <div style={{ fontSize: 9, color: "var(--text-3)" }}>
+            <div title={s.error} style={{ fontSize: 9, color: "var(--text-3)", maxWidth: 120 }}>
               {s.http ? `HTTP ${s.http}` : (s.error || STATUS_LABEL[s.status])}
             </div>
           </div>

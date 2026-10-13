@@ -16,6 +16,32 @@ router = APIRouter(prefix="/map", tags=["map"])
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
 _cache: dict[str, tuple[float, object]] = {}
+_cloud_lock = asyncio.Lock()
+
+
+@router.get("/clouds")
+async def global_cloud_image():
+    """固定云图源同源代理：防止浏览器网络/CORS问题，成功结果缓存两小时。"""
+    async with _cloud_lock:
+        cached = _cache.get("global-cloud-image")
+        if cached and time.time() - cached[0] < 7200:
+            return Response(cached[1], media_type="image/jpeg", headers={"Cache-Control": "public, max-age=7200"})
+        try:
+            async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=_UA) as client:
+                async with client.stream("GET", "https://clouds.matteason.co.uk/images/4096x2048/clouds.jpg") as response:
+                    response.raise_for_status()
+                    data = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        data.extend(chunk)
+                        if len(data) > 8 * 1024 * 1024:
+                            raise ValueError("云图过大")
+            if not data.startswith(b"\xff\xd8\xff"):
+                raise ValueError("云图格式异常")
+        except (httpx.HTTPError, ValueError):
+            return JSONResponse({"error": "云图源暂不可用，请稍后重试"}, status_code=502, headers={"Cache-Control": "no-store"})
+        image = bytes(data)
+        _cache["global-cloud-image"] = (time.time(), image)
+        return Response(image, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=7200"})
 
 # ── Bing Maps 卫星影像瓦片代理 ─────────────────────────────────────────────────
 # MapLibre 的栅格 source 只支持 {z}/{x}/{y}(/{ratio}/{bbox-epsg-3857}) 占位符，

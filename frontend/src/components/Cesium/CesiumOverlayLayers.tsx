@@ -10,12 +10,22 @@ import { IMAGERY_OVERLAYS, type ImageryOverlay } from "../../utils/cesium/overla
 function OverlayLayer({ def }: { def: ImageryOverlay }) {
   const viewer = useCesium();
   const on = useMapStore((s) => s.activeLayerIds.has(def.id));
+  const realistic = useMapStore((s) => s.cesiumRealisticLighting);
+  const nightLights = useMapStore((s) => s.cesiumNightLights);
+  // 现实模式接管夜光显示，不修改二维/手动图层状态，也不重复加载同一影像。
+  const isNight = def.id === "night-lights";
+  const enabled = isNight && realistic ? nightLights : on;
 
   useEffect(() => {
-    if (!viewer || viewer.isDestroyed() || !on) return;
+    if (!viewer || viewer.isDestroyed() || !enabled) return;
     const layer = new ImageryLayer(new UrlTemplateImageryProvider({
       url: def.url(Date.now()), maximumLevel: def.maximumLevel, credit: def.credit,
-    }), { alpha: def.alpha });
+    }), {
+      alpha: def.alpha,
+      dayAlpha: isNight && realistic ? 0 : 1,
+      nightAlpha: 1,
+      brightness: isNight && realistic ? 2 : 1,
+    });
     viewer.imageryLayers.add(layer);
     viewer.scene.requestRender();
     return () => {
@@ -23,7 +33,7 @@ function OverlayLayer({ def }: { def: ImageryOverlay }) {
       viewer.imageryLayers.remove(layer, true);
       viewer.scene.requestRender();
     };
-  }, [viewer, on, def]);
+  }, [viewer, enabled, realistic, isNight, def]);
 
   return null;
 }

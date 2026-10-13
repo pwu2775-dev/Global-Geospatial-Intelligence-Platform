@@ -11,8 +11,10 @@
  * Header、可能的侧栏）都不用关心。
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import { Pin, CloudSun, Info, ScanSearch, Droplets, Search, Map as MapIcon, Copy, ChevronDown, ChevronRight, ChevronLeft, type LucideIcon } from "lucide-react";
+import "./MapContextMenu.css";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
@@ -31,28 +33,31 @@ import { subscribeContextMenu } from "../../utils/contextMenuBus";
 
 interface MenuState { screenX: number; screenY: number; lon: number; lat: number; engine: "maplibre" | "cesium" }
 
-const MENU_W = 210;
-const SUBMENU_W = 150;
+const MENU_W = 200;
+const SUBMENU_W = 190;
 
-const itemStyle: React.CSSProperties = {
-  padding: "8px 12px", fontSize: 12, color: "var(--text-1)",
-  cursor: "pointer", whiteSpace: "nowrap",
-};
-const sepStyle: React.CSSProperties = { borderTop: "1px solid var(--border-2)", margin: "4px 0" };
+function MenuAction({ icon: Icon, children, onClick, title }: { icon: LucideIcon; children: React.ReactNode; onClick: () => void; title?: string }) {
+  return <button type="button" className="ggip-context-row" onClick={onClick} title={title}>
+    <Icon className="ggip-context-icon" size={16} strokeWidth={1.6} aria-hidden="true" />{children}
+  </button>;
+}
 
 // 搜索引擎直接搜文本坐标，不涉及地图坐标系，无需纠偏。
-const SEARCH_ENGINES: { name: string; url: (q: string) => string }[] = [
-  { name: "谷歌", url: (q) => `https://www.google.com/search?q=${q}` },
-  { name: "必应", url: (q) => `https://www.bing.com/search?q=${q}` },
-  { name: "百度", url: (q) => `https://www.baidu.com/s?wd=${q}` },
+const SEARCH_ENGINES: { name: string; icon: string; url: (q: string) => string }[] = [
+  { name: "谷歌", icon: "google.svg", url: (q) => `https://www.google.com/search?q=${q}` },
+  { name: "必应", icon: "bing.svg", url: (q) => `https://www.bing.com/search?q=${q}` },
+  { name: "百度", icon: "baidu.ico", url: (q) => `https://www.baidu.com/s?wd=${q}` },
+  { name: "Yandex", icon: "yandex.png", url: (q) => `https://yandex.com/search/?text=${q}` },
+  { name: "DuckDuckGo", icon: "duckduckgo.svg", url: (q) => `https://duckduckgo.com/?q=${q}` },
 ];
 
 // 跳第三方地图必须按各家使用的坐标系纠偏，否则定位点会偏移几十到几百米：
 // 谷歌地图（国际版）直接用 WGS84；腾讯地图用 GCJ-02；百度地图用 BD-09。
-const EXTERNAL_MAPS: { name: string; url: (lon: number, lat: number) => string }[] = [
-  { name: "谷歌地图", url: (lon, lat) => `https://www.google.com/maps?q=${lat},${lon}` },
+const EXTERNAL_MAPS: { name: string; icon: string; url: (lon: number, lat: number) => string }[] = [
+  { name: "谷歌地图", icon: "google-maps.png", url: (lon, lat) => `https://www.google.com/maps?q=${lat},${lon}` },
   {
     name: "腾讯地图",
+    icon: "tencent-maps.ico",
     url: (lon, lat) => {
       const [gLon, gLat] = wgs84ToGcj02(lon, lat);
       return `https://apis.map.qq.com/uri/v1/marker?marker=coord:${gLat},${gLon};title:位置;addr:&referer=ggip`;
@@ -60,30 +65,52 @@ const EXTERNAL_MAPS: { name: string; url: (lon: number, lat: number) => string }
   },
   {
     name: "百度地图",
+    icon: "baidu-maps.ico",
     url: (lon, lat) => {
       const [bLon, bLat] = wgs84ToBd09(lon, lat);
       return `https://api.map.baidu.com/marker?location=${bLat},${bLon}&title=位置&content=经纬度&output=html&coord_type=bd09ll&src=ggip`;
     },
   },
+  { name: "Apple 地图", icon: "apple-maps.png", url: (lon, lat) => `https://maps.apple.com/frame?center=${lat},${lon}` },
+  { name: "Google Earth", icon: "google-earth.ico", url: (lon, lat) => `https://earth.google.com/web/search/${lat},${lon}` },
+  { name: "OpenStreetMap", icon: "openstreetmap.svg", url: (lon, lat) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}` },
+  { name: "Yandex 地图", icon: "yandex-maps.svg", url: (lon, lat) => `https://yandex.com/maps/?ll=${lon}%2C${lat}&z=16` },
 ];
 
+function ServiceIcon({ file }: { file: string }) {
+  return <img src={`/media/services/${file}`} alt="" aria-hidden="true" width={16} height={16}
+    style={{ objectFit: "contain", flexShrink: 0 }} />;
+}
+
 function SubmenuRow({
-  label, open, opensLeft, onEnter, onLeave, children,
+  label, icon: Icon, open, opensLeft, onEnter, onLeave, children,
 }: {
-  label: string; open: boolean; opensLeft: boolean;
+  label: string; icon: LucideIcon; open: boolean; opensLeft: boolean;
   onEnter: () => void; onLeave: () => void; children: React.ReactNode;
 }) {
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const [offset, setOffset] = useState(-4);
+  useLayoutEffect(() => {
+    if (!open) { setOffset(-4); return; }
+    const el = submenuRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    // 新增服务后子菜单更高，向上平移以保留底部边距；极矮窗口用滚动列表。
+    const shift = Math.max(8 - rect.top, Math.min(0, window.innerHeight - 8 - rect.bottom));
+    if (shift) setOffset((value) => value + shift);
+  }, [open, children]);
   return (
-    <div style={{ position: "relative" }} onMouseEnter={onEnter} onMouseLeave={onLeave}>
-      <div className="ggip-ctx-item" style={{ ...itemStyle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+    <div className={`ggip-context-branch${opensLeft ? " opens-left" : ""}`} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      <button type="button" className="ggip-context-row" aria-expanded={open} onClick={open ? onLeave : onEnter}>
+        <Icon className="ggip-context-icon" size={16} strokeWidth={1.6} aria-hidden="true" />
         <span>{label}</span>
-        <span style={{ color: "var(--text-3)", fontSize: 10 }}>{opensLeft ? "‹" : "›"}</span>
-      </div>
+        {opensLeft ? <ChevronLeft className="ggip-context-arrow" size={13} aria-hidden="true" /> : <ChevronRight className="ggip-context-arrow" size={13} aria-hidden="true" />}
+      </button>
       {open && (
-        <div style={{
-          position: "absolute", top: -4, [opensLeft ? "right" : "left"]: "100%",
-          minWidth: SUBMENU_W, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
-          boxShadow: "var(--shadow)", backdropFilter: "blur(20px)", padding: "4px 0",
+        <div ref={submenuRef} className="ggip-context-surface ggip-context-submenu" aria-label={label} style={{
+          position: "absolute", top: offset, [opensLeft ? "right" : "left"]: "calc(100% + 4px)",
+          minWidth: SUBMENU_W,
+          maxHeight: "calc(100vh - 16px)", overflowY: "auto",
         }}>
           {children}
         </div>
@@ -97,6 +124,16 @@ export default function MapContextMenu() {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [showCoords, setShowCoords] = useState(false);
   const [hoverSub, setHoverSub] = useState<"search" | "openin" | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: 8, top: 8 });
+  useLayoutEffect(() => {
+    if (!menu || !menuRef.current) return;
+    const rect = menuRef.current.getBoundingClientRect();
+    setPosition({
+      left: Math.max(8, Math.min(menu.screenX, window.innerWidth - rect.width - 8)),
+      top: Math.max(8, Math.min(menu.screenY, window.innerHeight - rect.height - 8)),
+    });
+  }, [menu, showCoords]);
   const setSelected = useDataStore((s) => s.setSelected);
   const addPin = usePinStore((s) => s.addPin);
   const setPointQueryRequest = useMapStore((s) => s.setPointQueryRequest);
@@ -176,65 +213,64 @@ export default function MapContextMenu() {
   const act = (fn: () => void) => { fn(); setMenu(null); };
 
   // 贴边处理：菜单不超出视口右/下边缘
-  const vw = window.innerWidth, vh = window.innerHeight;
-  const estH = (showCoords ? 340 : 210) + 68;
-  const left = Math.min(menu.screenX, vw - MENU_W - 8);
-  const top = Math.min(menu.screenY, vh - estH - 8);
+  const vw = window.innerWidth;
+  const { left, top } = position;
   // 子菜单默认向右展开，靠近右边缘时改为向左展开，避免飞出视口
   const opensLeft = left + MENU_W + SUBMENU_W > vw - 8;
   const searchQuery = encodeURIComponent(`${lat.toFixed(6)},${lon.toFixed(6)}`);
 
   return (
-    <div
+    <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label="地图位置操作"
       onContextMenu={(e) => e.preventDefault()}
       style={{
         position: "fixed", left, top, width: MENU_W, zIndex: 60,
-        background: "var(--bg-1)", border: "1px solid var(--border-strong)",
-        boxShadow: "var(--shadow)", backdropFilter: "blur(20px)",
-        fontFamily: "var(--font-body)", padding: "4px 0",
+        maxWidth: "calc(100vw - 16px)",
       }}
     >
-      <div style={{ padding: "5px 12px 6px", fontSize: 9, color: "var(--text-3)", fontFamily: "var(--font-mono)", borderBottom: "1px solid var(--border-2)", marginBottom: 4 }}>
-        {lat.toFixed(5)}°{lat >= 0 ? "N" : "S"}  {lon.toFixed(5)}°{lon >= 0 ? "E" : "W"}
+      <div className="ggip-context-header">
+        <div className="ggip-context-heading"><Pin size={14} strokeWidth={1.6} aria-hidden="true" />选中位置</div>
+        <div className="ggip-context-coordinates">{Math.abs(lat).toFixed(6)}° {lat >= 0 ? "N" : "S"} · {Math.abs(lon).toFixed(6)}° {lon >= 0 ? "E" : "W"}</div>
       </div>
+      <div className="ggip-context-actions">
 
       {/* 图钉/附近要素统计/雨滴流向依赖二维地图图层，三维 Cesium 里没有对应图层，只在二维显示 */}
-      {menu.engine === "maplibre" && <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => addPin(lon, lat))}>添加图钉</div>}
-      <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>查询该点气象信息</div>
-      <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>位置详情（当地时间/广播电视）</div>
-      {menu.engine === "maplibre" && <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>查询附近要素（半径 5km）</div>}
-      {menu.engine === "maplibre" && <div className="ggip-ctx-item" style={itemStyle} onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>雨滴流向何处（沿地形下流）</div>}
+      {menu.engine === "maplibre" && <MenuAction icon={Pin} onClick={() => act(() => addPin(lon, lat))}>添加图钉</MenuAction>}
+      <MenuAction icon={CloudSun} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>查询气象</MenuAction>
+      <MenuAction icon={Info} title="查看当地时间、广播电视与位置详情" onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>位置详情</MenuAction>
+      {menu.engine === "maplibre" && <MenuAction icon={ScanSearch} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>附近要素 · 5 km</MenuAction>}
+      {menu.engine === "maplibre" && <MenuAction icon={Droplets} title="沿地形追踪雨滴流向" onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>雨滴流向</MenuAction>}
 
-      <div style={sepStyle} />
+      <div className="ggip-context-divider" />
 
-      <SubmenuRow label="搜索该位置" open={hoverSub === "search"} opensLeft={opensLeft}
+      <SubmenuRow label="搜索该位置" icon={Search} open={hoverSub === "search"} opensLeft={opensLeft}
         onEnter={() => setHoverSub("search")} onLeave={() => setHoverSub(null)}>
         {SEARCH_ENGINES.map((eng) => (
-          <div key={eng.name} className="ggip-ctx-item" style={itemStyle}
+          <button type="button" key={eng.name} className="ggip-context-row"
             onClick={() => act(() => window.open(eng.url(searchQuery), "_blank", "noopener,noreferrer"))}>
-            {eng.name}搜索
-          </div>
+            <ServiceIcon file={eng.icon} /><span>{eng.name}搜索</span>
+          </button>
         ))}
       </SubmenuRow>
-      <SubmenuRow label="在其他地图中打开" open={hoverSub === "openin"} opensLeft={opensLeft}
+      <SubmenuRow label="在其他地图中打开" icon={MapIcon} open={hoverSub === "openin"} opensLeft={opensLeft}
         onEnter={() => setHoverSub("openin")} onLeave={() => setHoverSub(null)}>
         {EXTERNAL_MAPS.map((m) => (
-          <div key={m.name} className="ggip-ctx-item" style={itemStyle}
+          <button type="button" key={m.name} className="ggip-context-row"
             onClick={() => act(() => window.open(m.url(lon, lat), "_blank", "noopener,noreferrer"))}>
-            {m.name}
-          </div>
+            <ServiceIcon file={m.icon} /><span>{m.name}</span>
+          </button>
         ))}
       </SubmenuRow>
 
-      <div style={sepStyle} />
-      <div className="ggip-ctx-item" style={itemStyle} onClick={() => setShowCoords((v) => !v)}>
-        {showCoords ? "收起坐标" : "查看并复制经纬度 ›"}
-      </div>
+      <div className="ggip-context-divider" />
+      <MenuAction icon={Copy} onClick={() => setShowCoords((v) => !v)}>
+        {showCoords ? "收起坐标" : "查看并复制坐标"}<ChevronDown className={`ggip-context-arrow${showCoords ? " expanded" : ""}`} size={13} aria-hidden="true" />
+      </MenuAction>
       {showCoords && (
-        <div style={{ padding: "2px 12px 6px" }}>
+        <div className="ggip-context-copy">
           <CoordCopyList lat={lat} lon={lon} />
         </div>
       )}
+      </div>
     </div>
   );
 }

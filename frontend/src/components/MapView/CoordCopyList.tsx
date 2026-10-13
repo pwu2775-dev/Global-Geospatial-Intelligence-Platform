@@ -3,32 +3,37 @@
  * 十进制度 / 度分秒 / MGRS / UTM 逐行展示，各自独立复制+短暂"已复制"反馈。
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { allCoordFormats } from "../../utils/coordinateFormat";
 
 const rowStyle: React.CSSProperties = {
   display: "flex", alignItems: "center", justifyContent: "space-between",
-  gap: 8, padding: "4px 0", fontSize: 11,
+  gap: 8, padding: "3px 0", fontSize: 11,
 };
 const btnStyle: React.CSSProperties = {
   flexShrink: 0, fontSize: 9, padding: "2px 7px", cursor: "pointer",
   fontFamily: "var(--font-mono)", color: "var(--text-2)",
   background: "var(--bg-2)", border: "1px solid var(--border-2)",
+  minWidth: 44, borderRadius: 0,
+  transition: "background .15s, border-color .15s, color .15s",
 };
 
 export default function CoordCopyList({ lat, lon }: { lat: number; lon: number }) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!copiedKey) return;
-    const t = setTimeout(() => setCopiedKey(null), 1500);
-    return () => clearTimeout(t);
-  }, [copiedKey]);
+    setCopiedKey(null);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    return () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); };
+  }, [lat, lon]);
 
   const copy = async (key: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
       setCopiedKey(key);
+      copiedTimer.current = setTimeout(() => setCopiedKey(null), 1500);
     } catch {
       setCopiedKey(null);
     }
@@ -42,7 +47,13 @@ export default function CoordCopyList({ lat, lon }: { lat: number; lon: number }
           <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.value}>
             {f.value}
           </span>
-          <button type="button" style={btnStyle} onClick={() => copy(f.key, f.value)}>
+          <button type="button" aria-label={`复制${f.label}坐标`} style={{
+            ...btnStyle,
+            ...(copiedKey === f.key ? {
+              color: "var(--accent-hi)", background: "var(--accent-dim)",
+              borderColor: "var(--accent-hi)", boxShadow: "inset 0 0 0 1px var(--accent-dim)",
+            } : {}),
+          }} onClick={() => copy(f.key, f.value)}>
             {copiedKey === f.key ? "已复制" : "复制"}
           </button>
         </div>

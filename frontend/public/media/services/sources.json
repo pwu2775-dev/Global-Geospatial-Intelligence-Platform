@@ -1,0 +1,64 @@
+[
+  {
+    "file": "google.svg",
+    "official_source": "https://fonts.gstatic.com/s/i/productlogos/googleg/v6/24px.svg",
+    "sha256": "ed9087d76cdc6d1c53698f6068f79872e77e87c8d012c0cfdad13b05b6ccb37c"
+  },
+  {
+    "file": "tencent-maps.ico",
+    "official_source": "https://map.qq.com/favicon.ico",
+    "sha256": "ff898de060c770a54c79bca51e4fcfc3fdc32db142ba8a4bff1dbeefbb5411dd"
+  },
+  {
+    "file": "baidu-maps.ico",
+    "official_source": "https://map.baidu.com/favicon.ico",
+    "sha256": "b3b389733317d067a37252461c7fbd65c21a6955b6f4cbbf6b96c2d3487e7adb"
+  },
+  {
+    "file": "baidu.ico",
+    "official_source": "https://www.baidu.com/favicon.ico",
+    "sha256": "c70088079fe9441a726c66ce0e73ae38315ec80051d3dd542c41b82fa0a1993a"
+  },
+  {
+    "file": "google-maps.png",
+    "official_source": "https://www.gstatic.com/images/branding/product/1x/maps_64dp.png",
+    "sha256": "857ea74fe4c5308da109409a5a3f5345f8ac770a4734ce9b5a916a728bcd9463"
+  },
+  {
+    "file": "apple-maps.png",
+    "official_source": "https://maps.apple.com/static/maps-app-web-client/images/maps-app-icon-120x120.png",
+    "sha256": "aff7e74658e864b5a8e613c0482e3563139ad73ca636d2a1297e6f5e0def7a8d"
+  },
+  {
+    "file": "google-earth.ico",
+    "official_source": "https://www.gstatic.com/earth/00-favicon.ico",
+    "sha256": "bb1dd5d8c69776521d2a5fd53f980654de50260cc8ebe9a6a826a10b444a1c94"
+  },
+  {
+    "file": "openstreetmap.svg",
+    "official_source": "https://www.openstreetmap.org/assets/osm_logo-cc7d94392992162133be3baa21a37eb84f19f9b91178f704005378fbeecabb4e.svg",
+    "sha256": "c1039ae157e401b5f1d27a972d7c0676ae95235dfa539037681248e91e91e478"
+  },
+  {
+    "file": "yandex.png",
+    "official_source": "https://yastatic.net/s3/home-static/_/nova3/CXZ471pd.png",
+    "sha256": "438e805293101533938cacf1977826cc4b1e54e44ff46f0e24885c376fc26dcb"
+  },
+  {
+    "file": "duckduckgo.svg",
+    "official_source": "https://staticcdn.duckduckgo.com/press/DuckDuckGo-Brand-Logo.zip",
+    "archive_member": "DuckDuckGo-Brand-Logo 2/Logo Files/SVG/DuckDuckGo Logo- Dax Solo.svg",
+    "sha256": "50d570bf9364709d4f59185ee31099ecf08f93c326b9a049d31bc13049ede83c"
+  },
+  {
+    "file": "yandex-maps.svg",
+    "official_source": "https://maps.yastatic.net/s3/front-maps-static/maps-front-maps/static/v57/icons/favicon/favicon.svg",
+    "sha256": "63c3b536da19435db429787e243db78124e86101862f7c3bbaba7fce301639e9"
+  },
+  {
+    "file": "bing.svg",
+    "source": "User supplied M:/Downloads/bing-color.svg",
+    "sha256": "0690e17df0de27573b4a5aab62a7d1fa35bc2210577147c2553b1a8c041b4fd9",
+    "modifications": "none"
+  }
+]

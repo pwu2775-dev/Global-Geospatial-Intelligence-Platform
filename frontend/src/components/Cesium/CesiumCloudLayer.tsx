@@ -21,9 +21,14 @@ import {
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const timer = setTimeout(() => {
+      img.onload = img.onerror = null;
+      img.src = "";
+      reject(new Error("云图加载超时"));
+    }, 25_000);
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`云图加载失败：${url}`));
+    img.onload = () => { clearTimeout(timer); resolve(img); };
+    img.onerror = () => { clearTimeout(timer); reject(new Error(`云图加载失败：${url}`)); };
     img.src = url;
   });
 }
@@ -83,7 +88,7 @@ const CLOUD_SOURCE = `
     czm_material material = czm_getDefaultMaterial(materialInput);
     vec2 st = materialInput.st;
     float c = cloudAt(st, cloudLod(st));
-    // 云随昼夜明暗：与地表共用同一光源（相机左上方）
+    // 与地表共用光源：现实模式为太阳，展示模式为相机左上方。
     float lit = dot(normalize(materialInput.normalEC), czm_lightDirectionEC);
     float day = mix(0.04, 1.0, smoothstep(-0.12, 0.3, lit));
     // 薄处偏灰蓝、厚处纯白；不透明度随厚度非线性增长，薄云半透明、风暴核心不透明（谷歌地球的云是连续的厚度渐变，不是一块块的"白团"）
@@ -99,11 +104,12 @@ export default function CesiumCloudLayer() {
 
   useEffect(() => {
     if (!viewer || viewer.isDestroyed() || !on) return;
+    useMapStore.getState().setCesiumCloudStatus("loading");
     let cancelled = false;
     let shell: Primitive | null = null;
     let material: Material | null = null;
     let removePre: (() => void) | null = null;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     const build = (levels: HTMLImageElement[]) => {
       material = new Material({
@@ -119,14 +125,16 @@ export default function CesiumCloudLayer() {
             vertexFormat: EllipsoidSurfaceAppearance.VERTEX_FORMAT,
           }),
         }),
-        appearance: new EllipsoidSurfaceAppearance({ material, aboveGround: true, translucent: true }),
+        // 材质已计算太阳/展示光照，flat 避免再经过 Phong 把夜云重复压暗。
+        appearance: new EllipsoidSurfaceAppearance({ material, aboveGround: true, translucent: true, flat: true }),
         asynchronous: false,
-        show: false,
+        show: cloudOpacity(viewer.camera.positionCartographic?.height ?? 0) > 0.002,
       });
       viewer.scene.primitives.add(shell);
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__ggipCloud = { shell, material };   // 调试句柄（仅开发）
       // 每帧按相机高度更新不透明度；完全透明时整个外壳隐藏，不占填充率
-      removePre = viewer.scene.preRender.addEventListener(() => {
+      // preUpdate 在生成绘制指令前执行；preRender 太晚，会漏掉首帧或高度变化。
+      removePre = viewer.scene.preUpdate.addEventListener(() => {
         if (!shell || !material || shell.isDestroyed()) return;
         const o = cloudOpacity(viewer.camera.positionCartographic?.height ?? 0);
         shell.show = o > 0.002;
@@ -135,20 +143,34 @@ export default function CesiumCloudLayer() {
       viewer.scene.requestRender();
     };
 
-    loadImage(cloudImageUrl(Date.now())).then(buildPyramid).then((levels) => {
-      if (cancelled || viewer.isDestroyed()) return;
-      build(levels);
-      // 云图每 3 小时更新：到点换图（失败就保留旧图）
-      timer = setInterval(() => {
-        loadImage(cloudImageUrl(Date.now())).then(buildPyramid).then((n) => {
-          if (!cancelled && material && !viewer.isDestroyed()) { PYRAMID_UNIFORMS.forEach((k, i) => { material!.uniforms[k] = n[i]; }); viewer.scene.requestRender(); }
-        }).catch(() => { /* 保留旧图 */ });
-      }, CLOUD_REFRESH_MS);
-    }).catch((e) => console.warn(e.message));
+    const refresh = async () => {
+      let delay = CLOUD_REFRESH_MS;
+      try {
+        const api = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+        const slot = Math.floor(Date.now() / CLOUD_REFRESH_MS);
+        const img = await loadImage(`${api}/map/clouds?slot=${slot}`).catch(() => loadImage(cloudImageUrl(Date.now())));
+        const levels = await buildPyramid(img);
+        if (cancelled || viewer.isDestroyed()) return;
+        if (!material) build(levels);
+        else {
+          PYRAMID_UNIFORMS.forEach((k, i) => { material!.uniforms[k] = levels[i]; });
+          viewer.scene.requestRender();
+        }
+        useMapStore.getState().setCesiumCloudStatus("ready");
+      } catch (e) {
+        // 首次加载失败也会重试，不再一直无云直到重新进入工作区。
+        delay = 60_000;
+        if (!cancelled && !viewer.isDestroyed()) useMapStore.getState().setCesiumCloudStatus("error");
+        console.warn(e instanceof Error ? e.message : e);
+      }
+      if (!cancelled && !viewer.isDestroyed()) timer = setTimeout(refresh, delay);
+    };
+    void refresh();
 
     return () => {
       cancelled = true;
-      if (timer) clearInterval(timer);
+      useMapStore.getState().setCesiumCloudStatus("idle");
+      if (timer) clearTimeout(timer);
       removePre?.();
       if (shell && !viewer.isDestroyed()) { viewer.scene.primitives.remove(shell); viewer.scene.requestRender(); }
     };

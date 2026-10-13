@@ -5,18 +5,23 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import hashlib
 
 import httpx
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
 from app.services.aisstream import ais_service
-from app.services.key_store import key_store
+from app.services.key_store import KEY_SOURCES, TEST_FUNCS, key_store
+from app.services.status_catalog import ADDITIONAL_SERVICES, KEY_STATUS_NAMES
+from app.services import local_receivers
 
 router = APIRouter(prefix="/status", tags=["status"])
 
 _cache: dict[str, tuple[float, object]] = {}
 _TTL = 20
+_probe_cache: dict[str, tuple[float, dict]] = {}
+_probe_slots = asyncio.Semaphore(24)
 
 # (name, category, url, method)
 def _services() -> list[tuple[str, str, str, str]]:
@@ -49,7 +54,6 @@ def _services() -> list[tuple[str, str, str, str]]:
 
         # ── 灾害增强信源 ──
         ("NASA EONET 自然事件", "hazard", "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=1", "GET"),
-        ("NASA FIRMS 火点", "hazard", "https://firms.modaps.eosdis.nasa.gov/api/map_key/", "GET"),
 
         # ── 地理基础数据/路由 ──
         ("Overpass API (OSM)", "geo", "https://overpass-api.de/api/interpreter?data=[out:json];out;", "GET"),
@@ -132,21 +136,100 @@ def _services() -> list[tuple[str, str, str, str]]:
              f"https://api.opencagedata.com/geocode/v1/json?q=Berlin&limit=1&key={key_store.active_value('opencage')}",
              "GET"),
         )
-    return svc
+    return svc + ADDITIONAL_SERVICES
+
+
+def _unknown(name: str, category: str, note: str) -> dict:
+    return {"name": name, "category": category, "status": "unknown",
+            "http": None, "latency_ms": None, "error": note}
+
+
+async def _key_probe(source_id: str, name: str, category: str) -> dict:
+    if not key_store.is_configured(source_id):
+        return _unknown(name, category, "未配置（前端独立密钥不在此探测范围）" if source_id in {"maptiler", "mapillary", "openweather"} else "未配置")
+    credentials = {f.name: key_store.active_value(source_id, f.name) for f in KEY_SOURCES[source_id].fields}
+    fingerprint = hashlib.sha256(json.dumps(credentials, sort_keys=True).encode()).hexdigest()
+    cache_key = f"key:{source_id}:{fingerprint}"
+    cached = _probe_cache.get(cache_key)
+    if cached and time.time() - cached[0] < (600 if cached[1]["status"] in {"up", "slow"} else 60):
+        return cached[1]
+    start = time.perf_counter()
+    try:
+        # 复用密钥面板的实际鉴权/语义校验；GeoNames 的 HTTP 200 错误不会误判为正常。
+        async with _probe_slots:
+            ok, _ = await asyncio.wait_for(TEST_FUNCS[source_id](credentials), timeout=8)
+        elapsed = round((time.perf_counter() - start) * 1000)
+        result = {"name": name, "category": category, "status": ("slow" if elapsed > 1500 else "up") if ok else "down",
+                  "http": None, "latency_ms": elapsed}
+        if not ok:
+            result["error"] = "鉴权或数据请求失败"
+    except Exception as exc:  # noqa: BLE001
+        result = {"name": name, "category": category, "status": "down",
+                  "http": None, "latency_ms": None, "error": type(exc).__name__}
+    # 不返回上游报错文本，避免其中包含密钥；限制探测频率，避免消耗免费配额。
+    _probe_cache[cache_key] = (time.time(), result)
+    return result
+
+
+def _extra_status_tasks(probe_names: set[str]):
+    return [_key_probe(sid, name, cat) for sid, (name, cat) in KEY_STATUS_NAMES.items() if name not in probe_names]
+
+
+def _internal_statuses() -> list[dict]:
+    results = [{"name": "AIS 数据流 (AISStream)", "category": "internal",
+                "status": "up" if ais_service.connected else "down", "http": None, "latency_ms": None}]
+    # 只读已有接收快照；打开状态面板不会擅自连接未启用的局域网接收机。
+    for receiver in local_receivers.list_receivers():
+        name = f"本地 {'ADS-B' if receiver['kind'] == 'adsb' else 'AIS'} · {receiver['name']} [{receiver['id']}]"
+        cached = local_receivers._results.get(receiver["id"])
+        if not receiver["enabled"] or not cached:
+            results.append(_unknown(name, "receiver", "已停用" if not receiver["enabled"] else "尚未接收数据"))
+            continue
+        value = local_receivers.fresh_result(cached[1])
+        state = value.get("state")
+        result = {"name": name, "category": "receiver", "status": "up" if state == "connected" else "slow" if state == "stale" else "down",
+                  "http": None, "latency_ms": None}
+        results.append(result)
+    return results
+
+
+def _summary(results: list[dict]) -> dict:
+    summary = {state: sum(r["status"] == state for r in results) for state in ("up", "slow", "down")}
+    unknown = sum(r["status"] == "unknown" for r in results)
+    if unknown:
+        summary["unknown"] = unknown
+    return {**summary, "total": len(results)}
 
 
 async def _probe(client: httpx.AsyncClient, name: str, cat: str, url: str, method: str,
-                 headers: dict | None = None) -> dict:
+                 headers: dict | None = None, body: str | None = None) -> dict:
+    cache_key = f"public:{name}:{url}"
+    cached = _probe_cache.get(cache_key)
+    if name in {s[0] for s in ADDITIONAL_SERVICES} and cached and time.time() - cached[0] < 300:
+        return cached[1]
     t0 = time.perf_counter()
     try:
         req_headers = {"User-Agent": "GGIP/1.0", **(headers or {})}
-        async with client.stream(method, url, headers=req_headers) as r:
+        async with client.stream(method, url, headers=req_headers, content=body) as r:
+            if method == "HEAD" and r.status_code in {405, 501}:
+                # 不支持 HEAD 的数据 API 仍可能正常；GET 流式只读响应头，不下载大数据集。
+                return await _probe(client, name, cat, url, "GET", headers, body)
             ms = round((time.perf_counter() - t0) * 1000)
             ok = r.status_code < 400
+            if name == "adsbdb 航空器资料" and r.status_code == 404:
+                # 查无此机是业务结果，API 已正常响应，不等于整个信源中断。
+                await r.aread()
+                try:
+                    ok = r.json().get("response") == "unknown aircraft"
+                except (ValueError, AttributeError):
+                    pass
             status = "up" if ok else "down"
             if ok and ms > 1500:
                 status = "slow"
-            return {"name": name, "category": cat, "status": status, "http": r.status_code, "latency_ms": ms}
+            result = {"name": name, "category": cat, "status": status, "http": r.status_code, "latency_ms": ms}
+            if name in {s[0] for s in ADDITIONAL_SERVICES}:
+                _probe_cache[cache_key] = (time.time(), result)
+            return result
     except Exception as exc:  # noqa: BLE001
         return {"name": name, "category": cat, "status": "down", "http": None,
                 "latency_ms": None, "error": type(exc).__name__}
@@ -160,22 +243,15 @@ async def service_status():
         return _cache["s"][1]
 
     async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
-        results = await asyncio.gather(*[_probe(client, *s) for s in _services()])
+        specs = _services()
+        results = await asyncio.gather(*[_probe(client, *s) for s in specs], *_extra_status_tasks({s[0] for s in specs}))
 
     # 内部服务
-    internal = [
-        {"name": "AIS 数据流 (AISStream)", "category": "internal",
-         "status": "up" if ais_service.connected else "down", "http": None, "latency_ms": None},
-    ]
+    internal = _internal_statuses()
 
     payload = {
         "services": list(results) + internal,
-        "summary": {
-            "up": sum(1 for r in list(results) + internal if r["status"] == "up"),
-            "slow": sum(1 for r in results if r["status"] == "slow"),
-            "down": sum(1 for r in list(results) + internal if r["status"] == "down"),
-            "total": len(results) + len(internal),
-        },
+        "summary": _summary(list(results) + internal),
         "checked_at": now,
     }
     _cache["s"] = (now, payload)
@@ -187,24 +263,21 @@ async def _service_status_stream():
     前端可以边探测边显示，而不是长时间空白后突然刷出一整屏。
     最后追加一条 event: done，带汇总计数，前端据此知道"已探测完毕"。
     """
-    up = slow = down = 0
+    results = []
 
     async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
-        tasks = [asyncio.create_task(_probe(client, *s)) for s in _services()]
+        specs = _services()
+        tasks = [asyncio.create_task(coro) for coro in [*(_probe(client, *s) for s in specs), *_extra_status_tasks({s[0] for s in specs})]]
         for coro in asyncio.as_completed(tasks):
             result = await coro
-            if result["status"] == "up": up += 1
-            elif result["status"] == "slow": slow += 1
-            else: down += 1
+            results.append(result)
             yield f"data: {json.dumps(result)}\n\n"
 
-    internal = {"name": "AIS 数据流 (AISStream)", "category": "internal",
-                "status": "up" if ais_service.connected else "down", "http": None, "latency_ms": None}
-    if internal["status"] == "up": up += 1
-    else: down += 1
-    yield f"data: {json.dumps(internal)}\n\n"
+    for internal in _internal_statuses():
+        results.append(internal)
+        yield f"data: {json.dumps(internal)}\n\n"
 
-    summary = {"up": up, "slow": slow, "down": down, "total": up + slow + down}
+    summary = _summary(results)
     yield f"event: done\ndata: {json.dumps({'summary': summary, 'checked_at': time.time()})}\n\n"
 
 

@@ -8,6 +8,32 @@ beforeEach(() => useMapStore.setState({activeBasemapId:"carto-dark",cesiumBasema
 afterEach(cleanup);
 
 describe("三维工作区直接控制", () => {
+  it("现实昼夜和夜侧夜光独立保存，不修改二维底图或夜光图层", () => {
+    useMapStore.setState({ cesiumRealisticLighting: true, cesiumNightLights: true, cesiumEdgeShadow: true });
+    render(<CesiumControls />);
+    const realistic = screen.getByRole("checkbox", { name: "现实昼夜（跟随当前时间）" }) as HTMLInputElement;
+    const night = screen.getByRole("checkbox", { name: "夜间区域显示夜光地图" }) as HTMLInputElement;
+    expect(realistic.checked).toBe(true);
+    expect(night.checked).toBe(true);
+    const edge = screen.getByRole("checkbox", { name: "边缘阴影（非现实模式）" }) as HTMLInputElement;
+    expect(edge.disabled).toBe(true);
+    fireEvent.click(night);
+    expect(useMapStore.getState().cesiumNightLights).toBe(false);
+    fireEvent.click(realistic);
+    expect(night.disabled).toBe(true);
+    expect(edge.disabled).toBe(false);
+    fireEvent.click(edge);
+    expect(useMapStore.getState().cesiumEdgeShadow).toBe(false);
+    expect(useMapStore.getState().activeBasemapId).toBe("carto-dark");
+    expect(useMapStore.getState().activeLayerIds).toEqual(new Set(["weather-wind"]));
+    const saved = JSON.parse(localStorage.getItem("ggip-map-settings") || "{}").state;
+    expect(saved.cesiumRealisticLighting).toBe(false);
+    expect(saved.cesiumNightLights).toBe(false);
+    expect(saved.cesiumEdgeShadow).toBe(false);
+    fireEvent.click(edge);
+    fireEvent.click(realistic);
+    fireEvent.click(night);
+  });
   it("三维可直接开启飞机和地形，保留其他图层状态", () => {
     render(<CesiumControls />);
     fireEvent.click(screen.getByRole("checkbox", { name: "航空器" }));

@@ -3,8 +3,8 @@
 import "./cesiumBase"; // 必须先于 cesium：设置 CESIUM_BASE_URL
 import { useEffect, useRef, useState } from "react";
 import {
-  Cartesian2, Cartesian3, Cartographic, ClockStep, HeadingPitchRange, ImageryLayer, Math as CMath, Matrix4,
-  ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, Viewer,
+  Cartesian2, Cartesian3, Cartographic, ClockStep, DirectionalLight, HeadingPitchRange, ImageryLayer, Math as CMath, Matrix4,
+  ScreenSpaceEventHandler, ScreenSpaceEventType, SunLight, UrlTemplateImageryProvider, Viewer,
 } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./cesium-overrides.css";
@@ -34,6 +34,7 @@ import MapContextMenu from "../MapView/MapContextMenu";
 import { useEngineStore } from "../../store/engineStore";
 import { useMapStore } from "../../store/mapStore";
 import { cesiumImageryFor, nearImageryAlpha } from "../../utils/cesium/imagery";
+import { lightDirection } from "../../utils/cesium/look";
 import { cesiumToMaplibre, cesiumViewport, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
 
 declare global {
@@ -79,6 +80,8 @@ export default function CesiumWorkspace() {
   const stackRef = useRef<BaseStackRecord<ImageryLayer> | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const activeBasemapId = useMapStore((s) => s.cesiumBasemapId ?? s.activeBasemapId);
+  const realisticLighting = useMapStore((s) => s.cesiumRealisticLighting);
+  const edgeShadow = useMapStore((s) => s.cesiumEdgeShadow);
 
   // 创建 / 销毁 Viewer
   useEffect(() => {
@@ -198,6 +201,50 @@ export default function CesiumWorkspace() {
     const removeFade = viewer.scene.preRender.addEventListener(updateFade);
     return () => { removeFade(); disposeLook?.(); disposePolar(); };
   }, [viewer, activeBasemapId]);
+
+  // 太阳方向由 Cesium 依据 SYSTEM_CLOCK 的现实时间计算；所有底图统一使用真实昼夜。
+  // 保持近地光照，避免缩放到地表时夜侧突然变回白昼。
+  useEffect(() => {
+    if (!viewer || viewer.isDestroyed()) return;
+    const { scene } = viewer;
+    const { globe } = scene;
+    const previous = {
+      light: scene.light,
+      enabled: globe.enableLighting,
+      out: globe.lightingFadeOutDistance,
+      in: globe.lightingFadeInDistance,
+      atmosphere: globe.dynamicAtmosphereLighting,
+      fromSun: globe.dynamicAtmosphereLightingFromSun,
+    };
+    const displayLight = new DirectionalLight({ direction: new Cartesian3(0, 0, -1) });
+    // 云层始终需要展示光源；阴影开关只控制地表，不能让云层误跟随真实夜侧。
+    scene.light = realisticLighting ? new SunLight() : displayLight;
+    globe.enableLighting = realisticLighting || (edgeShadow && !!cesiumImageryFor(activeBasemapId).groundAtmosphere);
+    globe.lightingFadeOutDistance = realisticLighting ? 0 : previous.out;
+    globe.lightingFadeInDistance = realisticLighting ? 1 : previous.in;
+    // 旧展示模式同样需要大气随光源变暗，否则亮蓝色大气会冲淡地球暗边。
+    globe.dynamicAtmosphereLighting = true;
+    globe.dynamicAtmosphereLightingFromSun = realisticLighting;
+    const updateDisplayLight = () => {
+      if (realisticLighting) return;
+      const c = scene.camera;
+      const d = lightDirection([c.directionWC.x, c.directionWC.y, c.directionWC.z], [c.rightWC.x, c.rightWC.y, c.rightWC.z], [c.upWC.x, c.upWC.y, c.upWC.z]);
+      displayLight.direction = Cartesian3.fromElements(d[0], d[1], d[2], displayLight.direction);
+    };
+    updateDisplayLight();
+    const removeLightUpdate = scene.preRender.addEventListener(updateDisplayLight);
+    scene.requestRender();
+    return () => {
+      removeLightUpdate();
+      if (viewer.isDestroyed()) return;
+      scene.light = previous.light;
+      globe.enableLighting = previous.enabled;
+      globe.lightingFadeOutDistance = previous.out;
+      globe.lightingFadeInDistance = previous.in;
+      globe.dynamicAtmosphereLighting = previous.atmosphere;
+      globe.dynamicAtmosphereLightingFromSun = previous.fromSun;
+    };
+  }, [viewer, realisticLighting, edgeShadow, activeBasemapId]);
 
   // 收敛原生太阳光晕，关闭额外 bloom，避免发绿的光团与夸张六角星芒。
   const cesiumSun = useMapStore((s) => s.cesiumSun);

@@ -112,6 +112,10 @@ interface MapState {
   // 三维 Cesium 工作区视效：远景云层（拉近渐隐）、太阳天体显示
   cesiumClouds: boolean;
   cesiumSun: boolean;
+  cesiumRealisticLighting: boolean;
+  cesiumNightLights: boolean;
+  cesiumEdgeShadow: boolean;
+  cesiumCloudStatus: "idle" | "loading" | "ready" | "error";
 
   // 右下角比例尺开关
   showScaleBar: boolean;
@@ -174,6 +178,10 @@ interface MapState {
   setShowScaleBar: (v: boolean) => void;
   setCesiumClouds: (v: boolean) => void;
   setCesiumSun: (v: boolean) => void;
+  setCesiumRealisticLighting: (v: boolean) => void;
+  setCesiumNightLights: (v: boolean) => void;
+  setCesiumEdgeShadow: (v: boolean) => void;
+  setCesiumCloudStatus: (v: "idle" | "loading" | "ready" | "error") => void;
   setMaxZoomExtended: (v: boolean) => void;
   setCursor: (c: [number, number] | null) => void;
   setCameraAltitude: (m: number) => void;
@@ -222,6 +230,10 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   roadCrosswalks: true,
   cesiumClouds: true,
   cesiumSun: true,
+  cesiumRealisticLighting: true,
+  cesiumNightLights: true,
+  cesiumEdgeShadow: true,
+  cesiumCloudStatus: "idle",
   showScaleBar: true,
   maxZoomExtended: false,
   flyTarget: null,
@@ -262,6 +274,10 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setShowScaleBar: (showScaleBar) => set({ showScaleBar }),
   setCesiumClouds: (cesiumClouds) => set({ cesiumClouds }),
   setCesiumSun: (cesiumSun) => set({ cesiumSun }),
+  setCesiumRealisticLighting: (cesiumRealisticLighting) => set({ cesiumRealisticLighting }),
+  setCesiumNightLights: (cesiumNightLights) => set({ cesiumNightLights }),
+  setCesiumEdgeShadow: (cesiumEdgeShadow) => set({ cesiumEdgeShadow }),
+  setCesiumCloudStatus: (cesiumCloudStatus) => set({ cesiumCloudStatus }),
   setMaxZoomExtended: (maxZoomExtended) => set({ maxZoomExtended }),
 
   setBasemaps: (basemaps) => set({ basemaps }),
@@ -324,6 +340,9 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     showScaleBar: s.showScaleBar,
     cesiumClouds: s.cesiumClouds,
     cesiumSun: s.cesiumSun,
+    cesiumRealisticLighting: s.cesiumRealisticLighting,
+    cesiumNightLights: s.cesiumNightLights,
+    cesiumEdgeShadow: s.cesiumEdgeShadow,
     maxZoomExtended: s.maxZoomExtended,
     _layers: Array.from(s.activeLayerIds),
   }) as any,

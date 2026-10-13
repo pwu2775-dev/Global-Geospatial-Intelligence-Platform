@@ -7,6 +7,17 @@ function svc(name: string, category: string, status: Svc["status"]): Svc {
 }
 
 describe("buildFullTopologyLayout", () => {
+  it("connects new sources and dynamic receivers without treating unconfigured sources as outages", () => {
+    const layout = buildFullTopologyLayout([
+      svc("GeoNames 全球地名", "search", "unknown"),
+      svc("本地 AIS · 我的接收站 [one]", "receiver", "up"),
+      svc("Live Cloud Maps 全球云图", "imagery", "up"),
+    ]);
+    expect(layout.consumerRows.map((c) => c.label)).toContain("本地 AIS 接收机");
+    expect(layout.consumerRows.map((c) => c.label)).toContain("Cesium 云层");
+    expect(layout.edges.filter((e) => e.key.startsWith("GeoNames"))).toHaveLength(2);
+    expect(layout.edges.find((e) => e.key.startsWith("GeoNames"))?.color).toBe("var(--text-3)");
+  });
   it("includes one row per service, sorted by category then name", () => {
     const layout = buildFullTopologyLayout([svc("USGS 地震", "geo", "up"), svc("Radio-Browser 电台目录", "broadcast", "up")]);
     expect(layout.rows.map((r) => r.name)).toEqual(["Radio-Browser 电台目录", "USGS 地震"]);
