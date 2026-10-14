@@ -9,6 +9,9 @@
 
 import { useEffect, useState } from "react";
 import apiClient from "../../api/client";
+import ForexPanel from "./ForexPanel";
+import NasdaqPanel from "./NasdaqPanel";
+import ThematicControls from "./ThematicControls";
 
 interface Indicator {
   id: string; name: string; unit: string; group?: string;
@@ -33,9 +36,12 @@ function fmtVal(v: number, unit: string): string {
   return `${v.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} ${unit}`.trim();
 }
 
-export default function EconomyPanel() {
+export default function EconomyPanel({ onOpenKeys }: { onOpenKeys?: () => void } = {}) {
   return (
     <div>
+      <ThematicControls domain="economy" />
+      <NasdaqPanel />
+      <ForexPanel onOpenKeys={onOpenKeys} />
       <TreasurySection />
       <FredSection />
       <EnergySection />

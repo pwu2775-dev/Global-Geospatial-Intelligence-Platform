@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     # ReliefWeb (UN OCHA) v2 requires an approved appname (free request)
     reliefweb_appname: str = ""
     # FRED macro indicators (free key) / EIA energy prices (free key)
+    twelvedata_api_key: str = ""
     fred_api_key: str = ""
     eia_api_key: str = ""
     # Bing Maps Aerial imagery (free Basic key; tiles proxied server-side —

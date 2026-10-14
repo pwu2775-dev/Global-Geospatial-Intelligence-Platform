@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState, type ReactNode } from "react";
+import EnergyTrendChart from './EnergyTrendChart';
 import {
   fetchEnergyPrices, fetchFuelImports, fetchUsFuels,
   type EnergyPricesResponse, type FuelImportsResponse, type FuelMetric, type UsFuelsResponse,
@@ -60,27 +61,7 @@ function fmt(v: number | null | undefined, digits = 2): string {
     : v.toLocaleString("zh-CN", { maximumFractionDigits: digits });
 }
 
-/** 迷你趋势折线（内联 SVG，无依赖）。不足两点时不画，改为文字说明。 */
-function Sparkline({ values, height = 36 }: { values: number[]; height?: number }) {
-  const pts = values.filter((v) => Number.isFinite(v));
-  if (pts.length < 2) {
-    return <div style={{ fontSize: 9, color: "var(--text-3)", padding: "4px 0" }}>序列不足两点，无法绘制趋势</div>;
-  }
-  const min = Math.min(...pts);
-  const max = Math.max(...pts);
-  const span = max - min || 1;
-  const width = 132;
-  const step = width / (pts.length - 1);
-  const points = pts
-    .map((v, i) => `${(i * step).toFixed(2)},${(height - 2 - ((v - min) / span) * (height - 4)).toFixed(2)}`)
-    .join(" ");
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="趋势"
-      style={{ display: "block", maxWidth: "100%" }}>
-      <polyline points={points} fill="none" stroke="var(--accent)" strokeWidth={1.4} />
-    </svg>
-  );
-}
+
 
 // ── 价格（复用既有 /economy/energy）──────────────────────────────────────────
 function Prices() {
@@ -122,7 +103,7 @@ function Prices() {
 // ── 美国化石能源快照（/power/fuels/us）───────────────────────────────────────
 const FUEL_METRICS = [
   { key: "natural_gas_storage", label: "天然气库存", freq: "周", fallbackUnit: "BCF" },
-  { key: "crude_production", label: "原油产量", freq: "月", fallbackUnit: "MBBL/D" },
+  { key: "crude_production", label: "原油产量", freq: "月度总量", fallbackUnit: "MBBL" },
   { key: "coal_production", label: "煤炭产量", freq: "年", fallbackUnit: "short tons" },
 ] as const;
 
@@ -151,7 +132,7 @@ function MetricRow({ label, freq, fallbackUnit, metric }: {
         <strong>{fmt(metric.latest.value)}</strong>{" "}
         <span style={{ color: "var(--text-3)" }}>{metric.latest.units ?? fallbackUnit}</span>
       </div>
-      <Sparkline values={(metric.series ?? []).map((s) => s.value)} />
+      <EnergyTrendChart rows={metric.series ?? []} label={label} unit={metric.latest.units ?? fallbackUnit} frequency={freq} />
     </div>
   );
 }

@@ -109,6 +109,9 @@ async def _eia_table(client: httpx.AsyncClient, key: str, route: str, params: di
             units = row.get(f"{value_field}-units") or row.get("units")
     if not series:
         raise ValueError("上游无有效数据")
+    if len({s["period"] for s in series}) != len(series):
+        raise ValueError("上游包含重复报告期，不能混合绘图")
+    series.sort(key=lambda s: s["period"], reverse=True)
     return {
         "latest": {"period": series[0]["period"], "value": series[0]["value"], "units": units},
         "series": [{"period": s["period"], "value": s["value"]} for s in series],
@@ -319,6 +322,7 @@ _US_FUEL_SPECS: list[tuple[str, str, dict, str]] = [
     }, "value"),
     ("crude_production", "petroleum/crd/crpdn/data/", {
         "frequency": "monthly", "data[0]": "value", "facets[duoarea][]": "NUS",
+        "facets[series][]": "MCRFPUS1",  # Monthly total MBBL; MCRFPUS2 is daily average MBBL/D.
         "sort[0][column]": "period", "sort[0][direction]": "desc", "length": 24,
     }, "value"),
     ("coal_production", "coal/aggregate-production/data/", {
@@ -338,7 +342,7 @@ async def us_fuels():
     """
     if not key_store.is_configured("eia"):
         return {"enabled": False, "note": _EIA_NOTE}
-    ck = "power:fuels:us"
+    ck = "power:fuels:us:v2"
     if (c := _cached(ck, 3600)):
         return c
     key = key_store.active_value("eia")

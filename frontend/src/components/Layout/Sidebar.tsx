@@ -726,7 +726,7 @@ export default function Sidebar() {
 
             {activeTab === "cctv" && <CctvPanel />}
 
-            {activeTab === "economy" && <EconomyPanel />}
+            {activeTab === "economy" && <EconomyPanel onOpenKeys={() => { setActiveTab("keys"); setCollapsed(false); }} />}
 
             {activeTab === "power" && <PowerPanel />}
 
@@ -736,7 +736,7 @@ export default function Sidebar() {
             {activeTab === "recon" && <ReconPanel />}
 
             {activeTab === "analysis" && <AnalysisPanel />}
-            {activeTab === "production" && <ProductionPanel />}
+            {activeTab === "production" && <ProductionPanel onNavigate={destination => { setActiveTab(destination); setCollapsed(false); }} />}
 
             {activeTab === "simulation" && <SimulationPanel />}
 

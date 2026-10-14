@@ -103,10 +103,10 @@ describe("FuelsSection（油气与燃料）", () => {
     render(<FuelsSection />);
 
     await waitFor(() => expect(screen.getByText(/天然气库存上游失败/)).toBeTruthy());
-    expect(screen.getByText("原油产量", { exact: false })).toBeTruthy();
-    expect(screen.getByText("煤炭产量", { exact: false })).toBeTruthy();
+    expect(screen.getAllByText("原油产量", { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("煤炭产量", { exact: false }).length).toBeGreaterThan(0);
     expect(screen.getByText("1,234")).toBeTruthy();
-    expect(screen.getByText("555")).toBeTruthy();
+    expect(screen.getByText("555", { selector: 'strong' })).toBeTruthy();
   });
 });
 

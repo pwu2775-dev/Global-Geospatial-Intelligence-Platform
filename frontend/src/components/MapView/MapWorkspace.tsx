@@ -113,6 +113,7 @@ import ScaleBar from "./ScaleBar";
 import LegendBar from "./LegendBar";
 import AgentFocusLayer from "./AgentFocusLayer";
 import UrbanThermalLayer from "./UrbanThermalLayer";
+import ThematicLayer from "./ThematicLayer";
 import HistoricalTyphoonLayer from "./HistoricalTyphoonLayer";
 import UrbanThermalDashboard from "../Analysis/urbanThermal/Dashboard";
 
@@ -225,6 +226,7 @@ export default function MapWorkspace() {
           <OoniCountryLayer />
           <AgentFocusLayer />
           <UrbanThermalLayer />
+          <ThematicLayer />
           <HistoricalTyphoonLayer />
         </ErrorBoundary>
 

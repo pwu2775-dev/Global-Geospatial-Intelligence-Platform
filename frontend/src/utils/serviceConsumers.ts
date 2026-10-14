@@ -14,6 +14,10 @@ export interface ServiceConsumer {
 }
 
 export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
+  "Frankfurter 全球参考汇率": [{ label: "经济 · 全球最新/历史参考汇率", kind: "panel" }],
+  "Twelve Data 分钟外汇行情": [{ label: "经济 · 可选盘中外汇行情", kind: "panel" }],
+  "UNIDO 工业生产指数": [{ label: "生产 · 月度/季度工业监测", kind: "panel" }],
+  "UNIDO 工业竞争力": [{ label: "生产 · 工业竞争力年度观察", kind: "panel" }],
   "UNDP HDR 人类发展指数": [{ label: "宏观民生发展与同期比较", kind: "panel" }, { label: "本地 UNDP 指数资料", kind: "tool" }],
   "World Bank WGI 治理指标": [{ label: "宏观权利与治理研究", kind: "panel" }],
   "OWID 政治体制分类": [{ label: "宏观国家政治体制筛选", kind: "tool" }],
@@ -59,10 +63,10 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "IMF PortWatch 港口": [{ label: "港口在港船舶", kind: "layer" }, { label: "港口中断事件", kind: "layer" }, { label: "宏观港口节点定位", kind: "panel" }],
   "Digitraffic 列车定位": [{ label: "芬兰列车(实时)", kind: "layer" }, { label: "道路交通传感器", kind: "layer" }],
   "CityBikes 共享单车": [{ label: "共享单车", kind: "layer" }],
-  "World Bank 数据": [{ label: "经济面板(世界银行宏观)", kind: "panel" }, { label: "航空、港口与铁路 WDI 指标", kind: "panel" }, { label: "交通分析年度运输", kind: "panel" }, { label: "宏观人口变化与人均 GDP", kind: "panel" }, { label: "宏观生活条件比较", kind: "panel" }, { label: "宏观全球/地区画像", kind: "panel" }, { label: "宏观同期比较与多地区趋势", kind: "panel" }, { label: "宏观完整经济体目录与收入筛选", kind: "tool" }, { label: "国际组织与合作机制成员画像", kind: "panel" }],
+  "World Bank 数据": [{ label: "经济与生产国家专题地图、同年地图对比", kind: "layer" }, { label: "经济面板(世界银行宏观)", kind: "panel" }, { label: "航空、港口与铁路 WDI 指标", kind: "panel" }, { label: "交通分析年度运输", kind: "panel" }, { label: "宏观人口变化与人均 GDP", kind: "panel" }, { label: "宏观生活条件比较", kind: "panel" }, { label: "生产 · 农业/工业/生产力年度指标", kind: "panel" }, { label: "宏观全球/地区画像", kind: "panel" }, { label: "宏观同期比较与多地区趋势", kind: "panel" }, { label: "宏观完整经济体目录与收入筛选", kind: "tool" }, { label: "国际组织与合作机制成员画像", kind: "panel" }],
   "CelesTrak 卫星轨道": [{ label: "在轨航天器", kind: "layer" }],
   "The Space Devs 发射计划": [{ label: "近期发射计划", kind: "layer" }],
-  "FRED 经济数据": [{ label: "经济面板(美国宏观指标)", kind: "panel" }],
+  "FRED 经济数据": [{ label: "经济面板(美国宏观指标、纳斯达克综合指数)", kind: "panel" }],
   "GADM 行政区划": [{ label: "行政区划查询", kind: "panel" }],
   "WorldPop 人口栅格": [{ label: "人口数据面板", kind: "panel" }],
   "US Census 人口普查": [{ label: "美国人口普查面板", kind: "panel" }],

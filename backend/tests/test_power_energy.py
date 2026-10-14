@@ -54,6 +54,16 @@ def _resp(payload: object, status: int = 200) -> httpx.Response:
 
 # ── 1. 未配置密钥时优雅降级 ────────────────────────────────────────────────────
 
+async def test_eia_table_rejects_mixed_duplicate_periods():
+    def handler(request):
+        return _resp({'response': {'data': [
+            {'period': '2026-07', 'value': '432375', 'units': 'MBBL'},
+            {'period': '2026-07', 'value': '13948', 'units': 'MBBL/D'},
+        ]}})
+    async with REAL_CLIENT(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ValueError, match='重复报告期'):
+            await power._eia_table(client, 'test-only', 'test', {})
+
 async def test_fuels_us_disabled_without_key(monkeypatch):
     monkeypatch.setattr(key_store, "is_configured", lambda source_id: False)
     async with _client(_app()) as client:
@@ -83,8 +93,9 @@ async def test_fuels_us_parses_all_three(monkeypatch):
         if "natural-gas/stor/wkly" in url:
             return _resp(NG_PAYLOAD)
         if "petroleum/crd/crpdn" in url:
-            return _resp({"response": {"data": [{"period": "2026-07", "value": "13000",
-                                                 "value-units": "MBBL/D"}]}})
+            assert request.url.params['facets[series][]'] == 'MCRFPUS1'
+            return _resp({"response": {"data": [{"period": "2026-07", "value": "432375",
+                                                 "value-units": "MBBL"}]}})
         if "coal/aggregate-production" in url:
             return _resp(COAL_PAYLOAD)
         raise AssertionError(f"未预期 {url}")
@@ -97,7 +108,8 @@ async def test_fuels_us_parses_all_three(monkeypatch):
     assert body["natural_gas_storage"]["latest"] == {
         "period": "2026-10-02", "value": 3500.0, "units": "billion cubic feet"}
     assert body["natural_gas_storage"]["series"][1] == {"period": "2026-09-25", "value": 3600.0}
-    assert body["crude_production"]["latest"]["value"] == 13000.0
+    assert body["crude_production"]["latest"]["value"] == 432375.0
+    assert body["crude_production"]["latest"]["units"] == "MBBL"
     assert body["coal_production"]["latest"]["value"] == 512540324.0
     assert body["coal_production"]["latest"]["units"] == "short tons"
 

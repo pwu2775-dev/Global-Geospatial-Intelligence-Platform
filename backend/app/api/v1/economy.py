@@ -23,6 +23,32 @@ from app.api.v1._errors import upstream_error
 
 router = APIRouter(prefix="/economy", tags=["economy"])
 
+
+@router.get("/thematic")
+async def thematic_map(domain: str = Query("economy", pattern="^(economy|production)$"),
+                       indicator: str = "gdp", year: int = Query(2024, ge=1960, le=2100)):
+    from app.services.thematic import distribution
+    from app.api.v1.macro import _year
+    from fastapi import HTTPException
+    _year(str(year), latest=False)
+    try:
+        return await distribution(domain, indicator, str(year))
+    except ValueError:
+        raise HTTPException(422, "指标或来源数据格式不可用") from None
+    except httpx.HTTPError:
+        raise HTTPException(503, "世界银行专题数据暂不可用") from None
+
+
+@router.get("/nasdaq")
+async def nasdaq_index():
+    """NASDAQ Composite daily closes; not intraday quotes."""
+    from app.services.nasdaq import snapshot
+    from fastapi import HTTPException
+    try:
+        return await snapshot()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "纳斯达克收盘数据暂不可用，请稍后重试") from None
+
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
 _cache: dict[str, tuple[float, object]] = {}
 

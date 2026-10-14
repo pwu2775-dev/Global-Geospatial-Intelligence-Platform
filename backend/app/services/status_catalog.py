@@ -57,6 +57,9 @@ ADDITIONAL_SERVICES = [
     ("OWID 政治体制分类", "economy", "https://ourworldindata.org/grapher/political-regime.metadata.json", "GET", {"User-Agent": "GGIP/1.0"}),
     ("UNDP HDR 人类发展指数", "economy", "https://hdr.undp.org/sites/default/files/2025_HDR/HDR25_Composite_indices_complete_time_series.csv", "HEAD"),
     ("World Bank WGI 治理指标", "economy", "https://api.worldbank.org/v2/sources/3/indicators?format=json&per_page=1", "GET"),
+    ("UNIDO 工业生产指数", "economy", "https://stat.unido.org/portal/dataset/getDataset/IIP", "GET"),
+    ("UNIDO 工业竞争力", "economy", "https://stat.unido.org/portal/dataset/getDataset/CIP", "GET"),
+    ("Frankfurter 全球参考汇率", "economy", "https://api.frankfurter.dev/v2/rate/eur/usd", "GET"),
     ("WRI 全球发电厂", "infra", "https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv", "HEAD"),
     ("WHO 疾病暴发", "humanitarian", "https://www.who.int/api/news/diseaseoutbreaknews?$top=1", "GET"),
     ("OpenSanctions OFAC", "humanitarian", "https://data.opensanctions.org/datasets/latest/us_ofac_sdn/targets.simple.csv", "HEAD"),
@@ -71,6 +74,7 @@ ADDITIONAL_SERVICES = [
 
 # Names shared with existing probes; unconfigured sources must remain visible.
 KEY_STATUS_NAMES = {
+    "twelvedata": ("Twelve Data 分钟外汇行情", "economy"),
     "openweather": ("OpenWeatherMap 气象瓦片", "weather"),
     "maptiler": ("MapTiler 地形/影像", "basemap"),
     "acled": ("ACLED 冲突事件", "humanitarian"),

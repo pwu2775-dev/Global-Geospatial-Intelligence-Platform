@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState, type ReactNode } from "react";
+import EnergyTrendChart from './EnergyTrendChart';
 import {
   fetchOwidCompare, fetchOwidCountries, fetchOwidSeries, fetchWorldBankEnergy,
   fetchWorldCountries, fetchWorldEnergy,
@@ -87,26 +88,6 @@ function fmt(v: number | null | undefined, digits = 2): string {
     : v.toLocaleString("zh-CN", { maximumFractionDigits: digits });
 }
 
-function Sparkline({ values, height = 36 }: { values: number[]; height?: number }) {
-  const pts = values.filter((v) => Number.isFinite(v));
-  if (pts.length < 2) {
-    return <div style={{ fontSize: 9, color: "var(--text-3)", padding: "4px 0" }}>序列不足两点，无法绘制趋势</div>;
-  }
-  const min = Math.min(...pts);
-  const max = Math.max(...pts);
-  const span = max - min || 1;
-  const width = 160;
-  const step = width / (pts.length - 1);
-  const points = pts
-    .map((v, i) => `${(i * step).toFixed(2)},${(height - 2 - ((v - min) / span) * (height - 4)).toFixed(2)}`)
-    .join(" ");
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="趋势"
-      style={{ display: "block", maxWidth: "100%" }}>
-      <polyline points={points} fill="none" stroke="var(--accent)" strokeWidth={1.4} />
-    </svg>
-  );
-}
 
 /** 某年一次能源里可再生燃料占比之和；任一项缺值都按缺失处理，不拿 0 顶替。 */
 function renewableShare(row: OwidYearRow): number | null {
@@ -217,7 +198,7 @@ function EiaInternational() {
           <div style={{ fontSize: 9.5, color: "var(--text-3)", margin: "8px 0 3px" }}>
             一次能源总量序列（{primary?.unit ?? "MTOE"}）
           </div>
-          <Sparkline values={(primary?.series ?? []).map((s) => s.value)} />
+          <EnergyTrendChart rows={(primary?.series ?? []).map(s => ({ period: String(s.year), value: s.value }))} label="一次能源总量" unit={primary?.unit ?? "MTOE"} frequency="年度" />
         </>
       )}
     </div>

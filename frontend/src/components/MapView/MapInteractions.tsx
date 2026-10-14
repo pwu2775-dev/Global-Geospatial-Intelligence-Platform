@@ -25,6 +25,7 @@ import { HUM_PICK_LAYERS } from "./HumanitarianLayers";
 import { TIDE_PICK_LAYERS } from "./TideLayer";
 import { ALL_FEATURE_LAYER_IDS } from "./FeatureLayers";
 import { OONI_PICK_LAYERS } from "./OoniCountryLayer";
+import { useThematicStore } from "../../store/thematicStore";
 import { DISASTER_PICK_LAYERS } from "./DisasterLayers";
 import { TRANSPORT_PICK_LAYERS } from "./TransportLayers";
 import { MAPILLARY_PICK_LAYERS } from "./MapillaryLayer";
@@ -239,6 +240,10 @@ export default function MapInteractions() {
           return [...v, c];
         });
         return;
+      }
+      if (useThematicStore.getState().active) {
+        const thematicLayers = ['ggip-economic-thematic-circle', 'ggip-economic-thematic-fill'].filter(id => map.getLayer(id));
+        if (thematicLayers.length && map.queryRenderedFeatures(e.point, { layers: thematicLayers }).some(f => f.properties?.code)) return;
       }
       const layers = INTERACTIVE.filter((id) => map.getLayer(id));
       const feats = layers.length ? map.queryRenderedFeatures(boxAround(e.point, 6), { layers }) : [];

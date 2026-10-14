@@ -13,6 +13,10 @@ from app.api.v1.earthquake_simulation import router as earthquake_simulation_rou
 from app.api.v1.economy import router as economy_router
 from app.api.v1.macro import router as macro_router
 from app.api.v1.livelihood import router as livelihood_router
+from app.api.v1.production import router as production_router
+from app.api.v1.production_unido import router as production_unido_router
+from app.api.v1.forex import router as forex_router
+from app.api.v1.forex_intraday import router as forex_intraday_router
 from app.api.v1.macro_risks import router as macro_risks_router
 from app.api.v1.macro_organizations import router as macro_organizations_router
 from app.api.v1.evacuation_simulation import router as evacuation_simulation_router
@@ -78,6 +82,10 @@ api_v1_router.include_router(humanitarian_router)
 api_v1_router.include_router(economy_router)
 api_v1_router.include_router(macro_router)
 api_v1_router.include_router(livelihood_router)
+api_v1_router.include_router(production_router)
+api_v1_router.include_router(production_unido_router)
+api_v1_router.include_router(forex_router)
+api_v1_router.include_router(forex_intraday_router)
 api_v1_router.include_router(macro_risks_router)
 api_v1_router.include_router(macro_organizations_router)
 api_v1_router.include_router(weather_router)

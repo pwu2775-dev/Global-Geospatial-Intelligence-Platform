@@ -77,6 +77,12 @@ KEY_SOURCES: dict[str, KeySource] = {
             "https://apidoc.reliefweb.int/parameters#appname", ("reliefweb_appname",),
         ),
         KeySource(
+            "twelvedata", "Twelve Data 分钟外汇行情",
+            (KeyField("api_key", "API Key"),),
+            "https://twelvedata.com/forex", ("twelvedata_api_key",),
+            "可选分钟行情；覆盖、额度和再分发权限取决于账户套餐。未配置不请求上游；按需手动加载。",
+        ),
+        KeySource(
             "fred", "FRED 经济指标",
             (KeyField("api_key", "API Key"),),
             "https://fredaccount.stlouisfed.org/apikeys", ("fred_api_key",),
@@ -635,6 +641,14 @@ TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "opencage": _test_opencage,
     "geonames": _test_geonames,
 }
+
+
+async def _test_twelvedata(values: dict[str, str]) -> tuple[bool, str]:
+    from app.services.forex_intraday import probe
+    return await probe(values.get("api_key", ""))
+
+
+TEST_FUNCS["twelvedata"] = _test_twelvedata
 
 
 async def run_key_test(source_id: str, values: dict[str, str]) -> tuple[bool, str]:
