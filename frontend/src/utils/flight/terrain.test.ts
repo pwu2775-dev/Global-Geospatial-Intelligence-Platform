@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('../cesium/terrariumTerrain', () => ({
   defaultTileUrl: () => 'https://example.test/tile', TERRARIUM_URL: 'https://aws.example/{z}/{x}/{y}', tileUrl: () => 'https://aws.example/tile', loadTilePixels: vi.fn(), decodeTerrarium: () => new Float32Array([100, 100, 100, 100]),
-  sampleTile: () => 100, mercatorLocate: () => ({ tx: 0, ty: 0, fx: .5, fy: .5 }),
+  sampleTile: vi.fn(() => 100), mercatorLocate: () => ({ tx: 0, ty: 0, fx: .5, fy: .5 }),
 }));
 vi.mock('../cesium/geoid', () => ({ GEOID_URL: '/geoid', createGeoid: () => () => 20 }));
-import { loadTilePixels } from '../cesium/terrariumTerrain';
+import { loadTilePixels, sampleTile } from '../cesium/terrariumTerrain';
 import { createFlightTerrain, corridorValid } from './terrain';
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 it('reuses a bounded tile cache and accounts for displayed exaggeration and datum', async () => {
@@ -34,4 +34,13 @@ it('retries actual AWS data when primary ocean tiles are missing', async () => {
   expect(c.rows[0].msl).toBe(100);
   expect(vi.mocked(loadTilePixels).mock.calls[1][0]).toBe('https://aws.example/tile');
   terrain.dispose();
+});
+
+it('keeps negative bathymetry from placing an airborne start below mean sea level', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(2) }));
+  vi.mocked(loadTilePixels).mockResolvedValue({ width: 2, height: 2, rgba: new Uint8ClampedArray(16) });
+  vi.mocked(sampleTile).mockReturnValue(-5000);
+  const terrain = createFlightTerrain();
+  const c = await terrain.corridor({ lon: 0, lat: 0, heading: 0, speed: 180 }, 1, 0);
+  expect(c.rows[0].visualMsl).toBe(-5000); expect(c.max).toBe(0); terrain.dispose(); vi.mocked(sampleTile).mockReturnValue(100);
 });

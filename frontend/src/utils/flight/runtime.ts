@@ -34,7 +34,7 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     }
     const nearest = corridor?.rows.reduce((a, b) => Math.hypot(b.lon - state.lon, b.lat - state.lat) < Math.hypot(a.lon - state.lon, a.lat - state.lat) ? b : a);
     const r = runway ? runwayPosition(state, runway) : null;
-    useFlightStore.setState({ telemetry: { ...state, ...(r ? { runwayRemaining: Math.max(0, runway!.length - r.along), crossTrack: r.cross } : {}) }, agl: state.ground && r && profile ? pilotHeight(config.preset) : nearest ? state.altitude - nearest.visualMsl : null, ...(message !== undefined ? { message } : {}) });
+    useFlightStore.setState({ telemetry: { ...state, ...(r ? { runwayRemaining: Math.max(0, runway!.length - r.along), crossTrack: r.cross } : {}) }, agl: state.ground && r && profile ? pilotHeight(config.preset) : nearest ? state.altitude - Math.max(0, nearest.visualMsl) : null, ...(message !== undefined ? { message } : {}) });
   }
   function pose() {
     if (!alive || viewer.isDestroyed() || !corridor) return;
@@ -69,7 +69,8 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
   function tick(now: number) {
     raf = 0;
     if (!alive || viewer.isDestroyed() || useFlightStore.getState().phase !== 'flying') return;
-    if (document.hidden || now - last > 500) { pause('窗口失焦或帧间隔过大，已暂停'); return; }
+    if (document.hidden) { pause('窗口隐藏，已暂停'); return; }
+    // Long visible frames are handled by the bounded fixed-step accumulator, not a forced pause.
     if (!useMapStore.getState().activeLayerIds.has('terrain-3d') || viewer.terrainProvider !== provider || scene.verticalExaggeration !== exaggeration) { pause('地形设置已改变，请退出后重新开始'); return; }
     if (!corridorValid(corridor, state, now)) {
       pause('正在补载前方地形，完成后自动继续…');
@@ -80,9 +81,9 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     }
     if (corridorNeedsRefresh(corridor!, state) && !pending) void refresh().catch(() => { /* last good corridor expires conservatively */ });
     let next: ReturnType<typeof advanceFlight>;
-    try { next = advanceFlight(state, input(), config.preset, (now - last) / 1000, remainder, runway && profile ? (s, i, p, dt) => runwayStep(s, i, p, runway, surface, dt) : undefined); }
-    catch { pause('飞行状态无效，已暂停；请安全重置'); return; }
-    last = now; remainder = next.remainder;
+    try { next = advanceFlight(state, input(), config.preset, Math.max(0, (now - last) / 1000), remainder, runway && profile ? (s, i, p, dt) => runwayStep(s, i, p, runway, surface, dt) : undefined); }
+    catch (error) { if (import.meta.env.DEV) console.warn('GGIP flight step:', error, { state, input: input(), elapsed: (now - last) / 1000, remainder }); pause('飞行状态无效：' + (error instanceof Error ? error.message : '未知错误') + '；请安全重置'); return; }
+    last = Math.max(last, now); remainder = next.remainder;
     if (Math.abs(next.state.lat) > 80 || next.state.altitude > 18000 || next.state.altitude < -1000) { pause('达到本版飞行范围边界，请安全重置或退出'); return; }
     if (next.state.incident) { state = next.state; pause(next.state.incident); return; }
     const operating = runway && profile && nearRunway(next.state, runway);

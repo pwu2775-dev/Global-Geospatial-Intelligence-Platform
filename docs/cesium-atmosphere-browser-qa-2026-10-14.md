@@ -16,7 +16,7 @@
 
 ## 飞行中断与操纵
 
-原检查只覆盖前方窄走廊，超过 8° 转向、1.8 秒或加速就会暂停。现在缓存周围至少 2400 m、随速度扩展的地形区域，静态高程不按时间或航向过期；覆盖内部提前补载，真正超出区域时等待补载后自动继续。实际失败、近地碰撞预警、失焦、地形设置改变仍暂停。
+原检查只覆盖前方窄走廊，超过 8° 转向、1.8 秒或加速就会暂停。现在缓存周围至少 2400 m、随速度扩展的地形区域，静态高程不按时间或航向过期；覆盖内部提前补载，真正超出区域时等待补载后自动继续。实际失败、近地碰撞预警、失焦、地形设置改变仍暂停。后续修正：继续时 performance.now() 与首帧 rAF 时间戳存在小幅负差，现将该帧步长钳制为 0 且保持时间单调；可见窗口长帧仅使用既有最多 6 个固定步补算，不再超过 500 ms 就强制暂停。负高程 DEM 数据保留，但空中安全包络与约略 AGL 使用不低于 MSL 0 的保守平面，避免海底高程把起点放在水下；缺失瓦片仍报未知。
 
 辅助鼠标模式改为目标坡度/俯仰反馈，满偏坡度目标约 54°，光标回中辅助扶平；关闭辅助时仍保留直接操纵。键盘与加减油门继续支持。真实海洋 Mapterhorn 404 瓦片回退 AWS 同 XYZ；两者均无数据仍拒绝起飞，不伪造零高程。
 
@@ -34,3 +34,9 @@
 [800 km 下方](screenshots/atmosphere-2026-10-14/zoom-799km-fixed.jpg) · [800 km 上方](screenshots/atmosphere-2026-10-14/zoom-801km-fixed.jpg) · [最终低轨晨昏](screenshots/atmosphere-2026-10-14/orbital-twilight-final.jpg)
 
 参考：[Cesium SkyAtmosphere](https://cesium.com/learn/cesiumjs/ref-doc/SkyAtmosphere.html)、[Cesium 大气改进说明](https://cesium.com/blog/2022/05/26/improved-atmosphere-in-cesiumjs/)。800 km 阈值与 Material 模板行为同时核对项目安装的 Cesium 1.146 源码。
+
+## 首帧暂停补修验证
+
+浏览器真实海洋坐标 94°E、0°N，高速喷气预设、1000 m 起点，连续 10 次暂停/继续后仍处于空中飞行，HUD 为 TAS 350 kt、3281 ft MSL、AGL 约 3281 ft。运行时/地形两组回归共 11 项通过，包含首帧早于 resume 时间、可见窗口 1500 ms 长帧与海底负高程包络。
+
+![海上连续继续实测](screenshots/atmosphere-2026-10-14/flight-resume-ocean-fixed.jpg)

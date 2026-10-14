@@ -100,3 +100,14 @@ it('assisted mouse holds a bounded bank through a sustained turn instead of roll
   expect(s.telemetry!.heading).toBeGreaterThan(8);
   session.exit();
 });
+
+it('does not reject an animation timestamp slightly before resume or a long visible frame', async () => {
+  const { session } = fixture(); await session.start();
+  const beforeResume = performance.now(); await session.resume();
+  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](beforeResume - 2);
+  expect(useFlightStore.getState().phase).toBe('flying');
+  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](performance.now() + 1500);
+  expect(useFlightStore.getState().phase).toBe('flying');
+  expect(Number.isFinite(useFlightStore.getState().telemetry!.altitude)).toBe(true);
+  session.exit();
+});

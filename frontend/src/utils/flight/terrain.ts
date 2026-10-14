@@ -54,7 +54,7 @@ export function createFlightTerrain() {
         for (let i = 0; i < count; i++) points.push(ahead({ ...state, heading: i * 360 / count }, radius * ring / 8));
       }
       const { rows, datum } = await positions(points, exaggeration, relative);
-      return { rows, datum, radius, max: Math.max(...rows.map(r => r.visualMsl)), sampled: performance.now(), origin: { lon: state.lon, lat: state.lat, heading: state.heading }, speed: Math.max(30, state.speed) };
+      return { rows, datum, radius, max: Math.max(0, ...rows.map(r => r.visualMsl)), sampled: performance.now(), origin: { lon: state.lon, lat: state.lat, heading: state.heading }, speed: Math.max(30, state.speed) };
     },
   };
 }
