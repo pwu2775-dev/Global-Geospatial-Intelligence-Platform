@@ -32,6 +32,9 @@ import type { CameraNavigation } from "./cesiumScene";
 import CesiumCloudLayer from "./CesiumCloudLayer";
 import MapContextMenu from "../MapView/MapContextMenu";
 import { useEngineStore } from "../../store/engineStore";
+import { flightActive } from '../../store/flightStore';
+import FlightSimulator from './flight/FlightSimulator';
+import AtmosphereQA from './AtmosphereQA';
 import { useMapStore } from "../../store/mapStore";
 import { cesiumImageryFor, nearImageryAlpha } from "../../utils/cesium/imagery";
 import { lightDirection } from "../../utils/cesium/look";
@@ -136,9 +139,15 @@ export default function CesiumWorkspace() {
     // 相机状态写回 mapStore：顶栏"中心"、底栏缩放/视高/方位都读它（二维由 MapView 写，三维要自己写）。
     // 移动中按帧节流写中心与视高；停下（moveEnd）再写一次完整视角——也就是切回二维时的视角。
     let syncFrame: number | null = null;
+    let lastFlightSync = 0;
     const syncView = () => {
       syncFrame = null;
       if (v.isDestroyed()) return;
+      if (flightActive()) {
+        const now = performance.now();
+        if (now - lastFlightSync < 250) return;
+        lastFlightSync = now;
+      }
       const cv = readCesiumView(v);
       if (cv) {
         useMapStore.getState().setViewport(cesiumViewport(cv, { width: canvas.clientWidth, height: canvas.clientHeight }));
@@ -288,6 +297,8 @@ export default function CesiumWorkspace() {
         >返回二维（MapLibre）</button>
         <CesiumControls />
         <CesiumNavigation navigation={navigation} />
+        <FlightSimulator navigation={navigation} />
+        {import.meta.env.DEV && new URLSearchParams(window.location.search).has('atmosphereQA') && <AtmosphereQA />}
         <MapContextMenu />
         <DetailPanel />
         <StatusBar />

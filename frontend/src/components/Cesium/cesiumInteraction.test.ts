@@ -31,6 +31,22 @@ function setup() {
   return {canvas,camera,scene,viewer,queue,tick,host};
 }
 describe("真实事件接线与动画接管",()=>{
+  it('飞行独占期间滚轮、原键盘与鼠标不抢相机，恢复后导航可用', () => {
+    const { viewer, canvas, scene, queue } = setup();
+    const navigation = configureCamera(viewer);
+    navigation.setSuspended?.(true);
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    window.dispatchEvent(new Event('blur'));
+    expect(scene.screenSpaceCameraController.enableInputs).toBe(false);
+    expect(queue.size).toBe(0);
+    navigation.setSuspended?.(false);
+    expect(scene.screenSpaceCameraController.enableInputs).toBe(true);
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
+    expect(queue.size).toBeGreaterThan(0);
+    navigation.dispose();
+  });
   it("滚轮动画被鼠标按下立即取消，之后不再写相机，并恢复原生拖动",()=>{
     const {viewer,canvas,camera,scene,tick,queue}=setup();
     const navigation=configureCamera(viewer);

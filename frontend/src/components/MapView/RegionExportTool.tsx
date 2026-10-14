@@ -22,6 +22,7 @@ import {
 } from "../../utils/geoExportFormats";
 import type { MosaicBBox } from "../../utils/tileMosaic";
 import { styleReady } from "../../utils/styleReady";
+import { useSiteAnalysisStore } from '../../store/siteAnalysisStore';
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -97,6 +98,8 @@ export default function RegionExportTool() {
   const drawMode = useRegionExportStore((s) => s.drawMode);
   const bbox = useRegionExportStore((s) => s.bbox);
   const polygon = useRegionExportStore((s) => s.polygon);
+  const siteOpen = useSiteAnalysisStore(s => s.open);
+  const selectionOwner = useRegionExportStore(s => s.selectionOwner);
   const elevGridTarget = useRegionExportStore((s) => s.elevGridTarget);
   const jobs = useRegionExportStore((s) => s.jobs);
   const setDrawMode = useRegionExportStore((s) => s.setDrawMode);
@@ -189,10 +192,11 @@ export default function RegionExportTool() {
 
   useEffect(() => {
     if (!map) return;
+    if (selectionOwner === 'site' && !siteOpen && drawMode === 'off') { clearShapePreview(map); return; }
     if (polygon) drawShapePreview(map, polygon);
     else if (bbox) drawShapePreview(map, rectRing(bbox));
     else if (drawMode === "off") clearShapePreview(map);
-  }, [map, bbox, polygon, drawMode]);
+  }, [map, bbox, polygon, drawMode, selectionOwner, siteOpen]);
 
   useEffect(() => () => { if (map) clearShapePreview(map); }, [map]);
 
@@ -244,7 +248,7 @@ export default function RegionExportTool() {
     }
   }, [overpassBbox, overSpan, updateJob]);
 
-  if (drawMode === "off" && !bbox) return null;
+  if (siteOpen || selectionOwner === 'site' || (drawMode === "off" && !bbox)) return null;
 
   const shapeLabel = polygon ? "多边形" : "矩形";
 

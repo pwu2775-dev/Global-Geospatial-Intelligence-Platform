@@ -113,9 +113,11 @@ export default function CesiumCloudLayer() {
 
     const build = (levels: HTMLImageElement[]) => {
       material = new Material({
-        fabric: { type: "GgipCloud", uniforms: { image0: levels[0], image1: levels[1], image2: levels[2], image3: levels[3], opacity: 0 }, source: CLOUD_SOURCE },
+        fabric: { type: "GgipCloud", uniforms: { image0: Material.DefaultImageId, image1: Material.DefaultImageId, image2: Material.DefaultImageId, image3: Material.DefaultImageId, opacity: 0 }, source: CLOUD_SOURCE },
         translucent: true,
       });
+      // Fabric clones its definition and cannot construct DOM image objects. Assign loaded images afterwards.
+      PYRAMID_UNIFORMS.forEach((key, i) => { material!.uniforms[key] = levels[i]; });
       shell = new Primitive({
         geometryInstances: new GeometryInstance({
           geometry: new RectangleGeometry({

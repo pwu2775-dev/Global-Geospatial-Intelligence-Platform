@@ -65,7 +65,7 @@ async def _download_with_retry(url: str, attempts: int = 3) -> bytes:
     raise last_exc
 
 # ── OurAirports global dataset (~80k airports + runways) ─────────────────────
-# Free CC0 data, refreshed weekly. Built into a GeoJSON FeatureCollection once
+# Public-domain data, refreshed weekly. Built into a GeoJSON FeatureCollection once
 # and cached in memory so the frontend can load it as a URL vector/GeoJSON
 # source (parsed off the main thread by MapLibre's worker).
 _OURAIRPORTS = "https://davidmegginson.github.io/ourairports-data"
@@ -157,21 +157,18 @@ async def _build_airports() -> None:
         _ap_cache["major"] = payload["major"].encode("utf-8")
         _ap_cache["full"] = payload["full"].encode("utf-8")
         _ap_cache["runways"] = payload["runways"]
+        _ap_cache["runway_schema"] = payload.get("runway_schema", 1)
         _ap_cache["ts"] = time.time()
         return
 
     # runways indexed by airport ident
+    from app.services.airport_runways import parse_runway
     runways: dict[str, list] = {}
     for row in csv.DictReader(io.StringIO(rr.text)):
         ap = row.get("airport_ident") or ""
         if not ap:
             continue
-        runways.setdefault(ap, []).append({
-            "le": row.get("le_ident") or "", "he": row.get("he_ident") or "",
-            "length_ft": _f(row.get("length_ft")), "width_ft": _f(row.get("width_ft")),
-            "surface": (row.get("surface") or "").strip() or None,
-            "lighted": row.get("lighted") == "1", "closed": row.get("closed") == "1",
-        })
+        runways.setdefault(ap, []).append(parse_runway(row))
 
     feats = []
     for row in csv.DictReader(io.StringIO(ar.text)):
@@ -207,12 +204,14 @@ async def _build_airports() -> None:
     _ap_cache["major"] = _dump(major)
     _ap_cache["full"] = _dump(feats)
     _ap_cache["runways"] = runways
+    _ap_cache["runway_schema"] = 2
     _ap_cache["ts"] = time.time()
     try:
         _disk_save("ourairports.json", json.dumps({
             "major": json.loads(_ap_cache["major"]),
             "full": json.loads(_ap_cache["full"]),
             "runways": _ap_cache["runways"],
+            "runway_schema": 2,
         }, separators=(",", ":")).encode("utf-8"))
     except (OSError, ValueError, TypeError, KeyError):
         pass    # 落盘失败不阻塞当前响应
@@ -240,13 +239,14 @@ async def get_airports(tier: str = Query(default="full", regex="^(major|full)$")
 
 @router.get("/airports/{ident}/runways")
 async def get_airport_runways(ident: str):
-    """Runway details (designators, length/width ft, surface, lighting) for one airport."""
+    """Runway geometry: endpoints, true headings, elevations/thresholds in ft, surface and closure."""
     try:
         await _ensure_airports()
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"airport data unavailable: {e}") from e
     runways = _ap_cache["runways"] or {}
-    return {"ident": ident, "runways": runways.get(ident, [])}
+    return {"ident": ident, "runways": runways.get(ident, []), "schema_version": _ap_cache.get("runway_schema", 1),
+            "source": "OurAirports", "note": "缺失端点或真航向的跑道不能用于地面出发；旧缓存需要成功刷新后补齐几何。"}
 
 
 # ── NGA World Port Index (Pub 150, ~3800 ports) ──────────────────────────────

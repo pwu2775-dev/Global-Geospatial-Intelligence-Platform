@@ -8,6 +8,8 @@
  */
 
 import { useState } from "react";
+import { Mountain, Compass, Shovel } from 'lucide-react';
+import { useSiteAnalysisStore, type SiteMode } from '../../store/siteAnalysisStore';
 import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
 import { useMosaicStore, type MosaicDrawMode } from "../../store/mosaicStore";
 import { usePlotUiStore } from "../../store/plotUiStore";
@@ -196,6 +198,8 @@ function ToolButton<M extends string>({
 }
 
 export default function MeasureToolbar() {
+  const siteOpen = useSiteAnalysisStore(s => s.open);
+  const siteMode = useSiteAnalysisStore(s => s.mode);
   const measureMode   = useMapStore((s) => s.measureMode);
   const setMeasureMode = useMapStore((s) => s.setMeasureMode);
   const queryMode    = useMapStore((s) => s.queryMode);
@@ -209,24 +213,29 @@ export default function MeasureToolbar() {
   // 开启入口，开一个的同时把另外三组都收掉（测量↔查询的互斥早已在 mapStore
   // 里，这里补上另外两个）。
   const toggleMeasure = (m: MeasureMode) => {
+    useSiteAnalysisStore.setState({ open: false });
     setMosaicDrawMode("off"); setRegionExportDrawMode("off");
     setMeasureMode(measureMode === m ? "off" : m);
   };
   const toggleQuery = (m: QueryMode) => {
+    useSiteAnalysisStore.setState({ open: false });
     setMosaicDrawMode("off"); setRegionExportDrawMode("off");
     setQueryMode(queryMode === m ? "off" : m);
   };
   const toggleMosaic = (m: MosaicDrawMode) => {
+    useSiteAnalysisStore.setState({ open: false });
     if (mosaicDrawMode !== m) { setMeasureMode("off"); setQueryMode("off"); setRegionExportDrawMode("off"); }
     setMosaicDrawMode(mosaicDrawMode === m ? "off" : m);
   };
   const toggleRegionExport = (m: RegionExportDrawMode) => {
+    useSiteAnalysisStore.setState({ open: false });
     if (regionExportDrawMode !== m) { setMeasureMode("off"); setQueryMode("off"); setMosaicDrawMode("off"); }
     setRegionExportDrawMode(regionExportDrawMode === m ? "off" : m);
   };
 
   const plotOpen = usePlotUiStore((s) => s.panelOpen);
   const togglePlot = () => {
+    useSiteAnalysisStore.setState({ open: false });
     const opening = !plotOpen;
     if (opening) { setMeasureMode("off"); setQueryMode("off"); setMosaicDrawMode("off"); setRegionExportDrawMode("off"); }
     usePlotUiStore.getState().setPanelOpen(opening);
@@ -247,6 +256,18 @@ export default function MeasureToolbar() {
     }}>
       <div style={{ boxShadow: "var(--shadow-sm)" }}>
         <ToolButton tool={PLOT_TOOL} active={plotOpen} onClick={togglePlot} roundTop roundBottom />
+      </div>
+
+      <div aria-label="场地分析工具" style={{ borderBottom: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
+        {([{ mode: 'slope', label: '坡度分析', hint: '复用区域选区，查看坡度及面积分布', icon: <Mountain size={16} /> },
+          { mode: 'aspect', label: '坡向分析', hint: '查看地形下坡朝向与平地分布', icon: <Compass size={16} /> },
+          { mode: 'earthwork', label: '挖填方分析', hint: '设置水平设计高程，估算挖填体积', icon: <Shovel size={16} /> }] as Tool<SiteMode>[]).map(tool =>
+          <ToolButton key={tool.mode} tool={tool} active={siteOpen && siteMode === tool.mode} onClick={() => {
+            const open = !(siteOpen && siteMode === tool.mode);
+            setMeasureMode('off'); setQueryMode('off'); setMosaicDrawMode('off'); setRegionExportDrawMode('off');
+            usePlotUiStore.getState().setTool('off');
+            useSiteAnalysisStore.setState({ open, mode: tool.mode });
+          }} />)}
       </div>
 
       {/* 测量：距离 / 面积 / 人群估算 / 路线规划 / 地形剖面 */}

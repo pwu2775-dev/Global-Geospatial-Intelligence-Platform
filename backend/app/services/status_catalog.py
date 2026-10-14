@@ -42,6 +42,7 @@ ADDITIONAL_SERVICES = [
     ("Open-Meteo 洪水", "weather", "https://flood-api.open-meteo.com/v1/flood?latitude=52&longitude=13&daily=river_discharge&forecast_days=1", "GET"),
     ("NOAA 潮汐", "weather", "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=waterlevels", "GET"),
     ("Live Cloud Maps 全球云图", "imagery", "https://clouds.matteason.co.uk/images/4096x2048/clouds.jpg", "HEAD"),
+    ("Open-Meteo 高程", "geo", "https://api.open-meteo.com/v1/elevation?latitude=22.54&longitude=113.94", "GET"),
     ("AWS Terrarium 地形", "geo", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/0/0/0.png", "HEAD"),
     ("Mapterhorn 地形", "geo", "https://tiles.mapterhorn.com/0/0/0.webp", "HEAD"),
     ("Macrostrat 地质", "geo", "https://macrostrat.org/api/v2/geologic_units/map?lat=22.5&lng=114", "GET"),

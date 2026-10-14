@@ -28,6 +28,7 @@ const IDLE_JOB: ExportJobState = { status: "idle", progressLabel: null, error: n
 export type ExportJobKey = "elevation" | "roads" | "adminBoundaries";
 
 interface RegionExportState {
+  selectionOwner: 'export' | 'site';
   drawMode: RegionExportDrawMode;
   bbox: MosaicBBox | null;
   polygon: number[][] | null;
@@ -36,7 +37,7 @@ interface RegionExportState {
 
   jobs: Record<ExportJobKey, ExportJobState>;
 
-  setDrawMode: (mode: RegionExportDrawMode) => void;
+  setDrawMode: (mode: RegionExportDrawMode, owner?: 'export' | 'site') => void;
   setSelection: (bbox: MosaicBBox, polygon: number[][] | null) => void;
   setElevGridTarget: (n: number) => void;
   updateJob: (key: ExportJobKey, patch: Partial<ExportJobState>) => void;
@@ -49,14 +50,15 @@ function revokeJobUrls(job: ExportJobState): void {
 }
 
 export const useRegionExportStore = create<RegionExportState>((set, get) => ({
+  selectionOwner: 'export',
   drawMode: "off",
   bbox: null,
   polygon: null,
   elevGridTarget: 45,
   jobs: { elevation: IDLE_JOB, roads: IDLE_JOB, adminBoundaries: IDLE_JOB },
 
-  setDrawMode: (drawMode) =>
-    set(drawMode !== "off" ? { drawMode, bbox: null, polygon: null } : { drawMode }),
+  setDrawMode: (drawMode, owner = 'export') =>
+    set(drawMode !== "off" ? { drawMode, bbox: null, polygon: null, selectionOwner: owner } : { drawMode }),
   setSelection: (bbox, polygon) => {
     // 新选区落定后，上一个选区的导出结果（如果有）已经不对应当前范围了——
     // 全部收回 object URL 并回到 idle，避免面板残留旧选区的下载按钮/要素计数，
@@ -78,7 +80,7 @@ export const useRegionExportStore = create<RegionExportState>((set, get) => ({
     const { jobs } = get();
     for (const key of Object.keys(jobs) as ExportJobKey[]) revokeJobUrls(jobs[key]);
     set({
-      drawMode: "off", bbox: null, polygon: null,
+      drawMode: "off", bbox: null, polygon: null, selectionOwner: 'export',
       jobs: { elevation: IDLE_JOB, roads: IDLE_JOB, adminBoundaries: IDLE_JOB },
     });
   },

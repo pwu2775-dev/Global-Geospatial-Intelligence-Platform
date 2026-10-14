@@ -127,3 +127,20 @@ export function atmosphereFor(heightM: number): AtmosphereProfile {
   const t = x * x * (3 - 2 * x);
   return interpolate(a, b, t);
 }
+
+/** Clear-air near-surface treatment shared by every Cesium view, not only flight. */
+export function nearAtmosphereFor(heightM: number) {
+  const original = atmosphereFor(heightM), h = Number.isFinite(heightM) ? Math.max(0, heightM) : 0;
+  const x = Math.max(0, Math.min(1, (h - 20_000) / 80_000)), t = x * x * (3 - 2 * x);
+  const clear: AtmosphereProfile = {
+    sky: { ...original.sky, atmosphereRayleighCoefficient: [5.8e-6, 13.5e-6, 33.1e-6], atmosphereRayleighScaleHeight: 8000 },
+    ground: { ...original.ground, atmosphereRayleighCoefficient: [5.8e-6, 13.5e-6, 33.1e-6], atmosphereRayleighScaleHeight: 8000 },
+  };
+  const profile = interpolate(clear, original, t);
+  // Space views already have a sky limb. Suppress the second, additive ground shell,
+  // whose tangent shadow produces a hard orange stripe across coarse globe tiles.
+  const orbitX = Math.max(0, Math.min(1, (h - 100_000) / 500_000));
+  const orbit = orbitX * orbitX * (3 - 2 * orbitX);
+  profile.ground.atmosphereLightIntensity *= mix(1, .08, orbit);
+  return { ...profile, nearWeight: 1 - t, mieCoefficient: mix3([4e-6, 4e-6, 4e-6], [21e-6, 21e-6, 21e-6], t), mieScaleHeight: mix(1200, 3200, t), mieAnisotropy: mix(.82, .9, t) };
+}

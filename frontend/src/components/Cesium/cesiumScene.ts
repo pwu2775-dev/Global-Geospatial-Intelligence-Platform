@@ -17,7 +17,8 @@ import {
 import type { CesiumImagerySpec } from "../../utils/cesium/imagery";
 import { gradeFor } from "../../utils/cesium/look";
 import { sseForHeight } from "../../utils/cesium/surfaceDetail";
-import { atmosphereFor } from "../../utils/cesium/atmosphere";
+import { nearAtmosphereFor as atmosphereFor } from "../../utils/cesium/atmosphere";
+import { installScatteringQuality } from '../../utils/cesium/sceneAtmosphere';
 import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, starStyle } from "../../utils/cesium/starCatalog";
 
 /**
@@ -82,6 +83,7 @@ export function installAtmosphere(viewer: Viewer): () => void {
   const sky = scene.skyAtmosphere;
   const ground = scene.globe;
   if (!sky) return () => {};
+  const removeQuality = installScatteringQuality(viewer);
 
   const beforeSky = {
     atmosphereLightIntensity: sky.atmosphereLightIntensity,
@@ -122,6 +124,7 @@ export function installAtmosphere(viewer: Viewer): () => void {
   update();
   return () => {
     remove();
+    removeQuality();
     if (viewer.isDestroyed()) return;
     Object.assign(sky, beforeSky);
     Object.assign(ground, beforeGround);
@@ -224,6 +227,7 @@ function installPolarCaps(viewer: Viewer, poles: { north: string; south: string 
  * 最近 30 m，配合碰撞检测不钻进地形和建筑。
  */
 export interface CameraNavigation {
+  setSuspended?: (suspended: boolean) => void;
   dispose: () => void;
   zoom: (levels: number) => void;
   orient: (north: boolean, top: boolean) => void;
@@ -238,23 +242,35 @@ export function configureCamera(viewer: Viewer): CameraNavigation {
   const lease = createInputLease(c);
   const motion = createCameraMotion(requestAnimationFrame, cancelAnimationFrame, () => performance.now(), lease.release);
   const prepare = () => { viewer.camera.cancelFlight(); lease.custom(); };
-  const wheel = installWheelZoom(viewer, motion, prepare);
-  const controls = installMapControls(viewer, wheel.zoomBy, motion, prepare);
-  const takeover = () => { motion.cancel(); lease.native(); };
-  const blur = () => motion.cancel();
-  const hidden = () => { if (document.hidden) motion.cancel(); };
+  let wheel = installWheelZoom(viewer, motion, prepare);
+  let controls = installMapControls(viewer, wheel.zoomBy, motion, prepare);
+  let suspended = false, disposed = false;
+  const takeover = () => { if (!suspended) { motion.cancel(); lease.native(); } };
+  const blur = () => { if (!suspended) motion.cancel(); };
+  const hidden = () => { if (document.hidden && !suspended) motion.cancel(); };
   const canvas = viewer.scene.canvas;
   canvas.addEventListener("pointerdown", takeover);
   window.addEventListener("blur", blur);
   document.addEventListener("visibilitychange", hidden);
   return {
-    zoom: (levels) => wheel.zoomBy(-levels * Math.LN2, new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)),
-    orient: controls.orient,
+    setSuspended: (value) => {
+      if (disposed || viewer.isDestroyed() || value === suspended) return;
+      if (value) {
+        motion.cancel(); wheel.dispose(); controls.dispose(); lease.custom(); suspended = true;
+      } else {
+        lease.native(); wheel = installWheelZoom(viewer, motion, prepare);
+        controls = installMapControls(viewer, wheel.zoomBy, motion, prepare); suspended = false;
+      }
+    },
+    zoom: (levels) => { if (!suspended && !disposed) wheel.zoomBy(-levels * Math.LN2, new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)); },
+    orient: (north, top) => { if (!suspended && !disposed) controls.orient(north, top); },
     dispose: () => {
       canvas.removeEventListener("pointerdown", takeover);
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", hidden);
-      motion.cancel(); lease.native(); controls.dispose(); wheel.dispose();
+      if (disposed) return;
+      disposed = true; motion.cancel(); lease.native();
+      if (!suspended) { controls.dispose(); wheel.dispose(); }
     },
   };
 }

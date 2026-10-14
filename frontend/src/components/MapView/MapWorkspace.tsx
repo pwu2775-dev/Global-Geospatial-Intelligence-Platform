@@ -114,6 +114,8 @@ import LegendBar from "./LegendBar";
 import AgentFocusLayer from "./AgentFocusLayer";
 import UrbanThermalLayer from "./UrbanThermalLayer";
 import ThematicLayer from "./ThematicLayer";
+import SiteAnalysisPanel from './SiteAnalysisPanel';
+import SiteAnalysisLayer from './SiteAnalysisLayer';
 import HistoricalTyphoonLayer from "./HistoricalTyphoonLayer";
 import UrbanThermalDashboard from "../Analysis/urbanThermal/Dashboard";
 
@@ -227,6 +229,8 @@ export default function MapWorkspace() {
           <AgentFocusLayer />
           <UrbanThermalLayer />
           <ThematicLayer />
+          <SiteAnalysisLayer />
+          <SiteAnalysisPanel />
           <HistoricalTyphoonLayer />
         </ErrorBoundary>
 
