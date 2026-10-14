@@ -21,3 +21,19 @@ it('wraps the date line and caps background time catch-up', () => {
   expect(out.lon).toBeLessThan(0); expect(out.lon).toBeGreaterThan(-180);
   expect(() => stepFlight(s, ZERO_INPUT, 'jet', Infinity)).toThrow();
 });
+
+it('unlocked roll crosses inverted and completes a full roll while locked roll stays bounded', () => {
+  const start = initialFlight(0, 0, 5000, 0, 'jet');
+  let unlocked = start, locked = start, inverted = false, crossedBack = false, previous = 0;
+  for (let i = 0; i < 600; i++) {
+    unlocked = stepFlight(unlocked, { ...ZERO_INPUT, roll: 1, unlockRoll: true }, 'jet');
+    locked = stepFlight(locked, { ...ZERO_INPUT, roll: 1 }, 'jet');
+    if (Math.abs(unlocked.roll) > 170 * Math.PI / 180) inverted = true;
+    if (previous > 0 && unlocked.roll < 0) crossedBack = true;
+    previous = unlocked.roll;
+  }
+  expect(inverted).toBe(true); expect(crossedBack).toBe(true);
+  expect(Math.abs(locked.roll)).toBeLessThanOrEqual(85 * Math.PI / 180);
+  const relock = stepFlight({ ...start, roll: Math.PI }, ZERO_INPUT, 'jet');
+  expect(Math.abs(relock.roll - Math.PI)).toBeLessThan(.02);
+});

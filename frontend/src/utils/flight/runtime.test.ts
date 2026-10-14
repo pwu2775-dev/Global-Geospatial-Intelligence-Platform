@@ -23,7 +23,7 @@ afterEach(() => vi.unstubAllGlobals());
 function fixture() {
   const viewer: any = { isDestroyed: () => false, terrainProvider: {}, entities: { add: vi.fn((entity: any) => entity), remove: vi.fn() }, camera: {
     positionWC: new Cartesian3(1, 2, 3), directionWC: new Cartesian3(0, 1, 0), upWC: new Cartesian3(0, 0, 1), transform: Matrix4.IDENTITY,
-    cancelFlight: vi.fn(), lookAtTransform: vi.fn(), setView: vi.fn(),
+    frustum: { fov: .8 }, cancelFlight: vi.fn(), lookAtTransform: vi.fn(), setView: vi.fn(),
   }, scene: { canvas: document.createElement('canvas'), verticalExaggeration: 1.5, verticalExaggerationRelativeHeight: 0,
     screenSpaceCameraController: { enableInputs: true, enableCollisionDetection: true }, requestRender: vi.fn() } };
   const navigation = { setSuspended: vi.fn(), dispose: vi.fn(), zoom: vi.fn(), orient: vi.fn() };
@@ -110,4 +110,17 @@ it('does not reject an animation timestamp slightly before resume or a long visi
   expect(useFlightStore.getState().phase).toBe('flying');
   expect(Number.isFinite(useFlightStore.getState().telemetry!.altitude)).toBe(true);
   session.exit();
+});
+
+it('toggles roll limits with L, ignores key repeats, adjusts FOV live and restores it on either exit', async () => {
+  const { session, viewer } = fixture(); await session.start();
+  expect(viewer.camera.frustum.fov).toBeCloseTo(Math.PI / 3);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL' }));
+  expect(useFlightStore.getState().config.unlockRoll).toBe(true);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL', repeat: true }));
+  expect(useFlightStore.getState().config.unlockRoll).toBe(true);
+  session.setFov(90); expect(viewer.camera.frustum.fov).toBeCloseTo(Math.PI / 2);
+  session.setFov(NaN); expect(viewer.camera.frustum.fov).toBeCloseTo(Math.PI / 2);
+  session.setFov(200); expect(useFlightStore.getState().config.fov).toBe(110);
+  session.exit(false); expect(viewer.camera.frustum.fov).toBe(.8);
 });

@@ -82,6 +82,8 @@ export default function FlightSimulator({ navigation }: { navigation: CameraNavi
       {source !== 'runway' && <label>起点/前方地形最小净空 m <input type="number" min="300" max="5000" value={state.config.agl} onChange={e => update({ agl: e.target.valueAsNumber })} /></label>}
       <label>真航向 ° <input type="number" min="0" max="360" disabled={source === 'runway'} value={source === 'runway' ? chosenRunway?.heading ?? 0 : state.config.heading} onChange={e => update({ heading: e.target.valueAsNumber })} /></label>
       <label><input type="checkbox" checked={state.config.assist} onChange={e => update({ assist: e.target.checked })} />松开横滚输入后辅助扶平</label>
+      <label><input type="checkbox" checked={state.config.unlockRoll ?? false} onChange={e => update({ unlockRoll: e.target.checked })} />解除横滚限位（L），允许完整滚转</label>
+      <label>FOV ° <input aria-label="起飞 FOV" type="number" min="30" max="110" value={state.config.fov ?? 60} onChange={e => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) update({ fov: Math.max(30, Math.min(110, v)) }); }} /></label>
       <label><input type="checkbox" checked={state.config.invert} onChange={e => update({ invert: e.target.checked })} />反转俯仰（默认 ↓ 抬头、↑ 低头）</label>
       <label><input type="checkbox" checked={state.config.mouse} onChange={e => update({ mouse: e.target.checked })} />启用鼠标操纵，光标居中回中</label>
       <label><input type="checkbox" checked={state.config.metric} onChange={e => update({ metric: e.target.checked })} />公制 HUD（km/h、m；默认 kt、ft）</label>

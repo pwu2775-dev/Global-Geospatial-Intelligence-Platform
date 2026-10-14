@@ -5,7 +5,7 @@ export const PRESETS = {
   jet: { name: '高速喷气', mass: 9000, wing: 28, thrust: 40000, cruise: 180, cd: .022, induced: .075 },
 };
 export interface FlightState { lon: number; lat: number; altitude: number; speed: number; heading: number; pitch: number; roll: number; gamma: number; pitchRate: number; rollRate: number; throttle: number; climb: number; stall: boolean; ground?: boolean; gear?: boolean; flaps?: number; brake?: boolean; incident?: string; runwayRemaining?: number; crossTrack?: number }
-export interface FlightInput { pitch: number; roll: number; rudder: number; throttle: number; assist: boolean; brake?: boolean }
+export interface FlightInput { pitch: number; roll: number; rudder: number; throttle: number; assist: boolean; unlockRoll?: boolean; brake?: boolean }
 export const ZERO_INPUT: FlightInput = { pitch: 0, roll: 0, rudder: 0, throttle: 0, assist: true };
 const G = 9.80665, R = 6371000;
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -23,8 +23,12 @@ export function stepFlight(s: FlightState, input: FlightInput, preset: AircraftP
   if (!(dt > 0 && dt <= .05) || !Object.values(s).every(v => typeof v !== 'number' || Number.isFinite(v)) || ![input.pitch, input.roll, input.rudder, input.throttle].every(Number.isFinite)) throw Error('飞行状态或时间步长无效');
   const p = PRESETS[preset], rho = 1.225 * Math.exp(-clamp(s.altitude, -500, 20000) / 8500);
   const pitchRate = s.pitchRate + (clamp(input.pitch, -1, 1) * .3 - s.pitchRate) * Math.min(1, dt * 5);
-  const rollRate = s.rollRate + (clamp(input.roll, -1, 1) * .9 - (input.assist && input.roll === 0 ? s.roll * .8 : 0) - s.rollRate) * Math.min(1, dt * 5);
-  const pitch = clamp(s.pitch + pitchRate * dt, radians(-65), radians(65)), roll = clamp(s.roll + rollRate * dt, radians(-85), radians(85));
+  const rollRate = s.rollRate + (clamp(input.roll, -1, 1) * .9 - (!input.unlockRoll && input.assist && input.roll === 0 ? s.roll * .8 : 0) - s.rollRate) * Math.min(1, dt * 5);
+  const pitch = clamp(s.pitch + pitchRate * dt, radians(-65), radians(65));
+  const rawRoll = s.roll + rollRate * dt, limit = radians(85);
+  const roll = input.unlockRoll ? Math.atan2(Math.sin(rawRoll), Math.cos(rawRoll)) : Math.abs(s.roll) > limit
+    ? s.roll + clamp(Math.sign(s.roll) * limit - s.roll, -.9 * dt, .9 * dt)
+    : clamp(rawRoll, -limit, limit);
   const alpha = pitch - s.gamma;
   const flaps = clamp(s.flaps ?? 0, 0, 1), maxCl = 1.5 + .5 * flaps;
   let cl = clamp(.2 + 5 * alpha + .65 * flaps, -1.4, maxCl);

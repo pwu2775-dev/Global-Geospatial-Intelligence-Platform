@@ -22,6 +22,15 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
   };
   let alive = true, ready = false, generation = 0, raf = 0, last = 0, remainder = 0, lastHud = 0;
   let state = initialFlight(start.lon, start.lat, 1000, config.heading, config.preset), corridor: Corridor | null = null;
+  let unlockRoll = config.unlockRoll ?? false;
+  const frustum = camera.frustum && 'fov' in camera.frustum ? camera.frustum : null;
+  const originalFov = frustum?.fov;
+  function setFov(value: number) {
+    if (!Number.isFinite(value) || !alive) return;
+    const fov = clamp(value, 30, 110); if (frustum) frustum.fov = fov * Math.PI / 180;
+    useFlightStore.setState(s => ({ config: { ...s.config, fov } })); scene.requestRender();
+  }
+  setFov(config.fov ?? 60);
   let pending: Promise<void> | null = null, mouse = { pitch: 0, roll: 0 }, mouseEnabled = config.mouse;
   const keys = new Set<string>(), matrix = new Matrix4(), direction = new Cartesian3(), up = new Cartesian3();
   navigation.setSuspended?.(true); camera.cancelFlight(); camera.lookAtTransform(Matrix4.IDENTITY);
@@ -59,12 +68,12 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
   }
   function input() {
     // In assisted mouse mode the cursor requests an attitude, not endless angular acceleration.
-    const mouseRoll = mouseEnabled && config.assist && !state.ground ? clamp((mouse.roll * Math.PI * .30 - state.roll) * 2, -1, 1) : mouse.roll;
+    const mouseRoll = mouseEnabled && config.assist && !unlockRoll && !state.ground ? clamp((mouse.roll * Math.PI * .30 - state.roll) * 2, -1, 1) : mouse.roll;
     const trim = initialFlight(state.lon, state.lat, state.altitude, state.heading, config.preset).pitch;
     const mousePitch = mouseEnabled && config.assist && !state.ground ? clamp((trim + mouse.pitch * (config.invert ? -1 : 1) * .30 - state.pitch) * 3, -1, 1) : mouse.pitch;
     return { pitch: clamp(((keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0)) * (config.invert ? -1 : 1) + mousePitch, -1, 1),
       roll: clamp((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) + mouseRoll, -1, 1),
-      rudder: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), throttle: (keys.has('Equal') || keys.has('NumpadAdd') ? 1 : 0) - (keys.has('Minus') || keys.has('NumpadSubtract') ? 1 : 0), assist: config.assist, brake: brakeLatched || keys.has('KeyB') };
+      rudder: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), throttle: (keys.has('Equal') || keys.has('NumpadAdd') ? 1 : 0) - (keys.has('Minus') || keys.has('NumpadSubtract') ? 1 : 0), assist: config.assist, unlockRoll, brake: brakeLatched || keys.has('KeyB') };
   }
   function tick(now: number) {
     raf = 0;
@@ -142,6 +151,7 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', keyup, true); window.removeEventListener('blur', lost); document.removeEventListener('visibilitychange', visibility);
     if (!viewer.isDestroyed()) {
       runwayEntities.forEach(entity => viewer.entities.remove(entity));
+      if (frustum && originalFov !== undefined) frustum.fov = originalFov;
       scene.verticalExaggeration = saved.exaggeration;
       scene.screenSpaceCameraController.enableCollisionDetection = saved.collision;
       navigation.setSuspended?.(false); scene.screenSpaceCameraController.enableInputs = saved.inputs;
@@ -156,6 +166,11 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     mouseEnabled = enabled; mouse = { pitch: 0, roll: 0 };
     useFlightStore.setState(s => ({ config: { ...s.config, mouse: enabled } }));
   }
+  function setUnlockRoll(enabled: boolean) {
+    unlockRoll = enabled; mouse = { pitch: 0, roll: 0 }; keys.clear();
+    useFlightStore.setState(s => ({ config: { ...s.config, unlockRoll: enabled } }));
+    publish(enabled ? '横滚限位已解除 · 持续输入可完整滚转' : '横滚限位已恢复 · 辅助扶平按原设置');
+  }
   function toggleGear() {
     if (state.ground) { publish('地面阶段不能收起起落架'); return; }
     state = { ...state, gear: state.gear === false }; publish();
@@ -165,11 +180,11 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
   function down(e: KeyboardEvent) {
     const code = codeOf(e);
     if ((editable(e.target) && code !== 'Escape') || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'KeyP', 'KeyR', 'KeyM', 'KeyG', 'KeyF', 'KeyB', 'Escape'].includes(code)) return;
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'KeyP', 'KeyR', 'KeyM', 'KeyL', 'KeyG', 'KeyF', 'KeyB', 'Escape'].includes(code)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (e.repeat && ['KeyP', 'KeyR', 'KeyM', 'KeyG', 'KeyF', 'Escape'].includes(code)) return;
+    if (e.repeat && ['KeyP', 'KeyR', 'KeyM', 'KeyL', 'KeyG', 'KeyF', 'Escape'].includes(code)) return;
     if (code === 'Escape') exit(); else if (code === 'KeyP') { if (useFlightStore.getState().phase === 'flying') pause(); else void resume(); }
-    else if (code === 'KeyR') void reset(); else if (code === 'KeyM') setMouseEnabled(!mouseEnabled);
+    else if (code === 'KeyR') void reset(); else if (code === 'KeyM') setMouseEnabled(!mouseEnabled); else if (code === 'KeyL') setUnlockRoll(!unlockRoll);
     else if (code === 'KeyG' && ready) toggleGear(); else if (code === 'KeyF' && ready) setFlaps((state.flaps ?? 0) + (e.shiftKey ? -1 : 1) / 3);
     else if (useFlightStore.getState().phase === 'flying') keys.add(code);
   }
@@ -177,7 +192,7 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
   const lost = () => pause('窗口失焦，已暂停');
   const visibility = () => { if (document.hidden) lost(); };
   window.addEventListener('keydown', down, true); window.addEventListener('keyup', keyup, true); window.addEventListener('blur', lost); document.addEventListener('visibilitychange', visibility);
-  return { start: reset, pause, resume, reset, exit, setMouseEnabled, toggleGear, setFlaps, toggleBrake, mouse: (x: number, y: number) => { if (!Number.isFinite(x) || !Number.isFinite(y)) { mouse = { pitch: 0, roll: 0 }; return; } if (mouseEnabled && useFlightStore.getState().phase === 'flying') mouse = { roll: Math.abs(x) < .05 ? 0 : clamp(x, -1, 1), pitch: Math.abs(y) < .05 ? 0 : clamp(y, -1, 1) }; },
+  return { start: reset, pause, resume, reset, exit, setMouseEnabled, setUnlockRoll, setFov, toggleGear, setFlaps, toggleBrake, mouse: (x: number, y: number) => { if (!Number.isFinite(x) || !Number.isFinite(y)) { mouse = { pitch: 0, roll: 0 }; return; } if (mouseEnabled && useFlightStore.getState().phase === 'flying') mouse = { roll: Math.abs(x) < .05 ? 0 : clamp(x, -1, 1), pitch: Math.abs(y) < .05 ? 0 : clamp(y, -1, 1) }; },
     adjustThrottle: (delta: number) => { if (Number.isFinite(delta)) { state = { ...state, throttle: clamp(state.throttle + delta, 0, 1) }; publish(); } },
     throttle: (value: number) => { if (Number.isFinite(value)) { state = { ...state, throttle: clamp(value, 0, 1) }; publish(); } } };
 }
