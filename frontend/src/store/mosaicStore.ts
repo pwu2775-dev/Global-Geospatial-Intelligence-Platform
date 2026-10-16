@@ -16,6 +16,7 @@ export type MosaicStatus = "idle" | "selected" | "probing" | "fetching" | "done"
 export type MosaicDrawMode = "off" | "rect" | "polygon";
 
 export interface MosaicResultMeta {
+  requestedZoom?: number;
   sourceId: string;
   sourceLabel: string;
   zoom: number;

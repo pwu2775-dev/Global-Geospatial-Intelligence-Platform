@@ -6,6 +6,7 @@ import { initialFlight, advanceFlight, ahead, clamp, type FlightState } from './
 import { initialGround, nearRunway, pilotHeight, runwayPosition, runwayStep } from './runway';
 import { createFlightTerrain, corridorValid, corridorNeedsRefresh, type Corridor } from './terrain';
 import { flightBasis } from './camera';
+import { assessTerrain } from './proximity';
 export const hudFrames = new Set<(state: FlightState) => void>();
 export function createFlightSession(viewer: Viewer, navigation: CameraNavigation, config: FlightConfig, start: { lon: number; lat: number }) {
   const scene = viewer.scene, camera = viewer.camera, terrain = createFlightTerrain();
@@ -41,9 +42,9 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     if (!corridor || !ready) {
       useFlightStore.setState({ telemetry: null, agl: null, ...(message !== undefined ? { message } : {}) }); return;
     }
-    const nearest = corridor?.rows.reduce((a, b) => Math.hypot(b.lon - state.lon, b.lat - state.lat) < Math.hypot(a.lon - state.lon, a.lat - state.lat) ? b : a);
+    const localGround = corridor.surfaceAt(state);
     const r = runway ? runwayPosition(state, runway) : null;
-    useFlightStore.setState({ telemetry: { ...state, ...(r ? { runwayRemaining: Math.max(0, runway!.length - r.along), crossTrack: r.cross } : {}) }, agl: state.ground && r && profile ? pilotHeight(config.preset) : nearest ? state.altitude - Math.max(0, nearest.visualMsl) : null, ...(message !== undefined ? { message } : {}) });
+    useFlightStore.setState({ telemetry: { ...state, ...(r ? { runwayRemaining: Math.max(0, runway!.length - r.along), crossTrack: r.cross } : {}) }, agl: state.ground && r && profile ? pilotHeight(config.preset) : localGround != null ? state.altitude - Math.max(0, localGround) : null, ...(message !== undefined ? { message } : {}) });
   }
   function pose() {
     if (!alive || viewer.isDestroyed() || !corridor) return;
@@ -96,10 +97,11 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     if (Math.abs(next.state.lat) > 80 || next.state.altitude > 18000 || next.state.altitude < -1000) { pause('达到本版飞行范围边界，请安全重置或退出'); return; }
     if (next.state.incident) { state = next.state; pause(next.state.incident); return; }
     const operating = runway && profile && nearRunway(next.state, runway);
-    const nearestGround = corridor!.rows.reduce((a, b) => Math.hypot(b.lon - next.state.lon, b.lat - next.state.lat) < Math.hypot(a.lon - next.state.lon, a.lat - next.state.lat) ? b : a).visualMsl;
-    if (!next.state.ground && next.state.altitude < (operating ? nearestGround + pilotHeight(config.preset) - .5 : corridor!.max + 80)) { pause('前方或近地地形接近，已暂停；请安全重置'); return; }
+    const risk = !next.state.ground && !operating ? assessTerrain(state, next.state, corridor!.surfaceAt, pilotHeight(config.preset)) : null;
+    if (risk?.status === 'unknown') { pause('当前位置地形未确认，请继续以重新加载'); return; }
+    if (risk?.status === 'collision') { state = { ...state, incident: '已触地，请安全重置' }; pause(state.incident); return; }
     state = next.state; pose();
-    if (now - lastHud > 80) { publish(state.ground ? '地面滑跑 · A/D 或鼠标左右转向 · 按住 B 刹车' : state.stall ? '低速 / 大迎角提示' : '无风简化环境 · 空中飞行'); lastHud = now; }
+    if (now - lastHud > 80) { publish(state.ground ? '地面滑跑 · A/D 或鼠标左右转向 · 按住 B 刹车' : risk?.status === 'warning' ? '地形接近警告 · 可继续操纵拉升或转向' : state.stall ? '低速 / 大迎角提示' : '无风简化环境 · 空中飞行'); lastHud = now; }
     raf = requestAnimationFrame(tick);
   }
   async function resume() {
@@ -109,7 +111,7 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     try {
       await refresh();
       if (!alive) return;
-      if (!corridorValid(corridor, state, performance.now()) || (!state.ground && !(runway && profile && nearRunway(state, runway)) && state.altitude < corridor!.max + 80)) { pause('地形未确认或距离过近，请安全重置'); return; }
+      if (!corridorValid(corridor, state, performance.now()) || corridor!.surfaceAt(state) == null) { pause('当前位置地形未确认，请重试加载'); return; }
       if (document.hidden || viewer.terrainProvider !== provider || scene.verticalExaggeration !== exaggeration || !useMapStore.getState().activeLayerIds.has('terrain-3d')) { pause('地形或窗口状态已改变，请退出后重新开始'); return; }
       keys.clear(); mouse = { pitch: 0, roll: 0 }; remainder = 0; last = performance.now(); useFlightStore.setState({ phase: 'flying' });
       cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); viewer.scene.canvas.focus(); publish('无风简化环境 · 空中飞行');

@@ -860,3 +860,9 @@ async def get_map_styles():
             },
         },
     }
+
+
+@router.get("/mosaic-tile/{source}/{z}/{x}/{y}")
+async def mosaic_export_tile(source: str, z: int, x: int, y: int, release: int | None = Query(default=None)):
+    from app.services.mosaic_tiles import export_tile
+    return await export_tile(source, z, x, y, release)

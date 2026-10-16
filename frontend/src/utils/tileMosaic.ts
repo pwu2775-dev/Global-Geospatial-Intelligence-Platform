@@ -207,20 +207,20 @@ export const MOSAIC_SOURCES: MosaicSource[] = [
     label: "Esri 卫星影像",
     maxzoom: 19,
     tileSize: TILE_SIZE,
-    resNote: "全球 · 多日期镶嵌 · 赤道约 0.3m/像素，免密钥",
+    resNote: "全球 · 多日期镶嵌 · 各地原始分辨率不同，自动降至可用级别，免密钥",
     attribution: "© Esri",
     buildUrl: (z, x, y) =>
-      `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+      `${API}/map/mosaic-tile/esri/${z}/${x}/${y}`,
   },
   {
     id: "esri-wayback",
     label: "Esri 历史影像（Wayback）",
     maxzoom: 19,
     tileSize: TILE_SIZE,
-    resNote: "全球 · 历史发布批次 · 部分区域可达亚米级，免密钥；沿用底图当前选中的批次",
+    resNote: "全球 · 历史发布批次 · 部分区域可达亚米级，免密钥；可独立选择发布批次，不改变底图",
     attribution: "Esri, Maxar, Earthstar Geographics (Wayback)",
     buildUrl: (z, x, y, waybackRelease) =>
-      `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${waybackRelease ?? WAYBACK_FALLBACK_RELEASE}/${z}/${y}/${x}`,
+      `${API}/map/mosaic-tile/wayback/${z}/${x}/${y}?release=${waybackRelease ?? WAYBACK_FALLBACK_RELEASE}`,
   },
   {
     id: "bing-satellite",
@@ -309,21 +309,35 @@ function wrapCol(col: number, zoom: number): number {
   return ((col % n) + n) % n;
 }
 
+export class MissingMosaicTileError extends Error {
+  constructor() { super('该级别缺少影像瓦片'); this.name = 'MissingMosaicTileError'; }
+}
 async function loadTileImage(url: string, signal: AbortSignal, retries = 2): Promise<HTMLImageElement | null> {
   for (let attempt = 0; attempt <= retries; attempt++) {
-    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+    const c = new AbortController(), abort = () => c.abort();
+    signal.addEventListener('abort', abort, { once: true }); const timer = setTimeout(abort, 20000);
+    let objectUrl: string | null = null;
     try {
+      const response = await fetch(url, { signal: c.signal });
+      if (response.status === 404 || response.status === 204) throw new MissingMosaicTileError();
+      if (!response.ok) throw Error(`瓦片 HTTP ${response.status}`);
+      objectUrl = URL.createObjectURL(await response.blob());
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const el = new Image();
-        el.crossOrigin = "anonymous";
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error("瓦片加载失败"));
-        el.src = url;
+        const cancelled = () => { el.src = ''; reject(new DOMException('aborted', 'AbortError')); };
+        c.signal.addEventListener('abort', cancelled, { once: true });
+        el.onload = () => { c.signal.removeEventListener('abort', cancelled); resolve(el); };
+        el.onerror = () => { c.signal.removeEventListener('abort', cancelled); reject(Error('瓦片解码失败')); };
+        if (c.signal.aborted) { cancelled(); return; }
+        el.src = objectUrl!;
       });
       return img;
-    } catch {
-      if (attempt < retries) await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
-    }
+    } catch (error) {
+      if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+      if (error instanceof MissingMosaicTileError) throw error;
+      if (attempt < retries) await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
+    } finally { clearTimeout(timer); signal.removeEventListener('abort', abort); if (objectUrl) URL.revokeObjectURL(objectUrl); }
   }
   return null;
 }
@@ -334,15 +348,17 @@ async function runPool<T>(
   worker: (item: T) => Promise<void>,
   signal: AbortSignal,
 ): Promise<void> {
-  let idx = 0;
+  let idx = 0, stopped = false;
   async function next(): Promise<void> {
     while (idx < items.length) {
-      if (signal.aborted) return;
+      if (signal.aborted || stopped) return;
       const item = items[idx++];
-      await worker(item);
+      try { await worker(item); } catch (error) { stopped = true; throw error; }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) || 1 }, next));
+  const results = await Promise.allSettled(Array.from({ length: Math.min(limit, items.length) || 1 }, next));
+  const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (failure) throw failure.reason;
 }
 
 export function canvasToBlob(canvas: HTMLCanvasElement, format: "png" | "jpeg", quality = 0.92): Promise<Blob> {
@@ -370,7 +386,7 @@ export async function probeMosaicSource(
   const row = plan.rowStart + Math.floor(plan.rows / 2);
   const url = source.buildUrl(plan.zoom, col, row, waybackRelease);
   const img = await loadTileImage(url, signal, 1);
-  if (!img) return { ok: false, reason: "瓦片请求失败——信源不可达，或该信源需要先在「密钥」面板配置密钥" };
+  if (!img) return { ok: false, reason: `${source.label} 瓦片请求失败：该位置/级别可能无影像，或网络/跨域请求失败${source.id === "esri-wayback" ? "；请检查历史发布批次（该服务无需密钥）" : source.id === "bing-satellite" ? "；请检查 Bing 密钥" : ""}` };
   const canvas = document.createElement("canvas");
   canvas.width = source.tileSize;
   canvas.height = source.tileSize;
@@ -427,8 +443,7 @@ export async function stitchMosaic(
         ctx.drawImage(img, dx, dy, source.tileSize, source.tileSize);
       } else {
         failed++;
-        ctx.fillStyle = "#1a1a1a";
-        ctx.fillRect(dx, dy, source.tileSize, source.tileSize);
+        throw new Error(`Z${plan.zoom} 的选区内仍有瓦片缺失或请求失败，已停止导出，避免生成空白图片；请重试或更换信源`);
       }
       done++;
       onProgress({ done, total: jobs.length, failed });

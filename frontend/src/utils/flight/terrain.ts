@@ -24,7 +24,8 @@ export function createFlightTerrain() {
       p = timed(signal => loadTilePixels(defaultTileUrl(x, y, 12), signal)).then(async primary => {
         const data = primary ?? await timed(signal => loadTilePixels(tileUrl(TERRARIUM_URL, x, y, 12), signal));
         if (!data || controller.signal.aborted || data.width !== data.height) throw Error('地形瓦片缺失');
-        return { heights: decodeTerrarium(data.rgba, data.width, data.height), size: data.width };
+        const source = { heights: decodeTerrarium(data.rgba, data.width, data.height), size: data.width };
+        return source;
       });
       tiles.set(key, p); p.catch(() => tiles.delete(key));
       while (tiles.size > 64) tiles.delete(tiles.keys().next().value!);
@@ -32,16 +33,25 @@ export function createFlightTerrain() {
     return p;
   };
   const positions = async (points: { lon: number; lat: number }[], exaggeration: number, relative: number) => {
-    const datum = await getGeoid();
+    const datum = await getGeoid(), sources = new Map<string, HeightTile>();
     if (points.some(p => Math.abs(p.lat) > 80)) throw Error('超出飞行地形范围');
     const rows = await Promise.all(points.map(async point => {
       const location = mercatorLocate(point.lon, point.lat, 12), source = await tile(location.tx, location.ty);
+      sources.set(`${location.tx}/${location.ty}`, source);
       const msl = sampleTile(source, location.fx, location.fy);
       if (!Number.isFinite(msl) || msl < -12000 || msl > 10000) throw Error('地形高程无效');
       const n = datum(point.lon, point.lat), visualMsl = relative + (msl + n - relative) * exaggeration - n;
       return { ...point, msl, visualMsl };
     }));
-    return { rows, datum };
+    const surfaceAt = (point: { lon: number; lat: number }) => {
+      const location = mercatorLocate(point.lon, point.lat, 12), source = sources.get(`${location.tx}/${location.ty}`);
+      if (!source) return null;
+      const msl = sampleTile(source, location.fx, location.fy);
+      if (!Number.isFinite(msl) || msl < -12000 || msl > 10000) return null;
+      const n = datum(point.lon, point.lat);
+      return relative + (msl + n - relative) * exaggeration - n;
+    };
+    return { rows, datum, surfaceAt };
   };
   return {
     dispose: () => { controller.abort(); tiles.clear(); },
@@ -53,8 +63,8 @@ export function createFlightTerrain() {
         const count = ring * 8;
         for (let i = 0; i < count; i++) points.push(ahead({ ...state, heading: i * 360 / count }, radius * ring / 8));
       }
-      const { rows, datum } = await positions(points, exaggeration, relative);
-      return { rows, datum, radius, max: Math.max(0, ...rows.map(r => r.visualMsl)), sampled: performance.now(), origin: { lon: state.lon, lat: state.lat, heading: state.heading }, speed: Math.max(30, state.speed) };
+      const { rows, datum, surfaceAt } = await positions(points, exaggeration, relative);
+      return { rows, datum, surfaceAt, radius, max: Math.max(0, ...rows.map(r => r.visualMsl)), sampled: performance.now(), origin: { lon: state.lon, lat: state.lat, heading: state.heading }, speed: Math.max(30, state.speed) };
     },
   };
 }

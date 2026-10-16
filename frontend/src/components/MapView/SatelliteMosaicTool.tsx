@@ -33,9 +33,11 @@ import {
   getMosaicSource, planExceedsLimit, probeMosaicSource,
   stitchMosaic, cropMosaicCanvas, maskCanvasToPolygon, canvasToBlob,
   splitPlanIntoChunks, buildMosaicViewerHtml,
-  MOSAIC_SOURCES, CHUNK_DIM, MAX_TILE_COUNT,
+  MOSAIC_SOURCES, CHUNK_DIM, MAX_TILE_COUNT, MissingMosaicTileError,
   type MosaicBBox, type ChunkedMosaicPlan,
 } from "../../utils/tileMosaic";
+import { useWaybackReleases } from "../../hooks/useWaybackReleases";
+import { resolveMosaicCoverage } from "../../utils/mosaicCoverage";
 import { buildZip } from "../../utils/zipWriter";
 import { styleReady } from "../../utils/styleReady";
 
@@ -82,6 +84,16 @@ function rectRing(bbox: MosaicBBox): number[][] {
   return [[bbox.west, bbox.south], [bbox.east, bbox.south], [bbox.east, bbox.north], [bbox.west, bbox.north]];
 }
 
+function MosaicWaybackBatch({ value, onChange }: { value: number | null; onChange: (value: number) => void }) {
+  const { releases, loading, error } = useWaybackReleases();
+  useEffect(() => { if (value == null && releases.length) onChange(releases[0].releaseNum); }, [value, releases, onChange]);
+  return <div style={{ marginBottom: 8, fontSize: 10 }}><label>历史发布批次 <select aria-label="导出历史影像批次" value={value ?? ''} disabled={loading} onChange={e => onChange(Number(e.target.value))}>
+    {!releases.length && <option value={value ?? ''}>{loading ? '正在加载发布批次…' : value ?? '无可用批次'}</option>}
+    {value != null && releases.length > 0 && !releases.some(r => r.releaseNum === value) && <option value={value}>批次 {value}（不在当前目录）</option>}
+    {releases.map(r => <option key={r.releaseNum} value={r.releaseNum}>{r.date} · {r.releaseNum}</option>)}
+  </select></label>{error && <div role="alert">批次目录加载失败：{error}</div>}<div>发布批次不等于拍摄日期；选择仅用于本次导出。</div></div>;
+}
+
 export default function SatelliteMosaicTool() {
   const map = useMap();
   const drawMode = useMosaicStore((s) => s.drawMode);
@@ -104,11 +116,14 @@ export default function SatelliteMosaicTool() {
   const setError = useMosaicStore((s) => s.setError);
   const reset = useMosaicStore((s) => s.reset);
 
-  const waybackReleaseNum = useMapStore((s) => s.waybackReleaseNum);
+  const mapWaybackRelease = useMapStore((s) => s.waybackReleaseNum);
+  const [exportRelease, setExportRelease] = useState<number | null>(null);
+  const waybackReleaseNum = exportRelease ?? mapWaybackRelease;
 
   const [format, setFormat] = useState<"jpeg" | "png">("jpeg");
   const abortRef = useRef<AbortController | null>(null);
   const [hint, setHint] = useState("");
+  const [resolutionNotice, setResolutionNotice] = useState("");
 
   // "重新框选"要回到用户上一次实际用的模式（矩形还是多边形），而不是固定选一个——
   // drawMode 完成选区后会自动归位到 "off"，这里单独记一份供"重新框选"按钮用。
@@ -205,44 +220,55 @@ export default function SatelliteMosaicTool() {
 
   const runExport = useCallback(async () => {
     if (!plan || !bbox || chunks.length === 0) return;
+    if (source.id === "esri-wayback" && waybackReleaseNum == null) { setError("请先加载并选择有效的历史影像发布批次"); return; }
     const controller = new AbortController();
     abortRef.current = controller;
-    setError(null);
+    setError(null); setResolutionNotice("");
     setStatus("probing");
     try {
-      const probe = await probeMosaicSource(source, plan, waybackReleaseNum, controller.signal);
+      let targetZoom = plan.zoom;
+      while (targetZoom >= 0) {
+      try {
+      const exportPlan = await resolveMosaicCoverage(source, bbox, targetZoom, waybackReleaseNum, controller.signal, setResolutionNotice);
+      targetZoom = exportPlan.zoom;
+      const exportChunks = splitPlanIntoChunks(exportPlan, CHUNK_DIM, source.tileSize);
+      const exportRows = Math.max(...exportChunks.map(c => c.chunkRow)) + 1, exportCols = Math.max(...exportChunks.map(c => c.chunkCol)) + 1;
+      const downgrade = exportPlan.zoom < plan.zoom ? `该位置无完整 Z${plan.zoom} 影像，已自动降至 Z${exportPlan.zoom}；每像素地面距离约增至 ${2 ** (plan.zoom - exportPlan.zoom)} 倍，输出为实际级别像素，不作放大。` : '';
+      setResolutionNotice(downgrade);
+      const probe = await probeMosaicSource(source, exportPlan, waybackReleaseNum, controller.signal);
       if (controller.signal.aborted) return;
       if (!probe.ok) { setError(probe.reason); return; }
 
       setStatus("fetching");
-      setProgress({ done: 0, total: plan.tileCount });
-      setChunkProgress({ index: 0, total: chunks.length });
+      setProgress({ done: 0, total: exportPlan.tileCount });
+      setChunkProgress({ index: 0, total: exportChunks.length });
 
-      const chunked = chunks.length > 1;
+      const chunked = exportChunks.length > 1;
       const ext = format === "jpeg" ? "jpg" : "png";
-      const fileNameFor = (c: ChunkedMosaicPlan) => `ggip-mosaic-${source.id}-z${plan.zoom}-r${c.chunkRow}-c${c.chunkCol}.${ext}`;
+      const fileNameFor = (c: ChunkedMosaicPlan) => `ggip-mosaic-${source.id}-z${exportPlan.zoom}-r${c.chunkRow}-c${c.chunkCol}.${ext}`;
 
       let tilesDoneSoFar = 0;
       let totalFailed = 0;
       let singleBlob: Blob | null = null;
       const zipFiles: { name: string; data: Uint8Array }[] = [];
+      if (chunked && downgrade) zipFiles.push({ name: "导出级别说明.txt", data: new TextEncoder().encode(downgrade) });
 
       // 分块时顺带把每块的裁切结果按比例画进一张缩略总览图，供结果面板即时
       // 预览与 ZIP 内附带参考图——不需要用户先解压才知道拼出来长什么样。
-      const overviewScale = Math.min(1, PREVIEW_MAX_DIM / Math.max(plan.cropWidth, plan.cropHeight));
+      const overviewScale = Math.min(1, PREVIEW_MAX_DIM / Math.max(exportPlan.cropWidth, exportPlan.cropHeight));
       const overviewCanvas = chunked ? document.createElement("canvas") : null;
       if (overviewCanvas) {
-        overviewCanvas.width = Math.max(1, Math.round(plan.cropWidth * overviewScale));
-        overviewCanvas.height = Math.max(1, Math.round(plan.cropHeight * overviewScale));
+        overviewCanvas.width = Math.max(1, Math.round(exportPlan.cropWidth * overviewScale));
+        overviewCanvas.height = Math.max(1, Math.round(exportPlan.cropHeight * overviewScale));
       }
       const overviewCtx = overviewCanvas?.getContext("2d") ?? null;
 
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i];
-        setChunkProgress({ index: i + 1, total: chunks.length });
+      for (let i = 0; i < exportChunks.length; i++) {
+        const chunk = exportChunks[i];
+        setChunkProgress({ index: i + 1, total: exportChunks.length });
         const { canvas, failed } = await stitchMosaic(
           chunk, source, waybackReleaseNum,
-          (p) => setProgress({ done: tilesDoneSoFar + p.done, total: plan.tileCount }),
+          (p) => setProgress({ done: tilesDoneSoFar + p.done, total: exportPlan.tileCount }),
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -251,16 +277,16 @@ export default function SatelliteMosaicTool() {
 
         const cropped = cropMosaicCanvas(canvas, chunk);
         if (polygon) {
-          const offset = computeChunkOffset(plan, chunk, source.tileSize);
+          const offset = computeChunkOffset(exportPlan, chunk, source.tileSize);
           const localPts = polygon.map(([lon, lat]) => {
-            const p = projectLonLatToSelectionPixel(plan, lon, lat, source.tileSize);
+            const p = projectLonLatToSelectionPixel(exportPlan, lon, lat, source.tileSize);
             return { x: p.x - offset.x, y: p.y - offset.y };
           });
           maskCanvasToPolygon(cropped, localPts);
         }
 
         if (overviewCtx && overviewCanvas) {
-          const off = computeChunkOffset(plan, chunk, source.tileSize);
+          const off = computeChunkOffset(exportPlan, chunk, source.tileSize);
           overviewCtx.drawImage(
             cropped, 0, 0, cropped.width, cropped.height,
             off.x * overviewScale, off.y * overviewScale,
@@ -284,17 +310,26 @@ export default function SatelliteMosaicTool() {
         previewDataUrl = overviewCanvas.toDataURL("image/jpeg", 0.85);
         const previewBlob = await canvasToBlob(overviewCanvas, "jpeg", 0.85);
         zipFiles.push({ name: "预览图.jpg", data: new Uint8Array(await previewBlob.arrayBuffer()) });
-        const html = buildMosaicViewerHtml({ chunks, sourceLabel: source.label, zoom: plan.zoom, fileNameFor });
+        const html = buildMosaicViewerHtml({ chunks: exportChunks, sourceLabel: source.label, zoom: exportPlan.zoom, fileNameFor });
         zipFiles.push({ name: "查看拼接结果.html", data: new TextEncoder().encode(html) });
       }
 
       const finalBlob = chunked ? buildZip(zipFiles) : (singleBlob as Blob);
       setResult(URL.createObjectURL(finalBlob), {
-        sourceId: source.id, sourceLabel: source.label, zoom: plan.zoom,
-        widthPx: plan.cropWidth, heightPx: plan.cropHeight, tileCount: plan.tileCount,
+        sourceId: source.id, sourceLabel: source.label, zoom: exportPlan.zoom, requestedZoom: plan.zoom,
+        widthPx: exportPlan.cropWidth, heightPx: exportPlan.cropHeight, tileCount: exportPlan.tileCount,
         failedTiles: totalFailed, bbox, polygon, generatedAt: new Date().toISOString(),
-        format, chunked, chunkRows: chunkRowsN, chunkCols: chunkColsN, previewDataUrl,
+        format, chunked, chunkRows: exportRows, chunkCols: exportCols, previewDataUrl,
       });
+      return;
+      } catch (error) {
+        if (error instanceof MissingMosaicTileError && targetZoom > 0 && !controller.signal.aborted) {
+          setResolutionNotice(`选区内部 Z${targetZoom} 存在无影像瓦片，正在自动降至 Z${targetZoom - 1} 重新导出…`);
+          targetZoom--; setStatus('probing'); continue;
+        }
+        throw error;
+      }
+      }
     } catch (err) {
       if ((err as Error)?.name === "AbortError") return;
       setError(err instanceof Error ? err.message : String(err));
@@ -355,6 +390,7 @@ export default function SatelliteMosaicTool() {
             </div>
             <div style={{ fontSize: 9.5, color: "var(--text-3)", marginBottom: 8, lineHeight: 1.5 }}>{source.resNote}</div>
 
+            {sourceId === "esri-wayback" && <MosaicWaybackBatch value={waybackReleaseNum ?? null} onChange={setExportRelease} />}
             {plan && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 8, fontSize: 10 }}>
                 <span style={{ color: "var(--text-dim)" }}>缩放 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{plan.zoom}</b></span>
@@ -422,6 +458,7 @@ export default function SatelliteMosaicTool() {
           </>
         )}
 
+        {resolutionNotice && ["probing", "fetching", "done"].includes(status) && <div role="status" style={{ color: "var(--warn, #e08030)", marginBottom: 8, fontSize: 10, lineHeight: 1.5 }}>{resolutionNotice}</div>}
         {(status === "probing" || status === "fetching") && (
           <>
             <div style={{ color: "var(--text-2)", marginBottom: 6 }}>
@@ -456,7 +493,7 @@ export default function SatelliteMosaicTool() {
               />
             )}
             <div style={{ fontSize: 10, color: "var(--text-2)", marginBottom: 8, lineHeight: 1.6 }}>
-              {resultMeta.sourceLabel} · Z{resultMeta.zoom} · 总计 {resultMeta.widthPx}×{resultMeta.heightPx}px
+              {resultMeta.requestedZoom != null && resultMeta.requestedZoom > resultMeta.zoom && <strong>原请求 Z{resultMeta.requestedZoom}，实际降级导出 Z{resultMeta.zoom} · </strong>}{resultMeta.sourceLabel} · Z{resultMeta.zoom} · 总计 {resultMeta.widthPx}×{resultMeta.heightPx}px
               {resultMeta.chunked && (
                 <> · 已拆分为 {resultMeta.chunkRows}×{resultMeta.chunkCols} 个分块（共 {resultMeta.chunkRows * resultMeta.chunkCols} 张，打包 ZIP，
                   内含"查看拼接结果.html"可直接用浏览器打开看完整大图）</>

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  MissingMosaicTileError, probeMosaicSource,
   computeMosaicPlan,
   computeChunkOffset,
   projectLonLatToSelectionPixel,
@@ -250,4 +251,13 @@ describe("buildMosaicViewerHtml", () => {
     expect(html).toContain("Esri 卫星影像");
     expect(html).toContain(`Z${plan.zoom}`);
   });
+});
+
+it('Esri requests real missing responses rather than successful gray placeholder images', async () => {
+  const source = getMosaicSource('esri-satellite');
+  expect(source.buildUrl(19, 1, 1)).toMatch(/\/api\/v1\/map\/mosaic-tile\/esri\/19\/1\/1$/);
+  vi.stubGlobal('fetch', vi.fn(async () => ({ status: 404, ok: false })));
+  try {
+    await expect(probeMosaicSource(source, computeMosaicPlan({ west: 63.56, east: 63.57, south: 45.99, north: 46 }, 19), null, new AbortController().signal)).rejects.toBeInstanceOf(MissingMosaicTileError);
+  } finally { vi.unstubAllGlobals(); }
 });

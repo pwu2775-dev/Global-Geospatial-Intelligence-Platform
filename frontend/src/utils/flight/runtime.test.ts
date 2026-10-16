@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Cartesian3, Matrix4 } from 'cesium';
-const terrain = vi.hoisted(() => ({ dispose: vi.fn(), fail: false }));
+const terrain = vi.hoisted(() => ({ dispose: vi.fn(), fail: false, max: 20, surface: 20 }));
 vi.mock('./terrain', () => ({
   createFlightTerrain: () => ({ dispose: terrain.dispose, corridor: async (s: any) => {
     if (terrain.fail) throw Error('missing');
-    return { rows: [{ lon: s.lon, lat: s.lat, visualMsl: 20 }], datum: () => 0, max: 20, sampled: performance.now(), origin: s, speed: s.speed };
+    return { rows: [{ lon: s.lon, lat: s.lat, visualMsl: 20 }], datum: () => 0, max: terrain.max, surfaceAt: () => terrain.surface, sampled: performance.now(), origin: s, speed: s.speed };
   }, positions: async (points: any[]) => ({ rows: points.map(p => ({ ...p, msl: 20, visualMsl: 20 })), datum: () => 0 }) }), corridorNeedsRefresh: () => false, corridorValid: (c: any) => !!c,
 }));
 import { createFlightSession } from './runtime';
@@ -14,7 +14,7 @@ import { useMapStore } from '../../store/mapStore';
 import { flightBasis } from './camera';
 import { runwayOption } from './runway';
 beforeEach(() => {
-  terrain.fail = false; terrain.dispose.mockClear();
+  terrain.fail = false; terrain.max = 20; terrain.surface = 20; terrain.dispose.mockClear();
   useFlightStore.setState({ phase: 'idle', config: { preset: 'prop', agl: 1000, heading: 0, assist: true, invert: false, trueScale: true, mouse: false, metric: false } });
   useMapStore.getState().setActiveLayers(['terrain-3d']);
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1)); vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -123,4 +123,19 @@ it('toggles roll limits with L, ignores key repeats, adjusts FOV live and restor
   session.setFov(NaN); expect(viewer.camera.frustum.fov).toBeCloseTo(Math.PI / 2);
   session.setFov(200); expect(useFlightStore.getState().config.fov).toBe(110);
   session.exit(false); expect(viewer.camera.frustum.fov).toBe(.8);
+});
+
+it('allows terrain warnings and resume near unrelated high terrain, stops only on contact', async () => {
+  const { session } = fixture(); await session.start();
+  terrain.max = 10000; terrain.surface = 990;
+  await session.resume(); expect(useFlightStore.getState().phase).toBe('flying');
+  let now = performance.now() + 100;
+  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](now);
+  expect(useFlightStore.getState().phase).toBe('flying');
+  expect(useFlightStore.getState().message).toContain('地形接近警告');
+  terrain.surface = 1030; now += 100;
+  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](now);
+  expect(useFlightStore.getState().phase).toBe('paused');
+  expect(useFlightStore.getState().message).toContain('已触地');
+  session.exit();
 });
