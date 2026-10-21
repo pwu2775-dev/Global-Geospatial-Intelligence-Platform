@@ -554,4 +554,18 @@ describe("详情深挖（红名录 / 图片 / 分面 / 落图）", () => {
     await selectTiger();
     expect(useBioStore.getState().selectedTaxon?.key).toBe(TIGER_KEY);
   });
+
+  it("首屏快捷入口：一键打开预置分类（不必先联想搜索）", async () => {
+    render(<BiologyPanel />);
+
+    // 首屏即有快捷入口且不发起详情请求
+    expect(await screen.findByRole("button", { name: "虎" })).toBeTruthy();
+    expect(api.fetchBioTaxonDetail).not.toHaveBeenCalled();
+
+    // 选中预置分类后快捷入口收起，直接走详情链路
+    fireEvent.click(screen.getByRole("button", { name: "虎" }));
+    await waitFor(() => expect(api.fetchBioTaxonDetail).toHaveBeenCalledWith(5219416));
+    expect(await screen.findByText(/规范名/)).toBeTruthy();
+    expect(useBioStore.getState().selectedTaxon?.key).toBe(5219416);
+  });
 });

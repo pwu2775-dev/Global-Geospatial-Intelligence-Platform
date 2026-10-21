@@ -40,6 +40,19 @@ const MAX_MEDIA_SHOWN = 2;
 /** 分面桶最多展示条数（国家/年份取 Top10）。 */
 const MAX_FACET_SHOWN = 10;
 
+/**
+ * 首屏快捷入口：GBIF 稳定 usage key（2026-10 经 /species/match 实测），
+ * 一键打开详情卡——IUCN 徽章 / 物种图片 / 分布统计都在详情卡内，不必先联想搜索。
+ */
+const BIOTAXON_PRESETS: { key: number; scientific: string; label: string }[] = [
+  { key: 5219416, scientific: "Panthera tigris", label: "虎" },
+  { key: 2433399, scientific: "Ailuropoda melanoleuca", label: "大熊猫" },
+  { key: 2440735, scientific: "Balaenoptera musculus", label: "蓝鲸" },
+  { key: 2420694, scientific: "Carcharodon carcharias", label: "大白鲨" },
+  { key: 2373932, scientific: "Thunnus", label: "金枪鱼属" },
+  { key: 2442225, scientific: "Chelonia mydas", label: "绿海龟" },
+];
+
 /** IUCN 受威胁等级徽章样式（经 GBIF 中转的官方红名录分类）。 */
 const IUCN_BADGE: Record<string, { label: string; color: string }> = {
   LEAST_CONCERN: { label: "无危（LC）", color: "var(--live)" },
@@ -376,6 +389,32 @@ export default function BiologyPanel() {
           {suggestLoading ? "联想中…" : "联想"}
         </button>
       </form>
+
+      {/* 快捷入口：预置实测稳定的 GBIF usage key，一键打开分类详情（不用先联想） */}
+      {currentKey === null && (
+        <div style={{ marginTop: 6 }}>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>热门分类快捷入口</div>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+            {BIOTAXON_PRESETS.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                title={`GBIF usage key ${p.key}（${p.scientific}）`}
+                onClick={() => {
+                  setQuery(p.scientific);
+                  setTrail([{ key: p.key, label: p.scientific }]);
+                }}
+                style={{ ...btnBase, fontSize: 9.5, padding: "2px 7px" }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 3, lineHeight: 1.5 }}>
+            点击直接打开分类详情：IUCN 徽章 / 物种图片 / 分布统计都在详情卡内。
+          </div>
+        </div>
+      )}
 
       {suggestError && (
         <div role="alert" style={{ fontSize: 10, color: "var(--critical)", marginTop: 5 }}>

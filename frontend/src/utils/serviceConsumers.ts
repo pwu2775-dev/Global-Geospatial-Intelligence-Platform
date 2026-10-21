@@ -93,6 +93,15 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "GBIF 物种媒体": [{ label: "物种图片（生物面板）", kind: "panel" }],
   "GBIF 出现记录分面": [{ label: "分布统计（生物面板）", kind: "panel" }],
   "GBIF 密度瓦片": [{ label: "GBIF 观测密度图层", kind: "layer" }],
+  "OBIS 海洋出现记录": [
+    { label: "生物面板·海洋 OBIS 子页（出现记录检索）", kind: "panel" },
+  ],
+  "iNaturalist 公民科学观测": [
+    { label: "生物面板·公民科学 iNat 子页（观测检索与分级展示）", kind: "panel" },
+  ],
+  "WoRMS 海洋名录": [
+    { label: "生物面板·OBIS 子页的学名状态验证（接受名/异名）", kind: "panel" },
+  ],
   "UNECE UN/LOCODE 代码表": [{ label: "港口与城市代码查询", kind: "panel" }],
   "AWC 航空气象": [{ label: "机场 METAR/TAF", kind: "panel" }],
   "EUROCONTROL 机场运行量": [{ label: "机场运行统计", kind: "panel" }],

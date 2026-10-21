@@ -53,6 +53,9 @@ from app.api.v1.eurostat import router as eurostat_router
 from app.api.v1.unctad import router as unctad_router
 from app.api.v1.argo import router as argo_router
 from app.api.v1.gbif import router as gbif_router
+from app.api.v1.obis import router as obis_router
+from app.api.v1.inat import router as inat_router
+from app.api.v1.worms import router as worms_router
 from app.api.v1.nwis import router as nwis_router
 from app.api.v1.gadm import router as gadm_router
 from app.api.v1.worldpop import router as worldpop_router
@@ -124,6 +127,9 @@ api_v1_router.include_router(eurostat_router)
 api_v1_router.include_router(unctad_router)
 api_v1_router.include_router(argo_router)
 api_v1_router.include_router(gbif_router)
+api_v1_router.include_router(obis_router)
+api_v1_router.include_router(inat_router)
+api_v1_router.include_router(worms_router)
 api_v1_router.include_router(nwis_router)
 api_v1_router.include_router(gadm_router)
 api_v1_router.include_router(worldpop_router)

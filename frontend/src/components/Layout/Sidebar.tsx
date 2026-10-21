@@ -22,7 +22,7 @@ import ProductionPanel from "../Production/ProductionPanel";
 import PowerPanel from "../Power/PowerPanel";
 import LocalDataPanel from "../LocalData/LocalDataPanel";
 import ClimatePanel from "../Climate/ClimatePanel";
-import BiologyPanel from "../Biology/BiologyPanel";
+import BioTabs from "../Biology/BioTabs";
 import OverpassPanel from "./OverpassPanel";
 import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
@@ -735,8 +735,7 @@ export default function Sidebar() {
             )}
 
             {activeTab === "weather" && <ClimatePanel onGoLocalData={() => setActiveTab("localdata")} />}
-            {activeTab === "bio" && <BiologyPanel />}
-
+            {activeTab === "bio" && <BioTabs />}
             {activeTab === "broadcast" && <BroadcastPanel />}
 
             {activeTab === "cctv" && <CctvPanel />}
