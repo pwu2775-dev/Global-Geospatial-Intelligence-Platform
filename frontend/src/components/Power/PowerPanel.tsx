@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState, type ReactNode } from "react";
+import SolarOpenButton from "../Space/SolarOpenButton";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { usePowerStore, type PowerUsRegion } from "../../store/powerStore";
@@ -19,6 +20,7 @@ import PowerPlantsSection from "./PowerPlantsSection";
 export default function PowerPanel() {
   return (
     <div>
+      <SolarOpenButton tab="daylight" label="太阳日照 / 历史辐照分析" />
       <UsSection />
       <UkSection />
       <ZonesSection />

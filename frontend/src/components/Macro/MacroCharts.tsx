@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent } from "react";
+import { timeAxisTicks } from "../../utils/timeAxis";
 import ChartFrame, { Tip, axisText } from "../Analysis/urbanThermal/charts/ChartFrame";
 import { linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
 
@@ -66,7 +67,7 @@ export function MacroTrendChart({ times, values, label, unit, source, large, onS
         const segment = `${connected ? "L" : "M"}${x(i)},${y(values[i]!)}`;
         connected = true; return segment;
       }).join(" ");
-      const tickIndices = indices.filter((_, i) => i === 0 || i === indices.length - 1 || i % Math.max(1, Math.ceil(indices.length / Math.max(2, Math.floor(plotW / 70)))) === 0);
+      const timeTicks = timeAxisTicks(times, start, end, plotW, tickFormatter);
       const position = (e: MouseEvent<SVGRectElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();
         const px = M.l + Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || plotW))) * plotW;
@@ -85,7 +86,7 @@ export function MacroTrendChart({ times, values, label, unit, source, large, onS
         {!times.length ? <div role="status">暂无历史数据</div> : <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label={`${label}历史趋势，单位 ${unit}`} style={{ display: "block", userSelect: "none" }}>
           {ticks.map(t => <g key={t}><line x1={M.l} x2={W - M.r} y1={y(t)} y2={y(t)} stroke="var(--ut-grid)" /><text x={M.l - 8} y={y(t) + 3} textAnchor="end" style={axisText}>{compact(t)}</text></g>)}
           <line x1={M.l} x2={W - M.r} y1={H - M.b} y2={H - M.b} stroke="var(--ut-axis)" />
-          {tickIndices.map(i => <text key={i} x={x(i)} y={H - 10} textAnchor={i === start ? "start" : i === end ? "end" : "middle"} style={axisText}>{tickFormatter ? tickFormatter(times[i]) : times[i]}</text>)}
+          {timeTicks.map(t => <text key={t.index} data-testid="macro-time-tick" x={x(t.index)} y={H - 10} textAnchor={t.anchor} style={axisText} aria-label={times[t.index]}>{t.label}<title>{times[t.index]}</title></text>)}
           <path data-testid="macro-trend-path" d={path} fill="none" stroke="var(--ut-s1)" strokeWidth="2" strokeLinejoin="round" />
           {(additionalSeries ?? []).map((line, lineIndex) => { let linked = false; const d = indices.map(i => { const v = line.values[i]; if (!valid(v)) { linked = false; return ""; } const part = `${linked ? "L" : "M"}${x(i)},${y(v)}`; linked = true; return part; }).join(" "); return <g key={line.code}><path data-testid={`macro-trend-path-${line.code}`} d={d} fill="none" stroke={line.color} strokeWidth={2} strokeDasharray={lineIndex % 2 ? "6 3" : undefined} />{indices.filter(i => valid(line.values[i])).map(i => <circle key={i} cx={x(i)} cy={y(line.values[i]!)} r={2.5} fill={line.color} />)}</g>; })}
           {indices.filter(i => valid(values[i])).map(i => <circle key={i} data-testid="macro-trend-point" cx={x(i)} cy={y(values[i]!)} r={2.5} fill="var(--ut-s1)" />)}

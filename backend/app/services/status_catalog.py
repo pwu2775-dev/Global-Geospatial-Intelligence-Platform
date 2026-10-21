@@ -5,6 +5,12 @@ Probes check small API responses or headers; never download entire datasets.
 
 # (display name, category, production source or minimal query, method)
 ADDITIONAL_SERVICES = [
+    ("NASA DONKI 太阳事件", "space", "https://ccmc.gsfc.nasa.gov/DONKI/WS/get/CME?startDate=2024-05-01&endDate=2024-05-01", "GET"),
+    ("NOAA SWPC 太阳活动周期", "space", "https://services.swpc.noaa.gov/json/solar-cycle/observed-solar-cycle-indices.json", "HEAD"),
+    ("NOAA SWPC 实时太阳风", "space", "https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json", "HEAD"),
+    ("NOAA SWPC 实时太阳磁场", "space", "https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json", "HEAD"),
+    ("NASA OMNI 历史太阳风", "space", "https://omniweb.gsfc.nasa.gov/cgi/nx1.cgi", "POST", {"Content-Type":"application/x-www-form-urlencoded"}, "activity=retrieve&res=hour&spacecraft=omni2&start_date=20240501&end_date=20240501&vars=24"),
+    ("NASA POWER 日辐照", "weather", "https://power.larc.nasa.gov/api/temporal/daily/point?start=20240501&end=20240501&latitude=22&longitude=114&community=RE&parameters=ALLSKY_SFC_SW_DWN&format=JSON&time-standard=UTC", "GET"),
     ("OurAirports 导航设施", "aircraft", "https://davidmegginson.github.io/ourairports-data/navaids.csv", "HEAD"),
     ("Eurostat 机场统计", "aircraft", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/avia_paoa?rep_airp=DE_EDDF&freq=M&unit=PAS&tra_meas=PAS_CRD&schedule=TOTAL&tra_cov=TOTAL&lastTimePeriod=1", "GET"),
     ("Eurostat 港口季度统计", "transport", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/mar_tf_qm?rep_mar=NL_0NLRTM&unit=NR&vessel=TOTAL&tonnage=TOTAL&lastTimePeriod=1", "GET"),

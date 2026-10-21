@@ -17,6 +17,7 @@ import { useCyclones } from "../../hooks/useCyclones";
 import { useAircraftReplay } from "../../hooks/useAircraftReplay";
 import { useShipReplay } from "../../hooks/useShipReplay";
 import ReplayTimeline from "./ReplayTimeline";
+import SolarHost from "../Space/SolarHost";
 import MapView, { MapContext } from "./MapView";
 import GlobeFX from "./GlobeFX";
 import LoadingIndicator from "./LoadingIndicator";
@@ -136,6 +137,7 @@ export default function MapWorkspace() {
       <div style={{ width: "100vw", height: "100vh", overflow: "hidden", background: "var(--bg-0)" }}>
         <Header><CityWatchBar /></Header>
         <OnlinePhotoWindow />
+        <SolarHost />
         <MapView onMapReady={setMapInstance} />
         <GlobeFX />
         <MapDiagnostics />

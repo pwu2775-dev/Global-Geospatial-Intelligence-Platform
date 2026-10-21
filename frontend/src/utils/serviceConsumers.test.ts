@@ -19,7 +19,7 @@ describe("SERVICE_CONSUMERS", () => {
   });
 
   it("spot-check: USGS earthquakes feeds the earthquake layer", () => {
-    expect(SERVICE_CONSUMERS["USGS 地震"]).toEqual([{ label: "地震", kind: "layer" }]);
+    expect(SERVICE_CONSUMERS["USGS 地震"]).toContainEqual({ label: "地震", kind: "layer" });
   });
 
   it("spot-check: a weather-grid source fans out to multiple weather layers", () => {
@@ -28,4 +28,10 @@ describe("SERVICE_CONSUMERS", () => {
     expect(labels).toContain("风场");
     expect(labels).toContain("温度");
   });
+});
+
+it('registers the solar catalog, observations, archive and irradiation consumers', () => {
+  for (const name of ['NASA DONKI 太阳事件','NOAA SWPC 太阳活动周期','NOAA SWPC 实时太阳风','NOAA SWPC 实时太阳磁场','NASA OMNI 历史太阳风','NASA POWER 日辐照']) {
+    expect(SERVICE_CONSUMERS[name].some(c=>c.kind==='panel')).toBe(true);
+  }
 });

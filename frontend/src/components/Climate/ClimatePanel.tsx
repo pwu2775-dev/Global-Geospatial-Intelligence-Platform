@@ -4,6 +4,7 @@ import { Component, Suspense, lazy, type ReactNode } from "react";
 import { useClimateStore, type ClimatePage } from "../../store/climateStore";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
+import SolarOpenButton from "../Space/SolarOpenButton";
 import Atmosphere from "./Atmosphere";
 import Overview from "./Overview";
 import Trends from "./Trends";
@@ -75,6 +76,7 @@ export default function ClimatePanel({ onGoLocalData }: { onGoLocalData: () => v
   const setPage = useClimateStore((s) => s.setPage);
   return (
     <div className="cl-root" style={{ background: "transparent", color: "var(--text-1)" }}>
+      <SolarOpenButton tab="daylight" label="日照与太阳活动分析" />
       <style>{CLIMATE_THEME_CSS}</style>
       <div role="tablist" aria-label="气候子页" style={{ display: "flex", gap: 2, marginBottom: 10, borderBottom: "1px solid var(--border-2, #2c2c2a)" }}>
         {PAGES.map((p) => (

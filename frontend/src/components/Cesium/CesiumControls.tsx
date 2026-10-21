@@ -1,3 +1,4 @@
+import SolarOpenButton from "../Space/SolarOpenButton";
 import { useMapStore } from "../../store/mapStore";
 import { useState } from "react";
 import LocalReceiversWindow from "../Receivers/LocalReceiversWindow";
@@ -35,6 +36,7 @@ export default function CesiumControls() {
       <div className="cesium-controls-body">
       <p style={{ color: "var(--text-3)", fontSize: 11, margin: "4px 0" }}>实验性工作区 · 仅支持下列图层</p>
       <button onClick={() => setReceiversOpen(true)} style={{ padding: "6px 8px", marginTop: 8, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border)" }}>本地 ADS-B / AIS 连接设置</button>
+      <SolarOpenButton />
       {receiversOpen && <LocalReceiversWindow onClose={() => setReceiversOpen(false)} />}
       <label style={{ display: "block", margin: "12px 0" }}>三维底图
         <select aria-label="三维底图" value={["maptiler-satellite", "satellite-global-hd"].includes(spec.id) ? "esri-satellite" : spec.id}

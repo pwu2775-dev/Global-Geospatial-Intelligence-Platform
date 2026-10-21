@@ -90,3 +90,15 @@ describe("MacroCompareChart", () => {
     expect(select).toHaveBeenCalledWith("BBB");
   });
 });
+
+it('renders sparse short intraday ticks while keeping full timestamps in tooltip and table',()=>{
+ const times=Array.from({length:269},(_,i)=>new Date(Date.UTC(2026,9,20,14)+i*5*60000).toISOString());
+ render(<MacroTrendChart times={times} values={times.map((_,i)=>i)} label="太阳风" unit="km/s" source="NOAA"/>);
+ const ticks=screen.getAllByTestId('macro-time-tick');expect(ticks.length).toBeLessThan(6);
+ expect(ticks[0].childNodes[0].textContent).not.toContain('2026');
+ expect(ticks[0].querySelector('title')?.textContent).toBe(times[0]);
+ fireEvent.focus(screen.getByTestId('macro-trend-hit'));
+ expect(screen.getByRole('tooltip').textContent).toContain(times[0]);
+ fireEvent.click(screen.getByRole('button',{name:'数据表'}));
+ expect(screen.getByRole('table').textContent).toContain(times[268]);
+});

@@ -1,3 +1,4 @@
+import SolarHost from "../Space/SolarHost";
 /** Cesium 三维工作区（原型）：与 MapWorkspace 互斥，由 App 按 engineStore 懒加载。 */
 
 import "./cesiumBase"; // 必须先于 cesium：设置 CESIUM_BASE_URL
@@ -271,6 +272,7 @@ export default function CesiumWorkspace() {
     <CesiumContext.Provider value={viewer}>
       <div style={{ width: "100vw", height: "100vh", overflow: "hidden", position: "relative", background: "var(--bg-0)" }}>
         <Header />
+        <SolarHost />
         <div ref={setContainer} style={{ position: "absolute", inset: 0 }} />
 
         <ErrorBoundary variant="layers" label="Cesium 图层">

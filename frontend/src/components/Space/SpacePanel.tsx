@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import SolarOpenButton from "./SolarOpenButton";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 
@@ -116,6 +117,7 @@ export default function SpacePanel() {
 
   return (
     <div style={{ fontSize: 12 }}>
+      <SolarOpenButton />
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
         航天发射事件时间线（Launch Library 2），点击列表项定位到发射台并查看任务详情/图片。
       </div>

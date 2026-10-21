@@ -214,3 +214,7 @@ async def launches(
             feats.append(f)
     return {"type": "FeatureCollection", "features": feats,
             "meta": {"count": len(feats), "days": days, "kind": kind, "source": "Launch Library 2 (The Space Devs)"}}
+
+
+from app.api.v1.solar import router as solar_router
+router.include_router(solar_router)
