@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2, Leaf,
   Factory, type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -22,6 +22,7 @@ import ProductionPanel from "../Production/ProductionPanel";
 import PowerPanel from "../Power/PowerPanel";
 import LocalDataPanel from "../LocalData/LocalDataPanel";
 import ClimatePanel from "../Climate/ClimatePanel";
+import BiologyPanel from "../Biology/BiologyPanel";
 import OverpassPanel from "./OverpassPanel";
 import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
@@ -307,7 +308,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "bio" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -333,6 +334,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "weather", label: "气候",
     icon: CloudSun,
+  },
+  {
+    id: "bio", label: "生物",
+    icon: Leaf,
   },
   {
     id: "broadcast", label: "广电",
@@ -721,6 +726,7 @@ export default function Sidebar() {
             )}
 
             {activeTab === "weather" && <ClimatePanel onGoLocalData={() => setActiveTab("localdata")} />}
+            {activeTab === "bio" && <BiologyPanel />}
 
             {activeTab === "broadcast" && <BroadcastPanel />}
 

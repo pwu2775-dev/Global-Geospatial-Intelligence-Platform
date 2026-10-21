@@ -2,6 +2,7 @@
 
 import httpx
 import pytest
+from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 
 from app.api.v1 import osint as osint_api
@@ -163,17 +164,23 @@ async def test_history_frame_serves_archive_and_refuses_unlisted_file():
 
 @pytest.mark.asyncio
 async def test_history_upstream_converts_to_singapore_local_time_and_picks_nearest(monkeypatch):
+    # 存档只保留 30 天：用「当前 −1 小时」生成时间戳，避免测试随日期推移自然过期失效
+    at_utc = datetime.now(timezone.utc) - timedelta(hours=1)
+    at_iso = at_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    sgt = at_utc + timedelta(hours=8)
+    ts_sgt = sgt.strftime("%Y-%m-%dT%H:%M:%S+08:00")
+    sgt_naive = sgt.strftime("%Y-%m-%dT%H:%M:%S")
     seen: dict[str, str] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["date_time"] = request.url.params.get("date_time", "")
         return httpx.Response(200, json={"items": [{
-            "timestamp": "2026-09-20T15:00:00+08:00",
+            "timestamp": ts_sgt,
             "cameras": [
                 {"camera_id": "2701", "location": {"latitude": 1.30, "longitude": 103.80},
-                 "image": "https://images.data.gov.sg/api/traffic-images/2026/09/xx.jpg"},
+                 "image": "https://images.data.gov.sg/api/traffic-images/1999/01/xx.jpg"},
                 {"camera_id": "4798", "location": {"latitude": 1.36, "longitude": 103.90},
-                 "image": "https://images.data.gov.sg/api/traffic-images/2026/09/yy.jpg"},
+                 "image": "https://images.data.gov.sg/api/traffic-images/1999/01/yy.jpg"},
             ],
         }]})
 
@@ -191,14 +198,14 @@ async def test_history_upstream_converts_to_singapore_local_time_and_picks_neare
 
     # 传入 UTC 时刻，接口要求按 SGT 解释 → 必须 +8 小时再发
     resp = await osint_api.cctv_history_upstream(
-        cam=CAM, at="2026-09-20T07:00:00Z", lat=1.36, lon=103.90, download=False)
+        cam=CAM, at=at_iso, lat=1.36, lon=103.90, download=False)
     assert resp.body == b"historical"
-    assert seen["date_time"] == "2026-09-20T15:00:00"
+    assert seen["date_time"] == sgt_naive
 
     frames = ca.list_frames(CAM)
     assert len(frames) == 1
     assert frames[0]["origin"] == "upstream"
-    assert frames[0]["t"] == "2026-09-20T15:00:00+08:00", "历史帧必须按上游给出的历史时刻留档"
+    assert frames[0]["t"] == ts_sgt, "历史帧必须按上游给出的历史时刻留档"
 
 
 @pytest.mark.asyncio

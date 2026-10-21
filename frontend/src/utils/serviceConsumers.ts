@@ -80,7 +80,7 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "活跃气旋 ArcGIS": [{ label: "活跃气旋", kind: "layer" }],
   "Argo 海洋浮标 (EMODnet)": [{ label: "Argo 浮标面板", kind: "panel" }],
   "USGS NWIS 水文": [{ label: "水文监测面板", kind: "panel" }],
-  "GBIF 生物多样性": [{ label: "生物多样性面板", kind: "panel" }],
+  "GBIF 生物多样性": [{ label: "生物多样性面板", kind: "panel" }, { label: "分类浏览与下钻（生物面板）", kind: "panel" }],
   "UNECE UN/LOCODE 代码表": [{ label: "港口与城市代码查询", kind: "panel" }],
   "AWC 航空气象": [{ label: "机场 METAR/TAF", kind: "panel" }],
   "EUROCONTROL 机场运行量": [{ label: "机场运行统计", kind: "panel" }],
