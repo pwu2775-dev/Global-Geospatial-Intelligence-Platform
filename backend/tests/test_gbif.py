@@ -475,3 +475,192 @@ async def test_species_suggest_fallback_failure_raises(monkeypatch):
     _install(monkeypatch, handle)
     with pytest.raises(httpx.HTTPError):
         await svc.species_suggest("猫")
+
+
+# ── 深挖一组：IUCN 红色名录 / 物种媒体 / 分面统计 ───────────────────────────
+
+REDLIST_PAYLOAD = {
+    "category": "VULNERABLE",
+    "usageKey": 176685119,
+    "scientificName": "Puma concolor (Linnaeus, 1771)",
+    "taxonomicStatus": "ACCEPTED",
+    "iucnTaxonID": "18868",
+    "code": "VU",
+}
+
+MEDIA_PAYLOAD = {
+    "offset": 0,
+    "limit": 5,
+    "endOfRecords": False,
+    "results": [
+        {
+            "type": "StillImage",
+            "format": "image/png",
+            "identifier": "https://zenodo.org/record/6376990/files/figure.png",
+            "references": "https://doi.org/10.5281/zenodo.6376990",
+            "title": "图 12. Puma concolor 标本点位",
+            "license": "CC BY 4.0",
+            "credit": "Museu Paraense",
+            "creator": "Bezerra, A.",
+            "publisher": "Zenodo",
+            "created": "2018-07-27T00:00:00.000+00:00",
+            "source": "felid specimens",
+        },
+        # 非 StillImage → 丢弃
+        {"type": "GO_FILE", "identifier": "https://x.example/a.txt"},
+        # identifier 不是 http(s) → 丢弃
+        {"type": "StillImage", "identifier": "not-a-url"},
+        # license 缺失（发布方未标注）→ 保留为 None，不许编造
+        {"type": "StillImage", "identifier": "https://img.example/b.png",
+         "title": "uncertified"},
+        "garbage",
+    ],
+}
+
+FACET_PAYLOAD = {
+    "offset": 0,
+    "limit": 0,
+    "endOfRecords": False,
+    "count": -1,  # 分面的分母样本同样可能 -1
+    "results": [],
+    "facets": [
+        {"field": "COUNTRY", "counts": [
+            {"name": "US", "count": 11763}, {"name": "AR", "count": 3416},
+        ]},
+    ],
+}
+
+
+def test_parse_redlist_full_and_empty():
+    out = svc.parse_redlist(REDLIST_PAYLOAD)
+    assert out["category"] == "VULNERABLE"
+    assert out["code"] == "VU"
+    assert out["iucnTaxonID"] == "18868"
+    # 空 payload（无评级）→ 全 None
+    empty = svc.parse_redlist(None)
+    assert empty["category"] is None and empty["code"] is None
+
+
+async def test_redlist_category_builds_and_caches(monkeypatch):
+    captured: dict = {}
+    calls = {"n": 0}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        captured["path"] = request.url.path
+        assert dict(request.url.params) == {}
+        return httpx.Response(200, json=REDLIST_PAYLOAD)
+
+    _install(monkeypatch, handle)
+    out = await svc.redlist_category(2435099)
+    assert captured["path"].endswith("/species/2435099/iucnRedListCategory")
+    assert out["code"] == "VU" and out["category"] == "VULNERABLE"
+    assert out["taxon_key"] == 2435099
+    assert "多数类群未被" in out["note"]
+    await svc.redlist_category(2435099)
+    assert calls["n"] == 1
+
+
+async def test_redlist_204_means_no_record_not_failure(monkeypatch):
+    """上游 204（无评级记录）→ category=None 如实返回，不算「数据源不可用」。"""
+    calls = {"n": 0}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(204)
+
+    _install(monkeypatch, handle)
+    out = await svc.redlist_category(1)
+    assert out["category"] is None and out["code"] is None
+    assert out["taxon_key"] == 1
+    await svc.redlist_category(1)
+    assert calls["n"] == 1  # 空评级同样缓存
+
+
+async def test_redlist_failure_raises(monkeypatch):
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    _install(monkeypatch, handle)
+    with pytest.raises((httpx.HTTPError, RuntimeError, OSError)):
+        await svc.redlist_category(2435099)
+
+
+def test_parse_media_keeps_only_displayable_images():
+    rows = svc.parse_media(MEDIA_PAYLOAD)
+    assert len(rows) == 2  # GO_FILE / 非 URL / garbage 被丢弃
+    first = rows[0]
+    assert first["identifier"] == "https://zenodo.org/record/6376990/files/figure.png"
+    assert first["license"] == "CC BY 4.0"
+    assert first["creator"] == "Bezerra, A."
+    second = rows[1]
+    assert second["license"] is None  # 发布方未标注 → None，前端如实提示
+
+
+async def test_species_media_end_to_end_and_cache(monkeypatch):
+    calls = {"n": 0}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        assert request.url.path.endswith("/species/5219173/media")
+        assert dict(request.url.params)["limit"] == "8"
+        return httpx.Response(200, json=MEDIA_PAYLOAD)
+
+    _install(monkeypatch, handle)
+    out = await svc.species_media(5219173)
+    assert out["count"] == 2 and len(out["media"]) == 2
+    assert "许可随条目展示" in out["note"]
+    await svc.species_media(5219173)
+    assert calls["n"] == 1
+
+
+async def test_species_media_no_image_is_honest_empty(monkeypatch):
+    """results 为空 → 这是「没有媒体」而非失败，返回空列表。"""
+    _install(monkeypatch, lambda request: httpx.Response(
+        200, json={"offset": 0, "limit": 8, "endOfRecords": True, "results": []}))
+    out = await svc.species_media(5219173)
+    assert out["media"] == [] and out["count"] == 0
+
+
+async def test_species_media_failure_raises(monkeypatch):
+    def boom(_request):
+        raise httpx.ConnectError("down")
+
+    _install(monkeypatch, boom)
+    with pytest.raises(httpx.HTTPError):
+        await svc.species_media(5219173)
+
+
+async def test_occurrence_facets_builds_params_and_caches(monkeypatch):
+    captured: dict = {}
+    calls = {"n": 0}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        captured["params"] = dict(request.url.params)
+        return httpx.Response(200, json=FACET_PAYLOAD)
+
+    _install(monkeypatch, handle)
+    out = await svc.occurrence_facets(2435099, "country", limit=5)
+    assert captured["params"] == {
+        "taxonKey": "2435099", "facet": "country", "facetLimit": "5", "limit": "0",
+    }
+    assert out["facet"] == "country"
+    assert out["counts"] == [{"name": "US", "count": 11763}, {"name": "AR", "count": 3416}]
+    assert out["sample_count"] == -1  # 分母样本未精确计数，原样带回
+    assert "采样强度" in out["note"]
+    await svc.occurrence_facets(2435099, "country", limit=5)
+    assert calls["n"] == 1
+
+
+async def test_occurrence_facets_rejects_unknown_dimension():
+    with pytest.raises(ValueError):
+        await svc.occurrence_facets(2435099, "isAdmin")
+
+
+async def test_occurrence_facets_no_group_is_honest_empty(monkeypatch):
+    """上游对该分类没有任何分面组 → counts=[]（没有记录），不是失败。"""
+    _install(monkeypatch, lambda request: httpx.Response(
+        200, json={"offset": 0, "limit": 0, "count": 0, "results": [], "facets": []}))
+    out = await svc.occurrence_facets(2435099, "year")
+    assert out["counts"] == [] and out["sample_count"] == 0

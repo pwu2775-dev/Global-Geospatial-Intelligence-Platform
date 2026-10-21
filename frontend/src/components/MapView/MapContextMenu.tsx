@@ -13,12 +13,13 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { Pin, CloudSun, Info, ScanSearch, Droplets, Search, Map as MapIcon, Copy, ChevronDown, ChevronRight, ChevronLeft, type LucideIcon } from "lucide-react";
+import { Pin, CloudSun, Info, ScanSearch, Droplets, Search, Map as MapIcon, Copy, ChevronDown, ChevronRight, ChevronLeft, Bird, type LucideIcon } from "lucide-react";
 import "./MapContextMenu.css";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 import { usePinStore } from "../../store/pinStore";
+import { useBioStore } from "../../store/bioStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { useEarthquakeStore } from "../../store/earthquakeStore";
 import { useFloodStore } from "../../store/floodStore";
@@ -238,6 +239,15 @@ export default function MapContextMenu() {
       <MenuAction icon={CloudSun} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>查询气象</MenuAction>
       <MenuAction icon={Info} title="查看当地时间、广播电视与位置详情" onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>位置详情</MenuAction>
       {menu.engine === "maplibre" && <MenuAction icon={ScanSearch} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>附近要素 · 5 km</MenuAction>}
+      {menu.engine === "maplibre" && (
+        <MenuAction
+          icon={Bird}
+          title="查询该点半径 50 km 内的 GBIF 出现记录（聚合库，受采样偏差影响）"
+          onClick={() => act(() => useBioStore.getState().requestNearby(lat, lon, 50))}
+        >
+          查询附近物种 · GBIF
+        </MenuAction>
+      )}
       {menu.engine === "maplibre" && <MenuAction icon={Droplets} title="沿地形追踪雨滴流向" onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>雨滴流向</MenuAction>}
 
       <div className="ggip-context-divider" />

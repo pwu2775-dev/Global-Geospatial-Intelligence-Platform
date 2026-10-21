@@ -85,3 +85,43 @@ async def species_children(
         raise HTTPException(422, str(exc)) from None
     except (httpx.HTTPError, RuntimeError, OSError) as exc:
         return upstream_error({"error": f"GBIF 分类子树不可用：{exc}"})
+
+
+@router.get("/taxon/{taxon_key}/redlist")
+async def taxon_redlist(taxon_key: int):
+    """IUCN 红色名录受威胁等级（经 GBIF 中转；多数类群未评估，缺失≠无危）。"""
+    try:
+        return await gbif.redlist_category(taxon_key)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except (httpx.HTTPError, RuntimeError, OSError) as exc:
+        return upstream_error({"error": f"GBIF 红色名录等级不可用：{exc}"})
+
+
+@router.get("/taxon/{taxon_key}/media")
+async def taxon_media(
+    taxon_key: int,
+    limit: int = Query(8, ge=1, le=20),
+):
+    """物种图片（GBIF 聚合各发布方 StillImage，许可/署名随条目返回）。"""
+    try:
+        return await gbif.species_media(taxon_key, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except (httpx.HTTPError, RuntimeError, OSError) as exc:
+        return upstream_error({"error": f"GBIF 物种媒体不可用：{exc}"})
+
+
+@router.get("/facets")
+async def occurrence_facets(
+    taxon_key: int = Query(..., description="GBIF 分类单元 key"),
+    facet: str = Query("country", description="分面维度：country / year / month / basisOfRecord"),
+    limit: int = Query(10, ge=1, le=30, description="分面桶数"),
+):
+    """出现记录分面统计（该查询下记录数按维度聚合，反映采样强度）。"""
+    try:
+        return await gbif.occurrence_facets(taxon_key, facet, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except (httpx.HTTPError, RuntimeError, OSError) as exc:
+        return upstream_error({"error": f"GBIF 分面统计不可用：{exc}"})

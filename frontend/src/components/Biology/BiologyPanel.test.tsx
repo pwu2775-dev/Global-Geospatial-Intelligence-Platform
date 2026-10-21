@@ -16,6 +16,9 @@ const api = vi.hoisted(() => ({
   fetchBioSuggest: vi.fn(),
   fetchBioTaxonDetail: vi.fn(),
   fetchBioChildren: vi.fn(),
+  fetchBioRedlist: vi.fn(),
+  fetchBioTaxonMedia: vi.fn(),
+  fetchBioFacets: vi.fn(),
 }));
 
 vi.mock("../../api/bio", () => api);
@@ -27,6 +30,8 @@ const occApi = vi.hoisted(() => ({
 vi.mock("../../api/naturalObservations", () => occApi);
 
 import BiologyPanel from "./BiologyPanel";
+import { useBioStore } from "../../store/bioStore";
+import { useMapStore } from "../../store/mapStore";
 
 const TIGER_KEY = 2435099;
 const SUBSPECIES_KEY = 6165353;
@@ -220,6 +225,15 @@ async function selectTiger() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // bioStore 是模块级共享状态：用例间重置，避免「上次选中的分类」串场
+  useBioStore.setState({ selectedTaxon: null, nearbyRequest: null, pendingSelection: null });
+  // 红名录 / 图片默认「无记录」（非 0 冒充）；个别用例自行 mockResolvedValue 覆盖
+  api.fetchBioRedlist.mockResolvedValue({
+    taxon_key: TIGER_KEY, category: null, code: null, scientificName: null,
+  });
+  api.fetchBioTaxonMedia.mockResolvedValue({
+    taxon_key: TIGER_KEY, media: [], count: 0,
+  });
 });
 
 afterEach(() => {
@@ -405,5 +419,139 @@ describe("分类树下钻", () => {
 
     await waitFor(() => expect(api.fetchBioTaxonDetail).toHaveBeenLastCalledWith(TIGER_KEY));
     expect(await screen.findByText("虎（zh） · 首选")).toBeTruthy();
+  });
+});
+
+// ── 深挖一批：IUCN 红名录 / 物种图片 / 分布分面 / 落图联动 ────────────────────
+
+const REDLIST_VU = {
+  taxon_key: TIGER_KEY, category: "VULNERABLE", code: "VU",
+  scientificName: "Panthera tigris",
+  attribution: ATTRIBUTION, note: "经 GBIF 中转官方红名录。",
+};
+
+const MEDIA_ITEM_BASE = {
+  title: null, description: null, identifier: null, references: null,
+  license: null, credit: null, creator: null, publisher: null, created: null, source: null,
+};
+
+const FACET_COUNTRY = {
+  taxon_key: TIGER_KEY, facet: "country", facet_limit: 10,
+  counts: [{ name: "US", count: 11763 }, { name: "AR", count: 3416 }],
+  sample_count: -1, // 分母样本未精确计数
+  attribution: ATTRIBUTION, note: "分面反映采样强度。",
+};
+
+const FACET_MONTH = {
+  ...FACET_COUNTRY, facet: "month",
+  counts: [{ name: "3", count: 2546 }], sample_count: 31837,
+};
+
+describe("详情深挖（红名录 / 图片 / 分面 / 落图）", () => {
+  beforeEach(() => {
+    api.fetchBioSuggest.mockResolvedValue(SUGGEST_RESPONSE);
+    api.fetchBioTaxonDetail.mockResolvedValue(TIGER_DETAIL);
+  });
+
+  it("IUCN 受威胁等级徽章（VU）渲染在详情卡", async () => {
+    api.fetchBioRedlist.mockResolvedValue(REDLIST_VU);
+    await selectTiger();
+    expect(await screen.findByText("IUCN 易危（VU）")).toBeTruthy();
+  });
+
+  it("无评级显示「未收录」，不冒充「无危」", async () => {
+    await selectTiger();
+    expect(await screen.findByText(/IUCN 评级：未收录/)).toBeTruthy();
+    expect(screen.queryByText(/IUCN 无危（LC）/)).toBeNull();
+  });
+
+  it("红名录失败显示错误，不拖垮详情卡其它内容", async () => {
+    api.fetchBioRedlist.mockRejectedValueOnce({
+      response: { data: { error: "GBIF 红色名录等级不可用：502" } },
+    });
+    await selectTiger();
+    expect(await screen.findByText(/红色名录等级不可用/)).toBeTruthy();
+    expect(screen.getByText(/作者：\(Linnaeus, 1758\)/)).toBeTruthy();
+  });
+
+  it("物种图片渲染并逐条许可/署名；发布方未标注许可时如实提示", async () => {
+    api.fetchBioTaxonMedia.mockResolvedValue({
+      taxon_key: TIGER_KEY,
+      media: [
+        { ...MEDIA_ITEM_BASE, title: "specimen", identifier: "https://img.example/a.png",
+          references: "https://doi.org/10.1/abc", license: "CC BY 4.0", creator: "Smith, J." },
+        { ...MEDIA_ITEM_BASE, identifier: "https://img.example/b.png" }, // license 缺失
+      ],
+      count: 2, attribution: ATTRIBUTION,
+    });
+    await selectTiger();
+
+    const imgs = await screen.findAllByRole("img");
+    expect(imgs.length).toBe(2);
+    expect(screen.getByText("来源页")).toBeTruthy();
+    expect(screen.getByText(/许可：CC BY 4\.0 · Smith, J\./)).toBeTruthy();
+    expect(screen.getByText(/许可：发布方未标注/)).toBeTruthy();
+  });
+
+  it("无图片记录如实说明，不渲染空图框", async () => {
+    await selectTiger();
+    expect(await screen.findByText(/暂无图片记录/)).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("分布统计：国家 Top10 分面 + 样本命名/偏差披露", async () => {
+    api.fetchBioFacets.mockResolvedValue(FACET_COUNTRY);
+    await selectTiger();
+
+    fireEvent.click(screen.getByRole("button", { name: "国家 Top10" }));
+    await waitFor(() => expect(api.fetchBioFacets).toHaveBeenCalledWith(TIGER_KEY, "country", 10));
+
+    expect(await screen.findByText("US")).toBeTruthy();
+    expect(screen.getByText(/11,?763/)).toBeTruthy();                       // 记录数照常显示
+    expect(screen.getByText(/分母样本未精确计数（GBIF）/)).toBeTruthy();    // sample_count=-1 原样披露
+    expect(screen.getByText(/分面反映采样强度/)).toBeTruthy();              // 偏差口径不带「个体数量」
+  });
+
+  it("月份分面显示中文月名且样本计数如实", async () => {
+    api.fetchBioFacets.mockResolvedValue(FACET_MONTH);
+    await selectTiger();
+
+    fireEvent.click(screen.getByRole("button", { name: "按月份" }));
+    expect(await screen.findByText("3月")).toBeTruthy();
+    expect(screen.getByText(/31,?837/)).toBeTruthy();
+    expect(screen.queryByText(/未精确计数/)).toBeNull(); // 这回有精确分母
+  });
+
+  it("分面失败显示错误，不显示「0 条」", async () => {
+    api.fetchBioFacets.mockRejectedValueOnce({
+      response: { data: { error: "GBIF 分面统计不可用：502" } },
+    });
+    await selectTiger();
+
+    fireEvent.click(screen.getByRole("button", { name: "按年份" }));
+    expect(await screen.findByText(/分面统计不可用/)).toBeTruthy();
+    // 「0 条」口径过宽（会误中「前 20 条」提示）——直接断言分面条目不存在
+    expect(screen.queryByText("US")).toBeNull();
+    expect(screen.queryByText(/条记录参与统计/)).toBeNull();
+  });
+
+  it("出现记录点击定位：有坐标行 flyTo（0,0 合法也飞），无坐标行不可点", async () => {
+    occApi.fetchGbifSearch.mockResolvedValueOnce(OCC_RESPONSE);
+    await selectTiger();
+
+    fireEvent.click(await screen.findByRole("button", { name: "查询出现记录" }));
+    await waitFor(() => expect(screen.getByText(/未精确计数（GBIF）/)).toBeTruthy());
+
+    // 三行里 2 行有坐标（含合法 0,0），缺坐标行只显示「无坐标」
+    const rows = screen.getAllByTitle("点击在地图定位该记录");
+    expect(rows.length).toBe(2);
+    fireEvent.click(rows[0]);
+    expect(useMapStore.getState().flyTarget).toMatchObject({ lat: 30.5, lon: 114.3, zoom: 10 });
+  });
+
+  it("选中分类同步 bioStore（供 GBIF 密度瓦片图层参数化）", async () => {
+    expect(useBioStore.getState().selectedTaxon).toBeNull();
+    await selectTiger();
+    expect(useBioStore.getState().selectedTaxon?.key).toBe(TIGER_KEY);
   });
 });

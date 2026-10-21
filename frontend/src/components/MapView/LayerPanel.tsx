@@ -6,6 +6,7 @@ import HypsometricPanel from "./HypsometricPanel";
 import RainPathPanel from "./RainPathPanel";
 import { useEffect, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
+import { useBioStore } from "../../store/bioStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 import { freshnessOf } from "../../utils/layerFreshness";
@@ -13,7 +14,7 @@ import { layerMatchesQuery } from "../../utils/layerSearch";
 import { requirementNotices } from "../../utils/layerRequirements";
 
 // 分组显示顺序
-const GROUP_ORDER = ["Real-time", "Road", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid", "Annotations"];
+const GROUP_ORDER = ["Real-time", "Road", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Biology", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid", "Annotations"];
 
 // 卫星类别（多选）
 const SAT_GROUPS: { id: string; name: string }[] = [
@@ -105,6 +106,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-population":      { name: "人口密度", desc: "NASA SEDAC 全球人口栅格" },
   "osint-landcover":       { name: "地表覆盖", desc: "MODIS 土地覆盖分类(NASA GIBS)" },
   "osint-ndvi":            { name: "植被指数 NDVI", desc: "MODIS 8日合成·反映植被覆盖/长势" },
+  "bio-gbif-density":      { name: "GBIF 观测密度", desc: "api.gbif.org/v2/map 免密钥瓦片·生物面板选中的分类自动参数化（未选中=全部物种）·显示的是记录数密度非物种丰富度" },
   "osint-landcover-10m":   { name: "地表覆盖 10m(含农作物)", desc: "Sentinel-2 10m·含耕地/林地/草地等11类" },
   "strategic-cables":      { name: "海底光缆", desc: "全球海缆路由" },
   "strategic-datacenters": { name: "数据中心", desc: "超大规模云区域" },
@@ -174,6 +176,7 @@ const GROUP_ZH: Record<string, string> = {
   "Routes":         "航线网络",
   "Terrain":        "地形地势",
   "Environment":    "环境天象",
+  "Biology":        "自然生态",
   "Grid":           "坐标参考系",
   "Annotations":    "标注",
 };
@@ -194,12 +197,12 @@ function loadCollapsedGroups(): Record<string, boolean> {
 // 这些栅格叠加层提供透明度调节
 const OPACITY_LAYERS = new Set([
   "osint-satellite", "osint-fires", "osint-radar", "osint-population", "osint-landcover",
-  "osint-ndvi", "osint-landcover-10m",
+  "osint-ndvi", "osint-landcover-10m", "bio-gbif-density",
   "infrastructure-railways", "infrastructure-seamarks", "admin-eez",
 ]);
 const DEFAULT_OPACITY: Record<string, number> = {
   "osint-satellite": 1.0, "osint-fires": 0.9, "osint-radar": 0.7, "osint-population": 0.75, "osint-landcover": 0.75,
-  "osint-ndvi": 0.8, "osint-landcover-10m": 0.75,
+  "osint-ndvi": 0.8, "osint-landcover-10m": 0.75, "bio-gbif-density": 0.85,
   "infrastructure-railways": 0.85, "infrastructure-seamarks": 0.9, "admin-eez": 0.9,
 };
 
@@ -262,8 +265,26 @@ function StatusNote({ st }: { st: LayerStatus }) {
   );
 }
 
-/** 图层前置条件提示：在打开开关前就告诉用户为什么可能没有数据。 */
-function RequirementNote({ layerId, zoom, projection, id }: { layerId: string; zoom: number; projection: string; id?: string }) {
+/** bio-gbif-density 展开区：当前参数化的分类 + 抽样偏差口径。 */
+function BioDensityNote() {
+  const taxon = useBioStore((s) => s.selectedTaxon);
+  return (
+    <div style={{ marginTop: 6, fontSize: 9, lineHeight: 1.65, color: "var(--text-3)" }}>
+      <div>
+        当前参数：
+        {taxon
+          ? <span style={{ color: "var(--text-1)" }}>{`taxonKey=${taxon.key}（${taxon.label}）`}</span>
+          : <span style={{ color: "var(--text-1)" }}>全部物种（生物面板未选中分类）</span>}
+      </div>
+      <div style={{ marginTop: 3 }}>
+        显示的是 GBIF 聚合的「出现记录数」密度：欧美/近岸/热门调查区记录偏多，
+        「记录多」≠「物种多」。侧栏「生物」面板中选中分类会自动切换本图层。
+      </div>
+    </div>
+  );
+}
+
+/** 图层前置条件提示：在打开开关前就告诉用户为什么可能没有数据。 */function RequirementNote({ layerId, zoom, projection, id }: { layerId: string; zoom: number; projection: string; id?: string }) {
   const notices = requirementNotices(layerId, zoom, projection);
   if (!notices.length) return null;
   return (
@@ -352,6 +373,8 @@ export default function LayerPanel() {
       ? "Broadcast"
       : layer.id.startsWith("osint-")
         ? "OSINT"
+        : layer.id.startsWith("bio-")
+        ? "Biology"
         : layer.id.startsWith("space-")
         ? "Space"
         : layer.id.startsWith("energy-")
@@ -562,6 +585,7 @@ export default function LayerPanel() {
                 {layer.id === "weather-geosat" && on && <GeoSatPanel />}
                 {layer.id === "terrain-hypsometric" && on && <HypsometricPanel />}
                 {layer.id === "terrain-rainpath" && on && <RainPathPanel />}
+                {layer.id === "bio-gbif-density" && on && <BioDensityNote />}
 
                 {/* 立体路网细节：车道线 / 人行横道（缩放≥16 生效） */}
                 {layer.id === "infrastructure-roads-3d" && on && (

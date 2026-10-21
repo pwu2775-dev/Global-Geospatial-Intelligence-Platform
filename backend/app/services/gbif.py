@@ -351,3 +351,152 @@ async def species_children(taxon_key: int, limit: int = 50) -> dict:
            "attribution": ATTRIBUTION, "note": NOTE}
     _cache[cache_key] = (time.time() + CACHE_TTL, out)
     return out
+
+
+# ── 深挖一组：IUCN 红色名录等级 / 物种媒体 / 分面统计 ─────────────────────────
+# 三者都复用同一个免密钥 GBIF host，零新源。IUCN 官方 API（apiv3.iucnredlist.org）
+# 有 Cloudflare 反爬 + 需 token（实测拦截），绝不直连——这里走 GBIF 官方中转端点。
+
+_NOTE_IUCN = NOTE + " 受威胁等级为 IUCN 红色名录分类，经 GBIF 中转；**多数类群未被 IUCN 评估**，无评级≠无危。"
+_NOTE_MEDIA = NOTE + " 图片来自 GBIF 聚合的各发布方，版权与许可随条目展示；发布方未标注许可时如实提示，不冒充自由许可。"
+_NOTE_FACETS = NOTE + " 分面统计是该查询下**出现记录数**的聚合，反映采样强度而非物种个体数，地理/年份分布受数据覆盖偏差影响。"
+
+
+def parse_redlist(payload: dict | None) -> dict:
+    """``species/{key}/iucnRedListCategory`` 响应 → 精简评级。纯函数。"""
+    if not isinstance(payload, dict):
+        return {"category": None, "code": None, "scientificName": None}
+    return {
+        "category": payload.get("category"),
+        "code": payload.get("code"),
+        "scientificName": payload.get("scientificName"),
+        "iucnTaxonID": payload.get("iucnTaxonID"),
+    }
+
+
+async def redlist_category(taxon_key: int) -> dict:
+    """IUCN 红色名录受威胁等级（GBIF 中转）。缓存 1 小时。上游失败抛异常。
+
+    - 分类未在红名录收录时上游返回 **204（无内容）**；不存在的 key 也可能 204/404：
+      统一按「无评级记录」处理（category/code 为 None），**与数据源故障严格区分**。
+    """
+    try:
+        key_int = int(taxon_key)
+    except (TypeError, ValueError):
+        raise ValueError("taxon_key 必须是整数") from None
+    cache_key = ("species-redlist", key_int)
+    hit = _cache.get(cache_key)
+    if hit is not None and hit[0] > time.time():
+        return hit[1]
+    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+        response = await client.get(f"{_BASE}/species/{key_int}/iucnRedListCategory", headers=UA)
+        if response.status_code in (204, 404):
+            payload = None  # 上游确认该分类无评级记录（不是「无网络」）
+        else:
+            response.raise_for_status()
+            payload = response.json()
+    out = {"taxon_key": key_int, **parse_redlist(payload),
+           "attribution": ATTRIBUTION, "note": _NOTE_IUCN}
+    _cache[cache_key] = (time.time() + CACHE_TTL, out)
+    return out
+
+
+def parse_media(payload: dict) -> list[dict]:
+    """``species/{key}/media`` 响应 → 可展示的 StillImage 列表。纯函数。
+
+    只保留能直接当 ``<img>`` 用的条目（format 为 StillImage 且 ``identifier`` 是 http(s)
+    链接）；``license`` 缺失保留 None（前端如实显示「未标注许可」，不冒充自由许可）。
+    """
+    raw = payload.get("results") or []
+    out: list[dict] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") != "StillImage":
+            continue
+        identifier = item.get("identifier")
+        if not isinstance(identifier, str) or not identifier.startswith(("http://", "https://")):
+            continue
+        out.append({
+            "title": item.get("title"),
+            "description": item.get("description"),
+            "identifier": identifier,
+            "references": item.get("references"),
+            "license": item.get("license"),
+            "credit": item.get("credit"),
+            "creator": item.get("creator"),
+            "publisher": item.get("publisher"),
+            "created": item.get("created"),
+            "source": item.get("source"),
+        })
+    return out
+
+
+async def species_media(taxon_key: int, limit: int = 8) -> dict:
+    """物种图片（GBIF 聚合的各发布方 StillImage）。缓存 1 小时。上游失败抛异常。
+
+    上游确认没有任何图片时（results 空），返回空列表——这是「没有媒体」，
+    不是请求失败；license 由各发布方标注，缺失为 None 照常返回。
+    """
+    try:
+        key_int = int(taxon_key)
+    except (TypeError, ValueError):
+        raise ValueError("taxon_key 必须是整数") from None
+    limit = max(1, min(int(limit), 20))
+    cache_key = ("species-media", key_int, limit)
+    hit = _cache.get(cache_key)
+    if hit is not None and hit[0] > time.time():
+        return hit[1]
+    payload = await _get_json(f"{_BASE}/species/{key_int}/media",
+                              {"limit": limit, "offset": 0})
+    media = parse_media(payload)
+    out = {"taxon_key": key_int, "media": media, "count": len(media),
+           "attribution": ATTRIBUTION, "note": _NOTE_MEDIA}
+    _cache[cache_key] = (time.time() + CACHE_TTL, out)
+    return out
+
+
+# 分面白名单：GBIF occurrence/search 实测支持的常用维度；year/month/country 前端有用
+_ALLOWED_FACETS = {"country": "COUNTRY", "year": "YEAR", "month": "MONTH",
+                   "basisOfRecord": "BASIS_OF_RECORD"}
+
+
+def parse_facets(payload: dict, facet_key: str) -> dict:
+    """``occurrence/search`` 分面响应 → [[name, count]] 列表。纯函数。
+
+    分面与 results 并列；``limit=0`` 时 results 恒为空。``sample_count`` 取响应的
+    ``count``（分面的分母样本，可能为 -1 表示上游未精确计数）。
+    """
+    facets = payload.get("facets") or []
+    counts: list[dict] = []
+    for group in facets:
+        if isinstance(group, dict) and group.get("field") == facet_key:
+            for c in group.get("counts") or []:
+                if isinstance(c, dict):
+                    counts.append({"name": c.get("name"), "count": c.get("count")})
+            break
+    return {"counts": counts, "sample_count": payload.get("count")}
+
+
+async def occurrence_facets(taxon_key: int, facet: str, limit: int = 10) -> dict:
+    """出现记录分面统计（国家/年份/月份/记录类型）。缓存 1 小时。上游失败抛异常。"""
+    try:
+        key_int = int(taxon_key)
+    except (TypeError, ValueError):
+        raise ValueError("taxon_key 必须是整数") from None
+    field = _ALLOWED_FACETS.get(facet)
+    if field is None:
+        raise ValueError(f"不支持的分面维度：{facet}（可选：{'/'.join(_ALLOWED_FACETS)}）")
+    limit = max(1, min(int(limit), 30))
+    cache_key = ("occurrence-facets", key_int, facet, limit)
+    hit = _cache.get(cache_key)
+    if hit is not None and hit[0] > time.time():
+        return hit[1]
+    params = {"taxonKey": key_int, "facet": facet, "facetLimit": limit, "limit": 0}
+    payload = await _get_json(f"{_BASE}/occurrence/search", params)
+    parsed = parse_facets(payload, field)
+    out = {"taxon_key": key_int, "facet": facet, "facet_limit": limit,
+           "counts": parsed["counts"], "sample_count": parsed["sample_count"],
+           "attribution": ATTRIBUTION, "note": _NOTE_FACETS}
+    _cache[cache_key] = (time.time() + CACHE_TTL, out)
+    return out

@@ -421,6 +421,15 @@ export default function Sidebar() {
   const [collapsed,  setCollapsed]  = useState(false);
   const [activeTab,  setActiveTab]  = useState<Tab>("layers");
   const [aboutOpen,  setAboutOpen]  = useState(false);
+
+  // 外部组件（如地图右键「附近物种」弹窗的查看详情）请求切换到某个 Tab：
+  // 一次性消费——取值后立即置回 null，并同步本地 activeTab。
+  const externalTab = useUIStore((s) => s.sidebarTab);
+  useEffect(() => {
+    if (!externalTab) return;
+    setActiveTab(externalTab as Tab);
+    useUIStore.setState({ sidebarTab: null });
+  }, [externalTab]);
   const [panelW, setPanelW] = useState<number>(() => {
     const v = Number(localStorage.getItem("ggip-sidebar-w"));
     return v >= PANEL_MIN && v <= PANEL_MAX ? v : PANEL_W;

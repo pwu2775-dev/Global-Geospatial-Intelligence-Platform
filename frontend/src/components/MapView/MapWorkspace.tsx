@@ -85,6 +85,8 @@ import RainPathLayer from "./RainPathLayer";
 import RainPathAnalysis from "./RainPathAnalysis";
 import PlotPanel from "./PlotPanel";
 import MapContextMenu from "./MapContextMenu";
+import BioNearbyPopup from "./BioNearbyPopup";
+import BioDensityLayer from "./BioDensityLayer";
 import FirmsLayer from "./FirmsLayer";
 import InfraExtraLayers from "./InfraExtraLayers";
 import BuildingsLayer from "./BuildingsLayer";
@@ -146,6 +148,7 @@ export default function MapWorkspace() {
         <ErrorBoundary variant="layers" label="数据图层">
           <MapInteractions />
           <MapContextMenu />
+          <BioNearbyPopup />
           <SpatialQuery />
           <SatelliteMosaicTool />
           <RegionExportTool />
@@ -195,6 +198,7 @@ export default function MapWorkspace() {
           <RainPathAnalysis />
           <FirmsLayer />
           <OsintRasterLayers />
+          <BioDensityLayer />
           <OsintFeedLayers />
           <FeatureLayers />
           <AirspaceLayer />

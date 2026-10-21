@@ -613,6 +613,7 @@ async def get_map_layers():
             },
             {"id": "osint-landcover", "name": "Land Cover", "description": "MODIS land cover classification (NASA GIBS)", "type": "raster", "enabled_by_default": False},
             {"id": "osint-ndvi", "name": "Vegetation Index (NDVI)", "description": "MODIS 8-day NDVI composite (NASA GIBS)", "type": "raster", "enabled_by_default": False},
+            {"id": "bio-gbif-density", "name": "GBIF Occurrence Density", "description": "GBIF aggregated occurrence record density tiles (api.gbif.org/v2/map, key-free); parameterized by the taxon selected in the Biology panel, all taxa when nothing selected — reflects sampling effort, NOT species richness or true range", "type": "raster", "enabled_by_default": False},
             {"id": "osint-landcover-10m", "name": "Land Cover 10m (incl. Cropland)", "description": "Sentinel-2 10m land cover, 11 classes incl. Crops (Esri/Impact Observatory/Microsoft)", "type": "raster", "enabled_by_default": False},
             {"id": "osint-gdelt", "name": "Global News Hotspots", "description": "GDELT geo-located news events (24h)", "type": "geojson", "enabled_by_default": False},
             {"id": "osint-airquality", "name": "Air Quality (PM2.5)", "description": "Open-Meteo PM2.5 / US AQI (major cities)", "type": "geojson", "enabled_by_default": False},

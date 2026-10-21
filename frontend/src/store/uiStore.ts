@@ -15,12 +15,17 @@ import { persist } from "zustand/middleware";
 interface UIState {
   view: "landing" | "map" | "sources";
   setView: (v: "landing" | "map" | "sources") => void;
+  /** 外部组件（如地图右键「查看详情」）请求侧栏切到的 Tab；侧栏消费后立即置回 null。 */
+  sidebarTab: string | null;
 }
 
 export const useUIStore = create<UIState>()(persist((set) => ({
   view: "landing",
   setView: (view) => set({ view }),
+  sidebarTab: null,
 }), {
   name: "ggip-ui-settings",
   version: 1,
+  // sidebarTab 是一次性跨组件请求，不持久化（否则刷新后又被拉回旧 Tab）
+  partialize: (s) => ({ view: s.view }),
 }));
