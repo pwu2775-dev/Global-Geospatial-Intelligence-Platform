@@ -70,7 +70,7 @@ export function createFlightTerrain() {
 }
 export type FlightTerrain = ReturnType<typeof createFlightTerrain>;
 export type Corridor = Awaited<ReturnType<FlightTerrain['corridor']>>;
-export function corridorValid(c: Corridor | null, state: Pick<FlightState, 'lon' | 'lat' | 'heading' | 'speed'>, now: number) {
+export function corridorValid(c: Corridor | null, state: Pick<FlightState, 'lon' | 'lat' | 'heading' | 'speed'>, _now: number) {
   if (!c) return false;
   const dlon = ((state.lon - c.origin.lon + 540) % 360) - 180;
   const distance = Math.hypot(dlon * Math.cos(state.lat * Math.PI / 180), state.lat - c.origin.lat) * 111195;

@@ -2,7 +2,10 @@ import { Cartesian3, DynamicAtmosphereLightingType, type Viewer } from 'cesium';
 import { nearAtmosphereFor } from './atmosphere';
 /** Keep sky, terrain and model/fog scattering in the same lighting regime. */
 export function installScatteringQuality(viewer: Viewer) {
-  const { scene } = viewer, sky = scene.skyAtmosphere, globe = scene.globe, common = scene.atmosphere;
+  const { scene } = viewer;
+  const sky = scene.skyAtmosphere;
+  if (!sky) return () => {};   // 无天空大气（非标准场景）时不做散射，返回空清理
+  const globe = scene.globe, common = scene.atmosphere;
   const perFragment = sky.perFragmentAtmosphere;
   const captureMie = (o: typeof sky | typeof globe) => ({ atmosphereMieCoefficient: o.atmosphereMieCoefficient, atmosphereMieScaleHeight: o.atmosphereMieScaleHeight, atmosphereMieAnisotropy: o.atmosphereMieAnisotropy });
   const oldSky = captureMie(sky), oldGround = captureMie(globe), oldFog = scene.fog.minimumBrightness, oldFogRenderable = scene.fog.renderable, oldNightOut = globe.nightFadeOutDistance;

@@ -29,6 +29,11 @@ function fixture() {
   const navigation = { setSuspended: vi.fn(), dispose: vi.fn(), zoom: vi.fn(), orient: vi.fn() };
   return { viewer, navigation, session: createFlightSession(viewer, navigation, useFlightStore.getState().config, { lon: 114, lat: 22 }) };
 }
+/** 取最近一次 requestAnimationFrame 回调（项目 TS lib target 不支持 Array.prototype.at）。 */
+const lastFrame = () => {
+  const calls = vi.mocked(requestAnimationFrame).mock.calls;
+  return calls[calls.length - 1]![0];
+};
 it('owns input, prepares above terrain, pauses on blur, and restores the snapshot on exit', async () => {
   const { viewer, navigation, session } = fixture();
   expect(navigation.setSuspended).toHaveBeenCalledWith(true);
@@ -63,7 +68,7 @@ it('mouse steers when enabled and plus/minus control throttle instead of page ke
   session.setMouseEnabled(true); session.mouse(.8, .4);
   const key = new KeyboardEvent('keydown', { code: 'Equal', key: '+', cancelable: true });
   window.dispatchEvent(key); expect(key.defaultPrevented).toBe(true);
-  const callback = vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0];
+  const callback = lastFrame();
   callback(performance.now() + 35);
   session.pause();
   expect(useFlightStore.getState().telemetry!.throttle).toBeGreaterThan(before);
@@ -93,7 +98,7 @@ it('prepares on the runway, allows ground resume, and prevents ground gear retra
 it('assisted mouse holds a bounded bank through a sustained turn instead of rolling endlessly', async () => {
   const { session } = fixture(); await session.start(); await session.resume(); session.setMouseEnabled(true); session.mouse(.7, 0);
   let now = performance.now();
-  for (let i = 0; i < 900; i++) { now += 1000 / 60; vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](now); }
+  for (let i = 0; i < 900; i++) { now += 1000 / 60; lastFrame()(now); }
   const s = useFlightStore.getState();
   expect(s.phase).toBe('flying'); expect(s.telemetry!.roll * 180 / Math.PI).toBeGreaterThan(30);
   expect(s.telemetry!.roll * 180 / Math.PI).toBeLessThan(45);
@@ -104,9 +109,9 @@ it('assisted mouse holds a bounded bank through a sustained turn instead of roll
 it('does not reject an animation timestamp slightly before resume or a long visible frame', async () => {
   const { session } = fixture(); await session.start();
   const beforeResume = performance.now(); await session.resume();
-  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](beforeResume - 2);
+  lastFrame()(beforeResume - 2);
   expect(useFlightStore.getState().phase).toBe('flying');
-  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](performance.now() + 1500);
+  lastFrame()(performance.now() + 1500);
   expect(useFlightStore.getState().phase).toBe('flying');
   expect(Number.isFinite(useFlightStore.getState().telemetry!.altitude)).toBe(true);
   session.exit();
@@ -130,11 +135,11 @@ it('allows terrain warnings and resume near unrelated high terrain, stops only o
   terrain.max = 10000; terrain.surface = 990;
   await session.resume(); expect(useFlightStore.getState().phase).toBe('flying');
   let now = performance.now() + 100;
-  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](now);
+  lastFrame()(now);
   expect(useFlightStore.getState().phase).toBe('flying');
   expect(useFlightStore.getState().message).toContain('地形接近警告');
   terrain.surface = 1030; now += 100;
-  vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](now);
+  lastFrame()(now);
   expect(useFlightStore.getState().phase).toBe('paused');
   expect(useFlightStore.getState().message).toContain('已触地');
   session.exit();

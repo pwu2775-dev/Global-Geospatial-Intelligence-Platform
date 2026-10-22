@@ -82,7 +82,7 @@ describe("shared industrial selection across sidebar and expanded view", () => {
   vi.mocked(api.fetchUnidoCatalog).mockImplementation(async dataset => ({dataset,status:"ok",countries:[{c:"China",iso3:"CHN"}],variables:dataset === "IIP" ? [{c:"52"},{c:"53"}] : [{c:"cip"},{c:"cipRank"}],activities:dataset === "CIP" ? [] : [{c:"C"},{c:"B"}],periods:[]}));
   vi.mocked(api.fetchUnidoSeries).mockImplementation(async (country,dataset,variable,activity,frequency) => ({country,dataset,variable,activity,frequency,unit:"index",source:"UNIDO",source_url:"https://stat.unido.org",time:[],values:[],status:"missing"}));
   render(<ProductionDashboard/>);
-  fireEvent.click(screen.getByRole("button",{name:"工业",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:/^工业$/}));
   fireEvent.click(screen.getByRole("button",{name:"打开 UNIDO 工业统计监测"}));
   await screen.findByLabelText("UNIDO 指标");
   await waitFor(() => expect(api.fetchUnidoSeries).toHaveBeenCalled());

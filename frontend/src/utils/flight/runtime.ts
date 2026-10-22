@@ -91,7 +91,7 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
     }
     if (corridorNeedsRefresh(corridor!, state) && !pending) void refresh().catch(() => { /* last good corridor expires conservatively */ });
     let next: ReturnType<typeof advanceFlight>;
-    try { next = advanceFlight(state, input(), config.preset, Math.max(0, (now - last) / 1000), remainder, runway && profile ? (s, i, p, dt) => runwayStep(s, i, p, runway, surface, dt) : undefined); }
+    try { next = advanceFlight(state, input(), config.preset, Math.max(0, (now - last) / 1000), remainder, runway && profile ? (s, i, p, dt = 1 / 60) => runwayStep(s, i, p, runway, surface, dt) : undefined); }
     catch (error) { if (import.meta.env.DEV) console.warn('GGIP flight step:', error, { state, input: input(), elapsed: (now - last) / 1000, remainder }); pause('飞行状态无效：' + (error instanceof Error ? error.message : '未知错误') + '；请安全重置'); return; }
     last = Math.max(last, now); remainder = next.remainder;
     if (Math.abs(next.state.lat) > 80 || next.state.altitude > 18000 || next.state.altitude < -1000) { pause('达到本版飞行范围边界，请安全重置或退出'); return; }
@@ -131,7 +131,7 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
         const elevations = samples.rows.map(p => p.visualMsl);
         if (elevations.some((h, i) => i > 0 && Math.abs(h - elevations[i - 1]) / (runway.length / intervals) > .15) ||
             (runway.start.elevation != null && Math.abs(runway.start.elevation - elevations[0]) > 60) ||
-            (runway.end.elevation != null && Math.abs(runway.end.elevation - elevations.at(-1)!) > 60)) throw Error('跑道源海拔与 DEM 差异或坡度过大');
+            (runway.end.elevation != null && Math.abs(runway.end.elevation - elevations[elevations.length - 1]) > 60)) throw Error('跑道源海拔与 DEM 差异或坡度过大');
         profile = elevations;
         if (viewer.entities && !runwayEntities.length) {
           const corners = [ahead({ ...runway.start, heading: runway.bearing - 90 }, runway.width / 2), ahead({ ...runway.end, heading: runway.bearing - 90 }, runway.width / 2), ahead({ ...runway.end, heading: runway.bearing + 90 }, runway.width / 2), ahead({ ...runway.start, heading: runway.bearing + 90 }, runway.width / 2)];
@@ -141,8 +141,12 @@ export function createFlightSession(viewer: Viewer, navigation: CameraNavigation
       if (groundStart && runway) { state = initialGround(runway, config.preset, surface); brakeLatched = false; }
       await refresh();
       if (!alive || !corridor) return;
-      if (corridor.max + config.agl > 18000) { pause('起点高于本版 18 km 高度上限，请退出降低离地高度或选择 1× 地形'); return; }
-      if (!groundStart) state = initialFlight(state.lon, state.lat, corridor.max + config.agl, state.heading, config.preset);
+      // corridor 由 refresh() 的异步回调赋值，但上方的同步 `corridor = null` 会让 TS
+      // 把后续读取过度收窄成 null/never；这里按声明类型取回，运行时由上一行守卫保证非空。
+      const corridorReady = corridor as Corridor | null;
+      if (!corridorReady) return;
+      if (corridorReady.max + config.agl > 18000) { pause('起点高于本版 18 km 高度上限，请退出降低离地高度或选择 1× 地形'); return; }
+      if (!groundStart) state = initialFlight(state.lon, state.lat, corridorReady.max + config.agl, state.heading, config.preset);
       ready = true;
       pose(); publish(); useFlightStore.setState({ phase: 'paused', message: groundStart ? '跑道就绪 · 继续后加油门滑跑，达到速度后抬头起飞' : '安全起点已就绪，点击继续开始飞行' });
     } catch (error) { if (import.meta.env.DEV) console.warn('GGIP flight terrain preparation:', error); if (alive) pause(error instanceof Error && error.message.startsWith('跑道') ? error.message + '，请改为空中出发或更换跑道' : '起点地形不可用；可重试安全重置或退出'); }

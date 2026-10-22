@@ -18,6 +18,6 @@ export function annualDaylight(year: number, lat: number) {
 }
 export function solarCsv(rows: Record<string, unknown>[]) {
   const keys = [...new Set(rows.flatMap(Object.keys))];
-  const cell = (v: unknown) => { let s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); if (typeof v === 'string' && /^[=+@-]/.test(s)) s = "'"+s; return '"'+s.replaceAll('"','""')+'"'; };
+  const cell = (v: unknown) => { let s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); if (typeof v === 'string' && /^[=+@-]/.test(s)) s = "'"+s; return '"'+s.replace(/"/g, '""')+'"'; };
   return '\ufeff'+[keys.map(cell).join(','), ...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n');
 }

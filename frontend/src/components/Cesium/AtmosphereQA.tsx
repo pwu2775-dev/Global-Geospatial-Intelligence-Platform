@@ -13,7 +13,7 @@ export default function AtmosphereQA() {
   useEffect(() => {
     if (!viewer) return;
     if (!saved.current) saved.current = { position: Cartesian3.clone(viewer.camera.positionWC), direction: Cartesian3.clone(viewer.camera.directionWC), up: Cartesian3.clone(viewer.camera.upWC), realistic: useMapStore.getState().cesiumRealisticLighting };
-    setFragment(viewer.scene.skyAtmosphere.perFragmentAtmosphere);
+    setFragment(viewer.scene.skyAtmosphere!.perFragmentAtmosphere);
   }, [viewer]);
   function restore() {
     if (!viewer || viewer.isDestroyed() || !saved.current) return;
@@ -27,7 +27,7 @@ export default function AtmosphereQA() {
     const lon = ((sun.lon + (east ? -delta : delta) + 540) % 360) - 180;
     viewer.camera.setView({ destination: Cartesian3.fromDegrees(lon, 0, height), orientation: { heading: CMath.toRadians((east ? 90 : 270) + (opposite ? 180 : 0)), pitch: CMath.toRadians(height >= 100000 ? -25 : -2), roll: 0 } });
     useMapStore.getState().setCesiumRealisticLighting(true); viewer.scene.requestRender();
-    setInfo(`实时太阳高度≈${elevation}°；观察点 0°, ${lon.toFixed(4)}°；天空逐像素=${viewer.scene.skyAtmosphere.perFragmentAtmosphere}；模型雾光照=${viewer.scene.atmosphere.dynamicLighting}`);
+    setInfo(`实时太阳高度≈${elevation}°；观察点 0°, ${lon.toFixed(4)}°；天空逐像素=${viewer.scene.skyAtmosphere!.perFragmentAtmosphere}；模型雾光照=${viewer.scene.atmosphere.dynamicLighting}`);
   }
   if (!viewer || flight) return null;
   return <aside style={{ position: 'absolute', bottom: 34, left: 305, zIndex: 50, padding: 9, maxWidth: 690, background: 'var(--bg-1)', color: 'var(--text-1)', border: '1px solid var(--border-2)', fontSize: 12 }} aria-label="大气开发验收">
@@ -37,7 +37,7 @@ export default function AtmosphereQA() {
     <label><input type="checkbox" checked={east} onChange={e => setEast(e.target.checked)} />日出侧</label>{' '}
     <label><input type="checkbox" checked={opposite} onChange={e => setOpposite(e.target.checked)} />背向太阳</label>{' '}
     <button onClick={apply}>应用观测点</button><button onClick={restore}>恢复原视图和设置</button><br />
-    <label><input aria-label="QA逐像素天空" type="checkbox" checked={fragment} onChange={e => { viewer.scene.skyAtmosphere.perFragmentAtmosphere = e.target.checked; setFragment(e.target.checked); viewer.scene.requestRender(); }} />逐像素天空 A/B</label><p style={{ margin: '4px 0' }}>{info}</p>
+    <label><input aria-label="QA逐像素天空" type="checkbox" checked={fragment} onChange={e => { viewer.scene.skyAtmosphere!.perFragmentAtmosphere = e.target.checked; setFragment(e.target.checked); viewer.scene.requestRender(); }} />逐像素天空 A/B</label><p style={{ margin: '4px 0' }}>{info}</p>
     <button onClick={() => {
       const intervals: number[] = []; let last = performance.now(); setInfo('正在采样 60 帧…');
       const tick = (now: number) => {

@@ -17,7 +17,6 @@ import { useUIStore } from "../../store/uiStore";
 import { fetchGbifSearch, fetchGbifSpecies, type GbifSearchResponse } from "../../api/naturalObservations";
 
 const MAX_ROWS = 15;
-const DEFAULT_RADIUS = 50;
 
 /** 缺失（null/undefined/空串）→ `—`；0 照常显示。 */
 function text(v: string | number | null | undefined): string {
