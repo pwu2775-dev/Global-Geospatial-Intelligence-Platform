@@ -159,6 +159,16 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/仅美国，非全球/)).toBeTruthy();
   });
 
+  it("生物概览统计登记了，且写明记录数非物种总数、单源失败不写 0", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText("生物概览统计")).toBeTruthy();
+    expect(screen.getByText(/不等于物种总数或真实生物多样性/)).toBeTruthy();
+    expect(screen.getByText(/三库口径不可相互比较/)).toBeTruthy();
+    // 两条新本地数据集如实说明（IUCN 是清单快照，非官方空间分布批量包）
+    expect(screen.getByText(/GBIF Backbone 简化版分类树/)).toBeTruthy();
+    expect(screen.getByText(/是清单快照而非 IUCN 官方空间分布批量包/)).toBeTruthy();
+  });
+
   it("OpenAQ 空气质量登记了，且写明覆盖随上报而异、不可跨污染物换算 AQI", () => {
     render(<DataSourcesPage />);
     expect(screen.getByText("OpenAQ 空气质量")).toBeTruthy();

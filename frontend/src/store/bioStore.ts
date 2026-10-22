@@ -25,6 +25,25 @@ export interface NearbyRequest {
   radius_km: number;
 }
 
+/**
+ * 首屏「热门分类」快捷入口：GBIF 稳定 usage key（2026-10 经 /species/match 实测），
+ * 一键打开详情卡；供生物「概览」页与 GBIF 面板复用，避免两份常量漂移。
+ */
+export interface BioTaxonPreset {
+  key: number;
+  scientific: string;
+  label: string;
+}
+
+export const BIO_TAXON_PRESETS: BioTaxonPreset[] = [
+  { key: 5219416, scientific: "Panthera tigris", label: "虎" },
+  { key: 2433399, scientific: "Ailuropoda melanoleuca", label: "大熊猫" },
+  { key: 2440735, scientific: "Balaenoptera musculus", label: "蓝鲸" },
+  { key: 2420694, scientific: "Carcharodon carcharias", label: "大白鲨" },
+  { key: 2373932, scientific: "Thunnus", label: "金枪鱼属" },
+  { key: 2442225, scientific: "Chelonia mydas", label: "绿海龟" },
+];
+
 interface BioState {
   selectedTaxon: BioTaxonRef | null;
   setSelectedTaxon: (t: BioTaxonRef | null) => void;

@@ -28,7 +28,7 @@ import {
   type BioSuggestion, type BioTaxon, type BioTaxonDetailResponse, type BioChildrenResponse,
 } from "../../api/bio";
 import { fetchGbifSearch, type GbifSearchResponse } from "../../api/naturalObservations";
-import { useBioStore } from "../../store/bioStore";
+import { useBioStore, BIO_TAXON_PRESETS } from "../../store/bioStore";
 import { useMapStore } from "../../store/mapStore";
 
 /** 俗名最多展示条数（其余折叠成一句计数）。 */
@@ -39,19 +39,6 @@ const MAX_OCC_SHOWN = 20;
 const MAX_MEDIA_SHOWN = 2;
 /** 分面桶最多展示条数（国家/年份取 Top10）。 */
 const MAX_FACET_SHOWN = 10;
-
-/**
- * 首屏快捷入口：GBIF 稳定 usage key（2026-10 经 /species/match 实测），
- * 一键打开详情卡——IUCN 徽章 / 物种图片 / 分布统计都在详情卡内，不必先联想搜索。
- */
-const BIOTAXON_PRESETS: { key: number; scientific: string; label: string }[] = [
-  { key: 5219416, scientific: "Panthera tigris", label: "虎" },
-  { key: 2433399, scientific: "Ailuropoda melanoleuca", label: "大熊猫" },
-  { key: 2440735, scientific: "Balaenoptera musculus", label: "蓝鲸" },
-  { key: 2420694, scientific: "Carcharodon carcharias", label: "大白鲨" },
-  { key: 2373932, scientific: "Thunnus", label: "金枪鱼属" },
-  { key: 2442225, scientific: "Chelonia mydas", label: "绿海龟" },
-];
 
 /** IUCN 受威胁等级徽章样式（经 GBIF 中转的官方红名录分类）。 */
 const IUCN_BADGE: Record<string, { label: string; color: string }> = {
@@ -395,7 +382,7 @@ export default function BiologyPanel() {
         <div style={{ marginTop: 6 }}>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>热门分类快捷入口</div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-            {BIOTAXON_PRESETS.map((p) => (
+            {BIO_TAXON_PRESETS.map((p) => (
               <button
                 key={p.key}
                 type="button"
@@ -732,7 +719,7 @@ export default function BiologyPanel() {
                                 <span style={{ color: "var(--text-3)" }}>{text(r.eventDate)}</span>
                                 <span style={{ color: "var(--text-3)" }}>
                                   {hasCoord
-                                    ? `${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`
+                                    ? `${(r.lat as number).toFixed(4)}, ${(r.lon as number).toFixed(4)}`
                                     : "无坐标"}
                                 </span>
                               </>

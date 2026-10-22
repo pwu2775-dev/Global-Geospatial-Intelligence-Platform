@@ -1,28 +1,33 @@
 /**
- * 「生物」侧栏 Tab 的子页签容器：分类 GBIF / 海洋 OBIS / 公民科学 iNaturalist。
+ * 「生物」侧栏 Tab 的子页签容器：概览 / 分类 GBIF / 海洋 OBIS / 公民科学 iNaturalist。
+ *
+ * 默认落在「概览」——一个仪表盘式首屏（数据源入口卡 + 热门分类 + 地图联动引导），
+ * 对齐气候面板「概览/趋势/大气/台风」的做法：先让用户看到板块能做什么，而不是空搜索框。
  *
  * 三个数据源能力独立、口径各自随页头交代（GBIF 分类聚合 / OBIS 海洋调查偏差 /
  * iNat 社区共识分级）。子面板**首次访问才挂载、之后常驻按 display 切换**——
  * 切回来不丢 GBIF 面板的搜索与下钻状态，也不重复发起请求（各面板只在显式
- * 检索时拉数据，没有自动轮询）。
+ * 检索时拉数据，没有自动轮询）。GBIF 面板为常驻挂载（保草稿），概览无状态不常驻。
  */
 
 import { useState } from "react";
+import BioOverview from "./BioOverview";
 import BiologyPanel from "./BiologyPanel";
 import ObisSubPanel from "./ObisSubPanel";
 import InatSubPanel from "./InatSubPanel";
 
-export type BioSubTab = "gbif" | "obis" | "inat";
+export type BioSubTab = "overview" | "gbif" | "obis" | "inat";
 
 const TABS: { id: BioSubTab; label: string }[] = [
+  { id: "overview", label: "概览" },
   { id: "gbif", label: "分类 · GBIF" },
   { id: "obis", label: "海洋 · OBIS" },
   { id: "inat", label: "公民科学 · iNat" },
 ];
 
 export default function BioTabs() {
-  const [tab, setTab] = useState<BioSubTab>("gbif");
-  const [mounted, setMounted] = useState<ReadonlySet<BioSubTab>>(() => new Set(["gbif"]));
+  const [tab, setTab] = useState<BioSubTab>("overview");
+  const [mounted, setMounted] = useState<ReadonlySet<BioSubTab>>(() => new Set(["overview"]));
 
   const open = (id: BioSubTab) => {
     setTab(id);
@@ -31,7 +36,7 @@ export default function BioTabs() {
 
   return (
     <div>
-      <div role="tablist" aria-label="生物数据源" style={{ display: "flex", gap: 4, marginTop: 10 }}>
+      <div role="tablist" aria-label="生物数据源" style={{ display: "flex", gap: 4, marginTop: 10, flexWrap: "wrap" }}>
         {TABS.map((t) => {
           const on = tab === t.id;
           return (
@@ -55,8 +60,15 @@ export default function BioTabs() {
         })}
       </div>
 
-      {/* 常驻挂载：display 切换，保状态 */}
-      <div style={{ display: tab === "gbif" ? "block" : "none" }}><BiologyPanel /></div>
+      {/* 概览：无状态，随显随隐，不进常驻挂载 */}
+      <div style={{ display: tab === "overview" ? "block" : "none" }}>
+        <BioOverview onOpenTab={open} />
+      </div>
+
+      {/* GBIF / OBIS / iNat：首次访问才挂载，之后常驻（display 切换）保草稿 */}
+      {mounted.has("gbif") && (
+        <div style={{ display: tab === "gbif" ? "block" : "none" }}><BiologyPanel /></div>
+      )}
       {mounted.has("obis") && (
         <div style={{ display: tab === "obis" ? "block" : "none" }}><ObisSubPanel /></div>
       )}

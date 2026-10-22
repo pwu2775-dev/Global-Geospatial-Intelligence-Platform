@@ -279,6 +279,7 @@ function OnlineCard({ d, onGoKeys }: { d: LocalDataset; onGoKeys?: () => void })
 const ALL_GROUPS: { key: DatasetGroup; title: string }[] = [
   { key: "typhoon", title: "台风" },
   { key: "climate", title: "气候" },
+  { key: "biology", title: "生物" },
   { key: "base", title: "基础数据" },
   { key: "region", title: "区域数据（按选区生成）" },
   { key: "online", title: "在线底图（需密钥）" },

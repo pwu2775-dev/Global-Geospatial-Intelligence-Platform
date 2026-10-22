@@ -71,6 +71,7 @@ ADDITIONAL_SERVICES = [
     ("WHO 疾病暴发", "humanitarian", "https://www.who.int/api/news/diseaseoutbreaknews?$top=1", "GET"),
     ("OBIS 海洋出现记录", "nature", "https://api.obis.org/v3/occurrence?scientificname=Thunnus&size=1", "GET"),
     ("iNaturalist 公民科学观测", "nature", "https://api.inaturalist.org/v1/observations?taxon_name=Chelonia%20mydas&per_page=1", "GET"),
+    ("iNaturalist 类群分布", "nature", "https://api.inaturalist.org/v1/taxa?iconic=true&per_page=5", "GET"),
     ("WoRMS 海洋名录", "nature", "https://www.marinespecies.org/rest/AphiaRecordByAphiaID/127027", "GET"),
     ("GBIF 红色名录等级", "nature", "https://api.gbif.org/v1/species/2435099/iucnRedListCategory", "GET"),
     ("GBIF 物种媒体", "nature", "https://api.gbif.org/v1/species/2435099/media?limit=1", "GET"),

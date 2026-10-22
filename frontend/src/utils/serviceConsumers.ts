@@ -99,6 +99,9 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "iNaturalist 公民科学观测": [
     { label: "生物面板·公民科学 iNat 子页（观测检索与分级展示）", kind: "panel" },
   ],
+  "iNaturalist 类群分布": [
+    { label: "生物面板·概览首页的类群分布条形图（经 /bio/stats 聚合）", kind: "panel" },
+  ],
   "WoRMS 海洋名录": [
     { label: "生物面板·OBIS 子页的学名状态验证（接受名/异名）", kind: "panel" },
   ],

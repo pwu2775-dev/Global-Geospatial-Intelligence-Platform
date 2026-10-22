@@ -249,6 +249,31 @@ DATASETS: dict[str, DatasetSpec] = {
             "UNDP HDR 公开数据，引用 UNDP Human Development Reports（署名要求见其数据条款）",
             "undp-hdi-composite-indices.csv", 2.0,
         ),
+        # ── 生物多样性 ────────────────────────────────────────────────────────
+        # 分类名录与受威胁物种清单：两者都是免密钥的整份归档（不是 HTML 页面），
+        # 直接落到本地后，物种检索/等级查询不必每次重启后再打上游。
+        DatasetSpec(
+            "gbif-backbone-simple", "全球物种分类树（GBIF Backbone 简化版）", "biology",
+            "GBIF 分类 Backbone（当前版本）的简化**制表符分隔文本**（gzip 压缩，扩展名易被误读为 CSV）："
+            "一行一个分类单元，含 taxonID、parentID、状态、等级、学名/命名人、属种及高阶分类等字段，"
+            "用于物种名匹配与分类树构建；**这是 GBIF 的整合分类观点，不是各国官方名录，"
+            "同物异名按 GBIF 规则处理**；解压后体积较大。免密钥。",
+            "GBIF Secretariat（Global Biodiversity Information Facility）",
+            "https://hosted-datasets.gbif.org/datasets/backbone/current/simple.txt.gz",
+            "CC BY 4.0（GBIF Backbone Taxonomy，DOI 10.15468/39omei）；引用 GBIF Secretariat",
+            "gbif-backbone-simple.txt.gz", 466.0,
+        ),
+        DatasetSpec(
+            "iucn-redlist-gbif", "IUCN 红色名录物种清单（GBIF 托管）", "biology",
+            "IUCN 濒危物种红色名录的 GBIF 托管 Darwin Core Archive：taxon.txt（分类与评估信息）、"
+            "distribution.txt（分布国与红色名录等级）、vernacularname.txt（多语言俗名）与 eml.xml（元数据）。"
+            "用于濒危等级与分布检索；**这是 GBIF 的清单快照，不是 IUCN 官方空间分布（polygon/point）"
+            "批量包，也不含完整评估文本**；免密钥。",
+            "IUCN Red List / GBIF Hosted Datasets",
+            "https://hosted-datasets.gbif.org/datasets/iucn/iucn-latest.zip",
+            "CC BY 4.0（GBIF 数据集许可，DOI 10.15468/0qnb58）；IUCN 原始数据使用须遵其条款",
+            "iucn-redlist-gbif.zip", 20.2,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。

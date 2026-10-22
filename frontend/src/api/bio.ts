@@ -207,3 +207,37 @@ export async function fetchBioFacets(
     params, signal, timeout: T_GBIF,
   })).data;
 }
+
+// ── /bio/stats · 生物概览全局统计（KPI + 类群分布）────────────────────────────
+export interface BioCountStat {
+  value: number | null;   // 单个源失败 → null（不写 0）
+  status: "ok" | "failed";
+  label: string;
+  unit: string;
+}
+
+export interface BioTaxonBucket {
+  name: string | null;
+  observations: number | null;
+}
+
+export interface BioStatsResponse {
+  counts: {
+    gbif_occurrences: BioCountStat;
+    gbif_datasets: BioCountStat;
+    obis_occurrences: BioCountStat;
+    inat_observations: BioCountStat;
+    inat_species: BioCountStat;
+  };
+  /** iNat 13 大 iconic 类群（观测数降序）；类群接口失败时为 null。 */
+  taxa: BioTaxonBucket[] | null;
+  attribution?: string;
+  note?: string;
+  error?: string;
+}
+
+export async function fetchBioStats(signal?: AbortSignal): Promise<BioStatsResponse> {
+  return (await apiClient.get<BioStatsResponse>("/bio/stats", {
+    signal, timeout: T_GBIF,
+  })).data;
+}

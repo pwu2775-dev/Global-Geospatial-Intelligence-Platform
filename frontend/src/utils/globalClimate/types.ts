@@ -4,7 +4,7 @@
 // ── 本地数据 ─────────────────────────────────────────────
 export type DatasetState = "absent" | "ready" | "downloading" | "building" | "error";
 
-export type DatasetGroup = "typhoon" | "climate" | "base" | "region" | "online";
+export type DatasetGroup = "typhoon" | "climate" | "biology" | "base" | "region" | "online";
 
 /**
  * "file"   = 可下载到本地的数据集（下载后面板/图层优先读本地副本）；
