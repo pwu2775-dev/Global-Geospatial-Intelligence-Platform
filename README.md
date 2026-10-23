@@ -375,6 +375,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - CVE 漏洞检索（NVD API 2.0）
 - 加密钱包追踪（BTC / ETH 余额与近期交易）+ OFAC 制裁地址自动比对
 - 制裁名单检索面板（OpenSanctions OFAC SDN，按姓名/别名）
+- **网络威胁态势（OSINT）**：CISA 已知被利用漏洞（KEV）——官方认定「已在实际攻击中被利用」的漏洞目录（概览统计：总数/勒索关联数/法证分类数/近 N 天新增，条目带修复截止日、勒索关联与法证徽章；**KEV 不等于全部漏洞**）；最新 CVE（NVD 按发布日期窗口）；僵尸网络 C2 入口（复用 abuse.ch Feodo Tracker 图层，**C2 服务器坐标是托管位置非攻击者位置**）
 
 **台海周边军事活动**（图层「台海周边军事活动」，默认关闭）
 - 台湾国防部每日通报示意图中的解放军军机/舰艇活动区域与气球轨迹（2024-09 起），叠加防空识别区、
@@ -712,7 +713,7 @@ Copy-Item .env.example .env
 | 陆地掩膜 | `/api/v1/weather/land-mask` | 0.25° 全球陆地位图原始字节（1440×720，行主序、高位在前，第 0 行北纬 90°；ETag/304，`X-Mask-*` 头给尺寸），供海流/海浪粒子避陆；依赖本地基础数据 `ne_50m_admin_0_countries`，缺失时返回 503 并说明原因 |
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |
-| 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对） |
+| 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对）；`/threat/kev`（**CISA 已知被利用漏洞**目录：概览统计 + 按 dateAdded 降序条目，含勒索关联/法证/修复截止标记，`days`/`limit` 过滤）、`/threat/recent`（**NVD 最近 N 天新发布 CVE**，`days`/`limit`/`severity`，免密钥限流 5 次/30s、配 NVD_API_KEY 解除） |
 | 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件；`/solar/realtime` 主用探测器太阳风/磁场、`/solar/history` 历年 OMNI 与高速区间、`/solar/events` 分月读取年度太阳事件目录、`/solar/cycle` 黑子/F10.7、`/solar/irradiance` 点位历史日总辐照 |
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` 六类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、42 项外部数据源可用性探测 |

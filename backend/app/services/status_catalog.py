@@ -78,6 +78,8 @@ ADDITIONAL_SERVICES = [
     ("GBIF 出现记录分面", "nature", "https://api.gbif.org/v1/occurrence/search?taxonKey=2435099&facet=country&facetLimit=3&limit=0", "GET"),
     ("GBIF 密度瓦片", "nature", "https://api.gbif.org/v2/map/occurrence/density/1/0/0@1x.png?srs=EPSG:3857", "GET"),
     ("OpenSanctions OFAC", "humanitarian", "https://data.opensanctions.org/datasets/latest/us_ofac_sdn/targets.simple.csv", "HEAD"),
+    ("CISA 已知被利用漏洞 KEV", "internal", "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", "HEAD"),
+    ("abuse.ch 僵尸网络 C2", "internal", "https://feodotracker.abuse.ch/downloads/ipblocklist.json", "GET"),
     ("Median Monitor 台湾空情", "military", "https://medianmonitor.com/", "HEAD"),
     ("Element84 Sentinel STAC", "imagery", "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a", "GET"),
     ("INPE CBERS STAC", "imagery", "https://data.inpe.br/bdc/stac/v1/collections", "GET"),

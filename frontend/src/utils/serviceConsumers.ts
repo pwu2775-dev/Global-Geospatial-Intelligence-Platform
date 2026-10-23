@@ -164,6 +164,8 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "Transitland 公交": [{ label: "全球公交地铁查询", kind: "panel" }],
   "Mapillary 街景": [{ label: "街景覆盖与浏览", kind: "layer" }],
   "NVD 漏洞数据库": [{ label: "RECON 漏洞检索", kind: "tool" }],
+  "CISA 已知被利用漏洞 KEV": [{ label: "网络威胁态势（KEV 目录）", kind: "panel" }],
+  "abuse.ch 僵尸网络 C2": [{ label: "僵尸网络 C2 图层", kind: "layer" }],
   "天地图行政边界": [{ label: "行政边界", kind: "layer" }],
   "OpenSky 到离港 OAuth": [{ label: "机场到离港航班", kind: "panel" }],
   "Shoutcast 电台目录": [{ label: "广播电台", kind: "panel" }],

@@ -176,7 +176,9 @@ const CATEGORIES: SourceCategory[] = [
   {
     icon: "recon", title: "网络情报 RECON",
     items: [
-      { name: "NVD", note: "CVE 漏洞检索" },
+      { name: "NVD", note: "CVE 漏洞检索（关键字） + 最近 N 天新发布 CVE（按日期窗口）" },
+      { name: "CISA KEV", note: "CISA 已知被利用漏洞目录（免密钥）：官方认定「已在实际攻击中被利用」的漏洞清单，含勒索关联/法证/修复截止标记。**KEV 不等于全部漏洞，dueDate 是联邦机构修复截止非通用 deadline**" },
+      { name: "abuse.ch", note: "已定位的活跃僵尸网络 C2 服务器（Feodo Tracker）" },
       { name: "blockstream.info / Blockscout", note: "加密钱包地址追踪" },
       { name: "OpenSanctions / OFAC", note: "全球制裁名单检索" },
     ],

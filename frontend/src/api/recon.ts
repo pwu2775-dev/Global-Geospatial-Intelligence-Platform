@@ -141,3 +141,65 @@ export const btcWallet = (address: string) =>
   apiClient.get<BtcWallet>("/recon/wallet/btc", { params: { address }, ...LONG }).then((r) => r.data);
 export const ethWallet = (address: string) =>
   apiClient.get<EthWallet>("/recon/wallet/eth", { params: { address }, ...LONG }).then((r) => r.data);
+
+// ── 网络威胁态势（OSINT）：CISA KEV + NVD 最近 CVE ────────────────────────────
+
+export interface KevItem {
+  cve: string;
+  vendor: string | null;
+  product: string | null;
+  name: string | null;
+  date_added: string | null;
+  due_date: string | null;
+  due_overdue: boolean | null;
+  ransomware: boolean;
+  forensic_triage: boolean;
+  cwes: string[];
+  description: string | null;
+  action: string | null;
+  notes: string | null;
+}
+
+export interface KevSummary {
+  total: number | null;
+  ransomware_linked: number | null;
+  forensic_triage: number | null;
+  recent_count: number | null;
+  catalog_version: string | null;
+  released: string | null;
+}
+
+export interface KevResponse {
+  summary: KevSummary;
+  items: KevItem[];
+  days: number;
+  source: string;
+  note: string;
+}
+
+export interface RecentCveItem {
+  id: string;
+  published: string | null;
+  status: string | null;
+  description: string;
+  cvss: { base: number | null; severity: string | null; vector: string | null };
+  references: string[];
+}
+
+export interface RecentCveResponse {
+  days: number;
+  start: string;
+  end: string;
+  total: number;
+  items: RecentCveItem[];
+  rate_limited: boolean;
+  source: string;
+  note: string;
+}
+
+export const fetchThreatKev = (days: number, limit: number) =>
+  apiClient.get<KevResponse>("/recon/threat/kev", { params: { days, limit }, ...LONG }).then((r) => r.data);
+export const fetchThreatRecent = (days: number, limit: number, severity: string) =>
+  apiClient.get<RecentCveResponse>("/recon/threat/recent", {
+    params: { days, limit, severity: severity || undefined }, ...LONG,
+  }).then((r) => r.data);

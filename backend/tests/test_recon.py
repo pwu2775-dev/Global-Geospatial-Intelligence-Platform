@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
@@ -229,3 +230,117 @@ def test_parse_der_self_signed_fixed_sample():
     assert p["san_dns"] == ["ggip.test"]
     assert p["signature_algorithm"] in (None, "sha256WithRSAEncryption")
     assert 85 <= p["days_left"] <= 90
+
+
+# ── 网络威胁态势（KEV / recent CVE）──────────────────────────────────────────
+
+_KEV_PAYLOAD = {
+    "title": "CISA Catalog of Known Exploited Vulnerabilities",
+    "catalogVersion": "2026.10.21",
+    "dateReleased": "2026-10-21T14:04:39.8983Z",
+    "count": 3,
+    "vulnerabilities": [
+        {
+            "cveID": "CVE-2026-111111", "vendorProject": "Acme", "product": "Widget",
+            "vulnerabilityName": "Acme Widget OS Command Injection",
+            "dateAdded": "2026-10-20", "shortDescription": "OS command injection.", "requiredAction": "Apply patch.",
+            "dueDate": "2026-10-23", "knownRansomwareCampaignUse": "Known", "forensicTriage": "Yes",
+            "notes": "https://example.com", "cwes": ["CWE-78"],
+        },
+        {
+            "cveID": "CVE-2026-000001", "vendorProject": "Beta", "product": "Gadget",
+            "vulnerabilityName": "Beta Gadget XSS",
+            "dateAdded": "2025-01-01", "shortDescription": "XSS.", "requiredAction": "Apply patch.",
+            "dueDate": "2025-02-01", "knownRansomwareCampaignUse": "Unknown", "forensicTriage": "",
+            "notes": "", "cwes": ["CWE-79"],
+        },
+        {
+            "cveID": "CVE-2026-999999", "vendorProject": "Gamma", "product": "Thing",
+            "vulnerabilityName": "Gamma Thing Overflow",
+            "dateAdded": "2026-10-21", "shortDescription": "Overflow.", "requiredAction": "Apply patch.",
+            "dueDate": "2026-10-25", "knownRansomwareCampaignUse": "Unknown", "forensicTriage": "No",
+            "notes": "", "cwes": [],
+        },
+    ],
+}
+
+
+def _install_get_json(monkeypatch, payload):
+    async def fake(url, **kw):
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+    monkeypatch.setattr(R, "_get_json", fake)
+
+
+async def test_threat_kev_summary_and_sorting(monkeypatch):
+    R._cache.clear()
+    _install_get_json(monkeypatch, _KEV_PAYLOAD)
+    out = await R.recon_threat_kev(days=730, limit=10)
+    assert out["summary"]["total"] == 3
+    assert out["summary"]["ransomware_linked"] == 1
+    assert out["summary"]["forensic_triage"] == 1
+    assert out["summary"]["catalog_version"] == "2026.10.21"
+    # dateAdded 降序
+    assert [i["cve"] for i in out["items"]] == ["CVE-2026-999999", "CVE-2026-111111", "CVE-2026-000001"]
+    first = out["items"][1]  # CVE-2026-111111
+    assert first["ransomware"] is True
+    assert first["forensic_triage"] is True
+    assert first["cwes"] == ["CWE-78"]
+    R._cache.clear()
+
+
+async def test_threat_kev_days_window_filters(monkeypatch):
+    R._cache.clear()
+    _install_get_json(monkeypatch, _KEV_PAYLOAD)
+    out = await R.recon_threat_kev(days=1, limit=10)
+    # 远早于窗口的 2025 条目被排除（dateAdded 2025-01-01）
+    assert all(i["cve"] != "CVE-2026-000001" for i in out["items"])
+    R._cache.clear()
+
+
+async def test_threat_kev_failure_raises_502(monkeypatch):
+    R._cache.clear()
+    async def boom(url, **kw):
+        raise httpx.ConnectError("down")
+    monkeypatch.setattr(R, "_get_json", boom)
+    with pytest.raises(HTTPException) as ei:
+        await R.recon_threat_kev()
+    assert ei.value.status_code == 502
+    R._cache.clear()
+
+
+async def test_threat_recent_parses_and_rate_limited(monkeypatch):
+    R._cache.clear()
+    R._nvd_hits.clear()
+    monkeypatch.setattr(R.key_store, "active_value", lambda sid, field="api_key": "")
+    payload = {"totalResults": 1, "vulnerabilities": [{
+        "cve": {
+            "id": "CVE-2026-123456", "published": "2026-10-20T00:16:40.150",
+            "vulnStatus": "Analyzed",
+            "descriptions": [{"lang": "en", "value": "A flaw."}],
+            "metrics": {"cvssMetricV31": [{"type": "Primary",
+                "cvssData": {"baseScore": 7.5, "baseSeverity": "HIGH", "vectorString": "CVSS:3.1/..."}}]},
+            "references": [{"url": "https://example.com"}],
+        }}]}
+    async def fake(url, **kw):
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+    monkeypatch.setattr(R, "_get_json", fake)
+    out = await R.recon_threat_recent(days=7, limit=20, severity=None)
+    assert out["items"][0]["id"] == "CVE-2026-123456"
+    assert out["items"][0]["cvss"]["severity"] == "HIGH"
+    assert out["items"][0]["cvss"]["base"] == 7.5
+    assert out["items"][0]["published"] == "2026-10-20"
+    assert out["rate_limited"] is True  # 无 key
+    R._cache.clear()
+
+
+async def test_threat_recent_invalid_severity(monkeypatch):
+    with pytest.raises(HTTPException) as ei:
+        await R.recon_threat_recent(severity="TOTAL")
+    assert ei.value.status_code == 400
+
+
+def test_format_date_handles_naive_and_z():
+    assert R._format_date("2026-10-20T00:16:40.150") == "2026-10-20"
+    assert R._format_date("2026-10-20T00:00:00Z") == "2026-10-20"
+    assert R._format_date(None) is None
+    assert R._format_date("garbage") == "garbage"

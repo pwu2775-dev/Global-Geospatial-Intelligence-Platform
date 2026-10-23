@@ -18,6 +18,7 @@ import {
   btcWallet, cveSearch, dnsLookup, ethWallet, ipIntel, sslCheck, whoisLookup,
   type DnsResult, type IpIntel, type WhoisResult,
 } from "../../api/recon";
+import ThreatIntelSection from "./ThreatIntelSection";
 
 const DNS_TYPES = ["A", "AAAA", "MX", "NS", "TXT", "CNAME", "SOA"];
 const SEVERITIES = [
@@ -568,6 +569,7 @@ export default function ReconPanel() {
       <SslTool />
       <CveTool />
       <WalletTool />
+      <ThreatIntelSection />
 
       {pinCount > 0 && (
         <div style={{ fontSize: 10, color: "var(--text-3)" }}>

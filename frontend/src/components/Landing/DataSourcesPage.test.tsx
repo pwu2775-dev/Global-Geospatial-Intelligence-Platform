@@ -196,6 +196,13 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/IHDI 仅 2010 年起有值/)).toBeTruthy();
   });
 
+  it("CISA KEV 登记了，且写明等于已在实际攻击中被利用、不等于全部漏洞", () => {
+    render(<DataSourcesPage />);
+    expect(screen.getByText("CISA KEV")).toBeTruthy();
+    expect(screen.getByText(/已在实际攻击中被利用/)).toBeTruthy();
+    expect(screen.getByText(/KEV 不等于全部漏洞/)).toBeTruthy();
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     render(<DataSourcesPage />);
     const buttons = screen.getAllByText("返回首页");

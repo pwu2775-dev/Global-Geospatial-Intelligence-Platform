@@ -29,7 +29,7 @@ import socket
 import ssl as ssl_mod
 import time
 from collections import OrderedDict, deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from cryptography import x509
@@ -682,6 +682,195 @@ async def recon_cve(
               "rate_limited": not nvd_key}
     _cache_put(key, result)
     return result
+
+
+# ── 网络威胁态势 OSINT（CISA KEV 已知被利用漏洞 + NVD 最近 CVE） ────────────────
+# 与上面的关键字检索 CVE（主动搜）互补：这里是「被动浏览最新/官方认定正被攻击利用的漏洞」。
+# 诚实口径：KEV 是 CISA 认定「已在实际攻击中被利用」的漏洞，不是全部漏洞；dueDate 是
+# 联邦机构修复截止而非通用 deadline；NVD 免密钥限流同 keywordSearch。
+
+_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+_KEV_TTL = 6 * 3600.0   # KEV 目录日更，缓存 6 小时
+
+
+def _format_date(s: str | None) -> str | None:
+    """把可能缺时区的日期补成可读短格式；解析失败原样返回。"""
+    if not s:
+        return None
+    t = str(s).strip()
+    # NVD published 形如 2026-10-15T00:16:40.150（无偏移，视作 UTC）
+    try:
+        dt = datetime.fromisoformat(t.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.strftime("%Y-%m-%d")
+    except ValueError:
+        return t[:10]
+
+
+@router.get("/threat/kev")
+async def recon_threat_kev(
+    days: int = Query(14, ge=1, le=730, description="只看最近 N 天内加入的条目"),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict:
+    """CISA 已知被利用漏洞（KEV）目录：官方认定正被实际攻击利用的漏洞清单。
+
+    返回：概览统计（总数、勒索关联数、法证分类数、近 N 天新增）+ 按 dateAdded 降序的
+    条目列表。诚实口径见模块 docstring。
+    """
+    key = "threat:kev"
+    hit = _cache_get(key, _KEV_TTL)
+    if hit is not None:
+        data = hit  # type: ignore[assignment]
+    else:
+        try:
+            r = await _get_json(_KEV_URL, timeout=30)
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f"CISA KEV 不可达：{e!r}"[:120]) from e
+        if r.status_code != 200:
+            raise HTTPException(502, f"CISA KEV 返回 {r.status_code}")
+        data = r.json()
+        _cache_put(key, data)
+
+    vulns = data.get("vulnerabilities") or []
+    now_ts = time.time()
+    cutoff = now_ts - days * 86400
+    recent: list[dict] = []
+    for v in vulns:
+        if not isinstance(v, dict) or not v.get("cveID"):
+            continue
+        added = v.get("dateAdded") or ""
+        in_window = False
+        try:
+            added_ts = datetime.fromisoformat(str(added)).replace(tzinfo=timezone.utc).timestamp()
+            in_window = added_ts >= cutoff
+        except ValueError:
+            in_window = True  # 解析失败不筛掉，仍需展示
+        if in_window:
+            due = v.get("dueDate")
+            due_overdue = None
+            try:
+                due_dt = datetime.fromisoformat(str(due)).replace(tzinfo=timezone.utc)
+                due_overdue = due_dt.timestamp() < now_ts
+            except (ValueError, TypeError):
+                due_overdue = None
+            recent.append({
+                "cve": v.get("cveID"),
+                "product": v.get("product"),
+                "vendor": v.get("vendorProject"),
+                "name": v.get("vulnerabilityName"),
+                "date_added": added,
+                "due_date": due,
+                "due_overdue": due_overdue,
+                "ransomware": v.get("knownRansomwareCampaignUse") == "Known",
+                "forensic_triage": v.get("forensicTriage") == "Yes",
+                "cwes": v.get("cwes") or [],
+                "description": v.get("shortDescription"),
+                "action": v.get("requiredAction"),
+                "notes": v.get("notes"),
+            })
+    # dateAdded 降序（字符串 ISO 日期可字典序比较，含时区后缀则退化到字符串序仍基本正确）
+    recent.sort(key=lambda x: x["date_added"] or "", reverse=True)
+    items = recent[:limit]
+    summary = {
+        "total": data.get("count") or len(vulns),
+        "ransomware_linked": sum(1 for v in vulns if v.get("knownRansomwareCampaignUse") == "Known"),
+        "forensic_triage": sum(1 for v in vulns if v.get("forensicTriage") == "Yes"),
+        "recent_count": len(recent),
+        "catalog_version": data.get("catalogVersion"),
+        "released": data.get("dateReleased"),
+    }
+    return {
+        "summary": summary,
+        "items": items,
+        "days": days,
+        "source": "CISA Known Exploited Vulnerabilities (KEV)",
+        "note": "KEV 是 CISA 认定「已在实际攻击中被利用」的漏洞，不代表全部漏洞；"
+                "dueDate 是联邦机构修复截止，非通用 deadline；勒索标记为 Known 的条目与已知勒索活动关联。",
+    }
+
+
+@router.get("/threat/recent")
+async def recon_threat_recent(
+    days: int = Query(7, ge=1, le=30, description="回溯最近 N 天发布的 CVE"),
+    limit: int = Query(20, ge=1, le=50),
+    severity: str | None = Query(None),
+) -> dict:
+    """NVD 最近 N 天新发布的 CVE（按发布日期窗口，非关键字）。免密钥限流同 /recon/cve。"""
+    sev = (severity or "").strip().upper()
+    if sev and sev not in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}:
+        raise HTTPException(400, "severity 须为 LOW/MEDIUM/HIGH/CRITICAL")
+
+    now = datetime.now(timezone.utc)
+    end = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    start = (now - timedelta(days=days)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+    nvd_key = key_store.active_value("nvd")
+    if not nvd_key:
+        now_m = time.monotonic()
+        while _nvd_hits and now_m - _nvd_hits[0] > 30:
+            _nvd_hits.popleft()
+        if len(_nvd_hits) >= 5:
+            raise HTTPException(429, "NVD 免密钥限流（5 次/30 秒），请稍后再试；"
+                                      "可在 .env 配 NVD_API_KEY 或在「密钥」面板手动填写解除")
+        _nvd_hits.append(now_m)
+
+    params: dict = {"pubStartDate": start, "pubEndDate": end, "resultsPerPage": limit}
+    if sev:
+        params["cvssV3Severity"] = sev
+
+    async def _call(api_key: str) -> httpx.Response:
+        return await _get_json(_NVD_URL, params=params, headers={"apiKey": api_key}, timeout=20)
+
+    try:
+        if nvd_key:
+            r = await request_with_rotation("nvd", _call)
+        else:
+            r = await _get_json(_NVD_URL, params=params, headers={}, timeout=20)
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"NVD 不可达：{e!r}"[:120]) from e
+    if r is None or r.status_code == 403:
+        raise HTTPException(429, "NVD 拒绝访问（限流），请稍后再试或配置 NVD_API_KEY")
+    if r.status_code != 200:
+        raise HTTPException(502, f"NVD 返回 {r.status_code}")
+
+    j = r.json()
+    items = []
+    for v in j.get("vulnerabilities") or []:
+        cve = v.get("cve") or {}
+        desc = ""
+        for d in cve.get("descriptions") or []:
+            if d.get("lang") == "en":
+                desc = d.get("value") or ""
+                break
+        score = sev_name = vector = None
+        for metric in ("cvssMetricV31", "cvssMetricV30"):
+            ms = (cve.get("metrics") or {}).get(metric) or []
+            if ms:
+                m = next((x for x in ms if x.get("type") == "Primary"), ms[0])
+                cd = m.get("cvssData") or {}
+                score = cd.get("baseScore")
+                sev_name = cd.get("baseSeverity")
+                vector = cd.get("vectorString")
+                break
+        items.append({
+            "id": cve.get("id"),
+            "published": _format_date(cve.get("published")),
+            "status": cve.get("vulnStatus"),
+            "description": desc,
+            "cvss": {"base": score, "severity": sev_name, "vector": vector},
+            "references": [x.get("url") for x in (cve.get("references") or [])[:5] if x.get("url")],
+        })
+    return {
+        "days": days,
+        "start": start, "end": end,
+        "total": j.get("totalResults", len(items)),
+        "items": items,
+        "rate_limited": not nvd_key,
+        "source": "NVD API 2.0",
+        "note": "最近 N 天新发布的 CVE；NVD 免密钥限流 5 次/30 秒，配置 NVD_API_KEY 后解除。"
+                "发布时间为 NVD 收录时间，非漏洞公开时间。",
+    }
 
 
 # ── 加密钱包 + OFAC 制裁地址比对 ─────────────────────────────────────────────
