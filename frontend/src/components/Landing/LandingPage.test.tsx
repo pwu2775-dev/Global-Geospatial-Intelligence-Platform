@@ -66,8 +66,10 @@ describe("Landing 能力条（增量维护：新增不能挤掉仍存在的能�
     expect(text).toContain("三维地球");
     expect(text).toContain("Cesium");
     expect(text).toContain("能源与资源");   // 第 12 张能力卡
+    expect(text).toContain("宏观实时态势");  // 第 13 张能力卡（实时页 + 情报流）
+    expect(text).toContain("实时情报流");
     expect(text).toContain("风场/海流/海浪粒子");
-    expect(view.container.querySelectorAll(".ggipl-cap").length).toBe(12);
+    expect(view.container.querySelectorAll(".ggipl-cap").length).toBe(13);
   });
 });
 

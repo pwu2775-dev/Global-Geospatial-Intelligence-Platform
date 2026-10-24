@@ -157,6 +157,16 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
+    icon: "osint", title: "宏观实时情报流（新闻 RSS）",
+    items: [
+      { name: "GDELT DOC 2.0", note: "按主题词机器筛选的全球新闻标题（约 5 秒/次限流，被限流时回退最近一次成功结果并明确标注「限流」，不写成「没有事件」）。**机器筛选、未经人工核实，发布时间仅 15 分钟粒度**" },
+      { name: "UN News RSS", note: "联合国官方新闻稿，免密钥，发布时间精确到分" },
+      { name: "半岛电视台 RSS", note: "综合新闻（含体育/社会等非安全类内容），免密钥" },
+      { name: "Hacker News RSS", note: "科技/工程社区热点，免密钥；归类为「科技」，不是安全情报" },
+      { name: "宏观实时计数与情报流", note: "`/api/v1/macro/live` 与 `/api/v1/macro/live/feed`：航班/船舶为站网观测值非全量；日级指标各自标报告日期、非实时成交；各源时间窗不同（低频源 7–30 天，避免被地震淹没）" },
+    ],
+  },
+  {
     icon: "camera", title: "监控画面",
     items: [
       { name: "多国交通局静态快照", note: "约 14 个信源，含港澳/加州/NSW/安大略 511/不列颠哥伦比亚 DriveBC/卡尔加里等" },

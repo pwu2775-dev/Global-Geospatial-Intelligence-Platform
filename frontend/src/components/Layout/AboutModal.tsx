@@ -12,7 +12,8 @@ const SOURCE_GROUPS: { title: string; items: string[] }[] = [
   { title: "航空", items: ["OpenSky Network", "adsb.lol", "airplanes.live", "VATSIM", "LiveATC", "adsbdb"] },
   { title: "海事", items: ["AISStream.io", "IMF PortWatch", "海图航标 (seamarks)"] },
   { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GOES / Himawari 静止卫星 (NASA GIBS)", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "USGS 地震", "Smithsonian 火山"] },
-  { title: "人道 / 冲突 / 情报", items: ["ACLED", "ReliefWeb", "WHO", "GDELT", "DeepStateMap", "台湾国防部通报 (Median Monitor)", "OONI", "NVD", "OFAC 制裁清单"] },
+  { title: "人道 / 冲突 / 情报", items: ["ACLED", "ReliefWeb", "WHO", "GDELT", "DeepStateMap", "台湾国防部通报 (Median Monitor)", "OONI", "NVD", "CISA KEV", "abuse.ch", "OFAC 制裁清单"] },
+  { title: "新闻 RSS（宏观实时情报流）", items: ["UN News", "半岛电视台", "Hacker News", "GDELT 主题筛选"] },
   { title: "交通与能源", items: ["Digitraffic", "CityBikes", "OSRM 路由", "OSIRIS / OpenInfraMap 电网"] },
   { title: "经济", items: ["FRED", "EIA", "美国财政部", "World Bank", "UN Comtrade"] },
   { title: "航天与广电", items: ["CelesTrak", "The Space Devs", "Radio-Browser", "iptv-org", "Shoutcast"] },
@@ -55,6 +56,12 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
             探索地形和城市建筑，追踪飞机、船舶与在轨航天器。
             你也可以关注城市的当地时间与天气、收听广播，
             或连接自己的 ADS-B / AIS 接收机，将本地观测融入地图。
+          </p>
+          <p style={{ margin: "10px 0 0" }}>
+            宏观工作台的「实时」子页把跨领域脉搏集中到一屏：全球/指定范围的在线航班与船舶、
+            近实时灾害与断网，以及金融市场、能源与漏洞威胁等日级指标，并附一条按时间倒序的
+            <strong>实时情报流</strong>（新闻 / 科技 / 灾害 / 健康 / 自然 / 地震 / 断网 / 漏洞）。
+            其中新闻条目为<strong>机器筛选、未经人工核实</strong>，各项计数也不代表严重程度或风险等级。
           </p>
         </div>
 

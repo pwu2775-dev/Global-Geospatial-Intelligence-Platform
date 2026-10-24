@@ -303,6 +303,7 @@ export const ICON: Record<string, string> = {
   economy: "M4 21 V11 M10 21 V5 M16 21 V14 M22 21 H2",
   broadcast: "M12 22 V13 M8.5 16.3 a5 5 0 0 1 7 0 M5 12.8 a10 10 0 0 1 14 0 M1.5 9.3 a15 15 0 0 1 21 0 M12 13 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
   globe: "M12 12 m-9 0 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0 M3 12 H21 M12 3 C8 7 8 17 12 21 M12 3 C16 7 16 17 12 21",
+  pulse: "M2 12 H6 L9 5 L13 19 L16 12 H22",
   energy: "M13 2 L4 14 H11 L10 22 L20 9 H13 Z",
 };
 
@@ -312,6 +313,7 @@ const FEATURES: { icon: string; title: string; desc: string }[] = [
   { icon: "conflict", title: "冲突与安全", desc: "战线态势 · 冲突区 · 台海周边军事活动(国防部通报) · 军事设施 · 僵尸网络 C2" },
   { icon: "weather", title: "气象与环境", desc: "风场/海流/海浪粒子 · 降水 · 静止卫星云图 · 台风与历史检索 · 模式探空 · 机场实测气象 / SIGMET · NDBC 浮标实测 · 全球气候 · 空气质量 · 官方预警" },
   { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索 · 监控画面(交通摄像头+公开直播) · 街景影像 · 众包三维模型" },
+  { icon: "pulse", title: "宏观实时态势", desc: "跨领域脉搏：全球航班/船舶秒级 · 地震/气旋/火点/断网分钟级 · 纳指/国债/债务/原油/KEV 日级 · 实时情报流(新闻/科技/灾害/健康/自然/地震/断网/漏洞)可筛选并可定位" },
   { icon: "sim", title: "灾害与事件推演", desc: "核打击 · 地震 · 洪水 · 海啸 · 野火 · 风暴" },
   { icon: "tools", title: "专业测量与分析", desc: "战术标绘(军标/路径/选区) · 测距测面 · 密度/覆盖/视域分析 · 城市热环境估算 · 地形剖面 · 分层设色地形 · 雨滴流向(流路+流经水体分析) · 太阳直射点 · OSM 查询" },
   { icon: "recon", title: "网络情报 RECON", desc: "DNS/IP 情报 · WHOIS/SSL · CVE 检索 · 加密钱包追踪" },
@@ -438,7 +440,7 @@ export default function LandingPage() {
             <h1 className="ggipl-h1 ggipl-rise ggipl-d1">全球地理空间<span className="ggipl-live">情报平台</span></h1>
             <div className="ggipl-h1sub ggipl-rise ggipl-d1">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · 无需登录</div>
             <p className="ggipl-lede ggipl-rise ggipl-d2">
-              汇聚航空、海事、航天、能源、气象、冲突与开源情报，在一张可交互的全球地图上呈现世界的联系与变化。追踪飞机、船舶与在轨航天器，探索地形、城市与基础设施，在平面地图和三维地球之间切换视角。结合测量、标绘、历史回放与情景推演，从全球态势深入到每一个地点的细节。
+              汇聚航空、海事、航天、能源、气象、冲突与开源情报，在一张可交互的全球地图上呈现世界的联系与变化。追踪飞机、船舶与在轨航天器，探索地形、城市与基础设施，在平面地图和三维地球之间切换视角。结合测量、标绘、历史回放与情景推演，从全球态势深入到每一个地点的细节；宏观工作台的「实时」页还把航班与船舶、灾害与断网、金融与漏洞等跨领域脉搏集中到一屏，并附一条可筛选、可定位的多源实时情报流（其中的新闻为机器筛选、未经人工核实）。
             </p>
             <div className="ggipl-actions ggipl-rise ggipl-d2">
               <button className="ggipl-btn" onClick={() => setView("map")}>
