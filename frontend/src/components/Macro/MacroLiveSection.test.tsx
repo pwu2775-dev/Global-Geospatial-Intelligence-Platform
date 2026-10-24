@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import MacroLiveSection, { viewportBbox } from "./MacroLiveSection";
+import MacroLiveSection, { RollingNumber, viewportBbox } from "./MacroLiveSection";
 import { fetchMacroLive, type MacroLiveCount, type MacroLiveDaily, type MacroLiveResponse } from "../../api/macroLive";
 
 const mapState = vi.hoisted(() => ({ longitude: 10, latitude: 20, zoom: 5 }));
@@ -147,5 +147,54 @@ describe("MacroLiveSection", () => {
     vi.mocked(fetchMacroLive).mockRejectedValue(new Error("boom"));
     render(<MacroLiveSection />);
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+describe("RollingNumber 数字滚动", () => {
+  const stubFrames = () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.push(cb); return frames.length; });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    return frames;
+  };
+
+  it("首次渲染直接显示目标值，不做从 0 起跳", () => {
+    stubFrames();
+    render(<RollingNumber value={7907} />);
+    expect(screen.getByText("7,907")).toBeTruthy();
+  });
+
+  it("数值变化时从旧值滚动到新值，收尾严格等于目标值", () => {
+    const frames = stubFrames();
+    let clockMs = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clockMs);
+    const { rerender } = render(<RollingNumber value={100} />);
+    expect(screen.getByText("100")).toBeTruthy();
+
+    rerender(<RollingNumber value={200} />);
+    expect(frames.length).toBeGreaterThan(0);
+
+    // 动画进行中：显示值介于旧值与新值之间（而不是直接跳到 200）
+    clockMs = 310;                      // 约 620ms 的一半
+    act(() => { frames.shift()!(clockMs); });
+    const mid = Number(screen.getByText(/^\d/).textContent!.replace(/,/g, ""));
+    expect(mid).toBeGreaterThan(100);
+    expect(mid).toBeLessThan(200);
+
+    // 超过时长后收尾精确落到目标值
+    clockMs = 2000;
+    act(() => { frames.shift()!(clockMs); });
+    expect(screen.getByText("200")).toBeTruthy();
+  });
+
+  it("数值不变时不启动动画；缺失值显示 — 而不是 0", () => {
+    const frames = stubFrames();
+    const { rerender } = render(<RollingNumber value={50} />);
+    rerender(<RollingNumber value={50} />);
+    expect(frames.length).toBe(0);
+
+    rerender(<RollingNumber value={null} />);
+    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.queryByText("0")).toBeNull();
   });
 });

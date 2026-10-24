@@ -122,6 +122,15 @@
 - 日级卡片用 `mini_history` 画同样的 `Sparkline`，并显示日涨跌（红涨绿跌）与报告日。
 - 注释保留「会话内采样 N 点 · 最近 30 分钟 · 观测值非全量」。
 
-### 8.4 验证
+### 8.4 数字滚动过渡（2026-10-25）
 
-后端 `test_macro_live.py` 4 项（含 daily 分组字段、单源失败降级）；前端 `MacroLiveSection.test.tsx` 7 项（含「每个指标都有 sparkline」「日级涨跌符号」「unconfigured 不写 0」）。
+数字更新时不再瞬间跳变：`RollingNumber` 用 `requestAnimationFrame` + easeOutCubic 在约 620 ms 内从**当前显示值**滚到新值。
+
+- 首次渲染、数值未变、缺失值（`null`）**不做动画**直接显示——首屏不会从 0 起跳，缺失仍是 `—`，绝不写 0；
+- 动画中途再次变化时从当前显示值续滚，不跳回上一目标值；卸载/重渲染取消上一帧，避免叠加与泄漏；
+- 遵循 `prefers-reduced-motion: reduce`，用户要求减少动态效果时直接到位；
+- 动画只是视觉过渡，收尾强制落到权威值（严格相等）；计数按整数、日级指标保留小数格式化。
+
+### 8.5 验证
+
+后端 `test_macro_live.py` 4 项（含 daily 分组字段、单源失败降级）；前端 `MacroLiveSection.test.tsx` 10 项（含「每个指标都有 sparkline」「日级涨跌符号」「unconfigured 不写 0」，以及 RollingNumber 的「首屏不跳」「中途插值」「收尾严格等于目标」「不变不启动动画」「null 显示 —」）。

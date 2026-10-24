@@ -24,6 +24,85 @@ const clock = (seconds: number) => {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 };
 const numberText = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("zh-CN");
+/** 计数值（航班/船舶/事件次数）按整数滚动显示。 */
+const countNumberText = (value: number | null) => value == null ? "—" : Math.round(value).toLocaleString("zh-CN");
+/** 日级指标保留小数（指数、利率、油价）。 */
+const dailyNumberText = (value: number | null) =>
+  value == null ? "—" : value.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
+
+/** 数字滚动时长（毫秒）。 */
+const ROLL_MS = 620;
+
+/**
+ * 数值变化时从旧值滚动到新值的数字。
+ *
+ *  · 首次渲染、缺失值、或用户开启「减少动态效果」时**直接显示**，不做动画；
+ *  · 动画中途再次变化时，从**当前显示值**继续滚动，不跳回上一次的目标值；
+ *  · 组件卸载 / 值变化时取消上一帧回调，避免泄漏与叠加。
+ *
+ * 只做视觉过渡：传入的 value 始终是权威值，动画结束后显示值与之严格相等。
+ */
+export function RollingNumber({
+  value,
+  format = numberText,
+}: {
+  value: number | null;
+  format?: (v: number | null) => string;
+}) {
+  const [shown, setShown] = useState<number | null>(value);
+  const shownRef = useRef<number | null>(value);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const cancel = () => {
+      if (rafRef.current != null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+    };
+    cancel();
+
+    // 缺失、非有限值：直接落到缺失态（不伪造 0）
+    if (value == null || !Number.isFinite(value)) {
+      shownRef.current = null;
+      setShown(null);
+      return cancel;
+    }
+
+    const from = shownRef.current;
+    // 首次渲染或数值未变：不做动画，直接到位
+    if (from == null || from === value || typeof window === "undefined") {
+      shownRef.current = value;
+      setShown(value);
+      return cancel;
+    }
+
+    const reduced = typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || typeof requestAnimationFrame !== "function") {
+      shownRef.current = value;
+      setShown(value);
+      return cancel;
+    }
+
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ROLL_MS);
+      const eased = 1 - Math.pow(1 - t, 3);          // easeOutCubic
+      const current = from + (value - from) * eased;
+      shownRef.current = current;
+      setShown(current);
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(step);
+      } else {
+        shownRef.current = value;                     // 收尾严格落到权威值
+        setShown(value);
+        rafRef.current = null;
+      }
+    };
+    rafRef.current = requestAnimationFrame(step);
+    return cancel;
+  }, [value]);
+
+  return <>{format(shown)}</>;
+}
 
 /** 日涨跌文本：红涨绿跌（A 股/国内习惯），缺失显示 —。 */
 function changeText(pct: number | null | undefined): string {
@@ -225,7 +304,7 @@ export default function MacroLiveSection() {
             <span style={{ color: "var(--faint)", fontSize: ".6em", whiteSpace: "nowrap" }}>{c.group === "second" ? "秒级" : "分钟级"}</span>
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: ".22em", margin: ".3em 0 .18em", fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: "1.85em", fontWeight: 600, letterSpacing: "-.04em", fontVariantNumeric: "tabular-nums" }}>
-            {numberText(c.value)}{c.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".4em", fontWeight: 400, letterSpacing: 0, color: "var(--muted)" }}>{c.unit}</small>}
+            <span data-testid={`macro-live-value-${c.id}`}><RollingNumber value={c.value} format={countNumberText} /></span>{c.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".4em", fontWeight: 400, letterSpacing: 0, color: "var(--muted)" }}>{c.unit}</small>}
           </div>
           {unavailable && <div style={{ color: c.status === "failed" ? "var(--red)" : "var(--gold)", fontSize: ".68em" }}>{unavailable}</div>}
           {c.id === "flights" && (c.airborne != null || c.on_ground != null) && <div style={{ color: "var(--muted)", fontSize: ".68em" }}>空中 {numberText(c.airborne)} / 地面 {numberText(c.on_ground)}</div>}
@@ -251,7 +330,7 @@ export default function MacroLiveSection() {
             <article className="panel" data-testid={`macro-live-daily-${d.id}`} key={d.id} style={{ padding: ".65em .7em", minWidth: 0 }}>
               <div style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{d.label}</div>
               <div style={{ display: "flex", alignItems: "baseline", gap: ".22em", margin: ".28em 0 .15em", fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: "1.55em", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-                {numberText(d.value)}{d.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".42em", fontWeight: 400, color: "var(--muted)" }}>{d.unit}</small>}
+                <span data-testid={`macro-live-daily-value-${d.id}`}><RollingNumber value={d.value} format={dailyNumberText} /></span>{d.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".42em", fontWeight: 400, color: "var(--muted)" }}>{d.unit}</small>}
               </div>
               {unavailable && <div style={{ color: d.status === "failed" ? "var(--red)" : "var(--gold)", fontSize: ".66em" }}>{unavailable}</div>}
               {d.value != null && (
