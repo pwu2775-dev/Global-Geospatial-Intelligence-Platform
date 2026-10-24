@@ -12,6 +12,7 @@ from app.api.v1.broadcast import router as broadcast_router
 from app.api.v1.earthquake_simulation import router as earthquake_simulation_router
 from app.api.v1.economy import router as economy_router
 from app.api.v1.macro import router as macro_router
+from app.api.v1.macro_live import router as macro_live_router
 from app.api.v1.livelihood import router as livelihood_router
 from app.api.v1.production import router as production_router
 from app.api.v1.production_unido import router as production_unido_router
@@ -85,6 +86,7 @@ api_v1_router.include_router(hf_router)
 api_v1_router.include_router(humanitarian_router)
 api_v1_router.include_router(economy_router)
 api_v1_router.include_router(macro_router)
+api_v1_router.include_router(macro_live_router)
 api_v1_router.include_router(livelihood_router)
 api_v1_router.include_router(production_router)
 api_v1_router.include_router(production_unido_router)

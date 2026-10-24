@@ -1,0 +1,47 @@
+import apiClient from "./client";
+
+export interface MacroLiveCount {
+  id: string;
+  label: string;
+  unit: string;
+  group: "second" | "minute";
+  source: string;
+  coverage: string;
+  method: string;
+  status: "ok" | "failed" | "unconfigured";
+  value: number | null;
+  airborne?: number | null;
+  on_ground?: number | null;
+  by_type?: Record<string, number>;
+  observed_at?: number | null;
+  note?: string | null;
+}
+
+/** 日级以内指标（金融市场/能源/网络），带日变化与迷你趋势。 */
+export interface MacroLiveDaily {
+  id: string;
+  label: string;
+  unit: string;
+  source: string;
+  value: number | null;
+  change_pct: number | null;
+  date: string | null;
+  status: "ok" | "failed" | "unconfigured";
+  mini_history: { date: string; value: number | null }[];
+}
+
+export interface MacroLiveResponse {
+  generated_at: number;
+  scope: "global" | "bbox";
+  bbox: number[] | null;
+  counts: MacroLiveCount[];
+  daily: MacroLiveDaily[];
+  note: string;
+}
+
+export const fetchMacroLive = (bbox?: [number, number, number, number], signal?: AbortSignal) =>
+  apiClient.get<MacroLiveResponse>("/macro/live", {
+    params: { bbox: bbox ? bbox.join(",") : undefined },
+    signal,
+    timeout: 45000,
+  }).then(r => r.data);

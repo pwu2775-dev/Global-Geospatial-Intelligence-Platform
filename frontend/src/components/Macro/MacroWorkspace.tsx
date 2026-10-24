@@ -8,6 +8,7 @@ import { useMapStore } from "../../store/mapStore";
 import { Flag, formatMetric, exportMacro } from "./macroUi";
 import MacroCountryFilters from "./MacroCountryFilters";
 import MacroRisks from "./MacroRisks";
+import MacroLiveSection from "./MacroLiveSection";
 import MacroOrganizations from "./MacroOrganizations";
 import LivelihoodWorkspace from "./LivelihoodWorkspace";
 import HdiCard from "./HdiCard";
@@ -17,7 +18,7 @@ import { MacroCompareChart } from "./MacroCharts";
 import { CLIMATE_THEME_CSS } from "../Climate/charts/common";
 
 export type MacroDestination = "economy" | "aircraft" | "ships" | "power" | "weather" | "analysis";
-const pages: [MacroPage, string, typeof Globe2][] = [["overview", "总览", LayoutGrid], ["region", "地区", MapPinned], ["compare", "对比", Scale], ["trend", "趋势", ChartSpline], ["watch", "关注", Bookmark], ["organizations", "组织", Globe2], ["risks", "风险", Activity], ["livelihood", "民生", Globe2], ["live", "实时", Activity]];
+const pages: [MacroPage, string, typeof Globe2][] = [["overview", "总览", LayoutGrid], ["region", "地区", MapPinned], ["live", "实时", Activity], ["compare", "对比", Scale], ["trend", "趋势", ChartSpline], ["watch", "关注", Bookmark], ["organizations", "组织", Globe2], ["risks", "风险", Activity], ["livelihood", "民生", Globe2]];
 const fallbackIndicators: MacroIndicator[] = [
   { id: "gdp", label: "经济规模 · GDP", unit: "美元", description: "现价美元，年度统计" },
   { id: "gdp_per_capita", label: "人均 GDP", unit: "USD/人", description: "现价美元，世界银行直接发布" },
@@ -166,7 +167,7 @@ export default function MacroWorkspace({ onNavigate }: { onNavigate: (tab: Macro
         {page === "region" && <div className="profile-grid"><section className="panel"><table className="data-table"><thead><tr><th>指标</th><th>数值 / 单位</th><th>报告期</th></tr></thead><tbody>{indicators.map(i => { const m = snapshot?.metrics[i.id]; return <tr key={i.id} title={m?.note ?? i.description}><td>{i.label}</td><td>{formatMetric(m?.value, m?.unit ?? i.unit)} {["%", "‰"].includes(m?.unit ?? i.unit) ? "" : m?.unit ?? i.unit}</td><td>{m?.period ?? (snapshot ? "—" : "加载中…")}</td></tr>; })}</tbody></table><div className="panel-footer">{snapshot ? Object.values(snapshot.metrics).map(m => m.note).filter((v, i, arr) => arr.indexOf(v) === i).join(" ") : "正在加载地区画像…"}</div></section><section className="panel"><div className="panel-head"><div className="panel-title"><MapPinned size="1.2em" />地图与专业入口</div></div><div className="chart-wrap"><div className="detail-hero"><Flag country={active} /><div><h3>{active.name}</h3><p>{active.code} · 国家/经济体</p></div></div><div className="compare-controls"><button className="btn primary" disabled={active.lon == null || active.lat == null} title={active.lon == null || active.lat == null ? "信源未提供定位坐标" : "定位到信源提供的首都/参考坐标"} onClick={() => { if (active.lon != null && active.lat != null) locate(active.lon, active.lat, country === "WLD" ? 1 : 4); }}>定位地图</button><button className={`btn ${watch.includes(country) ? "active" : ""}`} onClick={() => useMacroStore.getState().toggleWatch(country)}><Bookmark size="1em" />{watch.includes(country) ? "取消关注" : "加入关注"}</button>{([["economy", "经济", TrendingUp], ["aircraft", "航空", Plane], ["ships", "海事", Ship], ["power", "能源", Zap], ["analysis", "分析", Activity]] as const).map(([tab, name, Icon]) => <button key={tab} className="btn" onClick={() => onNavigate(tab)}><Icon size="1em" />{name}详情</button>)}</div><p className="macro-message">来源：World Bank WDI。航空按注册承运人归属；集装箱以 TEU 计量。具体机场/港口统计可进入专业面板查询。</p></div></section></div>}
         {page === "compare" && <CompareView countries={countries} candidateCountries={candidateCountries} indicators={indicators} year={year} refresh={refresh} />}
         {page === "trend" && <><div className="context"><div><h2>{active.name} · 趋势观察</h2><p>年度原始序列、基期指数与缺失期</p></div></div><SeriesView country={country} countries={countries} candidateCountries={candidateCountries} allowCompare indicators={indicators} refresh={refresh} selectedIndicator={trendIndicator} onIndicatorChange={setTrendIndicator} selectedPeriod={year === "latest" ? null : year} onSelectPeriod={setYear} /></>}
-        {page === "live" && <section className="panel"><div className="panel-head"><div className="panel-title"><Activity size="1.1em" />实时宏观态势</div><span className="hint">待建设</span></div><p className="macro-message">此页面预留给实时宏观态势，功能正在规划中。</p></section>}
+        {page === "live" && <MacroLiveSection />}
         {page === "livelihood" && <LivelihoodWorkspace country={country} countries={livelihoodCompare} candidateCountries={candidateCountries} year={year} refreshKey={refresh} onSelectCountry={select} />}
         {page === "risks" && <MacroRisks country={country} countries={countries} refreshKey={refresh} onLocate={locate} onNavigate={() => onNavigate("analysis")} />}
         {page === "organizations" && <MacroOrganizations year={year} refreshKey={refresh} supportedCountryCodes={countries.map(c => c.code)} onSelectCountry={select} />}
