@@ -10,6 +10,7 @@
  * 视觉语言沿用登录页：近黑背景、等宽字体 HUD、白/磷光绿强调色、线框 SVG 图标。
  */
 
+import { useState } from "react";
 import { useUIStore } from "../../store/uiStore";
 import { ICON } from "./LandingPage";
 
@@ -26,6 +27,23 @@ const EXTRA_ICON: Record<string, string> = {
 };
 
 interface SourceItem { name: string; note: string }
+
+/**
+ * 说明文字里的 `**强调**` 渲染成真正的粗体。
+ * 这些说明本来就是纯文本长句，之前把星号原样打出来既难扫读又显得杂乱。
+ */
+function NoteText({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.length > 4 && part.startsWith("**") && part.endsWith("**")
+          ? <strong key={i} style={{ fontWeight: 600, color: "var(--text-1)" }}>{part.slice(2, -2)}</strong>
+          : <span key={i}>{part}</span>,
+      )}
+    </>
+  );
+}
 /** 短分类叠放到另一个分类的格子里（键=被叠放者，值=宿主），填掉网格因某一列特别高而留下的空白 */
 const STACK_UNDER: Record<string, string> = { "行政区划 / 地名 / 地质": "监控画面" };
 
@@ -143,7 +161,8 @@ const CATEGORIES: SourceCategory[] = [
       { name: "NASA FIRMS", note: "VIIRS 近实时活动火点" },
       { name: "USGS", note: "24 小时地震目录" },
       { name: "Smithsonian 全新世火山计划", note: "全球火山静态目录" },
-      { name: "GDELT", note: "全球新闻地理事件（24h）" },
+      { name: "GDELT", note: "全球新闻地理事件（24h）；另供实时情报流的**标题**条目（主题词机器筛选，约 5 秒/次限流，限流时标「限流」而非「无事件」，**未经人工核实**）" },
+      { name: "UN News / 半岛电视台 / Hacker News", note: "免密钥 RSS 新闻，供实时情报流；Hacker News 归「科技」类，半岛电视台含体育/社会等非安全内容" },
       { name: "RainViewer", note: "近实时降水雷达" },
       { name: "abuse.ch", note: "已定位的活跃僵尸网络 C2 服务器" },
       { name: "OONI", note: "国家级网络干预测量聚合" },
@@ -154,16 +173,6 @@ const CATEGORIES: SourceCategory[] = [
       { name: "Element 84 Earth Search", note: "Sentinel-2 逐场景采集目录（STAC）" },
       { name: "INPE Brazil Data Cube", note: "CBERS-4A/WPM 逐场景目录，覆盖南美洲" },
       { name: "Vantor Open Data（原 Maxar）", note: "策展式灾害事件影像目录，CC BY-NC 4.0" },
-    ],
-  },
-  {
-    icon: "osint", title: "宏观实时情报流（新闻 RSS）",
-    items: [
-      { name: "GDELT DOC 2.0", note: "按主题词机器筛选的全球新闻标题（约 5 秒/次限流，被限流时回退最近一次成功结果并明确标注「限流」，不写成「没有事件」）。**机器筛选、未经人工核实，发布时间仅 15 分钟粒度**" },
-      { name: "UN News RSS", note: "联合国官方新闻稿，免密钥，发布时间精确到分" },
-      { name: "半岛电视台 RSS", note: "综合新闻（含体育/社会等非安全类内容），免密钥" },
-      { name: "Hacker News RSS", note: "科技/工程社区热点，免密钥；归类为「科技」，不是安全情报" },
-      { name: "宏观实时计数与情报流", note: "`/api/v1/macro/live` 与 `/api/v1/macro/live/feed`：航班/船舶为站网观测值非全量；日级指标各自标报告日期、非实时成交；各源时间窗不同（低频源 7–30 天，避免被地震淹没）" },
     ],
   },
   {
@@ -262,6 +271,11 @@ function GgipMark() {
 
 export default function DataSourcesPage() {
   const setView = useUIStore((s) => s.setView);
+  // 说明文字是高度主因：默认只列信源名称，需要时再展开覆盖/授权/限制说明
+  const [showNotes, setShowNotes] = useState(false);
+  const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
+  const isOpen = (name: string) => !!openNotes[name];
+  const toggleNote = (name: string) => setOpenNotes((prev) => ({ ...prev, [name]: !prev[name] }));
 
   return (
     <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-body)" }}>
@@ -288,6 +302,13 @@ export default function DataSourcesPage() {
                 灾害推演模块（核打击/地震/洪水/海啸/野火/风暴）基于公开发表的效应标度律自行计算，
                 外部数据源均为增强项，不是前置依赖。各数据源遵循其自身许可条款，二次使用前请自行核实。
               </p>
+              <button
+                className="ggipsrc-toggle"
+                onClick={() => setShowNotes((v) => !v)}
+                aria-pressed={showNotes}
+              >
+                {showNotes ? "隐藏来源说明" : "显示来源说明"}
+              </button>
             </div>
             <GgipMark />
           </div>
@@ -306,12 +327,36 @@ export default function DataSourcesPage() {
                         <h2>{c.title}</h2>
                       </div>
                       <ul className="ggipsrc-list">
-                        {c.items.map((it) => (
-                          <li key={it.name}>
-                            <span className="ggipsrc-name">{it.name}</span>
-                            <span className="ggipsrc-note">{it.note}</span>
-                          </li>
-                        ))}
+                        {c.items.map((it) => {
+                          if (!showNotes) {
+                            return (
+                              <li key={it.name}>
+                                <span className="ggipsrc-name">{it.name}</span>
+                              </li>
+                            );
+                          }
+                          const long = it.note.length > 46;
+                          const open = isOpen(it.name);
+                          return (
+                            <li key={it.name}>
+                              <span className="ggipsrc-name">{it.name}</span>
+                              <span
+                                className={`ggipsrc-note${long && !open ? " is-clamped" : ""}`}
+                                title={long ? it.note.replace(/\*\*/g, "") : undefined}
+                                role={long ? "button" : undefined}
+                                tabIndex={long ? 0 : undefined}
+                                aria-expanded={long ? open : undefined}
+                                onClick={long ? () => toggleNote(it.name) : undefined}
+                                onKeyDown={long ? (e) => {
+                                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleNote(it.name); }
+                                } : undefined}
+                                style={long ? { cursor: "pointer" } : undefined}
+                              >
+                                <NoteText text={it.note} />
+                              </span>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </section>
                   ))}
@@ -403,6 +448,15 @@ const SOURCES_CSS = `
 .ggipsrc-list li { display: flex; flex-direction: column; gap: 2px; }
 .ggipsrc-name { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
 .ggipsrc-note { font-size: 10.5px; line-height: 1.55; color: var(--text-dim); }
+/* 长说明默认收两行：点条目或「展开全部说明」看完整口径，避免整页被文字撑长 */
+.ggipsrc-note.is-clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ggipsrc-toggle {
+  -webkit-appearance: none; appearance: none; font: inherit; cursor: pointer;
+  margin-top: 12px; padding: 5px 12px; font-size: 11px; letter-spacing: .06em;
+  background: none; border: 1px solid var(--border-strong); color: var(--text-secondary);
+  transition: border-color .15s, color .15s;
+}
+.ggipsrc-toggle:hover { border-color: var(--live); color: var(--live); }
 
 .ggipsrc-footnote { max-width: 760px; margin-top: clamp(28px, 5vh, 48px); }
 .ggipsrc-footnote p { font-size: 11px; line-height: 1.8; color: var(--text-muted); }

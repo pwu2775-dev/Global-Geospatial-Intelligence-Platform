@@ -10,6 +10,13 @@ vi.mock("../../store/uiStore", () => ({
 
 import DataSourcesPage from "./DataSourcesPage";
 
+/** 说明默认收起（页面才不会太长）：需要断言说明文字的用例先展开 */
+function renderWithNotes() {
+  const view = render(<DataSourcesPage />);
+  fireEvent.click(screen.getByText("显示来源说明"));
+  return view;
+}
+
 describe("DataSourcesPage", () => {
   afterEach(() => {
     cleanup();
@@ -17,7 +24,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("渲染标题、品牌标记与至少覆盖航空/海事/气象/OSINT 几个既有功能领域的分类", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("数据源与覆盖")).toBeTruthy();
     // 品牌标：复用现成的官方图标资源，而不是另画一版
     const mark = document.querySelector("img.ggipsrc-mark");
@@ -30,13 +37,13 @@ describe("DataSourcesPage", () => {
   });
 
   it("每个数据源条目都有名称和说明文字，不是只有名字的空壳", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("OpenSky Network")).toBeTruthy();
     expect(screen.getByText(/实时 ADS-B 位置/)).toBeTruthy();
   });
 
   it("AWC 航空气象登记了实测飞行类别与 SIGMET，并写明口径与局限", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText(/Aviation Weather Center/)).toBeTruthy();
     // 不得把聚合方说成原始签发方；不得暗示会自行推算缺失类别
     expect(screen.getByText(/AWC 只是聚合方/)).toBeTruthy();
@@ -45,7 +52,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("登记了 EUROCONTROL 与 UN/LOCODE，并写明 IFR 口径与坐标覆盖率的真实局限", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText(/EUROCONTROL（欧洲航空安全组织）AIU/)).toBeTruthy();
     // IFR 不是子集关系，这一点必须写出来
     expect(screen.getByText(/不构成子集关系/)).toBeTruthy();
@@ -58,7 +65,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("能源类新增信源都登记了，且写明各自的推算性质与未接入状态", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("Our World in Data 全球能源数据集")).toBeTruthy();
     // OWID 表里混着聚合实体，这一点必须写出来
     expect(screen.getByText(/不当作国家/)).toBeTruthy();
@@ -77,7 +84,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("三维 Cesium 原型用到的数据源都登记了（含诚实的局限说明），已有的 Mapterhorn/AWS 条目仍在", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     // 既有，不能被挤掉
     expect(screen.getByText("Mapterhorn 地形瓦片")).toBeTruthy();
     expect(screen.getByText("AWS Terrain Tiles（Mapzen Terrarium）")).toBeTruthy();
@@ -95,7 +102,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("三个新免密钥源都登记了，且各写明地域/口径/非实时局限", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     // 芬兰 AIS：仅芬兰经济区，不是全球
     expect(screen.getByText("Digitraffic 芬兰 AIS")).toBeTruthy();
     expect(screen.getByText(/仅芬兰经济区、不是全球/)).toBeTruthy();
@@ -110,7 +117,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("Eurostat 与 UNCTAD 登记了，且写明非实时/基准口径", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("Eurostat 航空统计")).toBeTruthy();
     expect(screen.getByText("Eurostat 海运统计")).toBeTruthy();
     expect(screen.getByText(/季度数据滞后约 10 个月、年度约 16 个月/)).toBeTruthy();
@@ -121,7 +128,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("GADM / WorldPop / GHSL / Census 登记了，且写明各自局限", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     // GADM：不构成官方领土主张（与 OpenCage 的同名词句分开断言，取 GADM 专属措辞）
     expect(screen.getByText("GADM")).toBeTruthy();
     expect(screen.getByText(/边界系第三方整理，不构成官方领土主张/)).toBeTruthy();
@@ -139,7 +146,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("UCDP 冲突事件库登记了，且写明死亡阈值与估计口径", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText(/UCDP（乌普萨拉冲突数据计划）/)).toBeTruthy();
     expect(screen.getByText(/仅收录达死亡阈值的冲突/)).toBeTruthy();
     expect(screen.getByText(/死亡数是 UCDP 估计、可能修订/)).toBeTruthy();
@@ -147,7 +154,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("Argo / GBIF / NWIS 登记了，且写明各自的实测口径与局限", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     // Argo：水下剖面、非实时船位
     expect(screen.getByText("Argo 海洋剖面浮标")).toBeTruthy();
     expect(screen.getByText(/非实时船位/)).toBeTruthy();
@@ -160,7 +167,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("生物概览统计登记了，且写明记录数非物种总数、单源失败不写 0", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("生物概览统计")).toBeTruthy();
     expect(screen.getByText(/不等于物种总数或真实生物多样性/)).toBeTruthy();
     expect(screen.getByText(/三库口径不可相互比较/)).toBeTruthy();
@@ -170,7 +177,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("OpenAQ 空气质量登记了，且写明覆盖随上报而异、不可跨污染物换算 AQI", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("OpenAQ 空气质量")).toBeTruthy();
     // 覆盖随上报而异，查不到站点/污染物不等于空气达标
     expect(screen.getByText(/覆盖随各站点上报而异/)).toBeTruthy();
@@ -182,7 +189,7 @@ describe("DataSourcesPage", () => {
   });
 
   it("OpenCage 地理编码登记了，且写明第三方数据不构成领土主张、置信度非精度", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("OpenCage 地理编码")).toBeTruthy();
     expect(screen.getByText(/第三方数据，地址与边界来自 OSM 等贡献者，不构成官方领土主张/)).toBeTruthy();
     expect(screen.getByText(/confidence 是置信度\(0~10\)非精度米数/)).toBeTruthy();
@@ -190,21 +197,21 @@ describe("DataSourcesPage", () => {
   });
 
   it("UNDP HDR 人类发展指数登记了，且写明不是民权/自由/治理评分", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("UNDP HDR 人类发展指数")).toBeTruthy();
     expect(screen.getByText(/HDI 是健康\/教育\/生活水平三项的综合指数，不是民权\/自由\/治理评分/)).toBeTruthy();
     expect(screen.getByText(/IHDI 仅 2010 年起有值/)).toBeTruthy();
   });
 
   it("CISA KEV 登记了，且写明等于已在实际攻击中被利用、不等于全部漏洞", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     expect(screen.getByText("CISA KEV")).toBeTruthy();
     expect(screen.getByText(/已在实际攻击中被利用/)).toBeTruthy();
     expect(screen.getByText(/KEV 不等于全部漏洞/)).toBeTruthy();
   });
 
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     const buttons = screen.getAllByText("返回首页");
     expect(buttons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(buttons[0]);
@@ -212,10 +219,26 @@ describe("DataSourcesPage", () => {
   });
 
   it("「进入地图」按钮切换到 map 视图（页首与页脚各一个）", () => {
-    render(<DataSourcesPage />);
+    renderWithNotes();
     const buttons = screen.getAllByText("进入地图");
     expect(buttons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(buttons[0]);
     expect(setViewSpy).toHaveBeenCalledWith("map");
+  });
+
+  it("默认只列信源名称（避免整页过长），可切换显示说明并单条展开", () => {
+    render(<DataSourcesPage />);
+    expect(document.querySelectorAll(".ggipsrc-note").length).toBe(0);
+
+    fireEvent.click(screen.getByText("显示来源说明"));
+    expect(document.querySelectorAll(".ggipsrc-note").length).toBeGreaterThan(0);
+
+    const clamped = document.querySelectorAll(".ggipsrc-note.is-clamped");
+    expect(clamped.length).toBeGreaterThan(0);
+    fireEvent.click(clamped[0] as HTMLElement);
+    expect(document.querySelectorAll(".ggipsrc-note.is-clamped").length).toBe(clamped.length - 1);
+
+    fireEvent.click(screen.getByText("隐藏来源说明"));
+    expect(document.querySelectorAll(".ggipsrc-note").length).toBe(0);
   });
 });
