@@ -44,8 +44,7 @@ function NoteText({ text }: { text: string }) {
     </>
   );
 }
-/** 短分类叠放到另一个分类的格子里（键=被叠放者，值=宿主），填掉网格因某一列特别高而留下的空白 */
-const STACK_UNDER: Record<string, string> = { "行政区划 / 地名 / 地质": "监控画面" };
+
 
 interface SourceCategory { icon: string; title: string; items: SourceItem[] }
 
@@ -314,55 +313,50 @@ export default function DataSourcesPage() {
           </div>
 
           <div className="ggipsrc-grid">
-            {CATEGORIES.filter((cat) => !(cat.title in STACK_UNDER)).map((cat) => {
-              const stacked = CATEGORIES.filter((c) => STACK_UNDER[c.title] === cat.title);
-              return (
-                <div key={cat.title} className={`ggipsrc-cell${cat.icon === "basemap" ? " ggipsrc-wide" : ""}${stacked.length ? " ggipsrc-stack" : ""}`}>
-                  {[cat, ...stacked].map((c) => (
-                    <section key={c.title} className="ggipsrc-cat">
-                      <div className="ggipsrc-cat-head">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5" aria-hidden>
-                          <path d={ICON[c.icon] ?? EXTRA_ICON[c.icon]} />
-                        </svg>
-                        <h2>{c.title}</h2>
-                      </div>
-                      <ul className="ggipsrc-list">
-                        {c.items.map((it) => {
-                          if (!showNotes) {
-                            return (
-                              <li key={it.name}>
-                                <span className="ggipsrc-name">{it.name}</span>
-                              </li>
-                            );
-                          }
-                          const long = it.note.length > 46;
-                          const open = isOpen(it.name);
-                          return (
-                            <li key={it.name}>
-                              <span className="ggipsrc-name">{it.name}</span>
-                              <span
-                                className={`ggipsrc-note${long && !open ? " is-clamped" : ""}`}
-                                title={long ? it.note.replace(/\*\*/g, "") : undefined}
-                                role={long ? "button" : undefined}
-                                tabIndex={long ? 0 : undefined}
-                                aria-expanded={long ? open : undefined}
-                                onClick={long ? () => toggleNote(it.name) : undefined}
-                                onKeyDown={long ? (e) => {
-                                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleNote(it.name); }
-                                } : undefined}
-                                style={long ? { cursor: "pointer" } : undefined}
-                              >
-                                <NoteText text={it.note} />
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
-                  ))}
-                </div>
-              );
-            })}
+            {CATEGORIES.map((cat) => (
+              <div key={cat.title} className={`ggipsrc-cell${cat.icon === "basemap" ? " ggipsrc-wide" : ""}`}>
+                <section className="ggipsrc-cat">
+                  <div className="ggipsrc-cat-head">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5" aria-hidden>
+                      <path d={ICON[cat.icon] ?? EXTRA_ICON[cat.icon]} />
+                    </svg>
+                    <h2>{cat.title}</h2>
+                  </div>
+                  <ul className="ggipsrc-list">
+                    {cat.items.map((it) => {
+                      if (!showNotes) {
+                        return (
+                          <li key={it.name}>
+                            <span className="ggipsrc-name">{it.name}</span>
+                          </li>
+                        );
+                      }
+                      const long = it.note.length > 46;
+                      const open = isOpen(it.name);
+                      return (
+                        <li key={it.name}>
+                          <span className="ggipsrc-name">{it.name}</span>
+                          <span
+                            className={`ggipsrc-note${long && !open ? " is-clamped" : ""}`}
+                            title={long ? it.note.replace(/\*\*/g, "") : undefined}
+                            role={long ? "button" : undefined}
+                            tabIndex={long ? 0 : undefined}
+                            aria-expanded={long ? open : undefined}
+                            onClick={long ? () => toggleNote(it.name) : undefined}
+                            onKeyDown={long ? (e) => {
+                              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleNote(it.name); }
+                            } : undefined}
+                            style={long ? { cursor: "pointer" } : undefined}
+                          >
+                            <NoteText text={it.note} />
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              </div>
+            ))}
           </div>
 
           <div className="ggipsrc-footnote">
@@ -434,9 +428,6 @@ const SOURCES_CSS = `
   border: 1px solid var(--border-subtle);
 }
 .ggipsrc-cell { background: var(--bg); }
-/* 叠放的两块各占格子高度的一半：下半块从格子正中开始 */
-.ggipsrc-stack { display: grid; grid-template-rows: 1fr 1fr; }
-.ggipsrc-cell > .ggipsrc-cat + .ggipsrc-cat { border-top: 1px solid var(--border-subtle); }
 .ggipsrc-cat { padding: 16px 18px 18px; }
 /* 底图与影像条目最多，单列会把整页撑得很高：占横向两格，列表分两列排 */
 .ggipsrc-wide { grid-column: span 2; }
