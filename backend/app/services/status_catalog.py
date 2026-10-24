@@ -87,6 +87,9 @@ ADDITIONAL_SERVICES = [
     ("KiwiSDR 接收站目录", "broadcast", "http://rx.linkfanel.net/kiwisdr_com.js", "HEAD"),
     ("OpenStreetMap 官方瓦片", "basemap", "https://tile.openstreetmap.org/0/0/0.png", "HEAD"),
     ("Esri Wayback 历史影像", "basemap", "https://s3-us-west-2.amazonaws.com/world-imagery-wayback/config.json", "GET"),
+    ("UN News 新闻 RSS", "news", "https://news.un.org/feed/subscribe/en/news/all/rss.xml", "GET"),
+    ("半岛电视台 新闻 RSS", "news", "https://www.aljazeera.com/xml/rss/all.xml", "GET"),
+    ("Hacker News 科技新闻 RSS", "news", "https://news.ycombinator.com/rss", "GET"),
 ]
 
 # Names shared with existing probes; unconfigured sources must remain visible.

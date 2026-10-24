@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MacroLiveSection, { RollingNumber, viewportBbox } from "./MacroLiveSection";
-import { fetchMacroLive, type MacroLiveCount, type MacroLiveDaily, type MacroLiveResponse } from "../../api/macroLive";
+import {
+  fetchMacroLive, fetchMacroLiveFeed,
+  type MacroLiveCount, type MacroLiveDaily, type MacroLiveFeedResponse, type MacroLiveResponse,
+} from "../../api/macroLive";
 
-const mapState = vi.hoisted(() => ({ longitude: 10, latitude: 20, zoom: 5 }));
+const mapState = vi.hoisted(() => ({ longitude: 10, latitude: 20, zoom: 5, flyTo: vi.fn() }));
 vi.mock("../../store/mapStore", () => ({
   useMapStore: (selector: (state: typeof mapState) => unknown) => selector(mapState),
 }));
-vi.mock("../../api/macroLive", () => ({ fetchMacroLive: vi.fn() }));
+vi.mock("../../api/macroLive", () => ({ fetchMacroLive: vi.fn(), fetchMacroLiveFeed: vi.fn() }));
 
 const baseCounts = (): MacroLiveCount[] => [
   { id: "flights", label: "全球在线航班", unit: "架", group: "second", source: "OpenSky ADS-B 聚合", coverage: "全球站网", method: "ADS-B", status: "ok", value: 7907, airborne: 7040, on_ground: 867, observed_at: 1792805240 },
@@ -29,8 +32,41 @@ const baseDaily = (): MacroLiveDaily[] => [
   { id: "nasdaq", label: "纳斯达克综合指数", unit: "点", source: "Nasdaq / FRED", value: 25955.34, change_pct: -0.21, date: "2026-10-23", status: "ok",
     mini_history: [{ date: "2026-10-22", value: 26010 }, { date: "2026-10-23", value: 25955.34 }] },
   { id: "us_mkt_rate", label: "美国国债平均利率", unit: "%", source: "U.S. Treasury FiscalData（月频）", value: 3.518, change_pct: null, date: "2026-09-30", status: "ok", mini_history: [] },
+  { id: "usdebt", label: "美国联邦债务", unit: "美元", source: "U.S. Treasury FiscalData", value: 40444342709389.15, change_pct: 0.08, date: "2026-10-22", status: "ok", mini_history: [] },
   { id: "rwtc", label: "WTI 原油现货", unit: "美元/桶", source: "EIA", value: null, change_pct: null, date: null, status: "unconfigured", mini_history: [] },
 ];
+
+const baseFeed = (over: Partial<MacroLiveFeedResponse> = {}): MacroLiveFeedResponse => ({
+  generated_at: 1792805247.2,
+  window_hours: 12,
+  total: 3,
+  items: [
+    { id: "usgs:1", category: "quake", source: "usgs", source_name: "USGS", title: "M5.8 地震 · Bouvet Island region",
+      url: "https://example.org/q", time: "2026-10-24T15:24:19Z", time_ts: 1792805059, detail: "震级 5.8", lat: -54.03, lon: 7.01, severity: "M5.8" },
+    { id: "aljazeera:2", category: "news", source: "aljazeera", source_name: "半岛电视台", title: "Security forces deploy as Milan braces for protests",
+      url: "https://example.org/n", time: "2026-10-24T15:05:58Z", time_ts: 1792803958, detail: "RSS 新闻源", lat: null, lon: null, severity: null },
+    { id: "kev:3", category: "cyber", source: "kev", source_name: "CISA KEV", title: "CVE-2026-1 · 某产品",
+      url: null, time: null, time_ts: null, detail: "CISA 已知被利用漏洞", lat: null, lon: null, severity: null },
+  ],
+  categories: [
+    { id: "news", label: "新闻", count: 1 },
+    { id: "tech", label: "科技", count: 0 },
+    { id: "disaster", label: "灾害", count: 0 },
+    { id: "health", label: "健康", count: 0 },
+    { id: "nature", label: "自然事件", count: 0 },
+    { id: "quake", label: "地震", count: 1 },
+    { id: "network", label: "断网", count: 0 },
+    { id: "cyber", label: "漏洞威胁", count: 1 },
+  ],
+  sources: [
+    { id: "gdelt", name: "GDELT", status: "throttled", count: 0 },
+    { id: "usgs", name: "USGS", status: "ok", count: 1 },
+    { id: "gdacs", name: "GDACS", status: "failed", count: 0 },
+    { id: "hn", name: "Hacker News", status: "ok", count: 0 },
+  ],
+  note: "新闻条目由 GDELT 按主题词机器筛选，未经人工核实。",
+  ...over,
+});
 
 const response = (over: Partial<MacroLiveResponse> = {}): MacroLiveResponse => ({
   generated_at: 1792805247.2,
@@ -40,6 +76,10 @@ const response = (over: Partial<MacroLiveResponse> = {}): MacroLiveResponse => (
   daily: baseDaily(),
   note: "观测值非全量：秒级源受站网覆盖影响；分钟级源仍是全球计数，不随范围过滤。",
   ...over,
+});
+
+beforeEach(() => {
+  vi.mocked(fetchMacroLiveFeed).mockResolvedValue(baseFeed());
 });
 
 afterEach(() => {
@@ -137,16 +177,92 @@ describe("MacroLiveSection", () => {
     expect(within(wti).queryByText("0")).toBeNull();
   });
 
+  it("compacts very large daily values so they cannot overflow the card", async () => {
+    vi.mocked(fetchMacroLive).mockResolvedValue(response());
+    render(<MacroLiveSection />);
+    const debt = await screen.findByTestId("macro-live-daily-usdebt");
+    // 40 万亿级债务用紧凑写法，避免在窄卡片里被截断
+    expect(within(debt).getByText("40.44 万亿")).toBeTruthy();
+    // 精确值仍可通过 title 读取
+    const value = within(debt).getByTestId("macro-live-daily-value-usdebt");
+    expect(value.getAttribute("title")).toBe("40,444,342,709,389.15");
+  });
+
+  it("keeps cached data and stops polling while the tab is inactive", async () => {
+    vi.mocked(fetchMacroLive).mockResolvedValue(response());
+    const { rerender } = render(<MacroLiveSection active />);
+    await screen.findByTestId("macro-live-value-flights");
+    const before = vi.mocked(fetchMacroLive).mock.calls.length;
+
+    rerender(<MacroLiveSection active={false} />);
+    // 切走时保留已加载的数据，不回到「加载中」
+    expect(screen.getByTestId("macro-live-value-flights")).toBeTruthy();
+    expect(screen.queryByText("正在获取实时计数…")).toBeNull();
+
+    await act(async () => { await Promise.resolve(); });
+    expect(vi.mocked(fetchMacroLive).mock.calls.length).toBe(before);   // 未重新拉数
+  });
+
   it("shows a loading state while the first request is pending", () => {
     vi.mocked(fetchMacroLive).mockImplementation(() => new Promise<MacroLiveResponse>(() => {}));
     render(<MacroLiveSection />);
-    expect(screen.getByRole("status").textContent).toContain("正在获取实时计数");
+    const statuses = screen.getAllByRole("status").map(el => el.textContent ?? "");
+    expect(statuses.some(t => t.includes("正在获取实时计数"))).toBe(true);
   });
 
   it("surfaces request failure without crashing", async () => {
     vi.mocked(fetchMacroLive).mockRejectedValue(new Error("boom"));
     render(<MacroLiveSection />);
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("renders the intel feed with category labels and honest source statuses", async () => {
+    vi.mocked(fetchMacroLive).mockResolvedValue(response());
+    render(<MacroLiveSection />);
+    const feed = await screen.findByTestId("macro-live-feed");
+    expect(within(feed).getByText("M5.8 地震 · Bouvet Island region")).toBeTruthy();
+    expect(within(feed).getByText(/Security forces deploy/)).toBeTruthy();
+    expect(within(feed).getByText("CVE-2026-1 · 某产品")).toBeTruthy();
+    // 类目徽标
+    expect(within(feed).getAllByText("地震").length).toBeGreaterThan(0);
+    expect(within(feed).getAllByText("漏洞威胁").length).toBeGreaterThan(0);
+    // 源状态：限流与失败要如实区分，不能显示成「无条目」
+    const status = within(feed).getByTestId("macro-feed-sources").textContent ?? "";
+    expect(status).toContain("限流");
+    expect(status).toContain("失败");
+    expect(status).toContain("正常(1)");
+    // 科技类目（Hacker News）也在类目条里
+    expect(within(feed).getByTestId("macro-feed-cat-tech")).toBeTruthy();
+    // 机器筛选口径提示
+    expect(within(feed).getByText(/机器筛选/)).toBeTruthy();
+  });
+
+  it("refetches the feed with the selected category and window", async () => {
+    vi.mocked(fetchMacroLive).mockResolvedValue(response());
+    render(<MacroLiveSection />);
+    await screen.findByTestId("macro-live-feed");
+
+    fireEvent.click(screen.getByTestId("macro-feed-cat-quake"));
+    await waitFor(() => {
+      const calls = vi.mocked(fetchMacroLiveFeed).mock.calls;
+      const last = calls[calls.length - 1]?.[0] as { categories?: string[] } | undefined;
+      expect(last?.categories).toEqual(["quake"]);
+    });
+
+    fireEvent.change(screen.getByLabelText("情报流时间窗"), { target: { value: "24" } });
+    await waitFor(() => {
+      const calls = vi.mocked(fetchMacroLiveFeed).mock.calls;
+      const last = calls[calls.length - 1]?.[0] as { hours?: number } | undefined;
+      expect(last?.hours).toBe(24);
+    });
+  });
+
+  it("locates a geo-tagged feed item on the map", async () => {
+    vi.mocked(fetchMacroLive).mockResolvedValue(response());
+    render(<MacroLiveSection />);
+    await screen.findByTestId("macro-live-feed");
+    fireEvent.click(screen.getByTestId("macro-feed-locate-usgs:1"));
+    expect(mapState.flyTo).toHaveBeenCalledWith(-54.03, 7.01, 6);
   });
 });
 

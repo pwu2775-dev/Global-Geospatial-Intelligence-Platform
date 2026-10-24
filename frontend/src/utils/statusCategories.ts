@@ -18,7 +18,7 @@ export const CAT_ZH: Record<string, string> = {
   weather: "气象", hazard: "灾害", geo: "地质", military: "军事", aircraft: "航空",
   infra: "基础设施", imagery: "影像", search: "搜索", basemap: "底图", internal: "内部",
   broadcast: "广播电视", humanitarian: "人道/冲突", transport: "交通", economy: "经济", space: "航天",
-  receiver: "本地接收机",
+  receiver: "本地接收机", news: "新闻", nature: "自然",
 };
 
 export interface CategorySummary {

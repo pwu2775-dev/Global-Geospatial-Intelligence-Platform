@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildFullTopologyLayout } from "./fullTopologyLayout";
+import { SERVICE_CONSUMERS } from "./serviceConsumers";
 import type { Svc } from "./statusCategories";
 
 function svc(name: string, category: string, status: Svc["status"]): Svc {
@@ -33,8 +34,10 @@ describe("buildFullTopologyLayout", () => {
   it("draws one edge per (service, consumer) pair, colored by the service's status", () => {
     const layout = buildFullTopologyLayout([svc("USGS 地震", "geo", "down")]);
     expect(layout.consumerRows.map(c => c.label)).toEqual(expect.arrayContaining(["地震", "宏观全球事件背景", "宏观风险 · 地震"]));
-    expect(layout.edges).toHaveLength(3);
-    expect(new Set(layout.edges.map(e => e.key)).size).toBe(3);
+    // 边数不写死：按该信源当前登记的消费方数量断言，避免每加一个入口就要改测试
+    const consumers = SERVICE_CONSUMERS["USGS 地震"] ?? [];
+    expect(layout.edges).toHaveLength(consumers.length);
+    expect(new Set(layout.edges.map(e => e.key)).size).toBe(consumers.length);
     expect(layout.edges.every(e => e.color === "var(--critical)")).toBe(true);
   });
 

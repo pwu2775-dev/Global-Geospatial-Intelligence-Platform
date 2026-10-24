@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, RefreshCw } from "lucide-react";
-import { fetchMacroLive, type MacroLiveResponse } from "../../api/macroLive";
+import { fetchMacroLive, fetchMacroLiveFeed, type MacroLiveFeedResponse, type MacroLiveResponse } from "../../api/macroLive";
 import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
 
@@ -29,6 +29,22 @@ const countNumberText = (value: number | null) => value == null ? "—" : Math.r
 /** 日级指标保留小数（指数、利率、油价）。 */
 const dailyNumberText = (value: number | null) =>
   value == null ? "—" : value.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
+
+/**
+ * 超大数值的紧凑写法：≥1 万亿用「万亿」、≥1 亿用「亿」，避免小数仓把数字撑出卡片。
+ * 精确值仍通过 title 提示保留（见 daily 卡片）。
+ */
+const compactNumberText = (value: number | null) => {
+  if (value == null) return "—";
+  const abs = Math.abs(value);
+  if (abs >= 1e12) return `${(value / 1e12).toLocaleString("zh-CN", { maximumFractionDigits: 2 })} 万亿`;
+  if (abs >= 1e8) return `${(value / 1e8).toLocaleString("zh-CN", { maximumFractionDigits: 2 })} 亿`;
+  return dailyNumberText(value);
+};
+
+/** 精确值文本（tooltip / 无障碍用）。 */
+const exactNumberText = (value: number | null) =>
+  value == null ? "—" : value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 
 /** 数字滚动时长（毫秒）。 */
 const ROLL_MS = 620;
@@ -115,7 +131,17 @@ function changeColor(pct: number | null | undefined): string {
 }
 
 /** 极简内联 sparkline：每个指标的迷你趋势（无外部图表库），缺失点断线。 */
-function Sparkline({ values, width = 88, height = 22 }: { values: (number | null)[]; width?: number; height?: number }) {
+function Sparkline({
+  values,
+  width = 88,
+  height = 22,
+  color = "var(--muted)",
+}: {
+  values: (number | null)[];
+  width?: number;
+  height?: number;
+  color?: string;
+}) {
   const w = width, h = height;
   // 保留 null 的位置，让缺失点真正断线，而不是被跨过去连成直线
   const segments: string[][] = [[]];
@@ -137,7 +163,8 @@ function Sparkline({ values, width = 88, height = 22 }: { values: (number | null
   return (
     <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" style={{ display: "block" }}>
       {drawn.map((s, i) => (
-        <polyline key={i} points={s.join(" ")} fill="none" stroke="var(--muted)" strokeWidth={1.2} />
+        <polyline key={i} points={s.join(" ")} fill="none" stroke={color} strokeWidth={1.4}
+          strokeLinecap="round" strokeLinejoin="round" opacity={0.95} />
       ))}
     </svg>
   );
@@ -178,10 +205,59 @@ function parseCustom(values: { minLon: string; minLat: string; maxLon: string; m
 
 const bboxKey = (bbox?: Bbox) => bbox ? bbox.map(v => v.toFixed(4)).join(",") : "global";
 
-export default function MacroLiveSection() {
+/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前（无法解析返回 —）。 */
+function timeAgo(ts: number | null | undefined, nowMs = Date.now()): string {
+  if (ts == null || !Number.isFinite(ts)) return "—";
+  const diff = Math.max(0, nowMs / 1000 - ts);
+  if (diff < 60) return "刚刚";
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+  return `${Math.floor(diff / 86400)} 天前`;
+}
+
+/** 情报流类目配色（与卡片主题一致，仅用于小徽标）。 */
+const FEED_CATEGORY_COLOR: Record<string, string> = {
+  news: "#8fb8d8",
+  tech: "#9ec9a6",
+  disaster: "#e08a6a",
+  health: "#c9a1d8",
+  nature: "#7fc9a5",
+  quake: "#e7bb72",
+  network: "#8fa8c9",
+  cyber: "#d98a8a",
+};
+
+/** 每个指标的曲线固定配色，便于一眼区分（同指标跨刷新颜色不变）。 */
+const METRIC_COLOR: Record<string, string> = {
+  flights: "#5aa9e6",      // 蓝：航班
+  ships: "#3fbfa8",        // 青：船舶
+  earthquakes: "#e7bb72",  // 金：地震
+  cyclones: "#e08a6a",     // 橙：气旋
+  fires: "#e0655e",        // 红：火点
+  outages: "#8fa8c9",      // 灰蓝：断网
+  hazards: "#b48cd8",      // 紫：灾害事件
+  nasdaq: "#7fc9a5",       // 绿：纳指
+  us_mkt_rate: "#8fb8d8",  // 蓝：国债利率
+  usdebt: "#c9a1d8",       // 紫：联邦债务
+  rwtc: "#e0a86a",         // 琥珀：WTI
+  rbrte: "#d98a8a",        // 砖红：Brent
+  kev: "#d98a8a",          // 砖红：KEV
+};
+
+/** 源状态文案（throttled 是「被限流」，不是「没有事件」）。 */
+const FEED_SOURCE_STATUS: Record<string, string> = {
+  ok: "正常",
+  empty: "无新条目",
+  failed: "失败",
+  throttled: "限流",
+  unconfigured: "未配置",
+};
+
+export default function MacroLiveSection({ active = true }: { active?: boolean }) {
   const longitude = useMapStore(s => s.longitude);
   const latitude = useMapStore(s => s.latitude);
   const zoom = useMapStore(s => s.zoom);
+  const flyTo = useMapStore(s => s.flyTo);
   const [mode, setMode] = useState<RangeMode>("global");
   const [custom, setCustom] = useState({ minLon: "-180", minLat: "-85", maxLon: "180", maxLat: "85" });
   const [interval, setIntervalMs] = useState<IntervalMs>(10000);
@@ -193,6 +269,13 @@ export default function MacroLiveSection() {
   const bufferRef = useRef<LivePoint[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const keyRef = useRef("global");
+  // 情报流状态
+  const [feed, setFeed] = useState<MacroLiveFeedResponse | null>(null);
+  const [feedError, setFeedError] = useState(false);
+  const [feedLoading, setFeedLoading] = useState(true);
+  const [feedCategory, setFeedCategory] = useState<string | null>(null);
+  const [feedHours, setFeedHours] = useState(12);
+  const feedAbortRef = useRef<AbortController | null>(null);
   const viewport = useMemo(() => viewportBbox(longitude, latitude, zoom), [longitude, latitude, zoom]);
   const customBbox = useMemo(() => parseCustom(custom), [custom]);
   const bbox = mode === "global" ? undefined : mode === "viewport" ? viewport ?? undefined : customBbox ?? undefined;
@@ -245,7 +328,44 @@ export default function MacroLiveSection() {
     return () => abortRef.current?.abort();
   }, [customBbox, load, mode, refresh, interval]);
 
-  usePolling(() => load(false), interval, { enabled: interval > 0, immediate: false });
+  usePolling(() => load(false), interval, { enabled: active && interval > 0, immediate: false });
+
+  // ── 情报流：与计数同一套采样间隔；切类目/窗口立即重取 ──────────────────────
+  const loadFeed = useCallback(() => {
+    const controller = new AbortController();
+    feedAbortRef.current?.abort();
+    feedAbortRef.current = controller;
+    setFeedLoading(true);
+    fetchMacroLiveFeed(
+      { hours: feedHours, categories: feedCategory ? [feedCategory] : undefined, limit: 80 },
+      controller.signal,
+    ).then(result => {
+      if (controller.signal.aborted) return;
+      setFeed(result);
+      setFeedError(false);
+      setFeedLoading(false);
+    }).catch((err: unknown) => {
+      if (controller.signal.aborted) return;
+      const e = err as { name?: string; code?: string } | null;
+      if (e?.name === "CanceledError" || e?.code === "ERR_CANCELED") return;
+      setFeedError(true);
+      setFeedLoading(false);
+    });
+  }, [feedCategory, feedHours]);
+
+  useEffect(() => {
+    loadFeed();
+    return () => feedAbortRef.current?.abort();
+  }, [loadFeed, refresh, interval]);
+
+  usePolling(loadFeed, interval, { enabled: active && interval > 0, immediate: false });
+
+  // 从其它子页切回实时页：后台补拉一次（不显示 loading、不清空已有数据/缓冲）
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) { load(false); loadFeed(); }
+    wasActive.current = active;
+  }, [active, load, loadFeed]);
 
   /** 某指标的会话内迷你趋势序列（缺失点保留 null，断线不连）。 */
   const seriesOf = useCallback((id: string) => buffer.map(p => p.values[id] ?? null), [buffer]);
@@ -310,7 +430,7 @@ export default function MacroLiveSection() {
           {c.id === "flights" && (c.airborne != null || c.on_ground != null) && <div style={{ color: "var(--muted)", fontSize: ".68em" }}>空中 {numberText(c.airborne)} / 地面 {numberText(c.on_ground)}</div>}
           {/* 每个指标各自的迷你趋势（会话内采样，缺失断线）；不再用一张大图占满版面 */}
           <div data-testid={`macro-live-spark-${c.id}`} style={{ marginTop: ".3em" }}>
-            <Sparkline values={seriesOf(c.id)} width={104} height={20} />
+            <Sparkline values={seriesOf(c.id)} width={104} height={20} color={METRIC_COLOR[c.id] ?? "var(--muted)"} />
           </div>
           <div style={{ marginTop: ".25em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.45 }}>{c.source} · {c.coverage}</div>
         </article>;
@@ -329,14 +449,14 @@ export default function MacroLiveSection() {
           return (
             <article className="panel" data-testid={`macro-live-daily-${d.id}`} key={d.id} style={{ padding: ".65em .7em", minWidth: 0 }}>
               <div style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{d.label}</div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: ".22em", margin: ".28em 0 .15em", fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: "1.55em", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-                <span data-testid={`macro-live-daily-value-${d.id}`}><RollingNumber value={d.value} format={dailyNumberText} /></span>{d.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".42em", fontWeight: 400, color: "var(--muted)" }}>{d.unit}</small>}
+              <div style={{ display: "flex", alignItems: "baseline", gap: ".22em", margin: ".28em 0 .15em", fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: "1.55em", fontWeight: 600, fontVariantNumeric: "tabular-nums", minWidth: 0 }}>
+                <span data-testid={`macro-live-daily-value-${d.id}`} title={exactNumberText(d.value)} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}><RollingNumber value={d.value} format={compactNumberText} /></span>{d.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".42em", fontWeight: 400, color: "var(--muted)", whiteSpace: "nowrap" }}>{d.unit}</small>}
               </div>
               {unavailable && <div style={{ color: d.status === "failed" ? "var(--red)" : "var(--gold)", fontSize: ".66em" }}>{unavailable}</div>}
               {d.value != null && (
                 <div style={{ display: "flex", alignItems: "center", gap: ".35em", justifyContent: "space-between" }}>
                   <span data-testid={`macro-live-daily-change-${d.id}`} style={{ color: changeColor(d.change_pct), fontSize: ".7em", fontWeight: 600 }}>{changeText(d.change_pct)}</span>
-                  <Sparkline values={d.mini_history.map(h => h.value)} />
+                  <Sparkline values={d.mini_history.map(h => h.value)} color={METRIC_COLOR[d.id] ?? "var(--muted)"} />
                 </div>
               )}
               <div style={{ marginTop: ".35em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.45 }}>{d.source}{d.date ? ` · ${d.date}` : ""}</div>
@@ -345,6 +465,79 @@ export default function MacroLiveSection() {
         })}
       </div>
     </section>}
+
+    <section className="panel" data-testid="macro-live-feed" style={{ marginTop: ".75em" }}>
+      <div className="panel-head" style={{ flexWrap: "wrap", gap: ".5em" }}>
+        <div className="panel-title">实时情报流 · 新闻 / 科技 / 灾害 / 健康 / 自然 / 地震 / 断网 / 漏洞</div>
+        <div style={{ display: "flex", alignItems: "center", gap: ".45em" }}>
+          <label style={{ fontSize: ".7em", color: "var(--muted)" }}>时间窗
+            <select className="select" aria-label="情报流时间窗" value={feedHours}
+              onChange={e => setFeedHours(Number(e.target.value))} style={{ marginLeft: ".35em" }}>
+              <option value={6}>6 小时</option>
+              <option value={12}>12 小时</option>
+              <option value={24}>24 小时</option>
+              <option value={72}>3 天</option>
+            </select>
+          </label>
+          <span className="hint">{feed ? `更新于 ${clock(feed.generated_at)}` : feedLoading ? "加载中…" : "—"}</span>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: ".3em", padding: ".4em .6em .2em" }} role="group" aria-label="情报类目">
+        <button className={`btn ${feedCategory === null ? "active" : ""}`} aria-pressed={feedCategory === null}
+          onClick={() => setFeedCategory(null)} data-testid="macro-feed-cat-all">
+          全部{feed ? ` (${feed.total})` : ""}
+        </button>
+        {(feed?.categories ?? []).map(c => (
+          <button key={c.id} className={`btn ${feedCategory === c.id ? "active" : ""}`}
+            aria-pressed={feedCategory === c.id} onClick={() => setFeedCategory(c.id)}
+            data-testid={`macro-feed-cat-${c.id}`} title={`${c.label}（${c.count} 条）`}>
+            <span style={{ width: ".5em", height: ".5em", borderRadius: "50%", background: FEED_CATEGORY_COLOR[c.id] ?? "var(--muted)", display: "inline-block", marginRight: ".35em" }} />
+            {c.label} ({c.count})
+          </button>
+        ))}
+      </div>
+
+      {feedError && <p role="alert" style={{ color: "var(--red)", fontSize: ".78em", padding: "0 .7em" }}>情报流加载失败，请稍后重试。</p>}
+      {!feed && feedLoading && !feedError && <p role="status" className="macro-message">正在获取实时情报…</p>}
+
+      {feed && <div style={{ maxHeight: "17em", overflowY: "auto", padding: ".1em .6em .5em" }} data-testid="macro-feed-list">
+        {feed.items.length === 0 && <p className="macro-message">该时间窗与类目下暂无条目（源状态见下方）。</p>}
+        {feed.items.map(it => (
+          <article key={it.id} data-testid={`macro-feed-item-${it.id}`}
+            style={{ display: "flex", gap: ".5em", alignItems: "flex-start", padding: ".34em 0", borderBottom: "1px solid rgba(255,255,255,.045)" }}>
+            <span style={{ fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: ".66em", color: "var(--faint)", whiteSpace: "nowrap", minWidth: "4.6em", paddingTop: ".15em" }}
+              title={it.time ?? undefined}>{timeAgo(it.time_ts, (feed.generated_at ?? Date.now() / 1000) * 1000)}</span>
+            <span style={{ fontSize: ".62em", fontWeight: 600, color: FEED_CATEGORY_COLOR[it.category] ?? "var(--muted)", border: `1px solid ${FEED_CATEGORY_COLOR[it.category] ?? "var(--line)"}`, padding: "0 .3em", whiteSpace: "nowrap", marginTop: ".12em" }}>
+              {feed.categories.find(c => c.id === it.category)?.label ?? it.category}
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: ".76em", lineHeight: 1.4, overflowWrap: "anywhere" }}>
+                {it.url
+                  ? <a href={it.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--ink)", textDecoration: "underline", textDecorationColor: "rgba(255,255,255,.25)" }}>{it.title}</a>
+                  : <span>{it.title}</span>}
+                {it.severity && <span style={{ marginLeft: ".4em", fontSize: ".78em", color: it.category === "quake" ? "var(--gold)" : "var(--muted)" }}>{it.severity}</span>}
+              </div>
+              <div style={{ color: "var(--faint)", fontSize: ".62em", marginTop: ".1em" }}>
+                {it.source_name}{it.detail ? ` · ${it.detail}` : ""}{it.time ? ` · ${it.time.slice(11, 16)}Z` : ""}
+              </div>
+            </div>
+            {it.lat != null && it.lon != null && (
+              <button className="btn" style={{ fontSize: ".62em", padding: ".1em .4em" }}
+                onClick={() => flyTo(it.lat as number, it.lon as number, 6)}
+                data-testid={`macro-feed-locate-${it.id}`}>定位</button>
+            )}
+          </article>
+        ))}
+      </div>}
+
+      {feed && <div style={{ padding: ".25em .7em .55em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.5 }}>
+        <div data-testid="macro-feed-sources">
+          源状态：{feed.sources.map(s => `${s.name} ${FEED_SOURCE_STATUS[s.status] ?? s.status}${s.status === "ok" ? `(${s.count})` : ""}`).join(" · ")}
+        </div>
+        <div style={{ marginTop: ".15em" }}>{feed.note}</div>
+      </div>}
+    </section>
 
     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: ".5em", marginTop: ".7em", color: "var(--faint)", fontSize: ".65em" }}>
       <span>{data ? `数据更新于 ${clock(data.generated_at)}` : "尚未取得统一取数时间"}</span>

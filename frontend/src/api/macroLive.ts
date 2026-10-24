@@ -45,3 +45,58 @@ export const fetchMacroLive = (bbox?: [number, number, number, number], signal?:
     signal,
     timeout: 45000,
   }).then(r => r.data);
+
+/** 情报流单条事件。 */
+export interface MacroLiveFeedItem {
+  id: string;
+  category: string;
+  source: string;
+  source_name: string;
+  title: string;
+  url: string | null;
+  time: string | null;
+  time_ts: number | null;
+  detail: string | null;
+  lat: number | null;
+  lon: number | null;
+  severity: string | null;
+}
+
+export interface MacroLiveFeedCategory {
+  id: string;
+  label: string;
+  count: number;
+}
+
+export type MacroLiveFeedSourceStatus = "ok" | "empty" | "failed" | "throttled" | "unconfigured";
+
+export interface MacroLiveFeedSource {
+  id: string;
+  name: string;
+  status: MacroLiveFeedSourceStatus;
+  count: number;
+}
+
+export interface MacroLiveFeedResponse {
+  generated_at: number;
+  window_hours: number;
+  items: MacroLiveFeedItem[];
+  total: number;
+  categories: MacroLiveFeedCategory[];
+  sources: MacroLiveFeedSource[];
+  note: string;
+}
+
+export const fetchMacroLiveFeed = (
+  opts: { hours?: number; categories?: string[]; limit?: number } = {},
+  signal?: AbortSignal,
+) =>
+  apiClient.get<MacroLiveFeedResponse>("/macro/live/feed", {
+    params: {
+      hours: opts.hours,
+      categories: opts.categories?.length ? opts.categories.join(",") : undefined,
+      limit: opts.limit,
+    },
+    signal,
+    timeout: 45000,
+  }).then(r => r.data);
