@@ -76,6 +76,7 @@ async def test_only_granted_tool_groups_are_registered(tmp_path: Path) -> None:
         "ggip_geocode",
         "ggip_region_snapshot",
         "ggip_risk_scan",
+        "ggip_get_stats",
     }
     assert not any(name.startswith("ggip_capabilities") or name == "ggip_describe_layer" for name in names)
 

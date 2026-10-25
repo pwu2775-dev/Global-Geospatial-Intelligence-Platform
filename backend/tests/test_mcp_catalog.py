@@ -25,6 +25,7 @@ TOOLS = {
     "ggip_replay_snapshot",
     "ggip_simulate",
     "ggip_list_scenarios",
+    "ggip_get_stats",
 }
 
 
@@ -127,6 +128,11 @@ def test_catalog_registers_reviewed_endpoints():
         "simulation.storm",
         "simulation.evacuation",
         "simulation.evacuation_catalog",
+        "macro.live",
+        "macro.live_feed",
+        "geography.bio_stats",
+        "hazards.kev",
+        "hazards.recent_cve",
     }
     actual_layer_ids = {layer.id for layer in LAYERS}
     missing_layer_ids = required_layer_ids - actual_layer_ids

@@ -40,13 +40,14 @@ def create_server(ctx: ToolContext) -> FastMCP:
     mcp = FastMCP("ggip")
     # 逐个显式注册，不做目录自动扫描——工具集规模是本设计的核心约束，
     # 新增工具必须是一处看得见的改动（见 tools/__init__.py 的说明）。
-    from .tools import analysis, discovery, fetch, presentation, simulation, terrain, timeseries
+    from .tools import analysis, discovery, fetch, presentation, simulation, stats, terrain, timeseries
 
     discovery.register(mcp, ctx)
     fetch.register(mcp, ctx)
     terrain.register(mcp, ctx)
     timeseries.register(mcp, ctx)
     simulation.register(mcp, ctx)
+    stats.register(mcp, ctx)
     analysis.register(mcp, ctx)
     presentation.register(mcp, ctx)
     return mcp

@@ -142,9 +142,12 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **AI Agent 接入（MCP）**：独立的 MCP 服务器进程（`mcp_server/`，stdio 传输），把平台
   数据能力暴露给外部 AI Agent 做跨域态势研判。刻意**不做"一个端点一个工具"的全量映射**
   （150 个工具会占满 Agent 上下文并显著劣化其工具选择准确率），而是收敛成少量语义工具 +
-  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 107 个图层的精简清单，再用
+  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 139 个图层的精简清单，再用
   `ggip_describe_layer` 按需读取单图层完整参数与已知限制，最后用 6 个取数工具
-  （要素/冲突/灾害/气象/动目标/地名）按 `layer_id` 取数。共 **19 个工具**，`tools/list`
+  （要素/冲突/灾害/气象/动目标/地名）按 `layer_id` 取数，另有一个统计工具
+   `ggip_get_stats` 读聚合端点（实时宏观态势 `macro.live`、实时情报流 `macro.live_feed`、
+   生物概览 `geography.bio_stats`、CISA KEV `hazards.kev`、最新 CVE `hazards.recent_cve`）。
+   共 **20 个工具**，`tools/list`
   序列化仅约 16 KB。除取数外还有：地形/路径/受限 OSM 查询、历史轨迹与回放、七类推演、
   跨域态势快照 `ggip_region_snapshot`（一次调用并发扇出多个数据域，**逐域披露
   ok/partial/failed/skipped 与原因**——"取数失败"绝不能被读成"该区域没有此类事件"）、
@@ -725,7 +728,7 @@ Copy-Item .env.example .env
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` 六类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、42 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
-| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：11 个数据域 / 107 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注）；实时推送见 `/ws/mcp/calls`、`/ws/mcp/focus` |
+| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：12 个数据域 / 139 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注）；实时推送见 `/ws/mcp/calls`、`/ws/mcp/focus` |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 ---
