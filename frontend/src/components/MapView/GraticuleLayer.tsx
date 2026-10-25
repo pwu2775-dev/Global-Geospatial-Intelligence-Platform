@@ -1,16 +1,18 @@
 /**
- * 坐标参考系网格图层（可堆叠开关）：
- *  - 经纬网 (grid-geo)：随缩放自适应的经纬度网格 + 度分标注。
+ * 坐标参考系网格图层（可堆叠开关，外观/行为可在图层面板「坐标参考系」组内调节）：
+ *  - 经纬网 (grid-geo)：自适应或固定间距的经纬度网格；标注格式 度分/十进制/度分秒。
  *  - UTM/MGRS 分区 (grid-utm)：6°×8° 网格区划 GZD（如 50S、31U）。
- *  - MGRS 网格 (grid-mgrs)：军用 100km 方格（UTM 投影计算 + mgrs 库标注），高缩放启用。
- * 三者互不影响，可任意叠加。
+ *  - MGRS 网格 (grid-mgrs)：军用方格（UTM 投影计算 + mgrs 库标注），
+ *    级别自适应（100km→10km→1km）或固定。
+ * 样式配置存 mapStore.gridStyles（持久化）；改动时该网格整体拆除重建——
+ * 数据量小（几百要素），全量重建远比"diff 局部样式"简单可靠。
  */
 
 import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import * as mgrs from "mgrs";
 import { useMap } from "./MapView";
-import { useMapStore } from "../../store/mapStore";
+import { useMapStore, type GridStyles } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { latLonToUTM, utmToLatLon, utmZone } from "../../utils/utm";
 
@@ -21,13 +23,35 @@ export function geoStep(zoom: number): number {
   if (zoom < 10) return 0.5; if (zoom < 12) return 0.25; if (zoom < 14) return 0.1;
   return 0.05;
 }
-function fmtDeg(v: number, isLat: boolean): string {
+/** 度分（默认）：5°30′N；整数度只显 5°N */
+export function fmtDegDM(v: number, isLat: boolean): string {
   const hemi = isLat ? (v >= 0 ? "N" : "S") : (v >= 0 ? "E" : "W");
   const a = Math.abs(v);
   const d = Math.floor(a);
   const m = Math.round((a - d) * 60);
   if (m === 60) return `${d + 1}°${hemi}`;
   return m ? `${d}°${String(m).padStart(2, "0")}′${hemi}` : `${d}°${hemi}`;
+}
+/** 十进制度：5.5°N（按间距量级取有效位数，避免 0.05° 网格显示一长串） */
+export function fmtDegDec(v: number, isLat: boolean, step = 1): string {
+  const hemi = isLat ? (v >= 0 ? "N" : "S") : (v >= 0 ? "E" : "W");
+  const decimals = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
+  return `${Math.abs(v).toFixed(decimals)}°${hemi}`;
+}
+/** 度分秒：5°30′00″N（60 秒向分、60 分向度逐级进位） */
+export function fmtDegDMS(v: number, isLat: boolean): string {
+  const hemi = isLat ? (v >= 0 ? "N" : "S") : (v >= 0 ? "E" : "W");
+  let d = Math.floor(Math.abs(v));
+  let m = Math.floor((Math.abs(v) - d) * 60);
+  let sec = Math.round(((Math.abs(v) - d) * 60 - m) * 60);
+  if (sec === 60) { sec = 0; m += 1; }
+  if (m === 60) { m = 0; d += 1; }
+  return `${d}°${String(m).padStart(2, "0")}′${String(sec).padStart(2, "0")}″${hemi}`;
+}
+function fmtDeg(v: number, isLat: boolean, format: GridStyles["geo"]["geoLabelFormat"] = "dm", step = 1): string {
+  if (format === "dec") return fmtDegDec(v, isLat, step);
+  if (format === "dms") return fmtDegDMS(v, isLat);
+  return fmtDegDM(v, isLat);
 }
 
 type FC = GeoJSON.FeatureCollection;
@@ -53,22 +77,37 @@ function parseMGRS(lon: number, lat: number): { gzd: string; sq: string } | null
 // 沿可见线段原生跟随缩放/平移连续重排——而不是我们手算一个"离视野角落 2%"的
 // 定点坐标（那样每次 moveend 视野一变该点就整体跳动，缩放时观感是"卡一下
 // 再跳到新位置"，2026-09-05 用户反馈的不连贯正是这个根因）。
-function buildGeo(b: maplibregl.LngLatBounds, zoom: number): FC {
-  const step = geoStep(zoom);
+/** 间距解析：auto=随缩放分档；数字=用户固定度数（钳制到 0.01–60 防误输）。 */
+export function resolveGeoStep(cfgSpacing: GridStyles["geo"]["geoSpacing"], zoom: number): number {
+  if (typeof cfgSpacing === "number" && Number.isFinite(cfgSpacing)) {
+    return Math.min(60, Math.max(0.01, cfgSpacing));
+  }
+  return geoStep(zoom);
+}
+
+export function buildGeo(b: maplibregl.LngLatBounds, zoom: number, cfg: GridStyles["geo"] = useMapStoreDefaultGeo): FC {
+  const step = resolveGeoStep(cfg.geoSpacing, zoom);
+  const fmt = cfg.geoLabelFormat ?? "dm";
   const w = b.getWest(), e = b.getEast();
   const s = Math.max(-85, b.getSouth()), n = Math.min(85, b.getNorth());
   const feats: GeoJSON.Feature[] = [];
   let count = 0;
   for (let lon = Math.ceil(w / step) * step; lon <= e && count < 250; lon += step, count++) {
     const major = Math.abs(lon) < step / 1000; // 本初子午线
-    feats.push(lineF([[lon, s], [lon, n]], major, fmtDeg(lon, false)));
+    feats.push(lineF([[lon, s], [lon, n]], major, fmtDeg(lon, false, fmt, step)));
   }
   for (let lat = Math.ceil(s / step) * step; lat <= n && count < 500; lat += step, count++) {
     const major = Math.abs(lat) < step / 1000; // 赤道
-    feats.push(lineF([[w, lat], [e, lat]], major, fmtDeg(lat, true)));
+    feats.push(lineF([[w, lat], [e, lat]], major, fmtDeg(lat, true, fmt, step)));
   }
   return { type: "FeatureCollection", features: feats };
 }
+
+const useMapStoreDefaultGeo: GridStyles["geo"] = {
+  lineColor: "#6f9bc2", lineWidth: 0.8, lineOpacity: 0.55,
+  labelVisible: true, labelColor: "#bcd6ec", labelSize: 10, labelOpacity: 0.9,
+  geoSpacing: "auto", geoLabelFormat: "dm",
+};
 
 // ── GZD 分区网格 (6°×8°) ──────────────────────────────────────────────────────
 const BAND_LATS = [-80, -72, -64, -56, -48, -40, -32, -24, -16, -8, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 84];
@@ -98,10 +137,16 @@ function buildGZD(b: maplibregl.LngLatBounds): FC {
 }
 
 // ── MGRS 方格（按缩放自适应：100km → 10km → 1km）──────────────────────────────
-function buildMGRS(b: maplibregl.LngLatBounds, zoom: number): FC {
+/** MGRS 级别解析：auto=随缩放（≥12:1km ≥9:10km 其余 100km）；数字=固定米数。 */
+export function resolveMGRSGridM(cfgLevel: GridStyles["mgrs"]["mgrsLevel"], zoom: number): number {
+  if (typeof cfgLevel === "number") return cfgLevel;
+  return zoom >= 12 ? 1000 : zoom >= 9 ? 10000 : 100000;
+}
+
+export function buildMGRS(b: maplibregl.LngLatBounds, zoom: number, cfg?: GridStyles["mgrs"]): FC {
   if (zoom < 7) return { type: "FeatureCollection", features: [] };
-  // 动态格网间距
-  const gridM = zoom >= 12 ? 1000 : zoom >= 9 ? 10000 : 100000;
+  // 动态格网间距（或用户固定级别）
+  const gridM = resolveMGRSGridM(cfg?.mgrsLevel ?? "auto", zoom);
   const sampleM = Math.max(500, gridM / 10);  // 反算采样步长（保证线条平滑）
   const labelGrid = 100000;                    // 仅在 100km 单元标注，避免拥挤
 
@@ -159,28 +204,20 @@ function buildMGRS(b: maplibregl.LngLatBounds, zoom: number): FC {
 
 // ── 图层装配 ──────────────────────────────────────────────────────────────────
 interface GridDef {
-  id: string; lineColor: string; lineWidth: number; lineOpacity: number;
-  labelColor: string; labelSize: number; labelOpacity: number; dash?: number[];
+  id: string; dash?: number[];
   // 赤道/本初子午线等主线的加粗高亮（仅 grid-geo 使用，其余网格不设置则退化为普通线）
   majorLineColor?: string; majorLineWidth?: number; majorLineOpacity?: number;
   // "line"：标注挂在线要素上，沿可见线段原生跟随（grid-geo 用，见 buildGeo 顶部注释）
   // 缺省（"point"）：标注是独立的点要素，定位在区块中心（grid-utm/grid-mgrs 用）
   labelPlacement?: "line" | "point";
-  build: (b: maplibregl.LngLatBounds, z: number) => FC;
+  build: (b: maplibregl.LngLatBounds, z: number, cfg?: GridStyles[keyof GridStyles]) => FC;
 }
+// 基础样式字段全部迁到 mapStore.gridStyles（可调+持久化）；此处只留结构性行为
 const GRIDS: Record<string, GridDef> = {
-  // 经纬网：加粗到可辨识的线宽/不透明度，赤道与本初子午线额外高亮作为定位基准
-  "grid-geo":  { id: "grid-geo", lineColor: "#6f9bc2", lineWidth: 0.8, lineOpacity: 0.55,
-                 labelColor: "#bcd6ec", labelSize: 10, labelOpacity: 0.9,
-                 majorLineColor: "#a9cdec", majorLineWidth: 1.4, majorLineOpacity: 0.8,
+  "grid-geo":  { id: "grid-geo", majorLineColor: "#a9cdec", majorLineWidth: 1.4, majorLineOpacity: 0.8,
                  labelPlacement: "line", build: buildGeo },
-  // GZD 分区：暗金，比经纬网略粗以示"更粗一级的分区"，但原 0.7px/0.4 不透明度
-  // 跟经纬网当初一样接近亚像素级、实际近乎不可见，同一轮一并加粗提亮
-  "grid-utm":  { id: "grid-utm", lineColor: "#cc9933", lineWidth: 1.0, lineOpacity: 0.6,
-                 labelColor: "#e0b050", labelSize: 10, labelOpacity: 0.78, build: buildGZD },
-  // MGRS 方格：暗绿虚线，仍保持比经纬网/GZD更克制的视觉层级，但同样修正到可辨识的量级
-  "grid-mgrs": { id: "grid-mgrs", lineColor: "#6f9a72", lineWidth: 0.75, lineOpacity: 0.5,
-                 labelColor: "#a8d4ac", labelSize: 10, labelOpacity: 0.72, dash: [3, 2], build: buildMGRS },
+  "grid-utm":  { id: "grid-utm", build: buildGZD },
+  "grid-mgrs": { id: "grid-mgrs", dash: [3, 2], build: buildMGRS },
 };
 
 function srcId(g: string) { return `${g}-src`; }
@@ -189,9 +226,9 @@ function lblId(g: string) { return `${g}-label`; }
 
 // 密度分档：判断"当前视野的网格间距是否变了"，只有分档变化或视野超出
 // 已建数据的缓冲范围时才需要重建；同一分档内的小幅缩放/平移可以直接跳过。
-export function densityBucket(key: string, z: number): number {
-  if (key === "grid-geo") return geoStep(z);
-  if (key === "grid-mgrs") return z < 7 ? -1 : z >= 12 ? 1000 : z >= 9 ? 10000 : 100000;
+export function densityBucket(key: string, z: number, styles?: GridStyles): number {
+  if (key === "grid-geo") return resolveGeoStep(styles?.geo?.geoSpacing ?? "auto", z);
+  if (key === "grid-mgrs") return z < 7 ? -1 : resolveMGRSGridM(styles?.mgrs?.mgrsLevel ?? "auto", z);
   return 0; // grid-utm（GZD 6°×8°）不随缩放变化
 }
 
@@ -214,8 +251,26 @@ interface BuiltExtent { west: number; east: number; south: number; north: number
 export default function GraticuleLayer() {
   const map = useMap();
   const activeIds = useMapStore((s) => s.activeLayerIds);
+  const gridStyles = useMapStore((s) => s.gridStyles);
   const idsRef = useRef(activeIds); idsRef.current = activeIds;
+  const stylesRef = useRef(gridStyles); stylesRef.current = gridStyles;
   const builtRef = useRef<Record<string, BuiltExtent>>({});
+
+  // 配置变化 → 对应网格整体拆除，交给下一次 reconcile 用新样式/新数据重建
+  // （间距/格式/级别影响数据本身，颜色线宽影响图层 paint，全量重建一并以对）
+  useEffect(() => {
+    if (!map) return;
+    for (const key of Object.keys(GRIDS)) {
+      try {
+        if (map.getLayer(lblId(key))) map.removeLayer(lblId(key));
+        if (map.getLayer(lineId(key))) map.removeLayer(lineId(key));
+        if (map.getSource(srcId(key))) map.removeSource(srcId(key));
+      } catch { /* */ }
+      delete builtRef.current[key];
+    }
+    reconcileRef.current?.(true);
+  }, [map, gridStyles]);
+  const reconcileRef = useRef<((withData?: boolean) => void) | null>(null);
 
   // withData=true 时才重算并刷新网格数据（仅 moveend / 开关变化）；
   // idle/styledata 仅做"补建缺失图层",不调用 setData，避免触发 render→idle→setData 死循环导致闪烁。
@@ -224,9 +279,12 @@ export default function GraticuleLayer() {
     const b = map.getBounds();
     const z = map.getZoom();
     const w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+    reconcileRef.current = reconcile;
 
     for (const key of Object.keys(GRIDS)) {
       const def = GRIDS[key];
+      const styleKey = key === "grid-geo" ? "geo" : key === "grid-utm" ? "utm" : "mgrs";
+      const cfg = stylesRef.current[styleKey];
       const on = idsRef.current.has(key);
       const hasSrc = !!map.getSource(srcId(key));
 
@@ -238,7 +296,7 @@ export default function GraticuleLayer() {
         continue;
       }
 
-      const bucket = densityBucket(key, z);
+      const bucket = densityBucket(key, z, stylesRef.current);
       const last = builtRef.current[key];
       const withinBuilt = !!last && last.bucket === bucket
         && w >= last.west && e <= last.east && s >= last.south && n <= last.north;
@@ -250,7 +308,7 @@ export default function GraticuleLayer() {
         // styledata/idle 重试，幂等自愈。
         try {
           const padded = padBounds(b);
-          map.addSource(srcId(key), { type: "geojson", data: def.build(padded, z) });
+          map.addSource(srcId(key), { type: "geojson", data: def.build(padded, z, cfg) });
           builtRef.current[key] = {
             west: padded.getWest(), east: padded.getEast(),
             south: padded.getSouth(), north: padded.getNorth(), bucket,
@@ -260,20 +318,21 @@ export default function GraticuleLayer() {
             id: lineId(key), type: "line", source: srcId(key),
             filter: ["==", ["geometry-type"], "LineString"],
             paint: {
-              "line-color": def.majorLineColor ? ["case", isMajor, def.majorLineColor, def.lineColor] : def.lineColor,
-              "line-width": def.majorLineWidth ? ["case", isMajor, def.majorLineWidth, def.lineWidth] : def.lineWidth,
-              "line-opacity": def.majorLineOpacity ? ["case", isMajor, def.majorLineOpacity, def.lineOpacity] : def.lineOpacity,
+              "line-color": def.majorLineColor ? ["case", isMajor, def.majorLineColor, cfg.lineColor] : cfg.lineColor,
+              "line-width": def.majorLineWidth ? ["case", isMajor, def.majorLineWidth, cfg.lineWidth] : cfg.lineWidth,
+              "line-opacity": def.majorLineOpacity ? ["case", isMajor, def.majorLineOpacity, cfg.lineOpacity] : cfg.lineOpacity,
               ...(def.dash ? { "line-dasharray": def.dash } : {}),
             },
           });
           const linePlacement = def.labelPlacement === "line";
+          if (!cfg.labelVisible) return;  // 标注关闭：只画线，不建 symbol 层
           map.addLayer({
             id: lblId(key), type: "symbol", source: srcId(key),
             filter: linePlacement ? ["==", ["geometry-type"], "LineString"] : ["==", ["geometry-type"], "Point"],
             layout: {
               "text-field": ["get", "t"],
               "text-font": ["Open Sans Regular", "Arial Unicode MS Regular"],
-              "text-size": def.majorLineWidth ? ["case", isMajor, def.labelSize + 1, def.labelSize] : def.labelSize,
+              "text-size": def.majorLineWidth ? ["case", isMajor, cfg.labelSize + 1, cfg.labelSize] : cfg.labelSize,
               "symbol-placement": linePlacement ? "line" : "point",
               // 沿线重复标注：可见线段每约 220px 重复一次度数，保证放大后线段变长
               // 时随处可读，而不是只在视野角落放一个孤零零的定点标注。
@@ -285,8 +344,8 @@ export default function GraticuleLayer() {
               "text-ignore-placement": true,
             },
             paint: {
-              "text-color": def.labelColor,
-              "text-opacity": def.labelOpacity,
+              "text-color": cfg.labelColor,
+              "text-opacity": cfg.labelOpacity,
               "text-halo-color": "rgba(0,0,0,0.85)",
               "text-halo-width": 1.4,
             },
@@ -294,7 +353,7 @@ export default function GraticuleLayer() {
         } catch { /* 样式尚未就绪：下次 reconcile 再试 */ }
       } else if (withData && !withinBuilt) {
         const padded = padBounds(b);
-        (map.getSource(srcId(key)) as maplibregl.GeoJSONSource).setData(def.build(padded, z));
+        (map.getSource(srcId(key)) as maplibregl.GeoJSONSource).setData(def.build(padded, z, cfg));
         builtRef.current[key] = {
           west: padded.getWest(), east: padded.getEast(),
           south: padded.getSouth(), north: padded.getNorth(), bucket,

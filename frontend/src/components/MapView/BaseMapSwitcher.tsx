@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { basemapCatalog } from "../../utils/basemapCatalog";
+import { isOverlayableBasemap } from "../../utils/basemapTiles";
 import { useMapStore } from "../../store/mapStore";
 import { useWaybackReleases } from "../../hooks/useWaybackReleases";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
@@ -100,11 +101,21 @@ export default function BaseMapSwitcher() {
   // 精确选择器：避免随 mapStore 瞬时字段（cursor 等）每次鼠标移动都重渲染整个底图列表
   const activeBasemapId = useMapStore((s) => s.activeBasemapId);
   const setActiveBasemap = useMapStore((s) => s.setActiveBasemap);
+  const overlays = useMapStore((s) => s.basemapOverlays);
+  const opacity = useMapStore((s) => s.basemapOpacity);
+  const toggleOverlay = useMapStore((s) => s.toggleBasemapOverlay);
+  const setOpacity = useMapStore((s) => s.setBasemapOpacity);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      <div style={{ fontSize: 9, color: "var(--text-3)", padding: "2px 0 4px", lineHeight: 1.5 }}>
+        点卡片切换底层；「+叠」把栅格底图叠加显示（可多张、自下而上），矢量样式仅作底层。
+      </div>
       {BASEMAPS.map((bm) => {
         const active = activeBasemapId === bm.id;
+        const ovIdx = overlays.indexOf(bm.id);
+        const overlaid = ovIdx >= 0;
+        const op = opacity[bm.id] ?? 1;
         return (
           <div key={bm.id}>
             <button
@@ -136,10 +147,39 @@ export default function BaseMapSwitcher() {
                 {bm.note}
               </span>
             </span>
-            {active && (
-              <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em", flexShrink: 0, whiteSpace: "nowrap", marginLeft: 8 }}>激活</span>
-            )}
+            <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, marginLeft: 8 }}>
+              {active && (
+                <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em", whiteSpace: "nowrap" }}>底层</span>
+              )}
+              {isOverlayableBasemap(bm.id) && !active && (
+                <button
+                  title={overlaid ? "取消叠加" : "叠加到底层之上显示"}
+                  onClick={(e) => { e.stopPropagation(); toggleOverlay(bm.id); }}
+                  style={{
+                    fontSize: 9, padding: "1px 6px", cursor: "pointer", whiteSpace: "nowrap",
+                    border: `1px solid ${overlaid ? "var(--accent)" : "var(--border-2)"}`,
+                    background: overlaid ? "var(--accent-dim)" : "transparent",
+                    color: overlaid ? "var(--accent-hi)" : "var(--text-3)",
+                  }}
+                >{overlaid ? `叠${ovIdx + 1} ×` : "+ 叠"}</button>
+              )}
+            </span>
             </button>
+            {(overlaid || (active && isOverlayableBasemap(bm.id))) && (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "4px 9px 6px" }}>
+                <span style={{ fontSize: 9, color: "var(--text-3)", flexShrink: 0, width: 52 }}>
+                  {overlaid ? `叠${ovIdx + 1} 不透明` : "底层不透明"}
+                </span>
+                <input
+                  type="range" min={0} max={1} step={0.01} value={op}
+                  onChange={(e) => setOpacity(bm.id, Number(e.target.value))}
+                  style={{ flex: 1, height: 10, accentColor: "var(--accent)", cursor: "pointer" }}
+                />
+                <span style={{ fontSize: 9, color: "var(--text-2)", fontFamily: "var(--font-mono)", width: 30, textAlign: "right" }}>
+                  {Math.round(op * 100)}%
+                </span>
+              </div>
+            )}
             <a href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>来源：{bm.source}</a>
             {active && bm.id === "esri-wayback" && <WaybackReleasePicker />}
           </div>

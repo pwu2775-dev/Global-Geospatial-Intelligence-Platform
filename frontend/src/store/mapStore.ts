@@ -1,6 +1,7 @@
 /** Map state management with Zustand (persisted to localStorage). */
 
 import { create } from "zustand";
+import { isOverlayableBasemap } from "../utils/basemapTiles";
 import { persist } from "zustand/middleware";
 import type { Basemap, MapLayer } from "../types";
 
@@ -57,6 +58,11 @@ interface MapState {
 
   // Basemap
   activeBasemapId: string;
+
+  // 多底图叠加：栅格类底图可任意张叠在底层之上（数组序 = 自下而上）；
+  // 矢量样式类底图只能作底层。basemapOpacity 按底图 id 记不透明度（底层栅格与叠加层通用）。
+  basemapOverlays: string[];
+  basemapOpacity: Record<string, number>;
   /** 三维底图独立保存；旧设置首次进入 Cesium 时从二维底图初始化。 */
   cesiumBasemapId: string | null;
   basemaps: Basemap[];
@@ -92,6 +98,11 @@ interface MapState {
 
   // Selected satellite categories (multi-select) for the satellites layer
   satGroups: string[];
+
+  // 坐标网格（经纬网/GZD/MGRS）的样式与行为自定义：外观每格独立，经纬网另有
+  // 间距模式与标注格式，MGRS 另有网格级别模式。默认值与 GraticuleLayer 的
+  // 内置基准一致；改动持久化，实时生效（重建对应网格）。
+  gridStyles: GridStyles;
 
   // 航天器显示/选中效果样式
   satStyle: "bracket" | "dot" | "cross";
@@ -153,10 +164,14 @@ interface MapState {
   setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
   setBasemaps: (basemaps: Basemap[]) => void;
   setActiveBasemap: (id: string) => void;
+  toggleBasemapOverlay: (id: string) => void;
+  setBasemapOpacity: (id: string, v: number) => void;
   setCesiumBasemap: (id: string) => void;
   setProjection: (p: "mercator" | "globe") => void;
   setGlobeAtmosphere: (v: boolean) => void;
   setGlobeStarfield: (v: boolean) => void;
+  setGridStyle: (key: GridKey, patch: Partial<GridStyleCfg> & Partial<GridExtraCfg>) => void;
+  resetGridStyles: () => void;
   setGlobeAdvancedFx: (v: boolean) => void;
   setAvailableLayers: (layers: MapLayer[]) => void;
   toggleLayer: (id: string) => void;
@@ -192,6 +207,48 @@ interface MapState {
   flyTo: (lat: number, lon: number, zoom?: number) => void;
 }
 
+export type GridKey = "geo" | "utm" | "mgrs";
+
+/** 三种网格共用的外观配置。 */
+export interface GridStyleCfg {
+  lineColor: string;
+  lineWidth: number;      // px
+  lineOpacity: number;    // 0–1
+  labelVisible: boolean;
+  labelColor: string;
+  labelSize: number;      // px
+  labelOpacity: number;   // 0–1
+}
+
+/** 经纬网/MGRS 各自额外的行为配置（挂在同一对象上，按需使用）。 */
+export interface GridExtraCfg {
+  /** 经纬网间距：auto=随缩放自适应；数字=固定度数（30 … 0.05） */
+  geoSpacing: "auto" | number;
+  /** 经纬网标注格式：dm=度分（默认） dec=十进制度 dms=度分秒 */
+  geoLabelFormat: "dm" | "dec" | "dms";
+  /** MGRS 网格级别：auto=随缩放（100km→10km→1km）；数字=固定米数 */
+  mgrsLevel: "auto" | 100000 | 10000 | 1000;
+}
+
+export type GridStyles = Record<GridKey, GridStyleCfg & Partial<GridExtraCfg>>;
+
+export const DEFAULT_GRID_STYLES: GridStyles = {
+  geo: {
+    lineColor: "#6f9bc2", lineWidth: 0.8, lineOpacity: 0.55,
+    labelVisible: true, labelColor: "#bcd6ec", labelSize: 10, labelOpacity: 0.9,
+    geoSpacing: "auto", geoLabelFormat: "dm",
+  },
+  utm: {
+    lineColor: "#cc9933", lineWidth: 1.0, lineOpacity: 0.6,
+    labelVisible: true, labelColor: "#e0b050", labelSize: 10, labelOpacity: 0.78,
+  },
+  mgrs: {
+    lineColor: "#6f9a72", lineWidth: 0.75, lineOpacity: 0.5,
+    labelVisible: true, labelColor: "#a8d4ac", labelSize: 10, labelOpacity: 0.72,
+    mgrsLevel: "auto",
+  },
+};
+
 export const useMapStore = create<MapState>()(persist((set, get) => ({
   // Default viewport: Asia-Pacific overview
   longitude: 110.0,
@@ -201,11 +258,14 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   pitch: 0,
 
   activeBasemapId: "carto-dark",
+  basemapOverlays: [],
+  basemapOpacity: {},
   cesiumBasemapId: null,
   basemaps: [],
   projection: "mercator",
   globeAtmosphere: true,
   globeStarfield: true,
+  gridStyles: DEFAULT_GRID_STYLES,
   globeAdvancedFx: false,
 
   activeLayerIds: new Set(["aircraft", "terrain-hillshade"]),
@@ -282,13 +342,37 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
 
   setBasemaps: (basemaps) => set({ basemaps }),
 
-  setActiveBasemap: (id) => set({ activeBasemapId: id }),
+  setActiveBasemap: (id) => set((st) => ({
+    activeBasemapId: id,
+    // 同一张图不能既当底层又当叠加层
+    basemapOverlays: st.basemapOverlays.filter((o) => o !== id),
+  })),
+
+  toggleBasemapOverlay: (id) => set((st) => {
+    if (id === st.activeBasemapId) return st;              // 底层不可叠加自身
+    if (!isOverlayableBasemap(id)) return st;              // 矢量样式类仅作底层
+    const has = st.basemapOverlays.includes(id);
+    const basemapOverlays = has ? st.basemapOverlays.filter((o) => o !== id) : [...st.basemapOverlays, id];
+    const basemapOpacity = has
+      ? Object.fromEntries(Object.entries(st.basemapOpacity).filter(([k]) => k !== id))
+      : st.basemapOpacity;
+    return { basemapOverlays, basemapOpacity };
+  }),
+
+  setBasemapOpacity: (id, v) => set((st) => ({
+    basemapOpacity: { ...st.basemapOpacity, [id]: Math.min(1, Math.max(0, v)) },
+  })),
   setCesiumBasemap: (id) => set({ cesiumBasemapId: id }),
 
   setProjection: (projection) => set({ projection }),
 
   setGlobeAtmosphere: (globeAtmosphere) => set({ globeAtmosphere }),
   setGlobeStarfield: (globeStarfield) => set({ globeStarfield }),
+
+  setGridStyle: (key, patch) => set((st) => ({
+    gridStyles: { ...st.gridStyles, [key]: { ...st.gridStyles[key], ...patch } },
+  })),
+  resetGridStyles: () => set({ gridStyles: DEFAULT_GRID_STYLES }),
   setGlobeAdvancedFx: (globeAdvancedFx) => set({ globeAdvancedFx }),
 
   setAvailableLayers: (layers) => set({ availableLayers: layers }),
@@ -322,9 +406,12 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     longitude: s.longitude, latitude: s.latitude, zoom: s.zoom,
     bearing: s.bearing, pitch: s.pitch,
     activeBasemapId: s.activeBasemapId,
+    basemapOverlays: s.basemapOverlays,
+    basemapOpacity: s.basemapOpacity,
     cesiumBasemapId: s.cesiumBasemapId,
     projection: s.projection,
     globeAtmosphere: s.globeAtmosphere,
+    gridStyles: s.gridStyles,
     globeStarfield: s.globeStarfield,
     globeAdvancedFx: s.globeAdvancedFx,
     layerOpacity: s.layerOpacity,

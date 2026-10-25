@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import { useBioStore } from "../../store/bioStore";
 import { useMapLayers } from "../../hooks/useMapLayers";
+import GridStylePanel from "./GridStylePanel";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 import { freshnessOf } from "../../utils/layerFreshness";
 import { layerMatchesQuery } from "../../utils/layerSearch";
@@ -146,9 +147,9 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "routes-sea":            { name: "海运航线网", desc: "主要海运走廊" },
   "env-subsolar":          { name: "太阳直射点", desc: "此刻太阳位于天顶的位置·含未来24小时日下点轨迹·每30秒更新" },
   "env-terminator":        { name: "晨昏线", desc: "昼夜分界 / 晨昏区" },
-  "grid-geo":              { name: "经纬网", desc: "经纬度坐标网格" },
-  "grid-utm":              { name: "UTM/MGRS 分区", desc: "网格区划(GZD)" },
-  "grid-mgrs":             { name: "MGRS 网格", desc: "军用 100km 方格" },
+  "grid-geo":              { name: "经纬网", desc: "经纬度网格·间距/格式/样式可调" },
+  "grid-utm":              { name: "UTM/MGRS 分区", desc: "网格区划(GZD)·样式可调" },
+  "grid-mgrs":             { name: "MGRS 网格", desc: "军用方格·级别/样式可调" },
   "grid-timezones":        { name: "时区区划", desc: "全球406个IANA时区·按当前UTC偏移分色+国际日期变更线(近似路径)" },
   "admin-countries":       { name: "国家边界", desc: "全球国界(Natural Earth)" },
   "admin-provinces":       { name: "省/州界", desc: "一级行政区(Natural Earth)" },
@@ -512,6 +513,7 @@ export default function LayerPanel() {
             gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
             columnGap: 16, alignItems: "start",
           }}>
+          {group === "Grid" && <GridStylePanel />}
           {layers.map((layer) => {
             const on  = activeLayerIds.has(layer.id);
             const zh  = LAYER_ZH[layer.id];

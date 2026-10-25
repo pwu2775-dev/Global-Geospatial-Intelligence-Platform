@@ -14,11 +14,10 @@ import { activeMaptilerKey, advanceMaptilerKey } from "../../utils/maptilerKeys"
 import { styleReady } from "../../utils/styleReady";
 import { installMapDragNavigation } from "../../utils/mapDragNavigation";
 import { GLOBAL_SATELLITE_ID, globalSatelliteStyle } from "../../utils/globalSatellite";
+import { RASTER_TILE_CONFIGS, basemapOverlayParts } from "../../utils/basemapTiles";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
-
-const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
 const DEFAULT_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
@@ -46,54 +45,7 @@ function buildStyleUrls(): Record<string, string> {
   return urls;
 }
 
-// GIBS 影像通常次日才就绪，取昨日 UTC 日期
-function gibsDate(): string {
-  return new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-const RASTER_CONFIGS: Record<string, { tiles: string[]; attribution: string; maxzoom?: number }> = {
-  "esri-satellite": {
-    tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"],
-    attribution: "© Esri",
-  },
-  "esri-terrain": {
-    tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}"],
-    attribution: "© Esri",
-  },
-  // Sentinel-2 全球无云合成影像（~10m 分辨率，逐年更新，非商用免费无需密钥）
-  "eox-s2cloudless": {
-    tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg"],
-    attribution: "© EOX IT Services GmbH · Sentinel-2 cloudless 2025 (含经处理的 Copernicus Sentinel 数据) · 非商用",
-    maxzoom: 15,
-  },
-  // NASA GIBS 近实时真彩卫星影像（含真实云层，逐日更新，免密钥）
-  "gibs-truecolor": {
-    tiles: [`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${gibsDate()}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`],
-    attribution: `NASA EOSDIS GIBS / VIIRS · ${gibsDate()}`,
-    maxzoom: 9,
-  },
-  // Bing Maps 卫星影像（经后端代理做 quadkey 转换，需 BING_MAPS_API_KEY；未配置时瓦片 404 显示为空白）
-  "bing-satellite": {
-    tiles: [`${API}/map/tile/bing/{z}/{x}/{y}.jpg`],
-    attribution: "© Microsoft / Bing Maps",
-    maxzoom: 19,
-  },
-  "osm-standard": {
-    tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-    attribution: "© OpenStreetMap contributors",
-  },
-  // 日本国土地理院（GSI）瓦片：淡色地図 + 航空写真（免密钥，需署名，日本区域最权威）
-  "gsi-pale": {
-    tiles: ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
-    attribution: "© 国土地理院 (GSI Japan)",
-    maxzoom: 18,
-  },
-  "gsi-photo": {
-    tiles: ["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg"],
-    attribution: "© 国土地理院 (GSI Japan)",
-    maxzoom: 18,
-  },
-};
+const RASTER_CONFIGS = RASTER_TILE_CONFIGS as Record<string, { tiles: string[]; attribution: string; maxzoom?: number }>;
 
 // Esri World Imagery Wayback：按发布批次的历史高清影像（部分区域亚米级）。
 // 瓦片 URL 里的批次号是运行时状态（用户选的日期），不能塞进静态 RASTER_CONFIGS，
@@ -425,6 +377,108 @@ export default function MapView({ onMapReady }: MapViewProps) {
       mapRef.current.setStyle(buildStyleUrls()[activeBasemapId] || DEFAULT_STYLE, { diff: false });
     }
   }, [activeBasemapId, mapObj]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── 多底图叠加层（栅格类底图堆在底层之上，各自不透明度可调） ────────────────────
+  // 结构约定：source 与 layer 同名 bmov-<basemapId>-<partIdx>。锚点 = 样式里第一个
+  // symbol 图层——矢量底层时叠加层落在路网之上、地名之下；栅格底层（无 symbol）
+  // 时追加到栈顶、后加的数据图层照常盖在其上。同一锚点连续插入，后插的在上，
+  // 与 basemapOverlays 数组序（自下而上）一致。
+  const basemapOverlays = useMapStore((st) => st.basemapOverlays);
+  const basemapOpacity = useMapStore((st) => st.basemapOpacity);
+  const ensureOverlaysRef = useRef<(() => void) | null>(null);
+
+  // 监听器只注册一次（ensure 读 getState，无过期闭包）；styledata 兜底补建
+  // ——setStyle 重建样式后叠加层全部消失，靠这里幂等补齐（不做 isStyleLoaded
+  // 门，瓦片流式加载期间该门会饿死重试，教训见 utils/mapSky.ts 头注）。
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const removeOverlay = (ownerId: string) => {
+      let style: maplibregl.StyleSpecification | undefined;
+      try { style = map.getStyle(); } catch { return; }
+      for (const l of style?.layers ?? []) {
+        if (l.id.startsWith(`bmov-${ownerId}-`)) { try { map.removeLayer(l.id); } catch { /* */ } }
+      }
+      for (const sid of Object.keys(style?.sources ?? {})) {
+        if (sid.startsWith(`bmov-${ownerId}-`)) { try { map.removeSource(sid); } catch { /* */ } }
+      }
+    };
+    const firstSymbol = (): string | undefined => {
+      try {
+        for (const l of map.getStyle().layers ?? []) if (l.type === "symbol") return l.id;
+      } catch { /* */ }
+      return undefined;
+    };
+    let prevRelease = useMapStore.getState().waybackReleaseNum;
+
+    const ensure = () => {
+      const st = useMapStore.getState();
+      // Wayback 批次变了：其 tiles 模板创建后不可变，先拆再建
+      if (prevRelease !== st.waybackReleaseNum) {
+        prevRelease = st.waybackReleaseNum;
+        if (st.basemapOverlays.includes(WAYBACK_ID)) removeOverlay(WAYBACK_ID);
+      }
+      // 清掉不在清单里的叠加层（含已被设为底层的）
+      try {
+        const owners = new Set<string>();
+        for (const l of map.getStyle().layers ?? []) {
+          const m2 = /^bmov-([a-z0-9-]+?)-\d+$/.exec(l.id);
+          if (m2) owners.add(m2[1]);
+        }
+        for (const owner of owners) if (!st.basemapOverlays.includes(owner)) removeOverlay(owner);
+      } catch { /* */ }
+
+      for (const id of st.basemapOverlays) {
+        const parts = basemapOverlayParts(id, st.waybackReleaseNum);
+        if (!parts) continue;
+        const op = st.basemapOpacity[id] ?? 1;
+        parts.forEach((spec, i) => {
+          const sid = `bmov-${id}-${i}`;
+          if (map.getLayer(sid)) {
+            try { map.setPaintProperty(sid, "raster-opacity", op); } catch { /* */ }
+            return;
+          }
+          try {
+            map.addSource(sid, {
+              type: "raster", tiles: spec.tiles, tileSize: 256,
+              attribution: spec.attribution,
+              ...(spec.maxzoom != null ? { maxzoom: spec.maxzoom } : {}),
+              ...(spec.minzoom != null ? { minzoom: spec.minzoom } : {}),
+            });
+            map.addLayer({
+              id: sid, type: "raster", source: sid,
+              ...(spec.minzoom != null ? { minzoom: spec.minzoom } : {}),
+              paint: { ...(spec.paint as any), "raster-opacity": op },
+            }, firstSymbol());
+          } catch { /* 样式未就绪：下次 styledata 重试 */ }
+        });
+      }
+
+      // 底层栅格的不透明度（rt / 全球卫星两段）
+      const baseId = st.activeBasemapId;
+      const baseOp = st.basemapOpacity[baseId];
+      const baseLayerIds = baseId === GLOBAL_SATELLITE_ID
+        ? ["global-overview", "global-detail"]
+        : baseId === WAYBACK_ID || RASTER_TILE_CONFIGS[baseId] ? ["rt"] : [];
+      for (const lid of baseLayerIds) {
+        if (!map.getLayer(lid)) continue;
+        try { map.setPaintProperty(lid, "raster-opacity", baseOp ?? 1); } catch { /* */ }
+      }
+    };
+
+    ensureOverlaysRef.current = ensure;
+    map.on("styledata", ensure);
+    ensure();
+    return () => {
+      ensureOverlaysRef.current = null;
+      map.off("styledata", ensure);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapObj]);
+
+  // 配置变化（叠加清单/不透明度/底层/批次）→ 立即跑一次 ensure（styledata 兜底已就位）
+  useEffect(() => { ensureOverlaysRef.current?.(); }, [basemapOverlays, basemapOpacity, activeBasemapId, waybackReleaseNum]);
 
   // 缩放上限开关实时生效，不需要刷新页面。
   useEffect(() => {
