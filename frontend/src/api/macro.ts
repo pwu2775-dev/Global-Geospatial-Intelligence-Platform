@@ -3,7 +3,7 @@ import apiClient from "./client";
 export interface MacroMetadataSource { source: string; url: string; status: "ok" | "unavailable"; checked_at: string; license?: string; dataset_version?: string; data_url?: string; metadata_url?: string; sha256?: string }
 export interface MacroPoliticalRegime { id: number; label: string; year: number; source: string; url: string; dataset_version: string; license: string; data_url?: string; metadata_url?: string; sha256?: string }
 export interface MacroCountry { code: string; name: string; flag: string | null; lon: number | null; lat: number | null; official_name?: string; iso2?: string; region?: string; income_level?: { id: string; value: string }; continents?: string[]; political_regime?: MacroPoliticalRegime | null; metadata_sources?: { continents: MacroMetadataSource; political_regime: MacroMetadataSource } }
-export interface MacroIndicator { id: string; label: string; unit: string; description: string }
+export interface MacroIndicator { id: string; label: string; unit: string; description: string; domain?: "health" | "tech" }
 export interface MacroMetric { value: number | null; period: string | null; unit: string; label: string; source: string; status: "ok" | "missing" | "failed"; note: string }
 export interface MacroSnapshot { country: string; label: string; metrics: Record<string, MacroMetric>; checked_at: string }
 export interface MacroCompare { indicator: string; label: string; unit: string; period: string | null; rows: { code: string; name: string; flag: string | null; value: number | null; period: string | null; status: string }[]; source: string; note: string }

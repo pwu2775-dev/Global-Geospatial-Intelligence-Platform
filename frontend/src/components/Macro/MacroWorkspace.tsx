@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowUpRight, Bookmark, ChartSpline, Download, Globe2, LayoutGrid, MapPinned, Maximize2, Minimize2, Moon, Plane, RefreshCw, Scale, Settings2, Ship, Sun, TrendingUp, Zap } from "lucide-react";
+import { Activity, ArrowUpRight, Bookmark, ChartSpline, Cpu, GraduationCap, Download, Globe2, LayoutGrid, MapPinned, Maximize2, Minimize2, Moon, Plane, RefreshCw, Scale, Settings2, Ship, Stethoscope, Sun, TrendingUp, Zap } from "lucide-react";
 import FloatingPanel, { type PanelGeom } from "../Layout/FloatingPanel";
 import { FALLBACK_COUNTRIES, fetchMacroCatalog, fetchMacroSnapshot, type MacroCountry, type MacroIndicator, type MacroSnapshot, type MacroPort } from "../../api/macro";
 import { useMacroStore, type MacroPage } from "../../store/macroStore";
@@ -9,6 +9,7 @@ import { Flag, formatMetric, exportMacro } from "./macroUi";
 import MacroCountryFilters from "./MacroCountryFilters";
 import MacroRisks from "./MacroRisks";
 import MacroLiveSection from "./MacroLiveSection";
+import MacroDomainSection from "./MacroDomainSection";
 import MacroOrganizations from "./MacroOrganizations";
 import LivelihoodWorkspace from "./LivelihoodWorkspace";
 import HdiCard from "./HdiCard";
@@ -18,7 +19,7 @@ import { MacroCompareChart } from "./MacroCharts";
 import { CLIMATE_THEME_CSS } from "../Climate/charts/common";
 
 export type MacroDestination = "economy" | "aircraft" | "ships" | "power" | "weather" | "analysis";
-const pages: [MacroPage, string, typeof Globe2][] = [["overview", "总览", LayoutGrid], ["region", "地区", MapPinned], ["live", "实时", Activity], ["compare", "对比", Scale], ["trend", "趋势", ChartSpline], ["watch", "关注", Bookmark], ["organizations", "组织", Globe2], ["risks", "风险", Activity], ["livelihood", "民生", Globe2]];
+const pages: [MacroPage, string, typeof Globe2][] = [["overview", "总览", LayoutGrid], ["region", "地区", MapPinned], ["live", "实时", Activity], ["compare", "对比", Scale], ["trend", "趋势", ChartSpline], ["watch", "关注", Bookmark], ["organizations", "组织", Globe2], ["risks", "风险", Activity], ["livelihood", "民生", Globe2], ["health", "医疗", Stethoscope], ["tech", "科技", Cpu], ["education", "教育", GraduationCap]];
 const fallbackIndicators: MacroIndicator[] = [
   { id: "gdp", label: "经济规模 · GDP", unit: "美元", description: "现价美元，年度统计" },
   { id: "gdp_per_capita", label: "人均 GDP", unit: "USD/人", description: "现价美元，世界银行直接发布" },
@@ -94,7 +95,7 @@ export default function MacroWorkspace({ onNavigate }: { onNavigate: (tab: Macro
 
   useEffect(() => { const c = new AbortController(); fetchMacroCatalog(c.signal).then(d => { if (d.countries?.length) setCountries(d.countries); if (d.indicators?.length) setIndicators(d.indicators); setCatalogError(d.country_catalog?.status === "fallback"); }).catch(() => { if (!c.signal.aborted) setCatalogError(true); }); return () => c.abort(); }, [refresh]);
   useEffect(() => {
-    if (page !== "overview" && page !== "region") return;
+    if (page !== "overview" && page !== "region" && page !== "health" && page !== "tech" && page !== "education") return;
     const c = new AbortController(); setSnapshot(null); setError(false);
     fetchMacroSnapshot(country, year, c.signal).then(d => { if (!c.signal.aborted) setSnapshot(d); }).catch(() => { if (!c.signal.aborted) setError(true); });
     return () => c.abort();
@@ -172,6 +173,7 @@ export default function MacroWorkspace({ onNavigate }: { onNavigate: (tab: Macro
         {page === "trend" && <><div className="context"><div><h2>{active.name} · 趋势观察</h2><p>年度原始序列、基期指数与缺失期</p></div></div><SeriesView country={country} countries={countries} candidateCountries={candidateCountries} allowCompare indicators={indicators} refresh={refresh} selectedIndicator={trendIndicator} onIndicatorChange={setTrendIndicator} selectedPeriod={year === "latest" ? null : year} onSelectPeriod={setYear} /></>}
         {/* 实时页首次进入后常驻（隐藏而非卸载）：切走再切回不重载、不丢缓冲区与情报流 */}
         {liveMounted && <div data-testid="macro-live-host" style={{ display: page === "live" ? undefined : "none" }}><MacroLiveSection active={page === "live"} /></div>}
+        {(page === "health" || page === "tech" || page === "education") && <MacroDomainSection domain={page} snapshot={snapshot} indicators={indicators} error={error} onTrend={(id) => { setTrendIndicator(id); setPage("trend"); }} />}
         {page === "livelihood" && <LivelihoodWorkspace country={country} countries={livelihoodCompare} candidateCountries={candidateCountries} year={year} refreshKey={refresh} onSelectCountry={select} />}
         {page === "risks" && <MacroRisks country={country} countries={countries} refreshKey={refresh} onLocate={locate} onNavigate={() => onNavigate("analysis")} />}
         {page === "organizations" && <MacroOrganizations year={year} refreshKey={refresh} supportedCountryCodes={countries.map(c => c.code)} onSelectCountry={select} />}

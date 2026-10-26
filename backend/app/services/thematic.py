@@ -11,9 +11,13 @@ _lock = asyncio.Lock()
 
 
 def metadata(domain, indicator):
-    table = macro.INDICATORS if domain == "economy" else production.INDICATORS
+    # economy/health/tech 都取自 WDI（macro.INDICATORS）。带 domain 标记的条目
+    # 只能被对应 domain 引用（旧条目无标记视为 economy）；production 是 UNIDO/WDI 混合表。
+    table = production.INDICATORS if domain == "production" else macro.INDICATORS
     item = table.get(indicator)
     if not item or not (item.get("wdi") or item.get("source_code")):
+        raise ValueError("Unsupported thematic indicator")
+    if domain != "production" and item.get("domain", "economy") != domain:
         raise ValueError("Unsupported thematic indicator")
     return item
 

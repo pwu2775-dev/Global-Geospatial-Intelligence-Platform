@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-export type MacroPage = "overview" | "region" | "compare" | "trend" | "watch" | "organizations" | "risks" | "livelihood" | "live";
+export type MacroPage = "overview" | "region" | "compare" | "trend" | "watch" | "organizations" | "risks" | "livelihood" | "live" | "health" | "tech" | "education";
 interface MacroState {
   open: boolean; country: string; page: MacroPage; watch: string[]; compare: string[]; pinned: string[];
   setOpen: (v: boolean) => void; setCountry: (v: string) => void; setPage: (v: MacroPage) => void;

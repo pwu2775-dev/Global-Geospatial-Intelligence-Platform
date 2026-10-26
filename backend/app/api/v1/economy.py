@@ -25,7 +25,7 @@ router = APIRouter(prefix="/economy", tags=["economy"])
 
 
 @router.get("/thematic")
-async def thematic_map(domain: str = Query("economy", pattern="^(economy|production)$"),
+async def thematic_map(domain: str = Query("economy", pattern="^(economy|production|health|tech|education)$"),
                        indicator: str = "gdp", year: int = Query(2024, ge=1960, le=2100)):
     from app.services.thematic import distribution
     from app.api.v1.macro import _year

@@ -152,13 +152,18 @@ async def test_unexpected_entity_fails_closed(macro_client, monkeypatch):
 async def test_catalog_public_metadata(macro_client):
     response = await macro_client.request("GET", "/api/v1/macro/catalog")
     assert len(response.json()["countries"]) == 13
-    assert len(response.json()["indicators"]) == 22
+    # 2026-10-26 医疗 10 项 + 科技 8 项 + 教育 8 项扩表后 22 → 48
+    assert len(response.json()["indicators"]) == 48
     indicators = {row["id"]: row for row in response.json()["indicators"]}
     assert indicators["birth_rate"]["unit"] == "‰"
     assert "估算" in indicators["births"]["label"]
     assert indicators["gdp_per_capita"]["unit"] == "USD/人"
     assert set(("poverty_3usd", "gini", "life_expectancy", "water_basic",
                 "sanitation_basic", "primary_completion")) <= indicators.keys()
+    assert indicators["physicians"]["domain"] == "health"
+    assert indicators["internet_users"]["domain"] == "tech"
+    assert indicators["enroll_secondary"]["domain"] == "education"
+    assert indicators["primary_completion"]["domain"] == "education"
     assert "2021 PPP、每天 3.00 美元" in indicators["poverty_3usd"]["description"]
     assert "异年" in indicators["gini"]["description"]
     assert response.json()["countries"][0]["flag"] is None
@@ -422,4 +427,74 @@ async def test_failed_country_catalog_expires_and_recovers(monkeypatch):
     monkeypatch.setattr(macro, '_fetch_country_page', source)
     assert await macro.supports_country('CAN')
     assert (await macro.expanded_catalog())['country_catalog']['status'] == 'ok'
+    macro.clear_cache()
+
+
+# ── 医疗 / 科技域扩表（2026-10-26 规划，见 docs/health-tech-expansion-plan-2026-10-26.md）──
+
+def test_health_tech_indicators_have_domain_and_wdi():
+    """扩表 18 项：wdi 代码格式合法、domain 归属正确、口径描述非空。"""
+    import re
+    codes = {
+        "physicians", "nurses_midwives", "hospital_beds", "health_exp_pct", "health_exp_pc",
+        "oop_exp_pct", "uhc_index", "immun_dpt", "immun_measles", "child_mortality",
+        "internet_users", "mobile_subs", "broadband", "rnd_pct", "patents",
+        "hightech_export", "ict_imports", "ict_exports",
+    }
+    for key in codes:
+        meta = macro.INDICATORS[key]
+        assert meta.get("domain") in ("health", "tech"), key
+        assert re.fullmatch(r"[A-Z0-9.]{5,30}", meta["wdi"]), key
+        assert meta.get("description"), key
+    assert {k for k, v in macro.INDICATORS.items() if v.get("domain") == "health"} == codes - {
+        "internet_users", "mobile_subs", "broadband", "rnd_pct", "patents",
+        "hightech_export", "ict_imports", "ict_exports",
+    }
+
+
+def test_catalog_exposes_domain_but_hides_wdi():
+    """目录对外暴露 domain 供前端分组，但内部 wdi 代码不下发（既有约定）。"""
+    cat = macro.catalog()
+    items = {i["id"]: i for i in cat["indicators"]}
+    assert items["physicians"]["domain"] == "health"
+    assert items["internet_users"]["domain"] == "tech"
+    assert "wdi" not in items["physicians"]
+
+
+def test_thematic_metadata_domain_guard():
+    """thematic：health/tech 只放行带对应 domain 标记的 WDI 指标。"""
+    from app.services import thematic
+    assert thematic.metadata("health", "physicians")["wdi"] == "SH.MED.PHYS.ZS"
+    assert thematic.metadata("tech", "internet_users")["wdi"] == "IT.NET.USER.ZS"
+    for domain, indicator in (("health", "gdp"), ("tech", "physicians"),
+                              ("health", "agriculture_value"), ("economy", "physicians")):
+        with pytest.raises(ValueError):
+            thematic.metadata(domain, indicator)
+    # economy 沿用旧路径（wdi 存在即可）
+    assert thematic.metadata("economy", "gdp")["wdi"] == "NY.GDP.MKTP.CD"
+
+
+async def test_macro_series_accepts_health_tech_indicators(monkeypatch):
+    """series 端点随扩表接受新指标（直接打桩 _fetch_json，不联网）。"""
+    import httpx as _httpx
+    from fastapi import FastAPI as _FastAPI
+    from app.api.v1.macro import router as _router
+    payload = [{"page": 1, "pages": 1},
+               [{"countryiso3code": "CHN", "date": "2022", "value": 2.4,
+                 "indicator": {"id": "SH.MED.PHYS.ZS"}}]]
+    async def fake_fetch(country, indicator):
+        return payload
+    monkeypatch.setattr(macro, "_fetch_json", fake_fetch)
+    macro.clear_cache()
+    app = _FastAPI()
+    app.include_router(_router, prefix="/api/v1")
+    async with _httpx.AsyncClient(transport=_httpx.ASGITransport(app=app),
+                                  base_url="http://test") as client:
+        r = await client.get("/api/v1/macro/series",
+                             params={"country": "CHN", "indicator": "physicians",
+                                     "start": 2000, "end": 2023})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["indicator"] == "physicians"
+    assert 2.4 in [v for v in body["values"] if v is not None]
     macro.clear_cache()
