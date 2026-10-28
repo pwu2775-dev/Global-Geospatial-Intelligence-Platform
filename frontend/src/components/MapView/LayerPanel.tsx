@@ -157,6 +157,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "admin-eez":             { name: "海上边界(EEZ)", desc: "专属经济区边界线·基线/12海里/200海里/中间线/条约线/争议线·Marine Regions(VLIZ)·非官方法律认定" },
   "admin-tianditu-boundary": { name: "官方边界注记(天地图)", desc: "国家基础地理信息中心官方现行边界·非中立参考·需服务端配置TIANDITU_API_KEY" },
   "user-plot":             { name: "战术标绘", desc: "军标·路径·选区·文字标注·仅存于本机浏览器，可导入导出 GeoJSON" },
+  "user-import":           { name: "导入数据", desc: "导入 GeoJSON / 路网等文件作为图层·可调整样式/按字段着色/查看属性·仅存于本机浏览器" },
   "user-pins":             { name: "我的图钉", desc: "右键菜单手动添加的标注点·仅存于本机浏览器" },
 };
 
@@ -394,7 +395,7 @@ export default function LayerPanel() {
               ? "Terrain"
               : layer.id.startsWith("grid-")
                 ? "Grid"
-                : (layer.id === "user-pins" || layer.id === "user-plot")
+                : (layer.id === "user-pins" || layer.id === "user-plot" || layer.id === "user-import")
                   ? "Annotations"
                   : "Real-time";
     if (!groups[group]) groups[group] = [];

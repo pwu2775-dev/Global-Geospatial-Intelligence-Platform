@@ -76,6 +76,8 @@ import AstroLayer from "./AstroLayer";
 import ReconLayers from "./ReconLayers";
 import UserPinsLayer from "./UserPinsLayer";
 import PlotLayer from "./PlotLayer";
+import ImportLayer from "./ImportLayer";
+import ImportPanel from "./ImportPanel";
 import TaiwanAdizLayer from "./TaiwanAdizLayer";
 import GeoSatLayer from "./GeoSatLayer";
 import PolarCapLayer from "./PolarCapLayer";
@@ -189,6 +191,8 @@ export default function MapWorkspace() {
           <ReconLayers />
           <UserPinsLayer />
           <PlotLayer />
+          <ImportLayer />
+          <ImportPanel />
           <TaiwanAdizLayer />
           <GeoSatLayer />
         <PolarCapLayer />
