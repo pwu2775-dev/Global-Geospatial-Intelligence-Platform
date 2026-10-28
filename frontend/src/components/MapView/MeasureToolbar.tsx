@@ -13,6 +13,7 @@ import { useSiteAnalysisStore, type SiteMode } from '../../store/siteAnalysisSto
 import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
 import { useMosaicStore, type MosaicDrawMode } from "../../store/mosaicStore";
 import { usePlotUiStore } from "../../store/plotUiStore";
+import { useImportStore } from "../../store/importStore";
 import { useRegionExportStore, type RegionExportDrawMode } from "../../store/regionExportStore";
 
 interface Tool<M extends string> {
@@ -151,6 +152,17 @@ const PLOT_TOOL: Tool<"plot"> = {
   ),
 };
 
+const IMPORT_TOOL: Tool<"import"> = {
+  mode: "import", label: "导入数据", hint: "导入 GeoJSON / 路网等文件作为可管理图层（调整样式/查看属性）",
+  icon: (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+      <path d="M8 2 V9" />
+      <path d="M5 6 L8 9 L11 6" />
+      <path d="M3 12 H13" />
+    </svg>
+  ),
+};
+
 function ToolButton<M extends string>({
   tool, active, onClick, roundTop, roundBottom,
 }: { tool: Tool<M>; active: boolean; onClick: () => void; roundTop?: boolean; roundBottom?: boolean }) {
@@ -237,8 +249,16 @@ export default function MeasureToolbar() {
   const togglePlot = () => {
     useSiteAnalysisStore.setState({ open: false });
     const opening = !plotOpen;
-    if (opening) { setMeasureMode("off"); setQueryMode("off"); setMosaicDrawMode("off"); setRegionExportDrawMode("off"); }
+    if (opening) { setMeasureMode("off"); setQueryMode("off"); setMosaicDrawMode("off"); setRegionExportDrawMode("off"); useImportStore.getState().setPanelOpen(false); }
     usePlotUiStore.getState().setPanelOpen(opening);
+  };
+
+  const importOpen = useImportStore((s) => s.panelOpen);
+  const toggleImport = () => {
+    useSiteAnalysisStore.setState({ open: false });
+    const opening = !importOpen;
+    if (opening) { setMeasureMode("off"); setQueryMode("off"); setMosaicDrawMode("off"); setRegionExportDrawMode("off"); usePlotUiStore.getState().setPanelOpen(false); }
+    useImportStore.getState().setPanelOpen(opening);
   };
 
   return (
@@ -256,6 +276,10 @@ export default function MeasureToolbar() {
     }}>
       <div style={{ boxShadow: "var(--shadow-sm)" }}>
         <ToolButton tool={PLOT_TOOL} active={plotOpen} onClick={togglePlot} roundTop roundBottom />
+      </div>
+
+      <div style={{ boxShadow: "var(--shadow-sm)" }}>
+        <ToolButton tool={IMPORT_TOOL} active={importOpen} onClick={toggleImport} roundTop roundBottom />
       </div>
 
       <div aria-label="场地分析工具" style={{ borderBottom: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>

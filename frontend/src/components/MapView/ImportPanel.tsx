@@ -67,19 +67,7 @@ export default function ImportPanel() {
   };
 
   if (!open) {
-    return (
-      <button
-        onClick={() => useImportStore.getState().setPanelOpen(true)}
-        style={{
-          position: "absolute", zIndex: 25, bottom: 24, left: 12,
-          ...btn(false), padding: "6px 12px",
-          background: "var(--bg-1)", backdropFilter: "blur(20px)",
-        }}
-        data-testid="import-open-button"
-      >
-        + 导入 GeoJSON / 路网
-      </button>
-    );
+    return null;
   }
 
   return (
