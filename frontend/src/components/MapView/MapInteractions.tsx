@@ -186,7 +186,7 @@ export default function MapInteractions() {
   const [vertices, setVertices] = useState<number[][]>([]);
   const [cursor, setCursor] = useState<number[] | null>(null);   // 实时光标(橡皮筋预览)
   const [finished, setFinished] = useState(false);               // 双击完成后停止预览
-  const [density, setDensity] = useState(2);        // 人群密度(人/m²)：稀疏1/适中2/密集4
+  const [density, setDensity] = useState(1);        // 人群密度(人/m²)：稀疏0.25/适中1/密集3（均匀密度的粗略估算，非实测）
   const [profile, setProfile] = useState<"driving" | "walking" | "cycling">("driving");
   const [route, setRoute] = useState<RouteData | null>(null);
   const [elevProfile, setElevProfile] = useState<{ profile: { d: number; e: number }[]; distance: number; min: number; max: number; gain: number; loss: number } | null>(null);
@@ -496,7 +496,7 @@ export default function MapInteractions() {
         if (pts.length >= 3) {
           feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...pts, pts[0]]] }, properties: {} });
           const ar = ringArea(pts);
-          label(centroid(pts), measureMode === "crowd" ? `${fmtArea(ar)} · ${fmtPeople(ar * density)}` : fmtArea(ar));
+          label(centroid(pts), measureMode === "crowd" ? `${fmtArea(ar)} · 约 ${fmtPeople(ar * density)}` : fmtArea(ar));
         } else if (pts.length === 2) {
           feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: {} });
         }
@@ -679,8 +679,8 @@ export default function MapInteractions() {
 
       {measureMode === "crowd" && (
         <span style={{ display: "flex", gap: 4 }}>
-          {([["稀疏", 1], ["适中", 2], ["密集", 4]] as [string, number][]).map(([n, d]) => (
-            <button key={d} onClick={() => setDensity(d)} style={chip(density === d)} title={`${d} 人/m²`}>{n}</button>
+          {([["稀疏", 0.25], ["适中", 1], ["密集", 3]] as [string, number][]).map(([n, d]) => (
+            <button key={d} onClick={() => setDensity(d)} style={chip(density === d)} title={`${n} · ${d} 人/m²（均匀密度假设的粗略估算，非实测）`}>{n}</button>
           ))}
         </span>
       )}
