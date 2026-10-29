@@ -35,6 +35,7 @@ import { RECON_DOT, RECON_RING } from "./ReconLayers";
 import { FIRMS_LYR } from "./FirmsLayer";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import RoutePanel, { type RouteData } from "./RoutePanel";
+import TerrainProfileChart from "./TerrainProfileChart";
 import { satPick } from "./Satellites3DLayer";
 import { acPick } from "./Aircraft3DLayer";
 import { useDataStore } from "../../store/dataStore";
@@ -721,33 +722,9 @@ export default function MapInteractions() {
     {measureMode === "profile" && elevProfile && (
       <div style={{
         position: "absolute", bottom: "calc(var(--status-h) + 10px)", left: "50%", transform: "translateX(-50%)",
-        zIndex: 25, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
-        backdropFilter: "blur(20px)", padding: "10px 12px", width: 480, maxWidth: "90vw",
+        zIndex: 25, maxWidth: "90vw",
       }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
-          <span style={{ color: "var(--live)", fontWeight: 700, fontFamily: "var(--font-mono)", fontSize: 12 }}>地形剖面</span>
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-2)" }}>
-            距离 {fmtDist(elevProfile.distance)} · 高差 {elevProfile.max - elevProfile.min}m · 爬升 +{elevProfile.gain}m · 下降 -{elevProfile.loss}m
-          </span>
-        </div>
-        {(() => {
-          const W = 456, H = 110, pad = 4;
-          const { profile: pf, min, max, distance } = elevProfile;
-          const span = (max - min) || 1;
-          const xs = (d: number) => (d / (distance || 1)) * W;
-          const ys = (e: number) => H - ((e - min) / span) * (H - pad * 2) - pad;
-          const line = pf.map((p) => `${xs(p.d).toFixed(1)},${ys(p.e).toFixed(1)}`).join(" ");
-          const area = `0,${H} ${line} ${W},${H}`;
-          return (
-            <svg width={W} height={H} style={{ display: "block", width: "100%", background: "var(--bg-2)", border: "1px solid var(--border-subtle)" }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-              <polygon points={area} fill="rgba(82,201,138,0.18)" />
-              <polyline points={line} fill="none" stroke="#52c98a" strokeWidth={1.4} />
-            </svg>
-          );
-        })()}
-        <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>
-          <span>起点</span><span>最低 {elevProfile.min}m / 最高 {elevProfile.max}m</span><span>终点</span>
-        </div>
+        <TerrainProfileChart profile={elevProfile} />
       </div>
     )}
     </>
