@@ -187,6 +187,9 @@ export default function MapInteractions() {
   const [cursor, setCursor] = useState<number[] | null>(null);   // 实时光标(橡皮筋预览)
   const [finished, setFinished] = useState(false);               // 双击完成后停止预览
   const [density, setDensity] = useState(1);        // 人群密度(人/m²)：稀疏0.25/适中1/密集3（均匀密度的粗略估算，非实测）
+  // 圈定区域后拉取的 OSM 聚落人口参考（地域性辅助，与密度档位估算并列、不混算）
+  const [popNearby, setPopNearby] = useState<{ total: number; any_estimated: boolean; count: number } | null>(null);
+  const [popNearbyError, setPopNearbyError] = useState(false);
   const [profile, setProfile] = useState<"driving" | "walking" | "cycling">("driving");
   const [route, setRoute] = useState<RouteData | null>(null);
   const [elevProfile, setElevProfile] = useState<{ profile: { d: number; e: number }[]; distance: number; min: number; max: number; gain: number; loss: number } | null>(null);
@@ -406,6 +409,24 @@ export default function MapInteractions() {
       .catch(() => { if (!cancelled) setRoute(null); });
     return () => { cancelled = true; };
   }, [measureMode, vertices, profile]);
+
+  // ── 人群估算地域参考：圈定（双击完成）后拉取 bbox 内的 OSM 聚落人口 ─────────────
+  useEffect(() => {
+    if (measureMode !== "crowd" || !finished || vertices.length < 3) {
+      setPopNearby(null);
+      setPopNearbyError(false);
+      return;
+    }
+    const lons = vertices.map((v) => v[0]), lats = vertices.map((v) => v[1]);
+    const w = Math.min(...lons), e = Math.max(...lons), s = Math.min(...lats), n = Math.max(...lats);
+    if (e - w > 3 || n - s > 3) { setPopNearby(null); setPopNearbyError(true); return; }
+    let cancelled = false;
+    fetch(`${API}/osint/population-nearby?bbox=${[w, s, e, n].join(",")}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => { if (!cancelled) { setPopNearby({ total: d.total, any_estimated: d.any_estimated, count: d.count }); setPopNearbyError(false); } })
+      .catch(() => { if (!cancelled) { setPopNearby(null); setPopNearbyError(true); } });
+    return () => { cancelled = true; };
+  }, [measureMode, finished, vertices]);
 
   // ── 地形剖面：沿折线采样高程（专业地理/地质分析）─────────────────────────────
   useEffect(() => {
@@ -645,8 +666,8 @@ export default function MapInteractions() {
     readout = pv.length >= 3 ? `面积 ${fmtArea(ringArea(pv))}  ·  周长 ${fmtDist(pathLength([...pv, pv[0]]))}`
                                    : "单击添加测面顶点（≥3）";
   else if (measureMode === "crowd")
-    readout = pv.length >= 3 ? `面积 ${fmtArea(ringArea(pv))}  ·  估算 ${fmtPeople(ringArea(pv) * density)}`
-                                   : "圈出区域（≥3 顶点）估算人群";
+    readout = pv.length >= 3 ? `面积 ${fmtArea(ringArea(pv))}  ·  估算 ${fmtPeople(ringArea(pv) * density)}${popNearby && popNearby.total != null ? `  ·  本地参考 ≈ ${fmtPeople(popNearby.total)}（OSM 聚落${popNearby.any_estimated ? "，含估算" : ""}）` : popNearbyError ? "  ·  本地参考不可用" : ""}`
+                           : "圈出区域（≥3 顶点）估算人群";
   else if (measureMode === "route")
     readout = route ? `距离 ${fmtDist(route.distance)}  ·  用时 ${fmtDuration(route.duration)}`
                     : (vertices.length < 2 ? "点击设置起点 / 终点（可多点）" : "规划中…");

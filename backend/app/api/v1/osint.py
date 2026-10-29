@@ -2658,6 +2658,68 @@ async def population():
          "properties": {"name": n, "pop": pop}} for n, pop, c in _CITIES]}
 
 
+_POP_NEARBY_TTL = 120  # Overpass 是分钟级限流，短缓存避免重复打穿上游
+_pop_nearby_cache: dict[str, tuple[float, dict]] = {}
+
+
+@router.get("/population-nearby")
+async def population_nearby(
+    bbox: str = Query(..., description="查询范围 min_lon,min_lat,max_lon,max_lat（跨度 ≤3°）"),
+):
+    """圈定区域内的 OSM 聚落人口参考值（供「人群估算」等工具的地域性辅助）。
+
+    诚实口径：OSM 大量聚落缺 population 标签，缺标签时按 place 等级（city/town/
+    village/suburb）取缺省量级并标 population_estimated=True；这是「聚落点人口」的
+    求和，不是「区域内均匀人口密度」，也不等于区域内实际人数（点按重心落入范围计）。
+    """
+    try:
+        w, s, e, n = (float(x) for x in bbox.split(","))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="bbox 须为 min_lon,min_lat,max_lon,max_lat") from None
+    if not (-180 <= w < e <= 180 and -90 <= s < n <= 90):
+        raise HTTPException(status_code=400, detail="bbox 越界或顺序错误")
+    if (e - w) > 3.0 or (n - s) > 3.0:
+        raise HTTPException(status_code=400, detail="bbox 任一边跨度须 ≤3°，过大范围请分批查询")
+
+    key = f"popnear:{w:.3f},{s:.3f},{e:.3f},{n:.3f}"
+    now = time.time()
+    if (hit := _pop_nearby_cache.get(key)) and now - hit[0] < _POP_NEARBY_TTL:
+        return hit[1]
+
+    try:
+        from app.api.v1.simulation import parse_place  # 延迟导入，避免模块循环
+        box = f"{s},{w},{n},{e}"
+        query = f"""[out:json][timeout:50];
+(
+  node["place"~"^(city|town|village|suburb)$"]({box});
+  way["place"~"^(city|town|village|suburb)$"]({box});
+);
+out center 800;"""
+        data = await _fetch_overpass_raw(query)
+        elements = data.get("elements") or []
+        places = [p for p in (parse_place(el) for el in elements) if p]
+    except Exception as exc:  # noqa: BLE001
+        return upstream_error({
+            "bbox": [w, s, e, n], "count": 0, "total": None, "any_estimated": False,
+            "places": [], "error": f"OSM 聚落人口暂不可达：{exc}",
+        })
+
+    total = sum(p["population"] for p in places)
+    any_estimated = any(p["population_estimated"] for p in places)
+    places.sort(key=lambda p: p["population"], reverse=True)
+    out = {
+        "bbox": [w, s, e, n],
+        "count": len(places),
+        "total": total,
+        "any_estimated": any_estimated,
+        "places": places,
+        "note": ("OSM 聚落人口参考：大量聚落缺 population 标签，缺标签时按 place 等级取缺省量级"
+                 "（population_estimated=实际未标）；是聚落点人口求和，非区域均匀密度，不等于区域内实际人数。"),
+    }
+    _pop_nearby_cache[key] = (now, out)
+    return out
+
+
 @router.get("/military-bases")
 async def military_bases():
     """主要军事基地（公开资料整理,[name, country, [lon,lat]]）。"""

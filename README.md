@@ -123,7 +123,9 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **战术标绘**（工具栏最上方一颗按钮）：军标（APP-6 / MIL-STD-2525D，milsymbol 渲染，我方/敌方/中立/未知 ×
   17 种兵种/机种/舰艇，规模连到师）、带箭头/虚线路径、多边形选区（填充可调）、文字标注；选中后可改标签/
   备注/颜色，军标与文字可拖动，路径和选区的顶点可拖动移动、拖中点插入、双击删除；要素显隐/删除、本机持久化、
-  GeoJSON 导入导出；测距/测面积/人群估算/路线规划/地形剖面的结果可在读数条上「存为标绘」一键保存
+  GeoJSON 导入导出；测距/测面积/人群估算/路线规划/地形剖面的结果可在读数条上「存为标绘」一键保存。
+     人群估算按密度档位（稀疏/适中/密集）做均匀密度粗略估算，圈定区域（双击完成）后另拉取区域内 OSM
+     聚落人口做「本地参考」（与密度估算并列、不混算；大量聚落缺 population 标签时按等级估算并如实标注）
 - **高分辨率影像拼接导出**：矩形拖拽或多边形点选（单击加顶点、双击完成）两种框选方式，
   按所选信源（Esri 卫星影像 / Esri 历史影像 Wayback / Bing 卫星影像 / Sentinel-2 无云
   合成 / 日本 GSI 航空写真）从最大缩放级别开始检查选区覆盖，缺片时自动逐级降低并重新计算实际输出尺寸，纯前端拼接；
@@ -725,7 +727,7 @@ Copy-Item .env.example .env
 | 地点 | `/api/v1/places` | 地名搜索、逆地理编码、附近 POI |
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情；`/finland`（芬兰经济区实测船位，Digitraffic/Fintraffic，免密钥） |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
-| 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询等；监控画面另有 `/cctv`（快照+直播合并）、`/cctv/live`（纯本地直播清单，秒开）、`/cctv/snapshot`（图片代理，附 `download=1` 直接落盘，并「查看即留档」）、`/cctv/history`（列出本平台存档帧 + 该源是否支持上游原生历史）、`/cctv/history/frame`（取存档帧）、`/cctv/history/upstream`（按时刻向上游回溯，目前仅新加坡 LTA）、`DELETE /cctv/history`（清空某相机存档）。图片代理有严格主机白名单（实测种子 + 实时相机清单自我维护），并禁止重定向到白名单外主机 |
+| 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询/`/population-nearby?bbox=`（圈区 OSM 聚落人口参考，含估算标记，供人群估算工具）等；监控画面另有 `/cctv`（快照+直播合并）、`/cctv/live`（纯本地直播清单，秒开）、`/cctv/snapshot`（图片代理，附 `download=1` 直接落盘，并「查看即留档」）、`/cctv/history`（列出本平台存档帧 + 该源是否支持上游原生历史）、`/cctv/history/frame`（取存档帧）、`/cctv/history/upstream`（按时刻向上游回溯，目前仅新加坡 LTA）、`DELETE /cctv/history`（清空某相机存档）。图片代理有严格主机白名单（实测种子 + 实时相机清单自我维护），并禁止重定向到白名单外主机 |
 | 雨滴流向 | `/api/v1/terrain` | `/rain-path`（一次性）、`/rain-path/stream`（NDJSON 进度流：progress → result → context）、`POST /rain-path/context`（沿途河流/湖库/行政区，Overpass + Nominatim） |
 | 静止卫星云图 | `/api/v1/weather/geosat` | `/latest`（GIBS 各产品最新可用时刻，读 GetCapabilities 并缓存 10 分钟；瓦片由浏览器直连 GIBS） |
 | 陆地掩膜 | `/api/v1/weather/land-mask` | 0.25° 全球陆地位图原始字节（1440×720，行主序、高位在前，第 0 行北纬 90°；ETag/304，`X-Mask-*` 头给尺寸），供海流/海浪粒子避陆；依赖本地基础数据 `ne_50m_admin_0_countries`，缺失时返回 503 并说明原因 |
