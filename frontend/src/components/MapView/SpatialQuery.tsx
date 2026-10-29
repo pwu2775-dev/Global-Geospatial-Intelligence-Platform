@@ -301,6 +301,11 @@ export default function SpatialQuery() {
       };
       const onDbl = (e: maplibregl.MapMouseEvent) => {
         e.preventDefault();
+        // dblclick 前的第二次 click 会再落一个几乎重复的顶点，去掉它再查询
+        if (pts.length >= 2) {
+          const a = pts[pts.length - 2], b = pts[pts.length - 1];
+          if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 1e-6) pts.pop();
+        }
         if (pts.length >= 3) runQuery({ type: "polygon", pts: [...pts] });
         else setHint("至少需要 3 个顶点");
         pts.length = 0;

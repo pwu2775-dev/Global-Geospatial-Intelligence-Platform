@@ -370,7 +370,20 @@ export default function MapInteractions() {
       setCursor([e.lngLat.lng, e.lngLat.lat]);
     };
     const onCtx = (e: maplibregl.MapMouseEvent) => { e.preventDefault(); setFinished(false); setVertices((v) => v.slice(0, -1)); };
-    const onDbl = (e: maplibregl.MapMouseEvent) => { e.preventDefault(); setFinished(true); setCursor(null); };
+    const onDbl = (e: maplibregl.MapMouseEvent) => {
+      e.preventDefault();
+      // dblclick 前的两次 click 会各落一个顶点（第二次几乎与第一次重合），
+      // 去掉重复的那一个，只保留真正的终点（同 PlotLayer 的语义）。
+      setVertices((v) => {
+        if (v.length >= 2) {
+          const a = v[v.length - 2], b = v[v.length - 1];
+          if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 1e-6) return v.slice(0, -1);
+        }
+        return v;
+      });
+      setFinished(true);
+      setCursor(null);
+    };
     const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") { setVertices([]); setCursor(null); setFinished(false); } };
     map.on("mousemove", onMv); map.on("contextmenu", onCtx); map.on("dblclick", onDbl);
     window.addEventListener("keydown", onKey);
