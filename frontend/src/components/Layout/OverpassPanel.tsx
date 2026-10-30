@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { useMap } from "../MapView/MapView";
 import { useDataStore } from "../../store/dataStore";
+import { geojsonToKml } from "../../utils/geoExportFormats";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -68,6 +69,48 @@ export default function OverpassPanel() {
     URL.revokeObjectURL(a.href);
   };
 
+  const exportKML = () => {
+    if (!overpass || !overpass.features?.length) return;
+    // overpass 是标准 GeoJSON.FeatureCollection；geojsonToKml 收兼容的窄几何类型，这里安全转换
+    const kml = geojsonToKml(overpass as unknown as Parameters<typeof geojsonToKml>[0], "GGIP Overpass 查询结果");
+    const blob = new Blob([kml], { type: "application/vnd.google-earth.kml+xml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `ggip-overpass-${Date.now()}.kml`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  // 缩放到命中要素的包围盒（结果可能散落在视野各处，一眼看不到）
+  const zoomToResults = () => {
+    if (!map || !overpass || !overpass.features?.length) return;
+    let w = 180, s = 90, e = -180, n = -90;
+    const points: [number, number][] = [];
+    // 递归把任意深度嵌套的坐标数组里的 [lon,lat] 数字对收出来
+    const collect = (node: unknown): void => {
+      if (!Array.isArray(node)) return;
+      if (typeof node[0] === "number" && typeof node[1] === "number") {
+        points.push([node[0], node[1]]);
+        return;
+      }
+      for (const child of node) collect(child);
+    };
+    for (const f of overpass.features) {
+      collect((f as GeoJSON.Feature).geometry);
+    }
+    for (const [lon, lat] of points) {
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+      if (lon < w) w = lon; if (lon > e) e = lon;
+      if (lat < s) s = lat; if (lat > n) n = lat;
+    }
+    if (!points.length || e < w || n < s) return;
+    if (Math.abs(e - w) < 1e-6 && Math.abs(n - s) < 1e-6) {
+      map.flyTo({ center: [w, s], zoom: 15 });           // 单点：直接飞过去
+    } else {
+      map.fitBounds([[w, s], [e, n]], { padding: 60, maxZoom: 15, duration: 1200 });
+    }
+  };
+
   return (
     <div style={{ fontSize: 12 }}>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
@@ -110,13 +153,23 @@ export default function OverpassPanel() {
 
       {error && <div style={{ color: "var(--red)", fontSize: 11, marginTop: 8 }}>{error}</div>}
       {count != null && !error && (
-        <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
           <span className="section-label">命中 {count} 个要素{count >= 8000 ? "(已截断)" : ""}</span>
           {count > 0 && (
-            <button onClick={exportGeoJSON} style={{
-              fontSize: 10, padding: "3px 8px", cursor: "pointer",
-              border: "1px solid var(--border-2)", background: "transparent", color: "var(--accent-hi)",
-            }}>导出 GeoJSON</button>
+            <span style={{ display: "flex", gap: 6 }}>
+              <button onClick={zoomToResults} title="把地图缩放到命中要素的包围盒" style={{
+                fontSize: 10, padding: "3px 8px", cursor: "pointer",
+                border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)",
+              }}>缩放到结果</button>
+              <button onClick={exportKML} style={{
+                fontSize: 10, padding: "3px 8px", cursor: "pointer",
+                border: "1px solid var(--border-2)", background: "transparent", color: "var(--accent-hi)",
+              }}>导出 KML</button>
+              <button onClick={exportGeoJSON} style={{
+                fontSize: 10, padding: "3px 8px", cursor: "pointer",
+                border: "1px solid var(--border-2)", background: "transparent", color: "var(--accent-hi)",
+              }}>导出 GeoJSON</button>
+            </span>
           )}
         </div>
       )}

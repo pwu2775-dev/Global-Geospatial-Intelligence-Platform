@@ -33,6 +33,18 @@ export default function SanctionsPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [total, setTotal] = useState(0);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const copyName = async (id: string, name: string) => {
+    try {
+      await navigator.clipboard.writeText(name);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+    } catch {
+      // 剪贴板不可用（非 HTTPS 或权限被拒）：降级为选中文本提示
+      setCopiedId(null);
+    }
+  };
 
   const run = async () => {
     const q = query.trim();
@@ -104,7 +116,18 @@ export default function SanctionsPanel() {
               border: "1px solid var(--border)", borderLeft: "2px solid var(--red)",
               background: "var(--bg-2)", padding: "7px 9px", marginBottom: 6,
             }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.3 }}>{m.name}</div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.3 }}>{m.name}</span>
+                <button
+                  onClick={() => copyName(m.id, m.name)}
+                  title="复制名称"
+                  style={{
+                    flexShrink: 0, fontSize: 9, padding: "1px 6px", cursor: "pointer",
+                    border: "1px solid var(--border-2)", background: "transparent",
+                    color: copiedId === m.id ? "var(--live)" : "var(--text-3)",
+                  }}
+                >{copiedId === m.id ? "已复制" : "复制"}</button>
+              </div>
               <div style={{ fontSize: 9, color: "var(--red)", marginTop: 2, letterSpacing: "0.04em" }}>
                 {SCHEMA_ZH[m.schema] ?? m.schema} · OFAC SDN
               </div>
