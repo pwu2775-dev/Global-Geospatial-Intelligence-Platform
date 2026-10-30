@@ -169,6 +169,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   含外部自由文本的信源标记为 `untrusted_external`
 - **选区区域画像**：框选任意范围，统计当前渲染要素的类型多样性、空间离散度、四象限
   分布与跨信源邻近关系
+- **OSM 即时查询**（侧栏「OSM」面板，对标 overpass-turbo）：选预设（医院/加油站/学校/军事区/充电桩等）或自行编辑 Overpass QL，在当前视野内即时查任意 OSM 要素，结果落图（`{{bbox}}` 自动替换为当前视野）；命中要素**可缩放定位到结果包围盒**、导出 **GeoJSON / KML** 双格式（截断如实标注）
 - 地名搜索与逆地理编码（Nominatim 代理）
 - 右键外部服务菜单：支持 Google / Bing / 百度 / Yandex / DuckDuckGo 搜索，以及 Google 地图、腾讯地图、百度地图、Apple 地图、Google Earth、OpenStreetMap 和 Yandex 地图定位；文字左侧使用对应服务原始图标，腾讯与百度跳转保留坐标转换，图标来源记录于 `frontend/public/media/services/`。
 - **历史轨迹回放**：底部时间轴，回放航班（约 45 分钟滚动窗口）与船舶（约 1 小时）的
