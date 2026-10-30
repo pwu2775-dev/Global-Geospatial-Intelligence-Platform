@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -61,47 +62,94 @@ function haversine(a: number[], b: number[]): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-// 带坐标轴标注的迷你曲线：标题 + 数值区间 + Y 轴上下限 + X 轴里程
+/**
+ * 环向展开：航向是 0–360° 环状量，逐段方位角在跨越正北（0°/360°）时
+ * 会从 359° 跳到 1°，在曲线上画成贯穿整个量程的假跳变。展开后相邻值差
+ * 落在 ±180° 以内，曲线连续（值可能暂时 <0 或 >360，但语义是「相对起点
+ * 的累计航向方向」，不再有 0=360 的断崖误导）。
+ */
+export function unwrap(headings: number[]): number[] {
+  if (headings.length === 0) return [];
+  const out: number[] = [headings[0]];
+  let acc = headings[0];
+  let prev = headings[0];
+  for (let i = 1; i < headings.length; i++) {
+    const raw = headings[i];
+    let delta = raw - prev;              // 相对上一原始值的差
+    if (delta > 180) delta -= 360;       // 跨越正北（如 359→1）按"继续增加"展开
+    else if (delta < -180) delta += 360; // 反向跨越
+    acc += delta;                        // 累计展开值
+    out.push(acc);
+    prev = raw;
+  }
+  return out;
+}
+
+// 带刻度与悬停读数的标准迷你曲线：Y 轴用 niceTicks 规整刻度（非数据 min/max），
+// 悬停显示精确值。对齐项目统一图表刻度规范（同 niceTicks/linearScale）。
 function MiniChart({ title, unit, color, values, totalM, fixedMin, fixedMax, loading }: {
   title: string; unit: string; color: string; values: number[]; totalM: number;
   fixedMin?: number; fixedMax?: number; loading?: boolean;
 }) {
-  const W = 300, H = 56;
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 300, H = 64, ML = 30, MR = 6, MT = 6, MB = 16;
   const vals = values.filter((v) => Number.isFinite(v));
   const mn = fixedMin ?? (vals.length ? Math.min(...vals) : 0);
   const mx = fixedMax ?? (vals.length ? Math.max(...vals) : 1);
-  const span = (mx - mn) || 1;
+  const { ticks, niceMin, niceMax } = niceTicks(mn, mx, 3);
+  const x = linearScale([0, Math.max(1, vals.length - 1)], [ML, W - MR]);
+  const y = linearScale([niceMin, niceMax], [H - MB, MT]);
   const km = (totalM / 1000).toFixed(1);
-  const pts = vals.length >= 2
-    ? vals.map((v, i) => `${((i / (vals.length - 1)) * W).toFixed(1)},${(H - ((v - mn) / span) * (H - 8) - 4).toFixed(1)}`).join(" ")
-    : "";
+  let d = "";
+  vals.forEach((v, i) => {
+    d += `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+  });
+  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * (W - ML - MR) + ML;
+    const idx = Math.round(x.invert(px));
+    setHover(Math.max(0, Math.min(vals.length - 1, idx)));
+  };
+  const hv = hover != null && hover < vals.length ? vals[hover] : null;
   return (
     <div style={{ marginBottom: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-muted)", marginBottom: 2 }}>
         <span>{title} ({unit})</span>
-        <span style={{ color, fontFamily: "var(--font-mono)" }}>
-          {vals.length ? `${Math.round(mn)} – ${Math.round(mx)} ${unit}` : "—"}
-        </span>
+        {hv != null && (
+          <span style={{ color, fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}>
+            {Math.round(hv)} {unit}（{x(hover!).toFixed(0)} / {totalM.toFixed(0)} m）
+          </span>
+        )}
       </div>
-      <div style={{ display: "flex", gap: 4 }}>
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: 30, textAlign: "right", fontSize: 8, color: "var(--text-faint)", fontFamily: "var(--font-mono)" }}>
-          <span>{Math.round(mx)}</span><span>{Math.round(mn)}</span>
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {loading ? (
-            <div style={{ height: H, display: "flex", alignItems: "center", fontSize: 10, color: "var(--text-faint)", background: "var(--bg-2)", border: "1px solid var(--border-subtle)", paddingLeft: 6 }}>采样中…</div>
-          ) : (
+      {loading ? (
+        <div style={{ height: H, display: "flex", alignItems: "center", fontSize: 10, color: "var(--text-faint)", background: "var(--bg-2)", border: "1px solid var(--border-subtle)", paddingLeft: 6 }}>采样中…</div>
+      ) : (
+        <div style={{ display: "flex", gap: 4 }}>
+          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: 30, textAlign: "right", fontSize: 8, color: "var(--text-faint)", fontFamily: "var(--font-mono)", lineHeight: 1 }}>
+            {ticks.map((t) => <span key={t}>{Math.round(t)}</span>)}
+          </div>
+          <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
             <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"
               style={{ display: "block", width: "100%", background: "var(--bg-2)", border: "1px solid var(--border-subtle)" }}>
-              <line x1="0" y1={H / 2} x2={W} y2={H / 2} stroke="var(--border-subtle)" strokeWidth="0.5" strokeDasharray="3 3" />
-              <polyline points={pts} fill="none" stroke={color} strokeWidth={1.3} />
+              {ticks.map((t) => (
+                <line key={t} x1={ML} x2={W - MR} y1={y(t)} y2={y(t)} stroke="var(--border-subtle)" strokeWidth={0.5} strokeDasharray="2 2" />
+              ))}
+              <path d={d} fill="none" stroke={color} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" />
+              {hv != null && (
+                <g pointerEvents="none">
+                  <line x1={x(hover!)} x2={x(hover!)} y1={MT} y2={H - MB} stroke="var(--text-muted)" strokeDasharray="3 3" strokeWidth={0.6} />
+                  <circle cx={x(hover!)} cy={y(hv)} r={3} fill={color} stroke="var(--bg-1)" strokeWidth={1} />
+                </g>
+              )}
+              <rect x={ML} y={MT} width={W - ML - MR} height={H - MT - MB} fill="transparent"
+                style={{ cursor: "crosshair" }} onPointerMove={onMove} onPointerLeave={() => setHover(null)} />
             </svg>
-          )}
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: "var(--text-faint)", fontFamily: "var(--font-mono)", marginTop: 1 }}>
-            <span>起点 0</span><span>{km} km</span>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: "var(--text-faint)", fontFamily: "var(--font-mono)", marginTop: 1 }}>
+              <span>起点 0</span><span>{km} km</span>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -125,14 +173,18 @@ export default function RoutePanel({ route, onClear }: { route: RouteData; onCle
       .catch(() => { if (id === reqRef.current) setElev(null); });
   }, [route]);
 
-  // 航向曲线（逐段方位角 vs 累计距离）
+  // 航向曲线（逐段方位角 vs 累计距离；unwrap 消除跨越正北的假断崖）
   const coords = route.geometry.coordinates as number[][];
-  const headings: { d: number; h: number }[] = [];
   let cum = 0;
+  const rawHeadings: number[] = [];
+  const headingDists: number[] = [];
   for (let i = 1; i < coords.length; i++) {
     cum += haversine(coords[i - 1], coords[i]);
-    headings.push({ d: cum, h: bearing(coords[i - 1], coords[i]) });
+    rawHeadings.push(bearing(coords[i - 1], coords[i]));
+    headingDists.push(cum);
   }
+  const unwrapped = unwrap(rawHeadings);
+  const headings = headingDists.map((d, i) => ({ d, h: unwrapped[i] }));
 
   const download = () => {
     const fc: GeoJSON.FeatureCollection = {
@@ -172,7 +224,7 @@ export default function RoutePanel({ route, onClear }: { route: RouteData; onCle
           <MiniChart title="全程海拔" unit="m" color="#52c98a"
             values={(elev || []).map((p) => p.e)} totalM={route.distance} loading={!elev} />
           <MiniChart title="全程航向" unit="°" color="#48a8d8"
-            values={headings.map((p) => p.h)} totalM={route.distance} fixedMin={0} fixedMax={360} />
+            values={headings.map((p) => p.h)} totalM={route.distance} />
         </div>
 
         {/* 右：转向指引 */}
