@@ -38,6 +38,7 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "TeleGeography 海缆": [{ label: "海底光缆", kind: "layer" }],
   "NASA GIBS 卫星": [{ label: "卫星影像(MODIS)", kind: "layer" }, { label: "海冰/夜光等 GIBS 系列图层", kind: "layer" }],
   "Nominatim 搜索": [{ label: "地名/坐标搜索框", kind: "tool" }],
+  "Photon 搜索 (OSM)": [{ label: "地名/坐标搜索框", kind: "tool" }],
   "CARTO 底图": [{ label: "暗色/亮色/巡游矢量底图", kind: "basemap" }],
   "Open-Meteo 历史归档": [{ label: "灾害推演气象增强(历史场景)", kind: "tool" }],
   "Open-Meteo 海洋浪高": [{ label: "海流", kind: "layer" }, { label: "波浪", kind: "layer" }],

@@ -113,4 +113,5 @@ KEY_STATUS_NAMES = {
     "openaq": ("OpenAQ 空气质量", "weather"),
     "opencage": ("OpenCage 地理编码", "geo"),
     "geonames": ("GeoNames 全球地名", "search"),
+    "photon": ("Photon 搜索 (OSM)", "search"),
 }

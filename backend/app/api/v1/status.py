@@ -42,6 +42,7 @@ def _services() -> list[tuple[str, str, str, str]]:
         ("TeleGeography 海缆", "infra", "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json", "HEAD"),
         ("NASA GIBS 卫星", "imagery", "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml", "HEAD"),
         ("Nominatim 搜索", "search", "https://nominatim.openstreetmap.org/search?q=test&format=json&limit=1", "GET"),
+        ("Photon 搜索 (OSM)", "search", "https://photon.komoot.io/api/?q=test&limit=1", "GET"),
         ("CARTO 底图", "basemap", "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json", "GET"),
 
         # ── 气象增强产品（不同子域名，与 forecast 各自独立可用性） ──

@@ -24,6 +24,7 @@ from app.schemas.geo import (
 )
 from app.services.geo_service import GeoService
 from app.services.nominatim import nominatim_client
+from app.services import geosearch
 
 router = APIRouter(prefix="/places", tags=["places"])
 
@@ -396,6 +397,32 @@ async def search_places(
         )
         for r in results
     ]
+
+
+@router.get("/search-all")
+async def search_all(
+    q: str = Query(min_length=1, description="地名或地址"),
+    limit: int = Query(default=10, ge=1, le=30),
+    language: str = Query(default="zh", description="Accept-Language 链，如 zh-CN,zh,en"),
+    viewbox: str | None = Query(None, description="min_lon,min_lat,max_lon,max_lat"),
+    bounded: bool = Query(False, description="硬限定到 viewbox"),
+    sources: str | None = Query(
+        None,
+        description="逗号分隔的搜索源：nominatim,photon,geonames,opencage；缺省=全部已配置源",
+    ),
+):
+    """多源地名聚合搜索：并发查 Nominatim / Photon / GeoNames / OpenCage，
+    归一化去重后统一返回；每条结果带 source 标记，各源状态与诚实口径随响应返回。"""
+    box: tuple[float, float, float, float] | None = None
+    if viewbox:
+        parts = viewbox.split(",")
+        if len(parts) == 4:
+            try:
+                box = tuple(float(p) for p in parts)  # type: ignore[assignment]
+            except ValueError:
+                box = None
+    wanted = tuple(s.strip() for s in (sources or "").split(",") if s.strip()) if sources else None
+    return await geosearch.search_all(q, limit, language, box, bounded, wanted)
 
 
 @router.get("/reverse", response_model=ReverseGeocodeResult)

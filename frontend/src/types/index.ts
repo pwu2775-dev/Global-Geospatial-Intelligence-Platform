@@ -303,6 +303,37 @@ export interface PlaceSearchResult {
   /** Nominatim extratags 中的灾害语义；有值时搜索会自动展开 OSM 灾害范围。 */
   is_disaster: boolean;
   hazard_tags: Record<string, string> | null;
+  /** 多源聚合搜索结果来源：nominatim / photon / geonames / opencage。仅 search-all 返回。 */
+  source?: string;
+}
+
+/** 多源聚合搜索里的单条结果（后端 '/places/search-all' 返回的形状）。 */
+export interface SearchAllResult {
+  source: string;
+  display_name: string;
+  latitude: number;
+  longitude: number;
+  category: string | null;
+  place_type: string | null;
+  importance: number | null;
+  bbox: [number, number, number, number] | null;
+  country_code: string | null;
+  /** 仅 Nominatim 源提供（OSM extratags 灾害语义），其他源恒为 null。 */
+  hazard_tags: Record<string, string> | null;
+}
+
+export interface SearchSourceStatus {
+  id: string;
+  name: string;
+  /** ok / empty / disabled / failed — 失败与「0 结果」是不同状态，绝不混写。 */
+  status: "ok" | "empty" | "disabled" | "failed";
+  count: number;
+}
+
+export interface SearchAllResponse {
+  results: SearchAllResult[];
+  sources: SearchSourceStatus[];
+  note: string;
 }
 
 export interface Sentinel2Scene {

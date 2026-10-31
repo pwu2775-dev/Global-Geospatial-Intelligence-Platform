@@ -1,7 +1,8 @@
 /** 地点搜索框——支持坐标直接定位、当前视图内检索、多语言结果、键盘导航。 */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { searchPlaces } from "../../api/map";
+import { searchPlaces, searchPlacesAll } from "../../api/map";
+import type { SearchAllResult } from "../../types";
 import { useMapStore } from "../../store/mapStore";
 import { useMap } from "../MapView/MapView";
 import { parseCoordinateQuery, type ParsedCoordinate } from "../../utils/coordinateSearch";
@@ -11,6 +12,16 @@ import type { PlaceSearchResult } from "../../types";
 
 /** bbox 跨度小于此值（约 2.2 km）时按 POI 处理，飞过去而不是拉伸镜头去适配它。 */
 const TRIVIAL_BBOX_SPAN_DEG = 0.02;
+
+const SOURCE_OPTIONS = [
+  { id: "auto", label: "自动（多源聚合）" },
+  { id: "nominatim", label: "Nominatim (OSM)" },
+  { id: "photon", label: "Photon (OSM)" },
+  { id: "geonames", label: "GeoNames" },
+  { id: "opencage", label: "OpenCage" },
+] as const;
+
+type SourceId = (typeof SOURCE_OPTIONS)[number]["id"];
 
 type Row =
   | { kind: "coord"; data: ParsedCoordinate }
@@ -39,6 +50,7 @@ export default function SearchBox() {
   const [error, setError] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [scopeToView, setScopeToView] = useState(false);
+  const [searchSource, setSearchSource] = useState<SourceId>("auto");
   const abortRef = useRef<AbortController | null>(null);
   const generationRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -73,13 +85,40 @@ export default function SearchBox() {
         const viewbox: [number, number, number, number] | undefined = b
           ? [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
           : undefined;
-        const places = await searchPlaces(trimmed, {
-          limit: 8,
-          signal: controller.signal,
-          language: preferredSearchLanguages(),
-          viewbox,
-          bounded: scopeToView,
-        });
+        
+        let places: PlaceSearchResult[];
+        if (searchSource === "auto") {
+          const response = await searchPlacesAll(trimmed, {
+            limit: 8,
+            signal: controller.signal,
+            language: preferredSearchLanguages(),
+            viewbox,
+            bounded: scopeToView,
+          });
+          if (generation !== generationRef.current || controller.signal.aborted) return;
+          // Convert SearchAllResult[] to PlaceSearchResult[] (adding source field)
+          places = response.results.map((r: SearchAllResult) => ({
+            display_name: r.display_name,
+            lat: r.latitude,
+            lon: r.longitude,
+            category: r.category,
+            place_type: r.place_type,
+            importance: r.importance,
+            bbox: r.bbox,
+            is_disaster: !!r.hazard_tags,
+            hazard_tags: r.hazard_tags,
+            source: r.source,
+          }));
+        } else {
+          places = await searchPlaces(trimmed, {
+            limit: 8,
+            signal: controller.signal,
+            language: preferredSearchLanguages(),
+            viewbox,
+            bounded: scopeToView,
+            sources: searchSource,
+          });
+        }
         if (generation !== generationRef.current || controller.signal.aborted) return;
         setResults(places);
       } catch (err: any) {
@@ -92,7 +131,7 @@ export default function SearchBox() {
 
     return () => { window.clearTimeout(timer); abortRef.current?.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, scopeToView]);
+  }, [query, scopeToView, searchSource]);
 
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
@@ -195,6 +234,27 @@ export default function SearchBox() {
           style={{ width: "100%", padding: "7px 0", border: "none", background: "transparent", color: "var(--text-1)", fontSize: 12, outline: "none", letterSpacing: "0.02em" }}
         />
         {loading && <span style={{ color: "var(--text-3)", fontSize: 11, flexShrink: 0 }}>…</span>}
+        <select
+          value={searchSource}
+          onChange={(e) => setSearchSource(e.target.value as SourceId)}
+          title="选择搜索源（自动=多源聚合；单源需对应密钥已配置）"
+          style={{
+            flexShrink: 0,
+            fontSize: 9,
+            padding: "3px 6px",
+            cursor: "pointer",
+            border: "1px solid var(--border-2)",
+            background: "var(--bg-2)",
+            color: "var(--text-1)",
+            borderRadius: 3,
+          }}
+        >
+          {SOURCE_OPTIONS.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           title="仅在当前地图视图范围内检索"
@@ -262,6 +322,21 @@ export default function SearchBox() {
                 </div>
                 <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2, letterSpacing: "0.04em" }}>
                   {resultTypeLabel(place.place_type, place.category)} · {place.lat.toFixed(4)}, {place.lon.toFixed(4)}
+                  {place.source && (
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        padding: "1px 4px",
+                        border: "1px solid var(--border-2)",
+                        borderRadius: 3,
+                        fontSize: 8,
+                        color: "var(--text-2)",
+                        background: "var(--bg-2)",
+                      }}
+                    >
+                      {place.source}
+                    </span>
+                  )}
                   {place.is_disaster && <span style={{ marginLeft: 6, color: "var(--high)", border: "1px solid #9b4b32", padding: "1px 3px" }}>灾害标注</span>}
                 </div>
               </button>
