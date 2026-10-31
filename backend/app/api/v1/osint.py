@@ -1385,6 +1385,81 @@ async def _fetch_overpass_json(query: str, read_timeout: float = 35) -> dict:
     raise last_exc or httpx.HTTPError("Overpass 无可用镜像")
 
 
+async def _fetch_one_mirror(url: str, query: str, read_timeout: float) -> dict:
+    """向单个 Overpass 镜像取数；成功返回 {"elements": [...]}，失败抛异常。
+
+    与 _fetch_overpass_json 的逐镜像串行不同，这里不维护全局「当前可用镜像」状态，
+    供并行多镜像版本按镜像独立判定（谁成功、谁失败各自记录）。
+    """
+    async with httpx.AsyncClient(timeout=read_timeout) as client:
+        async with client.stream(
+            "POST", url, data={"data": query}, headers={"User-Agent": "GGIP/1.0"},
+        ) as response:
+            response.raise_for_status()
+            body = bytearray()
+            async for chunk in response.aiter_bytes(chunk_size=65536):
+                body.extend(chunk)
+                if len(body) > _OVERPASS_MAX_RESPONSE_BYTES:
+                    raise _OverpassTooLarge(url)
+    return httpx.Response(200, content=bytes(body)).json()
+
+
+async def _fetch_overpass_multi(query: str, read_timeout: float = 35) -> tuple[list[dict], list[dict]]:
+    """并行向全部 Overpass 镜像取同一查询，返回 (去重合并后的 elements, 各镜像状态)。
+
+    多个镜像的数据源都是同一个 OSM 库，只是接入点不同；并行能：
+      · 提高速度（取最先成功的那份）；
+      · 提高可用性（单一镜像超时/限流/不可达时，其余镜像仍可出结果）；
+      · 诚实披露每个镜像的真实状态（ok / empty / failed / too_large / timeout），
+        绝不在前端伪装成「所有镜像都正常」或「只有一个来源」。
+
+    去重：同一 OSM 元素（type+id）在多个镜像都命中时只保留一份，计数不虚高。
+    """
+    sem = asyncio.Semaphore(len(_OVERPASS_MIRRORS))
+
+    async def _one(url: str) -> tuple[str, str, list[dict]]:
+        async with sem:
+            try:
+                data = await asyncio.wait_for(
+                    _fetch_one_mirror(url, query, read_timeout),
+                    timeout=read_timeout,
+                )
+                elems = data.get("elements", []) if isinstance(data, dict) else []
+                status = "ok" if elems else "empty"
+                return url, status, elems
+            except _OverpassTooLarge:
+                return url, "too_large", []
+            except asyncio.TimeoutError:
+                return url, "timeout", []
+            except (httpx.HTTPError, ValueError):
+                return url, "failed", []
+
+    results = await asyncio.gather(*(_one(u) for u in _OVERPASS_MIRRORS))
+
+    mirrors = [
+        {"url": u, "status": s, "count": len(els)}
+        for u, s, els in results
+    ]
+
+    # 按 (type, id) 去重合并；relation 拆 member 时 id 相同即视为同一元素
+    seen: set[tuple[str, int]] = set()
+    merged: list[dict] = []
+    for _u, _s, els in results:
+        for el in els:
+            t = el.get("type")
+            elid = el.get("id")
+            if not isinstance(t, str) or not isinstance(elid, int):
+                merged.append(el)
+                continue
+            key = (t, elid)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(el)
+
+    return merged, mirrors
+
+
 def _overpass_to_geojson(data: dict, limit: int | None = 8000) -> dict:
     """把 Overpass 的 elements 转成 GeoJSON FeatureCollection。
 
@@ -1419,7 +1494,11 @@ def _overpass_to_geojson(data: dict, limit: int | None = 8000) -> dict:
 
 @router.post("/overpass")
 async def overpass(payload: dict = Body(...)):
-    """Execute a bounded tagged-bbox Overpass query and return GeoJSON."""
+    """Execute a bounded tagged-bbox Overpass query and return GeoJSON.
+
+    并行打全部 Overpass 镜像（同一 OSM 库、不同接入点），按 (type,id) 去重合并；
+    meta.mirrors 逐镜像披露 ok/empty/failed/timeout/too_large，诚实反映实际来源。
+    """
     q = ((payload or {}).get("query") or "").strip()
     validation_error = _validate_overpass_query(q)
     if validation_error:
@@ -1427,15 +1506,30 @@ async def overpass(payload: dict = Body(...)):
             {"type": "FeatureCollection", "features": [], "error": validation_error}
         )
     try:
-        data = await _fetch_overpass_json(q)
-    except _OverpassTooLarge:
-        return upstream_error(
-            {"type": "FeatureCollection", "features": [], "error": "Overpass 响应过大"},
-            status=502,
-        )
+        elements, mirrors = await _fetch_overpass_multi(q)
     except Exception as exc:  # noqa: BLE001
         return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
-    return _overpass_to_geojson(data)
+
+    if not elements and not any(m["status"] == "ok" for m in mirrors):
+        # 全部镜像均未返回任何元素：可能是空结果，也可能是全部失败/超时/过大。
+        # 诚实区分——若存在「失败而非空」的镜像，不能伪装成「0 结果」。
+        hard = [m for m in mirrors if m["status"] in ("failed", "timeout", "too_large")]
+        if hard and not any(m["status"] == "ok" for m in mirrors):
+            return upstream_error({
+                "type": "FeatureCollection", "features": [],
+                "meta": {"count": 0, "source": "Overpass API", "mirrors": mirrors},
+                "error": "Overpass 全部镜像不可用或无结果",
+            })
+
+    fc = _overpass_to_geojson({"elements": elements}, limit=None)
+    ok_urls = [m["url"] for m in mirrors if m["status"] == "ok"]
+    fc["meta"] = {
+        "count": fc["meta"]["count"],
+        "source": "Overpass API",
+        "mirrors": mirrors,
+        "used_mirrors": ok_urls,
+    }
+    return fc
 
 
 def _bld_height(tags: dict) -> float:

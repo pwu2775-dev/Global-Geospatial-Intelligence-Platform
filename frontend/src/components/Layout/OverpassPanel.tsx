@@ -2,15 +2,80 @@
  * OSM 即时查询面板（对标 overpass-turbo）：
  *  - 预设按钮快速生成 Overpass QL，或自行编辑
  *  - 在当前视野执行 → 结果写入 dataStore.overpass，由 OverpassLayer 渲染
- *  - 支持导出 GeoJSON（对标 FacilMap 导出）
+ *  - 多镜像并行取数，展示各镜像健康状态与命中来源（诚实披露镜像差异）
+ *  - 查询历史（本机 localStorage，可重跑/删除/清空）
+ *  - 支持导出 GeoJSON / KML
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMap } from "../MapView/MapView";
 import { useDataStore } from "../../store/dataStore";
 import { geojsonToKml } from "../../utils/geoExportFormats";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+
+// 查询历史：本机 localStorage，最多保留 10 条
+const HISTORY_KEY = "ggip-overpass-history";
+const HISTORY_MAX = 10;
+
+interface HistoryEntry {
+  q: string;        // 完整 Overpass QL（含展开后的 bbox）
+  body: string;     // 用户可编辑的 body（含 {{bbox}} 占位，便于重跑时替换新视野）
+  count: number;
+  ts: number;
+}
+
+interface MirrorStatus {
+  url: string;
+  status: string;   // ok / empty / failed / timeout / too_large
+  count: number;
+}
+
+function loadHistory(): HistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((e) => e && typeof e === "object") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(list: HistoryEntry[]) {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
+  } catch { /* 超配额/隐私模式：历史只影响本机体验，静默忽略 */ }
+}
+
+// 镜像短名（显示用）
+function mirrorLabel(url: string): string {
+  const host = (() => { try { return new URL(url).hostname; } catch { return url; } })();
+  return host.replace(/^overpass-api\./, "").replace(/^overpass\./, "");
+}
+
+// 镜像状态 → 中文 + 颜色
+function mirrorStatusText(s: string): string {
+  switch (s) {
+    case "ok": return "正常";
+    case "empty": return "无结果";
+    case "failed": return "失败";
+    case "timeout": return "超时";
+    case "too_large": return "过大";
+    default: return s;
+  }
+}
+
+function mirrorStatusColor(s: string): string {
+  switch (s) {
+    case "ok": return "var(--normal)";
+    case "empty": return "var(--text-muted)";
+    case "too_large": return "var(--amber)";
+    case "failed":
+    case "timeout": return "var(--critical)";
+    default: return "var(--text-muted)";
+  }
+}
 
 // 预设：{{bbox}} 会被替换为当前视野 (south,west,north,east)
 const PRESETS: { name: string; q: string }[] = [
@@ -37,27 +102,67 @@ export default function OverpassPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [count, setCount] = useState<number | null>(null);
+  const [mirrors, setMirrors] = useState<MirrorStatus[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
+
+  useEffect(() => { saveHistory(history); }, [history]);
 
   const run = async () => {
     if (!map) return;
     const b = map.getBounds();
     const bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
     const query = HEAD + body.replace(/\{\{bbox\}\}/g, bbox) + TAIL;
-    setLoading(true); setError(""); setCount(null);
+    setLoading(true); setError(""); setCount(null); setMirrors([]);
     try {
       const r = await fetch(`${API}/osint/overpass`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query }),
       });
       const j = await r.json();
-      if (j.error) { setError(j.error); setOverpass(null); }
-      else { setOverpass(j); setCount(j.features?.length ?? 0); }
+      const meta = j?.meta || {};
+      const mirrors = Array.isArray(meta.mirrors) ? meta.mirrors : [];
+      if (j.error) {
+        setError(j.error); setOverpass(null); setMirrors(mirrors);
+      } else {
+        setOverpass(j);
+        const n = j.features?.length ?? 0;
+        setCount(n);
+        setMirrors(mirrors);
+        // 记录历史（仅在成功时，失败/拒绝不入历史）
+        setHistory((h) => [{ q: query, body, count: n, ts: Date.now() }, ...h].slice(0, HISTORY_MAX));
+      }
     } catch {
       setError("查询失败，请稍后重试"); setOverpass(null);
     } finally { setLoading(false); }
   };
 
-  const clear = () => { setOverpass(null); setCount(null); setError(""); };
+  const clear = () => { setOverpass(null); setCount(null); setError(""); setMirrors([]); };
+
+  const replay = (entry: HistoryEntry) => {
+    // 重跑：用保存的 body（仍含 {{bbox}}），在当前视野重新展开并执行
+    setBody(entry.body);
+    const b = map?.getBounds();
+    if (!b) return;
+    const bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
+    const query = HEAD + entry.body.replace(/\{\{bbox\}\}/g, bbox) + TAIL;
+    setLoading(true); setError(""); setCount(null); setMirrors([]);
+    fetch(`${API}/osint/overpass`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    }).then((r) => r.json()).then((j) => {
+      const meta = j?.meta || {};
+      const m = Array.isArray(meta.mirrors) ? meta.mirrors : [];
+      if (j.error) { setError(j.error); setOverpass(null); setMirrors(m); }
+      else {
+        setOverpass(j); setCount(j.features?.length ?? 0); setMirrors(m);
+        setHistory((h) => [{ q: query, body: entry.body, count: j.features?.length ?? 0, ts: Date.now() }, ...h].slice(0, HISTORY_MAX));
+      }
+    }).catch(() => { setError("查询失败，请稍后重试"); setOverpass(null); })
+      .finally(() => setLoading(false));
+  };
+
+  const removeHistory = (ts: number) => setHistory((h) => h.filter((e) => e.ts !== ts));
+  const clearHistory = () => setHistory([]);
 
   const exportGeoJSON = () => {
     if (!overpass) return;
@@ -171,6 +276,57 @@ export default function OverpassPanel() {
               }}>导出 GeoJSON</button>
             </span>
           )}
+        </div>
+      )}
+
+      {/* 镜像状态：诚实披露每个 Overpass 镜像的实际可用性与本次命中来源 */}
+      {mirrors.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <div className="section-label" style={{ marginBottom: 4 }}>数据来源（Overpass 多镜像并行）</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            {mirrors.map((m) => (
+              <div key={m.url} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 10 }}>
+                <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)", fontSize: 9.5, wordBreak: "break-all", flex: 1, marginRight: 8 }}>{mirrorLabel(m.url)}</span>
+                <span style={{ color: mirrorStatusColor(m.status), flexShrink: 0 }}>
+                  {mirrorStatusText(m.status)}{m.status === "ok" ? ` · ${m.count}` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 查询历史（本机） */}
+      {history.length > 0 && (
+        <div style={{ marginTop: 14, borderTop: "1px solid var(--border-2)", paddingTop: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+            <span className="section-label">查询历史（本机）</span>
+            <button onClick={clearHistory} title="清空全部历史" style={{
+              fontSize: 9, padding: "2px 6px", cursor: "pointer",
+              border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)",
+            }}>清空</button>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 180, overflow: "auto" }}>
+            {history.map((e) => (
+              <div key={e.ts} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10 }}>
+                <button onClick={() => replay(e)} title="在当前视野重跑此查询" style={{
+                  flex: 1, textAlign: "left", padding: "4px 8px", cursor: "pointer", overflow: "hidden",
+                  border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)",
+                  whiteSpace: "nowrap", textOverflow: "ellipsis",
+                }}>
+                  {e.body.slice(0, 52)}
+                  <span style={{ color: "var(--text-3)", marginLeft: 8 }}>命中 {e.count}</span>
+                  <span style={{ color: "var(--text-3)", marginLeft: 8, fontSize: 9 }}>
+                    {new Date(e.ts).toLocaleTimeString()}
+                  </span>
+                </button>
+                <button onClick={() => removeHistory(e.ts)} title="删除此条" style={{
+                  flexShrink: 0, padding: "4px 6px", cursor: "pointer",
+                  border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)",
+                }}>✕</button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

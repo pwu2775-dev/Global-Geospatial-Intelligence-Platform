@@ -164,3 +164,84 @@ async def test_fetch_overpass_json_raises_too_large_without_trying_other_mirrors
         await osint._fetch_overpass_json("q")
     # 没有因为"太大"就换下一个镜像重试——太大是该镜像的真实结果，不是连通性问题
     assert osint._overpass_ok_mirror is None
+
+
+# ── _fetch_overpass_multi 多镜像并行 + 状态披露 ──────────────────────────────
+
+_ELEMENTS_JSON = (
+    '{"elements": ['
+    '{"type": "node", "id": 1, "lat": 30.0, "lon": 120.0, "tags": {"name": "A"}},'
+    '{"type": "node", "id": 2, "lat": 30.1, "lon": 120.1, "tags": {"name": "B"}}'
+    "]}"
+)
+
+
+async def test_fetch_overpass_multi_merges_and_dedupes_across_mirrors(monkeypatch):
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    m0, m1, m2 = osint._OVERPASS_MIRRORS
+    # 镜像 0 返回 node 1,2；镜像 1 只返回 node 1（重复）；镜像 2 不可达
+    _FakeAsyncClient.behaviors = {
+        m0: _FakeStreamResponse([_ELEMENTS_JSON.encode()]),
+        m1: _FakeStreamResponse([
+            b'{"elements": [{"type": "node", "id": 1, "lat": 30.0, "lon": 120.0, "tags": {"name": "A"}}]}'
+        ]),
+    }
+
+    elements, mirrors = await osint._fetch_overpass_multi("q")
+
+    # 去重后只保留 node 1,2 各一份
+    ids = sorted(el["id"] for el in elements)
+    assert ids == [1, 2]
+
+    by_url = {m["url"]: m for m in mirrors}
+    assert by_url[m0]["status"] == "ok"
+    assert by_url[m0]["count"] == 2
+    assert by_url[m1]["status"] == "ok"
+    assert by_url[m1]["count"] == 1          # 该镜像确实返回 1 条，但合并时被去重
+    assert by_url[m2]["status"] == "failed"  # 未被登记行为的镜像 → 连接失败
+
+
+async def test_fetch_overpass_multi_marks_empty_status(monkeypatch):
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    m0, m1, m2 = osint._OVERPASS_MIRRORS
+    _FakeAsyncClient.behaviors = {
+        m0: _FakeStreamResponse([b'{"elements": []}']),
+    }
+
+    elements, mirrors = await osint._fetch_overpass_multi("q")
+
+    assert elements == []
+    by_url = {m["url"]: m for m in mirrors}
+    assert by_url[m0]["status"] == "empty"
+    assert by_url[m1]["status"] == "failed"
+    assert by_url[m2]["status"] == "failed"
+
+
+async def test_fetch_overpass_multi_marks_too_large_status(monkeypatch):
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    m0, m1, m2 = osint._OVERPASS_MIRRORS
+    oversized = [b"x" * (osint._OVERPASS_MAX_RESPONSE_BYTES + 1)]
+    _FakeAsyncClient.behaviors = {
+        m0: _FakeStreamResponse(oversized),
+        m1: _FakeStreamResponse([_ELEMENTS_JSON.encode()]),
+    }
+
+    elements, mirrors = await osint._fetch_overpass_multi("q")
+
+    # 过大只标记该镜像 too_large，不阻断其他镜像出结果
+    assert len(elements) == 2
+    by_url = {m["url"]: m for m in mirrors}
+    assert by_url[m0]["status"] == "too_large"
+    assert by_url[m1]["status"] == "ok"
+    assert by_url[m2]["status"] == "failed"
+
+
+async def test_fetch_overpass_multi_all_unreachable_still_returns_status(monkeypatch):
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    _FakeAsyncClient.behaviors = {}  # 全部镜像不可达
+
+    elements, mirrors = await osint._fetch_overpass_multi("q")
+
+    assert elements == []
+    assert all(m["status"] == "failed" for m in mirrors)
+    assert len(mirrors) == len(osint._OVERPASS_MIRRORS)
