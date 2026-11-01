@@ -44,11 +44,15 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   以及两个免密钥高质量卫星源——**Sentinel-2 无云合成**（EOX，~10m 分辨率，非商用）与
   **NASA GIBS 近实时真彩**（含真实云层，逐日更新）；有 MapTiler 密钥时另有 HD 卫星/地形
   （支持配置多个密钥逗号分隔轮询，单个失效/额度耗尽自动切换下一个或降级为免费底图）；
-  **Bing Maps 卫星影像**（Microsoft，需免费密钥，后端代理转换 quadkey 瓦片地址）
+  **Bing Maps 卫星影像**（Microsoft，需免费密钥，后端代理转换 quadkey 瓦片地址）；
+  **天地图影像（卫星）**（国家基础地理信息中心，需 `TIANDITU_API_KEY`，后端代理且密钥不下发浏览器；
+  **中国境内为 GCJ-02 加偏，与 WGS-84 底图存在约 300–500 米系统性偏移，境外通常无偏**，界面已明确标注，不做瓦片级纠偏）
 - **历史卫星影像**（Esri Wayback，约 195+ 历史发布批次，可逐格标注真实拍摄日期）
 - **多底图叠加**：栅格类底图可任意张同时叠加显示（卡片「+叠」芯片，叠1/叠2… 即层序），
   每张单独调 0–100% 不透明度，栅格底层亦有底层不透明度；矢量样式底图仅作底层
   （MapLibre 单样式约束，UI 明示）；配置持久化，切底层后叠加层自动恢复。
+  **路网栅格叠加版**（CARTO Dark / Positron / Voyager 三套）：普通矢量路网底图无法叠加调透明，
+  故提供同源 rastertiles 栅格版，可叠在卫星图上单独调「叠 N 不透明」（缩放不如矢量锐利，仅供透明叠加）。
   典型用法：矢量路网底层 + 卫星影像叠加 60% 混合
 - 2D 平面与 3D 球面（globe）投影；类 Google Earth 导航（右键拖动缩放、按住中键旋转/俯仰）
 - **一键「谷歌地球模式」**：三维地球 + 卫星影像 + 三维地形 + 大气辉光/星空/晨昏线组合；
@@ -677,7 +681,7 @@ Copy-Item .env.example .env
 | `GEONAMES_USERNAME` | GeoNames 地名搜索、附近居民点与地点详情；免费用户名需 CC BY 4.0 署名 | geonames.org/login |
 | `NVD_API_KEY` | RECON 的 CVE 检索提额（免密钥限 5 次/30 秒） | nvd.nist.gov/developers/request-an-api-key |
 | `FIRMS_MAP_KEY` | 活动火点（FIRMS，近实时热异常） | firms.modaps.eosdis.nasa.gov/api/map_key |
-| `TIANDITU_API_KEY` | 官方边界注记图层（天地图，需后端代理转发） | console.tianditu.gov.cn |
+| `TIANDITU_API_KEY` | 天地图官方边界注记图层 + 卫星影像底图（均经后端代理转发，密钥不下发浏览器；国内影像为 GCJ-02 加偏） | console.tianditu.gov.cn |
 | `TOMTOM_API_KEY` | 道路拥堵流量瓦片 + 交通事故检索 | developer.tomtom.com（免注册信用卡） |
 | `TRANSITLAND_API_KEY` | 全球公交/地铁网络（静态路网 + 实时车辆位置） | transit.land/documentation/rest-api |
 | `RECON_ALLOW_PRIVATE` | RECON 允许探测自有内网资产（默认拒绝私网） | —— |
@@ -725,7 +729,7 @@ Copy-Item .env.example .env
 | 历史台风 | `/api/v1/typhoons/history` | `/status` `/search` `/seasons` `/{sid}`；数据为 NOAA IBTrACS v04r01 1980 年至今（约 4800 个风暴），需先在「本地数据」标签下载并构建本地索引（约 144 MB，构建后约 35 MB） |
 | 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
 | 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存）、`/sounding`（模式探空 Skew-T：地面 + 19 个标准等压面的温度/露点/风速风向剖面，Open-Meteo Forecast API，按经纬度缓存 30 分钟） |
-| 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索） |
+| 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索）、`/tile/tianditu-boundary/{z}/{x}/{y}.png`（天地图官方边界注记）、`/tile/tianditu-satellite/{z}/{x}/{y}.jpg`（天地图卫星影像，国内 GCJ-02 加偏） |
 | 地点 | `/api/v1/places` | 地名搜索（`/search` 单源 Nominatim / `/search-all` 多源聚合：Nominatim+Photon+GeoNames+OpenCage）、逆地理编码、附近 POI |
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情；`/finland`（芬兰经济区实测船位，Digitraffic/Fintraffic，免密钥） |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
