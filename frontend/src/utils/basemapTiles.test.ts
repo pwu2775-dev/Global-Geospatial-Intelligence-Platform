@@ -39,8 +39,8 @@ describe("basemapOverlayParts", () => {
 });
 
 describe("isOverlayableBasemap", () => {
-  it("栅格类 true（含 GIBS/GSI/OSM/Bing/天地图卫星/Wayback/全球卫星），矢量类 false", () => {
-    for (const id of ["esri-satellite", "gibs-truecolor", "gsi-pale", "osm-standard", "bing-satellite", "tianditu-satellite", WAYBACK_ID, GLOBAL_SATELLITE_ID]) {
+  it("栅格类 true（含 GIBS/GSI/OSM/Bing/天地图卫星/路网栅格叠加/Wayback/全球卫星），矢量类 false", () => {
+    for (const id of ["esri-satellite", "gibs-truecolor", "gsi-pale", "osm-standard", "bing-satellite", "tianditu-satellite", "carto-dark-raster", "carto-positron-raster", "carto-voyager-raster", WAYBACK_ID, GLOBAL_SATELLITE_ID]) {
       expect(isOverlayableBasemap(id)).toBe(true);
     }
     for (const id of ["carto-dark", "carto-positron", "carto-voyager", "maptiler-terrain"]) {

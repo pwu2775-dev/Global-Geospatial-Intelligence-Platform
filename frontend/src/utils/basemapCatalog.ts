@@ -33,5 +33,8 @@ export function basemapCatalog(hasMaptilerKey: boolean): BasemapOption[] {
     { id: "gsi-pale", name: "GSI Japan · 淡色地図", source: "日本国土地理院", sourceUrl: "https://maps.gsi.go.jp/development/ichiran.html", note: "日本区域 · 国土地理院淡色地図" },
     { id: "gsi-photo", name: "GSI Japan · 航空写真", source: "日本国土地理院", sourceUrl: "https://maps.gsi.go.jp/development/ichiran.html", note: "日本区域 · 国土地理院无缝航空影像" },
     { id: "osm-standard", name: "OpenStreetMap Standard", source: "OpenStreetMap 贡献者", sourceUrl: "https://www.openstreetmap.org/copyright", note: "社区编辑的栅格标准样式 · © OpenStreetMap contributors" },
+    { id: "carto-dark-raster", name: "CARTO Dark 路网（栅格叠加）", source: "CARTO · OpenStreetMap", sourceUrl: "https://carto.com/basemaps/", note: "暗色路网栅格版 · 可叠加在卫星图上并调透明度 · 缩放不如矢量锐利" },
+    { id: "carto-positron-raster", name: "CARTO Positron 路网（栅格叠加）", source: "CARTO · OpenStreetMap", sourceUrl: "https://carto.com/basemaps/", note: "浅色路网栅格版 · 可叠加在卫星图上并调透明度 · 缩放不如矢量锐利" },
+    { id: "carto-voyager-raster", name: "CARTO Voyager 路网（栅格叠加）", source: "CARTO · OpenStreetMap", sourceUrl: "https://carto.com/basemaps/", note: "路网+地名栅格版 · 可叠加在卫星图上并调透明度 · 缩放不如矢量锐利" },
   ];
 }

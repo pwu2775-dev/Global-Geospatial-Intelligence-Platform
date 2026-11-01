@@ -72,6 +72,24 @@ export const RASTER_TILE_CONFIGS: Record<string, BasemapOverlayPart> = {
     attribution: "天地图影像 · 国家基础地理信息中心（中国境内 GCJ-02 加偏）",
     maxzoom: 18,
   },
+  // CARTO 路网「栅格叠加版」：普通路网底图（矢量样式）只能作底层、无法叠加调透明度。
+  // 这里用 CARTO 同源的 rastertiles 栅格瓦片，让路网也能像卫星图一样叠加在底层之上、
+  // 单独调「叠 N 不透明」。缩放时栅格会不如矢量锐利，仅作透明叠加展示用。
+  "carto-dark-raster": {
+    tiles: ["https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png"],
+    attribution: "© CARTO · OpenStreetMap contributors",
+    maxzoom: 20,
+  },
+  "carto-positron-raster": {
+    tiles: ["https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png"],
+    attribution: "© CARTO · OpenStreetMap contributors",
+    maxzoom: 20,
+  },
+  "carto-voyager-raster": {
+    tiles: ["https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"],
+    attribution: "© CARTO · OpenStreetMap contributors",
+    maxzoom: 20,
+  },
 };
 
 export const WAYBACK_ID = "esri-wayback";
