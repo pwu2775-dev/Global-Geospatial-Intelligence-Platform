@@ -170,7 +170,7 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "NVD 漏洞数据库": [{ label: "RECON 漏洞检索", kind: "tool" }, { label: "宏观实时情报流 · 漏洞威胁", kind: "panel" }],
   "CISA 已知被利用漏洞 KEV": [{ label: "网络威胁态势（KEV 目录）", kind: "panel" }, { label: "宏观实时情报流 · 漏洞威胁", kind: "panel" }],
   "abuse.ch 僵尸网络 C2": [{ label: "僵尸网络 C2 图层", kind: "layer" }],
-  "天地图行政边界": [{ label: "行政边界", kind: "layer" }],
+  "天地图行政边界": [{ label: "行政边界", kind: "layer" }, { label: "卫星影像底图（国内 GCJ-02 加偏）", kind: "basemap" }],
   "OpenSky 到离港 OAuth": [{ label: "机场到离港航班", kind: "panel" }],
   "Shoutcast 电台目录": [{ label: "广播电台", kind: "panel" }],
   "EOX Sentinel-2 2024 Cesium": [{ label: "Cesium 组合卫星底图", kind: "basemap" }],
