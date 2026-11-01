@@ -64,6 +64,14 @@ export const RASTER_TILE_CONFIGS: Record<string, BasemapOverlayPart> = {
     attribution: "© 国土地理院 (GSI Japan)",
     maxzoom: 18,
   },
+  // 天地图影像（卫星）：经后端 /map/tile/tianditu-satellite 代理（密钥不下发浏览器）。
+  // 中国境内为 GCJ-02 加偏（与 WGS-84 底图系统性偏移约 300–500 米），境外通常无偏；
+  // 前端叠加时须标注此偏移，不做瓦片级纠偏。
+  "tianditu-satellite": {
+    tiles: [`${API}/map/tile/tianditu-satellite/{z}/{x}/{y}.jpg`],
+    attribution: "天地图影像 · 国家基础地理信息中心（中国境内 GCJ-02 加偏）",
+    maxzoom: 18,
+  },
 };
 
 export const WAYBACK_ID = "esri-wayback";

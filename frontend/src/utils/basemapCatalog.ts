@@ -29,6 +29,7 @@ export function basemapCatalog(hasMaptilerKey: boolean): BasemapOption[] {
     { id: "gibs-truecolor", name: "NASA GIBS · VIIRS True Color", source: "NASA EOSDIS · Suomi NPP / VIIRS", sourceUrl: "https://www.earthdata.nasa.gov/data/tools/gibs", note: "近实时真彩（约 T-1 日）· 含云层，最细 z9，只宜宏观判读" },
     { id: "esri-wayback", name: "Esri World Imagery Wayback", source: "Esri Living Atlas", sourceUrl: "https://livingatlas.arcgis.com/wayback/", note: "历史影像发布批次 · 发布日期不等于拍摄日期" },
     { id: "bing-satellite", name: "Microsoft Bing Maps Aerial", source: "Microsoft · Bing Maps", sourceUrl: "https://www.bing.com/maps", note: "多日期卫星/航空影像镶嵌 · 需 Bing Maps 密钥" },
+    { id: "tianditu-satellite", name: "天地图影像（卫星）", source: "天地图 · 国家基础地理信息中心", sourceUrl: "https://lbs.tianditu.gov.cn/", note: "中国官方影像 · 需天地图密钥 · 中国境内 GCJ-02 加偏（与 WGS-84 底图偏移约 300–500 米），境外通常无偏" },
     { id: "gsi-pale", name: "GSI Japan · 淡色地図", source: "日本国土地理院", sourceUrl: "https://maps.gsi.go.jp/development/ichiran.html", note: "日本区域 · 国土地理院淡色地図" },
     { id: "gsi-photo", name: "GSI Japan · 航空写真", source: "日本国土地理院", sourceUrl: "https://maps.gsi.go.jp/development/ichiran.html", note: "日本区域 · 国土地理院无缝航空影像" },
     { id: "osm-standard", name: "OpenStreetMap Standard", source: "OpenStreetMap 贡献者", sourceUrl: "https://www.openstreetmap.org/copyright", note: "社区编辑的栅格标准样式 · © OpenStreetMap contributors" },

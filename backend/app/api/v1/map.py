@@ -314,6 +314,57 @@ async def tianditu_boundary_tile(z: int, x: int, y: int):
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
 
 
+# 天地图影像（卫星）瓦片代理：与上方「全球境界」边界注记共用同一套密钥与
+# WAF 绕过方式（浏览器 UA + 官方 Referer），仅 LAYER 从 ibo 换成 img。
+# 坐标系口径：天地图公开在线服务在中国境内按 GCJ-02 加偏，img_w 是 Web Mercator
+# 投影，铺到 WGS-84 的 MapLibre 上境内会有约 300–500 米偏移；境外通常无偏。
+# 前端叠加此底图时须明确标注该偏移，本代理只转发瓦片、不做像素级纠偏。
+_TIANDITU_SAT_LAYER = "img"  # 影像（卫星）；cia=影像注记、vec=矢量、cva=矢量注记
+
+
+async def _tianditu_sat_tile(z: int, x: int, y: int):
+    if not key_store.is_configured("tianditu"):
+        return JSONResponse(
+            {"error": "Tianditu not configured",
+             "note": "未配置 TIANDITU_API_KEY，免费申请：https://console.tianditu.gov.cn/api/key"},
+            status_code=404,
+        )
+    if not (1 <= z <= 18):
+        return JSONResponse({"error": "zoom out of range"}, status_code=400)
+    sub = (x + y) % 8
+    url = f"http://t{sub}.tianditu.gov.cn/{_TIANDITU_SAT_LAYER}_w/wmts"
+
+    async def _call(tk: str) -> httpx.Response:
+        params = {
+            "SERVICE": "WMTS", "REQUEST": "GetTile", "VERSION": "1.0.0",
+            "LAYER": _TIANDITU_SAT_LAYER, "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
+            "TILEMATRIX": z, "TILEROW": y, "TILECOL": x, "tk": tk,
+        }
+        async with httpx.AsyncClient(timeout=15, headers=_TIANDITU_HEADERS, follow_redirects=True) as c:
+            return await c.get(url, params=params)
+
+    try:
+        r = await request_with_rotation("tianditu", _call)
+        if r is None:
+            return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+        if r.status_code == 404:
+            return JSONResponse({"error": "upstream miss"}, status_code=404)
+        if r.status_code != 200 or not r.content or "json" in r.headers.get("content-type", ""):
+            return JSONResponse({"error": "upstream rejected", "status": r.status_code,
+                                 "detail": r.text[:200]}, status_code=502)
+        return Response(content=r.content, media_type=r.headers.get("content-type", "image/jpeg"),
+                        headers={"Cache-Control": "public, max-age=86400"})
+    except httpx.HTTPError:
+        return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+
+
+@router.get("/tile/tianditu-satellite/{z}/{x}/{y}.jpg")
+async def tianditu_satellite_tile(z: int, x: int, y: int):
+    """天地图影像（卫星）瓦片代理。中国境内为 GCJ-02 加偏，境外通常无偏；
+    需 TIANDITU_API_KEY，未配置时返回 404。"""
+    return await _tianditu_sat_tile(z, x, y)
+
+
 @router.get("/layers")
 async def get_map_layers():
     """Get all available map layers with metadata."""
@@ -387,6 +438,16 @@ async def get_map_layers():
                 "min_zoom": 1,
                 "max_zoom": 19,
                 "requires_key": "BING_MAPS_API_KEY",
+            },
+            {
+                "id": "tianditu-satellite",
+                "name": "Tianditu Imagery (天地图影像)",
+                "type": "raster",
+                "url": "/api/v1/map/tile/tianditu-satellite/{z}/{x}/{y}.jpg",
+                "attribution": "天地图影像 · 国家基础地理信息中心（中国境内 GCJ-02 加偏，境外通常无偏）",
+                "min_zoom": 1,
+                "max_zoom": 18,
+                "requires_key": "TIANDITU_API_KEY",
             },
             {
                 "id": "gsi-pale",
