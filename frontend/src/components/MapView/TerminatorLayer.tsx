@@ -17,6 +17,26 @@ const SRC = "ggip-terminator";
 const FILL = "ggip-terminator-fill";
 const LINE = "ggip-terminator-line";
 
+// 夜影基础不透明度：基础模式单一 hard 边，高级模式四条暮光带（elev=0/-6/-12/-18）。
+const NIGHT_OPACITY_BASE = ["case",
+  ["==", ["get", "mode"], "basic"], 0.32,
+  ["match", ["get", "elev"], 0, 0.10, -6, 0.09, -12, 0.09, -18, 0.10, 0.1],
+] as unknown as maplibregl.ExpressionSpecification;
+
+// 缩放淡化区间：z<=FADE_Z_LOW 保持基础强度，z>=FADE_Z_HIGH 乘到 fadeStrength，
+// 之间按 zoom 线性插值。城市/街道级（约 z10+）已充分淡化，避免夜影盖住地景。
+const FADE_Z_LOW = 3;
+const FADE_Z_HIGH = 9;
+
+// 夜影 fill-opacity：开启「随缩放淡化」时，基础不透明度再乘一个随 zoom 衰减的因子。
+function nightOpacityExpr(fadeEnabled: boolean, strength: number): maplibregl.ExpressionSpecification {
+  if (!fadeEnabled) return NIGHT_OPACITY_BASE;
+  const k = Math.max(0, Math.min(1, strength));
+  return ["*", NIGHT_OPACITY_BASE,
+    ["interpolate", ["linear"], ["zoom"], FADE_Z_LOW, 1, FADE_Z_HIGH, k],
+  ] as maplibregl.ExpressionSpecification;
+}
+
 function terminatorFC(now: number, advanced: boolean): GeoJSON.FeatureCollection {
   const { line } = computeTerminator(now);
   const features: GeoJSON.Feature[] = [];
@@ -39,8 +59,12 @@ export default function TerminatorLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("env-terminator"));
   const advancedFx = useMapStore((s) => s.globeAdvancedFx);
+  const terminatorNightFade = useMapStore((s) => s.terminatorNightFade);
+  const terminatorFadeStrength = useMapStore((s) => s.terminatorFadeStrength);
   const onRef = useRef(on); onRef.current = on;
   const advancedRef = useRef(advancedFx); advancedRef.current = advancedFx;
+  const fadeRef = useRef(terminatorNightFade); fadeRef.current = terminatorNightFade;
+  const strengthRef = useRef(terminatorFadeStrength); strengthRef.current = terminatorFadeStrength;
 
   // 结构性、幂等：只负责按需创建/移除图层（首次创建时用当前太阳位置起建），
   // 不在图层已存在时重复写入数据——可安全交给中央调度器。
@@ -64,10 +88,7 @@ export default function TerminatorLayer() {
           ["==", ["get", "mode"], "basic"], "#000022",
           ["match", ["get", "elev"], 0, "#0a1030", -6, "#071026", -12, "#04081a", -18, "#00040f", "#000022"],
         ],
-        "fill-opacity": ["case",
-          ["==", ["get", "mode"], "basic"], 0.32,
-          ["match", ["get", "elev"], 0, 0.10, -6, 0.09, -12, 0.09, -18, 0.10, 0.1],
-        ],
+        "fill-opacity": nightOpacityExpr(fadeRef.current, strengthRef.current),
       },
     });
     map.addLayer({
@@ -93,6 +114,13 @@ export default function TerminatorLayer() {
   usePolling(recompute, 60_000, { enabled: !!map, immediate: false });
   // 高级视效开关切换时立即用新的要素结构重建数据（否则要等下一分钟轮询）
   useEffect(() => { recompute(); }, [advancedFx, recompute]);
+
+  // 夜影「随缩放淡化」开关/强度变化：不需重建图层，直接更新 fill-opacity paint。
+  useEffect(() => {
+    if (!map || !onRef.current) return;
+    if (!map.getLayer(FILL)) return;
+    map.setPaintProperty(FILL, "fill-opacity", nightOpacityExpr(terminatorNightFade, terminatorFadeStrength));
+  }, [map, terminatorNightFade, terminatorFadeStrength]);
 
   useEffect(() => {
     if (!map) return;

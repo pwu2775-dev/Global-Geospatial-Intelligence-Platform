@@ -340,6 +340,10 @@ export default function LayerPanel() {
   const setAcShowStems = useMapStore((s) => s.setAcShowStems);
   const acShowStemAlt = useMapStore((s) => s.acShowStemAlt);
   const setAcShowStemAlt = useMapStore((s) => s.setAcShowStemAlt);
+  const terminatorNightFade = useMapStore((s) => s.terminatorNightFade);
+  const setTerminatorNightFade = useMapStore((s) => s.setTerminatorNightFade);
+  const terminatorFadeStrength = useMapStore((s) => s.terminatorFadeStrength);
+  const setTerminatorFadeStrength = useMapStore((s) => s.setTerminatorFadeStrength);
   const zoom = useMapStore((s) => s.zoom);
   const projection = useMapStore((s) => s.projection);
   const isGlobe = projection === "globe";
@@ -637,6 +641,38 @@ export default function LayerPanel() {
                       相对地球半径 6371 km 仅 0.19%，需放大到区域级并压低视角才看得出离地；
                       连线长度是精确的，为真实比例下判读高度的主要手段。
                       连线起于正下方地表（非海平面），故其长度与标注均为离地高度。
+                    </div>
+                  </div>
+                )}
+
+                {/* 晨昏线：夜影随缩放淡化（放大后别让阴影盖住地景） */}
+                {layer.id === "env-terminator" && on && (
+                  <div style={{ marginTop: 6 }}>
+                    <label style={{
+                      display: "flex", alignItems: "center", gap: 6, cursor: "pointer",
+                      fontSize: 10, color: "var(--text-2)", marginBottom: 4,
+                    }}>
+                      <input type="checkbox" checked={terminatorNightFade}
+                        onChange={(e) => setTerminatorNightFade(e.target.checked)} />
+                      随缩放淡化夜影
+                    </label>
+                    {terminatorNightFade && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
+                        <span style={{ fontSize: 9, color: "var(--text-3)", width: 40, flexShrink: 0 }}>夜影强度</span>
+                        <input
+                          type="range" min={0} max={1} step={0.05} value={terminatorFadeStrength}
+                          onChange={(e) => setTerminatorFadeStrength(Number(e.target.value))}
+                          style={{ flex: 1, accentColor: "var(--live)", height: 3 }}
+                        />
+                        <span style={{ fontSize: 9, color: "var(--text-2)", width: 34, textAlign: "right", fontFamily: "var(--font-mono)" }}>
+                          {Math.round(terminatorFadeStrength * 100)}%
+                        </span>
+                      </div>
+                    )}
+                    <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
+                      开启后，放大到城市/街道级（约 z9 以上）夜侧阴影会按比例逐渐淡出，
+                      避免夜间区域放大后看不清地景；「夜影强度」控制淡出后保留的最小不透明度
+                      （0%＝完全淡出，100%＝几乎不淡化）。
                     </div>
                   </div>
                 )}

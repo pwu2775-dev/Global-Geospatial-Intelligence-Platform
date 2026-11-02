@@ -74,6 +74,8 @@ interface MapState {
   globeAtmosphere: boolean;   // 大气辉光（球缘蓝色渐晕 + 近地平线雾）
   globeStarfield: boolean;    // 星空（自定义 WebGL 点层，随视角旋转）
   globeAdvancedFx: boolean;   // 高级视觉效果（更密星空+银河带+闪烁、更细腻大气渐变、晨昏线渐变过渡带）
+  terminatorNightFade: boolean;   // 晨昏线夜影随缩放淡化
+  terminatorFadeStrength: number; // 夜影随缩放淡化的最小强度 (0-1)，0=完全淡出，1=不淡化
 
   // Layers
   activeLayerIds: Set<string>;
@@ -173,6 +175,8 @@ interface MapState {
   setGridStyle: (key: GridKey, patch: Partial<GridStyleCfg> & Partial<GridExtraCfg>) => void;
   resetGridStyles: () => void;
   setGlobeAdvancedFx: (v: boolean) => void;
+  setTerminatorNightFade: (v: boolean) => void;
+  setTerminatorFadeStrength: (v: number) => void;
   setAvailableLayers: (layers: MapLayer[]) => void;
   toggleLayer: (id: string) => void;
   setActiveLayers: (ids: string[]) => void;
@@ -294,6 +298,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   cesiumNightLights: true,
   cesiumEdgeShadow: true,
   cesiumCloudStatus: "idle",
+  terminatorNightFade: false,
+  terminatorFadeStrength: 0.0,
   showScaleBar: true,
   maxZoomExtended: false,
   flyTarget: null,
@@ -339,7 +345,9 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setCesiumEdgeShadow: (cesiumEdgeShadow) => set({ cesiumEdgeShadow }),
   setCesiumCloudStatus: (cesiumCloudStatus) => set({ cesiumCloudStatus }),
   setMaxZoomExtended: (maxZoomExtended) => set({ maxZoomExtended }),
-
+  setTerminatorNightFade: (v: boolean) => set({ terminatorNightFade: v }),
+  setTerminatorFadeStrength: (v: number) => set({ terminatorFadeStrength: Math.max(0, Math.min(1, v)) }),
+  
   setBasemaps: (basemaps) => set({ basemaps }),
 
   setActiveBasemap: (id) => set((st) => ({
@@ -431,6 +439,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     cesiumNightLights: s.cesiumNightLights,
     cesiumEdgeShadow: s.cesiumEdgeShadow,
     maxZoomExtended: s.maxZoomExtended,
+    terminatorNightFade: s.terminatorNightFade,
+    terminatorFadeStrength: s.terminatorFadeStrength,
     _layers: Array.from(s.activeLayerIds),
   }) as any,
   // Set 无法直接 JSON 化：恢复时由数组重建
