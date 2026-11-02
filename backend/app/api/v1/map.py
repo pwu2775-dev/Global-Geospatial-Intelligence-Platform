@@ -590,6 +590,13 @@ async def get_map_layers():
                 "enabled_by_default": False,
             },
             {
+                "id": "infrastructure-navaids",
+                "name": "Aviation Navigation Aids",
+                "description": "VOR/DME/NDB/TACAN ground navigation aids and beacons (~11k worldwide, OurAirports public domain; reference data, not for actual navigation)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
                 "id": "weather-aviation-metar",
                 "name": "Airport Flight Category (METAR)",
                 "description": "Observed flight category (VFR/MVFR/IFR/LIFR) from METAR reports at "
