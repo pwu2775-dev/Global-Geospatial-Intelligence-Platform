@@ -101,17 +101,26 @@ def _parse_navaids(text: str) -> list[dict]:
         frequency = _f(row.get("frequency_khz"))
         if frequency is not None and not math.isfinite(frequency):
             frequency = None
+        magvar = _f(row.get("magnetic_variation_deg"))
+        if magvar is not None and not math.isfinite(magvar):
+            magvar = None
+
+        def _norm_mag(v: str | None) -> str | None:
+            # 磁差用 W/E 后缀（如 "18.282W"），上游把负号编码成 W 后缀，这里保留原样供展示
+            return (v or "").strip() or None
+
         items.append({"id": row.get("id"), "ident": row.get("ident"), "name": row.get("name"),
                       "type": row.get("type"), "latitude": lat, "longitude": lon,
                       "country": row.get("iso_country"), "airport": row.get("associated_airport"),
-                      "frequency_khz": frequency, "dme_channel": row.get("dme_channel") or None})
+                      "frequency_khz": frequency, "dme_channel": row.get("dme_channel") or None,
+                      "elevation_ft": _f(row.get("elevation_ft")),
+                      "magnetic_variation_deg": magvar,
+                      "power": _norm_mag(row.get("power"))})
     return items
 
 
-@router.get("/navaids")
-async def navaids(q: str = Query("", max_length=100), country: str = Query("", max_length=2),
-                  airport: str = Query("", max_length=8), limit: int = Query(50, ge=1, le=100),
-                  offset: int = Query(0, ge=0, le=100000)):
+async def _ensure_navaids() -> dict:
+    """确保导航设施缓存就绪，返回缓存 dict（含 items/retrieved_at/stale）。"""
     async with _nav_lock:
         if _nav_cache["items"] is None or time.time() - _nav_cache["ts"] > 86400:
             try:
@@ -129,14 +138,45 @@ async def navaids(q: str = Query("", max_length=100), country: str = Query("", m
                 if _nav_cache["items"] is None:
                     raise HTTPException(502, "OurAirports 导航设施暂不可用") from None
                 _nav_cache.update(ts=time.time() - 86400 + 300, stale=True)
+        return _nav_cache
+
+
+@router.get("/navaids")
+async def navaids(q: str = Query("", max_length=100), country: str = Query("", max_length=2),
+                  airport: str = Query("", max_length=8), limit: int = Query(50, ge=1, le=100),
+                  offset: int = Query(0, ge=0, le=100000)):
+    cache = await _ensure_navaids()
     query = q.strip().casefold()
-    rows = [r for r in _nav_cache["items"]
+    rows = [r for r in cache["items"]
             if (not country or r["country"] == country.upper())
             and (not airport or r["airport"] == airport.upper())
             and (not query or query in " ".join(str(r.get(k) or "") for k in ("ident", "name", "type", "airport")).casefold())]
     return {"items": rows[offset:offset+limit], "total": len(rows), "offset": offset,
-            "retrieved_at": _nav_cache["retrieved_at"], "stale": _nav_cache["stale"],
+            "retrieved_at": cache["retrieved_at"], "stale": cache["stale"],
             "source": "OurAirports · Public Domain", "note": "导航设施参考资料，频率单位 kHz；非运行状态或航行通告，不能用作实际导航。"}
+
+
+@router.get("/navaids.geojson")
+async def navaids_geojson():
+    """全球航空导航设施（VOR/DME/NDB/TACAN 等）GeoJSON 图层数据，
+    供前端 NavaidsLayer 作为 URL source 加载。约 1.1 万个地面导航台/信标。"""
+    cache = await _ensure_navaids()
+    features = []
+    for r in cache["items"]:
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [r["longitude"], r["latitude"]]},
+            "properties": {
+                "ident": r["ident"], "name": r["name"], "type": r["type"],
+                "frequency_khz": r["frequency_khz"], "dme_channel": r.get("dme_channel"),
+                "elevation_ft": r.get("elevation_ft"),
+                "magnetic_variation_deg": r.get("magnetic_variation_deg"),
+                "power": r.get("power"), "country": r["country"], "airport": r.get("airport"),
+            },
+        })
+    return {"type": "FeatureCollection", "features": features,
+            "meta": {"count": len(features), "source": "OurAirports · Public Domain",
+                     "note": "导航参考数据，非运行状态或航行通告，不能用作实际导航。"}}
 
 
 async def _build_airports() -> None:

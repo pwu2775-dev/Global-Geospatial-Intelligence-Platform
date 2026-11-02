@@ -103,6 +103,7 @@ import OsintRasterLayers from "./OsintRasterLayers";
 import OsintFeedLayers from "./OsintFeedLayers";
 import FeatureLayers from "./FeatureLayers";
 import AirspaceLayer from "./AirspaceLayer";
+import NavaidsLayer from "./NavaidsLayer";
 import MilitaryAircraftLayer from "./MilitaryAircraftLayer";
 import SatelliteLayer from "./SatelliteLayer";
 import Satellites3DLayer from "./Satellites3DLayer";
@@ -206,6 +207,7 @@ export default function MapWorkspace() {
           <OsintFeedLayers />
           <FeatureLayers />
           <AirspaceLayer />
+          <NavaidsLayer />
           <MilitaryAircraftLayer />
           <SatelliteLayer />
           <Satellites3DLayer />
