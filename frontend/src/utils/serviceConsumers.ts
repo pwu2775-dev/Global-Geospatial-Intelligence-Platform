@@ -124,7 +124,7 @@ export const SERVICE_CONSUMERS: Record<string, ServiceConsumer[]> = {
   "GeoNames 全球地名": [{ label: "地点搜索", kind: "tool" }, { label: "附近居民点与地名详情", kind: "panel" }],
   "adsbdb 航空器资料": [{ label: "航空器详情", kind: "panel" }],
   "OurAirports 机场数据": [{ label: "全球机场", kind: "layer" }],
-  "OurAirports 导航设施": [{ label: "VOR/DME/NDB 检索与定位", kind: "panel" }],
+  "OurAirports 导航设施": [{ label: "VOR/DME/NDB 检索与定位", kind: "panel" }, { label: "全球导航台/信标", kind: "layer" }],
   "Eurostat 机场统计": [{ label: "机场月度客货与商业客运航班", kind: "panel" }],
   "Eurostat 港口季度统计": [{ label: "港口季度 TEU 与到港船次", kind: "panel" }],
   "UNCTAD 商船队": [{ label: "注册商船数量与吨位", kind: "panel" }],
