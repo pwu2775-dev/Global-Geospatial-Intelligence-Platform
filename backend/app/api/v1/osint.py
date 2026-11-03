@@ -1405,46 +1405,68 @@ async def _fetch_one_mirror(url: str, query: str, read_timeout: float) -> dict:
 
 
 async def _fetch_overpass_multi(query: str, read_timeout: float = 35) -> tuple[list[dict], list[dict]]:
-    """并行向全部 Overpass 镜像取同一查询，返回 (去重合并后的 elements, 各镜像状态)。
+    """并行向全部 Overpass 镜像取同一查询，返回 (elements, 各镜像状态)。
 
-    多个镜像的数据源都是同一个 OSM 库，只是接入点不同；并行能：
-      · 提高速度（取最先成功的那份）；
-      · 提高可用性（单一镜像超时/限流/不可达时，其余镜像仍可出结果）；
-      · 诚实披露每个镜像的真实状态（ok / empty / failed / too_large / timeout），
-        绝不在前端伪装成「所有镜像都正常」或「只有一个来源」。
+    速度优先：三个镜像返回的是同一份 OSM 库，只要有一个镜像先成功返回数据，
+    立即返回该份结果，不再等其余慢/超时的镜像（它们标为 pending「未等待」）。
+    这比「等全部镜像」在任一镜像慢时快得多。
 
-    去重：同一 OSM 元素（type+id）在多个镜像都命中时只保留一份，计数不虚高。
+    诚实披露：pending 明确表示「该镜像尚未返回时已取到别的镜像结果，未继续等待」，
+    绝不把 pending 与 failed/empty 混写。只有「全部镜像都完成且无一成功」时，
+    才返回完整状态（此时 pending 为空，每个镜像都是 ok/empty/failed/timeout/too_large）。
     """
-    sem = asyncio.Semaphore(len(_OVERPASS_MIRRORS))
+    tasks = {u: asyncio.create_task(_fetch_one_mirror(u, query, read_timeout)) for u in _OVERPASS_MIRRORS}
+    # 状态：按镜像原序记录；成功(有数据) 返回 ok，其余最终状态在下方填
+    status: dict[str, str] = {u: "pending" for u in _OVERPASS_MIRRORS}
+    elems_by_url: dict[str, list[dict]] = {}
+    pending = set(tasks.values())
 
-    async def _one(url: str) -> tuple[str, str, list[dict]]:
-        async with sem:
+    while pending:
+        done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+        for t in done:
+            url = next(u for u, tk in tasks.items() if tk is t)
+            pending.discard(t)
             try:
-                data = await asyncio.wait_for(
-                    _fetch_one_mirror(url, query, read_timeout),
-                    timeout=read_timeout,
-                )
-                elems = data.get("elements", []) if isinstance(data, dict) else []
-                status = "ok" if elems else "empty"
-                return url, status, elems
+                data = t.result()
+                els = data.get("elements", []) if isinstance(data, dict) else []
             except _OverpassTooLarge:
-                return url, "too_large", []
-            except asyncio.TimeoutError:
-                return url, "timeout", []
+                status[url] = "too_large"
+                continue
+            except httpx.TimeoutException:
+                status[url] = "timeout"
+                continue
             except (httpx.HTTPError, ValueError):
-                return url, "failed", []
+                status[url] = "failed"
+                continue
+            # 成功拿到数据：立即返回（其余镜像保持 pending，未继续等待）
+            status[url] = "ok" if els else "empty"
+            elems_by_url[url] = els
+            if els:
+                # 首个有数据的镜像：返回结果，其余标 pending（取消在途任务）
+                merged = _dedupe_elements([els])
+                mirrors = [
+                    {"url": u, "status": status[u],
+                     "count": len(elems_by_url.get(u, []))}
+                    for u in _OVERPASS_MIRRORS
+                ]
+                for t2 in pending:
+                    t2.cancel()
+                return merged, mirrors
 
-    results = await asyncio.gather(*(_one(u) for u in _OVERPASS_MIRRORS))
-
+    # 走到这里说明所有镜像都完成且无一返回数据（全部 empty/失败/超时/过大）
+    merged: list[dict] = []
     mirrors = [
-        {"url": u, "status": s, "count": len(els)}
-        for u, s, els in results
+        {"url": u, "status": status[u], "count": len(elems_by_url.get(u, []))}
+        for u in _OVERPASS_MIRRORS
     ]
+    return merged, mirrors
 
-    # 按 (type, id) 去重合并；relation 拆 member 时 id 相同即视为同一元素
+
+def _dedupe_elements(groups: list[list[dict]]) -> list[dict]:
+    """按 (type, id) 去重合并多组 Overpass elements。"""
     seen: set[tuple[str, int]] = set()
     merged: list[dict] = []
-    for _u, _s, els in results:
+    for els in groups:
         for el in els:
             t = el.get("type")
             elid = el.get("id")
@@ -1456,8 +1478,7 @@ async def _fetch_overpass_multi(query: str, read_timeout: float = 35) -> tuple[l
                 continue
             seen.add(key)
             merged.append(el)
-
-    return merged, mirrors
+    return merged
 
 
 def _overpass_to_geojson(data: dict, limit: int | None = 8000) -> dict:

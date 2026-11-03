@@ -62,6 +62,7 @@ function mirrorStatusText(s: string): string {
     case "failed": return "失败";
     case "timeout": return "超时";
     case "too_large": return "过大";
+    case "pending": return "未等待";
     default: return s;
   }
 }
@@ -73,22 +74,66 @@ function mirrorStatusColor(s: string): string {
     case "too_large": return "var(--amber)";
     case "failed":
     case "timeout": return "var(--critical)";
+    case "pending": return "var(--text-faint)";
     default: return "var(--text-muted)";
   }
 }
 
 // 预设：{{bbox}} 会被替换为当前视野 (south,west,north,east)
 const PRESETS: { name: string; q: string }[] = [
+  // ── 医疗 / 应急 ──
   { name: "医院", q: `node["amenity"="hospital"]({{bbox}});way["amenity"="hospital"]({{bbox}});` },
+  { name: "诊所", q: `node["amenity"="clinic"]({{bbox}});way["amenity"="clinic"]({{bbox}});` },
+  { name: "药房", q: `node["amenity"="pharmacy"]({{bbox}});way["amenity"="pharmacy"]({{bbox}});` },
+  { name: "消防站", q: `node["amenity"="fire_station"]({{bbox}});way["amenity"="fire_station"]({{bbox}});` },
+  // ── 交通 / 出行 ──
   { name: "加油站", q: `node["amenity"="fuel"]({{bbox}});` },
-  { name: "警察局", q: `node["amenity"="police"]({{bbox}});way["amenity"="police"]({{bbox}});` },
-  { name: "学校", q: `node["amenity"="school"]({{bbox}});way["amenity"="school"]({{bbox}});` },
-  { name: "手机基站", q: `node["man_made"="mast"]["tower:type"="communication"]({{bbox}});node["communication:mobile_phone"="yes"]({{bbox}});` },
-  { name: "军事区", q: `way["landuse"="military"]({{bbox}});node["military"]({{bbox}});way["military"]({{bbox}});` },
-  { name: "电力塔", q: `node["power"="tower"]({{bbox}});` },
-  { name: "银行/ATM", q: `node["amenity"~"bank|atm"]({{bbox}});` },
   { name: "充电桩", q: `node["amenity"="charging_station"]({{bbox}});` },
+  { name: "公交站", q: `node["highway"="bus_stop"]({{bbox}});` },
+  { name: "火车站", q: `node["railway"="station"]({{bbox}});` },
+  { name: "停车场", q: `node["amenity"="parking"]({{bbox}});way["amenity"="parking"]({{bbox}});` },
+  { name: "自行车停放", q: `node["amenity"="bicycle_parking"]({{bbox}});` },
+  // ── 警务 / 安全 ──
+  { name: "警察局", q: `node["amenity"="police"]({{bbox}});way["amenity"="police"]({{bbox}});` },
+  { name: "军事区", q: `way["landuse"="military"]({{bbox}});node["military"]({{bbox}});way["military"]({{bbox}});` },
   { name: "监控摄像头", q: `node["man_made"="surveillance"]({{bbox}});` },
+  // ── 教育 / 文化 ──
+  { name: "学校", q: `node["amenity"="school"]({{bbox}});way["amenity"="school"]({{bbox}});` },
+  { name: "大学", q: `node["amenity"="university"]({{bbox}});way["amenity"="university"]({{bbox}});` },
+  { name: "图书馆", q: `node["amenity"="library"]({{bbox}});way["amenity"="library"]({{bbox}});` },
+  { name: "博物馆", q: `node["tourism"="museum"]({{bbox}});way["tourism"="museum"]({{bbox}});` },
+  { name: "宗教场所", q: `node["amenity"="place_of_worship"]({{bbox}});way["amenity"="place_of_worship"]({{bbox}});` },
+  // ── 生活 / 商业 ──
+  { name: "银行/ATM", q: `node["amenity"~"bank|atm"]({{bbox}});` },
+  { name: "餐厅", q: `node["amenity"="restaurant"]({{bbox}});way["amenity"="restaurant"]({{bbox}});` },
+  { name: "咖啡馆", q: `node["amenity"="cafe"]({{bbox}});` },
+  { name: "超市", q: `node["shop"="supermarket"]({{bbox}});way["shop"="supermarket"]({{bbox}});` },
+  { name: "便利店", q: `node["shop"="convenience"]({{bbox}});` },
+  { name: "酒店", q: `node["tourism"="hotel"]({{bbox}});way["tourism"="hotel"]({{bbox}});` },
+  // ── 自然 / 户外 ──
+  { name: "公园", q: `way["leisure"="park"]({{bbox}});` },
+  { name: "湖泊", q: `way["natural"="water"]["water"="lake"]({{bbox}});` },
+  { name: "河流", q: `way["waterway"="river"]({{bbox}});` },
+  { name: "山峰", q: `node["natural"="peak"]({{bbox}});` },
+  { name: "露营地", q: `node["tourism"="camp_site"]({{bbox}});way["tourism"="camp_site"]({{bbox}});` },
+  // ── 基础设施 / 能源 ──
+  { name: "电力塔", q: `node["power"="tower"]({{bbox}});` },
+  { name: "变电站", q: `node["power"="substation"]({{bbox}});way["power"="substation"]({{bbox}});` },
+  { name: "风力发电机", q: `node["generator:source"="wind"]({{bbox}});` },
+  { name: "手机基站", q: `node["man_made"="mast"]["tower:type"="communication"]({{bbox}});node["communication:mobile_phone"="yes"]({{bbox}});` },
+  { name: "水塔", q: `node["man_made"="water_tower"]({{bbox}});` },
+  { name: "通信塔/天线", q: `node["man_made"~"tower|mast|antenna"]({{bbox}});` },
+  // ── 公共设施 ──
+  { name: "公厕", q: `node["amenity"="toilets"]({{bbox}});` },
+  { name: "饮水点", q: `node["amenity"="drinking_water"]({{bbox}});` },
+  { name: "垃圾桶", q: `node["amenity"="waste_basket"]({{bbox}});` },
+  { name: "邮局", q: `node["amenity"="post_office"]({{bbox}});` },
+  // ── 运动 / 休闲 ──
+  { name: "运动场", q: `way["leisure"="pitch"]({{bbox}});way["leisure"="stadium"]({{bbox}});` },
+  { name: "游乐场", q: `node["leisure"="playground"]({{bbox}});way["leisure"="playground"]({{bbox}});` },
+  { name: "游泳池", q: `node["leisure"="swimming_pool"]({{bbox}});way["leisure"="swimming_pool"]({{bbox}});` },
+  // ── 建筑 ──
+  { name: "建筑轮廓", q: `way["building"]({{bbox}});` },
 ];
 
 const HEAD = "[out:json][timeout:25];\n(";
