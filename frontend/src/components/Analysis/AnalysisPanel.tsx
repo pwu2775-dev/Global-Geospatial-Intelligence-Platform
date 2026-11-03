@@ -271,7 +271,7 @@ function VantorSection() {
   </div>;
 }
 
-function TransitSection() {
+export function TransitSection() {
   const map = useMap();
   const feeds = useTransitStore((s) => s.feeds);
   const setFeeds = useTransitStore((s) => s.setFeeds);

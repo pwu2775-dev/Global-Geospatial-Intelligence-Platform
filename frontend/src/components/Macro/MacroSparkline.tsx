@@ -19,14 +19,14 @@ export default function MacroSparkline({
   const segments: string[][] = [[]];
   let min = Infinity, max = -Infinity;
   for (const v of values) {
-    if (v == null || !Number.isFinite(v)) { segments.push([]); continue; }
+    if (v == null || !Number.isFinite(v)) continue;
     if (v < min) min = v;
     if (v > max) max = v;
   }
   if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
   const span = max - min || 1;
   values.forEach((v, i) => {
-    if (v == null || !Number.isFinite(v)) return;
+    if (v == null || !Number.isFinite(v)) { segments.push([]); return; }
     const x = values.length > 1 ? (i / (values.length - 1)) * w : w / 2;
     segments[segments.length - 1].push(`${x},${h - 2 - ((v - min) / span) * (h - 4)}`);
   });

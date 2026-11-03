@@ -56,12 +56,20 @@ INDICATORS = {
                        "description": "注册于该经济体的承运人起飞次数，不是境内机场航班数。"},
     "air_freight": {"label": "航空货运周转量", "unit": "百万吨公里", "wdi": "IS.AIR.GOOD.MT.K1",
                     "description": "货物重量乘运输距离，不是货物吨数。"},
-    "rail_freight": {"label": "铁路货运周转量", "unit": "百万吨公里", "wdi": "IS.RRS.GOOD.MT.K6",
+    "rail_freight": {"label": "铁路货运周转量", "unit": "百万吨公里", "wdi": "IS.RRS.GOOD.MT.K6", "domain": "transport",
                      "country_only": True, "description": "铁路货物重量乘运输距离；国家年度统计有滞后。全球聚合不是可靠总量，需选择国家。"},
-    "rail_passengers": {"label": "铁路客运周转量", "unit": "百万人公里", "wdi": "IS.RRS.PASG.KM",
+    "rail_passengers": {"label": "铁路客运周转量", "unit": "百万人公里", "wdi": "IS.RRS.PASG.KM", "domain": "transport",
                         "country_only": True, "description": "铁路旅客人数乘运输距离，不是客运人次；全球总量暂不提供，需选择国家。"},
-    "rail_length": {"label": "铁路线路长度", "unit": "公里", "wdi": "IS.RRS.TOTL.KM",
+    "rail_length": {"label": "铁路线路长度", "unit": "公里", "wdi": "IS.RRS.TOTL.KM", "domain": "transport",
                     "country_only": True, "description": "运营铁路线路长度，不是多线轨道长度之和；全球总量暂不提供，需选择国家。"},
+    "road_length": {"label": "公路总里程", "unit": "公里", "wdi": "IS.ROD.TOTL.KM", "domain": "transport", "worldbank_source": 11,
+                    "country_only": True, "description": "公路网总长度；各国口径与统计时点不一，缺失不代表零。全球总量暂不提供，需选择国家。"},
+    "road_paved_pct": {"label": "铺装公路占比", "unit": "%", "wdi": "IS.ROD.PAVE.ZS", "domain": "transport", "worldbank_source": 11,
+                       "country_only": True, "description": "铺装路面占公路总里程的比例；报告期各国不同步，缺失不代表零。"},
+    "road_freight": {"label": "公路货运周转量", "unit": "百万吨公里", "wdi": "IS.ROD.GOOD.MT.K6", "domain": "transport", "worldbank_source": 11,
+                     "country_only": True, "description": "公路货物重量乘运输距离，不是货物吨数；国家年度统计有滞后，需选择国家。"},
+    "road_density": {"label": "公路密度", "unit": "公里/百km²", "wdi": "IS.ROD.DNST.K2", "domain": "transport", "worldbank_source": 11,
+                     "country_only": True, "description": "每百平方公里国土面积的公路里程，衡量路网疏密；领土面积口径以 WDI 为准。"},
     "container_teu": {"label": "港口集装箱吞吐量", "unit": "TEU", "wdi": "IS.SHP.GOOD.TU",
                       "description": "港口集装箱吞吐量，标准二十英尺箱单位。"},
     "renewables": {"label": "可再生电力占比", "unit": "%", "wdi": "EG.ELC.RNEW.ZS",
@@ -284,7 +292,7 @@ async def _fetch_json(country: str, indicator: str) -> object:
                 try:
                     response = await client.get(
                         f"https://api.worldbank.org/v2/country/{country}/indicator/{INDICATORS[indicator]['wdi']}",
-                        params={"format": "json", "per_page": 1000, "source": 2,
+                        params={"format": "json", "per_page": 1000, "source": INDICATORS[indicator].get("worldbank_source", 2),
                                 "date": f"1960:{datetime.now(timezone.utc).year}"},
                     )
                     response.raise_for_status()
@@ -344,7 +352,7 @@ async def _load_observations(country: str, indicator: str) -> tuple[dict[int, fl
                 raise ValueError("invalid WDI observation")
             # Prevent accidental mixing of entities or indicators in a source response.
             row_indicator = row.get("indicator")
-            if (row.get("countryiso3code") != country or not isinstance(row_indicator, dict)
+            if ((row.get("countryiso3code") or row.get("country", {}).get("id")) != country or not isinstance(row_indicator, dict)
                     or row_indicator.get("id") != INDICATORS[indicator]["wdi"]):
                 raise ValueError("unexpected WDI entity or indicator")
             year = int(row["date"])
@@ -390,7 +398,7 @@ async def snapshot(country: str, year: str) -> dict:
     for (key, meta), (values, status) in zip(INDICATORS.items(), observations, strict=True):
         value, period, status = _select(values, status, year)
         metrics[key] = {"value": value, "period": period, "unit": meta["unit"],
-                        "label": meta["label"], "source": SOURCE, "status": status,
+                        "label": meta["label"], "source": "World Bank Africa Development Indicators (2013)" if meta.get("worldbank_source") == 11 else SOURCE, "status": status,
                         "note": f"{_note(status)} {meta['description']}"}
     return {"country": country, "label": COUNTRY_MAP[country]["name"], "metrics": metrics,
             "checked_at": datetime.now(timezone.utc).isoformat()}
@@ -423,7 +431,7 @@ async def compare(countries: list[str], indicator: str, year: str) -> dict:
                      "value": value, "period": period, "status": status})
     return {"indicator": indicator, "label": INDICATORS[indicator]["label"],
             "unit": INDICATORS[indicator]["unit"], "period": resolved,
-            "requested_period": year, "rows": rows, "source": SOURCE,
+            "requested_period": year, "rows": rows, "source": "World Bank Africa Development Indicators (2013)" if INDICATORS[indicator].get("worldbank_source") == 11 else SOURCE,
             "note": f"{note} {INDICATORS[indicator]['description']}"}
 
 
@@ -433,5 +441,5 @@ async def series(country: str, indicator: str, start: int, end: int) -> dict:
             "country": country, "unit": INDICATORS[indicator]["unit"],
             "time": [str(year) for year in range(start, end + 1)],
             "values": [values.get(year) for year in range(start, end + 1)],
-            "source": SOURCE, "status": status,
+            "source": "World Bank Africa Development Indicators (2013)" if INDICATORS[indicator].get("worldbank_source") == 11 else SOURCE, "status": status,
             "note": f"{_note(status)} {INDICATORS[indicator]['description']}"}

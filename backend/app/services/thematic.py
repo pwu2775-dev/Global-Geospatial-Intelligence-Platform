@@ -29,7 +29,7 @@ def parse_rows(payload, countries, year):
         raise ValueError("Incomplete WDI response")
     values = {}
     for record in payload[1]:
-        code = record.get("countryiso3code")
+        code = record.get("countryiso3code") or record.get("country", {}).get("id")
         if code not in countries or str(record.get("date")) != year:
             continue
         value = record.get("value")
@@ -57,12 +57,12 @@ async def distribution(domain, indicator, year):
         code = item.get("wdi") or item["source_code"]
         async with httpx.AsyncClient(timeout=30) as client:
             response = await client.get(f"https://api.worldbank.org/v2/country/all/indicator/{code}",
-                                        params={"format": "json", "source": 2, "date": year, "per_page": 20000})
+                                        params={"format": "json", "source": item.get("worldbank_source", 2), "date": year, "per_page": 20000})
             response.raise_for_status()
         payload = response.json()
         rows = parse_rows(payload, countries, year)
         result = {"domain": domain, "indicator": indicator, "label": item["label"], "unit": item["unit"],
-                  "year": year, "source": "World Bank WDI", "source_updated": payload[0].get("lastupdated"),
+                  "year": year, "source": "World Bank Africa Development Indicators (2013)" if item.get("worldbank_source") == 11 else "World Bank WDI", "source_updated": payload[0].get("lastupdated"),
                   "rows": rows, "note": "同一报告年；缺失不补值，非实时。地图坐标为首都/参考点。"}
         if len(_cache) >= 64:
             _cache.clear()

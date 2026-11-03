@@ -33,3 +33,12 @@ def test_allowlist_reuses_existing_providers():
     assert metadata('production', 'cereal_yield')['source_code'] == 'AG.YLD.CREL.KG'
     with pytest.raises(ValueError):
         metadata('economy', 'births')
+
+
+def test_transport_domain_resolves_road_and_rail_indicators():
+    assert metadata('transport', 'road_length')['wdi'] == 'IS.ROD.TOTL.KM'
+    assert metadata('transport', 'road_freight')['wdi'] == 'IS.ROD.GOOD.MT.K6'
+    assert metadata('transport', 'rail_length')['wdi'] == 'IS.RRS.TOTL.KM'
+    # transport 指标不能被 economy domain 跨域引用
+    with pytest.raises(ValueError):
+        metadata('economy', 'road_length')

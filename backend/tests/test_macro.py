@@ -152,8 +152,8 @@ async def test_unexpected_entity_fails_closed(macro_client, monkeypatch):
 async def test_catalog_public_metadata(macro_client):
     response = await macro_client.request("GET", "/api/v1/macro/catalog")
     assert len(response.json()["countries"]) == 13
-    # 2026-10-26 医疗 10 项 + 科技 8 项 + 教育 8 项扩表后 22 → 48
-    assert len(response.json()["indicators"]) == 48
+    # 2026-10-26 医疗 10 项 + 科技 8 项 + 教育 8 项扩表后 22 → 48；2026-11 陆路运输加 4 项公路 → 52
+    assert len(response.json()["indicators"]) == 52
     indicators = {row["id"]: row for row in response.json()["indicators"]}
     assert indicators["birth_rate"]["unit"] == "‰"
     assert "估算" in indicators["births"]["label"]

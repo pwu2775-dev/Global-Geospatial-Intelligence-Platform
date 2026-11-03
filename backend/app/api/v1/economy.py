@@ -25,7 +25,7 @@ router = APIRouter(prefix="/economy", tags=["economy"])
 
 
 @router.get("/thematic")
-async def thematic_map(domain: str = Query("economy", pattern="^(economy|production|health|tech|education)$"),
+async def thematic_map(domain: str = Query("economy", pattern="^(economy|production|health|tech|education|transport)$"),
                        indicator: str = "gdp", year: int = Query(2024, ge=1960, le=2100)):
     from app.services.thematic import distribution
     from app.api.v1.macro import _year
@@ -411,3 +411,8 @@ async def trade_flows(
 async def trade_commodities():
     """可选的战略商品清单（HS 2位）。"""
     return {"commodities": [{"code": c, "name": n} for c, n in COMMODITIES]}
+
+@router.get("/transport/eurostat")
+async def transport_eurostat():
+    from app.services.transport_eurostat import dashboard
+    return await dashboard()

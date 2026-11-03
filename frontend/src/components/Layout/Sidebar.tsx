@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
   Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2, Leaf,
-  Factory, type LucideIcon,
+  Factory, Truck, type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
 import BroadcastPanel from "../Broadcast/BroadcastPanel";
@@ -24,6 +24,7 @@ import LocalDataPanel from "../LocalData/LocalDataPanel";
 import ClimatePanel from "../Climate/ClimatePanel";
 import BioTabs from "../Biology/BioTabs";
 import OverpassPanel from "./OverpassPanel";
+import TransportPanel from "../Transport/TransportPanel";
 import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
 import SimulationPanel from "../Simulation/SimulationPanel";
@@ -308,7 +309,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "weather" | "bio" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "transport" | "weather" | "bio" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
@@ -330,6 +331,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   {
     id: "ships", label: "海事",
     icon: Ship,
+  },
+  {
+    id: "transport", label: "陆运",
+    icon: Truck,
   },
   {
     id: "weather", label: "气候",
@@ -733,6 +738,8 @@ export default function Sidebar() {
               </div>
               } />
             )}
+
+            {activeTab === "transport" && <TransportPanel />}
 
             {activeTab === "weather" && <ClimatePanel onGoLocalData={() => setActiveTab("localdata")} />}
             {activeTab === "bio" && <BioTabs />}

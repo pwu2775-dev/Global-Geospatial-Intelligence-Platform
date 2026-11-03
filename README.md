@@ -112,6 +112,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **Cesium 现实昼夜**：默认按系统当前时间计算太阳光照、晨昏边界与昼夜区域，静止视角每 30 秒更新；默认仅夜侧显示 NASA Black Marble（2016 历史合成影像，不代表实时灯光）。可独立关闭夜侧夜光或现实昼夜；非现实模式保留原有相机左上方展示光照与大气暗边，并提供「边缘阴影」开关。设置独立持久化，不改变 MapLibre 底图或图层。云图通过同源代理加载（失败回退源站），固定源代理缓存 2 小时，前端每 3 小时刷新；失败每分钟重试，面板显示加载状态。显隐更新提前到绘制指令生成前，避免按需渲染漏掉首帧；云材质不再重复叠加 Phong 光照。
 - **Cesium 三维卫星底图**：远中景为 EOX「Sentinel-2 cloudless 2024」10 m 无云镶嵌（色调统一），相机高度从 400 km 降至 150 km 时逐渐叠入 Esri World Imagery（城区更锐利），远景不加载这层近景影像；EOX 2024 的许可为 CC BY-NC-SA 4.0，见 [官方说明](https://eox.at/2025/03/sentinel-2-cloudless-2024/)。
 - **Cesium 三维可用图层**（仍是毛坯，仅部分图层接入）：航空器、船舶（AIS）、在轨航天器、地形与建筑、地震/火山/航空事故/海难/港口/机场点要素、国界线（贴地）、海上边界、活动火点/夜光/海冰影像、云层与太阳天体；点要素不做深度测试并按地平线剔除，避免被地形嵌入
+- **陆运专题页**：包含概览、公共交通、客运、货运和路网子页；按国家或大洲查看年度指标、趋势和国家分布，并联动专题地图。Eurostat 提供欧洲国内/国际铁路客运与公路、铁路货运、运输方式占比和高速公路及电气化铁路长度等分类统计；World Bank 非洲公路指标来自 2013 年停止更新的 Africa Development Indicators。公共交通复用 Transitland GTFS 路网（需密钥）、荷兰 OVapi 和芬兰 Digitraffic 实时车辆图层；覆盖范围与缺失状态分别披露，车型缺失时不推算分类。
 - **航空 / 海事页**（侧栏原"航班""船舶"页更名并扩充）：航空页含实时航班、本地 SDR 接收机、全球通行量（OpenSky 汇总，覆盖不均）、机场浏览与检索（OurAirports：打开即列出全球前 50 座「热门」机场，可按类型/国家/定期航班/IATA 多维筛选并继续加载）、**航空气象**（各站实测飞行类别与在效 SIGMET 危险区，带落图开关）、航空事故检索；
   海事页含实时船舶、全球概览、海运要冲通行量与港口检索（PortWatch/IMF）、海难检索。事故记录来自 Wikidata 知名事故，非官方数据库，不代表全部事故；地图上有对应的
   "航空事故记录""海难记录"图层（默认关闭）
@@ -708,6 +709,7 @@ Copy-Item .env.example .env
 | 经济 | `/api/v1/economy` | `/treasury`、`/worldbank`、`/trade`（免密钥）、`/fred`、`/energy`（需密钥） |
 | 能源 | `/api/v1/power` | 电力：`/us/regions`、`/uk`、`/zones`（免密钥）、`/us?ba=`（需 EIA 密钥）。油气燃料：`/fuels/us`（天然气库存/原油产量/煤炭产量，单项上游失败不影响其余）、`/fuels/imports`（只统计国家级来源）。全球结构：`/world/countries`、`/world/energy`（五类构成 + 一次能源序列，**只取 MTOE，不混 TJ/QBTU**）、`/world/owid/{countries,series,compare}`、`/world/wb`。可再生资源：`/resource?lat=&lon=`（两信源分别取数，都失败才 502 并附各自原因）。电厂清单：`/plants`、`/plants/facets`（WRI 快照库，**非实时**，装机数据截至 2000–2019） |
 | 海洋 | `/api/v1/ocean` | `/buoys`（NOAA NDBC 浮标/固定站：站表 + 最新**现场实测**观测，`types=` 过滤站型，约 10 分钟更新，免密钥） |
+| 陆运年度统计 | `/api/v1/economy/transport/eurostat` | Eurostat 欧洲客货运、运输方式占比与交通基础设施年度数据；各指标独立标记状态与来源，非全球总量 |
 | Eurostat | `/api/v1/eurostat` | `/maritime-goods?country=&direct=`（港口货物吞吐，千吨）、`/aviation?country=&kind=`（客/货，`country` 必填；**官方统计，非实时，海运滞后约 10/16 个月**），免密钥 |
 | UNCTADstat | `/api/v1/unctad` | `/lsci?country=`、`/plsci?port=`（班轮/港口连通性指数，季度，**2023 Q1 = 100 基准**；国家用 UN M49 数字码），免密钥 |
 | 海洋观测 | `/api/v1/argo` | `/floats`（全球活跃 Argo 浮标最新位置，`lat/lon/radius_km/ocean` 过滤）、`/floats/{wmo}`（单浮标温/盐随深度剖面）；**非实时船位，约 10 天回传一次**，免密钥 |
