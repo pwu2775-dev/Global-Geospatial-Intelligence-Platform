@@ -28,6 +28,8 @@ import { OONI_PICK_LAYERS } from "./OoniCountryLayer";
 import { useThematicStore } from "../../store/thematicStore";
 import { DISASTER_PICK_LAYERS } from "./DisasterLayers";
 import { TRANSPORT_PICK_LAYERS } from "./TransportLayers";
+import { NAV_PICK_LAYERS } from "./NavaidsLayer";
+import { WP_PT } from "./WaypointsLayer";
 import { MAPILLARY_PICK_LAYERS } from "./MapillaryLayer";
 import { MODELS3D_PICK_LAYERS } from "./ModelRepoLayer";
 import { POWER_LIVE_PICK_LAYERS } from "./PowerLiveLayer";
@@ -47,6 +49,8 @@ import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { useUtilityStore } from "../../store/utilityStore";
+import { useAsteroidStore } from "../../store/asteroidStore";
 import { usePlotStore } from "../../store/plotStore";
 import { measureToPlot } from "../../utils/measureToPlot";
 import { usePlotUiStore } from "../../store/plotUiStore";
@@ -86,6 +90,9 @@ const INTERACTIVE = [
   ...MODELS3D_PICK_LAYERS, ...POWER_LIVE_PICK_LAYERS,
   RECON_DOT, RECON_RING, FIRMS_LYR,
   "astro-sun-dot", "astro-moon-dot",
+  // 导航台/航点与推演快照的航空器/船舶点：各自已有弹窗，命中时不得落入
+  // "点空白 → 位置检查器"的回退（否则点航标会顺带拉起右侧详情面板）
+  ...NAV_PICK_LAYERS, WP_PT, "ggip-asteroid-aircraft", "ggip-asteroid-ship",
 ];
 
 const boxAround = (p: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
@@ -208,7 +215,10 @@ export default function MapInteractions() {
   const wildfirePickMode = useWildfireStore((s) => s.pickMode);
   const stormPickMode = useStormStore((s) => s.pickMode);
   const evacPickMode = useEvacuationStore((s) => s.pickMode);
-  const anyDisasterPick = nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode || evacPickMode;
+  // 供水供电推演的框选模式（拖拽画 bbox）与点选取点同属"让位"机制
+  const utilityDrawMode = useUtilityStore((s) => s.drawMode);
+  const asteroidPickMode = useAsteroidStore((s) => s.pickMode);
+  const anyDisasterPick = nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode || evacPickMode || utilityDrawMode || asteroidPickMode;
   const nukePickRef = useRef(anyDisasterPick);
   nukePickRef.current = anyDisasterPick;
   // 高分影像拼接工具的拖拽框选，同样的"让位"机制——由 SatelliteMosaicTool 自己处理点击

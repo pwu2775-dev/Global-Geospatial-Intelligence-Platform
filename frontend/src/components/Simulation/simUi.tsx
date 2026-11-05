@@ -65,6 +65,8 @@ export function ListRow({ left, right, sub }: { left: React.ReactNode; right: Re
 const SOURCE_ZH: Record<string, string> = {
   weather: "气象", elevation: "高程", population: "人口/设施", terrain_shielding: "地形通视",
   targets: "疏散目的地检索", airports: "机场数据", routing: "路网路由",
+  osm: "OSM 设施/管网", power_plants: "WRI 电厂清单",
+  aircraft: "实时航空器(ADS-B)",
 };
 
 export function sourceZh(key: string): string {

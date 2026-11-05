@@ -39,6 +39,8 @@ import { HUM_PICK_LAYERS } from "./HumanitarianLayers";
 import { TIDE_PICK_LAYERS } from "./TideLayer";
 import { ALL_FEATURE_LAYER_IDS } from "./FeatureLayers";
 import { TRANSPORT_PICK_LAYERS } from "./TransportLayers";
+import { NAV_PICK_LAYERS } from "./NavaidsLayer";
+import { WP_PT } from "./WaypointsLayer";
 
 export const FOREGROUND_CLICK_LAYERS: string[] = [
   AC_LAYER, "ggip-mil-ac-layer", SHIP_LAYER_MOVING, SHIP_LAYER_STOPPED, "ggip-sats-layer",
@@ -51,6 +53,8 @@ export const FOREGROUND_CLICK_LAYERS: string[] = [
   // 不在此列——字面量复制是为避免 foregroundClickLayers ↔ DisasterLayers 循环依赖）
   "ggip-disaster-line", "ggip-disaster-pt",
   ...TRANSPORT_PICK_LAYERS,
+  // 导航台/航点（自带弹窗）与推演快照的航空器/船舶点——命中时底衬面层要让位
+  ...NAV_PICK_LAYERS, WP_PT, "ggip-asteroid-aircraft", "ggip-asteroid-ship",
 ];
 
 /** 该屏幕坐标点是否已命中前景清单里的任一图层要素。 */

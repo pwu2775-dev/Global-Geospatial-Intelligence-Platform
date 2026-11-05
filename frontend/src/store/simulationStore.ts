@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { EFFECT_ORDER } from "../utils/nuclearSim";
 
-export type SimKind = "nuclear" | "earthquake" | "flood" | "tsunami" | "wildfire" | "storm" | "evacuation";
+export type SimKind = "nuclear" | "earthquake" | "flood" | "tsunami" | "wildfire" | "storm" | "evacuation" | "utility" | "asteroid";
 export type BurstType = "air" | "surface";
 
 export interface Weapon {

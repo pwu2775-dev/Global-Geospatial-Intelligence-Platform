@@ -4,12 +4,13 @@
  */
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Crosshair, Flame, TriangleAlert, Wind } from "lucide-react";
+import { ArrowRight, Crosshair, Flame, PlugZap, TriangleAlert, Wind } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useWildfireStore, type WildfireScenario } from "../../store/wildfireStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
+import { openUtilityFrom } from "./UtilityPanel";
 import { bearingToCompass, formatDistance, formatPeople } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
 
@@ -148,6 +149,9 @@ export default function WildfirePanel() {
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
             <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
+          <button onClick={() => openUtilityFrom("wildfire", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
           </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "野火蔓延推演", meta.ignition_point.lat, meta.ignition_point.lon)} />

@@ -7,7 +7,7 @@
  * 的假入口。
  */
 
-import { Radiation, Waves, Flame, Mountain, CloudRain, Wind, LifeBuoy } from "lucide-react";
+import { Radiation, Waves, Flame, Mountain, CloudRain, Wind, LifeBuoy, PlugZap, Orbit } from "lucide-react";
 import { useSimulationStore, type SimKind } from "../../store/simulationStore";
 import NuclearPanel from "./NuclearPanel";
 import EarthquakePanel from "./EarthquakePanel";
@@ -16,6 +16,8 @@ import TsunamiPanel from "./TsunamiPanel";
 import WildfirePanel from "./WildfirePanel";
 import StormPanel from "./StormPanel";
 import EvacuationPanel from "./EvacuationPanel";
+import UtilityPanel from "./UtilityPanel";
+import AsteroidPanel from "./AsteroidPanel";
 
 type Entry = {
   id: SimKind | string;
@@ -42,6 +44,10 @@ const ENTRIES: Entry[] = [
     desc: "热带气旋路径的风圈、风暴潮与降水影响范围" },
   { id: "evacuation", name: "人员疏散推演", ready: true, icon: LifeBuoy,
     desc: "疏散至广场/人防设施/火车站/机场或对外高速的耗时，结合实时/历史气象与人口" },
+  { id: "utility", name: "供水供电异常推演", ready: true, icon: PlugZap,
+    desc: "框选区域内发电站/水厂停运对医院/学校/工业/机场/地铁/铁路/港口/充电站/住宅的影响，结合 OSM 设施与电气化铁路廊道、WRI 电厂清单；可由台风/洪水/海啸等推演联动触发" },
+  { id: "asteroid", name: "小行星撞击推演", ready: true, icon: Orbit,
+    desc: "动能当量 + 空爆判定 + 冲击波/热辐射/成坑/喷出物/海啸/地震，进入轨迹与历史事件参考库，暴露人口与设施毁伤同核推演链路" },
 ];
 
 const DETAIL: Record<string, { icon: typeof Radiation; name: string; Panel: React.ComponentType }> = {
@@ -52,6 +58,8 @@ const DETAIL: Record<string, { icon: typeof Radiation; name: string; Panel: Reac
   wildfire: { icon: Flame, name: "野火蔓延推演", Panel: WildfirePanel },
   storm: { icon: Wind, name: "风暴影响推演", Panel: StormPanel },
   evacuation: { icon: LifeBuoy, name: "人员疏散推演", Panel: EvacuationPanel },
+  utility: { icon: PlugZap, name: "供水供电异常推演", Panel: UtilityPanel },
+  asteroid: { icon: Orbit, name: "小行星撞击推演", Panel: AsteroidPanel },
 };
 
 export default function SimulationPanel() {

@@ -20,7 +20,7 @@ import { makeNavaidSymbol } from "../../utils/navaidSymbols";
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
 const SRC = "ggip-waypoint-src";
-const WP_PT = "ggip-waypoint-pt";
+export const WP_PT = "ggip-waypoint-pt";
 const WP_LBL = "ggip-waypoint-label";
 const ALL = [WP_LBL, WP_PT];
 const POPUP_OWNER = "waypoint";

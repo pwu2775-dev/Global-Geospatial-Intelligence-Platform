@@ -4,12 +4,13 @@
  */
 
 import { useEffect, useState } from "react";
-import { ArrowRight, CloudRain, Crosshair, TriangleAlert } from "lucide-react";
+import { ArrowRight, CloudRain, Crosshair, PlugZap, TriangleAlert } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useFloodStore, type FloodScenario } from "../../store/floodStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
+import { openUtilityFrom } from "./UtilityPanel";
 import { formatPeople } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
@@ -146,6 +147,9 @@ export default function FloodPanel() {
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
             <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
+          <button onClick={() => openUtilityFrom("flood", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
           </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "洪水淹没推演", meta.center.lat, meta.center.lon)} />

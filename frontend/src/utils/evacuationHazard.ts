@@ -1,6 +1,6 @@
 import { formatDuration } from "./evacuationFormat";
 
-export type HazardKind = "nuclear" | "earthquake" | "flood" | "tsunami" | "wildfire" | "storm";
+export type HazardKind = "nuclear" | "earthquake" | "flood" | "tsunami" | "wildfire" | "storm" | "asteroid";
 export type CandidateSafety = "safe" | "marginal" | "unsafe";
 
 const HAZARD_EFFECTS: Record<HazardKind, readonly string[]> = {
@@ -10,6 +10,7 @@ const HAZARD_EFFECTS: Record<HazardKind, readonly string[]> = {
   tsunami: ["tsunami-arrival"],
   wildfire: ["wildfire"],
   storm: ["wind-radius"],
+  asteroid: ["fireball", "crater", "overpressure", "thermal", "ejecta", "tsunami"],
 };
 
 export interface HazardCandidate {

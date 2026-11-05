@@ -4,12 +4,13 @@
  */
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Crosshair, Mountain, TriangleAlert } from "lucide-react";
+import { ArrowRight, Crosshair, Mountain, PlugZap, TriangleAlert } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useEarthquakeStore, type EarthquakeCatalogItem } from "../../store/earthquakeStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
+import { openUtilityFrom } from "./UtilityPanel";
 import { formatDistance, formatPeople } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
@@ -139,6 +140,9 @@ export default function EarthquakePanel() {
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
             <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
+          <button onClick={() => openUtilityFrom("earthquake", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
           </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "地震烈度推演", meta.epicenter.lat, meta.epicenter.lon)} />

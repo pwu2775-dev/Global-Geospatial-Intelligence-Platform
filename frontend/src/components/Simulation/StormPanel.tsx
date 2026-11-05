@@ -5,12 +5,13 @@
  * 纯计算，无外部数据依赖，不接入实时活跃气旋（见 storm_effects.py 里的说明）。
  */
 
-import { ArrowRight, Crosshair, TriangleAlert, Wind } from "lucide-react";
+import { ArrowRight, Crosshair, PlugZap, TriangleAlert, Wind } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
+import { openUtilityFrom } from "./UtilityPanel";
 import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
 export default function StormPanel() {
@@ -126,6 +127,9 @@ export default function StormPanel() {
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
             <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+          </button>
+          <button onClick={() => openUtilityFrom("storm", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
           </button>
           <ExportButton onClick={() => exportSimulationResult(
             result, "风暴影响推演", meta.center.lat, meta.center.lon)} />

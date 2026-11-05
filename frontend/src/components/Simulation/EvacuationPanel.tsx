@@ -12,6 +12,7 @@ import { useFloodStore } from "../../store/floodStore";
 import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
+import { useAsteroidStore } from "../../store/asteroidStore";
 import { formatDuration } from "../../utils/evacuationFormat";
 import { evacuationErrorMessage, filterHazardFeatures, formatSeverity, formatRouteCrossing, formatTimeWindow, groupCandidatesBySafety, type CandidateSafety, type HazardKind } from "../../utils/evacuationHazard";
 import { formatDistance, formatPeople } from "../../utils/nuclearSim";
@@ -49,6 +50,7 @@ export default function EvacuationPanel() {
   const tsunami = useTsunamiStore((s) => s.result);
   const wildfire = useWildfireStore((s) => s.result);
   const storm = useStormStore((s) => s.result);
+  const asteroid = useAsteroidStore((s) => s.result);
   const [useHistorical, setUseHistorical] = useState(false);
   const elapsedS = useEvacuationProgressStore((s) => s.elapsedS);
   const maxElapsedS = useEvacuationProgressStore((s) => s.maxElapsedS);
@@ -62,8 +64,13 @@ export default function EvacuationPanel() {
     if (tsunami) items.push({ kind: "tsunami", label: `海啸传播推演 · M${tsunami.meta.magnitude ?? "—"}`, origin: tsunami.meta.epicenter, result: tsunami });
     if (wildfire) items.push({ kind: "wildfire", label: "野火蔓延推演", origin: wildfire.meta.ignition_point, result: wildfire });
     if (storm) items.push({ kind: "storm", label: `风暴影响推演 · ${storm.summary.category_label}`, origin: storm.meta.center, result: storm });
+    if (asteroid) items.push({
+      kind: "asteroid",
+      label: `小行星撞击推演 · ${asteroid.summary.burst === "air" ? "空爆" : "触地"} ${asteroid.summary.yield_mt >= 1 ? `${asteroid.summary.yield_mt.toFixed(1)} Mt` : `${asteroid.summary.yield_kt.toFixed(0)} kt`}`,
+      origin: asteroid.meta.impact_point, result: asteroid,
+    });
     return items;
-  }, [nuclear, earthquake, flood, tsunami, wildfire, storm]);
+  }, [nuclear, earthquake, flood, tsunami, wildfire, storm, asteroid]);
   const selectedHazard = scenarios.find((scenario) => scenario.kind === hazardKind) ?? null;
   useEffect(() => {
     if (!hazardKind) return;

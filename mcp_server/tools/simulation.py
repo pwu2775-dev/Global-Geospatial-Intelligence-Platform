@@ -63,6 +63,18 @@ _SCENARIO_INDEX: tuple[dict[str, str | None], ...] = (
         "simulate_layer_id": "simulation.evacuation",
         "catalog_layer_id": "simulation.evacuation_catalog",
     },
+    {
+        "kind": "utility",
+        "name": "供水供电异常推演",
+        "simulate_layer_id": "simulation.utility",
+        "catalog_layer_id": None,
+    },
+    {
+        "kind": "asteroid",
+        "name": "小行星撞击推演",
+        "simulate_layer_id": "simulation.asteroid",
+        "catalog_layer_id": "simulation.asteroid_catalog",
+    },
 )
 
 _NUMBER = r"-?(?:\d+(?:\.\d+)?|\.\d+)"

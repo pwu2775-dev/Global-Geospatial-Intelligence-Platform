@@ -47,7 +47,8 @@ export interface CloudDimensions {
 export interface CloudSegment {
   from: Position3D;
   to: Position3D;
-  kind: "stem-center" | "stem-side" | "cap-ring" | "cap-rib" | "height-tick";
+  /** "trajectory" 为小行星进入轨迹弧（AsteroidCloud3DLayer 复用本线框结构） */
+  kind: "stem-center" | "stem-side" | "cap-ring" | "cap-rib" | "height-tick" | "trajectory";
 }
 
 export interface CloudWireframe {
@@ -150,6 +151,19 @@ function labelSpec(effect: string, props: Record<string, any>): { label: string;
   if (effect === "fallout") {
     const dose = Number(props.dose_rate); const critical = dose === 1000 || dose === 100 || dose === 10;
     return { label: `${dose} rad/h · 顺风 ${formatDistance(Number(props.length_km))}`, priority: critical ? 70 + Math.log10(dose) : 25, minZoom: critical ? 7 : 10 };
+  }
+  // 小行星撞击推演的两个专属环（与核爆环共用同一套标签/配色机制）
+  if (effect === "ejecta") {
+    const t = Number(props.thickness_m);
+    return { label: `喷出物 ≥${t >= 1 ? t : t * 100} ${t >= 1 ? "m" : "cm"} · ${formatDistance(Number(props.radius_km))}`, priority: t >= 10 ? 72 : 30, minZoom: t >= 10 ? 7 : 10 };
+  }
+  if (effect === "tsunami") {
+    const a = Number(props.amplitude_m);
+    return { label: `波幅 ≥${a} m · ${formatDistance(Number(props.radius_km))}`, priority: a >= 5 ? 71 : 29, minZoom: a >= 5 ? 7 : 10 };
+  }
+  if (effect === "dust") {
+    const c = Number(props.concentration_mg_m3);
+    return { label: `尘羽 ${c} mg/m³ · 顺风 ${formatDistance(Number(props.length_km))}`, priority: c >= 4 ? 73 : c >= 2 ? 45 : 28, minZoom: c >= 2 ? 7 : 10 };
   }
   return null;
 }

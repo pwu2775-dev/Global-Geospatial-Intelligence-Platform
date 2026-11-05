@@ -75,6 +75,8 @@ from app.api.v1.weather_history import router as weather_history_router
 from app.api.v1.weather_sounding import router as weather_sounding_router
 from app.api.v1.weather import router as weather_router
 from app.api.v1.wildfire_simulation import router as wildfire_simulation_router
+from app.api.v1.utility_simulation import router as utility_simulation_router
+from app.api.v1.asteroid_simulation import router as asteroid_simulation_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 
@@ -116,6 +118,8 @@ api_v1_router.include_router(tsunami_simulation_router)
 api_v1_router.include_router(wildfire_simulation_router)
 api_v1_router.include_router(storm_simulation_router)
 api_v1_router.include_router(evacuation_simulation_router)
+api_v1_router.include_router(utility_simulation_router)
+api_v1_router.include_router(asteroid_simulation_router)
 api_v1_router.include_router(urban_thermal_router)
 api_v1_router.include_router(climate_router)
 api_v1_router.include_router(localdata_router)

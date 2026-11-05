@@ -27,6 +27,8 @@ import { useTsunamiStore } from "../../store/tsunamiStore";
 import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { useUtilityStore } from "../../store/utilityStore";
+import { useAsteroidStore } from "../../store/asteroidStore";
 import { useRainPathStore } from "../../store/rainPathStore";
 import CoordCopyList from "./CoordCopyList";
 import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
@@ -149,8 +151,10 @@ export default function MapContextMenu() {
   const wildfirePickMode = useWildfireStore((s) => s.pickMode);
   const stormPickMode = useStormStore((s) => s.pickMode);
   const evacPickMode = useEvacuationStore((s) => s.pickMode);
+  const utilityDrawMode = useUtilityStore((s) => s.drawMode);
+  const asteroidPickMode = useAsteroidStore((s) => s.pickMode);
   const blocked = measureMode !== "off" || queryMode !== "off"
-    || nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode || evacPickMode;
+    || nukePickMode || eqPickMode || floodPickMode || tsunamiPickMode || wildfirePickMode || stormPickMode || evacPickMode || utilityDrawMode || asteroidPickMode;
   const blockedRef = useRef(blocked); blockedRef.current = blocked;
 
   useEffect(() => {

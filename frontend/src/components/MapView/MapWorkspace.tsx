@@ -43,6 +43,9 @@ import FloodLayer from "./FloodLayer";
 import TsunamiLayer from "./TsunamiLayer";
 import WildfireLayer from "./WildfireLayer";
 import StormLayer from "./StormLayer";
+import UtilityLayer from "./UtilityLayer";
+import AsteroidLayer from "./AsteroidLayer";
+import AsteroidCloud3DLayer from "./AsteroidCloud3DLayer";
 import EvacuationLayer from "./EvacuationLayer";
 import OoniCountryLayer from "./OoniCountryLayer";
 import PortsLayer from "./PortsLayer";
@@ -238,6 +241,9 @@ export default function MapWorkspace() {
           <TsunamiLayer />
           <WildfireLayer />
           <StormLayer />
+          <UtilityLayer />
+          <AsteroidLayer />
+          <AsteroidCloud3DLayer />
           <EvacuationLayer />
           <OoniCountryLayer />
           <AgentFocusLayer />
