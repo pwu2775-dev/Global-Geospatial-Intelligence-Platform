@@ -203,7 +203,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   不构成子集关系**（实测 13.9% 的行 IFR 反而大于总量）——界面把两句口径说明原样展示，
   **不做占比/差额计算**。按 EUROCONTROL 发布周期更新，非实时；可在「本地数据」面板按年下载以加速
 - 机场到/离港航班列表（OpenSky OAuth2，需免费注册 client_credentials）
-- 军机图层、机场与空域图层、**航空导航设施图层**（VOR/DME/NDB/TACAN 等全球约 1.1 万个地面导航台与信标，按类型分色、缩放分级显示、点击看频率/DME 波道/磁差/功率）、航路网络与航线
+- 军机图层、机场与空域图层、**航空导航设施图层**（VOR/DME/NDB/TACAN 等全球约 1.1 万个地面导航台与信标，按类型用 FAA 标准符号区分——VOR 六边形/DME 方框/TACAN 齿轮/NDB 圆点，缩放分级显示，点击看频率/DME 波道/磁差/功率）、**航空航点图层**（美国航路航点约 3.2 万个，FAA CIFP 公有领域，三角符号，需先在「本地数据」下载）、航路网络与航线
 - 服务端航迹录制（track recorder），支持轨迹查看
 - ATC 空管板块：LiveATC 实时音频频道（并发探测机场 mount）+ VATSIM 在线管制席位（呼号/频率/ATIS 文本，可检索、点击试听）
 
@@ -285,7 +285,8 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   （GBIF 托管 Darwin Core Archive，约 20 MB；含 taxon/distribution/vernacularname，
   **是清单快照而非 IUCN 官方空间分布批量包**））、**基础数据**（国界/一级行政区、全球空域、国家元数据、时区区划、
   OSM 区域提取、**UN/LOCODE 代码表**、**AWC 全球气象站参考表**、**EUROCONTROL 逐年机场运行量**、
-  **OWID 全球能源数据集**、**WRI 全球电厂清单**、**UCDP 武装冲突事件库**、**UNDP HDI 序列**
+  **OWID 全球能源数据集**、**WRI 全球电厂清单**、**UCDP 武装冲突事件库**、**UNDP HDI 序列**、
+  **美国航路航点（FAA CIFP，约 3.2 万航点，下载后解析 ARINC 424 生成 GeoJSON；美国公有领域，仅覆盖美国，AIRAC 周期更新，下载 URL 为当前已知最新周期）**
   这些各面板反复向上游要的数据，下载后服务端优先读本地副本，省掉后端重启或缓存过期后的重下）、**区域数据**（按选区生成，见下）、**在线底图**（需密钥的 MapTiler 底图，
   只显示密钥配置状态与入口，**不提供下载**——瓦片按需逐块取，不存在整份下载）。
   每条显示体量/记录数/生成时间与更新检查（对比上游 ETag；拿不到上游版本时返回 null 并
@@ -732,7 +733,7 @@ Copy-Item .env.example .env
 | 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
 | 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存）、`/sounding`（模式探空 Skew-T：地面 + 19 个标准等压面的温度/露点/风速风向剖面，Open-Meteo Forecast API，按经纬度缓存 30 分钟） |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索）、`/tile/tianditu-boundary/{z}/{x}/{y}.png`（天地图官方边界注记）、`/tile/tianditu-satellite/{z}/{x}/{y}.jpg`（天地图卫星影像，国内 GCJ-02 加偏） |
-| 地点 | `/api/v1/places` | 地名搜索（`/search` 单源 Nominatim / `/search-all` 多源聚合：Nominatim+Photon+GeoNames+OpenCage）、逆地理编码、附近 POI、`/navaids`（OurAirports 导航设施检索，VOR/DME/NDB/TACAN）、`/navaids.geojson`（全球约 1.1 万导航台/信标 GeoJSON 地图图层） |
+| 地点 | `/api/v1/places` | 地名搜索（`/search` 单源 Nominatim / `/search-all` 多源聚合：Nominatim+Photon+GeoNames+OpenCage）、逆地理编码、附近 POI、`/navaids`（OurAirports 导航设施检索，VOR/DME/NDB/TACAN）、`/navaids.geojson`（全球约 1.1 万导航台/信标 GeoJSON 地图图层）、`/waypoints.geojson`（美国航路航点约 3.2 万，FAA CIFP，需先在「本地数据」下载） |
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情；`/finland`（芬兰经济区实测船位，Digitraffic/Fintraffic，免密钥） |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
 | 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询/`/population-nearby?bbox=`（圈区 OSM 聚落人口参考，含估算标记，供人群估算工具）等；监控画面另有 `/cctv`（快照+直播合并）、`/cctv/live`（纯本地直播清单，秒开）、`/cctv/snapshot`（图片代理，附 `download=1` 直接落盘，并「查看即留档」）、`/cctv/history`（列出本平台存档帧 + 该源是否支持上游原生历史）、`/cctv/history/frame`（取存档帧）、`/cctv/history/upstream`（按时刻向上游回溯，目前仅新加坡 LTA）、`DELETE /cctv/history`（清空某相机存档）。图片代理有严格主机白名单（实测种子 + 实时相机清单自我维护），并禁止重定向到白名单外主机 |
