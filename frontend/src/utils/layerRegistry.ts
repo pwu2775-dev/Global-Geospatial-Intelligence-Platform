@@ -48,6 +48,7 @@ const EXPLICIT: Record<string, string> = {
   "ggip-aero-src": "infrastructure-airports",
   "ggip-airspace-src": "infrastructure-airspace",
   "ggip-navaid-src": "infrastructure-navaids",
+  "ggip-waypoint-src": "infrastructure-waypoints",
   "ggip-port-src": "infrastructure-ports",
   "bld-src": "infrastructure-buildings",
   // 行政区划
@@ -160,6 +161,7 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/broadcast/radio/top": ["broadcast-radio"],
   "/places/infrastructure/all": ["infrastructure-ports"],
   "/places/navaids.geojson": ["infrastructure-navaids"],
+  "/places/waypoints.geojson": ["infrastructure-waypoints"],
   "/weather/tide-stations": ["weather-tides"],
   "/weather/tide": ["weather-tides"],
   "/power/us/regions": ["energy-live-power"],

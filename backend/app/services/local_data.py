@@ -249,6 +249,17 @@ DATASETS: dict[str, DatasetSpec] = {
             "UNDP HDR 公开数据，引用 UNDP Human Development Reports（署名要求见其数据条款）",
             "undp-hdi-composite-indices.csv", 2.0,
         ),
+        DatasetSpec(
+            "cifp-waypoints", "美国航路航点（FAA CIFP）", "base",
+            "美国联邦航空管理局 CIFP 的航路航点（enroute waypoint，约 3.2 万个），下载后"
+            "解析 ARINC 424 FAACIFP18 → 生成航点 GeoJSON，供「航空导航设施/航点」图层使用。"
+            "**仅覆盖美国（含阿拉斯加/夏威夷）；FAA 5 字符编码；坐标 WGS-84；AIRAC 周期约 28 天更新，"
+            "下载 URL 里的日期为当前已知最新周期，FAA 发布新周期后需更新 URL。** 免密钥。",
+            "FAA Aeronautical Information Services（CIFP）",
+            "https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_261001.zip",
+            "美国联邦政府作品，公有领域（Public Domain）",
+            "cifp-waypoints.geojson", 9.1,
+        ),
         # ── 生物多样性 ────────────────────────────────────────────────────────
         # 分类名录与受威胁物种清单：两者都是免密钥的整份归档（不是 HTML 页面），
         # 直接落到本地后，物种检索/等级查询不必每次重启后再打上游。
@@ -506,7 +517,13 @@ async def _download(dataset_id: str) -> Path:
     item = spec(dataset_id)
     target = local_path(dataset_id)
     target.parent.mkdir(parents=True, exist_ok=True)
-    raw_target = target.with_suffix(".csv") if dataset_id == "ibtracs" else target
+    if dataset_id == "ibtracs":
+        raw_target = target.with_suffix(".csv")
+    elif dataset_id == "cifp-waypoints":
+        # 下载的是 zip，构建产物是 geojson（target）；raw_target 留作临时 zip
+        raw_target = target.with_suffix(".zip")
+    else:
+        raw_target = target
     progress = _progress.setdefault(dataset_id, {})
     progress["id"] = dataset_id
 
@@ -537,6 +554,19 @@ async def _download(dataset_id: str) -> Path:
         raw_target.unlink(missing_ok=True)
         # 更新检查比较的是上游文件(CSV)的 etag/大小，所以 size 用下载时记录的，不要覆盖成 sqlite 的大小
         meta.update({**counts, "rows": counts["storms"], "built_at": _now(),
+                     "source_size_bytes": meta["size_bytes"], "size_bytes": target.stat().st_size})
+    if dataset_id == "cifp-waypoints":
+        progress.update({"state": "building", "phase": "build", "message": "正在解析 FAA CIFP 航点"})
+        try:
+            from app.services import cifp_waypoints
+            zip_bytes = raw_target.read_bytes()
+            waypoints = await asyncio.to_thread(cifp_waypoints.extract_waypoints_from_zip, zip_bytes)
+            count = await asyncio.to_thread(cifp_waypoints.write_geojson, waypoints, target)
+        except Exception as exc:  # noqa: BLE001
+            progress.update({"state": "error", "error": f"构建失败: {exc}", "message": "构建失败，保留原始 zip"})
+            raise RuntimeError(f"构建失败: {dataset_id}") from exc
+        raw_target.unlink(missing_ok=True)
+        meta.update({"rows": count, "built_at": _now(),
                      "source_size_bytes": meta["size_bytes"], "size_bytes": target.stat().st_size})
     write_meta(dataset_id, meta)
     progress.update({"state": "ready", "phase": None, "fraction": 1.0, "message": None, "error": None})

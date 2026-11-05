@@ -597,6 +597,13 @@ async def get_map_layers():
                 "enabled_by_default": False,
             },
             {
+                "id": "infrastructure-waypoints",
+                "name": "Aviation Waypoints (US)",
+                "description": "US enroute waypoints (~32k, FAA CIFP public domain; download the FAA CIFP dataset in Local Data first)",
+                "type": "geojson",
+                "enabled_by_default": False,
+            },
+            {
                 "id": "weather-aviation-metar",
                 "name": "Airport Flight Category (METAR)",
                 "description": "Observed flight category (VFR/MVFR/IFR/LIFR) from METAR reports at "

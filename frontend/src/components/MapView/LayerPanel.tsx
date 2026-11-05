@@ -53,6 +53,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "infrastructure-airports":{ name: "机场",  desc: "全球约7万机场·放大显跑道" },
   "infrastructure-airspace":{ name: "航空空域区划", desc: "全球FIR/UIR飞行情报区" },
   "infrastructure-navaids": { name: "航空导航设施", desc: "全球VOR/DME/NDB/TACAN·约1.1万·参考数据" },
+  "infrastructure-waypoints": { name: "航空航点", desc: "美国航路航点(FAA CIFP)·约3.2万·需先在本地数据下载" },
   "infrastructure-ports":  { name: "港口",   desc: "全球约3800港·NGA WPI" },
   "infrastructure-railways":{ name: "铁路网", desc: "OpenRailwayMap" },
   "infrastructure-seamarks":{ name: "航海标记", desc: "OpenSeaMap" },

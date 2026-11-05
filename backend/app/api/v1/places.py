@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 from geoalchemy2.shape import to_shape
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -177,6 +178,31 @@ async def navaids_geojson():
     return {"type": "FeatureCollection", "features": features,
             "meta": {"count": len(features), "source": "OurAirports · Public Domain",
                      "note": "导航参考数据，非运行状态或航行通告，不能用作实际导航。"}}
+
+
+@router.get("/waypoints.geojson")
+async def waypoints_geojson():
+    """美国航路航点（FAA CIFP）GeoJSON 图层数据。
+
+    数据需先在「本地数据 → 基础数据」下载 FAA CIFP 航点数据集（约 9 MB），
+    下载后服务端解析 ARINC 424 FAACIFP18 生成约 3.2 万个航点。未下载时返回
+    404 + 说明，绝不自动触发大文件下载，也不伪装成「0 航点」。
+    """
+    from app.services.local_data import local_file_or_none
+    path = local_file_or_none("cifp-waypoints")
+    if path is None:
+        return JSONResponse(
+            {"error": "waypoints not downloaded",
+             "note": "未下载 FAA CIFP 航点数据集。请在「本地数据 → 基础数据」下载「美国航路航点（FAA CIFP）」。",
+             "type": "FeatureCollection", "features": []},
+            status_code=404,
+        )
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return JSONResponse({"error": "waypoints data unreadable", "type": "FeatureCollection", "features": []},
+                            status_code=502)
+    return data
 
 
 async def _build_airports() -> None:
