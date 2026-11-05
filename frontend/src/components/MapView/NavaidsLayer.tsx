@@ -1,10 +1,12 @@
 /**
  * 全球航空导航设施图层（OurAirports，约 1.1 万个）—— VOR/DME/NDB/TACAN 等
- * 地面导航台与信标，作为点位图显示：
- *  - 按类型分色：VOR/VOR-DME/VORTAC（全向信标类）、DME/TACAN（测距/战术）、NDB（无向信标）
- *  - 缩放分级：低缩放只显示 VOR 类主要导航台，放大后逐渐显示 DME/TACAN 与 NDB 信标
+ * 地面导航台与信标，用 FAA 标准符号区分类型：
+ *  - VOR（六边形）/ VOR-DME（六边形+方框）/ VORTAC（齿轮）/ DME（方框）/
+ *    TACAN（齿轮）/ NDB（圆点，琥珀）/ NDB-DME（圆点+方框）
+ *  - 缩放分级：VOR 类 z4 起、DME/TACAN z6 起、NDB z7 起
  *  - 点击 → 弹窗显示标识/名称/类型/频率/DME 波道/磁差/功率
- * 数据经后端 /places/navaids.geojson 代理缓存（复用既有 navaids 数据通道）。
+ * 数据经后端 /places/navaids.geojson 代理缓存；符号由 utils/navaidSymbols 绘制
+ * （遵循 FAA 航图公开标准）。
  * 诚实口径：参考数据非运行状态或航行通告，不能用作实际导航。
  */
 
@@ -16,20 +18,25 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { makeNavaidSymbol } from "../../utils/navaidSymbols";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
 const SRC = "ggip-navaid-src";
 const NAV_VOR = "ggip-navaid-vor";   // VOR / VOR-DME / VORTAC
 const NAV_DME = "ggip-navaid-dme";   // DME / TACAN
-const NAV_NDB = "ggip-navaid-ndb";   // NDB / NDB-DME（信标）
+const NAV_NDB = "ggip-navaid-ndb";   // NDB / NDB-DME
 const NAV_LBL = "ggip-navaid-label";
 const ALL = [NAV_LBL, NAV_NDB, NAV_DME, NAV_VOR];
+export const NAV_PICK_LAYERS = [NAV_VOR, NAV_DME, NAV_NDB];
 const POPUP_OWNER = "navaid";
 
-// 类型归类：标识（ident）前按 type 归属三组
-const VOR_TYPES = new Set(["VOR", "VOR-DME", "VORTAC"]);
-const DME_TYPES = new Set(["DME", "TACAN"]);
+// 类型 → 中文（弹窗用）
+const TYPE_ZH: Record<string, string> = {
+  "VOR": "VOR 全向信标", "VOR-DME": "VOR/DME 全向信标", "VORTAC": "VORTAC",
+  "DME": "DME 测距", "TACAN": "TACAN 战术导航",
+  "NDB": "NDB 无向信标", "NDB-DME": "NDB/DME 信标",
+};
 
 function firstSymbolId(map: maplibregl.Map): string | undefined {
   try { for (const l of map.getStyle().layers ?? []) if (l.type === "symbol") return l.id; }
@@ -49,36 +56,50 @@ export default function NavaidsLayer() {
 
     if (want && !map.getLayer(NAV_VOR)) {
       try {
+        // 注册各类型图标（addImage 一次，GPU 复用）
+        const kindToIcon: Record<string, string> = {
+          "vor": "nav-vor", "vor-dme": "nav-vor-dme", "vortac": "nav-vortac",
+          "dme": "nav-dme", "tacan": "nav-tacan", "ndb": "nav-ndb", "ndb-dme": "nav-ndb-dme",
+        };
+        for (const k of Object.keys(kindToIcon)) {
+          const iconId = kindToIcon[k];
+          if (!map.hasImage(iconId)) {
+            const sym = makeNavaidSymbol(k);
+            map.addImage(iconId, sym.data, { pixelRatio: sym.pixelRatio });
+          }
+        }
+
         if (!map.getSource(SRC))
           map.addSource(SRC, { type: "geojson", data: `${API}/places/navaids.geojson` });
+
+        const iconSize = ["interpolate", ["linear"], ["zoom"], 4, 0.55, 10, 0.8, 15, 1.0];
+
         // VOR 系（全向信标，主要导航台）：z4 起
         map.addLayer({
-          id: NAV_VOR, type: "circle", source: SRC, minzoom: 4,
+          id: NAV_VOR, type: "symbol", source: SRC, minzoom: 4,
           filter: ["in", ["get", "type"], ["literal", ["VOR", "VOR-DME", "VORTAC"]]],
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.8, 10, 4.5, 15, 6.5],
-            "circle-color": "#5ab0e0", "circle-opacity": 0.8,
-            "circle-stroke-color": "#cfe9ff", "circle-stroke-width": 1,
+          layout: {
+            "icon-image": ["match", ["get", "type"],
+              "VOR", "nav-vor", "VOR-DME", "nav-vor-dme", "VORTAC", "nav-vortac", "nav-vor"],
+            "icon-size": iconSize, "icon-allow-overlap": true,
           },
         } as any, before);
         // DME / TACAN（测距/战术）：z6 起
         map.addLayer({
-          id: NAV_DME, type: "circle", source: SRC, minzoom: 6,
+          id: NAV_DME, type: "symbol", source: SRC, minzoom: 6,
           filter: ["in", ["get", "type"], ["literal", ["DME", "TACAN"]]],
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 1.5, 10, 3.6, 15, 5.5],
-            "circle-color": "#7fb0e0", "circle-opacity": 0.75,
-            "circle-stroke-color": "#dceaf6", "circle-stroke-width": 0.8,
+          layout: {
+            "icon-image": ["match", ["get", "type"], "DME", "nav-dme", "TACAN", "nav-tacan", "nav-dme"],
+            "icon-size": iconSize, "icon-allow-overlap": true,
           },
         } as any, before);
-        // NDB（无向信标，数量最多）：z7 起才显示，避免低缩放拥挤
+        // NDB（无向信标，数量最多）：z7 起
         map.addLayer({
-          id: NAV_NDB, type: "circle", source: SRC, minzoom: 7,
+          id: NAV_NDB, type: "symbol", source: SRC, minzoom: 7,
           filter: ["in", ["get", "type"], ["literal", ["NDB", "NDB-DME"]]],
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 1.3, 10, 3, 15, 4.5],
-            "circle-color": "#e0b05a", "circle-opacity": 0.7,
-            "circle-stroke-color": "#f3e3c0", "circle-stroke-width": 0.8,
+          layout: {
+            "icon-image": ["match", ["get", "type"], "NDB", "nav-ndb", "NDB-DME", "nav-ndb-dme", "nav-ndb"],
+            "icon-size": iconSize, "icon-allow-overlap": true,
           },
         } as any, before);
         // 标注：仅 VOR 系（低频次），z7 起
@@ -109,8 +130,7 @@ export default function NavaidsLayer() {
       const p = f.properties as any;
       const ident = p.ident ?? "";
       const name = p.name ?? "";
-      const friendly = VOR_TYPES.has(p.type) ? "VOR 全向信标"
-        : DME_TYPES.has(p.type) ? "DME/TACAN 测距/战术" : "NDB 无向信标";
+      const friendly = TYPE_ZH[p.type] ?? (p.type ?? "导航台");
       const freq = p.frequency_khz == null ? "频率未提供" : `${p.frequency_khz} kHz`;
       const extra = [freq];
       if (p.dme_channel) extra.push(`DME ${p.dme_channel}`);

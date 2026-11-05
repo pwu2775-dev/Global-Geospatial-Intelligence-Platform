@@ -15,6 +15,7 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { makeNavaidSymbol } from "../../utils/navaidSymbols";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -42,14 +43,19 @@ export default function WaypointsLayer() {
 
     if (want && !map.getLayer(WP_PT)) {
       try {
+        // 注册航点三角图标
+        if (!map.hasImage("nav-wpt")) {
+          const sym = makeNavaidSymbol("wpt");
+          map.addImage("nav-wpt", sym.data, { pixelRatio: sym.pixelRatio });
+        }
         if (!map.getSource(SRC))
           map.addSource(SRC, { type: "geojson", data: `${API}/places/waypoints.geojson` });
         map.addLayer({
-          id: WP_PT, type: "circle", source: SRC, minzoom: 5,
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 1.4, 9, 3, 14, 4.5],
-            "circle-color": "#5ee09a", "circle-opacity": 0.75,
-            "circle-stroke-color": "#c9f5dd", "circle-stroke-width": 0.8,
+          id: WP_PT, type: "symbol", source: SRC, minzoom: 5,
+          layout: {
+            "icon-image": "nav-wpt",
+            "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.45, 9, 0.7, 14, 0.9],
+            "icon-allow-overlap": true,
           },
         } as any, before);
         map.addLayer({
