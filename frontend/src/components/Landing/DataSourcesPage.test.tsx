@@ -210,6 +210,29 @@ describe("DataSourcesPage", () => {
     expect(screen.getByText(/KEV 不等于全部漏洞/)).toBeTruthy();
   });
 
+  it("新接入的信源都登记了：Protomaps 兜底、FAA CIFP/OurAirports、历史发射档案、航天维基媒体", () => {
+    renderWithNotes();
+    // Protomaps：零密钥兜底 + 可直接切换
+    expect(screen.getByText("Protomaps（PMTiles 矢量底图）")).toBeTruthy();
+    expect(screen.getByText(/自动无感兜底/)).toBeTruthy();
+    // 航空：航点仅美国、导航台全球
+    expect(screen.getByText("FAA CIFP（美国航路航点）")).toBeTruthy();
+    expect(screen.getByText(/仅覆盖美国/)).toBeTruthy();
+    expect(screen.getByText("OurAirports")).toBeTruthy();
+    expect(screen.getByText(/VOR\/DME\/NDB\/TACAN/)).toBeTruthy();
+    // 太空：历史档案是本地静态快照而非 LL2 实时；LL2 条目写明分工
+    expect(screen.getByText("mcval.org / Zenodo 历史发射档案")).toBeTruthy();
+    expect(screen.getByText(/7,651 次轨道发射 \/ 51 个发射场/)).toBeTruthy();
+    expect(screen.getByText(/低频手动更新/)).toBeTruthy();
+    expect(screen.getByText(/The Space Devs（Launch Library 2）/)).toBeTruthy();
+    expect(screen.getByText(/全量历史发射不走它/)).toBeTruthy();
+    // 航天媒体：版权归属说明
+    expect(screen.getByText(/Wikipedia \/ Wikimedia Commons（航天媒体）/)).toBeTruthy();
+    expect(screen.getByText(/版权归原权利人/)).toBeTruthy();
+    // GeoNames 只保留一条（此前重复两条）
+    expect(screen.getAllByText("GeoNames").length).toBe(1);
+  });
+
   it("「返回首页」按钮切换回 landing 视图（页首与页脚各一个）", () => {
     renderWithNotes();
     const buttons = screen.getAllByText("返回首页");

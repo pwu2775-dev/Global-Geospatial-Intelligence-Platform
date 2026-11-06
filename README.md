@@ -283,7 +283,11 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   **气候**（各指标序列）、**生物**（**GBIF Backbone 简化版分类树**（约 466 MB gzip 制表符文本，
   GBIF 整合分类观点、非各国官方名录；**扩展名 .txt.gz 易被误读为 CSV**）、**IUCN 红色名录物种清单**
   （GBIF 托管 Darwin Core Archive，约 20 MB；含 taxon/distribution/vernacularname，
-  **是清单快照而非 IUCN 官方空间分布批量包**））、**基础数据**（国界/一级行政区、全球空域、国家元数据、时区区划、
+  **是清单快照而非 IUCN 官方空间分布批量包**））、**航天**（**全球历史发射档案 1957 至今**，
+  mcval.org/Zenodo CC BY 4.0，约 1.8 MB CSV，7,651 次发射 / 51 个发射场；面板已内置出厂快照，
+  在此下载/更新后服务端按文件 mtime 热切换到本地副本、删除自动回退内置；上游提供 ETag/
+  Last-Modified，「检查更新」可判断是否有新发射；命令行等价操作见 `app/scripts/update_launch_archive.py`）、
+  **基础数据**（国界/一级行政区、全球空域、国家元数据、时区区划、
   OSM 区域提取、**UN/LOCODE 代码表**、**AWC 全球气象站参考表**、**EUROCONTROL 逐年机场运行量**、
   **OWID 全球能源数据集**、**WRI 全球电厂清单**、**UCDP 武装冲突事件库**、**UNDP HDI 序列**、
   **美国航路航点（FAA CIFP，约 3.2 万航点，下载后解析 ARINC 424 生成 GeoJSON；美国公有领域，仅覆盖美国，AIRAC 周期更新，下载 URL 为当前已知最新周期）**
@@ -425,6 +429,33 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 **太空与科研**
 - 卫星轨道（satellite.js 传播）、3D 卫星、发射场、极光带
 - 航天发射事件（近期/计划中，运载火箭与任务信息）
+- 航天面板「历史档案」分区：**1957-10-04 至今 7,651 次轨道发射 / 51 个发射场**的
+  本地静态快照（mcval.org / Zenodo，CC BY 4.0；LL2 + CelesTrak SATCAT +
+  Jonathan McDowell GCAT + Wikidata 整合），与 LL2 实时近期发射链路互补，
+  不受其 15 次/小时限流约束。支持按发射场（中文名 + 次数）、年代、结果、
+  任务/火箭/运营方/COSPAR 关键词检索与分页，展示命中次数、成功率、年份跨度等统计；
+  展开详情含 UTC 发射时刻、火箭、运营方、工位、任务类型、轨道、COSPAR 编号、
+  编目载荷数、结果与**维基主图**（构建期用 MediaWiki 批量接口预取 URL 落地本地，
+  任务/载荷 → 火箭型号 → 发射场三级兜底，运行时零维基请求），并提供地图定位、
+  只看本场发射、任务维基、发射影像与「YYYY in spaceflight」年度纪事跳转；
+  发射场卡片详情的「本场全部历史发射」按钮可跨页签联动预置筛选。
+  数据低频手动更新：`python -m app.scripts.update_launch_archive`，
+  之后重跑 `python -m app.scripts.build_launch_media` 补新条目的图片索引
+- **航天发射统计与分析工作台**（`/space/launch-archive/stats` + 浮窗）：基于同一档案
+  一次性聚合 1957 至今的逐年多维序列（全部/成功/失败/部分失败、运营方所属国/
+  发射场所在国/机构、任务类型、目标轨道、政府 vs 商业、载人航天/探月/探火/
+  行星与深空专题），浮窗内五个子专题（总览趋势/国家与组织/任务与轨道/成功率/
+  载人·深空）。图表完全复用项目标准组件（MacroTrendChart/BarRanking/ChartFrame，
+  手写 SVG + `--ut-*` 配色令牌，零第三方图表库），支持：多序列叠加对比（最多 5 条）、
+  **多数据源接入同一曲线/表格**（档案快照、同一档案的「发射场所在国」对比口径、
+  可选的 LL2 实时近期链路、发射场索引；单位不一致的源拒绝入图并说明原因）、
+  「共同基期=100」归一化、原始折线/平滑曲线（Catmull-Rom，仍经过每个数据点）切换、
+  **「剔除巨型星座」口径开关**（星链 427 次/OneWeb/柯伊伯/千帆/国网等合计 448 次，
+  近三年约占总发射 1/3，剔除后整体重算，两种口径分别缓存、脚注披露口径）、
+  图表↔数据表切换、年代/年份范围、长表 CSV 导出（曲线与表格同一份对齐结果）；
+  卡片等高布局的行高只由浮窗尺寸决定（杜绝"测量→撑高"正反馈），随窗口/浮窗
+  缩放自适应。专题为任务类型+目标轨道+任务名关键词的派生口径，专题间允许重叠，
+  不等于官方分类（口径见 `app/services/launch_stats.py`）
 - 航天面板「发射场/回收场」分区：世界 13 个主要航天发射场卡片（维基条目主图做淡化
   背景卡面，右下角为 CNSA/Roscosmos/NASA/SpaceX/ESA/JAXA/Rocket Lab 的
   Commons 真实矢量 Logo，场址国旗复用宏观面板本地旗源）；点击展开本场简介、
@@ -781,7 +812,7 @@ Copy-Item .env.example .env
 | 城市热环境 | `/api/v1/urban-thermal` | `/inputs?lat=&lon=&radius_km=&date=` 或 `?bbox=w,s,e,n`（手动选区，二选一；免密钥，拼装土地利用/OSM/气象/海温/DEM 真实输入；冷启动可能需 30–60 秒） |
 | 全球气候 | `/api/v1/climate` | `/overview`（CO2/CH4/N2O、全球温度距平、ERA5 气温、OISST 海温、北极海冰、海洋热含量、全球排放；海平面暂无可靠源，如实标注）、`/series/{id}`、`/emissions/top`、`/air-quality`（40 城 PM2.5/US AQI，Open-Meteo CAMS 模式值）；数据首次访问时缓存到 `backend/data/local/` |
 | 历史台风 | `/api/v1/typhoons/history` | `/status` `/search` `/seasons` `/{sid}`；数据为 NOAA IBTrACS v04r01 1980 年至今（约 4800 个风暴），需先在「本地数据」标签下载并构建本地索引（约 144 MB，构建后约 35 MB） |
-| 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
+| 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`，含 `space` 组的全球历史发射档案）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag，强弱 ETag 归一化后比较；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
 | 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存）、`/sounding`（模式探空 Skew-T：地面 + 19 个标准等压面的温度/露点/风速风向剖面，Open-Meteo Forecast API，按经纬度缓存 30 分钟） |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索）、`/tile/tianditu-boundary/{z}/{x}/{y}.png`（天地图官方边界注记）、`/tile/tianditu-satellite/{z}/{x}/{y}.jpg`（天地图卫星影像，国内 GCJ-02 加偏） |
 | 地点 | `/api/v1/places` | 地名搜索（`/search` 单源 Nominatim / `/search-all` 多源聚合：Nominatim+Photon+GeoNames+OpenCage）、逆地理编码、附近 POI、`/navaids`（OurAirports 导航设施检索，VOR/DME/NDB/TACAN）、`/navaids.geojson`（全球约 1.1 万导航台/信标 GeoJSON 地图图层）、`/waypoints.geojson`（美国航路航点约 3.2 万，FAA CIFP，需先在「本地数据」下载） |
@@ -794,7 +825,7 @@ Copy-Item .env.example .env
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对）；`/threat/kev`（**CISA 已知被利用漏洞**目录：概览统计 + 按 dateAdded 降序条目，含勒索关联/法证/修复截止标记，`days`/`limit` 过滤）、`/threat/recent`（**NVD 最近 N 天新发布 CVE**，`days`/`limit`/`severity`，免密钥限流 5 次/30s、配 NVD_API_KEY 解除） |
-| 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件；`/solar/realtime` 主用探测器太阳风/磁场、`/solar/history` 历年 OMNI 与高速区间、`/solar/events` 分月读取年度太阳事件目录、`/solar/cycle` 黑子/F10.7、`/solar/irradiance` 点位历史日总辐照 |
+| 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件；`/launch-archive` 历史发射档案（本地静态快照，按发射场/年代/结果/关键词检索）与 `/launch-archive/sites` 发射场汇总；`/solar/realtime` 主用探测器太阳风/磁场、`/solar/history` 历年 OMNI 与高速区间、`/solar/events` 分月读取年度太阳事件目录、`/solar/cycle` 黑子/F10.7、`/solar/irradiance` 点位历史日总辐照 |
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` `/utility` `/asteroid` 八类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、42 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
