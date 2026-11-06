@@ -11,6 +11,14 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { disposeMap } from "../../utils/mapLifecycle";
 import { skyForProjection } from "../../utils/mapSky";
 import { activeMaptilerKey, advanceMaptilerKey } from "../../utils/maptilerKeys";
+import {
+  registerProtomapsProtocol, isProtomapsBasemap, buildProtomapsStyle,
+  ensureProtomapsSourceUrl, PROTOMAPS_FALLBACK_ID, showBasemapNotice,
+} from "../../utils/protomaps";
+
+// PMTiles 协议注册：应用生命周期内一次（pmtiles 官方建议）。放模块作用域保证
+// 任何 new Map() 之前就绪——protomaps 源经 pmtiles:// URL 由该协议按 Range 读取。
+registerProtomapsProtocol();
 import { styleReady } from "../../utils/styleReady";
 import { installMapDragNavigation } from "../../utils/mapDragNavigation";
 import { GLOBAL_SATELLITE_ID, globalSatelliteStyle } from "../../utils/globalSatellite";
@@ -199,6 +207,9 @@ export default function MapView({ onMapReady }: MapViewProps) {
 
     let style: string | maplibregl.StyleSpecification = buildStyleUrls()[currentBM.current] || DEFAULT_STYLE;
     if (isRasterBasemap(currentBM.current)) style = buildRasterStyle(currentBM.current, waybackReleaseNum);
+    // Protomaps：样式对象。首次使用且 build URL 还没缓存时为 null——先落默认
+    // 样式，地图创建后异步解析，解析成功且用户仍停在 protomaps 上再切过去。
+    if (isProtomapsBasemap(currentBM.current)) style = buildProtomapsStyle(currentBM.current) || DEFAULT_STYLE;
 
     // sky 属于样式：必须随样式注入且任何 setStyle 都要重新带上。若留空，
     // 球面投影下 MapLibre 内置默认大气的地平线梯度在高倾角下会出现水平
@@ -300,8 +311,23 @@ export default function MapView({ onMapReady }: MapViewProps) {
     // 只处理"底图样式"这一类失败——地形/等高线/机场细节等次要图层各自的
     // MapTiler 请求失败时，只是那个可选图层退化，不牵连整个底图，不在此处理。
     let retryingKey: string | null = null;
+    let protomapsFallbackDone = false;
     const onMapError = (e: any) => {
       const raw = e?.error instanceof Error ? e.error.message : String(e?.error ?? "");
+      // ── CARTO 免费矢量底图 401/403/429 → 落到 Protomaps 兜底 ──────────────
+      // （MapTiler 密钥全部耗尽时矢量底图会自动落到 CARTO；CARTO 再失败说明
+      // 外部矢量底图整体不可用，此时切到本地/远程 PMTiles——零密钥零额度。）
+      // 粘性：本会话只自动切一次，之后用户可手动选择；切到 protomaps 自身
+      // 出错不再循环触发。
+      if (!protomapsFallbackDone
+        && /basemaps\.cartocdn\.com|tiles\.cartocdn\.com/.test(raw)
+        && /\((401|403|429)\)/.test(raw)
+        && !isProtomapsBasemap(currentBM.current)) {
+        protomapsFallbackDone = true;
+        useMapStore.getState().setActiveBasemap(PROTOMAPS_FALLBACK_ID);
+        showBasemapNotice("CARTO 矢量底图请求被拒（额度/服务异常），已自动切换到 Protomaps 底图（OSM 自托管兜底）。");
+        return;
+      }
       if (!/api\.maptiler\.com/.test(raw)) return;
       if (!/\((401|403)\)/.test(raw)) return;
       const failedKey = raw.match(/[?&]key=([^&"\s]+)/)?.[1] ?? null;
@@ -336,6 +362,20 @@ export default function MapView({ onMapReady }: MapViewProps) {
     mapRef.current = m;
     setMapObj(m);
     currentBM.current = activeBasemapId;
+
+    // Protomaps build URL 后台解析：首次使用无缓存时样式暂落默认底图，
+    // 解析成功且用户仍停在 protomaps 上则立即应用
+    if (isProtomapsBasemap(currentBM.current) && typeof style === "string") {
+      void ensureProtomapsSourceUrl().then((url) => {
+        if (!url || !mapRef.current) return;
+        if (useMapStore.getState().activeBasemapId !== currentBM.current) return;
+        const spec = buildProtomapsStyle(currentBM.current);
+        if (spec) {
+          (spec as any).sky = skyForProjection(useMapStore.getState().projection);
+          mapRef.current.setStyle(spec, { diff: false });
+        }
+      });
+    }
     // 调试句柄：控制台可直接检查图层/源状态（如图层开关开了却看不到数据时，
     // __ggipMap.getSource(id)/getLayer(id)/querySourceFeatures 可一查到底）
     (window as unknown as Record<string, unknown>).__ggipMap = m;
@@ -373,6 +413,25 @@ export default function MapView({ onMapReady }: MapViewProps) {
       // setStyle 会清掉 sky（条纹伪影根因，见 utils/mapSky.ts 头注），随 spec 重新注入
       (spec as any).sky = skyForProjection(useMapStore.getState().projection);
       mapRef.current.setStyle(spec, { diff: false });
+    } else if (isProtomapsBasemap(activeBasemapId)) {
+      // Protomaps 矢量底图：样式对象（含 pmtiles:// 源）。build URL 未缓存时
+      // 异步解析后应用，短暂显示默认样式兜底。
+      const spec = buildProtomapsStyle(activeBasemapId);
+      if (spec) {
+        (spec as any).sky = skyForProjection(useMapStore.getState().projection);
+        mapRef.current.setStyle(spec, { diff: false });
+      } else {
+        mapRef.current.setStyle(DEFAULT_STYLE, { diff: false });
+        void ensureProtomapsSourceUrl().then((url) => {
+          if (!url || !mapRef.current) return;
+          if (useMapStore.getState().activeBasemapId !== activeBasemapId) return;
+          const s2 = buildProtomapsStyle(activeBasemapId);
+          if (s2) {
+            (s2 as any).sky = skyForProjection(useMapStore.getState().projection);
+            mapRef.current.setStyle(s2, { diff: false });
+          }
+        });
+      }
     } else {
       mapRef.current.setStyle(buildStyleUrls()[activeBasemapId] || DEFAULT_STYLE, { diff: false });
     }
