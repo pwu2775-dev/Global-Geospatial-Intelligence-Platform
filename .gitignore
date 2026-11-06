@@ -53,8 +53,10 @@ logs/
 *.key
 backups/
 dump/
-# 例外：历史发射档案的内置出厂快照（功能开箱即用依赖，见 backend/app/services/launch_archive.py）
+# 例外：历史发射档案的内置出厂快照（功能开箱即用依赖，见 backend/app/services/launch_archive.py）。
+# 先解除 data/ 目录忽略，再忽略其下其余内容，只放行 space 快照两份文件。
 !backend/app/data/
+backend/app/data/*
 !backend/app/data/space/
 !backend/app/data/space/launch_archive.csv
 !backend/app/data/space/launch_media.json
