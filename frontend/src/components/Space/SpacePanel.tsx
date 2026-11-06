@@ -9,8 +9,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import SolarOpenButton from "./SolarOpenButton";
+import LaunchSites from "./LaunchSites";
+import SpaceOrgs from "./SpaceOrgs";
+import ResearchSites from "./ResearchSites";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
+import { useSpaceUiStore } from "../../store/spaceUiStore";
 
 interface LaunchProps {
   id: string; name: string; net: string | null;
@@ -23,10 +27,12 @@ interface LaunchProps {
 interface LaunchFeature { type: "Feature"; geometry: { type: "Point"; coordinates: [number, number] }; properties: LaunchProps }
 interface LaunchResp { type: "FeatureCollection"; features: LaunchFeature[]; meta: { count: number; source: string; error?: string } }
 
-type Kind = "upcoming" | "previous";
+type Kind = "upcoming" | "previous" | "sites" | "orgs" | "research";
 
 const KIND_TABS: { id: Kind; label: string }[] = [
   { id: "upcoming", label: "即将发射" }, { id: "previous", label: "历史发射" },
+  { id: "sites", label: "发射场/回收场" }, { id: "orgs", label: "机构" },
+  { id: "research", label: "科研" },
 ];
 
 const DAYS_OPTIONS: { id: number; label: string }[] = [
@@ -63,10 +69,16 @@ export default function SpacePanel() {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
 
+  // 科研分区的在轨望远镜点「发射场详情」→ 切到发射场页签，由 LaunchSites 展开卡片
+  const focusSiteId = useSpaceUiStore((s) => s.focusSiteId);
+  useEffect(() => { if (focusSiteId) setKind("sites"); }, [focusSiteId]);
+
   // 切换 upcoming/previous 时之前选的运营方/展开项可能对不上新列表，清空避免误导
   useEffect(() => { setProvider(""); setExpanded(null); setSearchMarker(null); }, [kind, setSearchMarker]);
 
   useEffect(() => {
+    // "发射场"/"机构"/"科研"分区组件自取数据，不需要发射时间线
+    if (kind === "sites" || kind === "orgs" || kind === "research") { setLoading(false); setData(null); return; }
     let cancelled = false;
     setLoading(true); setError("");
     apiClient.get<LaunchResp>("/space/launches", { params: { days, kind } })
@@ -136,6 +148,17 @@ export default function SpacePanel() {
         })}
       </div>
 
+      {/* 发射场分区：卡片墙 + 详情（自带数据链路，统计/窗口过滤均不适用） */}
+      {kind === "sites" && <LaunchSites focusSiteId={focusSiteId} />}
+
+      {/* 机构分区：与发射场同一套卡片设计，按 LL2 provider 过滤承办发射 */}
+      {kind === "orgs" && <SpaceOrgs />}
+
+      {/* 科研分区：地面天文台/深空网（预设表同源）+ 在轨空间望远镜 */}
+      {kind === "research" && <ResearchSites />}
+
+      {kind !== "sites" && kind !== "orgs" && kind !== "research" && (
+      <>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 10 }}>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
           <div className="section-label" style={{ marginBottom: 4 }}>窗口内发射数</div>
@@ -264,6 +287,8 @@ export default function SpacePanel() {
             })}
           </div>
         </>
+      )}
+      </>
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, lineHeight: 1.6 }}>

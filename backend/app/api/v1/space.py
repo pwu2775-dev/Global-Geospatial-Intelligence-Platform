@@ -15,9 +15,10 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
+from urllib.parse import quote
 
-from app.api.v1._errors import upstream_error
+from app.api.v1._errors import client_error, upstream_error
 
 router = APIRouter(prefix="/space", tags=["space"])
 
@@ -127,6 +128,9 @@ def _launch_feature(item: dict) -> dict | None:
             "mission_type": mission.get("type"),
             "pad_name": pad.get("name"),
             "location": location.get("name"),
+            # LL2 location id——发射场分区（SpacePanel 发射场卡片）按它过滤本场的
+            # 历史发射与未来发射计划；不额外请求，仍用同一份 30 分钟缓存数据
+            "location_id": location.get("id"),
             # 任务图/火箭图，LL2 upcoming 与 previous 两个端点都带这个字段
             "image": item.get("image"),
         },
@@ -214,6 +218,78 @@ async def launches(
             feats.append(f)
     return {"type": "FeatureCollection", "features": feats,
             "meta": {"count": len(feats), "days": days, "kind": kind, "source": "Launch Library 2 (The Space Devs)"}}
+
+
+# ── 发射场卡片素材（维基百科主图 + Wikimedia Commons 机构 Logo 代理）─────────────
+# 发射场分区在 SpacePanel 里展示世界主要航天发射场卡片。卡片背景图取发射场
+# 维基条目的主图（REST summary API），机构 Logo 取 Wikimedia Commons 矢量
+# 文件。两者都经本后端代理：维基媒体在中国大陆网络环境经常不可达，后端
+# 缓存（24h）+ 单点出口让前端只用同源请求；也避免每个客户端各自直连。
+
+_MEDIA_TTL = 24 * 3600
+_logo_cache: dict[str, tuple[float, bytes, str]] = {}   # file -> (ts, bytes, media_type)
+
+
+@router.get("/launch-site/media")
+async def launch_site_media(slug: str = Query(description="英文维基条目 slug，如 Baikonur_Cosmodrome")):
+    """发射场维基条目主图（REST summary）——卡片背景与简介。缓存 24h。"""
+    slug = slug.strip()
+    if not slug or "/" in slug:
+        return client_error({"error": "invalid slug"})
+    key = f"lsmedia:{slug}"
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < _MEDIA_TTL:
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "GGIP/1.0"}) as c:
+            r = await c.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}")
+            r.raise_for_status()
+            data = r.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        return upstream_error({"error": f"Wikipedia 暂不可达: {exc}", "slug": slug})
+    out = {
+        "slug": slug,
+        "title": data.get("title"),
+        "description": data.get("description"),
+        # 主图（commons 上传图），给卡片背景；thumbnail 为小尺寸，image 为原图
+        "thumbnail": (data.get("thumbnail") or {}).get("source"),
+        "image": (data.get("originalimage") or {}).get("source"),
+        "wikipedia_url": (data.get("content_urls") or {}).get("desktop", {}).get("page"),
+    }
+    _cache[key] = (now, out)
+    return out
+
+
+@router.get("/launch-site/logo")
+async def launch_site_logo(file: str = Query(description="Commons 文件名（不带 File: 前缀），如 NASA logo.svg")):
+    """机构 Logo 代理（Wikimedia Commons Special:FilePath，width=140 出缩略图）。
+
+    字节缓存 24h；Media type 按魔法数判断（Commons 对 svg 返回转换后的 PNG
+    或原始 SVG），浏览器 <img> 直接可用。404 时返回 404——前端 onError 隐藏。
+    """
+    file = file.strip()
+    if not file or "/" in file or "File:" in file:
+        return client_error({"error": "invalid file"})
+    now = time.time()
+    hit = _logo_cache.get(file)
+    if hit and now - hit[0] < _MEDIA_TTL:
+        body, mt = hit[1], hit[2]
+        return Response(content=body, media_type=mt,
+                        headers={"Cache-Control": "public, max-age=86400"})
+    url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(file)}?width=140"
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True,
+                                     headers={"User-Agent": "GGIP/1.0"}) as c:
+            r = await c.get(url)
+            r.raise_for_status()
+    except httpx.HTTPError as exc:
+        return upstream_error({"error": f"Commons 暂不可达: {exc}"})
+    body = r.content
+    mt = r.headers.get("content-type", "image/png").split(";")[0].strip()
+    _logo_cache[file] = (now, body, mt)
+    return Response(content=body, media_type=mt,
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 from app.api.v1.solar import router as solar_router
