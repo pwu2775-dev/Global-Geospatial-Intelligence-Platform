@@ -13,6 +13,13 @@ export interface MacroTrendChartProps {
   unit: string;
   source: string;
   large?: boolean;
+  /** 撑满父容器高度（可拖动缩放浮窗 / 等高卡片网格用）：SVG 高度取 ChartFrame
+   *  实测内容高度，而不是固定 220/280。**只在父容器高度由外部固定时使用**——
+   *  若容器高度随内容变化，测量会形成"撑高→再测量"的正反馈循环。
+   *  缺省 false，既有调用方行为不变。 */
+  fill?: boolean;
+  /** 平滑曲线（Catmull-Rom 转三次贝塞尔）；缺省 false = 原始折线。 */
+  smooth?: boolean;
   onSelectPeriod?: (period: string) => void;
   selectedPeriod?: string | null;
 }
@@ -34,8 +41,22 @@ const compact = (v: number) => {
 const statusLabel = (status: string) => status === "ok" ? "可用" : status === "failed" ? "请求失败" : status === "missing" ? "缺失" : status;
 const controlStyle = { padding: "2px 8px", fontSize: "0.85em", border: "1px solid var(--ut-grid)", background: "transparent", color: "var(--ut-ink2)", cursor: "pointer" };
 
+/** Catmull-Rom → 三次贝塞尔：视觉平滑且严格经过每个数据点；单段（缺失断开）各自成路径。 */
+function buildPath(pts: { x: number; y: number }[], smooth: boolean): string {
+  if (!pts.length) return "";
+  if (!smooth || pts.length < 3) return pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${p2.x},${p2.y}`;
+  }
+  return d;
+}
+
 /** Shared urbanThermal frame and scales; keep missing periods in the series to break paths. */
-export function MacroTrendChart({ times, values, label, unit, source, large, onSelectPeriod, selectedPeriod, primaryName, additionalSeries, tickFormatter }: MacroTrendChartProps) {
+export function MacroTrendChart({ times, values, label, unit, source, large, fill, smooth, onSelectPeriod, selectedPeriod, primaryName, additionalSeries, tickFormatter }: MacroTrendChartProps) {
   const [range, setRange] = useState<[number, number] | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
@@ -51,22 +72,32 @@ export function MacroTrendChart({ times, values, label, unit, source, large, onS
   const pinnedIndex = chosen == null ? -1 : times.indexOf(chosen);
   const active = hover ?? (pinnedIndex >= start && pinnedIndex <= end ? pinnedIndex : null);
   const select = (i: number) => { setPinned(times[i]); onSelectPeriod?.(times[i]); };
-  return <div className="macro-plot"><ChartFrame title={`${label}（${unit}）`}
+  return <div className="macro-plot" style={fill ? { flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" } : undefined}><ChartFrame fill={fill} title={`${label}（${unit}）`}
     subtitle={times.length ? `${times[start]} – ${times[end]} · ${nums.length} 个有效观测 / ${indices.length} 个报告期` : "暂无序列"}
     table={additionalSeries?.length ? { head: ["报告期", ...lines.map(line => `${line.name}（${unit}）`)], rows: [...indices].reverse().map(i => [times[i], ...lines.map(line => raw(line.values[i], unit))]) } : { head: ["报告期", `${unit === "指数" ? "指数值" : "原始值"}（${unit}）`, "状态"], rows: [...indices].reverse().map(i => [times[i], raw(values[i], unit), valid(values[i]) ? "有效观测" : "缺失"]) }}
     footnote={<>来源：{source} · 悬停读数，点击固定报告期；方向键浏览，Enter 选定；拖拽缩小范围。</>}>
-    {width => {
-      const W = Math.max(280, width), H = large ? 280 : 220;
+    {(width, height) => {
+      const W = Math.max(280, width);
+      // fill 模式：SVG 吃掉内容区实测高度（扣除图例/范围控件约占 70px），既有模式高度不变。
+      // 注意 fill 只能在"父容器高度由外部固定"的场景使用，否则测量会正反馈撑高（见 Props 注释）。
+      const H = Math.max(180, Math.min(520, fill ? (height ?? 220) - 70 : large ? 280 : 220));
       const M = { l: 62, r: 16, t: 16, b: 32 }, plotW = W - M.l - M.r;
       const x = linearScale([start, end], [M.l, W - M.r]);
       const { ticks, niceMin, niceMax } = niceTicks(nums.length ? Math.min(...nums) : 0, nums.length ? Math.max(...nums) : 1, 4);
       const y = linearScale([niceMin, niceMax], [H - M.b, M.t]);
-      let connected = false;
-      const path = indices.map(i => {
-        if (!valid(values[i])) { connected = false; return ""; }
-        const segment = `${connected ? "L" : "M"}${x(i)},${y(values[i]!)}`;
-        connected = true; return segment;
-      }).join(" ");
+      // 缺失期断开成段，段内可平滑（平滑曲线仍严格经过每个数据点）
+      const pathFor = (vals: (number | null)[]) => {
+        const segs: { x: number; y: number }[][] = [];
+        let cur: { x: number; y: number }[] = [];
+        for (const i of indices) {
+          const v = vals[i];
+          if (valid(v)) cur.push({ x: x(i), y: y(v) });
+          else if (cur.length) { segs.push(cur); cur = []; }
+        }
+        if (cur.length) segs.push(cur);
+        return segs.map((s) => buildPath(s, !!smooth)).join(" ");
+      };
+      const path = pathFor(values);
       const timeTicks = timeAxisTicks(times, start, end, plotW, tickFormatter);
       const position = (e: MouseEvent<SVGRectElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();
@@ -88,7 +119,7 @@ export function MacroTrendChart({ times, values, label, unit, source, large, onS
           <line x1={M.l} x2={W - M.r} y1={H - M.b} y2={H - M.b} stroke="var(--ut-axis)" />
           {timeTicks.map(t => <text key={t.index} data-testid="macro-time-tick" x={x(t.index)} y={H - 10} textAnchor={t.anchor} style={axisText} aria-label={times[t.index]}>{t.label}<title>{times[t.index]}</title></text>)}
           <path data-testid="macro-trend-path" d={path} fill="none" stroke="var(--ut-s1)" strokeWidth="2" strokeLinejoin="round" />
-          {(additionalSeries ?? []).map((line, lineIndex) => { let linked = false; const d = indices.map(i => { const v = line.values[i]; if (!valid(v)) { linked = false; return ""; } const part = `${linked ? "L" : "M"}${x(i)},${y(v)}`; linked = true; return part; }).join(" "); return <g key={line.code}><path data-testid={`macro-trend-path-${line.code}`} d={d} fill="none" stroke={line.color} strokeWidth={2} strokeDasharray={lineIndex % 2 ? "6 3" : undefined} />{indices.filter(i => valid(line.values[i])).map(i => <circle key={i} cx={x(i)} cy={y(line.values[i]!)} r={2.5} fill={line.color} />)}</g>; })}
+          {(additionalSeries ?? []).map((line, lineIndex) => <g key={line.code}><path data-testid={`macro-trend-path-${line.code}`} d={pathFor(line.values)} fill="none" stroke={line.color} strokeWidth={2} strokeDasharray={lineIndex % 2 ? "6 3" : undefined} />{indices.filter(i => valid(line.values[i])).map(i => <circle key={i} cx={x(i)} cy={y(line.values[i]!)} r={2.5} fill={line.color} />)}</g>)}
           {indices.filter(i => valid(values[i])).map(i => <circle key={i} data-testid="macro-trend-point" cx={x(i)} cy={y(values[i]!)} r={2.5} fill="var(--ut-s1)" />)}
           {brush && <rect x={Math.min(x(brush.start), x(brush.end))} y={M.t} width={Math.abs(x(brush.start) - x(brush.end))} height={H - M.t - M.b} fill="var(--ut-band)" />}
           {active != null && indices.includes(active) && <g pointerEvents="none"><line x1={x(active)} x2={x(active)} y1={M.t} y2={H - M.b} stroke="var(--ut-ink2)" strokeDasharray="3 3" />{valid(values[active]) && <circle cx={x(active)} cy={y(values[active]!)} r={5} fill="var(--ut-s2)" stroke="var(--ut-surface)" strokeWidth={2} />}</g>}

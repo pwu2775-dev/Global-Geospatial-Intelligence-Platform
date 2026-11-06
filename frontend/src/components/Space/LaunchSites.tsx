@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, MapPin } from "lucide-react";
+import { ExternalLink, History, MapPin } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
@@ -96,6 +96,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
   const clearSiteFocus = useSpaceUiStore((s) => s.clearSiteFocus);
+  const requestArchiveSite = useSpaceUiStore((s) => s.requestArchiveSite);
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeRecId, setActiveRecId] = useState<string | null>(null);
@@ -392,6 +393,11 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
                 border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
               <MapPin size={12} strokeWidth={1.8} />在地图上定位
             </button>
+            <button onClick={() => requestArchiveSite(site.nameEn)} title="切到「历史档案」并按本场筛选（1957 年至今全部轨道发射）"
+              style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
+                border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
+              <History size={12} strokeWidth={1.8} />本场全部历史发射
+            </button>
             <a href={`https://zh.wikipedia.org/wiki/${encodeURIComponent(site.wikiZh)}`} target="_blank" rel="noopener noreferrer"
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
                 border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
@@ -406,6 +412,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
 
           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
             天气来自 Open-Meteo（与顶部城市天气同链路）；发射计划来自 Launch Library 2（30 分钟缓存，按本场 location id 内存过滤，不新增上游请求）；
+            「本场全部历史发射」切到历史档案分区（1957 年至今本地静态快照，可按年代/结果/任务继续筛选）；
             卡片背景图与机构 Logo 来自 Wikipedia/Wikimedia Commons（经后端代理），版权归属原始权利人，仅作识别用途。
           </div>
         </div>

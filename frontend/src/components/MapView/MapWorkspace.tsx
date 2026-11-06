@@ -18,6 +18,7 @@ import { useAircraftReplay } from "../../hooks/useAircraftReplay";
 import { useShipReplay } from "../../hooks/useShipReplay";
 import ReplayTimeline from "./ReplayTimeline";
 import SolarHost from "../Space/SolarHost";
+import LaunchAnalyticsHost from "../Space/LaunchAnalyticsHost";
 import MapView, { MapContext } from "./MapView";
 import GlobeFX from "./GlobeFX";
 import LoadingIndicator from "./LoadingIndicator";
@@ -147,6 +148,7 @@ export default function MapWorkspace() {
         <Header><CityWatchBar /></Header>
         <OnlinePhotoWindow />
         <SolarHost />
+        <LaunchAnalyticsHost />
         <MapView onMapReady={setMapInstance} />
         <GlobeFX />
         <MapDiagnostics />

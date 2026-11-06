@@ -27,21 +27,24 @@ export interface BarRankingProps {
   footNote?: string | null;
   onRowClick?: (item: BarItem) => void;
   valueHead: string;
+  /** 撑满父容器高度（等高卡片网格用）：行列表在实测高度内滚动。缺省 false。 */
+  fill?: boolean;
 }
 
 const ROW_H = 22;
 const LABEL_W = 92;
 const VALUE_W = 92;
 
-export default function BarRanking({ title, subtitle, items, source, footNote, onRowClick, valueHead }: BarRankingProps) {
+export default function BarRanking({ title, subtitle, items, source, footNote, onRowClick, valueHead, fill }: BarRankingProps) {
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const max = Math.max(0, ...items.map((i) => i.value));
   const table = { head: ["序", "名称", valueHead], rows: items.map((it, i) => [i + 1, it.label, it.valueText]) };
   return (
-    <ChartFrame title={title} subtitle={subtitle} table={table}
+    <ChartFrame fill={fill} title={title} subtitle={subtitle} table={table}
       footnote={<SourceNote name={source.name} url={source.url} fetchedAt={source.fetchedAt} extra={footNote} />}>
       {() => (
-        <div role="list" aria-label={title}>
+        <div role="list" aria-label={title}
+          style={fill ? { height: "100%", overflow: "auto", minHeight: 160 } : undefined}>
           {items.map((it, i) => {
             const pct = max > 0 ? Math.max(0, (it.value / max) * 100) : 0;
             const clickable = !!onRowClick;
@@ -65,7 +68,7 @@ export default function BarRanking({ title, subtitle, items, source, footNote, o
             );
           })}
           {!items.length && <div role="status" style={{ fontSize: 11, color: "var(--ut-muted)", padding: "10px 0" }}>暂无数据</div>}
-        </div>
+          </div>
       )}
     </ChartFrame>
   );

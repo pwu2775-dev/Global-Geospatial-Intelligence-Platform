@@ -9,9 +9,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import SolarOpenButton from "./SolarOpenButton";
+import LaunchAnalyticsOpenButton from "./LaunchAnalyticsOpenButton";
 import LaunchSites from "./LaunchSites";
 import SpaceOrgs from "./SpaceOrgs";
 import ResearchSites from "./ResearchSites";
+import LaunchArchive from "./LaunchArchive";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
@@ -27,10 +29,11 @@ interface LaunchProps {
 interface LaunchFeature { type: "Feature"; geometry: { type: "Point"; coordinates: [number, number] }; properties: LaunchProps }
 interface LaunchResp { type: "FeatureCollection"; features: LaunchFeature[]; meta: { count: number; source: string; error?: string } }
 
-type Kind = "upcoming" | "previous" | "sites" | "orgs" | "research";
+type Kind = "upcoming" | "previous" | "archive" | "sites" | "orgs" | "research";
 
 const KIND_TABS: { id: Kind; label: string }[] = [
   { id: "upcoming", label: "即将发射" }, { id: "previous", label: "历史发射" },
+  { id: "archive", label: "历史档案" },
   { id: "sites", label: "发射场/回收场" }, { id: "orgs", label: "机构" },
   { id: "research", label: "科研" },
 ];
@@ -71,14 +74,18 @@ export default function SpacePanel() {
 
   // 科研分区的在轨望远镜点「发射场详情」→ 切到发射场页签，由 LaunchSites 展开卡片
   const focusSiteId = useSpaceUiStore((s) => s.focusSiteId);
+  const archiveSite = useSpaceUiStore((s) => s.archiveSite);
+  const clearArchiveSite = useSpaceUiStore((s) => s.clearArchiveSite);
   useEffect(() => { if (focusSiteId) setKind("sites"); }, [focusSiteId]);
+  // 发射场详情点「查看本场全部历史发射」→ 切到历史档案页签
+  useEffect(() => { if (archiveSite) setKind("archive"); }, [archiveSite]);
 
   // 切换 upcoming/previous 时之前选的运营方/展开项可能对不上新列表，清空避免误导
   useEffect(() => { setProvider(""); setExpanded(null); setSearchMarker(null); }, [kind, setSearchMarker]);
 
   useEffect(() => {
-    // "发射场"/"机构"/"科研"分区组件自取数据，不需要发射时间线
-    if (kind === "sites" || kind === "orgs" || kind === "research") { setLoading(false); setData(null); return; }
+    // "历史档案"/"发射场"/"机构"/"科研"分区组件自取数据，不需要发射时间线
+    if (kind === "archive" || kind === "sites" || kind === "orgs" || kind === "research") { setLoading(false); setData(null); return; }
     let cancelled = false;
     setLoading(true); setError("");
     apiClient.get<LaunchResp>("/space/launches", { params: { days, kind } })
@@ -130,16 +137,20 @@ export default function SpacePanel() {
   return (
     <div style={{ fontSize: 12 }}>
       <SolarOpenButton />
+      <LaunchAnalyticsOpenButton />
+      {kind !== "archive" && (
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
-        航天发射事件时间线（Launch Library 2），点击列表项定位到发射台并查看任务详情/图片。
+        航天发射事件时间线（Launch Library 2），点击列表项定位到发射台并查看任务详情/图片；
+        需要检索更早、按发射场归类的发射记录请切到「历史档案」。
       </div>
+      )}
 
-      <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4, marginBottom: 8 }}>
         {KIND_TABS.map((t) => {
           const sel = kind === t.id;
           return (
             <button key={t.id} onClick={() => setKind(t.id)} style={{
-              flex: 1, padding: "7px 4px", cursor: "pointer", fontSize: 11.5, fontWeight: sel ? 700 : 400,
+              padding: "7px 3px", cursor: "pointer", fontSize: 11, fontWeight: sel ? 700 : 400,
               border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
               background: sel ? "var(--accent-dim)" : "transparent",
               color: sel ? "var(--accent-hi)" : "var(--text-3)",
@@ -147,6 +158,9 @@ export default function SpacePanel() {
           );
         })}
       </div>
+
+      {/* 历史档案：1957 年至今全量轨道发射本地快照，按发射场/年代/结果/关键词检索 */}
+      {kind === "archive" && <LaunchArchive requestedSite={archiveSite} onSiteConsumed={clearArchiveSite} />}
 
       {/* 发射场分区：卡片墙 + 详情（自带数据链路，统计/窗口过滤均不适用） */}
       {kind === "sites" && <LaunchSites focusSiteId={focusSiteId} />}
@@ -157,7 +171,7 @@ export default function SpacePanel() {
       {/* 科研分区：地面天文台/深空网（预设表同源）+ 在轨空间望远镜 */}
       {kind === "research" && <ResearchSites />}
 
-      {kind !== "sites" && kind !== "orgs" && kind !== "research" && (
+      {kind !== "archive" && kind !== "sites" && kind !== "orgs" && kind !== "research" && (
       <>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 10 }}>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
@@ -291,10 +305,13 @@ export default function SpacePanel() {
       </>
       )}
 
+      {kind !== "archive" && (
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, lineHeight: 1.6 }}>
         数据源：Launch Library 2（The Space Devs），免费层限流较严，即将发射/历史发射各自缓存 30 分钟；
         任务图片归属原始信源，非本平台运营。地图上的「图层 → 航天 → 近期发射计划」只展示即将发射一路。
+        历史档案分区改用本地静态快照（1957 年至今），不受此限流约束。
       </div>
+      )}
     </div>
   );
 }

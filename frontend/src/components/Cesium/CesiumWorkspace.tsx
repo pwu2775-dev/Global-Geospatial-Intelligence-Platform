@@ -1,4 +1,5 @@
 import SolarHost from "../Space/SolarHost";
+import LaunchAnalyticsHost from "../Space/LaunchAnalyticsHost";
 /** Cesium 三维工作区（原型）：与 MapWorkspace 互斥，由 App 按 engineStore 懒加载。 */
 
 import "./cesiumBase"; // 必须先于 cesium：设置 CESIUM_BASE_URL
@@ -273,6 +274,7 @@ export default function CesiumWorkspace() {
       <div style={{ width: "100vw", height: "100vh", overflow: "hidden", position: "relative", background: "var(--bg-0)" }}>
         <Header />
         <SolarHost />
+        <LaunchAnalyticsHost />
         <div ref={setContainer} style={{ position: "absolute", inset: 0 }} />
 
         <ErrorBoundary variant="layers" label="Cesium 图层">
