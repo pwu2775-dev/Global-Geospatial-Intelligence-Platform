@@ -285,6 +285,22 @@ DATASETS: dict[str, DatasetSpec] = {
             "CC BY 4.0（GBIF 数据集许可，DOI 10.15468/0qnb58）；IUCN 原始数据使用须遵其条款",
             "iucn-redlist-gbif.zip", 20.2,
         ),
+        # ── 航天 ──────────────────────────────────────────────────────────────
+        # 历史发射档案：面板内置一份出厂快照（app/data/space/），在这里下载/更新后
+        # 服务层优先读这份本地副本，并按文件 mtime 热切换；删除后自动回退内置快照。
+        # 上游提供 ETag/Last-Modified，「检查更新」走标准流程即可判断是否有新发射。
+        DatasetSpec(
+            "space-launch-archive", "全球历史发射档案（1957 至今）", "space",
+            "1957 年斯普特尼克至今的全部轨道/载人亚轨道发射，一行一次，含发射场与工位、"
+            "火箭、运营方、任务、轨道、结果、COSPAR 编号及维基/直播链接；供航天面板"
+            "「历史档案」按发射场与年代检索。面板已内置出厂快照，本项下载后以本地副本为准"
+            "（可检查上游更新并重新下载），删除后自动回退内置快照。低频更新即可。",
+            "mcval.org / Zenodo — Launches and the satellites they carried",
+            "https://mcval.org/launches/data/launches.csv",
+            "CC BY 4.0，引用 McVal / Zenodo；整合 Launch Library 2、CelesTrak SATCAT、"
+            "Jonathan McDowell GCAT（CC-BY）与 Wikidata",
+            "launch_archive.csv", 1.8,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。
@@ -635,6 +651,18 @@ def list_datasets() -> list[dict]:
     return [_dataset(dataset_id) for dataset_id in DATASETS]
 
 
+def _etag_identity(value: str | None) -> str | None:
+    """ETag 归一化后比较：同一份资源在 GET 里可能是弱 ETag（W/"abc"），
+    HEAD 里却是强 ETag（"abc"），直接字符串比较会把"没更新"误报成"有更新"。
+    mcval.org 的发射档案 CSV 就是这种（Vercel 缓存），故统一去掉 W/ 与引号。"""
+    if not value:
+        return None
+    v = value.strip()
+    if v.startswith("W/"):
+        v = v[2:].strip()
+    return v.strip('"')
+
+
 async def check_update(dataset_id: str) -> dict:
     item = require_downloadable(dataset_id)
     meta = read_meta(dataset_id) or {}
@@ -651,7 +679,8 @@ async def check_update(dataset_id: str) -> dict:
         else:
             etag, modified, length = response.headers.get("etag"), response.headers.get("last-modified"), response.headers.get("content-length")
             if meta.get("etag") and etag:
-                result, reason = etag != meta["etag"], "ETag 比较"
+                result = _etag_identity(etag) != _etag_identity(meta["etag"])
+                reason = "ETag 比较（已归一化强弱标记）"
             elif meta.get("last_modified") and modified:
                 result, reason = modified != meta["last_modified"], "Last-Modified 比较"
             elif (meta.get("source_size_bytes") or meta.get("size_bytes")) is not None and length and length.isdigit():

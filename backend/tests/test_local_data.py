@@ -53,6 +53,30 @@ async def test_check_update_blames_itself_not_upstream_when_never_downloaded(mon
 
 
 @pytest.mark.asyncio
+async def test_check_update_normalizes_weak_vs_strong_etag(monkeypatch, tmp_path):
+    """GET 写入弱 ETag、HEAD 返回强 ETag 时不能误报「有更新」。
+
+    实测 mcval.org 发射档案 CSV：下载响应 W/"9e6f…"，HEAD 响应 "9e6f…"。
+    """
+    monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
+    (tmp_path / "co2.txt").write_text("x", encoding="utf-8")
+    local_data.write_meta("co2", {"etag": 'W/"abc"', "size_bytes": 1})
+    client = httpx.AsyncClient
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={"etag": '"abc"', "content-length": "1"}))
+    monkeypatch.setattr(local_data.httpx, "AsyncClient", lambda **kw: client(transport=transport, **kw))
+    result = await local_data.check_update("co2")
+    assert result["update_available"] is False
+    assert "ETag" in result["reason"]
+
+    local_data.write_meta("co2", {"etag": 'W/"abc"', "size_bytes": 1})
+    transport2 = httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={"etag": '"def"', "content-length": "1"}))
+    monkeypatch.setattr(local_data.httpx, "AsyncClient", lambda **kw: client(transport=transport2, **kw))
+    assert (await local_data.check_update("co2"))["update_available"] is True
+
+
+@pytest.mark.asyncio
 async def test_background_download_deduplicates(monkeypatch, tmp_path):
     monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
     async def slow(_):

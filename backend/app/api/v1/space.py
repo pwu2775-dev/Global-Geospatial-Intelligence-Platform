@@ -293,4 +293,7 @@ async def launch_site_logo(file: str = Query(description="Commons 文件名（�
 
 
 from app.api.v1.solar import router as solar_router
+from app.api.v1.space_archive import router as launch_archive_router
 router.include_router(solar_router)
+# 历史发射档案（本地静态快照，零外部请求）：/space/launch-archive[/sites]
+router.include_router(launch_archive_router)
