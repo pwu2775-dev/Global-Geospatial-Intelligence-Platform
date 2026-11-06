@@ -74,6 +74,32 @@ const DEFS: ThemeDef[] = [
 export const INFRA_EXTRA_PICK_LAYERS = DEFS.flatMap((d) => d.pick);
 const POPUP_OWNER = "infra-extra";
 
+// ── 弹窗文案表：按真实瓦片属性键整理（实测 OpenInfraMap 瓦片 schema，2026-11）──
+// 可点击图层 → 中文类别
+const PICK_CAT: Record<string, string> = {
+  "oim-petro-pipe": "油气管道",
+  "oim-petro-well": "油井/油气设施",
+  "oim-tel-line": "通信线路",
+  "oim-tel-dc": "通信设施/数据中心",
+  "oim-water-line": "供水/排水管网",
+  "oim-water-pt": "水库/水塘设施",
+};
+const LOC_ZH: Record<string, string> = {
+  underground: "地下", underwater: "水下", above_ground: "地面",
+};
+const SUB_ZH: Record<string, string> = {
+  water: "水", gas: "燃气", oil: "石油", petroleum: "石油",
+  sewage: "污水", hot_water: "热水", steam: "蒸汽",
+};
+const TYPE_ZH: Record<string, string> = {
+  reservoir: "水库/水塘", exchange: "电话交换局", pipeline: "管道",
+  tank: "储罐", manhole: "检修井", valve: "阀门", well: "井",
+};
+const USE_ZH: Record<string, string> = {
+  transmission: "输送干线", distribution: "配送网", supply: "供水",
+  discharge: "排放", abstraction: "取水",
+};
+
 export default function InfraExtraLayers() {
   const map = useMap();
   const activeIds = useMapStore((s) => s.activeLayerIds);
@@ -111,11 +137,29 @@ export default function InfraExtraLayers() {
       if (!layers.length) return;
       const feats = map.queryRenderedFeatures(boxAround(e.point, 5), { layers });
       if (!feats.length) return;
-      const p = feats[0].properties as any;
-      const rows = ["operator", "owner", "material", "usage", "substance", "voltage", "capacity"]
-        .filter((k) => p[k]).map((k) => row(k, p[k])).join("");
+      const f = feats[0];
+      const p = f.properties as any;
+      // 类别按被点中的图层（而非固定文案）；名称缺失时用类别兜底——
+      // OpenInfraMap 不少要素（水库/信号塔等）只有类别没有名字。
+      const cat = PICK_CAT[f.layer.id] ?? "基础设施";
+      const title = p.name || p.name_zh || p.name_en || cat;
+      const rows = [
+        ["类别", cat],
+        ["运营方", p.operator],
+        ["名称(英文)", p.name_en && p.name_en !== p.name ? p.name_en : null],
+        ["敷设方式", LOC_ZH[p.location] ?? p.location],
+        ["介质", SUB_ZH[p.substance] ?? p.substance],
+        ["类型", TYPE_ZH[p.type] ?? p.type],
+        ["用途", USE_ZH[p.usage] ?? p.usage],
+        ["口径", p.diameter ? `${p.diameter} mm` : null],
+      ].filter(([, v]) => v !== undefined && v !== null && v !== "")
+        .map(([k, v]) => row(k, String(v))).join("");
+      // 属性极少的要素（如只有 type=reservoir 的水塘点）如实说明，而非空弹窗
+      const emptyNote = rows
+        ? ""
+        : `<div style="font-size:10px;color:var(--text-3);margin-top:4px">OSM 中该要素未标注更多属性（仅位置与类别）。</div>`;
       showSharedPopup(map, e.lngLat,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name || "基础设施")}</div>${rows}<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(title)}</div>${rows}${emptyNote}<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`,
         POPUP_OWNER, { offset: 8, maxWidth: "260px" });
     };
     map.on("click", onClick);
