@@ -60,7 +60,10 @@ vi.mock("maplibre-gl", () => {
       Map: FakeMap,
       NavigationControl: class {},
       AttributionControl: class {},
+      // protomaps.ts 在模块加载时注册 pmtiles 协议，缺这个 mock 会让整个测试文件加载失败
+      addProtocol: vi.fn(),
     },
+    addProtocol: vi.fn(),
   };
 });
 

@@ -48,6 +48,17 @@ function firstSymbolId(map: maplibregl.Map): string | undefined {
   return undefined;
 }
 
+/** 找现存的 maptiler v3 矢量源（主底图 maptiler_planet 就用它），供 aero 图层复用。 */
+function maptilerV3SourceId(map: maplibregl.Map): string | null {
+  try {
+    for (const [id, s] of Object.entries(map.getStyle().sources ?? {})) {
+      const u = (s as any)?.url as string | undefined;
+      if ((s as any)?.type === "vector" && u && u.includes("/tiles/v3/tiles.json")) return id;
+    }
+  } catch { /* 样式未就绪 */ }
+  return null;
+}
+
 export default function AirportsLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("infrastructure-airports"));
@@ -150,27 +161,31 @@ export default function AirportsLayer() {
     const wantAero = want && !!aeroKey;
     if (wantAero && !map.getLayer(AERO_RUNWAY)) {
       try {
-        if (!map.getSource(AERO_SRC))
+        // 复用主底图的 maptiler v3 矢量源（同一份 tiles.json）。2026-11-09 实测发现
+        // 单独 addSource 会让整份星球瓦片在每个新视口被下载+解析两遍（矢量源缓存按源隔离）
+        const reuseId = maptilerV3SourceId(map);
+        const srcId = reuseId ?? AERO_SRC;
+        if (!reuseId && !map.getSource(AERO_SRC))
           map.addSource(AERO_SRC, { type: "vector", url: `https://api.maptiler.com/tiles/v3/tiles.json?key=${aeroKey}` });
         map.addLayer({
-          id: AERO_APRON, type: "fill", source: AERO_SRC, "source-layer": "aeroway", minzoom: 11,
+          id: AERO_APRON, type: "fill", source: srcId, "source-layer": "aeroway", minzoom: 11,
           filter: ["in", ["get", "class"], ["literal", ["apron", "helipad"]]],
           paint: { "fill-color": "#3a4452", "fill-opacity": 0.35 },
         } as any, before);
         map.addLayer({
-          id: AERO_TAXI, type: "line", source: AERO_SRC, "source-layer": "aeroway", minzoom: 12,
+          id: AERO_TAXI, type: "line", source: srcId, "source-layer": "aeroway", minzoom: 12,
           filter: ["==", ["get", "class"], "taxiway"],
           paint: { "line-color": "#6a7686", "line-opacity": 0.7,
             "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.6, 16, 3] },
         } as any, before);
         map.addLayer({
-          id: AERO_RUNWAY, type: "line", source: AERO_SRC, "source-layer": "aeroway", minzoom: 11,
+          id: AERO_RUNWAY, type: "line", source: srcId, "source-layer": "aeroway", minzoom: 11,
           filter: ["==", ["get", "class"], "runway"],
           paint: { "line-color": "#c8d4e0", "line-opacity": 0.85,
             "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1.4, 16, 9] },
         } as any, before);
         map.addLayer({
-          id: AERO_REF, type: "symbol", source: AERO_SRC, "source-layer": "aeroway", minzoom: 13,
+          id: AERO_REF, type: "symbol", source: srcId, "source-layer": "aeroway", minzoom: 13,
           filter: ["==", ["get", "class"], "runway"],
           layout: {
             "symbol-placement": "line", "text-field": ["get", "ref"],
@@ -181,6 +196,7 @@ export default function AirportsLayer() {
       } catch { /* */ }
     } else if (!wantAero && map.getLayer(AERO_RUNWAY)) {
       for (const id of [AERO_REF, AERO_RUNWAY, AERO_TAXI, AERO_APRON]) if (map.getLayer(id)) map.removeLayer(id);
+      // 只删自己新建的源；复用的主底图源绝不能动
       if (map.getSource(AERO_SRC)) map.removeSource(AERO_SRC);
     }
   }, [map]);

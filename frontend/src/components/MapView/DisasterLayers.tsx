@@ -22,6 +22,7 @@ import { countFeaturesInRings } from "../../utils/spatialAnalysis";
 import { layerStatus } from "../../store/layerStatusStore";
 import { hasForegroundFeatureAt } from "./foregroundClickLayers";
 import { styleReady } from "../../utils/styleReady";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-disaster";
 export const DISASTER_FILL = "ggip-disaster-fill";
@@ -142,7 +143,7 @@ export default function DisasterLayers() {
       },
     } as any);
     const source = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-    if (source) source.setData(dataRef.current.fc);
+    syncGeoJSONData(source, dataRef.current.fc);
   }, [map]);
 
   useReconcile(map, reconcile);

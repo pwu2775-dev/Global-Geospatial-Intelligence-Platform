@@ -16,6 +16,7 @@ import { esc } from "../../utils/html";
 import { showSharedPopup, getSharedPopupElement, closeSharedPopup } from "../../utils/sharedPopup";
 import { formatDD } from "../../utils/coordinateFormat";
 import { styleReady } from "../../utils/styleReady";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 export const PIN_SRC = "user-pins-src";
 export const PIN_DOT = "user-pins-dot";
@@ -41,6 +42,17 @@ export default function UserPinsLayer() {
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
 
+  // toGeoJSON 每次都新建对象，直接塞给 source 会让 MapLibre 每次都整源重切片
+  // （ensure() 挂在 reconcile 上，idle 一次就重推一次）。按 pins 引用缓存结果，
+  // 只有图钉真的变了才生成新对象。
+  const geoCache = useRef<{ pins: typeof pins; fc: ReturnType<typeof toGeoJSON> } | null>(null);
+  const geojsonOnce = () => {
+    if (!geoCache.current || geoCache.current.pins !== pinsRef.current) {
+      geoCache.current = { pins: pinsRef.current, fc: toGeoJSON(pinsRef.current) };
+    }
+    return geoCache.current.fc;
+  };
+
   const ensure = useCallback(() => {
     if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has(PIN_LAYER_ID);
@@ -53,10 +65,10 @@ export default function UserPinsLayer() {
       return;
     }
     if (map.getSource(PIN_SRC)) {
-      (map.getSource(PIN_SRC) as maplibregl.GeoJSONSource).setData(toGeoJSON(pinsRef.current));
+      syncGeoJSONData(map.getSource(PIN_SRC) as maplibregl.GeoJSONSource, geojsonOnce());
       return;
     }
-    map.addSource(PIN_SRC, { type: "geojson", data: toGeoJSON(pinsRef.current) });
+    map.addSource(PIN_SRC, { type: "geojson", data: geojsonOnce() });
     map.addLayer({
       id: PIN_DOT, type: "circle", source: PIN_SRC,
       paint: {

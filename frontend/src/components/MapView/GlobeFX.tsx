@@ -242,9 +242,16 @@ export default function GlobeFX() {
   useReconcile(map, addStars);
   useEffect(() => { addStars(); }, [advancedFx, addStars]);
 
-  // 闪烁需要持续重绘（MapLibre 自定义图层默认只在交互时重绘）；页面不可见时自动暂停
-  usePolling(() => { try { map?.triggerRepaint(); } catch { /* */ } }, 120,
-    { enabled: !!map && isGlobe && starfield && advancedFx, immediate: false });
+  // 闪烁需要持续重绘（MapLibre 自定义图层默认只在交互时重绘），但重绘不是免费的：
+  // 本机多图层（~250 style 图层）下单帧约 90ms，此前 120ms 一次等于空闲也吃掉
+  // 70%~90% 主线程。改为：拖拽/缩放期间不额外请求（地图本身每帧都在重绘），
+  // 静止时 400ms 一次（2.5Hz，星点闪烁依旧可见），空闲 CPU 降到约 1/3。
+  usePolling(() => {
+    try {
+      if (map?.isMoving()) return;
+      map?.triggerRepaint();
+    } catch { /* */ }
+  }, 400, { enabled: !!map && isGlobe && starfield && advancedFx, immediate: false });
 
   useEffect(() => {
     if (!map) return;

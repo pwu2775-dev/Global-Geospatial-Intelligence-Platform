@@ -57,9 +57,28 @@ export const FOREGROUND_CLICK_LAYERS: string[] = [
   ...NAV_PICK_LAYERS, WP_PT, "ggip-asteroid-aircraft", "ggip-asteroid-ship",
 ];
 
-/** 该屏幕坐标点是否已命中前景清单里的任一图层要素。 */
+/**
+ * 该屏幕坐标点是否已命中前景清单里的任一图层要素。
+ *
+ * 实测（2026-11-08）：这个清单有 65 个可见图层，单次查询 130–320ms；而一次点击会被
+ * 空域、天气预警、灾害等多个"底衬"图层各调一次——三次就 500ms 起步，点地图明显卡。
+ * 同一次点击里坐标不变、答案必然相同，所以按坐标做短时缓存（相机一动即失效）。
+ */
+const FOREGROUND_CACHE_TTL_MS = 400;
+const foregroundCache = new WeakMap<
+  maplibregl.Map,
+  { key: string; at: number; value: boolean }
+>();
+
 export function hasForegroundFeatureAt(map: maplibregl.Map, point: maplibregl.Point): boolean {
+  const key = `${Math.round(point.x)},${Math.round(point.y)}`;
+  const now = Date.now();
+  const cached = foregroundCache.get(map);
+  if (cached && cached.key === key && now - cached.at < FOREGROUND_CACHE_TTL_MS) {
+    return cached.value;
+  }
   const layers = FOREGROUND_CLICK_LAYERS.filter((id) => map.getLayer(id));
-  if (!layers.length) return false;
-  return map.queryRenderedFeatures(point, { layers }).length > 0;
+  const value = layers.length ? map.queryRenderedFeatures(point, { layers }).length > 0 : false;
+  foregroundCache.set(map, { key, at: now, value });
+  return value;
 }

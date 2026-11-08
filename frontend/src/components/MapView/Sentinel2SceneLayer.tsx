@@ -7,6 +7,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { useMapStore } from "../../store/mapStore";
 import { useSentinel2Store } from "../../store/sentinel2Store";
 import { styleReady } from "../../utils/styleReady";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-sentinel2-scenes";
 const FILL = "ggip-sentinel2-scenes-fill";
@@ -41,7 +42,7 @@ export default function Sentinel2SceneLayer() {
       paint: { "fill-color": "#5aaed6", "fill-opacity": 0.08 } } as any);
     if (!map.getLayer(LINE)) map.addLayer({ id: LINE, type: "line", source: SRC,
       paint: { "line-color": "#7bc8e8", "line-width": 1.4, "line-dasharray": [2, 2], "line-opacity": 0.9 } } as any);
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(dataRef.current.data);
+    syncGeoJSONData(map.getSource(SRC) as maplibregl.GeoJSONSource | undefined, dataRef.current.data);
   }, [map]);
 
   useReconcile(map, reconcile);

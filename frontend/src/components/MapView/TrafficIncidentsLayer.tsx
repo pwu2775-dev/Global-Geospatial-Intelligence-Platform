@@ -12,6 +12,7 @@ import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import type { TrafficIncident } from "../../types";
 import { styleReady } from "../../utils/styleReady";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-traffic-incidents";
 const POINTS = "ggip-traffic-incidents-points";
@@ -99,7 +100,7 @@ export default function TrafficIncidentsLayer() {
         "circle-stroke-width": 1,
       },
     } as any);
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(dataRef.current.data);
+    syncGeoJSONData(map.getSource(SRC) as maplibregl.GeoJSONSource | undefined, dataRef.current.data);
   }, [map]);
 
   useReconcile(map, reconcile);

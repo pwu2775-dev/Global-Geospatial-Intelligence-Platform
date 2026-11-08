@@ -22,6 +22,7 @@ import { esc } from "../../utils/html";
 import { showSharedPopup } from "../../utils/sharedPopup";
 import type { ReconPin } from "../../utils/reconPins";
 import { styleReady } from "../../utils/styleReady";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 export const RECON_SRC = "osint-recon-src";
 export const RECON_DOT = "osint-recon-dot";
@@ -57,6 +58,16 @@ export default function ReconLayers() {
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
 
+  // 同 UserPinsLayer：toGeoJSON 每次新建对象，必须按 pins 引用缓存，
+  // 否则 reconcile 每跑一次就整源重切片。
+  const geoCache = useRef<{ pins: typeof pins; fc: ReturnType<typeof toGeoJSON> } | null>(null);
+  const geojsonOnce = () => {
+    if (!geoCache.current || geoCache.current.pins !== pinsRef.current) {
+      geoCache.current = { pins: pinsRef.current, fc: toGeoJSON(pinsRef.current) };
+    }
+    return geoCache.current.fc;
+  };
+
   const ensure = useCallback(() => {
     if (!map || !styleReady(map)) return;
     const on = useMapStore.getState().activeLayerIds.has(RECON_LAYER_ID);
@@ -69,10 +80,10 @@ export default function ReconLayers() {
       return;
     }
     if (map.getSource(RECON_SRC)) {
-      (map.getSource(RECON_SRC) as maplibregl.GeoJSONSource).setData(toGeoJSON(pinsRef.current));
+      syncGeoJSONData(map.getSource(RECON_SRC) as maplibregl.GeoJSONSource, geojsonOnce());
       return;
     }
-    map.addSource(RECON_SRC, { type: "geojson", data: toGeoJSON(pinsRef.current) });
+    map.addSource(RECON_SRC, { type: "geojson", data: geojsonOnce() });
     map.addLayer({
       id: RECON_DOT, type: "circle", source: RECON_SRC,
       filter: ["==", ["get", "precision"], "city"],

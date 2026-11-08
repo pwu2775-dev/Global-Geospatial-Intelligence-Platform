@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import socket
 import time
+from collections import OrderedDict
 
 import httpx
 from fastapi import APIRouter, Query, Response
@@ -17,6 +20,117 @@ router = APIRouter(prefix="/map", tags=["map"])
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
 _cache: dict[str, tuple[float, object]] = {}
 _cloud_lock = asyncio.Lock()
+
+# ── 经后端代理的静态瓦片通用内存缓存（LRU） ────────────────────────────────────
+# 动机（2026-11-09 Firefox 实测）：天地图边界代理单瓦片 1–13s，且浏览器平移返回
+# 原处后 MapLibre 仍会重新请求，视口来回浏览的加载时间完全被上游摆布。
+# 服务端命中后直接回内存（<5ms）；瓦片内容几乎不变（边界/影像），命中走长 TTL，
+# 上游 404（确无此块，如深海区）走短 TTL 负缓存，防止反复打上游。502 不缓存。
+_TILE_CACHE: "OrderedDict[tuple, tuple[float, str, bytes, str]]" = OrderedDict()
+_TILE_CACHE_MAX_ENTRIES = 4096   # 单瓦片 15–60KB，装满约 100–250MB
+_TILE_CACHE_TTL_OK = 86400
+_TILE_CACHE_TTL_MISS = 300
+
+# ── 本地代理动态发现 ──────────────────────────────────────────────────────────
+# 2026-11-09 实测：本机必须经本地代理上网（直连 os error 10061），而代理软件重启后
+# 监听端口会变（env 里的 HTTP_PROXY 随进程启动时固化，会失效）——曾导致后端持续
+# 502"连接被拒"。策略：启动时优先环境变量、失效则扫描常见本地代理端口；上游连接
+# 失败时限频重扫并重建客户端；已缓存的瓦片在代理抖动期间"过期仍可用"兜底。
+_PROXY_CANDIDATE_PORTS = (7897, 7890, 10809, 10808, 45600, 33210)
+
+
+def _tcp_open(host: str, port: int, timeout: float = 0.3) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _resolve_local_proxy() -> str | None:
+    """找到一个当前活着的本地代理（env 优先，其次常见端口扫描）；找不到返回 None。"""
+    from urllib.parse import urlsplit
+    envp = (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+            or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy"))
+    cands: list[str] = []
+    if envp:
+        cands.append(envp.rstrip("/"))
+    cands += [f"http://127.0.0.1:{p}" for p in _PROXY_CANDIDATE_PORTS]
+    for c in cands:
+        try:
+            s = urlsplit(c)
+            if s.hostname and s.port and _tcp_open(s.hostname, s.port):
+                return c
+        except (ValueError, OSError):
+            continue
+    return None
+
+
+def _build_tile_http(proxy: str | None) -> httpx.AsyncClient:
+    mounts = {"all://": httpx.AsyncHTTPTransport(proxy=proxy)} if proxy else None
+    client = httpx.AsyncClient(timeout=15, follow_redirects=True, trust_env=False,
+                               mounts=mounts, limits=httpx.Limits(max_connections=48))
+    client._ggip_proxy = proxy  # type: ignore[attr-defined]
+    return client
+
+
+_TILE_HTTP = _build_tile_http(_resolve_local_proxy())
+_TILE_HTTP_LAST_REBUILD = 0.0
+
+
+def _on_tile_upstream_connect_error() -> None:
+    """上游连接失败（多半是本地代理端口变了）：限频重扫代理并重建客户端。"""
+    global _TILE_HTTP, _TILE_HTTP_LAST_REBUILD
+    now = time.time()
+    if now - _TILE_HTTP_LAST_REBUILD < 30:
+        return
+    _TILE_HTTP_LAST_REBUILD = now
+    old, old_proxy = _TILE_HTTP, getattr(_TILE_HTTP, "_ggip_proxy", None)
+    proxy = _resolve_local_proxy()
+    if proxy == old_proxy and not old.is_closed:
+        return  # 端口没变，重建无意义
+    client = _build_tile_http(proxy)
+    _TILE_HTTP = client
+    if not old.is_closed:
+        asyncio.get_running_loop().create_task(old.aclose())
+
+
+def _tile_cache_get_stale(key: tuple):
+    """上游失联时的兜底：不做 TTL 检查，只要缓存里还有条目就返回。"""
+    ent = _TILE_CACHE.get(key)
+    if ent is None:
+        return None
+    _TILE_CACHE.move_to_end(key)
+    _, kind, content, ctype = ent
+    return kind, content, ctype
+
+
+def _tile_cache_get(key: tuple):
+    ent = _TILE_CACHE.get(key)
+    if ent is None:
+        return None
+    ts, kind, content, ctype = ent
+    ttl = _TILE_CACHE_TTL_OK if kind == "ok" else _TILE_CACHE_TTL_MISS
+    if time.time() - ts > ttl:
+        _TILE_CACHE.pop(key, None)
+        return None
+    _TILE_CACHE.move_to_end(key)
+    return kind, content, ctype
+
+
+def _tile_cache_put(key: tuple, kind: str, content: bytes, ctype: str) -> None:
+    _TILE_CACHE[key] = (time.time(), kind, content, ctype)
+    _TILE_CACHE.move_to_end(key)
+    while len(_TILE_CACHE) > _TILE_CACHE_MAX_ENTRIES:
+        _TILE_CACHE.popitem(last=False)
+
+
+def _tile_response(kind: str, content: bytes, ctype: str) -> Response:
+    """瓦片成功响应：带 Cache-Control + 缓存命中调试头（X-GGIP-TileCache）。
+    kind: ok=上游新取 / ok-hit=缓存命中 / stale=上游失联时回退过期缓存。"""
+    return Response(content=content, media_type=ctype,
+                    headers={"Cache-Control": "public, max-age=86400",
+                             "X-GGIP-TileCache": kind if kind in ("ok-hit", "stale") else "miss"})
 
 
 @router.get("/clouds")
@@ -105,16 +219,33 @@ async def bing_satellite_tile(z: int, x: int, y: int):
             status_code=404,
         )
     quad = _tile_to_quadkey(x, y, z)
+    ck = ("bing", quad)
+    hit = _tile_cache_get(ck)
+    if hit:
+        kind, content, ctype = hit
+        if kind == "ok":
+            return _tile_response("ok-hit", content, ctype)
+        return JSONResponse({"error": "upstream miss"}, status_code=404)
     sub = meta["subdomains"][int(quad[-1]) % len(meta["subdomains"])] if quad else meta["subdomains"][0]
     url = meta["template"].replace("{quadkey}", quad).replace("{subdomain}", sub).replace("{culture}", "zh-CN")
     try:
-        async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
-            r = await c.get(url)
-            if r.status_code != 200 or not r.content:
-                return JSONResponse({"error": "upstream miss"}, status_code=404)
-            return Response(content=r.content, media_type="image/jpeg",
-                            headers={"Cache-Control": "public, max-age=86400"})
+        r = await _TILE_HTTP.get(url)
+        if r.status_code != 200 or not r.content:
+            if r.status_code == 404:
+                _tile_cache_put(ck, "miss", b"", "")
+            return JSONResponse({"error": "upstream miss"}, status_code=404)
+        ctype = r.headers.get("content-type", "image/jpeg")
+        _tile_cache_put(ck, "ok", r.content, ctype)
+        return _tile_response("ok", r.content, ctype)
     except httpx.HTTPError:
+        # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
+        # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
+        _on_tile_upstream_connect_error()
+        stale = _tile_cache_get_stale(ck)
+        if stale:
+            kind, content, ctype = stale
+            if kind == "ok":
+                return _tile_response("stale", content, ctype)
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
 
 
@@ -159,6 +290,14 @@ async def traffic_flow_tile(z: int, x: int, y: int, type: str = "relative"):  # 
         if r is None or r.status_code != 200 or not r.content:
             return JSONResponse({"error": "upstream miss"}, status_code=404)
     except httpx.HTTPError:
+        # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
+        # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
+        _on_tile_upstream_connect_error()
+        stale = _tile_cache_get_stale(ck)
+        if stale:
+            kind, content, ctype = stale
+            if kind == "ok":
+                return _tile_response("stale", content, ctype)
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
     _cache[ck] = (now, r.content)
     return Response(content=r.content, media_type="application/x-protobuf",
@@ -283,6 +422,14 @@ async def tianditu_boundary_tile(z: int, x: int, y: int):
         )
     if not (1 <= z <= 18):
         return JSONResponse({"error": "zoom out of range"}, status_code=400)
+    # 缓存命中（含 404 负缓存）直接返回，不再碰上游
+    ck = ("tdt-ibo", z, x, y)
+    hit = _tile_cache_get(ck)
+    if hit:
+        kind, content, ctype = hit
+        if kind == "ok":
+            return _tile_response("ok-hit", content, ctype)
+        return JSONResponse({"error": "upstream miss"}, status_code=404)
     sub = (x + y) % 8  # t0-t7 任选，按坐标分散请求
     url = _TIANDITU_TILE_URL.format(sub=sub)
 
@@ -294,23 +441,33 @@ async def tianditu_boundary_tile(z: int, x: int, y: int):
         }
         # 天地图控制台创建的多是"浏览器端"密钥：服务端按 User-Agent 判断，非浏览器 UA 会被 403
         # （code 301012 "Key权限类型为:浏览器端，请使用浏览器访问"），所以这里必须带浏览器 UA。
-        async with httpx.AsyncClient(timeout=15, headers=_TIANDITU_HEADERS, follow_redirects=True) as c:
-            return await c.get(url, params=params)
+        # 共享连接池 + 直连（不走系统代理）：省 TCP 建连、避开代理软件抖动。
+        return await _TILE_HTTP.get(url, params=params, headers=_TIANDITU_HEADERS)
 
     try:
         r = await request_with_rotation("tianditu", _call)
         if r is None:
             return JSONResponse({"error": "upstream unreachable"}, status_code=502)
         if r.status_code == 404:
+            _tile_cache_put(ck, "miss", b"", "")
             return JSONResponse({"error": "upstream miss"}, status_code=404)  # 该块瓦片确实没有
         if r.status_code != 200 or not r.content or "json" in r.headers.get("content-type", ""):
             # 上游拒绝（密钥类型/白名单/额度/WAF）：带上原因返回 502，别再伪装成"没有这块瓦片"的 404，
             # 否则图层永远静默空白、日志里也看不出问题。
             return JSONResponse({"error": "upstream rejected", "status": r.status_code,
                                  "detail": r.text[:200]}, status_code=502)
-        return Response(content=r.content, media_type=r.headers.get("content-type", "image/png"),
-                        headers={"Cache-Control": "public, max-age=86400"})
+        ctype = r.headers.get("content-type", "image/png")
+        _tile_cache_put(ck, "ok", r.content, ctype)
+        return _tile_response("ok", r.content, ctype)
     except httpx.HTTPError:
+        # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
+        # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
+        _on_tile_upstream_connect_error()
+        stale = _tile_cache_get_stale(ck)
+        if stale:
+            kind, content, ctype = stale
+            if kind == "ok":
+                return _tile_response("stale", content, ctype)
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
 
 
@@ -331,6 +488,13 @@ async def _tianditu_sat_tile(z: int, x: int, y: int):
         )
     if not (1 <= z <= 18):
         return JSONResponse({"error": "zoom out of range"}, status_code=400)
+    ck = ("tdt-" + _TIANDITU_SAT_LAYER, z, x, y)
+    hit = _tile_cache_get(ck)
+    if hit:
+        kind, content, ctype = hit
+        if kind == "ok":
+            return _tile_response("ok-hit", content, ctype)
+        return JSONResponse({"error": "upstream miss"}, status_code=404)
     sub = (x + y) % 8
     url = f"http://t{sub}.tianditu.gov.cn/{_TIANDITU_SAT_LAYER}_w/wmts"
 
@@ -340,21 +504,30 @@ async def _tianditu_sat_tile(z: int, x: int, y: int):
             "LAYER": _TIANDITU_SAT_LAYER, "STYLE": "default", "TILEMATRIXSET": "w", "FORMAT": "tiles",
             "TILEMATRIX": z, "TILEROW": y, "TILECOL": x, "tk": tk,
         }
-        async with httpx.AsyncClient(timeout=15, headers=_TIANDITU_HEADERS, follow_redirects=True) as c:
-            return await c.get(url, params=params)
+        return await _TILE_HTTP.get(url, params=params, headers=_TIANDITU_HEADERS)
 
     try:
         r = await request_with_rotation("tianditu", _call)
         if r is None:
             return JSONResponse({"error": "upstream unreachable"}, status_code=502)
         if r.status_code == 404:
+            _tile_cache_put(ck, "miss", b"", "")
             return JSONResponse({"error": "upstream miss"}, status_code=404)
         if r.status_code != 200 or not r.content or "json" in r.headers.get("content-type", ""):
             return JSONResponse({"error": "upstream rejected", "status": r.status_code,
                                  "detail": r.text[:200]}, status_code=502)
-        return Response(content=r.content, media_type=r.headers.get("content-type", "image/jpeg"),
-                        headers={"Cache-Control": "public, max-age=86400"})
+        ctype = r.headers.get("content-type", "image/jpeg")
+        _tile_cache_put(ck, "ok", r.content, ctype)
+        return _tile_response("ok", r.content, ctype)
     except httpx.HTTPError:
+        # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
+        # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
+        _on_tile_upstream_connect_error()
+        stale = _tile_cache_get_stale(ck)
+        if stale:
+            kind, content, ctype = stale
+            if kind == "ok":
+                return _tile_response("stale", content, ctype)
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
 
 

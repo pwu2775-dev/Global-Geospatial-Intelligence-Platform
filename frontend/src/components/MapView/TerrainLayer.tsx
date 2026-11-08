@@ -7,7 +7,7 @@
  * - 等高线：MapTiler contours 矢量瓦片（需密钥）。
  */
 
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
@@ -72,6 +72,22 @@ export default function TerrainLayer() {
   const showTerrain  = useMapStore((s) => s.activeLayerIds.has("terrain-3d"));
   const showContours = useMapStore((s) => s.activeLayerIds.has("terrain-contours"));
 
+  // 两个 hillshade 覆盖同一片地形：3D 地形阴影（ggip-hillshade）存在时让 2D 晕渲让位。
+  // 依据（2026-11-09 冷启动实测）：同时开启时每次换缩放级 2D 晕渲要单独拉一整条 AWS DEM
+  // 瓦片金字塔（两级缩放 122 片，是全部瓦片流量的近一半），且每帧多一次全屏逐像素晕渲
+  // （~5-6ms）；3D 阴影已渲染同一片山地，叠加只会更黑。仅隐藏图层，关掉 3D 自动还原；
+  // 只开 2D 的用户完全不受影响。注意：MapLibre 对无可见图层的源不拉瓦片，让位即同时省流量。
+  const syncHillshadeMute = useCallback(() => {
+    if (!map) return;
+    try {
+      if (!map.getLayer(HS_LAYER)) return;
+      const wantMuted = !!map.getLayer(HILLSHADE_ID);
+      const cur = map.getLayoutProperty(HS_LAYER, "visibility") ?? "visible";
+      if (wantMuted && cur !== "none") map.setLayoutProperty(HS_LAYER, "visibility", "none");
+      if (!wantMuted && cur === "none") map.setLayoutProperty(HS_LAYER, "visibility", "visible");
+    } catch { /* 样式切换中 */ }
+  }, [map]);
+
   // ── 2D 地形阴影（晕渲）：增强海陆/山地层级感，默认开启 ───────────────────────
   useEffect(() => {
     if (!map) return;
@@ -94,12 +110,13 @@ export default function TerrainLayer() {
         if (map.getLayer(HS_LAYER)) map.removeLayer(HS_LAYER);
         if (map.getSource(HS_DEM_SRC)) map.removeSource(HS_DEM_SRC);
       }
+      syncHillshadeMute();
     };
     apply();
     map.on("styledata", apply);
     map.on("idle", apply);
     return () => { map.off("styledata", apply); map.off("idle", apply); };
-  }, [map, showHillshade]);
+  }, [map, showHillshade, syncHillshadeMute]);
 
   // ── 3D 地形 ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -143,6 +160,7 @@ export default function TerrainLayer() {
           }, firstSymbolId(map));
         }
         // 不强制改变视角：保留用户当前的正交/倾斜视角，可自行右键拖动倾斜查看立体地形
+        syncHillshadeMute();
       } else {
         if ((map as any).terrain) { try { map.setTerrain(null); } catch { /* */ } }
         if (map.getLayer(HILLSHADE_ID)) map.removeLayer(HILLSHADE_ID);
@@ -150,6 +168,7 @@ export default function TerrainLayer() {
           // keep source only if nothing else uses it; safe to remove here
           try { map.removeSource(DEM_SRC); } catch { /* */ }
         }
+        syncHillshadeMute();
       }
     };
 
@@ -161,7 +180,7 @@ export default function TerrainLayer() {
       map.off("styledata", apply); map.off("idle", apply); map.off("move", onMove);
       if (moveFrame !== null) cancelAnimationFrame(moveFrame);
     };
-  }, [map, showTerrain, showContours]);
+  }, [map, showTerrain, showContours, syncHillshadeMute]);
 
   // ── 等高线（MapTiler contours，数据仅在 zoom 9–14 存在）─────────────────────
   useEffect(() => {

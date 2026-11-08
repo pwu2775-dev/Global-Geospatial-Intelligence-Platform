@@ -8,6 +8,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import apiClient from "../../api/client";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { styleReady } from "../../utils/styleReady";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-traffic-signals";
 const POINTS = "ggip-traffic-signals-points";
@@ -48,7 +49,7 @@ export default function TrafficSignalsLayer() {
         "circle-opacity": 0.95,
       },
     } as any);
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(dataRef.current.fc);
+    syncGeoJSONData(map.getSource(SRC) as maplibregl.GeoJSONSource | undefined, dataRef.current.fc);
   }, [map]);
 
   useReconcile(map, reconcile);

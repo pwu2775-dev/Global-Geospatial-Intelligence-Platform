@@ -8,6 +8,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useVantorStore } from "../../store/vantorStore";
 import { bboxToPolygon } from "../../utils/vantorGeometry";
 import { styleReady } from "../../utils/styleReady";
+import { setPaintIfChanged, syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-vantor-events";
 const FILL = "ggip-vantor-events-fill";
@@ -50,12 +51,14 @@ export default function VantorEventLayer() {
       paint: selected
         ? { "line-color": "#ff9a3c", "line-width": 1.6, "line-opacity": 0.95 }
         : { "line-color": "#e8a355", "line-width": 1.2, "line-dasharray": [3, 2], "line-opacity": 0.6 } } as any);
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(dataRef.current.data);
-    map.setPaintProperty(FILL, "fill-opacity", selected ? 0.1 : 0.025);
-    map.setPaintProperty(LINE, "line-color", selected ? "#ff9a3c" : "#e8a355");
-    map.setPaintProperty(LINE, "line-width", selected ? 1.6 : 1.2);
-    map.setPaintProperty(LINE, "line-opacity", selected ? 0.95 : 0.6);
-    map.setPaintProperty(LINE, "line-dasharray", selected ? [1, 0] : [3, 2]);
+    // reconcile 每次 idle 都会跑：这里必须幂等（同数据不重推、样式未变不重设），
+    // 否则 setData/setPaintProperty 会触发 styledata → 再跑一轮，形成自激循环。
+    syncGeoJSONData(map.getSource(SRC) as maplibregl.GeoJSONSource | undefined, dataRef.current.data);
+    setPaintIfChanged(map, FILL, "fill-opacity", selected ? 0.1 : 0.025);
+    setPaintIfChanged(map, LINE, "line-color", selected ? "#ff9a3c" : "#e8a355");
+    setPaintIfChanged(map, LINE, "line-width", selected ? 1.6 : 1.2);
+    setPaintIfChanged(map, LINE, "line-opacity", selected ? 0.95 : 0.6);
+    setPaintIfChanged(map, LINE, "line-dasharray", selected ? [1, 0] : [3, 2]);
   }, [map]);
 
   useReconcile(map, reconcile);

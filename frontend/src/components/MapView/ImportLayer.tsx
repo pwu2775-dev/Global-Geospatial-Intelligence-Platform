@@ -15,6 +15,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { showSharedPopup, closeSharedPopup, isSharedPopupOwnedBy } from "../../utils/sharedPopup";
 import { esc } from "../../utils/html";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "user-import-src";
 const LAYERS = ["user-import-fill", "user-import-line", "user-import-outline", "user-import-point", "user-import-label"];
@@ -130,7 +131,7 @@ export default function ImportLayer() {
       return;
     }
     // 数据变化：只 setData，不重建图层结构
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(dataRef.current);
+    syncGeoJSONData(map.getSource(SRC) as maplibregl.GeoJSONSource | undefined, dataRef.current);
   }, [map]);
 
   // 图源数据更新（样式变化 / 显隐变化）也要反映；通过 reconcile 内的 setData 处理。

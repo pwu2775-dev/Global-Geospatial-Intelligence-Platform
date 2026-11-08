@@ -9,18 +9,22 @@ from app.config import settings
 
 
 def _mock_client(monkeypatch, handler):
-    real_async_client = httpx.AsyncClient
+    """替换模块级共享瓦片客户端为 MockTransport，并清空瓦片缓存防测试间串扰。
+
+    2026-11-09 起代理改为共享连接池客户端（map_api._TILE_HTTP，模块导入时创建），
+    旧的"patch httpx.AsyncClient 工厂"方式不再能拦截，须直接替换共享客户端实例。
+    """
     requests: list[httpx.Request] = []
 
     def recording_handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         return handler(request)
 
-    def client_factory(*args, **kwargs):
-        kwargs["transport"] = httpx.MockTransport(recording_handler)
-        return real_async_client(*args, **kwargs)
-
-    monkeypatch.setattr(map_api.httpx, "AsyncClient", client_factory)
+    monkeypatch.setattr(
+        map_api, "_TILE_HTTP",
+        httpx.AsyncClient(transport=httpx.MockTransport(recording_handler), timeout=15),
+    )
+    map_api._TILE_CACHE.clear()
     return requests
 
 

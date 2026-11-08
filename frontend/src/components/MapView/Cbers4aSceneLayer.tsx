@@ -7,6 +7,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { useMapStore } from "../../store/mapStore";
 import { useCbers4aStore } from "../../store/cbers4aStore";
 import { styleReady } from "../../utils/styleReady";
+import { syncGeoJSONData } from "../../utils/mapSourceSync";
 
 const SRC = "ggip-cbers4a-scenes";
 const FILL = "ggip-cbers4a-scenes-fill";
@@ -41,7 +42,7 @@ export default function Cbers4aSceneLayer() {
       paint: { "fill-color": "#4fd6a8", "fill-opacity": 0.08 } } as any);
     if (!map.getLayer(LINE)) map.addLayer({ id: LINE, type: "line", source: SRC,
       paint: { "line-color": "#7be8c8", "line-width": 1.4, "line-dasharray": [2, 2], "line-opacity": 0.9 } } as any);
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(dataRef.current.data);
+    syncGeoJSONData(map.getSource(SRC) as maplibregl.GeoJSONSource | undefined, dataRef.current.data);
   }, [map]);
 
   useReconcile(map, reconcile);
