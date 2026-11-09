@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import SolarOpenButton from "./SolarOpenButton";
 import LaunchAnalyticsOpenButton from "./LaunchAnalyticsOpenButton";
+import AstroOpenButton from "./AstroOpenButton";
 import LaunchSites from "./LaunchSites";
 import SpaceOrgs from "./SpaceOrgs";
 import ResearchSites from "./ResearchSites";
@@ -138,6 +139,8 @@ export default function SpacePanel() {
     <div style={{ fontSize: 12 }}>
       <SolarOpenButton />
       <LaunchAnalyticsOpenButton />
+      {/* 天文观测工作台：与上面两个工作台同款入口，浮窗由 AstroHost 全局挂载 */}
+      <AstroOpenButton />
       {kind !== "archive" && (
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
         航天发射事件时间线（Launch Library 2），点击列表项定位到发射台并查看任务详情/图片；

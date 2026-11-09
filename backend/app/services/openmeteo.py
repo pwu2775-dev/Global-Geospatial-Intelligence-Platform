@@ -63,6 +63,10 @@ class WeatherData:
     is_forecast: bool = False
     forecast_hours: int | None = None
     observation_time: datetime | None = None
+    # 时区=auto 时 Open-Meteo 返回的地点 UTC 偏移秒数：hourly.time 是「地点本地」
+    # 墙钟字符串，前端本地历算（晨昏蒙影/暗窗）是浏览器本地时间，二者对齐
+    # （如天文暗窗内的夜间均云量）需要这个偏移量。
+    utc_offset_seconds: int | None = None
     hourly: list[dict] = field(default_factory=list)
     daily: list[dict] = field(default_factory=list)
 
@@ -208,6 +212,7 @@ class OpenMeteoClient:
                 is_forecast=forecast_hours > 0,
                 forecast_hours=forecast_hours,
                 observation_time=datetime.now(timezone.utc),
+                utc_offset_seconds=data.get("utc_offset_seconds"),
                 hourly=hourly_list,
                 daily=daily_list,
             )

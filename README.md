@@ -497,6 +497,33 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   点击展开简介/关键参数/使用机构，地面设施附台址当地时间与天气并可定位台址，
   在轨望远镜无地面位置不定位、详情提供「发射场详情」按钮跳转到发射它的
   发射场卡片详情
+- **航天「天文观测工作台」**（浮窗）：**与「太阳与空间天气」「航天发射统计与分析」同款顶部
+  入口按钮 + 独立浮窗**，由 `AstroHost` 挂在 Map/Cesium 工作区，浮窗不随侧栏标签卸载；
+  入口按钮可指定直接落到某个分区。把项目里原本分散的天文/夜空能力汇总到一处，不新增第三方
+  数据源；**观星天气修正**复用 `/weather/forecast` 已请求的逐小时云量与 Air Quality 沙尘
+  （`utc_offset_seconds` 供前端把地点本地小时与浏览器本地历算的暗窗精确对齐），零配置零新上游。
+  四个分区：① **今日天象**——MET Norway Sunrise 3.0 官方日月事件表（日出/日落/
+  太阳中天与子夜/月出/月落/月亮中天与下中天的时间、方位、高度、可见性，JPL DE405
+  星历月相角）、本地晨昏蒙影表（民用/航海/天文）、光污染等级与 Bortle 估算、
+  观星指数（计入今晚暗窗内夜间均云量天气因子）与今晚天文暗窗、沙尘透明度参考；
+  ② **行星天象**——`/space/astro/planets` 用**本地 JPL DE440 星历（skyfield 离线计算，
+  零网络免密钥，NASA/JPL 官方精度、公有领域）**给出水星~冥王星 + 日月的视赤经赤纬
+  （of-date）、地平高度方位、相位角/照亮比、Müller 近似视星等、距地距离与星下点；
+  KPI（当前可见/最高/最亮）+ 表格按高度排序 + 点击行飞往星下点 + CSV 导出；
+  星历文件（119MB，公有领域）在「本地数据」页「航天」分组登记为
+  **「JPL DE440 行星星历（1849–2150）」**，支持下载/检查更新/删除（下载自 JPL NAIF，
+  静态归档基本不会更新；下载后立即生效无需重启，删除前自动释放星历句柄）；缺失时
+  分区优雅降级为放置提示；本机这颗星历缺火星~冥王星的体心段，自动以系统质心
+  口径兜底并在表格标注「质心」（对找星/观测无影响）；③ **时序统计**——未来 7/14/30 天逐日日出日落、日长、
+  天文昏影终/晨影始、暗窗时长、夜间均云量（暗窗内 Open-Meteo 逐小时均值，仅覆盖 168 小时内的夜）、月照与月相时间表
+  （本地历算生成），配月照曲线、平均/最长暗窗、**宜观星夜晚**（有暗窗 ∩ 月照 ≤25% ∩
+  云量 ≤30%，逐日表整行高亮）与新月窗口统计、长表 CSV 导出（表格与 CSV 同源，缺失导出为空不补零）；
+  ④ **台址光污染**——`/space/astro/light-pollution/sites` 并发采样 33 个地面天文台/
+  射电与深空网台址（清单与地图「射电望远镜/天文台」图层、航天面板「科研」分区同源），
+  按亮度排序、按等级分布统计、按类型筛选、点击定位台址并导出 CSV；单台址失败独立
+  标记 `available=false`、绝不补 0。表格/KPI/图表/CSV 全部复用项目工作台标准
+  （`.la-events` 表头吸顶与 tabular-nums、`--ut-*` 配色、MacroTrendChart 手写 SVG、
+  downloadCsv），零第三方图表库
 - 天文台、极地科考站、射电研究站
 
 **灾害与事件推演（模拟）**——独立「模拟」侧栏面板，对假设事件做后果建模：在地图上选取
@@ -834,7 +861,7 @@ Copy-Item .env.example .env
 | 城市热环境 | `/api/v1/urban-thermal` | `/inputs?lat=&lon=&radius_km=&date=` 或 `?bbox=w,s,e,n`（手动选区，二选一；免密钥，拼装土地利用/OSM/气象/海温/DEM 真实输入；冷启动可能需 30–60 秒） |
 | 全球气候 | `/api/v1/climate` | `/overview`（CO2/CH4/N2O、全球温度距平、ERA5 气温、OISST 海温、北极海冰、海洋热含量、全球排放；海平面暂无可靠源，如实标注）、`/series/{id}`、`/emissions/top`、`/air-quality`（40 城 PM2.5/US AQI，Open-Meteo CAMS 模式值）；数据首次访问时缓存到 `backend/data/local/` |
 | 历史台风 | `/api/v1/typhoons/history` | `/status` `/search` `/seasons` `/{sid}`；数据为 NOAA IBTrACS v04r01 1980 年至今（约 4800 个风暴），需先在「本地数据」标签下载并构建本地索引（约 144 MB，构建后约 35 MB） |
-| 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`，含 `space` 组的全球历史发射档案）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag，强弱 ETag 归一化后比较；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
+| 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`，含 `space` 组的全球历史发射档案与 JPL DE440 行星星历——后者 119MB 静态归档，删除前自动释放 skyfield 星历句柄，下载后行星天象分区立即生效）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag，强弱 ETag 归一化后比较；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
 | 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存）、`/sounding`（模式探空 Skew-T：地面 + 19 个标准等压面的温度/露点/风速风向剖面，Open-Meteo Forecast API，按经纬度缓存 30 分钟）、`/sources/compare?lat=&lon=`（**多源实况校验**：并发返回 Open-Meteo、MET Norway / Yr（免密钥）、OpenWeatherMap One Call 3.0、和风天气 QWeather 四家归一化读数与温度偏差；单源失败/未配密钥不影响其余源，端点始终 200；缓存 10 分钟，MET Norway 另遵守上游 `Expires` 不提前重取）。另提供 `/alerts?lat=&lon=`（**官方气象预警**：Open-Meteo 明确不提供预警，此端点并发聚合 OpenWeatherMap One Call `alerts` 与和风「实时天气预警 v1」；旧版 v7 预警 2026-10-01 已停服，新接口需 JWT + 专属 API Host；端点始终 200，无预警/未配密钥/单源失败均返回空列表）与 `/astronomy?lat=&lon=&date=&offset=`（**官方日月事件**：MET Norway Sunrise 3.0 免密钥，月出月落与方位角、月亮中天高度、JPL 星历月相角、太阳中天/子夜，补本地近似历算之缺；CC BY 4.0 / NLOD，按官方要求缓存 3 小时）。Open-Meteo 整体不可用时 `/current` 按 OWM → 和风 → MET Norway 顺序兜底（MET Norway 免密钥，零配置也能顶上），`source` 字段标明真实来源 |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索）、`/tile/tianditu-boundary/{z}/{x}/{y}.png`（天地图官方边界注记）、`/tile/tianditu-satellite/{z}/{x}/{y}.jpg`（天地图卫星影像，国内 GCJ-02 加偏） |
 | 地点 | `/api/v1/places` | 地名搜索（`/search` 单源 Nominatim / `/search-all` 多源聚合：Nominatim+Photon+GeoNames+OpenCage）、逆地理编码、附近 POI、`/navaids`（OurAirports 导航设施检索，VOR/DME/NDB/TACAN）、`/navaids.geojson`（全球约 1.1 万导航台/信标 GeoJSON 地图图层）、`/waypoints.geojson`（美国航路航点约 3.2 万，FAA CIFP，需先在「本地数据」下载） |
@@ -847,7 +874,7 @@ Copy-Item .env.example .env
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对）；`/threat/kev`（**CISA 已知被利用漏洞**目录：概览统计 + 按 dateAdded 降序条目，含勒索关联/法证/修复截止标记，`days`/`limit` 过滤）、`/threat/recent`（**NVD 最近 N 天新发布 CVE**，`days`/`limit`/`severity`，免密钥限流 5 次/30s、配 NVD_API_KEY 解除） |
-| 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件；`/launch-archive` 历史发射档案（本地静态快照，按发射场/年代/结果/关键词检索）与 `/launch-archive/sites` 发射场汇总；`/solar/realtime` 主用探测器太阳风/磁场、`/solar/history` 历年 OMNI 与高速区间、`/solar/events` 分月读取年度太阳事件目录、`/solar/cycle` 黑子/F10.7、`/solar/irradiance` 点位历史日总辐照 |
+| 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件；`/launch-archive` 历史发射档案（本地静态快照，按发射场/年代/结果/关键词检索）与 `/launch-archive/sites` 发射场汇总；`/solar/realtime` 主用探测器太阳风/磁场、`/solar/history` 历年 OMNI 与高速区间、`/solar/events` 分月读取年度太阳事件目录、`/solar/cycle` 黑子/F10.7、`/solar/irradiance` 点位历史日总辐照；`/astro/light-pollution/sites` 全球 33 个地面天文科研台址的光污染批量统计（按类型筛选、暗→亮排序、分级分布、6 小时缓存，复用 `/weather/light-pollution` 单点采样口径）；`/astro/planets` 行星视位置（本地 JPL DE440 星历 + skyfield 离线计算，观测者视角视赤经赤纬/高度方位/相位/照亮比/Müller 近似视星等/星下点，零网络免密钥，星历缺失时优雅 503） |
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` `/utility` `/asteroid` 八类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、42 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |

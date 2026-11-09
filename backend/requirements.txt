@@ -37,3 +37,7 @@ scipy>=1.11.0
 # 证书解析（recon.py 的 SSL 查询在模块顶层 import cryptography——
 # 缺它整个 API 都起不来，而此前漏了声明，按本文件全新安装后 uvicorn 直接失败）
 cryptography>=42.0.0
+
+# 行星天象（space_astro.py）：本地 JPL DE440 星历视位置计算
+# 星历文件 backend/data/ephemeris/de440.bsp 不入 git，缺失时 /space/astro/planets 优雅降级
+skyfield>=1.45

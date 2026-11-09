@@ -383,6 +383,9 @@ async def get_weather_forecast(
         city_name=wd.city_name,
         hourly=wd.hourly,
         daily=wd.daily,
+        # hourly.time 为地点本地墙钟（timezone=auto）；前端把本地历算的暗窗对齐到
+        # 这些小时上算夜间均云量，需要地点 − 浏览器的时区差
+        utc_offset_seconds=wd.utc_offset_seconds,
         generated_at=datetime.now(timezone.utc),
     )
 

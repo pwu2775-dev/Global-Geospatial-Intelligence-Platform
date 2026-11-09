@@ -301,6 +301,23 @@ DATASETS: dict[str, DatasetSpec] = {
             "Jonathan McDowell GCAT（CC-BY）与 Wikidata",
             "launch_archive.csv", 1.8,
         ),
+        # JPL DE440 行星星历：天文观测工作台「行星天象」的本地计算数据源。
+        # NASA/JPL 官方数值星历（公有领域），119MB，skyfield 离线读取——零网络、
+        # 免密钥、不受代理波动影响。DE440 是静态归档（发布后不再修订，"检查更新"
+        # 通常返回"无更新"属正常）；下载完成后 /space/astro/planets 立即生效，
+        # 无需重启；删除时后端会先释放星历句柄再删文件。
+        DatasetSpec(
+            "ephemeris-de440", "JPL DE440 行星星历（1849–2150）", "space",
+            "NASA/JPL 喷气推进实验室的官方行星星历 DE440：太阳系九大天体 + 地月的"
+            "高精度位置，供天文观测工作台「行星天象」离线计算视位置/高度方位/相位/"
+            "视星等。skyfield 读取，零网络免密钥。**119MB 大文件，NASA 服务器在国外，"
+            "首次下载请耐心等待**；文件为静态归档基本不会更新；下载后立即生效，"
+            "删除后行星分区回到「星历缺失」提示",
+            "NASA/JPL NAIF（Navigation and Ancillary Information Facility）",
+            "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440.bsp",
+            "美国联邦政府作品，公有领域（Public Domain）；引用 Jet Propulsion Laboratory DE440",
+            "de440.bsp", 114.2,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。
@@ -704,6 +721,10 @@ async def check_update(dataset_id: str) -> dict:
 def delete_dataset(dataset_id: str) -> dict:
     require_downloadable(dataset_id)
     before = _dataset(dataset_id)
+    if dataset_id == "ephemeris-de440":
+        # skyfield 的星历内核持有文件 mmap 句柄，不先卸载 Windows 上删不掉
+        from app.services import ephemeris
+        ephemeris.unload()
     local_path(dataset_id).unlink(missing_ok=True)
     meta_path(dataset_id).unlink(missing_ok=True)
     local_path(dataset_id).with_suffix(".csv").unlink(missing_ok=True)

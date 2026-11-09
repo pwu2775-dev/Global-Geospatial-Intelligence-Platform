@@ -22,10 +22,12 @@ export async function fetchCurrentWeather(
 export async function fetchWeatherForecast(
   lat: number,
   lon: number,
-  hours = 24
+  hours = 24,
+  signal?: AbortSignal,
 ): Promise<ForecastResponse> {
   const response = await apiClient.get<ForecastResponse>("/weather/forecast", {
     params: { lat, lon, hours },
+    signal,
   });
   return response.data;
 }

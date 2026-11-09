@@ -284,8 +284,10 @@ export interface ForecastResponse {
   latitude: number;
   longitude: number;
   city_name: string | null;
+  /** hourly.time 为该地点本地墙钟（timezone=auto），utc_offset_seconds 为其 UTC 偏移秒数 */
   hourly: Array<Record<string, unknown>>;
   daily: Array<Record<string, unknown>>;
+  utc_offset_seconds?: number | null;
   generated_at: string;
 }
 

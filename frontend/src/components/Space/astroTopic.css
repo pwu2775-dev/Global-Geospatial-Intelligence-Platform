@@ -1,0 +1,49 @@
+/* 航天「天文观测」浮窗工作台：沿用 Climate/Macro 的 --ut-* 图表令牌与 .la-events 表格标准。
+   浮窗自带尺寸，内容区自行滚动（同 .la-root / .la-scroll）；表格容器允许横向滚动。 */
+.at-root { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; overflow: auto; padding: 10px 12px; font-size: 11px; color: var(--ut-ink); }
+.at-toolbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.at-toolbar button, .at-toolbar select {
+  font-size: 10.5px; padding: 3px 7px; border: 1px solid var(--ut-grid); background: transparent;
+  color: var(--ut-ink2); cursor: pointer; border-radius: 2px;
+}
+.at-toolbar button[aria-pressed="true"] { background: var(--ut-grid); color: var(--ut-ink); border-color: var(--ut-axis); }
+.at-toolbar [role="tablist"] { flex: 1 1 100%; margin-bottom: 0; }
+.at-toolbar label { display: inline-flex; align-items: center; gap: 4px; color: var(--ut-muted); font-size: 10.5px; }
+
+.at-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
+.at-kpi { border: 1px solid var(--ut-grid); background: var(--ut-surface); padding: 6px 8px; min-width: 0; }
+.at-kpi-label { font-size: 9px; letter-spacing: .08em; color: var(--ut-muted); text-transform: uppercase; }
+.at-kpi-value { font-family: var(--font-mono); font-size: 15px; font-weight: 700; color: var(--ut-s1); line-height: 1.35; }
+.at-kpi-sub { font-size: 9px; color: var(--ut-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.at-section-title { font-size: 11px; font-weight: 700; color: var(--ut-ink); margin: 10px 0 5px; }
+.at-table-wrap { max-height: 420px; overflow: auto; border: 1px solid var(--ut-grid); }
+.at-table { width: 100%; border-collapse: collapse; font-size: 10px; font-variant-numeric: tabular-nums; }
+.at-table th {
+  position: sticky; top: 0; z-index: 1; background: var(--ut-surface); color: var(--ut-ink2);
+  text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--ut-axis); white-space: nowrap;
+}
+.at-table td { padding: 3px 6px; border-bottom: 1px solid var(--ut-grid); color: var(--ut-ink2); white-space: nowrap; }
+.at-table th.num, .at-table td.num { text-align: right; font-family: var(--font-mono); }
+.at-table tbody tr.at-clickable { cursor: pointer; }
+.at-table tbody tr.at-clickable:hover { background: var(--bg-active); }
+.at-table tbody tr.at-row-off td { color: var(--ut-muted); }
+/* 宜观星夜晚（新月 ∩ 暗窗云量 ≤30%）：整行淡绿底以示综合高亮 */
+.at-table tbody tr.at-row-good td { background: rgba(61, 145, 96, 0.13); }
+.at-table tbody tr.at-row-good td:first-child { color: var(--ut-s3); font-weight: 700; }
+.at-table .at-cell-dim { color: var(--ut-muted); }
+.at-table .at-cell-good { color: var(--ut-s3); }
+.at-table .at-cell-warn { color: var(--ut-s4); }
+.at-table .at-cell-bad { color: var(--ut-s2); }
+
+.at-chip { font-size: 9px; padding: 1px 5px; border: 1px solid var(--ut-grid); color: var(--ut-ink2); white-space: nowrap; }
+.at-bar { display: flex; height: 7px; border: 1px solid var(--ut-grid); overflow: hidden; }
+.at-bar > span { display: block; height: 100%; }
+.at-legend { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 9px; color: var(--ut-muted); margin-top: 4px; }
+.at-legend i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; }
+
+.at-empty { font-size: 10.5px; color: var(--ut-muted); padding: 10px 8px; border: 1px solid var(--ut-grid); line-height: 1.6; }
+.at-alert { font-size: 10.5px; color: var(--ut-s2); border: 1px solid var(--ut-axis); padding: 6px 8px; line-height: 1.6; }
+.at-note { font-size: 9px; color: var(--ut-muted); line-height: 1.65; }
+.at-foot { font-size: 9px; line-height: 1.6; color: var(--ut-muted); border-top: 1px solid var(--ut-grid); padding-top: 6px; margin-top: 4px; }
+.at-chart { border: 1px solid var(--ut-grid); background: var(--ut-surface); padding: 4px; min-height: 200px; }

@@ -39,6 +39,9 @@ class ForecastResponse(BaseModel):
     city_name: Optional[str] = None
     hourly: list[dict] = Field(default_factory=list)
     daily: list[dict] = Field(default_factory=list)
+    # hourly.time 所用地时区的 UTC 偏移秒数（timezone=auto）；供前端把浏览器本地
+    # 的天文暗窗对齐到地点本地的逐小时云量上。Open-Meteo 未返回时为 null。
+    utc_offset_seconds: Optional[int] = None
     generated_at: datetime
 
 
