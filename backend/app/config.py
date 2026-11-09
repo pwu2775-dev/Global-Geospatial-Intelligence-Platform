@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     # --- Optional API keys (free tiers; fill in .env to enable real data) ---
     # OpenWeatherMap: weather map raster tiles + current weather (1000 calls/day free)
     openweather_api_key: str = ""
+    # 和风天气 QWeather：专属 API Host（控制台「设置」）+ API Key / EdDSA JWT。
+    # 留空 Host 时回退公共 devapi.qweather.com（官方 2026 年起逐步停服）。
+    qweather_api_host: str = ""
+    qweather_api_key: str = ""
     # MapTiler: satellite / terrain / street basemaps (100k tiles/month free)
     maptiler_api_key: str = ""
     # AISStream.io: real-time ship AIS via WebSocket (free with key)

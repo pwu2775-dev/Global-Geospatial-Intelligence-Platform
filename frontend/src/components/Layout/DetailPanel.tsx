@@ -20,6 +20,8 @@ import { fmtUtcOffset } from "../../utils/timezoneFormat";
 import CoordCopyList from "../MapView/CoordCopyList";
 import { LocationPhotos } from "./OnlinePhotos";
 import AirportWeather from "./AirportWeather";
+import SourceCompare from "../Weather/SourceCompare";
+import WeatherAlerts from "../Weather/WeatherAlerts";
 import { useEngineStore } from "../../store/engineStore";
 
 const WX_ZH: Record<number, string> = {
@@ -905,6 +907,11 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
           <Row label="观测时间" value={observedAt(cur?.observation_time)} />
         </>
       )}
+
+      {/* 多源实况校验：默认折叠，点开才打上游（One Call 免费额度 1000 次/天） */}
+      <SourceCompare lat={lat} lon={lon} />
+      {/* 官方气象预警：Open-Meteo 不提供；无预警/未配密钥时整块隐藏 */}
+      <WeatherAlerts lat={lat} lon={lon} />
 
       {aqi != null && (
         <>

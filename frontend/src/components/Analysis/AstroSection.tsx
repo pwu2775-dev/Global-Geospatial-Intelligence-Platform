@@ -1,13 +1,18 @@
 /**
  * 分析面板——天文与光污染分析区块。
  * 以「当前视野中心」为分析对象：光污染等级（Black Marble 点位估算）+ 今晚
- * 晨昏蒙影暗窗时长 + 月相/月照（本地历算）→ 综合观星指数。
- * 视野移动（moveend 节流防抖）后自动重算；光污染端点后端有 30 天缓存。
+ * 晨昏蒙影暗窗时长 + 月相/月照（本地历算）→ 综合观星指数；另叠加 MET Norway
+ * Sunrise 3.0 的官方日月事件（月出月落、方位角、中天高度、JPL 星历月相角），
+ * 这些是本地近似历算无法提供的。视野移动（moveend 节流防抖）后自动重算。
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MoonStar } from "lucide-react";
 import apiClient from "../../api/client";
+import {
+  fetchAstronomy, localDateAndOffset,
+  type AstronomyResponse, type CelestialEvent,
+} from "../../api/astronomy";
 import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
 import {
@@ -32,6 +37,24 @@ function Kpi({ value, label }: { value: string; label: string }) {
   );
 }
 
+function AstroRow({ label, value }: { label: string; value: string | null }) {
+  if (!value) return null;
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, padding: "2px 0", gap: 8 }}>
+      <span style={{ color: "var(--text-3)", flexShrink: 0 }}>{label}</span>
+      <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)", textAlign: "right" }}>{value}</span>
+    </div>
+  );
+}
+
+/** MET 按请求的 UTC 偏移返回 ISO 时间，直接取墙上时钟 HH:mm 即为本地时间。 */
+function evtTime(e: CelestialEvent | null | undefined): string | null {
+  return e?.time ? e.time.slice(11, 16) : null;
+}
+function deg(v: number | null | undefined): string | null {
+  return v == null ? null : `${Math.round(v)}°`;
+}
+
 const BORTLE_STARGAZING: [number, string][] = [
   [3, "极优——银河细节肉眼可见"],
   [5, "良好——银河可见， faint 天体受影响"],
@@ -54,6 +77,7 @@ export default function AstroSection() {
   const [series] = useState(() => moonIlluminationSeries(new Date(), 30));
   const [phases, setPhases] = useState(() => nextMoonPhases(new Date(), 4));
   const [center, setCenter] = useState<{ lat: number; lon: number } | null>(null);
+  const [astro, setAstro] = useState<AstronomyResponse | null>(null);
 
   // 视野中心变化（含首次）→ 防抖 800ms 重算
   useEffect(() => {
@@ -77,6 +101,18 @@ export default function AstroSection() {
     setPhases(nextMoonPhases(new Date(), 4));
     loadLp(center.lat, center.lon);
   }, [center, loadLp]);
+
+  // 官方日月事件：免密钥，但按坐标+日期缓存 3 小时；失败静默隐藏，本地历算照常可用
+  useEffect(() => {
+    if (!center) return;
+    const controller = new AbortController();
+    const { date, offset } = localDateAndOffset();
+    setAstro(null);
+    fetchAstronomy(center.lat, center.lon, date, offset, controller.signal)
+      .then((v) => { if (!controller.signal.aborted && v.status !== "error") setAstro(v); })
+      .catch(() => { /* 整块隐藏 */ });
+    return () => controller.abort();
+  }, [center]);
 
   usePolling(() => {
     if (!center) return;
@@ -111,6 +147,10 @@ export default function AstroSection() {
     const minutes = dawn < dusk ? dawn + 1440 - dusk : dawn - dusk;
     return { dusk: tw.astroDusk, dawn: tw.astroDawn, hours: Math.round(minutes / 60 * 10) / 10 };
   }, [tw]);
+
+  const moonRiseSet = astro?.moon
+    ? [evtTime(astro.moon.moonrise), evtTime(astro.moon.moonset)].filter(Boolean).join(" / ") || null
+    : null;
 
   return (
     <div style={{ marginTop: 20 }}>
@@ -157,6 +197,47 @@ export default function AstroSection() {
         )}
       </div>
 
+      {astro?.moon && (
+        <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-3)", marginBottom: 5 }}>
+            <span>官方日月事件（MET Norway · JPL 星历）</span>
+            <span style={{ fontFamily: "var(--font-mono)" }}>{astro.date}</span>
+          </div>
+          <AstroRow label="月出 / 月落" value={moonRiseSet} />
+          <AstroRow
+            label="月出 / 月落方位"
+            value={[deg(astro.moon.moonrise?.azimuth), deg(astro.moon.moonset?.azimuth)].filter(Boolean).join(" / ") || null}
+          />
+          <AstroRow
+            label="官方月相"
+            value={astro.moon.phase_deg != null
+              ? `${astro.moon.phase_name || "—"} · ${Math.round(astro.moon.phase_deg)}°`
+              : null}
+          />
+          <AstroRow
+            label="月亮中天"
+            value={astro.moon.high_moon
+              ? `${evtTime(astro.moon.high_moon)}${astro.moon.high_moon.elevation != null ? ` · 高度 ${Math.round(astro.moon.high_moon.elevation)}°` : ""}${astro.moon.high_moon.visible === false ? " · 不可见" : ""}`
+              : null}
+          />
+          <AstroRow
+            label="太阳中天"
+            value={astro.sun?.solarnoon
+              ? `${evtTime(astro.sun.solarnoon)}${astro.sun.solarnoon.elevation != null ? ` · 高度 ${Math.round(astro.sun.solarnoon.elevation)}°` : ""}${astro.sun.solarnoon.visible === false ? " · 不可见" : ""}`
+              : null}
+          />
+          <AstroRow
+            label="日出 / 日落方位"
+            value={[deg(astro.sun?.sunrise?.azimuth), deg(astro.sun?.sunset?.azimuth)].filter(Boolean).join(" / ") || null}
+          />
+          {!moonRiseSet && <Hint text="今日无月出或月落（高纬地区或月球周期所致），属正常现象" />}
+          <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.5, marginTop: 5, borderTop: "1px solid var(--border-2)", paddingTop: 5 }}>
+            {astro.attribution}；时间按 {astro.offset} 显示，与上方本地近似历算口径不同，数值差异属正常
+            {astro.status === "partial" ? `；${astro.note}` : ""}
+          </div>
+        </div>
+      )}
+
       <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>未来 30 天月照曲线（%)</div>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 1, height: 34, border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "2px" }}>
         {series.map((p, i) => (
@@ -189,7 +270,7 @@ export default function AstroSection() {
       </div>
 
       <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
-        月相与晨昏蒙影为本地天文历算（±2 分钟级）；光污染为 Black Marble 2016 夜光估算。
+        月相与晨昏蒙影为本地天文历算（±2 分钟级）；官方日月事件来自 MET Norway Sunrise 3.0（CC BY 4.0 / NLOD）；光污染为 Black Marble 2016 夜光估算。
         {bortleNum != null && <div style={{ marginTop: 4 }}>{stargazingText(bortleNum)}</div>}
       </div>
     </div>

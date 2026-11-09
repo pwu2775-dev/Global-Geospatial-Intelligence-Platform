@@ -333,6 +333,17 @@ async def get_current_weather(
 
     wd = await openmeteo_client.get_forecast(lat, lon, forecast_hours=0)
     if wd is None:
+        # Open-Meteo 整体不可用：用已配置的 OpenWeatherMap One Call / 和风天气实况兜底。
+        # source 字段明确标注实际来源，绝不把第二方数据伪装成 Open-Meteo。
+        try:
+            from app.services import weather_sources
+            fallback = await weather_sources.fallback_current(lat, lon)
+        except Exception:  # noqa: BLE001 — 兜底失败仍按原有 503 语义
+            fallback = None
+        if fallback is not None:
+            return CurrentWeatherResponse(
+                **weather_sources.to_current_payload(fallback, lat, lon)
+            )
         raise HTTPException(status_code=503, detail="Unable to fetch weather data")
 
     return CurrentWeatherResponse(

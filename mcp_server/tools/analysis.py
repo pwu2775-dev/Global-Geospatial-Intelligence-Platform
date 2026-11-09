@@ -28,6 +28,13 @@ MAX_REPRESENTATIVE_ITEMS_PER_DOMAIN = 20
 # 风险列表超过此数后排序价值迅速递减，反而掩盖最接近的暴露要素。
 MAX_RISK_ITEMS = 50
 DEFAULT_SNAPSHOT_DOMAINS = ("hazards", "conflicts", "infrastructure", "movement", "weather")
+# 按点查询的聚合型端点：产不出 bbox 内要素，且可能消耗按次计费的额度（One Call
+# 每日 1000 次）。默认区域快照跳过；需要时用 ggip_get_weather(layer_id=..., lat=, lon=)
+# 显式调用。不要按 geometry=none 一刀切——GDACS 灾害、气旋、OONI 等虽无几何但
+# 本就是快照里的重要态势来源。
+SNAPSHOT_SKIP_LAYERS = frozenset({
+    "weather.sources_compare", "weather.alerts", "weather.astronomy",
+})
 FETCH_TOOLS = {
     "ggip_get_features",
     "ggip_get_conflicts",
@@ -495,7 +502,9 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             domain: [
                 layer
                 for layer in catalog.values()
-                if layer.get("domain") == domain and layer.get("tool") in FETCH_TOOLS
+                if layer.get("domain") == domain
+                and layer.get("tool") in FETCH_TOOLS
+                and layer.get("id") not in SNAPSHOT_SKIP_LAYERS
             ]
             for domain in selected_domains
         }

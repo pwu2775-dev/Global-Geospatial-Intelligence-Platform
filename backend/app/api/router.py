@@ -74,6 +74,8 @@ from app.api.v1.urban_thermal import router as urban_thermal_router
 from app.api.v1.weather_history import router as weather_history_router
 from app.api.v1.weather_sounding import router as weather_sounding_router
 from app.api.v1.weather import router as weather_router
+from app.api.v1.weather_sources import router as weather_sources_router
+from app.api.v1.weather_astronomy import router as weather_astronomy_router
 from app.api.v1.wildfire_simulation import router as wildfire_simulation_router
 from app.api.v1.utility_simulation import router as utility_simulation_router
 from app.api.v1.asteroid_simulation import router as asteroid_simulation_router
@@ -97,6 +99,8 @@ api_v1_router.include_router(forex_intraday_router)
 api_v1_router.include_router(macro_risks_router)
 api_v1_router.include_router(macro_organizations_router)
 api_v1_router.include_router(weather_router)
+api_v1_router.include_router(weather_sources_router)
+api_v1_router.include_router(weather_astronomy_router)
 api_v1_router.include_router(map_router)
 api_v1_router.include_router(models3d_router)
 api_v1_router.include_router(mcp_admin_router)

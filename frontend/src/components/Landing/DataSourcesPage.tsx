@@ -114,7 +114,9 @@ const CATEGORIES: SourceCategory[] = [
     icon: "weather", title: "气象与海洋",
     items: [
       { name: "Open-Meteo", note: "当前/预报/历史归档/海洋网格/空气质量/GloFAS 洪水/探空等压面，免密钥" },
-      { name: "OpenWeatherMap", note: "气象覆盖瓦片：云量/降水/温度/气压" },
+      { name: "MET Norway / Yr", note: "**Locationforecast 2.0**：全球约 9 天逐小时数值预报，CC BY 4.0 / NLOD **免密钥、可用于商用**；多源实况校验与「一个密钥都没配」时的自动兜底源。读数来自数值模式的当前时刻值、**非站点实测**，北欧精度最佳；按上游条款带识别 User-Agent、坐标截断到 4 位小数，并遵守 `Expires` 不提前重取。另用 **Sunrise 3.0** 为分析面板提供官方日月事件：月出月落与方位角、月亮中天高度、JPL 星历月相角、太阳中天/子夜——本地近似历算无法提供，免密钥" },
+      { name: "OpenWeatherMap", note: "**气象覆盖瓦片**：云量/降水/温度/气压；同一把密钥另供后端 One Call 3.0 做多源实况校验与故障时兜底，并取 **alerts 官方气象预警**（Open-Meteo 不提供预警数据；需在账户里单独订阅 One Call，每天 1000 次免费）" },
+      { name: "和风天气 QWeather", note: "多源实况校验与故障时兜底：**实时天气 v7**（温度/体感/湿度/风/气压/降水），国内直连、中国大陆数据质量好；需控制台的**专属 API Host** + API Key 或 EdDSA 签名 JWT，公共 devapi.qweather.com 仅兼容回退。另接 **实时天气预警 v1** 提供全球官方气象预警（旧版 v7 预警已于 2026-10-01 停服，新接口建议用 JWT）。各家观测时刻与模式口径不同，偏差属正常，界面只做对照不判定真值" },
       { name: "NOAA CO-OPS", note: "美国验潮站实时潮位与高低潮预测" },
       { name: "NOAA NDBC", note: "全球浮标/固定站/DART 海啸浮标实时站表与**现场实测**观测（风向/风速/波高/气压/海温等，约 10 分钟更新），免密钥；缺失字段标「—」，不补 0" },
       { name: "Argo 海洋剖面浮标", note: "全球约 4000 个自动浮标的**水下温度/盐度剖面**（经 EMODnet Physics ERDDAP 分发），免密钥。**浮标只在上浮阶段约每 10 天回传一次，有延迟；坐标非实时船位**" },

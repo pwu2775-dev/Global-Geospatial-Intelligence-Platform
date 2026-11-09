@@ -47,11 +47,21 @@ KEY_SOURCES: dict[str, KeySource] = {
     src.id: src
     for src in [
         KeySource(
-            "openweather", "OpenWeatherMap 气象瓦片",
+            "openweather", "OpenWeatherMap 气象瓦片 / One Call",
             (KeyField("api_key", "API Key"),),
             "https://openweathermap.org/api", ("openweather_api_key",),
-            "气象覆盖层真实瓦片（云/降水/温度/气压）。前端另有独立的 VITE_OPENWEATHER_API_KEY，"
-            "此处仅用于集中管理与测试，不影响前端构建时变量。",
+            "① 气象覆盖层真实瓦片（云/降水/温度/气压），前端另有独立的 VITE_OPENWEATHER_API_KEY；"
+            "② 后端复用同一把 key 调 One Call 3.0 做多源实况校验与故障兜底。注意 One Call 需要在账户里"
+            "单独订阅（每天 1000 次免费），瓦片 key 通过测试不代表 One Call 已开通。",
+        ),
+        KeySource(
+            "qweather", "和风天气 QWeather",
+            (KeyField("api_host", "专属 API Host"), KeyField("api_key", "API Key 或 JWT")),
+            "https://dev.qweather.com/docs/configuration/api-host",
+            ("qweather_api_host", "qweather_api_key"),
+            "控制台「设置」里的专属 API Host（形如 h2a9cf3mhs.xy.qweatherapi.com），留空则回退到"
+            "公共 devapi.qweather.com（官方 2026 年起逐步停服，建议填专属 Host）。凭据支持 API KEY"
+            "（X-QW-Api-Key）与 EdDSA 签名 JWT（Bearer），按输入形态自动判别；用于多源实况校验与兜底。",
         ),
         KeySource(
             "maptiler", "MapTiler 底图",
@@ -619,8 +629,33 @@ async def _test_geonames(v: dict) -> tuple[bool, str]:
     return True, "正常"
 
 
+async def _test_qweather(v: dict) -> tuple[bool, str]:
+    """用北京坐标实况探测和风凭据：专属 Host + API Key / JWT 都要对。"""
+    key = (v.get("api_key") or "").strip()
+    host = (v.get("api_host") or "").strip().replace("https://", "").replace("http://", "").strip("/")
+    if not key:
+        return False, "和风天气 API Key / JWT 不能为空"
+    host = (host.split("/")[0] if host else "devapi.qweather.com")
+    headers = ({"Authorization": f"Bearer {key}"}
+               if key.count(".") == 2 and key.startswith("ey")
+               else {"X-QW-Api-Key": key})
+    try:
+        async with httpx.AsyncClient(timeout=15, headers=headers, follow_redirects=True) as client:
+            response = await client.get(
+                f"https://{host}/v7/weather/now",
+                params={"location": "116.41,39.92", "lang": "zh"},
+            )
+        payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        return False, f"请求失败：{type(exc).__name__}"
+    if str(payload.get("code", "")) == "200":
+        return True, "正常（北京实况可读）"
+    return False, f"和风 code={payload.get('code') or response.status_code}（检查 Host / 凭据 / 额度）"
+
+
 TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
     "openweather": _test_openweather,
+    "qweather": _test_qweather,
     "maptiler": _test_maptiler,
     "aisstream": _test_aisstream,
     "acled": _test_acled,
