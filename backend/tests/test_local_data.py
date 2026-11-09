@@ -276,3 +276,55 @@ async def test_read_local_json_never_downloads_and_tolerates_bad_file(monkeypatc
 
     (tmp_path / "countries.json").write_text('[{"cca2":"CN"}]', encoding="utf-8")
     assert await local_data.read_local_json("countries-meta") == [{"cca2": "CN"}]
+
+
+# ── 星历文件替换前的句柄释放（WinError 5 修复）──────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_fetch_ephemeris_releases_lock_before_replace(monkeypatch, tmp_path):
+    """真实运行暴露的 bug：更新下载 119MB 星历耗时数分钟，期间业务请求已把
+    skyfield 内核 mmap 加载进来，替换时 Windows 报 WinError 5 拒绝访问。
+    替换前必须先卸载内核句柄（且只有卸载之后替换才允许成功）。"""
+    import os as os_module
+
+    import app.services.ephemeris as eph
+
+    state = {"unloaded": False}
+    monkeypatch.setattr(eph, "unload", lambda: state.__setitem__("unloaded", True))
+    real_replace = os_module.replace
+
+    def guarded_replace(src, dst):
+        if not state["unloaded"]:
+            raise PermissionError(5, "拒绝访问。")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os_module, "replace", guarded_replace)
+    target = tmp_path / "de440.bsp"
+    target.write_bytes(b"old-kernel")
+    _mock_client(monkeypatch, lambda r: httpx.Response(200, content=b"new-kernel"))
+
+    await local_data._fetch("ephemeris-de440", target, {})
+
+    assert target.read_bytes() == b"new-kernel"
+    assert not (tmp_path / "de440.bsp.part").exists()
+
+
+@pytest.mark.asyncio
+async def test_fetch_ephemeris_locked_target_reports_readable_error(monkeypatch, tmp_path):
+    """句柄已卸载但目标仍被外部进程占用：报错可读、.part 清理干净、旧文件不损坏。"""
+    import os as os_module
+
+    import app.services.ephemeris as eph
+
+    monkeypatch.setattr(eph, "unload", lambda: None)  # 卸载了也锁着 → 外部进程占用
+    monkeypatch.setattr(os_module, "replace",
+                        lambda src, dst: (_ for _ in ()).throw(PermissionError(5, "拒绝访问。")))
+    target = tmp_path / "de440.bsp"
+    target.write_bytes(b"old-kernel")
+    _mock_client(monkeypatch, lambda r: httpx.Response(200, content=b"new-kernel"))
+
+    with pytest.raises(OSError, match="仍被其他进程占用"):
+        await local_data._fetch("ephemeris-de440", target, {})
+    assert target.read_bytes() == b"old-kernel"            # 旧副本完好
+    assert not (tmp_path / "de440.bsp.part").exists()      # .part 已清理

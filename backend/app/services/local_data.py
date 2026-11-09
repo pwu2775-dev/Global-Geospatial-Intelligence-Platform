@@ -507,6 +507,18 @@ def _count_records(path: Path) -> int | None:
     return None
 
 
+def _release_file_locks(dataset_id: str) -> None:
+    """替换/删除本地文件前释放进程内持有的文件句柄。
+
+    skyfield 的星历内核持有 de440.bsp 的 mmap 句柄，Windows 上不先卸载
+    就覆盖或删除不了（WinError 5）。卸载是幂等的，且卸载后首次请求会
+    按需重新加载，对业务无感。
+    """
+    if dataset_id == "ephemeris-de440":
+        from app.services import ephemeris
+        ephemeris.unload()
+
+
 async def _fetch(dataset_id: str, raw_target: Path, progress: dict) -> dict:
     """流式下载到 .part 再原子改名；返回响应头里的 etag/last-modified。
 
@@ -536,7 +548,15 @@ async def _fetch(dataset_id: str, raw_target: Path, progress: dict) -> dict:
                                 progress["fraction"] = progress["bytes_done"] / progress["bytes_total"]
                     headers = {"etag": response.headers.get("etag"),
                                "last_modified": response.headers.get("last-modified")}
-                part.replace(raw_target)
+                # 替换前必须释放进程内可能持有的文件句柄：大文件下载耗时几分钟，
+                # 期间业务请求（如 /space/astro/planets）可能已把星历内核 mmap
+                # 重新加载进来，Windows 上被占用的文件无法覆盖（WinError 5）。
+                # unload 与 replace 之间没有 await，事件循环内不会被请求插进来。
+                _release_file_locks(dataset_id)
+                try:
+                    part.replace(raw_target)
+                except PermissionError as exc:
+                    raise OSError(f"目标文件仍被其他进程占用，无法替换 {raw_target.name}") from exc
                 return headers
             except (httpx.HTTPError, OSError) as exc:
                 part.unlink(missing_ok=True)
@@ -721,10 +741,7 @@ async def check_update(dataset_id: str) -> dict:
 def delete_dataset(dataset_id: str) -> dict:
     require_downloadable(dataset_id)
     before = _dataset(dataset_id)
-    if dataset_id == "ephemeris-de440":
-        # skyfield 的星历内核持有文件 mmap 句柄，不先卸载 Windows 上删不掉
-        from app.services import ephemeris
-        ephemeris.unload()
+    _release_file_locks(dataset_id)
     local_path(dataset_id).unlink(missing_ok=True)
     meta_path(dataset_id).unlink(missing_ok=True)
     local_path(dataset_id).with_suffix(".csv").unlink(missing_ok=True)
