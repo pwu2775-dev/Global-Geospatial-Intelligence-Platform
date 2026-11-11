@@ -140,7 +140,7 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
     });
     entities.set(body.id, entity);
 
-    const path = elementOrbitAu(body.elements, isMoon ? 128 : 320).map(([x, y, z]) => new Cartesian3(x * SCENE_SCALE, y * SCENE_SCALE, z * SCENE_SCALE));
+    const path = elementOrbitAu(body.elements, isMoon ? 720 : 3000).map(([x, y, z]) => new Cartesian3(x * SCENE_SCALE, y * SCENE_SCALE, z * SCENE_SCALE));
     if (path.length < 2) continue;
     if (isMoon && body.parentId !== undefined) {
       let collection = moonOrbits.get(body.parentId);

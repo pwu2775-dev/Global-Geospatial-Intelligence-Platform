@@ -213,8 +213,7 @@ useEffect(() => {
    if (!canvas.current) return;
    const surface = mode === "space" ? null : SURFACE[mode];
    const ellipsoid = surface ? new Ellipsoid(surface.radius,surface.radius,surface.radius) : undefined;
-   const v = new Viewer(canvas.current, {baseLayer:false, globe:surface ? undefined : false, ellipsoid, creditContainer:credits.current ?? undefined, skyBox:false, skyAtmosphere:false, animation:false, timeline:false, geocoder:false, homeButton:false, sceneModePicker:false, baseLayerPicker:false, navigationHelpButton:false, fullscreenButton:false, selectionIndicator:false, infoBox:false, msaaSamples:4, contextOptions:{webgl:{antialias:true}}});
-   view.current=v;
+   const v = new Viewer(canvas.current, {baseLayer:false, globe:surface ? undefined : false, ellipsoid, creditContainer:credits.current ?? undefined, skyBox:false, skyAtmosphere:false, animation:false, timeline:false, geocoder:false, homeButton:false, sceneModePicker:false, baseLayerPicker:false, navigationHelpButton:false, fullscreenButton:false, selectionIndicator:false, infoBox:false, msaaSamples:4, contextOptions:{webgl:{antialias:true}}});   view.current=v;
    orbitPrimitive.current=null;
    setRenderError(""); setSurfaceError("");
    lockedIdRef.current=null;
