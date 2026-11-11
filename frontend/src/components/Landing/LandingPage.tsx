@@ -307,17 +307,17 @@ export const ICON: Record<string, string> = {
 };
 
 const FEATURES: { icon: string; title: string; desc: string }[] = [
-  { icon: "track", title: "准实时目标追踪", desc: "航班 ADS-B · 船舶 AIS / 芬兰官方 AIS · 在轨航天器 SGP4 · 全球公交/地铁车辆 · 航空导航台/航点" },
+  { icon: "track", title: "准实时目标追踪", desc: "航班 ADS-B · 船舶 AIS / 芬兰官方 AIS · 在轨航天器 SGP4 · 深空探测器星历(JPL Horizons) · 全球公交/地铁车辆 · 航空导航台/航点" },
   { icon: "infra", title: "基础设施图层", desc: "电网(含实时负荷) · 油气 · 海底光缆 · 数据中心 · 核设施 · 道路拥堵/信号灯 · 三维建筑(日本/中欧) · 立体路网(车道线/人行横道)" },
   { icon: "conflict", title: "冲突与安全", desc: "战线态势 · 冲突区 · 台海周边军事活动(国防部通报) · 军事设施 · 僵尸网络 C2" },
-  { icon: "weather", title: "气象与环境", desc: "风场/海流/海浪粒子 · 降水 · 静止卫星云图 · 台风与历史检索 · 模式探空 · 机场实测气象 / SIGMET · NDBC 浮标实测 · 全球气候 · 空气质量 · 生物多样性观测 · 官方预警" },
+  { icon: "weather", title: "气象与环境", desc: "风场/海流/海浪粒子 · 降水 · 静止卫星云图 · 台风与历史检索 · 模式探空 · 机场实测 / SIGMET · NDBC 浮标 · 全球气候 · 空气质量 · 生物多样性 · 多源天气聚合与官方预警" },
   { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索 · 监控画面(交通摄像头+公开直播) · 街景影像 · 众包三维模型 · 实时情报流(新闻/科技/灾害/健康/自然/地震/断网/漏洞)" },
   { icon: "sim", title: "灾害与事件推演", desc: "核打击 · 地震 · 洪水 · 海啸 · 野火 · 风暴 · 供水供电异常 · 小行星撞击 · 推演间联动与交通/船舶毁伤评估" },
-  { icon: "tools", title: "专业测量与分析", desc: "战术标绘(军标/路径/选区) · 测距测面 · 密度/覆盖/视域分析 · 城市热环境估算 · 地形剖面 · 分层设色地形 · 雨滴流向(流路+流经水体分析) · 太阳直射点 · OSM 查询 · 航天发射统计" },
+  { icon: "tools", title: "专业测量与分析", desc: "战术标绘(军标/路径/选区) · 测距测面 · 密度/覆盖/视域分析 · 城市热环境估算 · 地形剖面 · 分层设色地形 · 雨滴流向分析 · 太阳直射点 · OSM 查询 · 航天发射统计 · 天文观测与行星天象" },
   { icon: "recon", title: "网络情报 RECON", desc: "DNS/IP 情报 · WHOIS/SSL · CVE 检索 · 加密钱包追踪" },
   { icon: "economy", title: "经济与金融", desc: "财政部债务 · 世界银行 · 大宗贸易流 · 宏观利率/能源" },
   { icon: "broadcast", title: "广播电视与短波", desc: "全球电台 · 网络电视 · KiwiSDR 短波接收站" },
-  { icon: "globe", title: "三维地球", desc: "Cesium / MapLibre 三维视角 · 全球地形与卫星影像 · 城市建筑 · 飞机、船舶与航天器 · 星空与太阳 · 小行星入射轨迹与蘑菇云" },
+  { icon: "globe", title: "三维地球", desc: "Cesium / MapLibre 三维视角 · 全球地形与卫星影像 · 城市建筑 · 飞机、船舶与航天器 · 太阳系探索(约百个可定位天体 · 星座 · 航天器模型) · 月球与火星表面 · 小行星入射轨迹" },
   { icon: "energy", title: "能源与资源", desc: "电网负荷 · 油气燃料与进口 · 全球能源结构 · WRI 电厂清单 · 太阳能与风能资源评估" },
 ];
 
@@ -438,7 +438,7 @@ export default function LandingPage() {
             <h1 className="ggipl-h1 ggipl-rise ggipl-d1">全球地理空间<span className="ggipl-live">情报平台</span></h1>
             <div className="ggipl-h1sub ggipl-rise ggipl-d1">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · 无需登录</div>
             <p className="ggipl-lede ggipl-rise ggipl-d2">
-              汇聚航空、海事、航天、能源、气象、冲突与开源情报，在一张可交互的全球地图上呈现世界的联系与变化。追踪飞机、船舶与在轨航天器，探索地形、城市与基础设施，在平面地图和三维地球之间切换视角。结合测量、标绘、历史回放与情景推演，从全球态势深入到每一个地点的细节，也能在一屏内俯瞰跨领域的实时脉搏与多源情报流。
+              汇聚航空、海事、航天、能源、气象、冲突与开源情报，在一张可交互的全球地图上呈现世界的联系与变化。追踪飞机、船舶、在轨卫星与深空探测器，在平面地图、三维地球与太阳系之间切换尺度——从街区地形一路拉远到行星轨道。结合测量、标绘、历史回放与情景推演，从全球态势深入到每个地点的细节，也能在一屏内俯瞰跨领域的实时脉搏。
             </p>
             <div className="ggipl-actions ggipl-rise ggipl-d2">
               <button className="ggipl-btn" onClick={() => setView("map")}>
