@@ -197,7 +197,14 @@ def orbits(at: datetime = Query(...)):
         body, kind = _resolve(eph, center, bary)
         xyz = (body.at(t).position.au - sun.at(t).position.au).T.tolist()
         results.append({"id": center, "name": name, "center": kind, "points_au": xyz, "partial": bool(start > end - PERIOD_DAYS[center])})
-    return {"source": "JPL DE440", "frame": "ICRF", "origin": "Sun", "time": at.isoformat(), "orbits": results, "note": "轨迹为截至所选时刻的历史采样，非固定椭圆；月球未显示日心轨迹。"}
+    # 月球绕地球一周（恒星月 27.32 天）的地心轨迹，同样逐点取自 DE440；前端把它画在地球当前位置上。
+    moon_start = max(lower, end - 27.3217)
+    moon_dates = [moon_start + (end - moon_start) * i / 255 for i in range(256)]
+    mt = ts.tt_jd(moon_dates)
+    moon_body, _ = _resolve(eph, 301, 3)
+    earth_body, _ = _resolve(eph, 399, 3)
+    moon_xyz = (moon_body.at(mt).position.au - earth_body.at(mt).position.au).T.tolist()
+    return {"source": "JPL DE440", "frame": "ICRF", "origin": "Sun", "time": at.isoformat(), "orbits": results, "moon_orbit": {"id": 301, "name": "月球", "center": 399, "points_au": moon_xyz}, "note": "轨迹为截至所选时刻的历史采样，非固定椭圆；月球轨道为相对地球的地心轨迹。"}
 
 
 @router.get("/spacecraft/{craft_id}/trajectory")

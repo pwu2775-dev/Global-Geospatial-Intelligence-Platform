@@ -1,6 +1,8 @@
 /** 太阳系工作区共享的数据契约（与 /space/solar-system/* 响应对齐）。 */
 export type Body = { id: number; name: string; position_au: number[]; center: string };
 export type Orbit = { id: number; name: string; points_au: number[][]; partial: boolean };
+/** 月球相对地球的地心轨迹（恒星月一周），画在地球当前位置上。 */
+export type MoonOrbit = { id: number; name: string; center: number; points_au: number[][] };
 export type Approach = {
   des: string; fullname?: string; cd: string;
   dist: string; dist_min: string; dist_max: string; t_sigma_f?: string;

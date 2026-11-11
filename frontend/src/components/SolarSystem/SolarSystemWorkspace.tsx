@@ -1,7 +1,7 @@
 import "../Cesium/cesiumBase";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArcType, CallbackProperty, Cartesian2, Cartesian3, CallbackPositionProperty, Cartographic, Color, Ellipsoid, EllipsoidGeometry, GeographicTilingScheme, HorizontalOrigin, LabelStyle, Math as CMath, Matrix3, Matrix4, NearFarScalar, PolylineColorAppearance, PolylineDashMaterialProperty, PolylineGeometry, Primitive, GeometryInstance, Material, MaterialAppearance, Quaternion, SceneTransforms, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, Viewer, WebMapTileServiceImageryProvider } from "cesium";
+import { ArcType, CallbackProperty, Cartesian2, Cartesian3, CallbackPositionProperty, Cartographic, Color, Ellipsoid, EllipsoidGeometry, GeographicTilingScheme, HorizontalOrigin, LabelStyle, Math as CMath, Matrix3, Matrix4, NearFarScalar, PolylineColorAppearance, PolylineDashMaterialProperty, PolylineCollection, PolylineGeometry, Primitive, GeometryInstance, Material, MaterialAppearance, Quaternion, SceneTransforms, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, Viewer, WebMapTileServiceImageryProvider } from "cesium";
 import apiClient from "../../api/client";
 import { useEngineStore } from "../../store/engineStore";
 import { useMapStore } from "../../store/mapStore";
@@ -28,7 +28,7 @@ import { BODY_TERRAIN_EXAGGERATION, createBodyTerrainProvider, loadBodyElevation
 import { createRingGeometry } from "./solarRing";
 import { eventName, formatAu, formatAuRange, formatDistance, utcMinuteIso, type DistanceUnit } from "./solarFormat";
 import type { SolarStory } from "./solarStories";
-import type { Approach, Body, CatalogCategory, CatalogEntry, CraftPosition, EventKind, Mode, Orbit, Snapshot } from "./solarTypes";
+import type { Approach, Body, CatalogCategory, CatalogEntry, CraftPosition, EventKind, Mode, MoonOrbit, Orbit, Snapshot } from "./solarTypes";
 import type { Entity } from "cesium";
 import { installSolarSky, type SkyControl } from "./solarSky";
 import { elementBodiesFromCatalog, installElementBodies, type ElementBodiesControl } from "./solarElementBodies";
@@ -92,6 +92,7 @@ export default function SolarSystemWorkspace() {
  const [refresh,setRefresh] = useState(0);
  const [snapshot,setSnapshot] = useState<Snapshot|null>(null);
  const [orbits,setOrbits] = useState<Orbit[]>([]);
+ const [moonOrbit,setMoonOrbit] = useState<MoonOrbit|null>(null);
  const [orbitError,setOrbitError] = useState("");
  const [craft,setCraft] = useState<Body[]>([]);
  const [trail,setTrail] = useState<number[][]>([]);
@@ -167,8 +168,8 @@ export default function SolarSystemWorkspace() {
    // 不先清空 orbits：时间跳转时先清空会让轨道环闪一下，保留上一时刻结果直到新响应到达。
    // ⚠️ 轨道与航天器必须拆成两个 effect：轨道只在挂载/跳转/模式切换时刷新；
    // 若跟采样链路共用 deps，播放期间每 900ms 重取 /orbits 并整批删建轨道实体，视觉上就是轨道闪烁。
-   apiClient.get<{orbits:Orbit[]}>("/space/solar-system/orbits", {params:{at},signal:c.signal,timeout:30000})
-    .then(r => {if(!c.signal.aborted){setOrbits(r.data.orbits);setOrbitError("");}})
+   apiClient.get<{orbits:Orbit[];moon_orbit?:MoonOrbit}>("/space/solar-system/orbits", {params:{at},signal:c.signal,timeout:30000})
+    .then(r => {if(!c.signal.aborted){setOrbits(r.data.orbits);setMoonOrbit(r.data.moon_orbit??null);setOrbitError("");}})
     .catch(() => {if(!c.signal.aborted)setOrbitError("行星轨迹暂不可用");});
    return () => c.abort();
  }, [heavySeq,playing,mode,refresh]);
@@ -370,6 +371,20 @@ useEffect(() => {
    orbitPrimitive.current = v.scene.primitives.add(new Primitive({geometryInstances:instances,appearance:new PolylineColorAppearance({translucent:true}),asynchronous:false})) as Primitive;
   }
  }, [orbits,showOrbits,mode]);
+ // 月球地心轨道：DE440 逐点采样的一个恒星月，随地球当前位置平移；相机离地球太远时隐藏（全景里只是个点）。
+ useEffect(() => {
+  const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || !moonOrbit || !showOrbits)return;
+  const positions=moonOrbit.points_au.map(([x,y,z])=>new Cartesian3(x*SCALE,y*SCALE,z*SCALE));
+  if(positions.length<2)return;
+  const collection=v.scene.primitives.add(new PolylineCollection()) as PolylineCollection;
+  collection.add({positions,width:1.4,material:Material.fromType("Color",{color:Color.fromCssColorString(COLORS[301]).withAlpha(0.6)})});
+  const remove=v.scene.preRender.addEventListener(()=>{
+   const earth=motion.current.position(moonOrbit.center);
+   collection.show=Boolean(earth)&&Cartesian3.distance(v.camera.positionWC,earth!)<SCALE*0.6;
+   if(earth)collection.modelMatrix=Matrix4.fromTranslation(earth,collection.modelMatrix);
+  });
+  return () => {remove(); if(!v.isDestroyed())v.scene.primitives.remove(collection);};
+ }, [moonOrbit,showOrbits,mode]);
  // 根数目标层：目录到达后创建一次；位置由 preRender 按连续时钟传播，不参与轮询。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || !elementBodies.length)return;
