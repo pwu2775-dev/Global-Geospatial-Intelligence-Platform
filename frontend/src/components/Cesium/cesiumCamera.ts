@@ -17,12 +17,12 @@ export function readCesiumView(viewer: Viewer): CesiumView | null {
   const hit = camera.pickEllipsoid(center, scene.globe.ellipsoid);
 
   if (hit) {
-    const carto = Cartographic.fromCartesian(hit);
+    const carto = Cartographic.fromCartesian(hit, scene.globe.ellipsoid);
     return {
       lon: CMath.toDegrees(carto.longitude),
       lat: CMath.toDegrees(carto.latitude),
       range: Math.max(1, Cartesian3.distance(camera.positionWC, hit)),
-      ...targetOrientation(hit, camera.directionWC, camera.upWC),
+      ...targetOrientation(hit, camera.directionWC, camera.upWC, scene.globe.ellipsoid),
     };
   }
   const pos = camera.positionCartographic;

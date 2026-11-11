@@ -93,6 +93,7 @@ DOMAINS: tuple[Domain, ...] = (
     Domain(id="timeseries", name_zh="历史与回放", description="航空器与船舶的近期轨迹和时间快照"),
     Domain(id="simulation", name_zh="推演与模拟", description="灾害、风暴与人员疏散的计算推演及参数目录"),
     Domain(id="macro", name_zh="宏观态势与情报", description="跨领域实时计数、日级指标、情报流与生物概览统计"),
+    Domain(id="space", name_zh="太空与太阳系", description="日心星历、目标目录、轨迹与近地天体接近事件"),
 )
 
 # 字段均来自现有端点；代码没有明确给出的许可、刷新周期和数量保留 None。
@@ -242,6 +243,12 @@ LAYERS: tuple[Layer, ...] = (
     _layer(id="geography.bio_stats", domain="geography", name_zh="生物概览统计", tool="ggip_get_stats", endpoint="/bio/stats", geometry="none", source="GBIF / OBIS / iNaturalist", refresh_s=21600, notes=("KPI：GBIF 观测记录数/数据集数、OBIS 海洋记录数、iNat 观察数/物种数，及 iNat 13 大类群分布", "记录数反映采样投入与数据贡献，不等于物种总数或真实生物多样性；三库口径不可互相比较", "单源失败该指标为 null 不写 0",)),
     _layer(id="hazards.kev", domain="hazards", name_zh="CISA 已知被利用漏洞 KEV", tool="ggip_get_stats", endpoint="/recon/threat/kev", geometry="none", params=(_param("days", "integer", False, 14, "只看最近 N 天新增，1~730"), _param("limit", "integer", False, 50, "返回上限，1~200")), source="CISA Known Exploited Vulnerabilities", refresh_s=21600, notes=("官方认定「已在实际攻击中被利用」的漏洞清单", "KEV 不等于全部漏洞；dueDate 是联邦机构修复截止非通用 deadline",)),
     _layer(id="hazards.recent_cve", domain="hazards", name_zh="最近新发布 CVE", tool="ggip_get_stats", endpoint="/recon/threat/recent", geometry="none", params=(_param("days", "integer", False, 7, "回溯最近 N 天，1~30"), _param("limit", "integer", False, 20, "返回上限，1~50"), _param("severity", "string", False, None, "CVSS v3 严重度过滤（如 HIGH）")), source="NVD API 2.0", refresh_s=300, notes=("发布时间为 NVD 收录时间，非漏洞公开时间", "NVD 免密钥限流 5 次/30 秒；被限流时返回 rate_limited 标记",)),
+    _layer(id="space.ephemeris", domain="space", name_zh="行星日心位置", tool="ggip_get_stats", endpoint="/space/solar-system/positions", geometry="none", params=(_param("at", "string", True, None, "UTC 时刻（ISO 8601，带时区），1850~2149"),), source="JPL DE440（本地 skyfield 计算，零网络）", notes=("返回日心 ICRF 直角坐标（AU）；月球为地心系由 center 字段标注",)),
+    _layer(id="space.orbits", domain="space", name_zh="行星历史轨迹采样", tool="ggip_get_stats", endpoint="/space/solar-system/orbits", geometry="none", params=(_param("at", "string", True, None, "UTC 时刻（ISO 8601，带时区）"),), source="JPL DE440（本地计算）", refresh_s=600, notes=("每颗行星 512 点截至所选时刻的历史采样，非固定椭圆；外行星可能在星历边界截断（partial=true）",)),
+    _layer(id="space.solar_catalog", domain="space", name_zh="太阳系目标目录", tool="ggip_get_stats", endpoint="/space/solar-system/catalog", geometry="none", source="内置事实表（NASA Planetary Fact Sheet / JPL SSD 公开常量）", notes=("行星/卫星/矮行星/小行星/彗星/航天器的静态目录，断网可用；位置仅对带 DE440/Horizons 标识的目标可用",)),
+    _layer(id="space.body_detail", domain="space", name_zh="太阳系目标详情", tool="ggip_get_stats", endpoint="/space/solar-system/bodies/{body_id}", geometry="none", params=(_param("body_id", "string", True, None, "目标 id（如 399=地球、-31=旅行者 1 号、europa、halley）", location="path"),), source="内置事实表", notes=("返回半径/自转/公转/卫星数与位置可用性；目录条目不提供编造坐标",)),
+    _layer(id="space.spacecraft_positions", domain="space", name_zh="深空航天器连续位置", tool="ggip_get_stats", endpoint="/space/solar-system/spacecraft-positions", geometry="none", params=(_param("at", "string", True, None, "UTC 时刻（ISO 8601，带时区）"),), source="JPL Horizons（按月预取写盘缓存 + 本地插值）", notes=("位置为星历/预测，非实时遥测；插值只在已缓存的真实采样窗口内进行，缺失时逐台标 unavailable",)),
+    _layer(id="space.close_approaches", domain="space", name_zh="小天体接近地球预测", tool="ggip_get_stats", endpoint="/space/solar-system/close-approaches", geometry="none", params=(_param("kind", "string", False, "all", "事件类型", enum=("all", "comet")),), source="JPL CNEOS CAD", refresh_s=3600, notes=("未来 60 天、距地球 0.05 AU 内的预测接近事件；距离与时间存在不确定性，不代表撞击风险",)),
 )
 
 

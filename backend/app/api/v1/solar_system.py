@@ -1,0 +1,416 @@
+"""日心 ICRF 太阳系几何坐标：DE440 原型。"""
+import asyncio
+import json
+import re
+import time
+import weakref
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from fastapi import APIRouter, HTTPException, Query
+from app.services.ephemeris import _get_kernel, _resolve
+
+router = APIRouter(prefix="/solar-system", tags=["solar-system"])
+
+
+def _timescale():
+    """skyfield 是可选依赖：不能在模块顶层 import，否则缺包时整个 /space 路由
+    都会在启动时炸掉，而不是只让太阳系功能降级。"""
+    try:
+        from skyfield.api import load
+    except ImportError as exc:  # pragma: no cover - requirements 已声明
+        raise HTTPException(503, "skyfield 未安装，太阳系星历计算不可用") from exc
+    return load.timescale(builtin=True)
+
+
+BODIES = [(1,199,"水星"),(2,299,"金星"),(3,399,"地球"),(3,301,"月球"),(4,499,"火星"),(5,599,"木星"),(6,699,"土星"),(7,799,"天王星"),(8,899,"海王星")]
+
+@router.get("/positions")
+def positions(at: datetime = Query(...)):
+    if at.tzinfo is None:
+        raise HTTPException(422, "时间必须带时区")
+    at = at.astimezone(timezone.utc)
+    if not 1850 <= at.year <= 2149:
+        raise HTTPException(422, "时间超出星历范围（1850–2149）")
+    eph = _get_kernel()
+    t = _timescale().from_datetime(at)
+    sun = eph[10].at(t).position.au
+    bodies = []
+    for bary, center, name in BODIES:
+        body, kind = _resolve(eph, center, bary)
+        xyz = (body.at(t).position.au - sun).tolist()
+        bodies.append({"id": center, "name": name, "position_au": xyz, "center": kind})
+    return {"time":at.isoformat(), "frame":"ICRF", "origin":"Sun", "unit":"AU", "source":"JPL DE440", "bodies":bodies}
+
+CRAFT = [(-31, "旅行者 1 号"), (-32, "旅行者 2 号"), (-98, "新视野号"), (-23, "先驱者 10 号"), (-24, "先驱者 11 号"),
+         (-61, "朱诺号"), (-96, "帕克太阳探测器"), (-255, "Psyche 探测器"), (-49, "露西号"), (-28, "JUICE"),
+         (-159, "欧罗巴快船"), (-64, "OSIRIS-APEX"), (-170, "詹姆斯·韦布望远镜"), (-121, "贝皮可伦坡号"), (-144, "太阳轨道器")]
+AU_KM = 149597870.7
+_HORIZONS_CACHE: dict[str, tuple[float, dict]] = {}
+# 按「事件循环 + 缓存键」隔离锁，而不是模块级单锁 asyncio.Lock：
+# ① 单锁一旦在某个事件循环里发生过争用就会绑定到那个循环，uvicorn --reload、
+#    pytest 每个用例新循环等场景再 acquire 会抛 "is bound to a different event loop"；
+# ② 单锁把 /close-approaches 和 Horizons 请求串在一起，一次 20s 上游抖动会
+#    连带拖住不相干的面板请求。按 key 分锁后只合并「同一参数的重复请求」。
+_LOOP_LOCKS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]]" = weakref.WeakKeyDictionary()
+_JPL_HEADERS = {"User-Agent": "GGIP/1.0 (+https://github.com/pwu2775-dev/Global-Geospatial-Intelligence-Platform/issues)"}
+
+
+def _lock_for(key: str) -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    locks = _LOOP_LOCKS.get(loop)
+    if locks is None:
+        locks = {}
+        _LOOP_LOCKS[loop] = locks
+    lock = locks.get(key)
+    if lock is None:
+        if len(locks) >= 128:
+            locks.pop(next(iter(locks)), None)
+        lock = asyncio.Lock()
+        locks[key] = lock
+    return lock
+
+
+def _cache_get(key: str, ttl: int) -> dict | None:
+    cached = _HORIZONS_CACHE.get(key)
+    return cached[1] if cached and time.monotonic() - cached[0] < ttl else None
+
+
+def _cache_put(key: str, result: dict) -> dict:
+    if len(_HORIZONS_CACHE) >= 128:
+        _HORIZONS_CACHE.pop(next(iter(_HORIZONS_CACHE)), None)
+    _HORIZONS_CACHE[key] = (time.monotonic(), result)
+    return result
+
+
+@router.get("/close-approaches")
+async def close_approaches(kind: str = Query("all", pattern="^(all|comet)$")):
+    """JPL 近期接近地球的预测事件；按官方字段名解析并保留不确定性。"""
+    key = f"cad:{kind}"
+    async with _lock_for(key):
+        cached = _cache_get(key, 3600)
+        if cached is not None:
+            return cached
+        params = {"date-min": "now", "date-max": "+60", "dist-max": "0.05", "limit": "20", "fullname": "true"}
+        if kind == "comet":
+            params.update({"kind": "c", "neo": "false"})
+        try:
+            async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=_JPL_HEADERS) as client:
+                response = await client.get("https://ssd-api.jpl.nasa.gov/cad.api", params=params)
+                response.raise_for_status()
+                payload = response.json()
+            if payload.get("signature", {}).get("version") != "1.5":
+                raise ValueError("unsupported CAD API version")
+            fields, rows = payload.get("fields", []), payload.get("data") or []
+            # JPL 在「零结果」时只回 {signature, total:0, count:0}，没有 fields/data。
+            # 这是正常结果而非上游故障：前端已有「该范围内暂无返回记录」的空态。
+            if rows and not {"des", "cd", "dist", "dist_min", "dist_max"}.issubset(fields):
+                raise ValueError("missing CAD fields")
+            records = [dict(zip(fields, row, strict=True)) for row in rows]
+            result = {"source": "JPL CNEOS CAD", "checked_at": datetime.now(timezone.utc).isoformat(), "total": payload.get("total", len(records)), "items": records, "note": "未来60天、距地球0.05 AU内的预测接近事件；距离与时间存在不确定性，不代表撞击。"}
+            return _cache_put(key, result)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            raise HTTPException(503, "JPL 接近事件暂不可用") from None
+
+async def _craft(client: httpx.AsyncClient, craft_id: int | str, name: str, at: datetime):
+    start = at.strftime("%Y-%m-%d %H:%M")
+    stop = (at + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M")
+    params = {"format":"json", "COMMAND":f"'{craft_id}'", "EPHEM_TYPE":"'VECTORS'", "CENTER":"'500@10'", "START_TIME":f"'{start}'", "STOP_TIME":f"'{stop}'", "STEP_SIZE":"'1m'", "REF_PLANE":"'FRAME'", "TIME_TYPE":"'UT'"}
+    try:
+        response = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params)
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("signature", {}).get("version") != "1.2":
+            raise ValueError("unsupported Horizons API version")
+        result = payload.get("result", "")
+        section = result.split("$$SOE", 1)[1].split("$$EOE", 1)[0]
+        match = re.search(r"\bX\s*=\s*([+\-\d.E]+)\s+Y\s*=\s*([+\-\d.E]+)\s+Z\s*=\s*([+\-\d.E]+)", section)
+        if not match:
+            raise ValueError("missing vector")
+        return {"id":craft_id,"name":name,"status":"ok","position_au":[float(v)/AU_KM for v in match.groups()]}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        return {"id":craft_id,"name":name,"status":"unavailable","position_au":None}
+
+
+@router.get("/small-body")
+async def small_body(at: datetime = Query(...), designation: str = Query(..., min_length=1, max_length=40)):
+    if not re.fullmatch(r"[A-Za-z0-9 /()_.-]+", designation):
+        raise HTTPException(422, "无效的小天体编号")
+    if at.tzinfo is None or not 1850 <= at.year <= 2149:
+        raise HTTPException(422, "时间必须带时区且在支持范围内")
+    at = at.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    key = f"small:{designation}:{at.isoformat()}"
+    async with _lock_for(key):
+        cached = _cache_get(key, 600)
+        if cached is not None:
+            return cached
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=_JPL_HEADERS) as client:
+            item = await _craft(client, f"{designation};", designation, at)
+        if item["status"] != "ok":
+            raise HTTPException(503, "该目标在所选时间的星历不可用或存在同名歧义")
+        result = {"source": "JPL Horizons", "time": at.isoformat(), "frame": "ICRF", "origin": "Sun", "body": item}
+        return _cache_put(key, result)
+
+@router.get("/spacecraft")
+async def spacecraft(at: datetime = Query(...)):
+    if at.tzinfo is None:
+        raise HTTPException(422, "时间必须带时区")
+    at = at.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    if not 1850 <= at.year <= 2149:
+        raise HTTPException(422, "时间超出支持范围")
+    key = at.isoformat()
+    async with _lock_for(key):
+        cached = _cache_get(key, 600)
+        if cached is not None:
+            return cached
+        # 三台探测器互不依赖，并发查询；串行时最坏 3×20s 会超过前端 30s 超时。
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=_JPL_HEADERS) as client:
+            items = list(await asyncio.gather(*(_craft(client, craft_id, name, at) for craft_id, name in CRAFT[:3])))  # 旧接口保持三台；连续位置走 /spacecraft-positions
+        result = {"time":key,"origin":"Sun","frame":"ICRF","source":"JPL Horizons","note":"星历计算或预测，不是实时遥测；任务覆盖范围不同。", "spacecraft":items}
+        if all(item["status"] == "ok" for item in items):
+            return _cache_put(key, result)
+        return result
+
+
+# 周期仅用于决定采样窗口；每个采样点均从 DE440 计算，不用圆形或开普勒近似。
+PERIOD_DAYS = {199: 88, 299: 225, 399: 366, 499: 687, 599: 4333, 699: 10759, 799: 30687, 899: 60190}
+
+@router.get("/orbits")
+def orbits(at: datetime = Query(...)):
+    if at.tzinfo is None:
+        raise HTTPException(422, "时间必须带时区")
+    at = at.astimezone(timezone.utc)
+    if not 1850 <= at.year <= 2149:
+        raise HTTPException(422, "时间超出星历范围")
+    eph = _get_kernel()
+    ts = _timescale()
+    end = ts.from_datetime(at).tt
+    lower = ts.from_datetime(datetime(1850, 1, 1, tzinfo=timezone.utc)).tt
+    sun = eph[10]
+    results = []
+    for bary, center, name in BODIES:
+        if center not in PERIOD_DAYS:
+            continue
+        start = max(lower, end - PERIOD_DAYS[center])
+        dates = [start + (end - start) * i / 511 for i in range(512)]
+        t = ts.tt_jd(dates)
+        body, kind = _resolve(eph, center, bary)
+        xyz = (body.at(t).position.au - sun.at(t).position.au).T.tolist()
+        results.append({"id": center, "name": name, "center": kind, "points_au": xyz, "partial": bool(start > end - PERIOD_DAYS[center])})
+    return {"source": "JPL DE440", "frame": "ICRF", "origin": "Sun", "time": at.isoformat(), "orbits": results, "note": "轨迹为截至所选时刻的历史采样，非固定椭圆；月球未显示日心轨迹。"}
+
+
+@router.get("/spacecraft/{craft_id}/trajectory")
+async def spacecraft_trajectory(craft_id: int, at: datetime = Query(...)):
+    if craft_id not in dict(CRAFT):
+        raise HTTPException(404, "未知航天器")
+    if at.tzinfo is None:
+        raise HTTPException(422, "时间必须带时区")
+    at = at.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    if not 1852 <= at.year <= 2149:
+        raise HTTPException(422, "时间超出支持范围")
+    start = at - timedelta(days=730)
+    stop = at + timedelta(minutes=1)
+    params = {"format": "json", "COMMAND": f"'{craft_id}'", "EPHEM_TYPE": "'VECTORS'", "CENTER": "'500@10'", "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": "'30d'", "REF_PLANE": "'FRAME'", "TIME_TYPE": "'UT'"}
+    key = f"trajectory:{craft_id}:{at.isoformat()}"
+    async with _lock_for(key):
+        cached = _cache_get(key, 600)
+        if cached is not None:
+            return cached
+        try:
+            async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers=_JPL_HEADERS) as client:
+                response = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params)
+                response.raise_for_status()
+                payload = response.json()
+            if payload.get("signature", {}).get("version") != "1.2":
+                raise ValueError("unsupported Horizons API version")
+            section = payload.get("result", "").split("$$SOE", 1)[1].split("$$EOE", 1)[0]
+            vectors = re.findall(r"\bX\s*=\s*([+\-\d.E]+)\s+Y\s*=\s*([+\-\d.E]+)\s+Z\s*=\s*([+\-\d.E]+)", section)
+            if len(vectors) < 2:
+                raise ValueError("missing trajectory")
+            result = {"id": craft_id, "source": "JPL Horizons", "frame": "ICRF", "origin": "Sun", "start": start.isoformat(), "end": at.isoformat(), "step_days": 30, "points_au": [[float(v) / AU_KM for v in xyz] for xyz in vectors], "note": "过去两年采样，轨迹可能含预测，并非遥测。"}
+            return _cache_put(key, result)
+        except (httpx.HTTPError, ValueError, IndexError, TypeError):
+            raise HTTPException(503, "该航天器在所选时段的轨迹不可用") from None
+
+
+# ── P3：统一目录、目标详情、预计算轨迹缓存 ────────────────────────────────────
+from app.services import solar_catalog as sc
+
+
+@router.get("/catalog")
+def catalog():
+    """目标目录：优先读「本地数据」面板管理的副本，缺失时用内置事实表（断网可用）。"""
+    data = sc.read_catalog()
+    return {**data, "note": "位置仅对带 DE440/Horizons 标识的目标可用；其余为目录条目，不提供编造坐标。"}
+
+
+@router.get("/bodies/{body_id}")
+def body_detail(body_id: str):
+    return sc.body_detail(body_id)
+
+
+@router.get("/assets")
+def assets_manifest():
+    """P4 可选贴图 / glTF 资产清单：缺失项由前端程序化生成，不阻断功能。"""
+    return sc.asset_manifest()
+
+
+@router.get("/terrain/{body}/meta")
+def terrain_meta(body: str):
+    """高程网格说明。文件由 body_dem 从 LOLA / MOLA 数值产品生成，不在资产白名单里。"""
+    grid, meta = _terrain_paths(body)
+    if not grid.is_file() or not meta.is_file():
+        raise HTTPException(404, "高程网格尚未生成")
+    return json.loads(meta.read_text(encoding="utf-8"))
+
+
+@router.get("/terrain/{body}")
+def terrain_grid(body: str):
+    """小端 float32 高程网格。只接受 moon / mars，路径不能穿越。"""
+    from fastapi.responses import FileResponse
+    grid, _meta = _terrain_paths(body)
+    if not grid.is_file():
+        raise HTTPException(404, "高程网格尚未生成")
+    return FileResponse(grid, media_type="application/octet-stream", filename=grid.name)
+
+
+def _terrain_paths(body: str):
+    from app.services.body_dem import terrain_files
+    try:
+        return terrain_files(body)
+    except KeyError:
+        raise HTTPException(404, "没有该天体的高程") from None
+
+
+@router.get("/assets-file")
+def asset_file(name: str = Query(..., min_length=1, max_length=120)):
+    """按白名单提供 data/local/solar/ 下的贴图 / glTF 文件。
+    只接受与资产清单逐条匹配的文件名，路径无法穿越；缺失返回 404，前端降级程序化纹理。"""
+    from fastapi.responses import FileResponse
+    if "/" in name or "\\" in name or ".." in name:
+        raise HTTPException(422, "无效的资产文件名")
+    item = next((i for i in sc.asset_manifest()["items"] if i["file"].rsplit("/", 1)[-1] == name), None)
+    if item is None:
+        raise HTTPException(404, "未登记的资产文件")
+    path = sc.DATA_DIR / item["file"]
+    if not path.is_file():
+        raise HTTPException(404, "资产文件不存在，可放入 data/local/solar/ 后刷新")
+    media = "image/png" if name.endswith(".png") else "image/jpeg" if name.endswith((".jpg", ".jpeg")) else "model/gltf-binary"
+    return FileResponse(path, media_type=media)
+
+
+@router.get("/tracks")
+def tracks(at: datetime = Query(...), ids: str = Query("199,399,499,699"), days: int = Query(30, ge=2, le=365), step_days: int = Query(1, ge=1, le=30)):
+    """行星轨迹：本地 DE440 现算并可按参数缓存；用于播放期间的连续位置。"""
+    if at.tzinfo is None:
+        raise HTTPException(422, "时间必须带时区")
+    at = at.astimezone(timezone.utc)
+    result: dict[str, dict] = {}
+    for raw in ids.split(","):
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            center_id = int(raw)
+        except ValueError:
+            result[raw] = {"available": False, "reason": "仅行星数字 ID 支持 DE440 轨迹"}
+            continue
+        key = f"planet:{center_id}:{at.strftime('%Y-%m-%d')}:{days}:{step_days}"
+        cached = sc.cached_trajectory(key)
+        if cached is None:
+            try:
+                cached = sc.planet_track(center_id, at, days, step_days)
+            except Exception as exc:  # noqa: BLE001 - 星历缺失/计算失败均降级
+                result[raw] = {"available": False, "reason": f"DE440 不可用: {exc}"}
+                continue
+            if cached:
+                sc.cache_trajectory(key, cached)
+        result[raw] = {"available": bool(cached), "track": cached} if cached else {"available": False}
+    return {"time": at.isoformat(), "source": "JPL DE440（本地计算后写盘缓存）", "tracks": result}
+
+
+async def _horizons_window(client: httpx.AsyncClient, craft_id: int, start: datetime, stop: datetime, step_days: int = 1) -> list[list[float]]:
+    """取一段真实 Horizons 矢量（用于写盘缓存 + 前端插值）。"""
+    params = {"format": "json", "COMMAND": f"'{craft_id}'", "EPHEM_TYPE": "'VECTORS'",
+              "CENTER": "'500@10'", "START_TIME": f"'{start:%Y-%m-%d %H:%M}'",
+              "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_days}d'",
+              "REF_PLANE": "'FRAME'", "TIME_TYPE": "'UT'"}
+    response = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params)
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("signature", {}).get("version") != "1.2":
+        raise ValueError("unsupported Horizons API version")
+    section = payload.get("result", "").split("$$SOE", 1)[1].split("$$EOE", 1)[0]
+    vectors = re.findall(r"\bX\s*=\s*([+\-\d.E]+)\s+Y\s*=\s*([+\-\d.E]+)\s+Z\s*=\s*([+\-\d.E]+)", section)
+    if len(vectors) < 2:
+        raise ValueError("missing trajectory")
+    return [[float(v) / AU_KM for v in xyz] for xyz in vectors]
+
+
+@router.get("/spacecraft-positions")
+async def spacecraft_positions(at: datetime = Query(...)):
+    """播放期间的连续航天器位置：按天预取 ±30 天真实 Horizons 轨迹并写盘缓存，
+    之后每次调用只在本地插值，不再打上游；缓存缺失且上游不可用时逐台标记 unavailable。"""
+    if at.tzinfo is None:
+        raise HTTPException(422, "时间必须带时区")
+    at = at.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    # 按月对齐窗口：月初前 15 天 ~ 月末后 15 天，共约 61 个日采样；
+    # 同一个月内任意模拟时刻都落在窗口内，播放时不再逐日打上游。
+    month_start = datetime(at.year, at.month, 1, tzinfo=timezone.utc)
+    window_start = month_start - timedelta(days=15)
+    window_stop = window_start + timedelta(days=75)
+    step_days = 1
+    result: dict[str, dict] = {}
+    missing: list[tuple[int, str]] = []
+    for craft_id, name in CRAFT:
+        key = sc.trajectory_key(craft_id, at, 30, step_days)
+        cached = sc.cached_trajectory(key)
+        if cached is None:
+            missing.append((craft_id, name))
+            continue
+        points = cached.get("points_au") or []
+        # Horizons 的采样起点按请求窗口计算，缓存里一并记录，避免出站后外推。
+        start = datetime.fromisoformat(cached["start"]).astimezone(timezone.utc) if cached.get("start") else window_start
+        pos = sc.interpolate_track(points, start, cached.get("step_days", step_days), at)
+        result[str(craft_id)] = {"id": craft_id, "name": name,
+                                 "available": pos is not None, "position_au": pos,
+                                 "source": "JPL Horizons（本地缓存插值）"}
+    # 负缓存：该月窗口取不到的任务 30 分钟内不再打上游，避免播放期每次采样都重试。
+    month = at.strftime("%Y-%m")
+    pending = []
+    for craft_id, name in missing:
+        if _cache_get(f"sc-miss:{craft_id}:{month}", 1800) is not None:
+            result[str(craft_id)] = {"id": craft_id, "name": name, "available": False, "reason": "该时段无可用星历"}
+        else:
+            pending.append((craft_id, name))
+    if pending:
+        async with _lock_for("sc-window:" + month):
+            gate = asyncio.Semaphore(2)  # Horizons 对并发敏感，限制为 2 路
+
+            async def fetch(client: httpx.AsyncClient, craft_id: int, name: str) -> None:
+                key = sc.trajectory_key(craft_id, at, 30, step_days)
+                cached = sc.cached_trajectory(key)
+                pts = cached.get("points_au") if cached else None
+                if pts is None:
+                    async with gate:
+                        try:
+                            pts = await _horizons_window(client, craft_id, window_start, window_stop, step_days)
+                        except (httpx.HTTPError, ValueError, IndexError, TypeError):
+                            _cache_put(f"sc-miss:{craft_id}:{month}", {"miss": True})
+                            result[str(craft_id)] = {"id": craft_id, "name": name, "available": False,
+                                                     "reason": "该时段无可用星历"}
+                            return
+                    sc.cache_trajectory(key, {"id": craft_id, "name": name, "start": window_start.isoformat(),
+                                              "step_days": step_days, "points_au": pts, "source": "JPL Horizons"})
+                pos = sc.interpolate_track(pts, window_start, step_days, at)
+                result[str(craft_id)] = {"id": craft_id, "name": name, "available": pos is not None,
+                                         "position_au": pos, "source": "JPL Horizons（本地缓存插值）"}
+
+            async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers=_JPL_HEADERS) as client:
+                await asyncio.gather(*(fetch(client, craft_id, name) for craft_id, name in pending))
+    order = {craft_id: i for i, (craft_id, _n) in enumerate(CRAFT)}
+    result = dict(sorted(result.items(), key=lambda kv: order.get(int(kv[0]), 99)))
+    return {"time": at.isoformat(), "origin": "Sun", "frame": "ICRF",
+            "note": "位置为星历/预测，非实时遥测；插值只在已缓存的真实采样窗口内进行。",
+            "spacecraft": list(result.values())}

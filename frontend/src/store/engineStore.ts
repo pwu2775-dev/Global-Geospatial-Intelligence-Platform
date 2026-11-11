@@ -8,7 +8,7 @@
 import { create } from "zustand";
 import type { MapLibreView } from "../utils/cesium/cameraState";
 
-export type Engine = "maplibre" | "cesium";
+export type Engine = "maplibre" | "cesium" | "solar-system";
 
 interface EngineState {
   engine: Engine;

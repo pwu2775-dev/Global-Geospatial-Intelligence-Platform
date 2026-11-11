@@ -29,6 +29,7 @@ import StatusPanel from "./StatusPanel";
 import AnalysisPanel from "../Analysis/AnalysisPanel";
 import SimulationPanel from "../Simulation/SimulationPanel";
 import SpacePanel from "../Space/SpacePanel";
+import EnterSolarSystemButton from "../Space/EnterSolarSystemButton";
 import ActivityPanel from "../Activity/ActivityPanel";
 import KeysPanel from "../Keys/KeysPanel";
 import AgentPanel from "../Agent/AgentPanel";
@@ -641,6 +642,7 @@ export default function Sidebar() {
                   <div className="section-label">视图模式</div>
                   <ProjectionToggle />
                   <EnterCesiumButton />
+                  <EnterSolarSystemButton />
                 </div>
                 <div style={{ marginTop: 16 }}>
                   <div className="section-label">底图</div>

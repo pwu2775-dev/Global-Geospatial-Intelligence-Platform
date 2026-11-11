@@ -11,6 +11,7 @@ import { useEngineStore } from "./store/engineStore";
 
 const MapWorkspace = lazy(() => import("./components/MapView/MapWorkspace"));
 const CesiumWorkspace = lazy(() => import("./components/Cesium/CesiumWorkspace"));
+const SolarSystemWorkspace = lazy(() => import("./components/SolarSystem/SolarSystemWorkspace"));
 const MIN_MAP_WIDTH = 1024;
 
 function useDesktopMapSupport() {
@@ -63,7 +64,8 @@ export default function App() {
   if (!desktopMapSupported) return <DesktopRequired />;
 
   const fallbackStyle = { minHeight: "100dvh", display: "grid", placeItems: "center", background: "var(--bg-0)", color: "var(--text-2)" } as const;
-  // 两个引擎工作区互斥：同一时刻只挂载一个
+  // 三个引擎工作区互斥：同一时刻只挂载一个（MapLibre / 地球 Cesium / 太阳系）
+  if (engine === "solar-system") return <ErrorBoundary label="太阳系工作区"><Suspense fallback={<div style={fallbackStyle}>正在加载太阳系工作区…</div>}><SolarSystemWorkspace /></Suspense></ErrorBoundary>;
   if (engine === "cesium") {
     return (
       <ErrorBoundary label="Cesium 三维工作区">

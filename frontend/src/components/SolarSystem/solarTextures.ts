@@ -1,0 +1,177 @@
+/**
+ * P4 近景视觉资产：真实贴图优先（用户放入 backend/data/local/solar/textures/），
+ * 缺失时用 canvas 程序化生成默认纹理，两层都失败再退回纯色。
+ * 比例约定：1 AU = SCALE(1e8) 场景单位 → 1 km = 1e8 / AU_KM 场景单位。
+ */
+import apiClient from "../../api/client";
+
+const AU_KM = 149_597_870.7;
+export const kmToUnits = (km: number) => (km * 100_000_000) / AU_KM;
+
+/** 资产清单中的文件名 → 前端可用的 URL（走后端白名单端点）。 */
+export function assetFileUrl(name: string): string {
+  const base = (apiClient.defaults?.baseURL as string | undefined) ?? "/api/v1";
+  return `${base.replace(/\/$/, "")}/space/solar-system/assets-file?name=${encodeURIComponent(name)}`;
+}
+
+/** 行星贴图映射：key = DE440 center id，value = 资产清单里的文件名。 */
+export const BODY_TEXTURES: Record<number, { day: string; night?: string }> = {
+  199: { day: "mercury.jpg" },
+  299: { day: "venus.jpg" },
+  399: { day: "earth_day.jpg", night: "earth_night.jpg" },
+  301: { day: "moon.jpg" },
+  499: { day: "mars.jpg" },
+  599: { day: "jupiter.jpg" },
+  699: { day: "saturn.jpg" },
+  799: { day: "uranus.jpg" },
+  899: { day: "neptune.jpg" },
+};
+
+/**
+ * 航天器 glTF 模型（随前端发布，public/solar/models/）。
+ * official = NASA 3D Resources（NASA/JPL-Caltech，公有领域）；否则为 build_spacecraft_models.py
+ * 按公开构型生成的示意模型。scale 把模型单位换算成米，size 是换算后的最大外廓（米），
+ * 用来决定镜头贴近距离与标记隐藏距离。
+ */
+export interface CraftModel { file: string; scale: number; size: number; official: boolean }
+const nasa = (file: string, scale: number, size: number): CraftModel => ({ file, scale, size, official: true });
+const sketch = (file: string, size: number): CraftModel => ({ file, scale: 1, size, official: false });
+export const CRAFT_MODELS: Record<number, CraftModel> = {
+  [-31]: nasa("voyager.glb", 1, 17), [-32]: nasa("voyager.glb", 1, 17),
+  [-23]: nasa("pioneer.glb", 1, 8.3), [-24]: nasa("pioneer.glb", 1, 8.3),
+  [-61]: nasa("juno.glb", 1, 23), [-96]: nasa("parker.glb", 0.5, 3.1),
+  [-170]: nasa("jwst.glb", 1, 21), [-64]: nasa("osirisrex.glb", 0.25, 8.7),
+  [-98]: sketch("new_horizons.glb", 3.3), [-255]: sketch("psyche.glb", 25), [-49]: sketch("lucy.glb", 21),
+  [-28]: sketch("juice.glb", 27), [-159]: sketch("europa_clipper.glb", 30), [-121]: sketch("bepicolombo.glb", 30),
+  [-144]: sketch("solar_orbiter.glb", 18),
+};
+export const craftModelUrl = (model: CraftModel) => `/solar/models/${model.file}?v=2`;
+/** 米 → 场景单位。 */
+export const metersToUnits = (m: number) => kmToUnits(m / 1000);
+
+/** 土星环贴图（透明 PNG，径向条带）。 */
+export const RING_TEXTURES: Record<number, string> = { 699: "saturn_ring.png" };
+
+/** 轴倾角（度，IAU 公开常量，四舍五入）：自转轴相对轨道面的倾角。 */
+export const AXIAL_TILT_DEG: Record<number, number> = {
+  199: 0.03, 299: 177.4, 399: 23.4, 301: 6.7, 499: 25.2,
+  599: 3.1, 699: 26.7, 799: 97.8, 899: 28.3,
+};
+
+/** 真实半径（km，NASA Planetary Fact Sheet）：近景球与聚焦距离使用。 */
+export const RADIUS_KM: Record<number, number> = {
+  199: 2439.7, 299: 6051.8, 399: 6371.0, 301: 1737.4, 499: 3389.5,
+  599: 69911, 699: 58232, 799: 25362, 899: 24622,
+};
+
+/** 自转周期（小时，NASA Planetary Fact Sheet）：近景自转动画使用。 */
+export const DAY_HOURS: Record<number, number> = {
+  199: 1407.6, 299: 5832.5, 399: 23.93, 301: 655.7, 499: 24.62,
+  599: 9.93, 699: 10.66, 799: 17.24, 899: 16.11,
+};
+
+/** 程序化行星纹理：岩质 = 渐变底 + 噪点斑，气态 = 横向云带。
+ * 返回 canvas 元素（Cesium ImageMaterialProperty / Material.uniforms.image 均直接支持），
+ * canvas 不可用（测试环境）返回 null，前端降级纯色。 */
+export function programmaticPlanetTexture(id: number): HTMLCanvasElement | null {
+  const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return null;
+  canvas.width = 512; canvas.height = 256;
+  const gas = id === 599 || id === 699 || id === 799 || id === 899 || id === 299;
+  if (gas) {
+    const bands: Record<number, string[]> = {
+      299: ["#e8c98a", "#d4a45f", "#eccf9a", "#c99a55"],
+      599: ["#d8b98c", "#a8714e", "#e6d3b0", "#8f5a3d", "#d9c39a", "#b07c52"],
+      699: ["#e6d5a8", "#c9b27c", "#d9c68f", "#b39b66"],
+      799: ["#9adfe3", "#7ec9d4", "#a8e6e8", "#8bd2d9"],
+      899: ["#4a72c8", "#3a5fb0", "#5b83d6", "#2f4c9e"],
+    };
+    const palette = bands[id] ?? ["#c8c8c8", "#b0b0b0"];
+    const bandHeight = canvas.height / palette.length;
+    palette.forEach((color, i) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, i * bandHeight, canvas.width, bandHeight + 1);
+    });
+    ctx.globalAlpha = 0.25;
+    for (let i = 0; i < 220; i++) {
+      ctx.fillStyle = palette[Math.floor(Math.random() * palette.length)];
+      const y = Math.random() * canvas.height;
+      ctx.fillRect(Math.random() * canvas.width, y, 30 + Math.random() * 90, 2 + Math.random() * 5);
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    const base: Record<number, string> = {
+      199: "#9a8f80", 399: "#2b6cb8", 301: "#b8b6b0", 499: "#c1552f",
+    };
+    ctx.fillStyle = base[id] ?? "#a8a8a8";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // 极冠（地球/火星）
+    if (id === 399 || id === 499) {
+      ctx.fillStyle = id === 399 ? "#e8f2f8" : "#e8dcd2";
+      ctx.fillRect(0, 0, canvas.width, 22);
+      ctx.fillRect(0, canvas.height - 22, canvas.width, 22);
+    }
+    // 地表斑块
+    ctx.globalAlpha = 0.5;
+    const spot = id === 399 ? "#3e7c46" : id === 499 ? "#8f3a22" : "#7a7062";
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = spot;
+      const r = 4 + Math.random() * 26;
+      ctx.beginPath();
+      ctx.ellipse(Math.random() * canvas.width, 24 + Math.random() * (canvas.height - 48), r, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  return canvas;
+}
+
+/** 程序化土星环纹理（径向同心条带）。 */
+export function programmaticRingTexture(): HTMLCanvasElement | null {
+  const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return null;
+  canvas.width = 256; canvas.height = 8;
+  const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+  gradient.addColorStop(0, "rgba(190,175,140,0.05)");
+  gradient.addColorStop(0.18, "rgba(205,190,155,0.55)");
+  gradient.addColorStop(0.42, "rgba(225,212,180,0.75)");
+  gradient.addColorStop(0.55, "rgba(120,105,80,0.25)");
+  gradient.addColorStop(0.72, "rgba(215,200,165,0.7)");
+  gradient.addColorStop(0.95, "rgba(200,185,150,0.4)");
+  gradient.addColorStop(1, "rgba(190,175,140,0.05)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/** 卫星 / 矮行星 / 小行星的示意质感：目录主色 + 明暗斑块与撞击坑。按 id 播种，每次生成一致。 */
+export function programmaticRockTexture(color: string, seed: number): HTMLCanvasElement | null {
+  const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return null;
+  canvas.width = 512; canvas.height = 256;
+  let state = (Math.abs(seed) * 2654435761) >>> 0 || 1;
+  const random = () => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 4294967296; };
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < 520; i++) {
+    const dark = random() < 0.55;
+    ctx.globalAlpha = 0.05 + random() * 0.14;
+    ctx.fillStyle = dark ? "#000000" : "#ffffff";
+    const r = 3 + random() * random() * 46;
+    ctx.beginPath();
+    ctx.ellipse(random() * canvas.width, random() * canvas.height, r, r * (0.5 + random() * 0.4), random() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 0.28;
+  ctx.strokeStyle = "#000000";
+  for (let i = 0; i < 46; i++) {
+    const r = 2 + random() * 9;
+    ctx.lineWidth = 0.8 + random();
+    ctx.beginPath(); ctx.arc(random() * canvas.width, 20 + random() * (canvas.height - 40), r, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  return canvas;
+}

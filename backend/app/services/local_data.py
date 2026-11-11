@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from app.services.solar_assets import TEXTURES, TEXTURE_BASE_URL, EYES_BASE, EYES_MAPS, eyes_filename, eyes_id
 
 LOCAL_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "local"
 
@@ -318,6 +319,55 @@ DATASETS: dict[str, DatasetSpec] = {
             "美国联邦政府作品，公有领域（Public Domain）；引用 Jet Propulsion Laboratory DE440",
             "de440.bsp", 114.2,
         ),
+        # 太阳系工作区 P3/P4 的本地资产：全部由后端从内置事实表/真实缓存生成，
+        # 不从 NASA Eyes 站点抓取或再分发其资产。下载 = 重新生成并检查，删除 = 回到内置快照。
+        DatasetSpec(
+            "solar-catalog", "太阳系目标目录快照", "space",
+            "行星、卫星、矮行星、小行星、彗星与任务目录（内置事实表 + NASA/JPL 公开物理参数）。"
+            "下载即从内置定义重新生成本地 JSON；缺失时接口自动回退内置快照，断网可用。",
+            "GGIP 内置事实表 / NASA Planetary Fact Sheet · JPL SSD",
+            "local-generated://solar-catalog", "事实数据：NASA 公有领域；说明文字为本项目编写",
+            "solar_catalog.json", 0.1,
+        ),
+        DatasetSpec(
+            "solar-trajectories", "太阳系轨迹本地缓存", "space",
+            "DE440 现算的行星轨迹与 JPL Horizons 实际取回的航天器轨迹窗口，按月写盘缓存；"
+            "播放期间只在本地插值，不再逐帧打上游。下载 = 检查并整理缓存，删除 = 清空缓存后按需重建。",
+            "JPL DE440（本地） / JPL Horizons（按需取回）",
+            "local-generated://solar-trajectories", "美国联邦政府作品，公有领域；结果标注为星历或预测",
+            "solar_trajectories.json", 0.1,
+        ),
+        *[
+            DatasetSpec(
+                eyes_id(body, size), f"NASA Eyes 同源贴图 · {name}", "space",
+                "NASA Eyes 六面天体贴图，经本地投影转换供 Cesium 使用；保留原图与来源校验记录。重新进入工作区后生效。",
+                "Courtesy NASA/JPL-Caltech", f"{EYES_BASE}maps/{body}/color_{size}_0.{ext}",
+                "NASA Images and Media Usage Guidelines；保留 NASA/JPL-Caltech 署名，不暗示背书。",
+                f"solar/textures/{eyes_filename(body, size)}", 120 if size == 4096 else 2,
+            ) for body, name, size, ext in EYES_MAPS
+        ],
+        DatasetSpec("solar-eyes-saturn-ring", "NASA Eyes 同源贴图 · 土星环", "space",
+                    "NASA Eyes 土星环顶面透明纹理，原始 2048×1 径向条带。",
+                    "Courtesy NASA/JPL-Caltech", EYES_BASE + "sprites/saturn_rings_top.png",
+                    "NASA Images and Media Usage Guidelines", "solar/textures/nasa_saturn_ring.png", 0.01),
+        *[
+            DatasetSpec(
+                f"solar-texture-{key}", f"太阳系贴图 · {name}", "space",
+                "2K 天体可视化贴图；下载后重新进入太阳系生效。作者调色且未测绘区域包含补绘，非实时测绘影像。",
+                "Solar System Scope / INOVE", TEXTURE_BASE_URL + remote,
+                "CC BY 4.0 · https://www.solarsystemscope.com/textures/ · 保留作者署名",
+                f"solar/textures/{filename}", 2,
+            ) for key, name, filename, remote in TEXTURES
+        ],
+        DatasetSpec(
+            "solar-assets", "太阳系贴图 / 模型资产清单", "space",
+            "记录可选的行星贴图与航天器 glTF 是否就位；缺失项由前端程序化生成，不影响功能。"
+            "行星贴图可通过本地数据中的太阳系贴图条目下载；航天器模型可自行放置到"
+            " backend/data/local/solar/ 下，下载此条即重新扫描生成清单。",
+            "Solar System Scope CC BY 4.0 / NASA 3D Resources（公有领域）",
+            "local-generated://solar-assets", "各自遵守原授权；本项目不打包、不分发第三方素材",
+            "solar_assets.json", 0.1,
+        ),
         # ── 在线底图资源（需密钥，不可下载）──────────────────────────────────
         # 瓦片是按需逐块取用的，不存在"整份下载"这回事；此前把它们登记成可下载
         # 文件，导致 {z}/{x}/{y} 与 <KEY> 占位符被当作普通 URL 请求，必然 404。
@@ -519,12 +569,34 @@ def _release_file_locks(dataset_id: str) -> None:
         ephemeris.unload()
 
 
+_SOLAR_GENERATED = frozenset({"solar-catalog", "solar-trajectories", "solar-assets"})
+
+
+def _generate_solar_dataset(dataset_id: str, target: Path) -> None:
+    """由内置事实表/真实缓存生成本地资产文件，不发任何网络请求。"""
+    import json as _json
+    from app.services import solar_catalog as sc
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if dataset_id == "solar-catalog":
+        payload = sc.write_catalog()
+    elif dataset_id == "solar-assets":
+        payload = sc.asset_manifest()
+    else:  # solar-trajectories：保留已有真实缓存，只做完整性整理
+        payload = sc._read_traj_cache()
+    if not target.exists() or dataset_id != "solar-trajectories":
+        target.write_text(_json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 async def _fetch(dataset_id: str, raw_target: Path, progress: dict) -> dict:
     """流式下载到 .part 再原子改名；返回响应头里的 etag/last-modified。
 
     按 source_url → mirrors 顺序尝试（沿用项目既定的多镜像容错约定），
     全部失败才抛异常（由调用方重试）。
     """
+    if dataset_id.startswith("solar-eyes-") and dataset_id != "solar-eyes-saturn-ring":
+        from app.services.solar_assets import download_eyes_texture
+        return await download_eyes_texture(dataset_id, raw_target, progress)
     item = spec(dataset_id)
     part = raw_target.with_suffix(raw_target.suffix + ".part")
     progress.update({"state": "downloading", "phase": "download", "bytes_done": 0, "bytes_total": None,
@@ -579,6 +651,22 @@ async def _download(dataset_id: str) -> Path:
         raw_target = target
     progress = _progress.setdefault(dataset_id, {})
     progress["id"] = dataset_id
+
+    # 太阳系本地资产：无上游可下载，由后端生成/扫描。沿用「区域数据集下载 = 重新生成」
+    # 的既有约定，但完全本地、无网络，失败也不会留下半截文件。
+    if dataset_id in _SOLAR_GENERATED:
+        progress.update({"state": "building", "phase": "build", "message": "正在生成太阳系本地资产"})
+        try:
+            await asyncio.to_thread(_generate_solar_dataset, dataset_id, target)
+        except Exception as exc:  # noqa: BLE001
+            progress.update({"state": "error", "error": f"生成失败: {exc}", "message": None})
+            raise RuntimeError(f"生成失败: {dataset_id}") from exc
+        meta = {"id": dataset_id, "fetched_at": _now(), "source_url": item.source_url,
+                "size_bytes": target.stat().st_size, "etag": None, "last_modified": None,
+                "rows": _count_records(target), "built_at": _now()}
+        write_meta(dataset_id, meta)
+        progress.update({"state": "ready", "phase": None, "fraction": 1.0, "message": None, "error": None})
+        return target
 
     headers: dict | None = None
     last_error: Exception | None = None
@@ -703,6 +791,12 @@ def _etag_identity(value: str | None) -> str | None:
 async def check_update(dataset_id: str) -> dict:
     item = require_downloadable(dataset_id)
     meta = read_meta(dataset_id) or {}
+    if dataset_id in _SOLAR_GENERATED:
+        meta.update({"id": dataset_id, "update_available": None,
+                     "reason": "本地生成，无上游版本；点击「重新生成」即可刷新", "last_checked_at": _now()})
+        write_meta(dataset_id, meta)
+        return {"id": dataset_id, "update_available": None,
+                "reason": meta["reason"], "checked_at": meta["last_checked_at"]}
     result: bool | None = None
     reason = "本地尚无可比较的版本信息"
     try:

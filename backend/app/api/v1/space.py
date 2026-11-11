@@ -300,3 +300,5 @@ router.include_router(solar_router)
 router.include_router(launch_archive_router)
 # 航天面板「天文」子专题：台址光污染批量统计 /space/astro/light-pollution/sites
 router.include_router(space_astro_router)
+from app.api.v1.solar_system import router as solar_system_router
+router.include_router(solar_system_router)

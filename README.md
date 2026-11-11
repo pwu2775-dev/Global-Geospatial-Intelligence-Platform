@@ -524,6 +524,48 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   标记 `available=false`、绝不补 0。表格/KPI/图表/CSV 全部复用项目工作台标准
   （`.la-events` 表头吸顶与 tabular-nums、`--ut-*` 配色、MacroTrendChart 手写 SVG、
   downloadCsv），零第三方图表库
+- **太阳系探索工作区**（NASA Eyes 对齐版，独立全屏引擎）：从侧栏「视图模式」或航天面板顶部
+  按钮进入，与 MapLibre／地球 Cesium 三选一互斥。用**本地 DE440** 计算日心 ICRF 行星位置与
+  截至所选时刻的真实轨迹采样（每颗 512 点，非圆/开普勒近似），轨道距离保持真实比例、符号适度
+  放大；**JPL Horizons** 给出 15 台深空航天器（旅行者 1/2 号、新视野号、先驱者 10/11 号、朱诺号、
+  帕克太阳探测器、Psyche、露西号、JUICE、欧罗巴快船、OSIRIS-APEX、韦布望远镜、贝皮可伦坡号、
+  太阳轨道器）的日心矢量，播放期间改用按月预取写盘缓存的 Horizons 窗口**本地插值**
+  （`/spacecraft-positions`，限 2 路并发 + 负缓存），位置连续不再打爆上游；JPL **CNEOS CAD**
+  列出未来 60 天 0.05 AU 内的近地天体接近事件（含 3σ 距离区间，可点击定位小天体）。
+  - **可定位目标约 100 个**：除 DE440 行星与 Horizons 航天器外，25 颗行星卫星、9 颗矮行星、
+    23 颗小行星、17 颗彗星与星际天体带 **JPL SBDB / Horizons 轨道根数**
+    （`backend/scripts/build_solar_elements.py` 离线生成 `solar_elements.json`），前端每帧做二体
+    开普勒传播（椭圆与双曲线），卫星叠加在母星实时位置上、靠近母星系统时才显示并画出轨道环；
+    与 Horizons 真实矢量比对，多数卫星角误差 < 1°（土卫七等受强摄动目标误差较大），界面统一标注
+    「根数传播（近似）」。
+  - **天球**：HYG 星点 + IAU 88 星座连线与中文名（d3-celestial，BSD-3）+ 按银道坐标程序化生成的
+    银河光带（示意，非巡天影像）；天球半径始终大于相机到最远目标的距离，拉远到 100 AU 外也不会
+    遮挡远侧轨道。
+  - **工具**：顶栏搜索直达任意可定位目标、图层面板（卫星/矮行星/小行星/彗星/航天器/轨迹/名称/
+    星座/星座名/银河 10 项）、两目标**测距**（km / AU / 单程光行时，随模拟时间更新）、自然日照与
+    泛光照明切换、跟随与**自动环绕**、详情卡实时日心距/地心距/光行时。全景下离太阳过近的内行星、
+    贴着地球的月球自动隐藏名字，拉近后再出现（选中目标始终显示）。
+  - **航天器近景**：15 台可定位航天器都有 3D 模型（`frontend/public/solar/models/`）。旅行者、
+    先驱者、朱诺、帕克、韦布、OSIRIS-REx（用于 OSIRIS-APEX）为 **NASA 3D Resources 官方模型**
+    （NASA/JPL-Caltech，公有领域）；新视野号、Psyche、露西号、JUICE、欧罗巴快船、贝皮可伦坡号、
+    太阳轨道器没有公开模型，由 `backend/scripts/build_spacecraft_models.py` 按公开构型与尺寸生成
+    **示意模型**（非工程外形）。模型按真实尺寸（米）放置，近裁剪面压到约 15 cm，聚焦后镜头直接
+    飞到模型几十米外，可继续贴近到几米查看细节；远处由圆圈标记代替。
+  - **目录页**：左上角「旅行者的伟大旅程」动态画面——NASA 3D Resources「Voyager Probe (A)」模型离线提取的完整矢量线框（约 1.56 万条折痕边），
+    探测器向画面深处飞行、星尘迎面掠过，高增益天线朝向航向反方向（回望地球）；同时显示旅行者
+    1 号与 2 号**此刻离地球的距离**（Horizons 星历 + DE440 地球位置实时推算，逐帧推进）、AU、
+    单程光行时、径向速度与任务天数，可一键在场景中定位。目录五列对齐 NASA Eyes Menu，卫星按母星
+    分组，可定位条目带绿点。
+  时间引擎为 rAF 连续 UTC 时钟（1950–2050 夹取、到边界自动暂停），底部时间条有 LIVE/REAL RATE、
+  真实拖拽滑杆与 1 分钟~30 天/秒的正反倍速；分享链接 `?engine=solar-system&at=&rate=&mode=&target=`
+  启动恢复。**近景视觉**：选中行星/月球时在真实位置渲染**真实比例贴图球**（带轴倾角与自转），
+  土星附手写环形几何的环；卫星/矮行星/小行星按目录半径画示意质感球。真实贴图放
+  `backend/data/local/solar/textures/` 后经 `/assets-file` 白名单端点生效（清单见 `/assets`），
+  缺失时由 canvas 程序化生成。另有月球/火星表面模式，用 NASA/JPL Solar System Treks 的
+  LRO WAC / Viking MDIM WMTS 影像并按天体**真实半径**构造椭球，载入期间显示进度提示。
+  数据说明：星历/预测非实时遥测；根数传播与程序化纹理均为近似/示意。分阶段实现与 QA 记录见
+  [NASA Eyes 对齐计划](docs/solar-system-eyes-parity-plan-2026-11-11.md) 与
+  [交付精修记录](docs/solar-system-polish-2026-11-11.md)
 - 天文台、极地科考站、射电研究站
 
 **灾害与事件推演（模拟）**——独立「模拟」侧栏面板，对假设事件做后果建模：在地图上选取
@@ -874,7 +916,7 @@ Copy-Item .env.example .env
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |
 | 网络情报 | `/api/v1/recon` | DNS / IP 情报 / WHOIS / SSL / CVE / 钱包（BTC·ETH + OFAC 比对）；`/threat/kev`（**CISA 已知被利用漏洞**目录：概览统计 + 按 dateAdded 降序条目，含勒索关联/法证/修复截止标记，`days`/`limit` 过滤）、`/threat/recent`（**NVD 最近 N 天新发布 CVE**，`days`/`limit`/`severity`，免密钥限流 5 次/30s、配 NVD_API_KEY 解除） |
-| 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件；`/launch-archive` 历史发射档案（本地静态快照，按发射场/年代/结果/关键词检索）与 `/launch-archive/sites` 发射场汇总；`/solar/realtime` 主用探测器太阳风/磁场、`/solar/history` 历年 OMNI 与高速区间、`/solar/events` 分月读取年度太阳事件目录、`/solar/cycle` 黑子/F10.7、`/solar/irradiance` 点位历史日总辐照；`/astro/light-pollution/sites` 全球 33 个地面天文科研台址的光污染批量统计（按类型筛选、暗→亮排序、分级分布、6 小时缓存，复用 `/weather/light-pollution` 单点采样口径）；`/astro/planets` 行星视位置（本地 JPL DE440 星历 + skyfield 离线计算，观测者视角视赤经赤纬/高度方位/相位/照亮比/Müller 近似视星等/星下点，零网络免密钥，星历缺失时优雅 503） |
+| 太空 | `/api/v1/space` | 卫星、发射场、极光、发射事件；`/launch-archive` 历史发射档案（本地静态快照，按发射场/年代/结果/关键词检索）与 `/launch-archive/sites` 发射场汇总；`/solar/realtime` 主用探测器太阳风/磁场、`/solar/history` 历年 OMNI 与高速区间、`/solar/events` 分月读取年度太阳事件目录、`/solar/cycle` 黑子/F10.7、`/solar/irradiance` 点位历史日总辐照；`/astro/light-pollution/sites` 全球 33 个地面天文科研台址的光污染批量统计（按类型筛选、暗→亮排序、分级分布、6 小时缓存，复用 `/weather/light-pollution` 单点采样口径）；`/astro/planets` 行星视位置（本地 JPL DE440 星历 + skyfield 离线计算，观测者视角视赤经赤纬/高度方位/相位/照亮比/Müller 近似视星等/星下点，零网络免密钥，星历缺失时优雅 503）；**`/solar-system/*`（太阳系工作区）**：`/positions` `/orbits` 由本地 DE440 计算日心 ICRF 位置与截至所选时刻的历史轨迹采样（每颗 512 点，非开普勒近似）、`/spacecraft` `/spacecraft/{id}/trajectory` `/small-body` 经 JPL Horizons 并发取深空探测器与小天体矢量（按参数缓存 10 分钟）、`/spacecraft-positions` 按月预取 Horizons 窗口写盘后本地插值的航天器连续位置（播放期间零上游请求）、`/catalog` 目标目录（内置事实表 + JPL 轨道根数快照 + 本地数据面板副本，断网可用）、`/bodies/{id}` 目标详情（含位置可用性，不编造坐标）、`/tracks` DE440 轨迹参数化缓存、`/close-approaches` 取 JPL CNEOS CAD 未来 60 天 0.05 AU 内接近事件（保留 3σ 距离区间；上游零结果返回空列表而非报错）、`/assets` 贴图/glTF 资产清单与 `/assets-file` 白名单文件服务（路径穿越拒绝，未放置返回 404）；月球/火星表面用 NASA/JPL Solar System Treks 的 WMTS 影像并按天体真实半径构造椭球 |
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` `/utility` `/asteroid` 八类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、42 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |

@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import SolarOpenButton from "./SolarOpenButton";
+import EnterSolarSystemButton from "./EnterSolarSystemButton";
 import LaunchAnalyticsOpenButton from "./LaunchAnalyticsOpenButton";
 import AstroOpenButton from "./AstroOpenButton";
 import LaunchSites from "./LaunchSites";
@@ -137,6 +138,7 @@ export default function SpacePanel() {
 
   return (
     <div style={{ fontSize: 12 }}>
+      <EnterSolarSystemButton variant="panel" />
       <SolarOpenButton />
       <LaunchAnalyticsOpenButton />
       {/* 天文观测工作台：与上面两个工作台同款入口，浮窗由 AstroHost 全局挂载 */}

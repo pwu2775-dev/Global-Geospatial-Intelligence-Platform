@@ -1,0 +1,31 @@
+import { Cartesian3, Ellipsoid } from "cesium";
+import { describe, expect, it } from "vitest";
+import { graticuleLines, labelFacesCamera } from "./solarGraticule";
+
+describe("表面经纬网", () => {
+  it("15° 含赤道和本初子午线，不含极点和 ±180° 重复线", () => {
+    const lines = graticuleLines(15);
+    const parallels = lines.filter(l => l.kind === "parallel").map(l => l.value);
+    const meridians = lines.filter(l => l.kind === "meridian").map(l => l.value);
+    expect(parallels).toContain(0);
+    expect(parallels).not.toContain(90);
+    expect(parallels).not.toContain(-90);
+    expect(meridians).toContain(0);
+    expect(meridians).toContain(-180);
+    expect(meridians).not.toContain(180);
+    expect(parallels).toHaveLength(11);
+    expect(meridians).toHaveLength(24);
+  });
+
+  it("非法间距退回 15°", () => {
+    expect(graticuleLines(7)).toEqual(graticuleLines(15));
+  });
+
+  it("背面经纬标记背对相机", () => {
+    const ellipsoid = Ellipsoid.MOON;
+    const camera = new Cartesian3(0, 0, ellipsoid.maximumRadius * 3);
+    expect(labelFacesCamera(ellipsoid, camera, Cartesian3.fromDegrees(0, 30, 0, ellipsoid))).toBe(true);
+    expect(labelFacesCamera(ellipsoid, camera, Cartesian3.fromDegrees(0, 0, 0, ellipsoid))).toBe(false);
+    expect(labelFacesCamera(ellipsoid, camera, Cartesian3.fromDegrees(0, -40, 0, ellipsoid))).toBe(false);
+  });
+});
