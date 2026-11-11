@@ -28,24 +28,32 @@ export const BODY_TEXTURES: Record<number, { day: string; night?: string }> = {
 };
 
 /**
- * 航天器 glTF 模型（随前端发布，public/solar/models/）。
- * official = NASA 3D Resources（NASA/JPL-Caltech，公有领域）；否则为 build_spacecraft_models.py
- * 按公开构型生成的示意模型。scale 把模型单位换算成米，size 是换算后的最大外廓（米），
- * 用来决定镜头贴近距离与标记隐藏距离。
+ * 航天器 glTF 模型（随前端发布，public/solar/models/），全部来自官方开放资源：
+ * - nasa3d：NASA 3D Resources（NASA/JPL-Caltech，公有领域）；
+ * - eyes：NASA Eyes on the Solar System 静态资产（Courtesy NASA/JPL-Caltech，本项目个人非商用）；
+ * - esa：ESA SciFleet 官方模型（Courtesy ESA），由 OBJ + 官方贴图转换。
+ * 全部经 gltf-transform 做 Draco 压缩、贴图缩到 1024 px。scale 把模型单位换算成米，
+ * size 是换算后的最大外廓（米），决定镜头贴近距离与标记隐藏距离。
  */
-export interface CraftModel { file: string; scale: number; size: number; official: boolean }
-const nasa = (file: string, scale: number, size: number): CraftModel => ({ file, scale, size, official: true });
-const sketch = (file: string, size: number): CraftModel => ({ file, scale: 1, size, official: false });
-export const CRAFT_MODELS: Record<number, CraftModel> = {
-  [-31]: nasa("voyager.glb", 1, 17), [-32]: nasa("voyager.glb", 1, 17),
-  [-23]: nasa("pioneer.glb", 1, 8.3), [-24]: nasa("pioneer.glb", 1, 8.3),
-  [-61]: nasa("juno.glb", 1, 23), [-96]: nasa("parker.glb", 0.5, 3.1),
-  [-170]: nasa("jwst.glb", 1, 21), [-64]: nasa("osirisrex.glb", 0.25, 8.7),
-  [-98]: sketch("new_horizons.glb", 3.3), [-255]: sketch("psyche.glb", 25), [-49]: sketch("lucy.glb", 21),
-  [-28]: sketch("juice.glb", 27), [-159]: sketch("europa_clipper.glb", 30), [-121]: sketch("bepicolombo.glb", 30),
-  [-144]: sketch("solar_orbiter.glb", 18),
+export type ModelSource = "nasa3d" | "eyes" | "esa";
+export interface CraftModel { file: string; scale: number; size: number; source: ModelSource }
+const model = (file: string, source: ModelSource, size: number, scale = 1): CraftModel => ({ file, scale, size, source });
+export const MODEL_SOURCE_LABEL: Record<ModelSource, string> = {
+  nasa3d: "NASA 3D Resources（公有领域）",
+  eyes: "NASA Eyes on the Solar System · Courtesy NASA/JPL-Caltech",
+  esa: "ESA SciFleet 官方模型 · Courtesy ESA",
 };
-export const craftModelUrl = (model: CraftModel) => `/solar/models/${model.file}?v=2`;
+export const CRAFT_MODELS: Record<number, CraftModel> = {
+  [-31]: model("voyager.glb", "nasa3d", 17), [-32]: model("voyager.glb", "nasa3d", 17),
+  [-23]: model("pioneer.glb", "nasa3d", 8.3), [-24]: model("pioneer.glb", "nasa3d", 8.3),
+  [-96]: model("parker.glb", "nasa3d", 3.3, 0.5), [-170]: model("jwst.glb", "nasa3d", 21),
+  [-64]: model("osirisrex.glb", "nasa3d", 8.7, 0.25),
+  [-61]: model("juno.glb", "eyes", 18.5), [-98]: model("new_horizons.glb", "eyes", 3),
+  [-255]: model("psyche.glb", "eyes", 24.7), [-49]: model("lucy.glb", "eyes", 15.6),
+  [-28]: model("juice.glb", "eyes", 27), [-159]: model("europa_clipper.glb", "eyes", 30.5),
+  [-121]: model("bepicolombo.glb", "esa", 30, 1e-4), [-144]: model("solar_orbiter.glb", "esa", 18, 0.01),
+};
+export const craftModelUrl = (m: CraftModel) => `/solar/models/${m.file}?v=3`;
 /** 米 → 场景单位。 */
 export const metersToUnits = (m: number) => kmToUnits(m / 1000);
 

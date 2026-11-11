@@ -1,4 +1,5 @@
 import SolarHost from "../Space/SolarHost";
+import EnterSolarSystemButton from "../Space/EnterSolarSystemButton";
 import LaunchAnalyticsHost from "../Space/LaunchAnalyticsHost";
 import AstroHost from "../Space/AstroHost";
 /** Cesium 三维工作区（原型）：与 MapWorkspace 互斥，由 App 按 engineStore 懒加载。 */
@@ -293,14 +294,18 @@ export default function CesiumWorkspace() {
           </>
         </ErrorBoundary>
 
-        <button
-          onClick={() => backToMaplibre(viewer)}
-          style={{
-            position: "absolute", top: 64, left: 16, zIndex: 20, padding: "9px 16px", cursor: "pointer",
-            color: "var(--accent-hi)", background: "var(--accent-dim)", border: "1px solid var(--accent)",
-            ...UI_TEXT, fontSize: 13, fontWeight: 600, letterSpacing: "0.02em",
-          }}
-        >返回二维（MapLibre）</button>
+        <div style={{ position: "absolute", top: 64, left: 16, zIndex: 20, display: "flex", gap: 8 }}>
+          <button
+            onClick={() => backToMaplibre(viewer)}
+            style={{
+              padding: "9px 16px", cursor: "pointer",
+              color: "var(--accent-hi)", background: "var(--accent-dim)", border: "1px solid var(--accent)",
+              ...UI_TEXT, fontSize: 13, fontWeight: 600, letterSpacing: "0.02em",
+            }}
+          >返回二维（MapLibre）</button>
+          {/* 从地球视角拉远到太阳系：进入后直接聚焦地球 */}
+          <EnterSolarSystemButton variant="overlay" target={399} />
+        </div>
         <CesiumControls />
         <CesiumNavigation navigation={navigation} />
         <FlightSimulator navigation={navigation} />

@@ -58,3 +58,14 @@
 | 复查发现 | 窄屏（≤1100 px）目录行高被压扁叠字；月球/火星表面模式星空消失（天球半径超过表面模式 5e8 远裁剪面）；首屏表面影像载入期间整屏黑；亮色主题顶栏按钮几乎看不见；首屏卡顿后 LIVE 灯再也亮不回来（时钟落后 >3 s 不再吸附） | 分别修复；表面模式加载入提示 |
 
 | 目录页旅行者模型缺边少角 | 线框取自 Voyager Probe (B)，提取时只保留最长 3600 条边，桁架长边占满配额，仪器、RTG、本体细节被截掉 | 换用细节完整的 Voyager Probe (A)，保留全部 ≥20° 折痕边（约 1.56 万条）并去掉悬空零件；补画天线盘面经纬线；姿态改为经典 3/4 视角，天线仍朝航向反方向；位置移到画面中右（67% / 46%） |
+
+## 第四轮（2026-11-12）
+
+- **航天器模型全部换成官方来源**：此前 7 个用基本几何体拼的示意模型（新视野号、Psyche、露西号、JUICE、欧罗巴快船、贝皮可伦坡号、太阳轨道器）被替换。前 5 个与朱诺号取自 NASA Eyes 公开静态资产（`backend/scripts/fetch_eyes_models.py` 下载 glTF + bin + 贴图，gltf-transform 压成 Draco glb）；两个 ESA 任务 Eyes 没有收录，取自 ESA SciFleet 官方 OBJ + 贴图，用 obj2gltf 转换并按部件指派官方 BaseColor 贴图。`build_spacecraft_models.py` 已删除。
+  - 坑：gltf-transform 的贴图压缩依赖 sharp/libvips，在本机报 `colourspace` 错误；改为先用 PIL 把贴图缩到 1024 px 再 `--texture-compress false`。obj2gltf 3.1 依赖旧版 Cesium 的 `defaultValue`，需要在工具目录装 cesium@1.115。
+  - 未做：Blender 无界面导入 ESA .blend/.fbx（可得到完整 PBR 材质）被本机权限策略拦下，目前两颗 ESA 模型只有 BaseColor 贴图。
+- **目录页改成顶部抽屉**：高度 clamp(400px, 46vh, 580px)，左栏旅行者画面整列，右上标题/搜索/统计一行，右下五列各自滚动；开合淡入淡出（关闭时先播 220ms 退场再卸载，尊重 prefers-reduced-motion）。
+- **太阳系入口**：航天面板入口加图标并与同排工作台按钮同款；天文观测「行星天象」工具条新增「在太阳系中查看」；地球 Cesium 左上角新增入口（进入后直接聚焦地球）。
+- **数据源页**：新增 JPL SBDB、NASA Eyes 模型、NASA 3D Resources、ESA SciFleet、d3-celestial；更新 Horizons（15 台航天器 + 本地插值）与 Trek（火星改为 Viking MDIM、叠加 LOLA/MOLA 高程）。
+- **旅行者画面底部来源条**：NASA / NASA-JPL-Caltech / ESA 矢量 logo（维基共享资源，已检查无脚本），点击打开官方首页；JPL、ESA 原色在深空底上看不见，统一转白色单色。左栏加宽到 37%，探测器移到画面中左上（cx 0.64 / cy 0.38）。
+- **NASA 动态标志**：NASA 品牌中心没有动态标志说明；按用户提供的 NASA YouTube 直播开场录屏逐帧核对——矢量与字母不动，一段短弧沿倾斜轨道椭圆逆时针绕球飞一圈后停顿，常驻轨道线不显示。实现为内联 SVG：隐藏原静态轨道路径（`M44.884…`），叠加拟合同一轨道的椭圆（中心 51.15,43.45，rx15 ry28，倾角 -40°）做 `stroke-dashoffset` 动画；减少动态时恢复静态轨道。

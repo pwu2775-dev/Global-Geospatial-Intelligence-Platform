@@ -22,12 +22,12 @@ describe("太阳系近景贴图工具", () => {
     expect(BODY_TEXTURES[399].night).toBe("earth_night.jpg");
     expect(CRAFT_MODELS[-31].file).toBe("voyager.glb");
     expect(CRAFT_MODELS[-32].file).toBe("voyager.glb");
-    // 每台可定位航天器都有模型：官方模型标 official，示意模型按米为单位（scale = 1）
+    // 每台可定位航天器都有官方来源的模型（NASA 3D Resources / NASA Eyes / ESA SciFleet）
     for (const id of [-31, -32, -98, -23, -24, -61, -96, -255, -49, -28, -159, -64, -170, -121, -144]) {
       const model = CRAFT_MODELS[id];
       expect(model, String(id)).toBeTruthy();
       expect(model.size).toBeGreaterThan(1);
-      if (!model.official) expect(model.scale).toBe(1);
+      expect(["nasa3d", "eyes", "esa"]).toContain(model.source);
     }
   });
 

@@ -12,6 +12,15 @@
 import { useEffect, useRef, useState } from "react";
 import apiClient from "../../api/client";
 import type { CraftPosition, Snapshot } from "./solarTypes";
+// NASA 标志（维基共享资源矢量，已检查无脚本）以内联 SVG 渲染，才能单独驱动红色「矢量」丝带的旋转动画。
+import nasaSvg from "./nasaMeatball.svg?raw";
+
+// NASA 直播（「LIVE EVENT STARTS SOON」）里的动态标志：红色矢量与字母不动，一段短弧沿倾斜的
+// 轨道椭圆绕球体飞行——从右下方升起、越过顶部、从左侧落下并收成一个点，约 2.4 秒一圈并有停顿。
+// 这里在原标志上叠一条同样倾角的椭圆，用 stroke-dashoffset 让短弧沿椭圆逆时针移动。
+// 椭圆参数拟合自原标志里的静态轨道（包围盒约 42.7×49.9，中心 51.2,43.5）；静态轨道本身隐藏，与直播一致。
+const NASA_ORBIT = '<g class="nasa-orbit-anim" transform="rotate(-40 51.15 43.45)"><ellipse cx="51.15" cy="43.45" rx="15" ry="28" pathLength="100" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="22 78"/></g>';
+const NASA_ANIMATED = nasaSvg.replace(/<\?xml[^>]*>/, "").replace('<path d="M44.884', '<path class="nasa-orbit-static" d="M44.884').replace("</svg>", `${NASA_ORBIT}</svg>`);
 
 const AU_KM = 149_597_870.7;
 const LIGHT_KM_S = 299_792.458;
@@ -125,7 +134,7 @@ function drawScene(canvas: HTMLCanvasElement, wire: Wire | null, dust: Float32Ar
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const cx = w * 0.67, cy = h * 0.46, focal = Math.min(w * 0.75, h * 1.7);
+  const cx = w * 0.64, cy = h * 0.38, focal = Math.min(w * 0.75, h * 1.7);
 
   // ── 星尘：带拖尾的线段，近处粗亮、远处细暗；少量暖色作远方恒星 ──
   const [vx, vy, vz] = DUST_V;
@@ -207,6 +216,33 @@ function drawScene(canvas: HTMLCanvasElement, wire: Wire | null, dust: Float32Ar
 }
 drawScene.scratch = [] as number[];
 
+/** 工作区数据与模型来源：机构矢量 logo（维基共享资源），点击跳转官方首页。 */
+const SOURCES = [
+  { id: "nasa", name: "NASA", href: "https://www.nasa.gov/", logo: "/solar/logos/nasa.svg", note: "DE440 星历 · Horizons · SBDB · CNEOS · Eyes 与 3D Resources 模型 · Solar System Treks" },
+  { id: "jpl", name: "NASA/JPL-Caltech", href: "https://www.jpl.nasa.gov/", logo: "/solar/logos/jpl.svg", note: "Solar System Dynamics 组：DE440、Horizons、SBDB、CNEOS；NASA Eyes 由 JPL VTAD 制作" },
+  { id: "esa", name: "ESA", href: "https://www.esa.int/", logo: "/solar/logos/esa.svg", note: "SciFleet 官方模型：贝皮可伦坡号、太阳轨道器" },
+] as const;
+
+export function SourceStrip() {
+  return (
+    <nav className="voyager-sources" aria-label="数据与模型来源">
+      <span className="voyager-sources-label">DATA &amp; MODELS</span>
+      <ul>
+        {SOURCES.map(s => (
+          <li key={s.id}>
+            <a href={s.href} target="_blank" rel="noreferrer" title={`${s.name}：${s.note}（打开官方首页）`} className={`voyager-source is-${s.id}`}>
+              {s.id === "nasa"
+                ? <span className="nasa-meatball" role="img" aria-label="NASA" dangerouslySetInnerHTML={{ __html: NASA_ANIMATED }} />
+                : <img src={s.logo} alt={s.name} draggable={false} />}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <span className="voyager-sources-note">距离由 Horizons 星历与 DE440 实时推算</span>
+    </nav>
+  );
+}
+
 export default function VoyagerHero({ active, onLocate }: { active: boolean; onLocate?: (id: number) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const readouts = useRef<Record<number, { km: HTMLElement | null; au: HTMLElement | null; light: HTMLElement | null }>>({});
@@ -274,7 +310,7 @@ export default function VoyagerHero({ active, onLocate }: { active: boolean; onL
             );
           })}
         </div>
-        <footer>此刻距地球 · JPL Horizons 星历与 DE440 实时推算 · 线框 NASA/JPL-Caltech</footer>
+        <SourceStrip />
       </div>
     </section>
   );

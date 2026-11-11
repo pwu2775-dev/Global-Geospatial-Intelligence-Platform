@@ -17,6 +17,7 @@
  * MacroTrendChart / downloadCsv），不引入第三方依赖。
  */
 
+import EnterSolarSystemButton from "./EnterSolarSystemButton";
 import { useEffect, useMemo, useState } from "react";
 import { MoonStar } from "lucide-react";
 import apiClient from "../../api/client";
@@ -473,6 +474,7 @@ export default function AstroTopic() {
             <button onClick={() => setPlanetSortAlt((v) => !v)} aria-pressed={planetSortAlt}>
               {planetSortAlt ? "高度 高→低" : "默认行星序"}
             </button>
+            <EnterSolarSystemButton variant="toolbar" label="在太阳系中查看" />
             <button onClick={exportPlanets} disabled={!planets} style={{ marginLeft: "auto" }}>导出 CSV</button>
           </div>
 

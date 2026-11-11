@@ -710,3 +710,96 @@
 :root[data-theme="light"] .solar-system-header .solar-header-btn { background: rgba(255, 255, 255, .9); color: #1d2633; border-color: rgba(255, 255, 255, .6); }
 :root[data-theme="light"] .solar-system-header .solar-header-btn[aria-pressed="true"] { color: var(--accent-hi); border-color: var(--accent); }
 :root[data-theme="light"] .solar-system-header .solar-surface-readout { color: #8ff0b8; }
+
+/* ── 目录页布局（第四轮）：目录从全屏浮层改为顶部抽屉，只占屏幕上方约 46% 高度，下方保留场景 ──
+ * 左栏：旅行者画面（整列高）；右上：标题 / 搜索 / 统计一行排开；右下：五列目录各自滚动。 */
+.solar-catalog {
+  inset: 0 0 auto 0; height: clamp(400px, 46vh, 580px); overflow: hidden;
+  display: grid; grid-template-columns: minmax(380px, 37%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px 20px; padding: 14px 20px 12px;
+  border-bottom: 1px solid var(--solar-hair); box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+  animation: solar-catalog-in .26s cubic-bezier(.2, .7, .2, 1) both;
+}
+.solar-catalog.is-leaving { animation: solar-catalog-out .22s ease-in both; pointer-events: none; }
+@keyframes solar-catalog-in { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes solar-catalog-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-10px); } }
+.solar-catalog-top { display: contents; }
+.solar-catalog .voyager-hero { grid-column: 1; grid-row: 1 / span 3; min-height: 0; height: 100%; }
+.solar-catalog .voyager-hero-copy { min-height: 0; height: 100%; padding: 16px 18px 10px; gap: 10px; }
+.solar-catalog .voyager-hero-copy > header { max-width: 70%; }
+.solar-catalog .voyager-hero h2 { font-size: 23px; margin-top: 8px; }
+.solar-catalog .voyager-hero-en { font-size: 9.5px; letter-spacing: .26em; }
+.solar-catalog .voyager-hero-probes { max-width: none; }
+.solar-catalog .voyager-hero-km strong { font-size: clamp(16px, 1.25vw, 21px); }
+.solar-catalog .voyager-hero::after {
+  background:
+    linear-gradient(0deg, rgba(1, 3, 9, .94) 0%, rgba(1, 3, 9, .6) 42%, rgba(1, 3, 9, 0) 66%),
+    linear-gradient(180deg, rgba(1, 3, 9, .7) 0%, rgba(1, 3, 9, 0) 28%);
+}
+.solar-catalog-intro { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(220px, 1fr) auto; grid-template-rows: auto auto; gap: 10px 18px; align-items: center; }
+.solar-catalog-intro .solar-catalog-bar { grid-column: 1 / -1; padding-bottom: 8px; }
+.solar-catalog-lede { display: none; }
+.solar-catalog-search { grid-column: 1; min-height: 34px; }
+.solar-catalog-stats { grid-column: 2; margin: 0; display: flex; border: 0; gap: 0; }
+.solar-catalog-stats > div { padding: 0 14px; border: 0; border-left: 1px solid var(--solar-hair); display: grid; gap: 1px; }
+.solar-catalog-stats > div:first-child { border-left: 0; padding-left: 4px; }
+.solar-catalog-stats dd { font-size: 18px; line-height: 1.1; }
+.solar-catalog-stats dt { font-size: 10px; letter-spacing: .06em; margin: 0; }
+.solar-catalog-grid { grid-column: 2; grid-row: 2; min-height: 0; border-top: 1px solid var(--solar-hair); grid-template-rows: minmax(0, 1fr); }
+.solar-catalog-col { min-height: 0; padding: 10px 12px 4px; }
+.solar-catalog-col h3 { padding-bottom: 6px; margin-bottom: 2px; }
+.solar-catalog-count { padding-top: 6px; }
+.solar-catalog-error { grid-column: 2; grid-row: 3; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .solar-catalog, .solar-catalog.is-leaving { animation: none; } }
+@media (max-width: 1400px) {
+  .solar-catalog-intro { grid-template-columns: 1fr; }
+  .solar-catalog-stats { grid-column: 1; }
+  .solar-catalog { height: clamp(440px, 52vh, 600px); }
+}
+@media (max-width: 1100px) {
+  .solar-catalog { height: min(88vh, 900px); overflow: auto; grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; }
+  .solar-catalog .voyager-hero { grid-column: 1; grid-row: 1; height: 240px; }
+  .solar-catalog-intro { grid-column: 1; grid-row: 2; }
+  .solar-catalog-grid { grid-column: 1; grid-row: 3; grid-template-rows: none; }
+  .solar-catalog-error { grid-column: 1; grid-row: 4; }
+}
+
+/* ── 旅行者画面底部：数据与模型来源 logo 条（黄线以下）──────────────────────── */
+.voyager-hero-copy > footer { display: none; }
+.solar-catalog .voyager-hero-copy { padding-bottom: 0; gap: 8px; }
+.voyager-hero-probes { padding-bottom: 8px; }
+.voyager-sources {
+  margin: 0 -18px; padding: 0 18px; height: 44px; flex: none;
+  display: flex; align-items: center; gap: 16px;
+  border-top: 1px solid rgba(140, 190, 255, .16); background: rgba(1, 3, 9, .55);
+}
+.voyager-sources-label { font: 500 9px var(--solar-mono); letter-spacing: .24em; color: #6f88ab; white-space: nowrap; }
+.voyager-sources ul { margin: 0; padding: 0; list-style: none; display: flex; align-items: center; gap: 18px; }
+.voyager-source { position: relative; display: grid; place-items: center; height: 28px; padding: 2px 4px; overflow: hidden; border-radius: 2px; transition: transform .2s ease, filter .2s ease, opacity .2s ease; opacity: .78; }
+.voyager-source img { display: block; height: 100%; width: auto; }
+/* JPL / ESA 原色为黑与深蓝，在深空底上看不见：统一转成白色单色，悬停时全亮 */
+.voyager-source.is-jpl img, .voyager-source.is-esa img { filter: brightness(0) invert(1); }
+.voyager-source.is-jpl { height: 22px; }
+.voyager-source.is-esa { height: 18px; }
+.voyager-source:hover, .voyager-source:focus-visible { opacity: 1; transform: translateY(-1px); filter: drop-shadow(0 0 8px rgba(140, 190, 255, .5)); }
+/* NASA 动态标志：仿 NASA 直播开场——短弧沿倾斜轨道椭圆逆时针绕球一圈后短暂停顿（核对自 NASA YouTube 直播录屏）。 */
+.nasa-orbit-anim ellipse { animation: nasa-orbit-sweep 2.6s cubic-bezier(.35, .05, .55, .95) infinite; }
+@keyframes nasa-orbit-sweep {
+  0% { stroke-dashoffset: 0; opacity: 0; }
+  8% { opacity: 1; }
+  70% { opacity: 1; }
+  82% { stroke-dashoffset: 100; opacity: 0; }
+  100% { stroke-dashoffset: 100; opacity: 0; }
+}
+/* 直播版只有飞行的短弧，没有常驻轨道线；减少动态时则恢复静态轨道 */
+.nasa-meatball .nasa-orbit-static { display: none; }
+@media (prefers-reduced-motion: reduce) { .nasa-orbit-anim { display: none; } .nasa-meatball .nasa-orbit-static { display: inline; } }
+.nasa-meatball { display: block; height: 30px; }
+.nasa-meatball svg { display: block; height: 100%; width: auto; overflow: visible; }
+.voyager-sources-note { margin-left: auto; font-size: 9px; color: #5f7596; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* logo 尺寸按像素固定：SVG 固有尺寸很大，百分比高度在 grid 子项里不生效会撑破 44px 的来源条 */
+.voyager-source { display: flex; height: auto; padding: 3px 4px; }
+.voyager-source img { height: 26px; width: auto; max-width: 120px; }
+.voyager-source.is-jpl img { height: 20px; }
+.voyager-source.is-esa img { height: 15px; }
+.voyager-sources ul { gap: 22px; }

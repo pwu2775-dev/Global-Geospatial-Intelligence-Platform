@@ -3,7 +3,7 @@
  * 小标题 + 细体条目）。实时目标来自 DE440 / Horizons / CNEOS 链路；目录条目
  * 来自后端 /catalog 静态事实表（断网可用），点击打开目标详情卡，不伪造位置。
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Body, Mode, Approach, EventKind, CatalogCategory, CatalogEntry } from "./solarTypes";
 import { eventName, formatAu } from "./solarFormat";
 import { SOLAR_STORIES, type SolarStory } from "./solarStories";
@@ -49,6 +49,18 @@ const catalogId = (entry: CatalogEntry) => String(entry.id);
 export default function SolarCatalog(props: SolarCatalogProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(props.onClose); onCloseRef.current = props.onClose;
+  // 淡入淡出：打开时立即挂载并播放进场动画；关闭时先播放 220ms 退场动画再卸载。
+  const [rendered, setRendered] = useState(props.open);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (props.open) { setRendered(true); setLeaving(false); return; }
+    if (!rendered) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (reduce) { setRendered(false); return; }
+    setLeaving(true);
+    const timer = window.setTimeout(() => { setRendered(false); setLeaving(false); }, 220);
+    return () => window.clearTimeout(timer);
+  }, [props.open]);
   useEffect(() => {
     if (!props.open) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -65,7 +77,7 @@ export default function SolarCatalog(props: SolarCatalogProps) {
     el?.addEventListener("keydown",key);
     return () => {el?.removeEventListener("keydown",key);if(previous?.isConnected)previous.focus({preventScroll:true});};
   },[props.open]);
-  if (!props.open) return null;
+  if (!rendered) return null;
   const { query, onQuery, bodies, craft, catalog, events, eventKind, eventBusy, eventError, mode } = props;
   const needle = query.trim().toLowerCase();
   const match = (text: string) => !needle || text.toLowerCase().includes(needle);
@@ -102,12 +114,12 @@ export default function SolarCatalog(props: SolarCatalogProps) {
   ];
 
   return (
-    <div ref={dialog} className="solar-catalog" role="dialog" aria-modal="true" aria-label="目标目录">
+    <div ref={dialog} className={`solar-catalog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="目标目录" aria-hidden={leaving || undefined}>
       <div className="solar-catalog-top">
-        <VoyagerHero active={props.open} onLocate={props.onLocateVoyager} />
+        <VoyagerHero active={props.open && !leaving} onLocate={props.onLocateVoyager} />
         <div className="solar-catalog-intro">
           <div className="solar-catalog-bar">
-            <div><strong>GGIP</strong><span>目标目录</span><small>DE440 · JPL HORIZONS · SBDB · CNEOS</small></div>
+            <div><strong>GGIP</strong><span>目标目录</span><small title="行星与月球位置来自 DE440，航天器来自 JPL Horizons；卫星、矮行星、小行星与彗星由 JPL 轨道根数做二体传播，属近似位置。接近事件来自 CNEOS CAD，不代表撞击风险。">DE440 · JPL HORIZONS · SBDB · CNEOS</small></div>
             <button onClick={props.onClose} aria-label="关闭目标目录">✕</button>
           </div>
           <p className="solar-catalog-lede">从行星到星际访客：选择一个目标，镜头会沿对数航线飞过去。带绿点的条目可在场景中实时定位。</p>
@@ -210,7 +222,6 @@ export default function SolarCatalog(props: SolarCatalogProps) {
         </Column>
       </div>
       {eventError && <p className="solar-catalog-error" role="alert">{eventError}</p>}
-      <footer>行星与月球位置来自 DE440，航天器来自 JPL Horizons；卫星、矮行星、小行星与彗星由 JPL 轨道根数做二体传播，属近似位置。接近事件来自 CNEOS CAD，不代表撞击风险。</footer>
     </div>
   );
 }
