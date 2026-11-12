@@ -35,7 +35,8 @@
 .solar-anchor::after { top: 50%; left: -6px; height: 1px; width: 34px; margin-top: -.5px; }
 
 .solar-system-header {
-  position: absolute; z-index: 2; top: 0; left: 0; right: 0; min-height: 48px;
+  /* 搜索下拉列表在这一层里：要高于视图预设条(2)、故事卡(3)，否则下拉与「内太阳系 / 太阳系全景」按钮互相叠压 */
+  position: absolute; z-index: 4; top: 0; left: 0; right: 0; min-height: 48px;
   padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--solar-panel);
   border-bottom: 0; pointer-events: none;

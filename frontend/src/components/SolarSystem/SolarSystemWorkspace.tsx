@@ -22,7 +22,7 @@ import { sitesOf } from "./solarLandingSites";
 import { installGlobalPlanets } from "./solarPlanets";
 const GLOBAL_PLANET_IDS = new Set([199, 299, 399, 301, 499, 599, 699, 799, 899]);
 import { drawMissionRoute, type MissionRoute } from "./solarRoute";
-import { ATTITUDE, attitudeQuaternion } from "./solarAttitude";
+import { ATTITUDE, attitudeQuaternion, satelliteAttitude } from "./solarAttitude";
 import { openSpacePanel, useSolarLinkStore } from "../../store/solarLinkStore";
 import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
@@ -544,7 +544,7 @@ useEffect(() => {
   control.setSelected(selectedRef.current);
   return () => { control.dispose(); if(satCtl.current===control)satCtl.current=null; };
  }, [orbitalSats,mode]);
- useEffect(() => { satCtl.current?.setSelected(selected); satCtl.current?.setVisible(layers.sats || Boolean(satCtl.current?.has(selected))); }, [selected,layers.sats,orbitalSats]);
+ useEffect(() => { satCtl.current?.setSelected(selected); satCtl.current?.setVisible(layers.sats !== false || Boolean(satCtl.current?.has(selected))); }, [selected,layers.sats,orbitalSats]);
  // 根数目标层：目录到达后创建一次；位置由 preRender 按连续时钟传播，不参与轮询。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || !elementBodies.length)return;
@@ -673,13 +673,13 @@ useEffect(() => {
      // 模型随前端发布；真实尺寸（米）换算到场景单位，不再放大 10 倍或强制最小像素——
      // 远处由圆圈标记表示，镜头贴近（几十米）时才看到模型细节，与 NASA Eyes 一致。
      const unit = metersToUnits(modelFile.scale);
-     const attitudeRule = ATTITUDE[selected];
+     const attitudeRule = ATTITUDE[selected] ?? (satCtl.current?.has(selected) ? satelliteAttitude(modelFile.file) : undefined);
      const attitudeQ = new Quaternion();
      const entity = v.entities.add({id:"closeup-model", name: selectedBody?.name, position: new CallbackPositionProperty(()=>liveSelectedPosition(),false),
        // 姿态：天线对准地球 / 板面对准太阳等任务规则；未登记的模型保持默认朝向。补光：背光面不再一片死黑。
        orientation: attitudeRule ? new CallbackProperty(() => {
          const craftPos = liveSelectedPosition();
-         return attitudeQuaternion(attitudeRule, craftPos, motion.current.position(399), attitudeQ) ?? Quaternion.IDENTITY;
+         return attitudeQuaternion(attitudeRule, craftPos, motion.current.position(399), attitudeQ, satCtl.current?.frameOf(selected)) ?? Quaternion.IDENTITY;
        }, false) : undefined,
        model:{uri: craftModelUrl(modelFile), scale: unit, minimumPixelSize: 0, maximumScale: unit*4000, runAnimations:false, color: Color.WHITE, colorBlendMode: ColorBlendMode.MIX, colorBlendAmount: 0.16}});
      return () => { const vv=view.current; if(!vv || vv.isDestroyed())return; vv.entities.remove(entity); };
@@ -908,7 +908,8 @@ useEffect(() => {
    ...elementBodies.map(b=>({id:b.id,name:catalogIndex.get(String(b.id))?.name ?? b.name,en:catalogIndex.get(String(b.id))?.en,
      group:b.kind==="moon"?"卫星":b.kind==="dwarf"?"矮行星":b.kind==="asteroid"?"小行星":"彗星"})),
    ...craft.map(b=>({id:b.id,name:b.name,group:"航天器",en:catalogIndex.get(String(b.id))?.en})),
- ],[snapshot,craft,elementBodies,catalogIndex]);
+   ...orbitalSats.map(s=>({id:s.id,name:s.name,en:s.en,group:s.parentId===399?"地球轨道":`${s.parentName}轨道器`})),
+ ],[snapshot,craft,elementBodies,catalogIndex,orbitalSats]);
  const goTo = (id:number) => { if(id===10){resetView(true);return;} const body=findBody(id); if(body)focus(body); };
  const separationKm = () => { if(!measure)return null; const p=scenePosition(measure.a),q=scenePosition(measure.b); return p&&q&&measure.a!==measure.b ? Cartesian3.distance(p,q)/SCALE*AU_KM : null; };
  const openMeasure = () => { setLayersOpen(false); setMeasure(m=>m ? null : {a:399,b:selected!==399 && findBody(selected) ? selected : 499}); };

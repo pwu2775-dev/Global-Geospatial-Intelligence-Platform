@@ -662,50 +662,80 @@ EARTH_SATS = [
     (41105, "电子-L 2 号（静止轨道）", "Elektro-L No.2", "Roscosmos", "俄罗斯", "weather", None),
     (47719, "北极-M 1 号（大椭圆轨道）", "Arktika-M No.1", "Roscosmos", "俄罗斯", "weather", None),
 ]
-_EARTH_GROUPS = ("stations", "science", "weather", "resource", "geo")
+_EARTH_TLE_FILE = sc.DATA_DIR / "earth_satellite_tles.json"
+_EARTH_TLE_TTL = 6 * 3600
+_earth_tle_mem: dict = {"at": 0.0, "tles": {}}
+_earth_tle_lock = asyncio.Lock()
 
 
-async def _tle_catnr(norad: int) -> tuple[str, str, str] | None:
-    from app.api.v1 import space as space_api
-    key = f"catnr:{norad}"
-    now = time.time()
-    hit = space_api._cache.get(key)
-    if hit and now - hit[0] < space_api._TTL:
-        return hit[1]  # type: ignore
+def _load_earth_tle_disk() -> dict[int, tuple[str, str, str]]:
     try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            r = await client.get(f"https://celestrak.org/NORAD/elements/gp.php?CATNR={norad}&FORMAT=tle", headers={"User-Agent": "GGIP/1.0"})
-            r.raise_for_status()
-        lines = [ln.rstrip() for ln in r.text.splitlines() if ln.strip()]
-        if len(lines) >= 3 and lines[1].startswith("1 ") and lines[2].startswith("2 "):
-            row = (lines[0].strip(), lines[1], lines[2])
-            space_api._cache[key] = (now, row)
-            return row
-    except Exception:
-        pass
-    return hit[1] if hit else None  # type: ignore
+        raw = json.loads(_EARTH_TLE_FILE.read_text(encoding="utf-8"))
+        return {int(k): (v[0], v[1], v[2]) for k, v in raw.get("tles", {}).items()}
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return {}
+
+
+async def _fetch_tle_one(client: httpx.AsyncClient, gate: asyncio.Semaphore, norad: int) -> tuple[int, tuple[str, str, str] | None]:
+    """逐颗取最新 TLE。Celestrak 在部分网络下会长时间连不上，这里用 tle.ivanstanojevic.me（同源 NORAD 数据的公开 JSON 接口）。"""
+    async with gate:
+        for _attempt in range(2):
+            try:
+                r = await client.get(f"https://tle.ivanstanojevic.me/api/tle/{norad}")
+                if r.status_code == 200:
+                    d = r.json()
+                    l1, l2 = str(d.get("line1", "")), str(d.get("line2", ""))
+                    if l1.startswith("1 ") and l2.startswith("2 "):
+                        return norad, (str(d.get("name", norad)), l1, l2)
+                elif r.status_code == 404:
+                    return norad, None
+            except (httpx.HTTPError, ValueError):
+                pass
+            await asyncio.sleep(0.8)
+    return norad, None
+
+
+async def _earth_tles() -> tuple[dict[int, tuple[str, str, str]], str]:
+    """内存 → 上游刷新 → 磁盘快照 三级：上游慢或不通时仍立即给出最近一次成功的 TLE，不让前端等到超时。"""
+    now = time.time()
+    if _earth_tle_mem["tles"] and now - _earth_tle_mem["at"] < _EARTH_TLE_TTL:
+        return _earth_tle_mem["tles"], "cache"
+    async with _earth_tle_lock:
+        if _earth_tle_mem["tles"] and time.time() - _earth_tle_mem["at"] < _EARTH_TLE_TTL:
+            return _earth_tle_mem["tles"], "cache"
+        stale = _earth_tle_mem["tles"] or _load_earth_tle_disk()
+        gate = asyncio.Semaphore(8)
+        try:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": "GGIP/1.0"}) as client:
+                rows = await asyncio.wait_for(asyncio.gather(*(_fetch_tle_one(client, gate, row[0]) for row in EARTH_SATS)), timeout=45)
+        except (asyncio.TimeoutError, httpx.HTTPError):
+            rows = []
+        fresh = {n: t for n, t in rows if t}
+        if len(fresh) >= 5:
+            merged = {**stale, **fresh}  # 个别卫星这次没取到时沿用上次的
+            _earth_tle_mem.update({"at": time.time(), "tles": merged})
+            try:
+                sc.DATA_DIR.mkdir(parents=True, exist_ok=True)
+                _EARTH_TLE_FILE.write_text(json.dumps({"fetched_at": datetime.now(timezone.utc).isoformat(), "tles": {str(k): list(v) for k, v in merged.items()}}, ensure_ascii=False), encoding="utf-8")
+            except OSError:
+                pass
+            return merged, "live"
+        if stale:
+            _earth_tle_mem.update({"at": time.time() - _EARTH_TLE_TTL + 600, "tles": stale})  # 10 分钟后再试上游
+            return stale, "stale"
+        return {}, "none"
 
 
 @router.get("/earth-satellites")
 async def earth_satellites():
-    """地球轨道主要卫星与空间站的最新 TLE（Celestrak）；位置由前端 SGP4 传播，TLE 历元与当前时间的差一并给出。"""
-    from app.api.v1 import space as space_api
-    found: dict[int, tuple[str, str, str]] = {}
-    for group in _EARTH_GROUPS:
-        for name, l1, l2 in await space_api._tle(group):
-            try:
-                found.setdefault(int(l1[2:7]), (name, l1, l2))
-            except ValueError:
-                continue
-    missing = [row[0] for row in EARTH_SATS if row[0] not in found]
-    for norad, tle in zip(missing, await asyncio.gather(*(_tle_catnr(n) for n in missing))):
-        if tle:
-            found[norad] = tle
+    """地球轨道主要卫星与空间站的最新 TLE；位置由前端 SGP4 传播。上游不通时用磁盘上最近一次成功的快照。"""
+    found, state = await _earth_tles()
     items = []
     for norad, zh, en, agency, country, kind, model in EARTH_SATS:
         tle = found.get(norad)
         if not tle:
             continue
         items.append({"norad": norad, "name": zh, "en": en, "agency": agency, "country": country, "kind": kind, "model": model, "tle": [tle[1], tle[2]]})
-    return {"source": "Celestrak GP（TLE）", "count": len(items), "satellites": items,
-            "note": "两行根数经 SGP4 传播，精度约公里级，随 TLE 老化下降；导航星座与巨型星座不收录。"}
+    notes = {"live": "已从上游取得最新两行根数。", "cache": "两行根数来自 6 小时内的缓存。", "stale": "上游暂时不可达，使用最近一次成功获取的两行根数（精度随老化下降）。", "none": "上游不可达且没有本地快照，暂无卫星数据。"}
+    return {"source": "NORAD 两行根数（Celestrak 同源数据）", "state": state, "count": len(items), "satellites": items,
+            "note": notes[state] + " 精度约公里级；导航星座与巨型星座不收录。"}

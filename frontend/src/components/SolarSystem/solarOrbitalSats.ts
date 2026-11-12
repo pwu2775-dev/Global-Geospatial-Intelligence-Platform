@@ -86,6 +86,8 @@ export interface OrbitalSatsControl {
   sat(id: number): OrbitalSat | undefined;
   /** 距母星质心的距离、速度；高度 = 距离 − 母星半径。 */
   info(id: number): SatInfo | undefined;
+  /** 姿态所需：母星当前位置与归一化的轨道速度方向。 */
+  frameOf(id: number): { parent: Cartesian3; velocity: Cartesian3 } | undefined;
   setSelected(id: number | null): void;
   setVisible(show: boolean): void;
   dispose(): void;
@@ -221,6 +223,13 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       if (!st || !sat) return undefined;
       const rangeKm = rangeOf(st.r);
       return { altKm: rangeKm - (PARENT_RADIUS_KM[sat.parentId] ?? 0), speedKmS: speedOf(st.v as Vec3), rangeKm };
+    },
+    frameOf(id) {
+      refresh();
+      const st = states.get(id), sat = byId.get(id);
+      const parent = sat ? options.parentPosition(sat.parentId) : undefined;
+      if (!st || !parent) return undefined;
+      return { parent, velocity: new Cartesian3(st.v[0], st.v[1], st.v[2]) };
     },
     setSelected(id) { selected = id; apply(); },
     setVisible(show) { visible = show; apply(); },

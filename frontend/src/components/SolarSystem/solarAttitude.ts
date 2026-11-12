@@ -9,7 +9,10 @@
  */
 import { Cartesian3, Matrix3, Quaternion } from "cesium";
 
-export type PointTarget = "earth" | "sun";
+/** earth/sun：日心系里朝向地球 / 太阳；nadir：朝向母星质心（星下点方向）；velocity：沿轨道速度方向。 */
+export type PointTarget = "earth" | "sun" | "nadir" | "velocity";
+/** 行星周围卫星的额外上下文：母星当前场景位置与轨道速度方向（均为 ICRF 场景轴）。 */
+export interface AttitudeContext { parent?: Cartesian3; velocity?: Cartesian3 }
 export interface AxisRule { axis: [number, number, number]; to: PointTarget }
 export interface AttitudeSpec { primary: AxisRule; secondary: AxisRule; note: string }
 
@@ -37,11 +40,17 @@ const fromGltf = (a: [number, number, number]) => new Cartesian3(a[0], -a[2], a[
 const scratch = { a: new Cartesian3(), b: new Cartesian3(), c: new Cartesian3(), p: new Cartesian3(), s: new Cartesian3(), tp: new Cartesian3(), ts: new Cartesian3(), tc: new Cartesian3() };
 
 /** 由航天器位置、地球位置（太阳在原点）求姿态四元数；两条轴近似平行时退化为只用主轴。 */
-export function attitudeQuaternion(rule: AttitudeSpec, craft: Cartesian3, earth: Cartesian3 | undefined, out: Quaternion): Quaternion | null {
+export function attitudeQuaternion(rule: AttitudeSpec, craft: Cartesian3, earth: Cartesian3 | undefined, out: Quaternion, ctx?: AttitudeContext): Quaternion | null {
   // 位置尚未到达（全零）或与地球重合时无法定向，回退默认朝向，避免对零向量归一化抛错。
   if (Cartesian3.magnitudeSquared(craft) < 1) return null;
   const dir = (to: PointTarget, result: Cartesian3) => {
     if (to === "sun") return Cartesian3.normalize(Cartesian3.negate(craft, result), result);
+    if (to === "velocity") return ctx?.velocity && Cartesian3.magnitudeSquared(ctx.velocity) > 0 ? Cartesian3.normalize(ctx.velocity, result) : null;
+    if (to === "nadir") {
+      if (!ctx?.parent) return null;
+      Cartesian3.subtract(ctx.parent, craft, result);
+      return Cartesian3.magnitudeSquared(result) < 1e-9 ? null : Cartesian3.normalize(result, result);
+    }
     if (!earth) return null;
     Cartesian3.subtract(earth, craft, result);
     return Cartesian3.magnitudeSquared(result) < 1 ? null : Cartesian3.normalize(result, result);
@@ -67,3 +76,17 @@ export function attitudeQuaternion(rule: AttitudeSpec, craft: Cartesian3, earth:
   const R = Matrix3.multiply(W, Matrix3.transpose(M, new Matrix3()), new Matrix3());
   return Quaternion.fromRotationMatrix(R, out);
 }
+
+/**
+ * 行星周围卫星的姿态：NASA Eyes 对近地与行星轨道器的做法——本体坐标系固定在轨道坐标系（LVLH）：
+ * 仪器 / 对地面朝星下点（nadir），飞行方向沿速度。Eyes 的 glTF 以 Y 向上、−Y 为对地面制作，所以默认
+ * 主轴 −Y → 星下点、副轴 +Z → 速度；个别模型（空间站桁架垂直于飞行方向）的轴向单独登记。
+ * 这是「标称姿态」的可视化：天文台的科学指向、太阳翼与高增益天线的万向节转动不在此建模。
+ */
+const NADIR_VELOCITY = spec({ axis: [0, -1, 0], to: "nadir" }, { axis: [0, 0, 1], to: "velocity" }, "标称姿态：对地面朝星下点，沿轨道飞行");
+const SAT_ATTITUDE_BY_MODEL: Record<string, AttitudeSpec> = {
+  // 空间站：桁架（模型 X 轴，约 109 m）垂直于轨道面，舱段轴（Z）沿飞行方向，−Y 朝地
+  "iss.glb": NADIR_VELOCITY,
+};
+export const satelliteAttitude = (modelFile: string | undefined): AttitudeSpec | undefined =>
+  modelFile ? (SAT_ATTITUDE_BY_MODEL[modelFile] ?? NADIR_VELOCITY) : undefined;
