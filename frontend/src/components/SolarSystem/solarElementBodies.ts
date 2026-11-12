@@ -8,7 +8,7 @@ import {
   HorizontalOrigin, LabelStyle, Material, Matrix4, NearFarScalar, PolylineCollection, VerticalOrigin,
   type Entity, type Viewer,
 } from "cesium";
-import { elementOrbitAu, elementPositionAu, jdFromMs, type OrbitElements } from "./solarKepler";
+import { elementOrbitAu, elementOrbitLocalAu, elementPositionAu, jdFromMs, meanMotionRadPerDay, type OrbitElements } from "./solarKepler";
 import type { CatalogEntry } from "./solarTypes";
 
 export const SCENE_SCALE = 100_000_000;
@@ -82,6 +82,8 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
   const moonRings = new Map<number, { line: { show: boolean }; reach: number }[]>();
   let layers: ElementLayers = { moons: true, dwarfs: true, asteroids: true, comets: true, labels: true };
   let selected: number | null = null;
+  const localBuilt = new Map<number, number>();
+  let localLine: { id: number; col: PolylineCollection } | null = null;
   const dot = dotUrl();
 
   const compute = () => {
@@ -98,6 +100,33 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
         Cartesian3.add(out, parent, out);
       }
     }
+    // 选中的小天体：轨道改为以当前位置为中心的局部加密折线，并用「相对锚点的小数值 + modelMatrix 平移」绘制——
+    // 实体折线在几十 AU 外（场景坐标约 1e10）按 float32 取整，贴近时线会偏离天体几十像素；相对坐标就没有这个问题。
+    if (selected !== null) {
+      const body = byId.get(selected);
+      if (body && body.kind !== "moon") {
+        const last = localBuilt.get(selected);
+        const stale = !localLine || localLine.id !== selected || !last || Math.abs(jd - last) * meanMotionRadPerDay(body.elements) > 0.002;
+        if (stale) {
+          const local = elementOrbitLocalAu(body.elements, jd);
+          if (local) {
+            const pts = local.map(([x, y, z]) => new Cartesian3(x * SCENE_SCALE, y * SCENE_SCALE, z * SCENE_SCALE));
+            const anchor = Cartesian3.clone(pts[(pts.length - 1) >> 1]);
+            const rel = pts.map(p => Cartesian3.subtract(p, anchor, new Cartesian3()));
+            if (!localLine || localLine.id !== selected) {
+              if (localLine) viewer.scene.primitives.remove(localLine.col);
+              localLine = { id: selected, col: viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection };
+            }
+            localLine.col.removeAll();
+            localLine.col.add({ positions: rel, width: 1.6, material: Material.fromType("Color", { color: Color.fromCssColorString(body.color).withAlpha(0.7) }) });
+            localLine.col.modelMatrix = Matrix4.fromTranslation(anchor, localLine.col.modelMatrix);
+            localBuilt.set(selected, jd);
+            const entityOrbit = orbitEntities.get(selected);
+            if (entityOrbit) entityOrbit.show = false;
+          }
+        }
+      }
+    } else if (localLine) { viewer.scene.primitives.remove(localLine.col); localLine = null; }
     for (const [parentId, collection] of moonOrbits) {
       const parent = positions.get(parentId) ?? options.parentPosition(parentId);
       collection.show = layers.moons && Boolean(parent);
@@ -176,7 +205,7 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
       const orbit = orbitEntities.get(body.id);
       // 矮行星轨道随图层常显；小行星与彗星只在选中时画轨道，避免全景被高偏心率轨道切碎。
       // 塞德娜这类远日点上千 AU 的轨道在全景里会变成横穿画面的直线，只在选中时画。
-      if (orbit) orbit.show = body.id === selected || (body.kind === "dwarf" && layers.dwarfs && aphelionAu(body.elements) < 130);
+      if (orbit) orbit.show = body.id === selected ? localLine?.id !== body.id : (body.kind === "dwarf" && layers.dwarfs && aphelionAu(body.elements) < 130);
     }
   };
   apply();
@@ -194,6 +223,7 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
       for (const entity of entities.values()) viewer.entities.remove(entity);
       for (const entity of orbitEntities.values()) viewer.entities.remove(entity);
       for (const collection of moonOrbits.values()) viewer.scene.primitives.remove(collection);
+      if (localLine) viewer.scene.primitives.remove(localLine.col);
     },
   };
 }

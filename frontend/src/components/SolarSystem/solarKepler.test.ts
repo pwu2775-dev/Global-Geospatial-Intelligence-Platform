@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AU_KM, elementOrbitAu, elementPositionAu, jdFromMs, solveElliptic, solveHyperbolic, type OrbitElements } from "./solarKepler";
+import { AU_KM, elementOrbitAu, elementOrbitLocalAu, elementPositionAu, jdFromMs, solveElliptic, solveHyperbolic, type OrbitElements } from "./solarKepler";
 import { elementBodiesFromCatalog, shortName } from "./solarElementBodies";
 import { galacticOf, raDecToUnit } from "./solarSky";
 import { describeSeparation } from "./SolarTools";
@@ -123,5 +123,30 @@ describe("天球与读数", () => {
       expect(x[0] * y[0] + x[1] * y[1] + x[2] * y[2]).toBeCloseTo(0, 6);
       expect(z[0] * y[0] + z[1] * y[1] + z[2] * y[2]).toBeCloseTo(0, 6);
     }
+  });
+});
+
+describe("elementOrbitLocalAu", () => {
+  const eris: OrbitElements = { frame: "ECLIPJ2000", center: 10, epoch_jd: 2461000.5, e: 0.438, i: 44, om: 36, q_au: 38.2, w: 151, tp_jd: 2545000 };
+  const dist = (p: number[], path: number[][]) => {
+    let best = Infinity;
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
+      const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+      const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / ((ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2) || 1)));
+      best = Math.min(best, Math.hypot(a[0] + ab[0] * t - p[0], a[1] + ab[1] * t - p[1], a[2] + ab[2] * t - p[2]));
+    }
+    return best;
+  };
+  it("当前位置落在局部加密折线上（误差远小于整圈均匀取样）", () => {
+    const jd = 2461346.5;
+    const p = elementPositionAu(eris, jd)!;
+    const local = elementOrbitLocalAu(eris, jd)!;
+    const uniform = elementOrbitAu(eris, 3000);
+    expect(dist(p, local) * 1e8).toBeLessThan(1);          // < 1 场景单位
+    expect(dist(p, local)).toBeLessThanOrEqual(dist(p, uniform));
+  });
+  it("卫星平根数不走局部轨道", () => {
+    expect(elementOrbitLocalAu({ ...eris, a_km: 1e6, l0: 1, n_deg_day: 10 }, 2461346.5)).toBeNull();
   });
 });

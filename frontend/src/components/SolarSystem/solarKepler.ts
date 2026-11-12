@@ -124,3 +124,43 @@ export function elementOrbitAu(el: OrbitElements, segments = 256, maxAu = 90): V
   }
   return points;
 }
+
+/**
+ * 以天体当前位置为中心的局部加密轨道：椭圆按偏近点角、双曲线按双曲近点角，离当前点的偏角取立方分布，
+ * 越靠近天体越密。全周均匀取样的弦高误差在几十 AU 外的天体上可达数千场景单位（几千公里），
+ * 镜头贴近小天体时看起来「不在自己的轨道上」；局部加密后近处误差降到可忽略。
+ * 卫星（相对母星的平根数）仍用整圈取样，返回 null。
+ */
+export function elementOrbitLocalAu(el: OrbitElements, jd: number, half = 1200, maxAu = 90): Vec3[] | null {
+  if (isMoonLike(el)) return null;
+  if (el.q_au === undefined || el.w === undefined || el.tp_jd === undefined) return null;
+  const points: Vec3[] = [];
+  const dt = jd - el.tp_jd;
+  if (el.e < 1) {
+    const a = el.q_au / (1 - el.e), b = a * Math.sqrt(1 - el.e * el.e);
+    const e0 = solveElliptic((GAUSS_K / Math.pow(a, 1.5)) * dt, el.e);
+    for (let k = -half; k <= half; k++) {
+      const x = k / half;
+      const ecc = e0 + Math.sign(x) * Math.pow(Math.abs(x), 3) * Math.PI;
+      points.push(toFrame(el, el.w, a * (Math.cos(ecc) - el.e), b * Math.sin(ecc)));
+    }
+    return points;
+  }
+  const a = el.q_au / Math.max(1e-9, el.e - 1), b = a * Math.sqrt(el.e * el.e - 1);
+  const hMax = Math.acosh(Math.max(1.0001, (maxAu / a + 1) / el.e));
+  const h0 = solveHyperbolic((GAUSS_K / Math.pow(a, 1.5)) * dt, el.e);
+  const up = Math.max(0, hMax - h0), down = Math.max(0, h0 + hMax);
+  for (let k = -half; k <= half; k++) {
+    const x = k / half;
+    const h = x >= 0 ? h0 + Math.pow(x, 3) * up : h0 - Math.pow(-x, 3) * down;
+    points.push(toFrame(el, el.w, a * (el.e - Math.cosh(h)), b * Math.sinh(h)));
+  }
+  return points;
+}
+
+/** 平近点角每天的变化量（rad/天）：局部轨道要在天体走过一小段后重建。 */
+export function meanMotionRadPerDay(el: OrbitElements): number {
+  if (el.q_au === undefined) return 0;
+  const a = el.e < 1 ? el.q_au / (1 - el.e) : el.q_au / Math.max(1e-9, el.e - 1);
+  return GAUSS_K / Math.pow(Math.abs(a), 1.5);
+}
