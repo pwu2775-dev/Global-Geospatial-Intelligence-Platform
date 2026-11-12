@@ -5,7 +5,7 @@
  * 选中母星或其任一卫星时，显示该母星所有卫星的轨道（一圈，母星惯性系）；被选中者加亮。
  */
 import {
-  Cartesian2, Cartesian3, Color, ConstantProperty, CallbackPositionProperty, DistanceDisplayCondition, HorizontalOrigin, LabelStyle,
+  BillboardCollection, LabelCollection, Cartesian2, Cartesian3, Color, ConstantProperty, CallbackPositionProperty, DistanceDisplayCondition, HorizontalOrigin, LabelStyle,
   Material, Matrix4, PolylineCollection, VerticalOrigin, type Entity, type Viewer,
 } from "cesium";
 import { AU_KM } from "./solarKepler";
@@ -94,6 +94,8 @@ export interface OrbitalSatsControl {
   setSelected(id: number | null): void;
   /** 帧起点调用：作废本帧位置缓存（由工作区在 clock.onTick 里统一调用，保证先于相机跟随与实体更新）。 */
   invalidate(): void;
+  /** 帧起点调用：同步轨道线与选中标记的位置（先于实体更新，保证与相机同帧）。 */
+  syncFrame(): void;
   setVisible(show: boolean): void;
   dispose(): void;
 }
@@ -152,6 +154,19 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
     entities.set(sat.id, entity);
   }
 
+  // ── 选中卫星的标记 / 标签：独立的图元集合，锚在卫星当前位置（modelMatrix 平移，本地坐标恒为 0）──
+  // ⚠️ Cesium 的 billboard / label 在 GPU 里用「高位 + 低位」float32 编码世界坐标，低位按 65536 取模，精度约 4 mm。
+  // 本场景把 1 个单位（≈1.5 km）当 1 米用，国际空间站只有 7.5 cm 大、相机离它 6 cm：
+  // 实体 billboard 的位置舍入误差（几毫米）相当于几十个像素，标记和文字随卫星移动一跳一跳地抖。
+  // 模型走 CPU 双精度 modelView 所以不抖。改成锚在卫星上的集合后，相对坐标恒为 0，没有舍入误差。
+  const markCol = viewer.scene.primitives.add(new BillboardCollection({ scene: viewer.scene })) as BillboardCollection;
+  const labelCol = viewer.scene.primitives.add(new LabelCollection({ scene: viewer.scene })) as LabelCollection;
+  const mark = markCol.add({ position: Cartesian3.ZERO, image: options.selectedMarker, width: 30, height: 30, show: false, disableDepthTestDistance: Number.POSITIVE_INFINITY });
+  const markLabel = labelCol.add({
+    position: Cartesian3.ZERO, text: "", font: "600 12px sans-serif", fillColor: Color.WHITE, outlineColor: Color.BLACK, outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
+    pixelOffset: new Cartesian2(20, -10), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER, show: false, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+  });
+
   // ── 轨道线：每个母星一个 PolylineCollection（modelMatrix 平移到母星），相对母星质心的惯性系折线 ──
   interface Line { sat: OrbitalSat; poly: { show: boolean; positions: Cartesian3[]; material: Material; width: number }; builtAt: number; active: boolean }
   const collections = new Map<number, PolylineCollection>();
@@ -203,7 +218,23 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       collection.show = Boolean(parent) && visible;
       if (parent) collection.modelMatrix = Matrix4.fromTranslation(parent, collection.modelMatrix);
     }
+    const at = selected !== null && byId.has(selected) ? positions.get(selected) : undefined;
+    const show = Boolean(at) && visible;
+    mark.show = show; markLabel.show = show;
+    if (at) {
+      Matrix4.fromTranslation(at, markCol.modelMatrix);
+      Matrix4.fromTranslation(at, labelCol.modelMatrix);
+      // ⚠️ SCENE3D 下 BillboardCollection 只在「内容变化」时才用 modelMatrix 重算裁剪包围球（_boundingVolumeDirty），
+      // 单独改 modelMatrix 不会刷新：包围球停在旧位置，集合被视锥剔除，标记与文字在放大后整个消失。
+      // 每帧手动置脏，让包围球跟着新的 modelMatrix 走（Label 内部是两个 BillboardCollection）。
+      const touch = (c: unknown) => { if (c && typeof c === "object" && "_boundingVolumeDirty" in c) (c as { _boundingVolumeDirty: boolean })._boundingVolumeDirty = true; };
+      touch(markCol);
+      const inner = labelCol as unknown as { _glyphBillboardCollection?: unknown; _backgroundBillboardCollection?: unknown };
+      touch(inner._glyphBillboardCollection);
+      touch(inner._backgroundBillboardCollection);
+    }
   };
+  // 兜底：工作区会在每帧开头（clock.onTick，实体更新之前）调用 syncFrame；没调用时也在 preRender 同步一次。
   const remove = viewer.scene.preRender.addEventListener(compute);
 
   const apply = () => {
@@ -212,11 +243,12 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       if (!entity) continue;
       const active = sat.id === selected;
       entity.show = visible;
-      if (entity.label) entity.label.show = new ConstantProperty(visible);
+      // 选中的卫星由上面的锚定集合画标记与标签，实体自己的 billboard / label 隐藏（避免两套重叠）
+      if (entity.label) entity.label.show = new ConstantProperty(visible && !active);
       // 选中的卫星：标记 / 标签的锚点就是模型原点（在模型几何内部），带深度测试会和模型表面互相「打架」一闪一闪；
       // 选中时关掉深度测试（标记画在最上层），未选中的仍参与深度测试，躲在母星背面时被遮住。
       const depth = new ConstantProperty(active ? Number.POSITIVE_INFINITY : 0);
-      if (entity.billboard) entity.billboard.disableDepthTestDistance = depth;
+      if (entity.billboard) { entity.billboard.disableDepthTestDistance = depth; entity.billboard.show = new ConstantProperty(!active); }
       if (entity.label) entity.label.disableDepthTestDistance = depth;
       if (entity.billboard && dot) {
         (entity.billboard.image as ConstantProperty).setValue(active ? options.selectedMarker : dot);
@@ -249,13 +281,23 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       return { parent, velocity: new Cartesian3(st.v[0], st.v[1], st.v[2]) };
     },
     invalidate() { frame += 1; },
-    setSelected(id) { selected = id; apply(); },
+    syncFrame() { compute(); },
+    setSelected(id) {
+      selected = id; apply();
+      const sat = id !== null ? byId.get(id) : undefined;
+      if (sat) {
+        markLabel.text = sat.name.replace(/\s*[（(].*$/, "");
+        mark.color = Color.fromCssColorString(SAT_KIND_COLOR[sat.kind] ?? "#cfd9e6");
+      }
+    },
     setVisible(show) { visible = show; apply(); },
     dispose() {
       remove();
       if (viewer.isDestroyed()) return;
       for (const e of entities.values()) viewer.entities.remove(e);
       for (const c of collections.values()) viewer.scene.primitives.remove(c);
+      viewer.scene.primitives.remove(markCol);
+      viewer.scene.primitives.remove(labelCol);
     },
   };
 }

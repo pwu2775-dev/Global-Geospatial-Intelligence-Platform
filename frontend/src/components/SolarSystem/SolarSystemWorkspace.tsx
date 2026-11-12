@@ -528,6 +528,7 @@ useEffect(() => {
      navigation.current?.nudge(delta);Cartesian3.clone(current,anchorRef.current);
     }
    }
+   satCtl.current?.syncFrame();
   };
   onTick();
   // ⚠️ 实体（含近景模型、卫星标记）是由 CesiumWidget 自己登记在 clock.onTick 上的 _onTick 里更新的（dataSourceDisplay.update）。
