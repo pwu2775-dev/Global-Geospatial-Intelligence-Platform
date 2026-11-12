@@ -20,7 +20,7 @@ const toVec = (lon: number, lat: number, alt: number, radius: number): [number, 
 };
 
 /** 方向按球面大圆插值（slerp）、高度线性插值：过极点与 ±180° 经线不跳变，也不会因弦长下沉。时间落在窗口外返回 null。 */
-export function orbiterAt(samples: OrbiterSample[], ms: number, radiusKm: number): OrbiterFix | null {
+export function orbiterAt(samples: OrbiterSample[], ms: number, _radiusKm?: number): OrbiterFix | null {
   if (samples.length < 2) return null;
   const t = ms / 1000;
   if (t < samples[0][0] || t > samples[samples.length - 1][0]) return null;
