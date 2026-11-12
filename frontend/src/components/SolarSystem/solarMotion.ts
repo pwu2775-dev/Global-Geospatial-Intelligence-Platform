@@ -15,6 +15,10 @@ interface Entry { t0: number; p0: Cartesian3 | null; t1: number; p1: Cartesian3;
  */
 export class SolarMotion {
   private entries = new Map<number, Entry>();
+  /** 一帧开始时冻结的模拟时刻 / 现实时刻与按 id 缓存的结果：同一帧内所有读取者拿到同一份位置。 */
+  private frameSim: number | null = null;
+  private frameNow = 0;
+  private frameCache = new Map<number, Cartesian3>();
   constructor(private simNow: () => number = () => Date.now(), private realNow: () => number = () => performance.now()) {}
 
   private base(entry: Entry, sim: number, out: Cartesian3): Cartesian3 {
@@ -30,6 +34,7 @@ export class SolarMotion {
     if (old && old.t1 === simMs && Cartesian3.equals(old.p1, position)) return;
     if (!old) {
       this.entries.set(id, { t0: simMs, p0: null, t1: simMs, p1: Cartesian3.clone(position), corr: new Cartesian3(), corrStart: now, shown: new Cartesian3() });
+      this.frameCache.delete(id);
       return;
     }
     const sim = this.simNow();
@@ -39,18 +44,39 @@ export class SolarMotion {
     const predicted = this.base(old, sim, new Cartesian3());
     Cartesian3.subtract(shown, predicted, old.corr);
     old.corrStart = now;
+    this.frameCache.delete(id);
   }
 
-  position(id: number, sim = this.simNow(), now = this.realNow()): Cartesian3 | undefined {
+  /**
+   * 帧起点调用（Cesium clock.onTick）：冻结本帧的模拟时刻与混合用的现实时刻。
+   * 之前 position() 每次调用都读一次现实时钟做平滑混合、还返回同一个被反复改写的对象——
+   * 同一帧里实体、轨道线、近景球、相机跟随几处读到的位置相差几十到上百公里，
+   * 贴近国际空间站（相机离它几百米）时就表现为标记、轨道线和模型一阵阵乱跳。
+   */
+  freeze(sim = this.simNow(), now = this.realNow()) { this.frameSim = sim; this.frameNow = now; this.frameCache.clear(); }
+
+  position(id: number, sim?: number, now?: number): Cartesian3 | undefined {
+    const framed = sim === undefined && now === undefined && this.frameSim !== null;
+    if (framed) {
+      const hit = this.frameCache.get(id);
+      if (hit) return hit;
+      const value = this.compute(id, this.frameSim!, this.frameNow);
+      if (value) this.frameCache.set(id, value);
+      return value;
+    }
+    return this.compute(id, sim ?? this.simNow(), now ?? this.realNow());
+  }
+
+  private compute(id: number, sim: number, now: number): Cartesian3 | undefined {
     const entry = this.entries.get(id);
     if (!entry) return;
     this.base(entry, sim, entry.shown);
     const k = Math.max(0, Math.min(1, (now - entry.corrStart) / BLEND_MS));
     const w = 1 - k * k * (3 - 2 * k);
     if (w > 0) Cartesian3.add(entry.shown, Cartesian3.multiplyByScalar(entry.corr, w, new Cartesian3()), entry.shown);
-    return entry.shown;
+    return Cartesian3.clone(entry.shown);
   }
 
-  clear() { this.entries.clear(); }
-  remove(id: number) { this.entries.delete(id); }
+  clear() { this.entries.clear(); this.frameCache.clear(); }
+  remove(id: number) { this.entries.delete(id); this.frameCache.delete(id); }
 }

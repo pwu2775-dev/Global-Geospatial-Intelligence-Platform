@@ -110,13 +110,19 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
   let selected: number | null = null;
   let visible = true;
   let lastEpoch = Number.NaN;
+  // 每帧（Cesium clock.onTick）作废一次缓存：暂停播放时模拟时刻不变，但母星位置仍会随采样混合移动，
+  // 只按模拟时刻缓存会让卫星停在旧的母星位置上；母星位置同时存下来，轨道线平移也用同一份，保证一帧内一致。
+  let frame = 0, lastFrame = -1;
+  const parents = new Map<number, Cartesian3>();
+  const removeTick = viewer.clock.onTick.addEventListener(() => { frame += 1; });
 
   const refresh = () => {
     const ms = options.epochMs();
-    if (ms === lastEpoch) return;
-    lastEpoch = ms;
+    if (ms === lastEpoch && frame === lastFrame) return;
+    lastEpoch = ms; lastFrame = frame;
     for (const sat of sats) {
       const st = sat.state(ms), parent = options.parentPosition(sat.parentId);
+      if (parent) parents.set(sat.parentId, Cartesian3.clone(parent, parents.get(sat.parentId)));
       if (!st || !parent) { positions.delete(sat.id); states.delete(sat.id); continue; }
       states.set(sat.id, st);
       let out = positions.get(sat.id);
@@ -189,7 +195,7 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       for (const sat of sats) if (sat.parentId === focusParent) ensureLine(sat, ms, sat.id === selected);
     }
     for (const [parentId, collection] of collections) {
-      const parent = options.parentPosition(parentId);
+      const parent = parents.get(parentId);
       collection.show = Boolean(parent) && visible;
       if (parent) collection.modelMatrix = Matrix4.fromTranslation(parent, collection.modelMatrix);
     }
@@ -235,6 +241,7 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
     setVisible(show) { visible = show; apply(); },
     dispose() {
       remove();
+      removeTick();
       if (viewer.isDestroyed()) return;
       for (const e of entities.values()) viewer.entities.remove(e);
       for (const c of collections.values()) viewer.scene.primitives.remove(c);

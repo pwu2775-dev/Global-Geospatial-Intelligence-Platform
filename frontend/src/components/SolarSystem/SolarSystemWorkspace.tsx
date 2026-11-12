@@ -511,6 +511,13 @@ useEffect(() => {
   });
   return () => {remove(); if(!v.isDestroyed())v.scene.primitives.remove(collection);};
  }, [moonOrbit,showOrbits,mode]);
+ // 每帧开始冻结一次位置混合用的时刻，并让同一帧内所有读取者（实体、轨道线、近景模型、相机跟随）拿到同一份位置。
+ useEffect(() => {
+  const v=view.current; if(!v || v.isDestroyed())return;
+  motion.current.freeze();
+  const remove=v.clock.onTick.addEventListener(()=>motion.current.freeze());
+  return () => {remove();};
+ }, [mode]);
  // 全景贴图行星：九大天体在任何缩放下都是带真实贴图的球（放大到至少几像素），随太阳方向明暗、地球夜面灯光、大气辉光与土星环。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;

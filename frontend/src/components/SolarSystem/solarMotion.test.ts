@@ -35,3 +35,31 @@ describe("SolarMotion", () => {
     expect(m.position(1)).toBeUndefined();
   });
 });
+
+describe("帧冻结（freeze）", () => {
+  it("同一帧内多次读取返回同一份位置，不随现实时钟漂移", () => {
+    let real = 0;
+    const motion = new SolarMotion(() => 1000, () => real);
+    motion.update(1, new Cartesian3(0, 0, 0), 0, 0);
+    motion.update(1, new Cartesian3(100, 0, 0), 500, 10);
+    motion.freeze();
+    const a = motion.position(1)!;
+    real += 50; // 同一帧里现实时钟前进（平滑混合权重会变）
+    const b = motion.position(1)!;
+    expect(b).toBe(a);
+    expect(Cartesian3.equals(a, b)).toBe(true);
+  });
+
+  it("下一帧 freeze 后重新计算；新采样到达会作废当前帧缓存", () => {
+    let real = 0;
+    const motion = new SolarMotion(() => 1000, () => real);
+    motion.update(1, new Cartesian3(0, 0, 0), 0, 0);
+    motion.freeze();
+    const first = motion.position(1)!;
+    motion.update(1, new Cartesian3(50, 0, 0), 1000, 5);
+    // 新采样到达后缓存作废（混合刚开始，数值上仍与旧位置连续，但不再是缓存里的同一个对象）
+    expect(motion.position(1)).not.toBe(first);
+    real += 1000; motion.freeze();
+    expect(motion.position(1)!.x).toBeGreaterThan(0);
+  });
+});
