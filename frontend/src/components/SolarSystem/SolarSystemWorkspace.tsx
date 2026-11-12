@@ -143,9 +143,14 @@ export default function SolarSystemWorkspace() {
  const lockedIdRef = useRef<number | null>(null);
  const [loading,setLoading] = useState(false);
  const closeupPosRef = useRef<Cartesian3>(new Cartesian3(0,0,0));
+ const liveSelectedRef = useRef<() => Cartesian3>(() => closeupPosRef.current);
+ const liveSelectedPosition = () => liveSelectedRef.current();
  const closeupSphereRef = useRef<Primitive|null>(null);
  const closeupRingRef = useRef<Primitive|null>(null);
- const motion = useRef(new SolarMotion());
+ const motion = useRef<SolarMotion>(null as unknown as SolarMotion);
+ if (!motion.current) motion.current = new SolarMotion(() => epochRef.current);
+ const snapshotAtRef = useRef(0);
+ const craftAtRef = useRef(0);
  const pendingFocus = useRef<number|null>(shareRef.current?.target ?? (linkRef.current?.mode === "space" ? linkRef.current.target ?? null : null));
  const pendingFocusReady = useRef(false);
  const eventRequest = useRef<AbortController|null>(null);
@@ -170,7 +175,7 @@ export default function SolarSystemWorkspace() {
    if (mode !== "space") return;
    setLoading(true);
    return startSolarPolling(async signal => {
-     const at = new Date(epochRef.current).toISOString();
+     const atMs = epochRef.current; const at = new Date(atMs).toISOString();
      try {
        const r = await apiClient.get<Snapshot>("/space/solar-system/positions", {params:{at},signal});
        if (!signal.aborted) {if(pendingFocus.current !== null && pendingFocus.current >= 0)pendingFocusReady.current=true;setSnapshot(r.data);setError("");}
@@ -194,10 +199,10 @@ useEffect(() => {
   if (mode !== "space") return;
   setCraftLoading(true);
   return startSolarPolling(async signal => {
-    const at = new Date(epochRef.current).toISOString();
+    const atMs = epochRef.current; const at = new Date(atMs).toISOString();
     try {
       const r = await apiClient.get<{spacecraft: CraftPosition[]}>("/space/solar-system/spacecraft-positions", {params:{at},signal,timeout:90000});
-      if (!signal.aborted) {if(pendingFocus.current !== null && pendingFocus.current < 0)pendingFocusReady.current=true;setCraft(r.data.spacecraft.filter(x=>x.available && x.position_au).map(x=>({id:x.id,name:x.name,position_au:x.position_au!,center:"spacecraft"})));setCraftError(r.data.spacecraft.some(x=>!x.available) ? "部分任务在此时刻没有可用星历" : "");}
+      if (!signal.aborted) {craftAtRef.current=atMs;if(pendingFocus.current !== null && pendingFocus.current < 0)pendingFocusReady.current=true;setCraft(r.data.spacecraft.filter(x=>x.available && x.position_au).map(x=>({id:x.id,name:x.name,position_au:x.position_au!,center:"spacecraft"})));setCraftError(r.data.spacecraft.some(x=>!x.available) ? "部分任务在此时刻没有可用星历" : "");}
     } catch {if(!signal.aborted)setCraftError("航天器更新失败，保留最后成功的位置");}
     finally {if(!signal.aborted)setCraftLoading(false);}
   }, playing ? 900 : null);
@@ -525,7 +530,7 @@ useEffect(() => {
   for (const b of bodies) {
    const [x,y,z]=b.position_au;
    const position = new Cartesian3(x*SCALE,y*SCALE,z*SCALE);
-   motion.current.update(b.id,position);
+   motion.current.update(b.id,position,b.id<0 && b.id!==-100000 ? craftAtRef.current : snapshotAtRef.current || epochRef.current);
    const active = b.id === selected;
    const marker = active ? picked : plain;
    const size = active ? 36 : 26;
@@ -565,7 +570,10 @@ useEffect(() => {
    const v=view.current;if(!v||mode!=="space")return;
    const light=new DirectionalLight({direction:Cartesian3.clone(Cartesian3.UNIT_X),intensity:1.7});
    v.scene.light=light;
-   return v.scene.preRender.addEventListener(()=>{
+   // 模型 / 近景球读的位置与相机跟随读的是同一个函数、同一个模拟时刻：实体在 preRender 之前更新，若各读各的缓存，
+   // 航天器每帧移动数百米而相机离模型只有几米，模型就会一帧错位后消失，转动视角时一顿一顿。
+   liveSelectedRef.current = () => motion.current.position(selected) ?? elemCtl.current?.positionOf(selected) ?? closeupPosRef.current;
+   const removeListener = v.scene.preRender.addEventListener(()=>{
      const current=motion.current.position(selected) ?? elemCtl.current?.positionOf(selected);if(!current)return;
      Cartesian3.clone(current,closeupPosRef.current);
      if(Cartesian3.magnitudeSquared(current)>0)light.direction=Cartesian3.normalize(current,new Cartesian3());
@@ -574,6 +582,7 @@ useEffect(() => {
        navigation.current?.nudge(delta);Cartesian3.clone(current,anchorRef.current);
      }
    });
+   return () => { removeListener(); liveSelectedRef.current = () => closeupPosRef.current; };
  },[mode,selected]);
  // ── P4 近景贴图球：选中行星/月球时在天体位置放真实比例贴图球（轴倾角 + preRender 自转），
  // 真实贴图缺失时用程序化纹理；土星附简化环；选中航天器若用户放置了 glTF 则加载模型。
@@ -593,7 +602,7 @@ useEffect(() => {
      // 模型随前端发布；真实尺寸（米）换算到场景单位，不再放大 10 倍或强制最小像素——
      // 远处由圆圈标记表示，镜头贴近（几十米）时才看到模型细节，与 NASA Eyes 一致。
      const unit = metersToUnits(modelFile.scale);
-     const entity = v.entities.add({id:"closeup-model", name: selectedBody?.name, position: new CallbackPositionProperty(()=>closeupPosRef.current,false),
+     const entity = v.entities.add({id:"closeup-model", name: selectedBody?.name, position: new CallbackPositionProperty(()=>liveSelectedPosition(),false),
        model:{uri: craftModelUrl(modelFile), scale: unit, minimumPixelSize: 0, maximumScale: unit*4000, runAnimations:false}});
      return () => { const vv=view.current; if(!vv || vv.isDestroyed())return; vv.entities.remove(entity); };
    }
@@ -605,7 +614,7 @@ useEffect(() => {
    const modelMatrix = () => {
      const spin = Quaternion.fromAxisAngle(Cartesian3.UNIT_Z, ((epochRef.current % dayMs)/dayMs)*Math.PI*2, scratchQ);
      Quaternion.multiply(tiltQ, spin, scratchQ);
-     return Matrix4.fromRotationTranslation(Matrix3.fromQuaternion(scratchQ, scratchM3), closeupPosRef.current, scratchM4);
+     return Matrix4.fromRotationTranslation(Matrix3.fromQuaternion(scratchQ, scratchM3), liveSelectedPosition(), scratchM4);
    };
    const sphereMaterial = image
      ? new Material({fabric:{type:"Image", uniforms:{image}}, translucent:false})

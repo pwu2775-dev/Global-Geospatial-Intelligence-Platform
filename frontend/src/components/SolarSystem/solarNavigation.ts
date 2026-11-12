@@ -8,6 +8,8 @@ const MIN_DISTANCE = 0.001;
 const DEFAULT_CLEARANCE = 2_000;
 const MAX_DISTANCE = 50_000_000_000;
 const DRAG_PX = 4;
+const GLIDE_MAX = 0.05;
+const clampAngle = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 export function clampedZoomDistance(distance: number, delta: number, floor = DEFAULT_CLEARANCE): number {
   return Math.min(MAX_DISTANCE, Math.max(Math.max(MIN_DISTANCE, floor), distance * Math.exp(Math.max(-2, Math.min(2, delta)))));
@@ -157,10 +159,14 @@ export function installSolarNavigation(viewer: Viewer) {
       aim(Cartesian3.add(camera.positionWC, shift, new Cartesian3()));
       return;
     }
-    const yaw = -dx * 0.004;
-    const pitch = -dy * 0.004;
-    glideYaw = yaw;
-    glidePitch = pitch;
+    // 灵敏度按画布高度归一：整屏高度的拖动约转 2.4 弧度，大屏（高分辨率录屏 / 4K）不会因为像素多而一甩转好几圈；
+    // 单个事件的转角再夹到 0.5 弧度，快速甩动时指针事件偶尔一次跳几百像素也不会瞬间转飞。
+    const perPx = Math.min(0.004, 2.4 / height);
+    const yaw = clampAngle(-dx * perPx, 0.5);
+    const pitch = clampAngle(-dy * perPx, 0.5);
+    // 惯性初速另设上限（每帧约 3°）：之前直接继承最后一次事件的 45%，一次大位移就变成每帧转几十度的「发癫」。
+    glideYaw = clampAngle(yaw, GLIDE_MAX / 0.45);
+    glidePitch = clampAngle(pitch, GLIDE_MAX / 0.45);
     spin(yaw, pitch);
   };
   const up = (event: PointerEvent) => {
