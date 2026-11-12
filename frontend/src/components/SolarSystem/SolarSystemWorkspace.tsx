@@ -707,7 +707,12 @@ useEffect(() => {
          const craftPos = liveSelectedPosition();
          return attitudeQuaternion(attitudeRule, craftPos, motion.current.position(399), attitudeQ, satCtl.current?.frameOf(selected)) ?? Quaternion.IDENTITY;
        }, false) : undefined,
-       model:{uri: craftModelUrl(modelFile), scale: unit, minimumPixelSize: 0, maximumScale: unit*4000, runAnimations:false, color: Color.WHITE, colorBlendMode: ColorBlendMode.MIX, colorBlendAmount: 0.16}});
+       model:{uri: craftModelUrl(modelFile), scale: unit, minimumPixelSize: 0, maximumScale: unit*4000, runAnimations:false, color: Color.WHITE, colorBlendMode: ColorBlendMode.MIX, colorBlendAmount: 0.16,
+         // ⚠️ 关掉动态环境贴图：模型每移动超过 1 km 它就按当前位置重新生成一张大气环境贴图（并重编着色器）。
+         // 近地卫星每秒移动 7.7 km（日心系里还要加上地球公转 30 km/s），等于每帧重算一次，
+         // 镜面 / 镜子材质（ISS 的反光板等）每帧反射内容都在变，表现为模型上的白色大块一闪一闪。
+         // 太阳系场景里没有「地球大气」这个环境可供它采样，用默认的静态环境光即可。
+         environmentMapOptions:{enabled:false}}});
      return () => { const vv=view.current; if(!vv || vv.isDestroyed())return; vv.entities.remove(entity); };
    }
    const r = kmToUnits(radiusKm!);
