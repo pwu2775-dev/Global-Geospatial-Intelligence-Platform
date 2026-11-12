@@ -19,6 +19,7 @@ import { installSurfaceGraticule } from "./solarGraticule";
 import { SurfaceFeatureCard, SurfaceLayersPanel, SurfaceMeasureCard } from "./SolarSurfaceLayers";
 import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
 import { sitesOf } from "./solarLandingSites";
+import { openSpacePanel, useSolarLinkStore } from "../../store/solarLinkStore";
 import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
 import SolarCatalog from "./SolarCatalog";
@@ -65,9 +66,12 @@ export default function SolarSystemWorkspace() {
  const bloomCtl = useRef<BloomControl | null>(null);
  const bloomRef = useRef(true);
  const shareRef = useRef(parseSolarShare(window.location.search));
+ // 航天面板跳转请求：挂载时取走一次（分享链接优先）。
+ const linkRef = useRef(useSolarLinkStore.getState().request);
+ useEffect(() => { if (useSolarLinkStore.getState().request) useSolarLinkStore.getState().setRequest(null); }, []);
  const clock = useSolarClock({ epochMs: shareRef.current?.epochMs, rate: shareRef.current?.rate });
  const { epochRef, epochMs, playing, setPlaying, togglePlay, rate, setRate, seek } = clock;
- const [mode,setMode] = useState<Mode>(shareRef.current?.mode ?? "space");
+ const [mode,setMode] = useState<Mode>(shareRef.current?.mode ?? linkRef.current?.mode ?? "space");
  const [query,setQuery] = useState("");
  const [panelOpen,setPanelOpen] = useState(false);
  const [catalogOpen,setCatalogOpen] = useState(false);
@@ -131,7 +135,7 @@ export default function SolarSystemWorkspace() {
  const [helioError,setHelioError] = useState("");
  const [observer,setObserver] = useState<{ lat: number; lon: number } | null>(null);
  const [error,setError] = useState("");
- const [selected,setSelected] = useState(shareRef.current?.target ?? 399);
+ const [selected,setSelected] = useState(shareRef.current?.target ?? (linkRef.current?.mode === "space" ? linkRef.current.target : undefined) ?? 399);
  const selectedRef = useRef(selected); selectedRef.current = selected;
  const layersRef = useRef(layers); layersRef.current = layers;
  const [inspecting,setInspecting] = useState(false);
@@ -142,7 +146,7 @@ export default function SolarSystemWorkspace() {
  const closeupSphereRef = useRef<Primitive|null>(null);
  const closeupRingRef = useRef<Primitive|null>(null);
  const motion = useRef(new SolarMotion());
- const pendingFocus = useRef<number|null>(shareRef.current?.target ?? null);
+ const pendingFocus = useRef<number|null>(shareRef.current?.target ?? (linkRef.current?.mode === "space" ? linkRef.current.target ?? null : null));
  const pendingFocusReady = useRef(false);
  const eventRequest = useRef<AbortController|null>(null);
  const locateRequest = useRef<AbortController|null>(null);
@@ -283,7 +287,7 @@ useEffect(() => {
        imageryLayer.hue = -0.02;
      }
      v.camera.setView({destination:Cartesian3.fromDegrees(0,0,surface.radius*2.2,ellipsoid),orientation:{heading:0,pitch:CMath.toRadians(-90),roll:0}});
-     const cam = configureCamera(v, { minHeight: 30, maxHeight: surface.radius * 4, contextMenu: false });
+     const cam = configureCamera(v, { minHeight: 30, maxHeight: surface.radius * 40, contextMenu: false });
      surfaceNav.current = cam;
      const removeGestures = installGestureFeedback(v);
      const canvasEl = v.scene.canvas;
@@ -387,6 +391,20 @@ useEffect(() => {
    overlayCtl.current = ctl;
    return () => { ctl.dispose(); if (overlayCtl.current === ctl) overlayCtl.current = null; };
  }, [mode, featureNames, orbiterTracks, overlay, surfMeasuring]);
+ // 航天面板跳转：数据到齐后定位到请求的着陆点 / 轨道器 / 地名（一次性）。
+ useEffect(() => {
+   const req = linkRef.current;
+   if (!req?.focus || mode === "space" || req.mode !== mode) return;
+   const f = req.focus;
+   let found: PickedFeature | undefined;
+   if (f.kind === "site") { const site = sitesOf(mode).find(x => x.id === f.id); if (site) found = { type: "site", site }; }
+   else if (f.kind === "orbiter") { const orbiter = orbiterTracks.find(x => x.id === f.id); if (orbiter) found = { type: "orbiter", orbiter }; }
+   else { const feature = featureNames.find(x => x.name === f.name); if (feature) found = { type: "name", feature }; }
+   if (!found || !overlayCtl.current) return;
+   linkRef.current = null;
+   setPicked(found);
+   overlayCtl.current.focus(found);
+ }, [mode, orbiterTracks, featureNames, overlay]);
  useEffect(() => {
    const v = view.current;
    if (!v || v.isDestroyed() || mode === "space" || !surfMeasuring) return;
@@ -838,8 +856,8 @@ useEffect(() => {
      follow={follow} onToggleFollow={toggleFollow}
      onHide={()=>setChromeHidden(true)} onReset={()=>resetView()} onZoom={zoomScene}
    />
-   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} orbiters={orbiterTracks} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} />}
-   {mode!=="space" && picked && !surfMeasuring && <SurfaceFeatureCard picked={picked} body={mode} onClose={()=>{setPicked(null);overlayCtl.current?.clearFocus();}} />}
+   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} orbiters={orbiterTracks} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} />}
+   {mode!=="space" && picked && !surfMeasuring && <SurfaceFeatureCard picked={picked} body={mode} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>{setPicked(null);overlayCtl.current?.clearFocus();}} />}
    {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
    {mode==="space" && layersOpen && <SolarLayersPanel layers={layers} onChange={setLayers} onClose={()=>setLayersOpen(false)} />}
    {mode==="space" && measure && <SolarMeasure a={measure.a} b={measure.b} options={targetOptions} separationKm={separationKm} onChange={(a,b)=>setMeasure({a,b})} onClose={()=>setMeasure(null)} />}

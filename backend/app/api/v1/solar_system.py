@@ -467,8 +467,9 @@ async def orbiters(body: str):
         cached = _cache_get(key, 1500)
         if cached is not None:
             return cached
-        start = anchor - timedelta(minutes=_ORBITER_WINDOW_MIN // 2 + 30)
-        stop = anchor + timedelta(minutes=_ORBITER_WINDOW_MIN // 2 + 60)
+        # 窗口 [-3h, +5h]、2 分钟一个样本（240 点）：覆盖近地点周期较短的轨道器至少一整圈，前端 25 分钟刷新一次。
+        start = anchor - timedelta(hours=3)
+        stop = anchor + timedelta(hours=5)
         gate = asyncio.Semaphore(2)
         items: list[dict] = []
 
@@ -477,7 +478,7 @@ async def orbiters(body: str):
                 try:
                     r = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params={
                         "format": "json", "COMMAND": f"'{spec['target']}'", "CENTER": f"'500@{craft_id}'", "MAKE_EPHEM": "YES", "EPHEM_TYPE": "OBSERVER",
-                        "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": "'1 m'",
+                        "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": "'2 m'",
                         "QUANTITIES": "'14,20'", "CSV_FORMAT": "YES", "ANG_FORMAT": "DEG"})
                     rows = _parse_subpoints(r.json().get("result", ""))
                 except Exception:

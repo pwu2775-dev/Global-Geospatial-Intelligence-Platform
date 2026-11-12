@@ -18,8 +18,8 @@ function Toggle({ label, hint, checked, onChange, swatch }: { label: string; hin
   );
 }
 
-export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onClose, onSelect }: {
-  body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; orbiters: OrbiterTrack[]; onClose: () => void; onSelect: (p: PickedFeature) => void;
+export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onOpenPanel, onClose, onSelect }: {
+  body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; orbiters: OrbiterTrack[]; onOpenPanel: () => void; onClose: () => void; onSelect: (p: PickedFeature) => void;
 }) {
   const [query, setQuery] = useState("");
   const sites = useMemo(() => sitesOf(body), [body]);
@@ -59,6 +59,7 @@ export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onC
         <h4>轨道器（实时）</h4>
         <Toggle label="轨道器位置与星下点轨迹" hint={orbiters.length ? `${orbiters.length} 台在线` : "载入中或暂无数据"} swatch="#ffb454" checked={state.orbiters} onChange={v => onChange({ ...state, orbiters: v })} />
       </section>
+      <button className="solar-header-btn solar-surface-link" onClick={onOpenPanel}>在航天面板查看任务统计 →</button>
       <p className="solar-surface-note">地名来源 USGS《行星命名表》（IAU）；着陆点据各任务公布的位置整理，精度约数百米到数公里。</p>
     </aside>
   );
@@ -81,18 +82,19 @@ function OrbiterBody({ orbiter, body }: { orbiter: OrbiterTrack; body: SiteBody 
         <dt>星下点</dt><dd>{fix ? formatLonLat(fix.lon, fix.lat) : "窗口外"}</dd>
         <dt>距表面高度</dt><dd>{fix ? `${fix.altKm.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} km` : "—"}</dd>
       </dl>
-      <p>位置为 JPL Horizons 星历计算值（每秒按本机时钟插值），不是实时遥测。橙色线是约两小时的星下点轨迹，抬到轨道高度绘制。</p>
+      <p>位置为 JPL Horizons 星历计算值（每秒按本机时钟插值），不是实时遥测。橙色线是约八小时的星下点轨迹，抬到轨道高度绘制。</p>
     </>
   );
 }
 
-export function SurfaceFeatureCard({ picked, body, onClose }: { picked: PickedFeature; body: SiteBody; onClose: () => void }) {
+export function SurfaceFeatureCard({ picked, body, onOpenPanel, onClose }: { picked: PickedFeature; body: SiteBody; onOpenPanel: () => void; onClose: () => void }) {
   const planet = body === "moon" ? "月球" : "火星";
   if (picked.type === "orbiter") {
     return (
       <aside className="solar-popover solar-surface-card" aria-label="轨道器详情">
         <header><strong>{picked.orbiter.name}</strong><button onClick={onClose} aria-label="关闭详情">✕</button></header>
         <OrbiterBody orbiter={picked.orbiter} body={body} />
+        <button className="solar-header-btn solar-surface-link" onClick={onOpenPanel}>在航天面板查看 →</button>
       </aside>
     );
   }
@@ -110,6 +112,7 @@ export function SurfaceFeatureCard({ picked, body, onClose }: { picked: PickedFe
         <dt>位置</dt><dd>{formatLonLat(picked.site.lon, picked.site.lat)}{picked.site.approximate ? "（约）" : ""}</dd>
       </dl>}
       {picked.type === "site" && <p>{picked.site.note}</p>}
+      {picked.type === "site" && <button className="solar-header-btn solar-surface-link" onClick={onOpenPanel}>在航天面板查看{planet}任务统计 →</button>}
       {picked.type === "name" && <p>{planet}地貌名称由国际天文学联合会（IAU）批准；范围圈按公布直径绘制，只表示大致尺度。</p>}
     </aside>
   );

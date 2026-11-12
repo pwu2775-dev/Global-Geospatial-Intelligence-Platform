@@ -817,3 +817,4 @@
 .solar-surface-card dl { margin: 10px 0 0; display: grid; gap: 0; }
 .solar-surface-card dt { margin-top: 8px; font-size: 10px; letter-spacing: .1em; color: var(--text-3); }
 .solar-surface-card dd { margin: 2px 0 0; font-size: 12px; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.solar-surface-link { margin-top: 10px; width: 100%; padding: 7px 8px; cursor: pointer; }

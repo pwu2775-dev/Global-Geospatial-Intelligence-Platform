@@ -16,6 +16,8 @@ import LaunchSites from "./LaunchSites";
 import SpaceOrgs from "./SpaceOrgs";
 import ResearchSites from "./ResearchSites";
 import LaunchArchive from "./LaunchArchive";
+import DeepSpaceTab from "./DeepSpaceTab";
+import { useSolarLinkStore } from "../../store/solarLinkStore";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
@@ -31,13 +33,13 @@ interface LaunchProps {
 interface LaunchFeature { type: "Feature"; geometry: { type: "Point"; coordinates: [number, number] }; properties: LaunchProps }
 interface LaunchResp { type: "FeatureCollection"; features: LaunchFeature[]; meta: { count: number; source: string; error?: string } }
 
-type Kind = "upcoming" | "previous" | "archive" | "sites" | "orgs" | "research";
+type Kind = "upcoming" | "previous" | "archive" | "sites" | "orgs" | "research" | "deep";
 
 const KIND_TABS: { id: Kind; label: string }[] = [
   { id: "upcoming", label: "即将发射" }, { id: "previous", label: "历史发射" },
   { id: "archive", label: "历史档案" },
   { id: "sites", label: "发射场/回收场" }, { id: "orgs", label: "机构" },
-  { id: "research", label: "科研" },
+  { id: "research", label: "科研" }, { id: "deep", label: "深空任务" },
 ];
 
 const DAYS_OPTIONS: { id: number; label: string }[] = [
@@ -82,12 +84,16 @@ export default function SpacePanel() {
   // 发射场详情点「查看本场全部历史发射」→ 切到历史档案页签
   useEffect(() => { if (archiveSite) setKind("archive"); }, [archiveSite]);
 
+  // 太阳系工作区详情卡的「在航天面板查看」→ 直接切到深空任务页签
+  const deepRequest = useSolarLinkStore((st) => st.deepBody);
+  useEffect(() => { if (deepRequest) setKind("deep"); }, [deepRequest]);
+
   // 切换 upcoming/previous 时之前选的运营方/展开项可能对不上新列表，清空避免误导
   useEffect(() => { setProvider(""); setExpanded(null); setSearchMarker(null); }, [kind, setSearchMarker]);
 
   useEffect(() => {
     // "历史档案"/"发射场"/"机构"/"科研"分区组件自取数据，不需要发射时间线
-    if (kind === "archive" || kind === "sites" || kind === "orgs" || kind === "research") { setLoading(false); setData(null); return; }
+    if (kind === "archive" || kind === "sites" || kind === "orgs" || kind === "research" || kind === "deep") { setLoading(false); setData(null); return; }
     let cancelled = false;
     setLoading(true); setError("");
     apiClient.get<LaunchResp>("/space/launches", { params: { days, kind } })
@@ -143,7 +149,7 @@ export default function SpacePanel() {
       <LaunchAnalyticsOpenButton />
       {/* 天文观测工作台：与上面两个工作台同款入口，浮窗由 AstroHost 全局挂载 */}
       <AstroOpenButton />
-      {kind !== "archive" && (
+      {kind !== "archive" && kind !== "deep" && (
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
         航天发射事件时间线（Launch Library 2），点击列表项定位到发射台并查看任务详情/图片；
         需要检索更早、按发射场归类的发射记录请切到「历史档案」。
@@ -176,7 +182,10 @@ export default function SpacePanel() {
       {/* 科研分区：地面天文台/深空网（预设表同源）+ 在轨空间望远镜 */}
       {kind === "research" && <ResearchSites />}
 
-      {kind !== "archive" && kind !== "sites" && kind !== "orgs" && kind !== "research" && (
+      {/* 深空任务：月球 / 火星轨道器与着陆点、深空探测器，与太阳系工作区双向跳转 */}
+      {kind === "deep" && <DeepSpaceTab onOpenLaunches={(q) => { setKind("upcoming"); setQuery(q); }} />}
+
+      {kind !== "archive" && kind !== "sites" && kind !== "orgs" && kind !== "research" && kind !== "deep" && (
       <>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 10 }}>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
@@ -310,7 +319,7 @@ export default function SpacePanel() {
       </>
       )}
 
-      {kind !== "archive" && (
+      {kind !== "archive" && kind !== "deep" && (
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, lineHeight: 1.6 }}>
         数据源：Launch Library 2（The Space Devs），免费层限流较严，即将发射/历史发射各自缓存 30 分钟；
         任务图片归属原始信源，非本平台运营。地图上的「图层 → 航天 → 近期发射计划」只展示即将发射一路。
