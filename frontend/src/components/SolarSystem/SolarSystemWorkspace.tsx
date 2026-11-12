@@ -19,6 +19,7 @@ import { installSurfaceGraticule } from "./solarGraticule";
 import { SurfaceFeatureCard, SurfaceLayersPanel, SurfaceMeasureCard } from "./SolarSurfaceLayers";
 import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
 import { sitesOf } from "./solarLandingSites";
+import { installGlobalPlanets } from "./solarPlanets";
 import { openSpacePanel, useSolarLinkStore } from "../../store/solarLinkStore";
 import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
@@ -482,6 +483,12 @@ useEffect(() => {
   });
   return () => {remove(); if(!v.isDestroyed())v.scene.primitives.remove(collection);};
  }, [moonOrbit,showOrbits,mode]);
+ // 全景贴图行星：九大天体在任何缩放下都是带真实贴图的球（放大到至少几像素），随太阳方向明暗、地球夜面灯光、大气辉光与土星环。
+ useEffect(() => {
+  const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;
+  const planets=installGlobalPlanets(v,{positionOf:id=>motion.current.position(id),epochMs:()=>epochRef.current,selectedId:()=>selectedRef.current,textures});
+  return () => planets.dispose();
+ }, [mode,textures]);
  // 根数目标层：目录到达后创建一次；位置由 preRender 按连续时钟传播，不参与轮询。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || !elementBodies.length)return;
