@@ -218,9 +218,10 @@ drawScene.scratch = [] as number[];
 
 /** 工作区数据与模型来源：机构矢量 logo（维基共享资源），点击跳转官方首页。 */
 const SOURCES = [
-  { id: "nasa", name: "NASA", href: "https://www.nasa.gov/", logo: "/solar/logos/nasa.svg", note: "DE440 星历 · Horizons · SBDB · CNEOS · Eyes 与 3D Resources 模型 · Solar System Treks" },
+  { id: "nasa", name: "NASA", href: "https://www.nasa.gov/", logo: "/solar/logos/nasa.svg", note: "DE440 星历 · Horizons · SBDB · CNEOS · Eyes 与 3D Resources 模型 · Solar System Treks · Black Marble 夜光" },
   { id: "jpl", name: "NASA/JPL-Caltech", href: "https://www.jpl.nasa.gov/", logo: "/solar/logos/jpl.svg", note: "Solar System Dynamics 组：DE440、Horizons、SBDB、CNEOS；NASA Eyes 由 JPL VTAD 制作" },
-  { id: "esa", name: "ESA", href: "https://www.esa.int/", logo: "/solar/logos/esa.svg", note: "SciFleet 官方模型：贝皮可伦坡号、太阳轨道器" },
+  { id: "esa", name: "ESA", href: "https://www.esa.int/", logo: "/solar/logos/esa.svg", note: "SciFleet 官方模型：贝皮可伦坡号、太阳轨道器（Blender 重建完整 PBR 材质）" },
+  { id: "usgs", name: "USGS", href: "https://www.usgs.gov/", logo: "/solar/logos/usgs.svg", note: "Astrogeology 行星地质中心：卫星 / 矮行星全球镶嵌贴图、月球与火星 IAU 地名（行星命名表）" },
 ] as const;
 
 export function SourceStrip() {

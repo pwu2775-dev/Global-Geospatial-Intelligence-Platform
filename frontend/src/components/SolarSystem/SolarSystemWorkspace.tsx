@@ -117,6 +117,8 @@ export default function SolarSystemWorkspace() {
  const [catalog,setCatalog] = useState<CatalogCategory[]|null>(null);
  const [detailId,setDetailId] = useState<string|null>(null);
  const [textures,setTextures] = useState<Set<string>>(new Set());
+ // 卫星 / 矮行星的真实全球镶嵌贴图（USGS，随前端发布）：目录 id → 文件名。
+ const [moonTextures,setMoonTextures] = useState<Record<string,{file:string;source:string;note:string}>>({});
  const [starError,setStarError] = useState(false);
  const [surfaceCursor,setSurfaceCursor] = useState<[number, number] | null>(null);
  const [surfaceView,setSurfaceView] = useState<SurfaceView | null>(null);
@@ -211,6 +213,9 @@ useEffect(() => {
     finally {if(!signal.aborted)setCraftLoading(false);}
   }, playing ? 900 : null);
  }, [heavySeq,playing,mode,refresh]);
+ useEffect(() => {
+   fetch("/solar/textures/moons/manifest.json").then(r => r.ok ? r.json() : {}).then(setMoonTextures).catch(() => undefined);
+ }, []);
  // 目录是静态事实表，挂载时取一次即可；断网时后端退回内置快照。
  useEffect(() => {
    const c = new AbortController();
@@ -633,7 +638,9 @@ useEffect(() => {
      return () => { const vv=view.current; if(!vv || vv.isDestroyed())return; vv.entities.remove(entity); };
    }
    const r = kmToUnits(radiusKm!);
-   const image = textureDef ? (textures.has(textureDef.day) ? assetFileUrl(textureDef.day) : programmaticPlanetTexture(tid)) : programmaticRockTexture(entry?.color ?? "#a8a39c", tid);
+   const moonTexture = moonTextures[String(tid)];
+   const image = textureDef ? (textures.has(textureDef.day) ? assetFileUrl(textureDef.day) : programmaticPlanetTexture(tid))
+     : moonTexture ? `/solar/textures/moons/${moonTexture.file}` : programmaticRockTexture(entry?.color ?? "#a8a39c", tid);
    const tiltQ = Quaternion.fromAxisAngle(Cartesian3.UNIT_X, ((AXIAL_TILT_DEG[tid] ?? 0) * Math.PI) / 180);
    const dayMs = (DAY_HOURS[tid] ?? (entry?.type==="moon" && entry.year_days ? entry.year_days*24 : 24)) * 3_600_000;
    const scratchQ = new Quaternion(), scratchM3 = new Matrix3(), scratchM4 = new Matrix4();
@@ -681,7 +688,7 @@ useEffect(() => {
      if (sphere) vv.scene.primitives.remove(sphere);
      if (ring) vv.scene.primitives.remove(ring);
    };
- }, [selected,mode,textures,catalogIndex,flood]);
+ }, [selected,mode,textures,catalogIndex,flood,moonTextures]);
  // 近景可见性：目标不可用时（如星历未到）隐藏球与环，位置由采样链路写入 ref。
  useEffect(() => {
    const all=[...(snapshot?.bodies ?? []), ...craft, ...(smallBody?[smallBody]:[])];
@@ -693,7 +700,8 @@ useEffect(() => {
    }
    const v=view.current;
    if (!v || v.isDestroyed()) return;
-   const visible = Boolean(b);
+   // 根数目标（卫星 / 小天体）不在 DE440 / Horizons 采样里，位置由 elemCtl 每帧传播：有位置同样显示近景球。
+   const visible = Boolean(b) || Boolean(elemCtl.current?.positionOf(selected));
    if (closeupSphereRef.current) closeupSphereRef.current.show = visible;
    if (closeupRingRef.current) closeupRingRef.current.show = visible;
  }, [selected,snapshot,craft,smallBody,mode]);
@@ -851,7 +859,8 @@ useEffect(() => {
  /** 详情卡的实时读数：日心距、地心距与光行时。 */
  const liveRange = (id:number) => { const p=scenePosition(id); if(!p)return null; const e=scenePosition(399); return {sunAu:Cartesian3.magnitude(p)/SCALE,earthAu:e && id!==399 ? Cartesian3.distance(p,e)/SCALE : null}; };
  const selectedTexture = BODY_TEXTURES[selected];
- const visualNote = selectedTexture && !textures.has(selectedTexture.day) ? "当前使用示意纹理；真实贴图可在本地数据中下载。" : undefined;
+ const selectedMoonTexture = moonTextures[String(selected)];
+ const visualNote = selectedMoonTexture ? `表面贴图：${selectedMoonTexture.source} · ${selectedMoonTexture.note}` : selectedTexture && !textures.has(selectedTexture.day) ? "当前使用示意纹理；真实贴图可在本地数据中下载。" : undefined;
  // data-* 供浏览器 QA 直接判定数据是否到达（与渲染层问题区分开）。
  return <div className="solar-system-root" onDragStart={e=>e.preventDefault()} data-mode={mode} data-terrain={terrain} data-orbits={orbits.length} data-bodies={(snapshot?.bodies ?? []).length} data-craft={craft.length}>
   <div ref={canvas} className="solar-system-canvas" />

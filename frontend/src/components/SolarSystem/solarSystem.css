@@ -778,7 +778,7 @@
 .voyager-source { position: relative; display: grid; place-items: center; height: 28px; padding: 2px 4px; overflow: hidden; border-radius: 2px; transition: transform .2s ease, filter .2s ease, opacity .2s ease; opacity: .78; }
 .voyager-source img { display: block; height: 100%; width: auto; }
 /* JPL / ESA 原色为黑与深蓝，在深空底上看不见：统一转成白色单色，悬停时全亮 */
-.voyager-source.is-jpl img, .voyager-source.is-esa img { filter: brightness(0) invert(1); }
+.voyager-source.is-jpl img, .voyager-source.is-esa img, .voyager-source.is-usgs img { filter: brightness(0) invert(1); }
 .voyager-source.is-jpl { height: 22px; }
 .voyager-source.is-esa { height: 18px; }
 .voyager-source:hover, .voyager-source:focus-visible { opacity: 1; transform: translateY(-1px); filter: drop-shadow(0 0 8px rgba(140, 190, 255, .5)); }
@@ -802,6 +802,7 @@
 .voyager-source img { height: 26px; width: auto; max-width: 120px; }
 .voyager-source.is-jpl img { height: 20px; }
 .voyager-source.is-esa img { height: 15px; }
+.voyager-source.is-usgs img { height: 18px; }
 .voyager-sources ul { gap: 22px; }
 
 /* 月球 / 火星表面：地名、着陆点、测距 */

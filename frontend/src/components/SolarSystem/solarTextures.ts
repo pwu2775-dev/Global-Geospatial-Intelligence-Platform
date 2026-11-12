@@ -165,21 +165,14 @@ export function programmaticRockTexture(color: string, seed: number): HTMLCanvas
   const random = () => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 4294967296; };
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  for (let i = 0; i < 520; i++) {
-    const dark = random() < 0.55;
-    ctx.globalAlpha = 0.05 + random() * 0.14;
-    ctx.fillStyle = dark ? "#000000" : "#ffffff";
-    const r = 3 + random() * random() * 46;
+  // 低对比细颗粒：只给个质感，不画「陨坑」——没有真实影像的天体不应该看起来像有地貌细节。
+  for (let i = 0; i < 2600; i++) {
+    ctx.globalAlpha = 0.03 + random() * 0.07;
+    ctx.fillStyle = random() < 0.5 ? "#000000" : "#ffffff";
+    const r = 1 + random() * 3;
     ctx.beginPath();
-    ctx.ellipse(random() * canvas.width, random() * canvas.height, r, r * (0.5 + random() * 0.4), random() * Math.PI, 0, Math.PI * 2);
+    ctx.ellipse(random() * canvas.width, random() * canvas.height, r, r * (0.6 + random() * 0.4), random() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
-  }
-  ctx.globalAlpha = 0.28;
-  ctx.strokeStyle = "#000000";
-  for (let i = 0; i < 46; i++) {
-    const r = 2 + random() * 9;
-    ctx.lineWidth = 0.8 + random();
-    ctx.beginPath(); ctx.arc(random() * canvas.width, 20 + random() * (canvas.height - 40), r, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.globalAlpha = 1;
   return canvas;

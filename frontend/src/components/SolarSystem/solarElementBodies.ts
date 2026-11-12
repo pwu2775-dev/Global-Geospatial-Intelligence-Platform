@@ -86,8 +86,15 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
   let localLine: { id: number; col: PolylineCollection } | null = null;
   const dot = dotUrl();
 
-  const compute = () => {
-    const jd = jdFromMs(options.epochMs());
+  // 位置只在「模拟时刻变化」时重算，且任何读取者（实体标记、近景球、相机跟随）读取前都会先 refresh：
+  // 之前位置只在 preRender 里更新，实体标记与近景球在它之前读到的是上一帧的值，而相机跟随读到的是本帧值——
+  // 贴着小卫星（离它只有几公里）时，母行星每帧移动零点几个单位就变成可见的抖动与漂移。
+  let lastEpoch = Number.NaN;
+  const refresh = () => {
+    const ms = options.epochMs();
+    if (ms === lastEpoch) return;
+    lastEpoch = ms;
+    const jd = jdFromMs(ms);
     for (const body of bodies) {
       const rel = elementPositionAu(body.elements, jd);
       if (!rel) continue;
@@ -100,6 +107,11 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
         Cartesian3.add(out, parent, out);
       }
     }
+  };
+
+  const compute = () => {
+    refresh();
+    const jd = jdFromMs(lastEpoch);
     // 选中的小天体：轨道改为以当前位置为中心的局部加密折线，并用「相对锚点的小数值 + modelMatrix 平移」绘制——
     // 实体折线在几十 AU 外（场景坐标约 1e10）按 float32 取整，贴近时线会偏离天体几十像素；相对坐标就没有这个问题。
     if (selected !== null) {
@@ -150,7 +162,7 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
     const labelReach = isMoon ? reach : major ? Number.MAX_VALUE : SCENE_SCALE * 9;
     const entity = viewer.entities.add({
       id: String(body.id), name: body.name,
-      position: new CallbackPositionProperty(() => positions.get(body.id), false),
+      position: new CallbackPositionProperty(() => { refresh(); return positions.get(body.id); }, false),
       billboard: dot ? {
         image: dot, width: major ? 13 : 10, height: major ? 13 : 10, color,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -212,7 +224,7 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
   const remove = viewer.scene.preRender.addEventListener(compute);
 
   return {
-    positionOf: id => positions.get(id),
+    positionOf: id => { refresh(); return positions.get(id); },
     has: id => byId.has(id),
     body: id => byId.get(id),
     setLayers(next) { layers = next; apply(); },
