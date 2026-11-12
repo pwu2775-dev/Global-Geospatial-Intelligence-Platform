@@ -30,6 +30,12 @@ export function bodyPole(id: number): [number, number, number] | null {
 }
 
 const RAD = Math.PI / 180;
+/** 自转角速度（弧度 / 秒，绕北极轴，正为自西向东）；未登记返回 null。地球用恒星日速率。 */
+export function bodyRotationRate(id: number): number | null {
+  const p = POLES[id];
+  if (!p) return null;
+  return ((id === 399 ? 360.9856235 : p.rate) * RAD) / 86400;
+}
 const J2000_MS = Date.UTC(2000, 0, 1, 12, 0, 0);
 
 /** 地球自转角（度）：ERA = 360°·(0.7790572732640 + 1.00273781191135448·Tu)，Tu 为自 J2000 起的 UT1 日数。 */

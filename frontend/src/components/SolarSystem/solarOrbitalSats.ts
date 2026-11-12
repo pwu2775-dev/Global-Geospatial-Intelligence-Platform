@@ -205,14 +205,43 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
     }
   };
 
+  // 选中卫星的轨道线：同样锚在卫星上（折线点 = 轨道点 − 卫星位置，modelMatrix 平移到卫星），
+  // 卫星附近的线段本地坐标很小，避开 GPU 高低位编码在 ~4600 单位量级上约 0.3 mm 的舍入（贴近时会让线微微抖）。
+  // 代价是每帧重写一条 221 点折线的顶点，量很小。
+  const activeCol = viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection;
+  let activeLine: { id: number; poly: Line["poly"]; base: Cartesian3[]; builtAt: number } | null = null;
+  const syncActiveLine = (ms: number, sat: OrbitalSat | undefined, at: Cartesian3 | undefined) => {
+    const parent = sat ? parents.get(sat.parentId) : undefined;
+    const st = sat ? states.get(sat.id) : undefined;
+    if (!visible || !sat || !at || !parent || !st) { activeCol.show = false; return; }
+    const stale = !activeLine || activeLine.id !== sat.id || Math.abs(ms - activeLine.builtAt) > Math.min(sat.periodMin * 60_000 * 0.2, 30 * 60_000);
+    if (stale) {
+      const base = buildPoints(sat, ms);
+      if (base.length < 8) { activeCol.show = false; return; }
+      if (!activeLine) {
+        const poly = activeCol.add({ positions: base, width: 2.2, material: materialFor(sat, true) }) as unknown as Line["poly"];
+        activeLine = { id: sat.id, poly, base, builtAt: ms };
+      } else {
+        if (activeLine.id !== sat.id) activeLine.poly.material = materialFor(sat, true);
+        activeLine.id = sat.id; activeLine.base = base; activeLine.builtAt = ms;
+      }
+    }
+    if (!activeLine) return;
+    const ax = st.r[0] / UNIT_KM, ay = st.r[1] / UNIT_KM, az = st.r[2] / UNIT_KM;
+    activeLine.poly.positions = activeLine.base.map(p => new Cartesian3(p.x - ax, p.y - ay, p.z - az));
+    activeCol.modelMatrix = Matrix4.fromTranslation(at, activeCol.modelMatrix);
+    activeCol.show = true;
+  };
+
   const compute = () => {
     refresh();
     const ms = lastEpoch;
     const focusParent = selected !== null ? (byId.get(selected)?.parentId ?? (PARENT_RADIUS_KM[selected] ? selected : null)) : null;
     for (const line of lines.values()) line.poly.show = false;
     if (visible && focusParent !== null) {
-      for (const sat of sats) if (sat.parentId === focusParent) ensureLine(sat, ms, sat.id === selected);
+      for (const sat of sats) if (sat.parentId === focusParent && sat.id !== selected) ensureLine(sat, ms, false);
     }
+    syncActiveLine(ms, selected !== null ? byId.get(selected) : undefined, selected !== null ? positions.get(selected) : undefined);
     for (const [parentId, collection] of collections) {
       const parent = parents.get(parentId);
       collection.show = Boolean(parent) && visible;
@@ -296,6 +325,7 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       if (viewer.isDestroyed()) return;
       for (const e of entities.values()) viewer.entities.remove(e);
       for (const c of collections.values()) viewer.scene.primitives.remove(c);
+      viewer.scene.primitives.remove(activeCol);
       viewer.scene.primitives.remove(markCol);
       viewer.scene.primitives.remove(labelCol);
     },

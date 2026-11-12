@@ -1,6 +1,7 @@
 /** 月球 / 火星表面的图层面板（地名、着陆点）、搜索与要素 / 测距卡片。 */
 import { useEffect, useMemo, useState } from "react";
-import { orbiterAt, type OrbiterFix, type OrbiterTrack } from "./solarOrbiters";
+import { orbiterAt, orbiterInclinationDeg, type OrbiterFix, type OrbiterTrack } from "./solarOrbiters";
+import { bodyRotationRate } from "./solarRotation";
 import { SITE_KIND_COLOR, SITE_KIND_LABEL, sitesOf, type SiteBody, type SiteKind } from "./solarLandingSites";
 import { NAME_KINDS, NAME_KIND_LABEL, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult } from "./solarSurfaceOverlay";
 
@@ -69,8 +70,13 @@ const RADIUS_KM = { moon: 1737.4, mars: 3389.5 } as const;
 
 function OrbiterBody({ orbiter, body }: { orbiter: OrbiterTrack; body: SiteBody }) {
   const [fix, setFix] = useState<OrbiterFix | null>(null);
+  const [incl, setIncl] = useState<number | null>(null);
   useEffect(() => {
-    const tick = () => setFix(orbiterAt(orbiter.samples, Date.now(), RADIUS_KM[body]));
+    const rate = bodyRotationRate(body === "moon" ? 301 : 499) ?? 0;
+    const tick = () => {
+      setFix(orbiterAt(orbiter.samples, Date.now(), RADIUS_KM[body]));
+      setIncl(orbiterInclinationDeg(orbiter.samples, Date.now(), RADIUS_KM[body], rate));
+    };
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
@@ -81,6 +87,7 @@ function OrbiterBody({ orbiter, body }: { orbiter: OrbiterTrack; body: SiteBody 
         <dt>机构</dt><dd>{orbiter.agency}</dd>
         <dt>星下点</dt><dd>{fix ? formatLonLat(fix.lon, fix.lat) : "窗口外"}</dd>
         <dt>距表面高度</dt><dd>{fix ? `${fix.altKm.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} km` : "—"}</dd>
+        <dt>轨道倾角</dt><dd>{incl !== null ? `${incl.toFixed(2)}°` : "—"}</dd>
       </dl>
       <p>位置为 JPL Horizons 星历计算值（每秒按本机时钟插值），不是实时遥测。橙色闭合曲线是一整圈轨道（惯性系，随天体自转同步转动），航天器始终落在线上。</p>
     </>
