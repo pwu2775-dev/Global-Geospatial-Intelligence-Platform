@@ -237,6 +237,10 @@ useEffect(() => {
    const surface = mode === "space" ? null : SURFACE[mode];
    const ellipsoid = surface ? new Ellipsoid(surface.radius,surface.radius,surface.radius) : undefined;
    const v = new Viewer(canvas.current, {baseLayer:false, globe:surface ? undefined : false, ellipsoid, creditContainer:credits.current ?? undefined, skyBox:false, skyAtmosphere:false, animation:false, timeline:false, geocoder:false, homeButton:false, sceneModePicker:false, baseLayerPicker:false, navigationHelpButton:false, fullscreenButton:false, selectionIndicator:false, infoBox:false, msaaSamples:4, contextOptions:{webgl:{antialias:true}}});   view.current=v;
+   // Cesium 默认「双击实体 = 相机跟踪该实体」：EntityView 每帧用实体局部坐标系覆盖相机朝向，与本工作区自己的相机控制抢夺，
+   // 画面就会每帧转 90° 地抽搐（点到太阳光晕、彗星标记等任何实体都会触发）。关掉双击跟踪，并兜底撤销任何跟踪状态。
+   v.cesiumWidget.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+   v.trackedEntityChanged.addEventListener(() => { if (v.trackedEntity) v.trackedEntity = undefined; });
    orbitPrimitive.current=null;
    setRenderError(""); setSurfaceError("");
    lockedIdRef.current=null;
