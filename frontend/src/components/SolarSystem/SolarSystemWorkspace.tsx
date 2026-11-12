@@ -514,8 +514,23 @@ useEffect(() => {
  // 每帧开始冻结一次位置混合用的时刻，并让同一帧内所有读取者（实体、轨道线、近景模型、相机跟随）拿到同一份位置。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed())return;
-  motion.current.freeze();
-  const remove=v.clock.onTick.addEventListener(()=>motion.current.freeze());
+  // 相机跟随也必须在帧起点做（clock.onTick 在实体更新、场景更新与视锥剔除之前）：
+  // 放在 preRender 里，相机在这一帧的剔除 / 视锥已经按旧位置算完后才被挪动，
+  // 跟随高速近地卫星（每帧位移远大于相机到模型的距离）时模型会被剔除、一帧有一帧无地闪。
+  const onTick=()=>{
+   motion.current.freeze();
+   satCtl.current?.invalidate();
+   const sel=selectedRef.current;
+   if(mode==="space" && lockedIdRef.current===sel){
+    const current=motion.current.position(sel) ?? extraPos(sel);
+    if(current){
+     const delta=Cartesian3.subtract(current,anchorRef.current,new Cartesian3());
+     navigation.current?.nudge(delta);Cartesian3.clone(current,anchorRef.current);
+    }
+   }
+  };
+  onTick();
+  const remove=v.clock.onTick.addEventListener(onTick);
   return () => {remove();};
  }, [mode]);
  // 全景贴图行星：九大天体在任何缩放下都是带真实贴图的球（放大到至少几像素），随太阳方向明暗、地球夜面灯光、大气辉光与土星环。
@@ -654,10 +669,6 @@ useEffect(() => {
      const current=motion.current.position(selected) ?? extraPos(selected);if(!current)return;
      Cartesian3.clone(current,closeupPosRef.current);
      if(Cartesian3.magnitudeSquared(current)>0)light.direction=Cartesian3.normalize(current,new Cartesian3());
-     if(lockedIdRef.current===selected){
-       const delta=Cartesian3.subtract(current,anchorRef.current,new Cartesian3());
-       navigation.current?.nudge(delta);Cartesian3.clone(current,anchorRef.current);
-     }
    });
    return () => { removeListener(); liveSelectedRef.current = () => closeupPosRef.current; };
  },[mode,selected]);

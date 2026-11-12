@@ -34,7 +34,6 @@ export class SolarMotion {
     if (old && old.t1 === simMs && Cartesian3.equals(old.p1, position)) return;
     if (!old) {
       this.entries.set(id, { t0: simMs, p0: null, t1: simMs, p1: Cartesian3.clone(position), corr: new Cartesian3(), corrStart: now, shown: new Cartesian3() });
-      this.frameCache.delete(id);
       return;
     }
     const sim = this.simNow();
@@ -44,7 +43,7 @@ export class SolarMotion {
     const predicted = this.base(old, sim, new Cartesian3());
     Cartesian3.subtract(shown, predicted, old.corr);
     old.corrStart = now;
-    this.frameCache.delete(id);
+    // 注意：不作废当前帧缓存——采样可能在帧中间（React effect）到达，帧内读取者必须看到同一份位置，下一帧 freeze() 才会采用新采样。
   }
 
   /**

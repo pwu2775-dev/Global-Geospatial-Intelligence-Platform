@@ -89,6 +89,8 @@ export interface OrbitalSatsControl {
   /** 姿态所需：母星当前位置与归一化的轨道速度方向。 */
   frameOf(id: number): { parent: Cartesian3; velocity: Cartesian3 } | undefined;
   setSelected(id: number | null): void;
+  /** 帧起点调用：作废本帧位置缓存（由工作区在 clock.onTick 里统一调用，保证先于相机跟随与实体更新）。 */
+  invalidate(): void;
   setVisible(show: boolean): void;
   dispose(): void;
 }
@@ -114,7 +116,6 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
   // 只按模拟时刻缓存会让卫星停在旧的母星位置上；母星位置同时存下来，轨道线平移也用同一份，保证一帧内一致。
   let frame = 0, lastFrame = -1;
   const parents = new Map<number, Cartesian3>();
-  const removeTick = viewer.clock.onTick.addEventListener(() => { frame += 1; });
 
   const refresh = () => {
     const ms = options.epochMs();
@@ -237,11 +238,11 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       if (!st || !parent) return undefined;
       return { parent, velocity: new Cartesian3(st.v[0], st.v[1], st.v[2]) };
     },
+    invalidate() { frame += 1; },
     setSelected(id) { selected = id; apply(); },
     setVisible(show) { visible = show; apply(); },
     dispose() {
       remove();
-      removeTick();
       if (viewer.isDestroyed()) return;
       for (const e of entities.values()) viewer.entities.remove(e);
       for (const c of collections.values()) viewer.scene.primitives.remove(c);
