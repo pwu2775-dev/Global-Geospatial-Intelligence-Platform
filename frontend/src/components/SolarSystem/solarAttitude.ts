@@ -1,0 +1,68 @@
+/**
+ * 航天器姿态：按任务的真实指向规则给模型定向。
+ * - 深空探测器的高增益天线（HGA）对准地球；
+ * - 以太阳能板供电的任务，板面法线对准太阳；
+ * - 帕克太阳探测器、太阳轨道器等的隔热罩永远朝向太阳。
+ * 每个模型用两条约束确定姿态：主轴（模型坐标轴 → 目标方向）+ 副轴（尽量对准另一个目标，决定绕主轴的滚转）。
+ * 轴向用 glTF 坐标（Y 向上）给出，由模型几何（NASA / ESA 官方模型的天线、板面、隔热罩部件位置）判定；
+ * 没有登记的模型保持默认朝向。这是「任务姿态规则」的可视化，不是遥测姿态。
+ */
+import { Cartesian3, Matrix3, Quaternion } from "cesium";
+
+export type PointTarget = "earth" | "sun";
+export interface AxisRule { axis: [number, number, number]; to: PointTarget }
+export interface AttitudeSpec { primary: AxisRule; secondary: AxisRule; note: string }
+
+const spec = (primary: AxisRule, secondary: AxisRule, note: string): AttitudeSpec => ({ primary, secondary, note });
+
+export const ATTITUDE: Record<number, AttitudeSpec> = {
+  [-31]: spec({ axis: [0, -1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "高增益天线对准地球"),
+  [-32]: spec({ axis: [0, -1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "高增益天线对准地球"),
+  [-23]: spec({ axis: [0, 0, -1], to: "earth" }, { axis: [0, 1, 0], to: "sun" }, "自旋稳定，天线盘对准地球"),
+  [-24]: spec({ axis: [0, 0, -1], to: "earth" }, { axis: [0, 1, 0], to: "sun" }, "自旋稳定，天线盘对准地球"),
+  [-98]: spec({ axis: [0, 1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "巡航段天线盘对准地球"),
+  [-96]: spec({ axis: [0, 0, -1], to: "sun" }, { axis: [1, 0, 0], to: "earth" }, "热防护罩始终朝向太阳"),
+  [-170]: spec({ axis: [0, -1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "遮阳板朝向太阳，望远镜背向太阳"),
+  [-61]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [-1, 0, 0], to: "earth" }, "太阳能板面对准太阳"),
+  [-255]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
+  [-49]: spec({ axis: [0, 0, 1], to: "sun" }, { axis: [0, 1, 0], to: "earth" }, "太阳能板面对准太阳"),
+  [-28]: spec({ axis: [1, 0, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
+  [-159]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
+};
+
+/** glTF（Y 向上）→ Cesium 模型局部系（Z 向上）：x→x, y→z, z→−y。 */
+const fromGltf = (a: [number, number, number]) => new Cartesian3(a[0], -a[2], a[1]);
+
+const scratch = { a: new Cartesian3(), b: new Cartesian3(), c: new Cartesian3(), p: new Cartesian3(), s: new Cartesian3(), tp: new Cartesian3(), ts: new Cartesian3(), tc: new Cartesian3() };
+
+/** 由航天器位置、地球位置（太阳在原点）求姿态四元数；两条轴近似平行时退化为只用主轴。 */
+export function attitudeQuaternion(rule: AttitudeSpec, craft: Cartesian3, earth: Cartesian3 | undefined, out: Quaternion): Quaternion | null {
+  // 位置尚未到达（全零）或与地球重合时无法定向，回退默认朝向，避免对零向量归一化抛错。
+  if (Cartesian3.magnitudeSquared(craft) < 1) return null;
+  const dir = (to: PointTarget, result: Cartesian3) => {
+    if (to === "sun") return Cartesian3.normalize(Cartesian3.negate(craft, result), result);
+    if (!earth) return null;
+    Cartesian3.subtract(earth, craft, result);
+    return Cartesian3.magnitudeSquared(result) < 1 ? null : Cartesian3.normalize(result, result);
+  };
+  const tp = dir(rule.primary.to, scratch.tp);
+  const ts = dir(rule.secondary.to, scratch.ts);
+  if (!tp || !ts) return null;
+  const p = Cartesian3.normalize(fromGltf(rule.primary.axis), scratch.p);
+  const s = Cartesian3.normalize(fromGltf(rule.secondary.axis), scratch.s);
+  // 模型系正交基：p、s 去掉与 p 平行的分量后归一；世界系同理。
+  const orthoS = (v: Cartesian3, axis: Cartesian3, result: Cartesian3) => {
+    Cartesian3.subtract(v, Cartesian3.multiplyByScalar(axis, Cartesian3.dot(v, axis), new Cartesian3()), result);
+    return Cartesian3.magnitudeSquared(result) < 1e-8 ? null : Cartesian3.normalize(result, result);
+  };
+  const mS = orthoS(s, p, scratch.a) ?? Cartesian3.cross(p, Math.abs(p.z) < 0.9 ? Cartesian3.UNIT_Z : Cartesian3.UNIT_X, scratch.a);
+  const wS = orthoS(ts, tp, scratch.b) ?? Cartesian3.normalize(Cartesian3.cross(tp, Math.abs(tp.z) < 0.9 ? Cartesian3.UNIT_Z : Cartesian3.UNIT_X, scratch.b), scratch.b);
+  Cartesian3.normalize(mS, mS);
+  const mC = Cartesian3.cross(p, mS, scratch.c);
+  const wC = Cartesian3.cross(tp, wS, scratch.tc);
+  // R = W · Mᵀ，其中 M、W 以 (主轴, 副轴, 叉积) 为列
+  const M = Matrix3.fromColumnMajorArray([p.x, p.y, p.z, mS.x, mS.y, mS.z, mC.x, mC.y, mC.z]);
+  const W = Matrix3.fromColumnMajorArray([tp.x, tp.y, tp.z, wS.x, wS.y, wS.z, wC.x, wC.y, wC.z]);
+  const R = Matrix3.multiply(W, Matrix3.transpose(M, new Matrix3()), new Matrix3());
+  return Quaternion.fromRotationMatrix(R, out);
+}

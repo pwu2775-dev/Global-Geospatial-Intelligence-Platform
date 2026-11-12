@@ -1,7 +1,7 @@
 import "../Cesium/cesiumBase";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArcType, CallbackProperty, Cartesian2, Cartesian3, CallbackPositionProperty, Cartographic, Color, Ellipsoid, EllipsoidGeometry, GeographicTilingScheme, HorizontalOrigin, LabelStyle, Math as CMath, Matrix3, Matrix4, NearFarScalar, PolylineColorAppearance, PolylineDashMaterialProperty, PolylineCollection, PolylineGeometry, Primitive, GeometryInstance, Material, MaterialAppearance, Quaternion, SceneTransforms, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, Viewer, WebMapTileServiceImageryProvider } from "cesium";
+import { ArcType, CallbackProperty, Cartesian2, Cartesian3, CallbackPositionProperty, Cartographic, Color, ColorBlendMode, Ellipsoid, EllipsoidGeometry, GeographicTilingScheme, HorizontalOrigin, LabelStyle, Math as CMath, Matrix3, Matrix4, NearFarScalar, PolylineColorAppearance, PolylineDashMaterialProperty, PolylineCollection, PolylineGeometry, Primitive, GeometryInstance, Material, MaterialAppearance, Quaternion, SceneTransforms, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, Viewer, WebMapTileServiceImageryProvider } from "cesium";
 import apiClient from "../../api/client";
 import { useEngineStore } from "../../store/engineStore";
 import { useMapStore } from "../../store/mapStore";
@@ -20,6 +20,8 @@ import { SurfaceFeatureCard, SurfaceLayersPanel, SurfaceMeasureCard } from "./So
 import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
 import { sitesOf } from "./solarLandingSites";
 import { installGlobalPlanets } from "./solarPlanets";
+import { drawMissionRoute, type MissionRoute } from "./solarRoute";
+import { ATTITUDE, attitudeQuaternion } from "./solarAttitude";
 import { openSpacePanel, useSolarLinkStore } from "../../store/solarLinkStore";
 import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
@@ -105,7 +107,8 @@ export default function SolarSystemWorkspace() {
  const [moonOrbit,setMoonOrbit] = useState<MoonOrbit|null>(null);
  const [orbitError,setOrbitError] = useState("");
  const [craft,setCraft] = useState<Body[]>([]);
- const [trail,setTrail] = useState<number[][]>([]);
+ const [route,setRoute] = useState<MissionRoute|null>(null);
+ const routeCache = useRef(new Map<number,MissionRoute>());
  const [trailError,setTrailError] = useState("");
  const [craftError,setCraftError] = useState("");
  const [craftLoading,setCraftLoading] = useState(true);
@@ -220,15 +223,17 @@ useEffect(() => {
    return () => c.abort();
  }, []);
  useEffect(() => {
-   setTrail(prev => prev.length ? [] : prev); setTrailError("");
-   if (mode !== "space" || selected >= 0 || selected === -100000 || playing) return;
+   setTrailError("");
+   if (mode !== "space" || selected >= 0 || selected === -100000) { setRoute(null); return; }
+   const cached = routeCache.current.get(selected);
+   if (cached) { setRoute(cached); return; }
+   setRoute(null);
    const c = new AbortController();
-   const at = new Date(epochRef.current).toISOString();
-   apiClient.get<{points_au:number[][]}>(`/space/solar-system/spacecraft/${selected}/trajectory`, {params:{at},signal:c.signal,timeout:90000})
-     .then(r => {if (!c.signal.aborted) setTrail(r.data.points_au);})
-     .catch(() => {if (!c.signal.aborted) setTrailError("该任务近两年的轨迹不可用");});
+   apiClient.get<MissionRoute>(`/space/solar-system/spacecraft/${selected}/route`, {signal:c.signal,timeout:90000})
+     .then(r => {if (!c.signal.aborted) { routeCache.current.set(selected, r.data); setRoute(r.data); }})
+     .catch(() => {if (!c.signal.aborted) setTrailError("该任务的完整航线暂不可用");});
    return () => c.abort();
- }, [selected,heavySeq,mode,playing]);
+ }, [selected,mode]);
  useEffect(() => {
    bloomRef.current = bloom;
    bloomCtl.current?.setEnabled(mode === "space" && bloom);
@@ -524,9 +529,12 @@ useEffect(() => {
  // 任务轨迹独立成一条链路，避免播放时的轨迹刷新连带重建整批轨道线。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;
-  const old=v.entities.getById("spacecraft-trail"); if(old) v.entities.remove(old);
-  if (trail.length > 1) v.entities.add({id:"spacecraft-trail",polyline:{arcType:ArcType.NONE,positions:trail.map(([x,y,z])=>new Cartesian3(x*SCALE,y*SCALE,z*SCALE)),width:1,material:Color.CYAN.withAlpha(.65)}});
- }, [trail,mode]);
+  // 完整任务航线：发射至今实线 + 计划预测虚线，随模拟时刻自动分段。
+  if (!route) return;
+  const id = route.id;
+  const drawn = drawMissionRoute(v, route, {scale:SCALE, simNow:()=>epochRef.current, positionOf:()=>motion.current.position(id)});
+  return () => drawn.dispose();
+ }, [route,mode]);
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;
   const bodies = [...(snapshot?.bodies ?? []), ...craft, ...(smallBody ? [smallBody] : [])];
@@ -613,8 +621,15 @@ useEffect(() => {
      // 模型随前端发布；真实尺寸（米）换算到场景单位，不再放大 10 倍或强制最小像素——
      // 远处由圆圈标记表示，镜头贴近（几十米）时才看到模型细节，与 NASA Eyes 一致。
      const unit = metersToUnits(modelFile.scale);
+     const attitudeRule = ATTITUDE[selected];
+     const attitudeQ = new Quaternion();
      const entity = v.entities.add({id:"closeup-model", name: selectedBody?.name, position: new CallbackPositionProperty(()=>liveSelectedPosition(),false),
-       model:{uri: craftModelUrl(modelFile), scale: unit, minimumPixelSize: 0, maximumScale: unit*4000, runAnimations:false}});
+       // 姿态：天线对准地球 / 板面对准太阳等任务规则；未登记的模型保持默认朝向。补光：背光面不再一片死黑。
+       orientation: attitudeRule ? new CallbackProperty(() => {
+         const craftPos = liveSelectedPosition();
+         return attitudeQuaternion(attitudeRule, craftPos, motion.current.position(399), attitudeQ) ?? Quaternion.IDENTITY;
+       }, false) : undefined,
+       model:{uri: craftModelUrl(modelFile), scale: unit, minimumPixelSize: 0, maximumScale: unit*4000, runAnimations:false, color: Color.WHITE, colorBlendMode: ColorBlendMode.MIX, colorBlendAmount: 0.16}});
      return () => { const vv=view.current; if(!vv || vv.isDestroyed())return; vv.entities.remove(entity); };
    }
    const r = kmToUnits(radiusKm!);
@@ -857,7 +872,7 @@ useEffect(() => {
      <label className="solar-layer-toggle"><span>显示行星轨迹</span><span className="toggle-switch"><input type="checkbox" checked={showOrbits} onChange={e=>setShowOrbits(e.target.checked)} aria-label="显示行星轨迹"/><span className="toggle-slider"/></span></label>
      {starError && <p role="alert">恒星目录加载失败，星空暂不可用。</p>}{orbitError && <p role="alert">{orbitError}</p>}{orbits.some(o=>o.partial) && <p>部分外行星历史轨迹在星历边界处截断。</p>}{playing && <p>播放中行星位置持续更新。轨道在跳转或暂停时重算，避免播放期间闪烁。</p>}{loading && <p>正在计算星历…</p>}{error && <p role="alert">{error} <button className="solar-inline-retry" onClick={()=>setRefresh(n=>n+1)}>重试</button></p>}
      <div className="solar-section-heading"><strong>行星与月球</strong><span>{units === "au" ? "AU · 日心" : "km · 日心"}</span></div><div className="solar-system-list">{snapshot?.bodies.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{b.center === "barycenter" ? "系统质心" : "天体中心"} · {formatDistance(Math.hypot(...b.position_au),units)}</small></button>)}</div>
-     <div className="solar-section-heading"><strong>深空航天器</strong><span>Horizons</span></div><p>星历／预测，非实时遥测。以所选 UTC 时刻查询。</p>{craftError && <p role="alert">{craftError}</p>}{trailError && <p role="alert">{trailError}</p>}{selected < 0 && selected !== -100000 && <p>轨迹：近两年、每 30 天采样；可能含预测。</p>}<div className="solar-system-list">{craft.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{formatDistance(Math.hypot(...b.position_au),units,2)} · 日心</small></button>)}</div>
+     <div className="solar-section-heading"><strong>深空航天器</strong><span>Horizons</span></div><p>星历／预测，非实时遥测。以所选 UTC 时刻查询。</p>{craftError && <p role="alert">{craftError}</p>}{trailError && <p role="alert">{trailError}</p>}{selected < 0 && selected !== -100000 && <p>航线：发射至今（实线，星历重建）+ 计划预测（虚线，机动或退役可能改变）。</p>}<div className="solar-system-list">{craft.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{formatDistance(Math.hypot(...b.position_au),units,2)} · 日心</small></button>)}</div>
      <div className="solar-section-heading"><strong>小天体接近情报</strong><span>JPL CNEOS</span></div><p>距地球 0.05 AU 以内的未来 60 天预测，不代表撞击风险。点击目标查看所选时间的位置。</p><div className="solar-system-actions"><button style={button} aria-pressed={eventKind==="all"} disabled={eventBusy} onClick={()=>void loadEvents("all")}>近期近地天体</button><button style={button} aria-pressed={eventKind==="comet"} disabled={eventBusy} onClick={()=>void loadEvents("comet")}>彗星</button></div>{eventBusy && <p>正在查询 JPL…</p>}{eventLocating && <p>正在定位目标…</p>}{eventError && <p role="alert">{eventError}</p>}{events && !events.length && <p>该范围内暂无返回记录。</p>}{events && <div className="solar-system-events">{events.map((item,i)=><button key={`${item.des}-${item.cd}-${i}`} style={button} disabled={eventBusy||eventLocating} onClick={()=>void locateEvent(item)}><strong>{eventName(item)}</strong><small>{item.cd} TDB · {formatAu(item.dist)} AU</small><small>距离范围（3σ）{formatAuRange(item.dist_min,item.dist_max)}</small></button>)}</div>}
      <p>验证版暂未接入完整任务轨迹和全量天体模型。</p>
     </> : <><p>{SURFACE[mode].note} 操作与地球 Cesium 相同：左键平移、滚轮朝光标缩放、右键拖动缩放、中键倾斜旋转。{terrain === "loading" ? " 正在载入实测高程。" : terrain === "ready" ? " 已套用实测高程，按真实米数显示，分辨率 16 点/度。" : terrain === "missing" ? " 高程网格缺失，当前仍是光滑参考球面。" : ""}</p>{starError && <p role="alert">恒星目录加载失败，星空暂不可用。</p>}</>}

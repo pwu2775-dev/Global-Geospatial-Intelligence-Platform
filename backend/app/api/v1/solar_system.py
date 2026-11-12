@@ -241,6 +241,72 @@ async def spacecraft_trajectory(craft_id: int, at: datetime = Query(...)):
             raise HTTPException(503, "该航天器在所选时段的轨迹不可用") from None
 
 
+# ── 完整任务航线：发射 → 当前 → 预测（JPL Horizons，单次请求、均匀步长）────────────────────
+# 发射日（UTC，Horizons 星历起点会略晚）、向后预测的年数、最大步长（天；快绕行任务要密一些避免折线感）。
+ROUTE_PLAN = {
+    -31: ("1977-09-06", 80, 20), -32: ("1977-08-21", 80, 20), -98: ("2006-01-20", 40, 10), -23: ("1972-03-04", 40, 20), -24: ("1973-04-07", 40, 20),
+    -61: ("2011-08-06", 4, 4), -96: ("2018-08-13", 8, 1), -255: ("2023-10-14", 8, 3), -49: ("2021-10-17", 15, 6), -28: ("2023-04-15", 14, 4),
+    -159: ("2024-10-15", 9, 4), -64: ("2016-09-09", 8, 6), -170: ("2021-12-26", 10, 2), -121: ("2018-10-21", 2, 1), -144: ("2020-02-11", 10, 2),
+}
+_MONTHS = {m: i + 1 for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
+
+
+def _coverage_limit(text: str, which: str) -> datetime | None:
+    """Horizons 报「No ephemeris for target ... after/prior to A.D. YYYY-MON-DD」时解析出星历边界。"""
+    m = re.search(rf"No ephemeris for target[^\n]*{which} A\.D\. (\d{{4}})-([A-Z]{{3}})-(\d{{2}})", text)
+    if not m:
+        return None
+    return datetime(int(m.group(1)), _MONTHS[m.group(2)], int(m.group(3)), tzinfo=timezone.utc)
+
+
+@router.get("/spacecraft/{craft_id}/route")
+async def spacecraft_route(craft_id: int):
+    plan = ROUTE_PLAN.get(craft_id)
+    if plan is None:
+        raise HTTPException(404, "未知航天器")
+    launch_s, future_years, max_step_days = plan
+    key = f"route:{craft_id}"
+    async with _lock_for(key):
+        cached = _cache_get(key, 6 * 3600)
+        if cached is not None:
+            return cached
+        now = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = datetime.fromisoformat(launch_s).replace(tzinfo=timezone.utc)
+        stop = now + timedelta(days=int(365.25 * future_years))
+        async with httpx.AsyncClient(timeout=40, follow_redirects=True, headers=_JPL_HEADERS) as client:
+            for _ in range(4):
+                span_days = max(2.0, (stop - start).total_seconds() / 86400)
+                steps = int(min(2400, max(300, span_days / max_step_days)))
+                params = {"format": "json", "COMMAND": f"'{craft_id}'", "EPHEM_TYPE": "'VECTORS'", "CENTER": "'500@10'", "START_TIME": f"'{start:%Y-%m-%d %H:%M}'",
+                          "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{steps}'", "REF_PLANE": "'FRAME'", "TIME_TYPE": "'UT'", "VEC_TABLE": "'1'"}
+                try:
+                    response = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params)
+                    response.raise_for_status()
+                    text = response.json().get("result", "")
+                except (httpx.HTTPError, ValueError):
+                    raise HTTPException(503, "该航天器的完整航线暂不可用（JPL Horizons）") from None
+                after, prior = _coverage_limit(text, "after"), _coverage_limit(text, "prior to")
+                if "$$SOE" in text:
+                    break
+                if after and after < stop:
+                    stop = after - timedelta(days=1)
+                elif prior and prior > start:
+                    start = prior + timedelta(days=1)
+                else:
+                    raise HTTPException(503, "该航天器在所选时段没有可用星历")
+            else:
+                raise HTTPException(503, "该航天器的完整航线暂不可用")
+        section = text.split("$$SOE", 1)[1].split("$$EOE", 1)[0]
+        vectors = re.findall(r"X\s*=\s*([+\-\d.E]+)\s+Y\s*=\s*([+\-\d.E]+)\s+Z\s*=\s*([+\-\d.E]+)", section)
+        if len(vectors) < 2:
+            raise HTTPException(503, "该航天器的完整航线暂不可用")
+        step_ms = int((stop - start).total_seconds() * 1000 / (len(vectors) - 1))
+        result = {"id": craft_id, "source": "JPL Horizons", "frame": "ICRF", "origin": "Sun", "t0_ms": int(start.timestamp() * 1000), "step_ms": step_ms,
+                  "launch": launch_s, "points_au": [[round(float(v) / AU_KM, 6) for v in xyz] for xyz in vectors],
+                  "note": "发射至今为星历重建值；当前时刻之后为计划预测，机动、延寿与退役可能使其改变，并非遥测。"}
+        return _cache_put(key, result)
+
+
 # ── P3：统一目录、目标详情、预计算轨迹缓存 ────────────────────────────────────
 from app.services import solar_catalog as sc
 
