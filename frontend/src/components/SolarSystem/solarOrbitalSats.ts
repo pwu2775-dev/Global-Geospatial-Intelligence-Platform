@@ -213,6 +213,11 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       const active = sat.id === selected;
       entity.show = visible;
       if (entity.label) entity.label.show = new ConstantProperty(visible);
+      // 选中的卫星：标记 / 标签的锚点就是模型原点（在模型几何内部），带深度测试会和模型表面互相「打架」一闪一闪；
+      // 选中时关掉深度测试（标记画在最上层），未选中的仍参与深度测试，躲在母星背面时被遮住。
+      const depth = new ConstantProperty(active ? Number.POSITIVE_INFINITY : 0);
+      if (entity.billboard) entity.billboard.disableDepthTestDistance = depth;
+      if (entity.label) entity.label.disableDepthTestDistance = depth;
       if (entity.billboard && dot) {
         (entity.billboard.image as ConstantProperty).setValue(active ? options.selectedMarker : dot);
         const size = active ? 30 : sat.kind === "station" ? 12 : 9;
