@@ -803,3 +803,17 @@
 .voyager-source.is-jpl img { height: 20px; }
 .voyager-source.is-esa img { height: 15px; }
 .voyager-sources ul { gap: 22px; }
+
+/* 月球 / 火星表面：地名、着陆点、测距 */
+.solar-layer-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 0; }
+.solar-surface-layers { width: 292px; }
+.solar-surface-search { width: 100%; margin: 10px 0 0; box-sizing: border-box; }
+.solar-surface-results { display: grid; gap: 1px; margin-top: 6px; }
+.solar-surface-results > button { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 8px; text-align: left; font-size: 12px; color: var(--text-1); background: transparent; border: 0; border-bottom: 1px solid var(--solar-hair); cursor: pointer; }
+.solar-surface-results > button:hover { background: var(--accent-dim); color: var(--accent-hi); }
+.solar-surface-results small { font-size: 10px; color: var(--text-3); white-space: nowrap; }
+.solar-surface-results > p, .solar-surface-note { margin: 8px 0 0; font-size: 10px; line-height: 1.7; color: var(--text-3); }
+.solar-surface-card { top: auto; bottom: 64px; right: 64px; width: 300px; max-height: 46dvh; }
+.solar-surface-card dl { margin: 10px 0 0; display: grid; gap: 0; }
+.solar-surface-card dt { margin-top: 8px; font-size: 10px; letter-spacing: .1em; color: var(--text-3); }
+.solar-surface-card dd { margin: 2px 0 0; font-size: 12px; color: var(--text-1); font-variant-numeric: tabular-nums; }

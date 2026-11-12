@@ -16,6 +16,9 @@ import { installGestureFeedback } from "../Cesium/cesiumGestures";
 import { readCesiumView } from "../Cesium/cesiumCamera";
 import { cesiumViewport } from "../../utils/cesium/cameraState";
 import { installSurfaceGraticule } from "./solarGraticule";
+import { SurfaceFeatureCard, SurfaceLayersPanel, SurfaceMeasureCard } from "./SolarSurfaceLayers";
+import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
+import { sitesOf } from "./solarLandingSites";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
 import SolarCatalog from "./SolarCatalog";
 import SolarDetailCard from "./SolarDetailCard";
@@ -24,7 +27,7 @@ import { SIM_MAX_MS, SIM_MIN_MS, simFromInput, simToInput, useSolarClock } from 
 import { installSolarBloom, orbitMarkerUrl, selectedMarkerUrl, sunGlowUrl, type BloomControl } from "./solarVisuals";
 import { solarLabelOffset, solarLabelVisible } from "./solarLabels";
 import { AXIAL_TILT_DEG, DAY_HOURS, RADIUS_KM, kmToUnits, metersToUnits, craftModelUrl, assetFileUrl, programmaticPlanetTexture, programmaticRingTexture, BODY_TEXTURES, RING_TEXTURES, CRAFT_MODELS } from "./solarTextures";
-import { BODY_TERRAIN_EXAGGERATION, createBodyTerrainProvider, loadBodyElevation } from "./bodyTerrain";
+import { BODY_TERRAIN_EXAGGERATION, createBodyTerrainProvider, loadBodyElevation, sampleElevation } from "./bodyTerrain";
 import { createRingGeometry } from "./solarRing";
 import { eventName, formatAu, formatAuRange, formatDistance, utcMinuteIso, type DistanceUnit } from "./solarFormat";
 import type { SolarStory } from "./solarStories";
@@ -37,6 +40,7 @@ import { programmaticRockTexture } from "./solarTextures";
 import { AU_KM } from "./solarKepler";
 import { ConstantProperty, DirectionalLight, DistanceDisplayCondition } from "cesium";
 
+const SURFACE_CLEARANCE_M = 30;
 const SCALE = 100_000_000;
 const COLORS: Record<number,string> = {199:"#c1b6a7",299:"#edcb85",399:"#58a6ff",301:"#cacaca",499:"#e87551",599:"#d6ba9b",699:"#ead399",799:"#8bd4d7",899:"#6585e2"};
 const RADII: Record<number,number> = {199:1.3,299:1.8,399:2,301:0.6,499:1.5,599:5,699:4,799:2.7,899:2.6};
@@ -107,6 +111,13 @@ export default function SolarSystemWorkspace() {
  const [starError,setStarError] = useState(false);
  const [surfaceCursor,setSurfaceCursor] = useState<[number, number] | null>(null);
  const [surfaceView,setSurfaceView] = useState<SurfaceView | null>(null);
+ const [overlay,setOverlay] = useState<OverlayState>(DEFAULT_OVERLAY);
+ const [featureNames,setFeatureNames] = useState<FeatureName[]>([]);
+ const [picked,setPicked] = useState<PickedFeature|null>(null);
+ const [surfMeasuring,setSurfMeasuring] = useState(false);
+ const [surfMeasure,setSurfMeasure] = useState<SurfaceMeasureResult|null>(null);
+ const overlayCtl = useRef<SurfaceOverlayControl|null>(null);
+ const surfMeasuringRef = useRef(false);
  const [graticule,setGraticule] = useState(false);
  const [graticuleStep,setGraticuleStep] = useState(15);
  // 表面模式首屏要等 NASA Trek 影像与高程网格，期间球体是黑的；用瓦片队列长度给出可见的载入状态。
@@ -290,12 +301,28 @@ useEffect(() => {
      const removeMoveEnd = v.camera.moveEnd.addEventListener(syncView);
      syncView();
      let terrainCancelled = false;
+     let removeGround: (() => void) | null = null;
      setTerrain("loading");
      loadBodyElevation(mode).then((grid) => {
        if (terrainCancelled || v.isDestroyed()) return;
        v.terrainProvider = createBodyTerrainProvider(grid, ellipsoid);
        v.scene.verticalExaggeration = BODY_TERRAIN_EXAGGERATION;
        v.scene.globe.depthTestAgainstTerrain = true;
+       // 相机不得钻到地面以下：Cesium 自带碰撞检测依赖当前已载入的瓦片，高度网格只有 16 点/度，
+       // 倾斜相机贴近山体或快速缩放时会漏判。这里每帧取「已渲染地形」与「原始高程网格」较高者，低于净空就抬起相机（朝向不变）。
+       const camera = v.camera;
+       const clampAboveGround = () => {
+         if (v.isDestroyed()) return;
+         const carto = Cartographic.fromCartesian(camera.positionWC, ellipsoid);
+         if (!carto) return;
+         const lon = CMath.toDegrees(carto.longitude), lat = CMath.toDegrees(carto.latitude);
+         const ground = Math.max(v.scene.globe.getHeight(carto) ?? -Infinity, sampleElevation(grid, lon, lat) * BODY_TERRAIN_EXAGGERATION);
+         const floor = ground + SURFACE_CLEARANCE_M;
+         if (carto.height >= floor) return;
+         camera.setView({ destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, floor, ellipsoid), orientation: { direction: Cartesian3.clone(camera.directionWC), up: Cartesian3.clone(camera.upWC) } });
+       };
+       const removeClamp = v.scene.preRender.addEventListener(clampAboveGround);
+       removeGround = () => removeClamp();
        v.scene.requestRender();
        setTerrain("ready");
      }).catch(() => { if (!terrainCancelled && !v.isDestroyed()) setTerrain("missing"); });
@@ -304,6 +331,7 @@ useEffect(() => {
        removeProgress();
        setSurfaceTiles(0);
        terrainCancelled = true;
+       removeGround?.();
        removeChanged();
        removeMoveEnd();
        if (syncFrame !== null) cancelAnimationFrame(syncFrame);
@@ -322,6 +350,27 @@ useEffect(() => {
    if (!v || v.isDestroyed() || mode === "space" || !graticule) return;
    return installSurfaceGraticule(v, graticuleStep);
  }, [mode, graticule, graticuleStep]);
+ // 表面地名数据：切到月球 / 火星时读取一次。
+ useEffect(() => {
+   if (mode === "space") { setFeatureNames([]); return; }
+   const c = new AbortController();
+   loadFeatureNames(mode, c.signal).then(rows => { if (!c.signal.aborted) setFeatureNames(rows); }).catch(() => { if (!c.signal.aborted) setFeatureNames([]); });
+   return () => c.abort();
+ }, [mode]);
+ // 地名 / 着陆点叠加层：图层开关变化时重建（约 500 个实体，开销可忽略）。
+ useEffect(() => {
+   const v = view.current;
+   if (!v || v.isDestroyed() || mode === "space") return;
+   surfMeasuringRef.current = surfMeasuring;
+   const ctl = installSurfaceOverlay(v, v.scene.globe.ellipsoid, { names: featureNames, sites: sitesOf(mode) }, overlay, p => { if (!surfMeasuringRef.current) { setPicked(p); if (p) ctl.focus(p, { fly: false }); else ctl.clearFocus(); } });
+   overlayCtl.current = ctl;
+   return () => { ctl.dispose(); if (overlayCtl.current === ctl) overlayCtl.current = null; };
+ }, [mode, featureNames, overlay, surfMeasuring]);
+ useEffect(() => {
+   const v = view.current;
+   if (!v || v.isDestroyed() || mode === "space" || !surfMeasuring) return;
+   return installSurfaceMeasure(v, v.scene.globe.ellipsoid, setSurfMeasure);
+ }, [mode, surfMeasuring]);
  useEffect(() => {
    if (mode === "space") return;
    const bodyId = mode === "moon" ? 301 : 499;
@@ -681,6 +730,7 @@ useEffect(() => {
    if(value===mode)return;
    locateRequest.current?.abort();setEventLocating(false);
    pendingFocus.current=null;setFollow(false);setInspecting(false);setDetailId(null);
+   setPicked(null);setSurfMeasuring(false);setSurfMeasure(null);setLayersOpen(false);
    setSmallBody(null);setPanelOpen(false);setMode(value);
  };
  const toggleFollow=()=>{
@@ -757,7 +807,7 @@ useEffect(() => {
      surface={mode!=="space"}
      onCatalog={()=>setCatalogOpen(true)} infoOpen={panelOpen} onInfo={()=>setPanelOpen(!panelOpen)}
      layersOpen={layersOpen} onLayers={()=>{setMeasure(null);setLayersOpen(!layersOpen);}}
-     measuring={measure!==null} onMeasure={openMeasure}
+     measuring={mode==="space" ? measure!==null : surfMeasuring} onMeasure={mode==="space" ? openMeasure : ()=>{setLayersOpen(false);setPicked(null);setSurfMeasure(null);setSurfMeasuring(m=>!m);}}
      autoOrbit={autoOrbit} onToggleAutoOrbit={()=>setAutoOrbit(!autoOrbit)}
      flood={flood} onToggleFlood={()=>setFlood(!flood)}
      constellations={layers.constellations} onToggleConstellations={()=>setLayers(prev=>({...prev,constellations:!prev.constellations,constellationNames:!prev.constellations}))}
@@ -767,6 +817,9 @@ useEffect(() => {
      follow={follow} onToggleFollow={toggleFollow}
      onHide={()=>setChromeHidden(true)} onReset={()=>resetView()} onZoom={zoomScene}
    />
+   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} />}
+   {mode!=="space" && picked && !surfMeasuring && <SurfaceFeatureCard picked={picked} body={mode} onClose={()=>{setPicked(null);overlayCtl.current?.clearFocus();}} />}
+   {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
    {mode==="space" && layersOpen && <SolarLayersPanel layers={layers} onChange={setLayers} onClose={()=>setLayersOpen(false)} />}
    {mode==="space" && measure && <SolarMeasure a={measure.a} b={measure.b} options={targetOptions} separationKm={separationKm} onChange={(a,b)=>setMeasure({a,b})} onClose={()=>setMeasure(null)} />}
    {mode !== "space" && (surfaceTiles > 0 || terrain === "loading") && <div className="solar-surface-loading" role="status"><i />正在载入 NASA Trek 表面影像{terrain === "loading" ? "与高程" : ""}{surfaceTiles > 0 ? ` · 剩余 ${surfaceTiles} 块` : ""}</div>}

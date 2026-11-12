@@ -84,10 +84,10 @@ export function SolarToolRail(p: SolarToolRailProps) {
         <RailIcon><circle cx="8" cy="8" r="5.4" /><path d="M8 7.3 V11.2" /><path d="M8 5 V5.2" /></RailIcon>
       </RailButton>
       <span className="solar-rail-sep" />
-      {!p.surface && <>
-      <RailButton label="图层" title="图层：天体、标注与天球" active={p.layersOpen} onClick={p.onLayers}>
+      <RailButton label="图层" title={p.surface ? "图层：地名与航天任务" : "图层：天体、标注与天球"} active={p.layersOpen} onClick={p.onLayers}>
         <RailIcon><path d="M8 2 L14 5.2 L8 8.4 L2 5.2 Z" /><path d="M2.6 8.2 L8 11.1 L13.4 8.2" /><path d="M2.6 10.9 L8 13.8 L13.4 10.9" /></RailIcon>
       </RailButton>
+      {!p.surface && <>
       <RailButton label="星座" title={p.constellations ? "隐藏星座连线与名称" : "显示星座连线与名称"} active={p.constellations} onClick={p.onToggleConstellations}>
         <RailIcon><path d="M2.6 11.6 L6 6.4 L9.8 8.6 L13.4 3.4" /><circle cx="2.6" cy="11.6" r="1" fill="currentColor" /><circle cx="6" cy="6.4" r="1" fill="currentColor" /><circle cx="9.8" cy="8.6" r="1" fill="currentColor" /><circle cx="13.4" cy="3.4" r="1" fill="currentColor" /></RailIcon>
       </RailButton>
@@ -107,10 +107,10 @@ export function SolarToolRail(p: SolarToolRailProps) {
       <RailButton label="自动环绕" title={p.autoOrbit ? "停止自动环绕" : "镜头绕当前目标缓慢旋转"} active={p.autoOrbit} onClick={p.onToggleAutoOrbit}>
         <RailIcon><path d="M13.2 8 A5.2 5.2 0 1 1 10.6 3.5" /><path d="M10.2 1.4 L10.9 3.7 L8.6 4.4" /><circle cx="8" cy="8" r="1.2" fill="currentColor" /></RailIcon>
       </RailButton>
-      <RailButton label="测距" title="测量两个目标之间的距离与光行时" active={p.measuring} onClick={p.onMeasure}>
+      </>}
+      <RailButton label="测距" title={p.surface ? "测量地表两点距离" : "测量两个目标之间的距离与光行时"} active={p.measuring} onClick={p.onMeasure}>
         <RailIcon><path d="M2.4 11.2 L11.2 2.4 L13.6 4.8 L4.8 13.6 Z" /><path d="M5 9.4 L6.2 10.6 M7 7.4 L8.2 8.6 M9 5.4 L10.2 6.6" /></RailIcon>
       </RailButton>
-      </>}
       <span className="solar-rail-sep" />
       <RailButton label="放大" onClick={() => p.onZoom(true)}>
         <RailIcon><path d="M8 3.2 V12.8 M3.2 8 H12.8" /></RailIcon>

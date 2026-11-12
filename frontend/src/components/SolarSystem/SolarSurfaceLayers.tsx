@@ -1,0 +1,97 @@
+/** 月球 / 火星表面的图层面板（地名、着陆点）、搜索与要素 / 测距卡片。 */
+import { useMemo, useState } from "react";
+import { SITE_KIND_COLOR, SITE_KIND_LABEL, sitesOf, type SiteBody, type SiteKind } from "./solarLandingSites";
+import { NAME_KINDS, NAME_KIND_LABEL, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult } from "./solarSurfaceOverlay";
+
+const TYPE_LABEL: Record<string, string> = { m: "海 / 平原 / 盆地", c: "撞击坑", r: "山脉 / 山峰", v: "峡谷 / 谷地 / 沟槽", t: "高地 / 台地" };
+const SITE_ORDER: SiteKind[] = ["crewed", "rover", "lander", "sample", "crash", "impact"];
+
+export const formatLonLat = (lon: number, lat: number) => `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"} · ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`;
+
+function Toggle({ label, hint, checked, onChange, swatch }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; swatch?: string }) {
+  return (
+    <label className="solar-layer-row">
+      <span>{swatch && <i className="solar-layer-swatch" style={{ background: swatch }} />}{label}{hint && <small>{hint}</small>}</span>
+      <span className="toggle-switch"><input type="checkbox" checked={checked} aria-label={label} onChange={e => onChange(e.target.checked)} /><span className="toggle-slider" /></span>
+    </label>
+  );
+}
+
+export function SurfaceLayersPanel({ body, state, onChange, names, onClose, onSelect }: {
+  body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; onClose: () => void; onSelect: (p: PickedFeature) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const sites = useMemo(() => sitesOf(body), [body]);
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [] as PickedFeature[];
+    const out: PickedFeature[] = [];
+    for (const s of sites) if (`${s.zh} ${s.name} ${s.agency}`.toLowerCase().includes(q)) out.push({ type: "site", site: s });
+    for (const f of names) { if (out.length >= 14) break; if (`${f.zh} ${f.name}`.toLowerCase().includes(q)) out.push({ type: "name", feature: f }); }
+    return out.slice(0, 14);
+  }, [query, sites, names]);
+  const siteCount = (k: SiteKind) => sites.filter(s => s.kind === k).length;
+  return (
+    <aside className="solar-popover solar-layers solar-surface-layers" aria-label="表面图层">
+      <header><strong>{body === "moon" ? "月球" : "火星"}图层</strong><button onClick={onClose} aria-label="关闭图层">✕</button></header>
+      <input className="solar-search solar-surface-search" aria-label="搜索地名或着陆点" placeholder="搜索地名、任务（静海、阿波罗、祝融…）" value={query} onChange={e => setQuery(e.target.value)} />
+      {query.trim() && <div className="solar-surface-results">
+        {results.length === 0 && <p>没有匹配项。</p>}
+        {results.map(p => p.type === "site"
+          ? <button key={p.site.id} onClick={() => onSelect(p)}><span><i className="solar-layer-swatch" style={{ background: SITE_KIND_COLOR[p.site.kind] }} />{p.site.zh}</span><small>{p.site.agency} · {p.site.year}</small></button>
+          : <button key={`${p.feature.name}-${p.feature.lon}`} onClick={() => onSelect(p)}><span>{p.feature.zh || p.feature.name}</span><small>{TYPE_LABEL[p.feature.kind]} · {Math.round(p.feature.diameterKm)} km</small></button>)}
+      </div>}
+      <section>
+        <h4>地名（IAU 命名）</h4>
+        <Toggle label="显示地名" hint={`${names.length} 个主要地貌`} checked={state.names} onChange={v => onChange({ ...state, names: v })} />
+        {state.names && NAME_KINDS.map(k => <Toggle key={k} label={NAME_KIND_LABEL[k]} checked={state.nameKinds[k]} onChange={v => onChange({ ...state, nameKinds: { ...state.nameKinds, [k]: v } })} />)}
+      </section>
+      <section>
+        <h4>航天任务</h4>
+        <Toggle label="着陆点与巡视器" hint={`${sites.length} 处`} checked={state.sites} onChange={v => onChange({ ...state, sites: v })} />
+        {state.sites && SITE_ORDER.filter(k => siteCount(k) > 0).map(k => <Toggle key={k} label={SITE_KIND_LABEL[k]} hint={`${siteCount(k)}`} swatch={SITE_KIND_COLOR[k]} checked={state.siteKinds[k]} onChange={v => onChange({ ...state, siteKinds: { ...state.siteKinds, [k]: v } })} />)}
+      </section>
+      <p className="solar-surface-note">地名来源 USGS《行星命名表》（IAU）；着陆点据各任务公布的位置整理，精度约数百米到数公里。</p>
+    </aside>
+  );
+}
+
+export function SurfaceFeatureCard({ picked, body, onClose }: { picked: PickedFeature; body: SiteBody; onClose: () => void }) {
+  const planet = body === "moon" ? "月球" : "火星";
+  return (
+    <aside className="solar-popover solar-surface-card" aria-label="地貌与任务详情">
+      <header><strong>{picked.type === "name" ? (picked.feature.zh || picked.feature.name) : picked.site.zh}</strong><button onClick={onClose} aria-label="关闭详情">✕</button></header>
+      {picked.type === "name" ? <dl>
+        {picked.feature.zh && <><dt>IAU 名称</dt><dd>{picked.feature.name}</dd></>}
+        <dt>类别</dt><dd>{TYPE_LABEL[picked.feature.kind]}</dd>
+        <dt>直径 / 范围</dt><dd>{picked.feature.diameterKm.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} km</dd>
+        <dt>中心</dt><dd>{formatLonLat(picked.feature.lon, picked.feature.lat)}</dd>
+      </dl> : <dl>
+        <dt>任务</dt><dd>{picked.site.name}</dd>
+        <dt>类型</dt><dd><i className="solar-layer-swatch" style={{ background: SITE_KIND_COLOR[picked.site.kind] }} />{SITE_KIND_LABEL[picked.site.kind]} · {picked.site.agency} · {picked.site.year}</dd>
+        <dt>位置</dt><dd>{formatLonLat(picked.site.lon, picked.site.lat)}{picked.site.approximate ? "（约）" : ""}</dd>
+      </dl>}
+      {picked.type === "site" && <p>{picked.site.note}</p>}
+      {picked.type === "name" && <p>{planet}地貌名称由国际天文学联合会（IAU）批准；范围圈按公布直径绘制，只表示大致尺度。</p>}
+    </aside>
+  );
+}
+
+export function SurfaceMeasureCard({ result, onClose }: { result: SurfaceMeasureResult | null; onClose: () => void }) {
+  return (
+    <aside className="solar-popover solar-surface-card" aria-label="表面测距">
+      <header><strong>表面测距</strong><button onClick={onClose} aria-label="关闭测距">✕</button></header>
+      {!result && <p>在地表依次点击两点，得到沿球面的大圆距离、方位角与高差。</p>}
+      {result && !result.b && <p>已选第一点：{formatLonLat(result.a.lon, result.a.lat)}。再点击第二点。</p>}
+      {result?.b && <dl>
+        <dt>沿球面距离</dt><dd>{result.distanceKm!.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} km</dd>
+        <dt>直线距离</dt><dd>{result.straightKm!.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} km</dd>
+        <dt>起点方位角</dt><dd>{result.bearingDeg!.toFixed(1)}°（自北顺时针）</dd>
+        <dt>起点</dt><dd>{formatLonLat(result.a.lon, result.a.lat)} · 高程 {Math.round(result.a.heightM).toLocaleString("zh-CN")} m</dd>
+        <dt>终点</dt><dd>{formatLonLat(result.b.lon, result.b.lat)} · 高程 {Math.round(result.b.heightM).toLocaleString("zh-CN")} m</dd>
+        <dt>高差</dt><dd>{Math.round(result.b.heightM - result.a.heightM).toLocaleString("zh-CN")} m</dd>
+      </dl>}
+      {result?.b && <p>再点击一次可重新开始。高程取自 16 点/度网格，仅反映大尺度地形。</p>}
+    </aside>
+  );
+}
