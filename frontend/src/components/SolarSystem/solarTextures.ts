@@ -54,6 +54,24 @@ export const CRAFT_MODELS: Record<number, CraftModel> = {
   [-121]: model("bepicolombo.glb", "esa", 30), [-144]: model("solar_orbiter.glb", "esa", 18),
   [-211]: model("roman.glb", "eyes", 13.4),
 };
+/** 行星周围的人造天体用合成的负数 id（避免与 Horizons 航天器、根数天体冲突）。 */
+export const earthSatId = (norad: number) => -(9_000_000 + norad);
+export const planetOrbiterId = (craftId: number) => -8_000_000 + craftId;
+/** Eyes 模型文件 → 外廓（米，来自模型包围盒）。 */
+const EYES_SIZE: Record<string, number> = {
+  iss: 112, hubble: 16.7, chandra: 19.5, tess: 7.4, nustar: 22.9, ixpe: 5.2, sdo: 6.9, terra: 13.1, aqua: 17.8, aura: 18.7,
+  landsat8: 10.9, landsat9: 17.5, npp: 9, noaa20: 11.2, gpm: 13.5, swot: 14.3, icesat2: 7.3, sentinel6: 5.1,
+  lro: 5.5, mro: 13.2, maven: 13.1, odyssey: 8.2, mars_express: 48.4, tgo: 17.5, danuri: 6.3, capstone: 1.4,
+  soho: 9.4, dscovr: 6.1, wind: 71.2, ace: 7.4, imap: 5.3, euclid: 5,
+};
+/** 注册一个 Eyes 模型到某个 id；模型文件不在表里时保持无模型（默认标记）。 */
+export function registerEyesModel(id: number, key: string | null | undefined): void {
+  if (key && EYES_SIZE[key] && !CRAFT_MODELS[id]) CRAFT_MODELS[id] = model(`${key}.glb`, "eyes", EYES_SIZE[key]);
+}
+/** 行星轨道器（Horizons id → 模型）与日地 L1/L2 航天器。 */
+const PLANET_ORBITER_MODELS: Record<number, string> = { [-85]: "lro", [-74]: "mro", [-202]: "maven", [-53]: "odyssey", [-41]: "mars_express", [-143]: "tgo", [-155]: "danuri", [-1176]: "capstone" };
+for (const [craft, key] of Object.entries(PLANET_ORBITER_MODELS)) registerEyesModel(planetOrbiterId(Number(craft)), key);
+for (const [id, key] of Object.entries({ [-21]: "soho", [-78]: "dscovr", [-8]: "wind", [-92]: "ace", [-43]: "imap", [-680]: "euclid" })) registerEyesModel(Number(id), key);
 export const craftModelUrl = (m: CraftModel) => `/solar/models/${m.file}?v=4`;
 /** 米 → 场景单位。 */
 export const metersToUnits = (m: number) => kmToUnits(m / 1000);

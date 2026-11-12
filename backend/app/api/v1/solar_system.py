@@ -44,7 +44,8 @@ def positions(at: datetime = Query(...)):
 
 CRAFT = [(-31, "旅行者 1 号"), (-32, "旅行者 2 号"), (-98, "新视野号"), (-23, "先驱者 10 号"), (-24, "先驱者 11 号"),
          (-61, "朱诺号"), (-96, "帕克太阳探测器"), (-255, "Psyche 探测器"), (-49, "露西号"), (-28, "JUICE"),
-         (-159, "欧罗巴快船"), (-64, "OSIRIS-APEX"), (-170, "詹姆斯·韦布望远镜"), (-121, "贝皮可伦坡号"), (-144, "太阳轨道器"), (-211, "南希·格雷丝·罗曼太空望远镜")]
+         (-159, "欧罗巴快船"), (-64, "OSIRIS-APEX"), (-170, "詹姆斯·韦布望远镜"), (-121, "贝皮可伦坡号"), (-144, "太阳轨道器"), (-211, "南希·格雷丝·罗曼太空望远镜"),
+         (-21, "太阳和日球层探测器 SOHO"), (-78, "深空气候观测台 DSCOVR"), (-8, "风号 Wind"), (-92, "先进成分探测器 ACE"), (-43, "星际测绘与加速探测器 IMAP"), (-680, "欧几里得空间望远镜")]
 AU_KM = 149597870.7
 _HORIZONS_CACHE: dict[str, tuple[float, dict]] = {}
 # 按「事件循环 + 缓存键」隔离锁，而不是模块级单锁 asyncio.Lock：
@@ -405,17 +406,27 @@ def tracks(at: datetime = Query(...), ids: str = Query("199,399,499,699"), days:
 
 async def _horizons_window(client: httpx.AsyncClient, craft_id: int, start: datetime, stop: datetime, step_days: int = 1) -> list[list[float]]:
     """取一段真实 Horizons 矢量（用于写盘缓存 + 前端插值）。"""
-    params = {"format": "json", "COMMAND": f"'{craft_id}'", "EPHEM_TYPE": "'VECTORS'",
-              "CENTER": "'500@10'", "START_TIME": f"'{start:%Y-%m-%d %H:%M}'",
-              "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_days}d'",
-              "REF_PLANE": "'FRAME'", "TIME_TYPE": "'UT'"}
-    response = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params)
-    response.raise_for_status()
-    payload = response.json()
-    if payload.get("signature", {}).get("version") != "1.2":
-        raise ValueError("unsupported Horizons API version")
-    section = payload.get("result", "").split("$$SOE", 1)[1].split("$$EOE", 1)[0]
-    vectors = re.findall(r"\bX\s*=\s*([+\-\d.E]+)\s+Y\s*=\s*([+\-\d.E]+)\s+Z\s*=\s*([+\-\d.E]+)", section)
+    for _attempt in range(2):
+        params = {"format": "json", "COMMAND": f"'{craft_id}'", "EPHEM_TYPE": "'VECTORS'",
+                  "CENTER": "'500@10'", "START_TIME": f"'{start:%Y-%m-%d %H:%M}'",
+                  "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_days}d'",
+                  "REF_PLANE": "'FRAME'", "TIME_TYPE": "'UT'"}
+        response = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params)
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("signature", {}).get("version") != "1.2":
+            raise ValueError("unsupported Horizons API version")
+        text = payload.get("result", "")
+        if "$$SOE" in text:
+            break
+        # 窗口超出星历覆盖（如 SOHO / DSCOVR / IMAP 只算到未来几周）：把终点收到覆盖边界再取一次。
+        after = _coverage_limit(text, "after")
+        if after and after < stop:
+            stop = after - timedelta(days=1)
+            continue
+        raise ValueError("no ephemeris")
+    section = text.split("$$SOE", 1)[1].split("$$EOE", 1)[0]
+    vectors = re.findall(r"X\s*=\s*([+\-\d.E]+)\s+Y\s*=\s*([+\-\d.E]+)\s+Z\s*=\s*([+\-\d.E]+)", section)
     if len(vectors) < 2:
         raise ValueError("missing trajectory")
     return [[float(v) / AU_KM for v in xyz] for xyz in vectors]
@@ -467,9 +478,14 @@ async def spacecraft_positions(at: datetime = Query(...)):
                 pts = cached.get("points_au") if cached else None
                 if pts is None:
                     async with gate:
-                        try:
-                            pts = await _horizons_window(client, craft_id, window_start, window_stop, step_days)
-                        except (httpx.HTTPError, ValueError, IndexError, TypeError):
+                        pts = None
+                        for attempt in range(3):  # Horizons 偶发 503：退避重试，免得一次失败让该任务整月（30 分钟负缓存）消失
+                            try:
+                                pts = await _horizons_window(client, craft_id, window_start, window_stop, step_days)
+                                break
+                            except (httpx.HTTPError, ValueError, IndexError, TypeError):
+                                await asyncio.sleep(1.5 * (attempt + 1))
+                        if pts is None:
                             _cache_put(f"sc-miss:{craft_id}:{month}", {"miss": True})
                             result[str(craft_id)] = {"id": craft_id, "name": name, "available": False,
                                                      "reason": "该时段无可用星历"}
@@ -522,6 +538,25 @@ def _parse_subpoints(text: str) -> list[list[float]]:
     return rows
 
 
+def _parse_inertial(text: str) -> list[list[float]]:
+    """VECTORS CSV（KM-S，UT）→ [[unix_s, x, y, z, vx, vy, vz], ...]，相对天体质心的 ICRF 位置（km）与速度（km/s）。"""
+    start, stop = text.find("$$SOE"), text.find("$$EOE")
+    if start < 0 or stop < 0:
+        return []
+    rows = []
+    for line in text[start + 5:stop].strip().splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) < 8:
+            continue
+        try:
+            jd = float(parts[0])
+            x, y, z, vx, vy, vz = (float(v) for v in parts[2:8])
+        except ValueError:
+            continue
+        rows.append([round((jd - 2440587.5) * 86400), round(x, 3), round(y, 3), round(z, 3), round(vx, 6), round(vy, 6), round(vz, 6)])
+    return rows
+
+
 @router.get("/orbiters/{body}")
 async def orbiters(body: str):
     spec = ORBITERS.get(body)
@@ -529,7 +564,7 @@ async def orbiters(body: str):
         raise HTTPException(404, "仅支持 moon / mars")
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     anchor = now.replace(minute=(now.minute // 30) * 30)  # 半小时对齐，窗口缓存复用
-    key = f"orb:{body}:{anchor.isoformat()}"
+    key = f"orb4:{body}:{anchor.isoformat()}"
     async with _lock_for(key):
         cached = _cache_get(key, 1500)
         if cached is not None:
@@ -545,19 +580,42 @@ async def orbiters(body: str):
             stop = anchor + timedelta(hours=span_h / 2 + 1)
             step_min = max(2, round((span_h + 1) * 60 / 480))
             async with gate:
-                try:
-                    r = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params={
-                        "format": "json", "COMMAND": f"'{spec['target']}'", "CENTER": f"'500@{craft_id}'", "MAKE_EPHEM": "YES", "EPHEM_TYPE": "OBSERVER",
-                        "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_min} m'",
-                        "QUANTITIES": "'14,20'", "CSV_FORMAT": "YES", "ANG_FORMAT": "DEG"})
-                    rows = _parse_subpoints(r.json().get("result", ""))
-                except Exception:
-                    rows = []
+                rows = []
+                for attempt in range(3):  # Horizons 偶发 503 / 限流：短暂退避重试，免得一次失败让整份结果缓存 25 分钟都缺这颗
+                    try:
+                        r = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params={
+                            "format": "json", "COMMAND": f"'{spec['target']}'", "CENTER": f"'500@{craft_id}'", "MAKE_EPHEM": "YES", "EPHEM_TYPE": "OBSERVER",
+                            "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_min} m'",
+                            "QUANTITIES": "'14,20'", "CSV_FORMAT": "YES", "ANG_FORMAT": "DEG"})
+                        rows = _parse_subpoints(r.json().get("result", ""))
+                    except Exception:
+                        rows = []
+                    if len(rows) >= 10:
+                        break
+                    await asyncio.sleep(1.5 * (attempt + 1))
             if len(rows) < 10:
                 items.append({"id": craft_id, "name": name, "agency": agency, "available": False})
                 return
             samples = [[round(t), round(lon, 4), round(lat, 4), round(delta * AU_KM - spec["radius_km"], 2)] for t, lon, lat, delta in rows]
-            items.append({"id": craft_id, "name": name, "agency": agency, "available": True, "period_h": period_h, "samples": samples})
+            # 同一时间窗的天体质心惯性系（ICRF）向量，供太阳系全景把轨道器画在行星周围；失败时只缺这一项，表面模式不受影响。
+            inertial: list[list[float]] = []
+            async with gate:
+                for attempt in range(3):
+                    try:
+                        rv = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params={
+                            "format": "json", "COMMAND": f"'{craft_id}'", "CENTER": f"'500@{spec['target']}'", "MAKE_EPHEM": "YES", "EPHEM_TYPE": "VECTORS",
+                            "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_min} m'",
+                            "REF_PLANE": "'FRAME'", "TIME_TYPE": "'UT'", "VEC_TABLE": "'2'", "CSV_FORMAT": "YES", "OUT_UNITS": "'KM-S'"})
+                        inertial = _parse_inertial(rv.json().get("result", ""))
+                    except Exception:
+                        inertial = []
+                    if len(inertial) >= 10:
+                        break
+                    await asyncio.sleep(1.5 * (attempt + 1))
+            item = {"id": craft_id, "name": name, "agency": agency, "available": True, "period_h": period_h, "samples": samples}
+            if len(inertial) >= 10:
+                item["inertial"] = inertial
+            items.append(item)
 
         async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=_JPL_HEADERS) as client:
             await asyncio.gather(*(fetch(client, *c) for c in spec["craft"]))
@@ -567,3 +625,87 @@ async def orbiters(body: str):
         if any(i["available"] for i in items):
             return _cache_put(key, result)
         return result
+
+
+# ── 地球轨道主要卫星 / 空间站（TLE，前端 SGP4 传播）──
+# NASA Eyes 只收西方任务；这里按真实 NORAD 编号补上中国、俄罗斯、欧洲、印度的主要平台。导航星座（GPS/北斗/GLONASS/伽利略）不收。
+# (NORAD, 中文名, 英文名, 机构, 国家, 类别, 模型文件)；模型缺失的平台前端用默认标记。
+EARTH_SATS = [
+    (25544, "国际空间站", "ISS", "NASA / Roscosmos / ESA / JAXA / CSA", "国际", "station", "iss"),
+    (48274, "中国空间站（天宫）", "Tiangong (CSS)", "CMSA", "中国", "station", None),
+    (20580, "哈勃空间望远镜", "Hubble Space Telescope", "NASA / ESA", "美国", "observatory", "hubble"),
+    (25867, "钱德拉 X 射线天文台", "Chandra X-ray Observatory", "NASA", "美国", "observatory", "chandra"),
+    (43435, "凌日系外行星巡天卫星 TESS", "TESS", "NASA", "美国", "observatory", "tess"),
+    (38358, "核光谱望远镜阵 NuSTAR", "NuSTAR", "NASA", "美国", "observatory", "nustar"),
+    (49954, "成像 X 射线偏振探测器 IXPE", "IXPE", "NASA / ASI", "美国", "observatory", "ixpe"),
+    (33053, "费米伽马射线空间望远镜", "Fermi", "NASA", "美国", "observatory", None),
+    (25989, "XMM-牛顿", "XMM-Newton", "ESA", "欧洲", "observatory", None),
+    (36395, "太阳动力学天文台 SDO", "Solar Dynamics Observatory", "NASA", "美国", "observatory", "sdo"),
+    (25994, "Terra 地球观测卫星", "Terra", "NASA", "美国", "earth", "terra"),
+    (27424, "Aqua 地球观测卫星", "Aqua", "NASA", "美国", "earth", "aqua"),
+    (28376, "Aura 大气化学卫星", "Aura", "NASA", "美国", "earth", "aura"),
+    (39084, "陆地卫星 8 号 Landsat 8", "Landsat 8", "NASA / USGS", "美国", "earth", "landsat8"),
+    (49260, "陆地卫星 9 号 Landsat 9", "Landsat 9", "NASA / USGS", "美国", "earth", "landsat9"),
+    (37849, "Suomi NPP 极轨气象卫星", "Suomi NPP", "NASA / NOAA", "美国", "weather", "npp"),
+    (43013, "NOAA-20 极轨气象卫星", "NOAA-20 (JPSS-1)", "NOAA", "美国", "weather", "noaa20"),
+    (39574, "全球降水测量核心卫星 GPM", "GPM Core Observatory", "NASA / JAXA", "美国", "earth", "gpm"),
+    (54754, "地表水与海洋地形卫星 SWOT", "SWOT", "NASA / CNES", "美国", "earth", "swot"),
+    (43613, "冰、云和陆地高程卫星 ICESat-2", "ICESat-2", "NASA", "美国", "earth", "icesat2"),
+    (46984, "哨兵-6 迈克尔·弗雷利希", "Sentinel-6 Michael Freilich", "ESA / NASA / EUMETSAT", "欧洲", "earth", "sentinel6"),
+    (40930, "AstroSat 多波段天文卫星", "AstroSat", "ISRO", "印度", "observatory", None),
+    (41173, "悟空号暗物质粒子探测卫星", "DAMPE (Wukong)", "CAS", "中国", "observatory", None),
+    (42758, "慧眼硬 X 射线调制望远镜", "Insight-HXMT", "CAS / CNSA", "中国", "observatory", None),
+    (41731, "墨子号量子科学实验卫星", "Micius (QUESS)", "CAS", "中国", "science", None),
+    (43010, "风云三号 D 星", "Fengyun-3D", "CMA / CNSA", "中国", "weather", None),
+    (41882, "风云四号 A 星（静止轨道）", "Fengyun-4A", "CMA / CNSA", "中国", "weather", None),
+    (57166, "流星-M 2-3 号", "Meteor-M No.2-3", "Roscosmos", "俄罗斯", "weather", None),
+    (41105, "电子-L 2 号（静止轨道）", "Elektro-L No.2", "Roscosmos", "俄罗斯", "weather", None),
+    (47719, "北极-M 1 号（大椭圆轨道）", "Arktika-M No.1", "Roscosmos", "俄罗斯", "weather", None),
+]
+_EARTH_GROUPS = ("stations", "science", "weather", "resource", "geo")
+
+
+async def _tle_catnr(norad: int) -> tuple[str, str, str] | None:
+    from app.api.v1 import space as space_api
+    key = f"catnr:{norad}"
+    now = time.time()
+    hit = space_api._cache.get(key)
+    if hit and now - hit[0] < space_api._TTL:
+        return hit[1]  # type: ignore
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            r = await client.get(f"https://celestrak.org/NORAD/elements/gp.php?CATNR={norad}&FORMAT=tle", headers={"User-Agent": "GGIP/1.0"})
+            r.raise_for_status()
+        lines = [ln.rstrip() for ln in r.text.splitlines() if ln.strip()]
+        if len(lines) >= 3 and lines[1].startswith("1 ") and lines[2].startswith("2 "):
+            row = (lines[0].strip(), lines[1], lines[2])
+            space_api._cache[key] = (now, row)
+            return row
+    except Exception:
+        pass
+    return hit[1] if hit else None  # type: ignore
+
+
+@router.get("/earth-satellites")
+async def earth_satellites():
+    """地球轨道主要卫星与空间站的最新 TLE（Celestrak）；位置由前端 SGP4 传播，TLE 历元与当前时间的差一并给出。"""
+    from app.api.v1 import space as space_api
+    found: dict[int, tuple[str, str, str]] = {}
+    for group in _EARTH_GROUPS:
+        for name, l1, l2 in await space_api._tle(group):
+            try:
+                found.setdefault(int(l1[2:7]), (name, l1, l2))
+            except ValueError:
+                continue
+    missing = [row[0] for row in EARTH_SATS if row[0] not in found]
+    for norad, tle in zip(missing, await asyncio.gather(*(_tle_catnr(n) for n in missing))):
+        if tle:
+            found[norad] = tle
+    items = []
+    for norad, zh, en, agency, country, kind, model in EARTH_SATS:
+        tle = found.get(norad)
+        if not tle:
+            continue
+        items.append({"norad": norad, "name": zh, "en": en, "agency": agency, "country": country, "kind": kind, "model": model, "tle": [tle[1], tle[2]]})
+    return {"source": "Celestrak GP（TLE）", "count": len(items), "satellites": items,
+            "note": "两行根数经 SGP4 传播，精度约公里级，随 TLE 老化下降；导航星座与巨型星座不收录。"}

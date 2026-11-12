@@ -98,7 +98,7 @@ export function SolarToolRail(p: SolarToolRailProps) {
         <RailIcon><circle cx="8" cy="8" r="2.1" /><path d="M8 1.8 V3.3 M8 12.7 V14.2 M1.8 8 H3.3 M12.7 8 H14.2 M3.5 3.5 L4.6 4.6 M11.4 11.4 L12.5 12.5 M12.5 3.5 L11.4 4.6 M4.6 11.4 L3.5 12.5" /></RailIcon>
       </RailButton>
       <RailButton label="切换距离单位" title={p.units === "au" ? "当前 AU，点击改为公里" : "当前公里，点击改为 AU"} onClick={p.onToggleUnits}>{p.units === "au" ? "AU" : "km"}</RailButton>
-      <RailButton label="光照模式" title={p.flood ? "当前泛光照明（全亮），点击改为自然日照" : "当前自然日照（有昼夜面），点击改为泛光照明"} active={p.flood} onClick={p.onToggleFlood}>
+      <RailButton label="昼夜晨昏线" title={p.flood ? "已关闭昼夜（全亮），点击开启晨昏线与夜面灯光" : "已开启昼夜（晨昏线与夜面灯光），点击关闭改为全亮"} active={!p.flood} onClick={p.onToggleFlood}>
         <RailIcon><circle cx="8" cy="8" r="5.2" /><path d="M8 2.8 A5.2 5.2 0 0 1 8 13.2 Z" fill="currentColor" stroke="none" /></RailIcon>
       </RailButton>
       <RailButton label="跟随选中目标" title="跟随选中目标" active={p.follow} onClick={p.onToggleFollow}>

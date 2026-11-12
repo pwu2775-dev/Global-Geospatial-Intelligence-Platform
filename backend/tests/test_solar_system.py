@@ -139,3 +139,31 @@ def test_missing_skyfield_degrades_to_503_not_import_error(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         ss._timescale()
     assert exc.value.status_code == 503
+
+
+def test_parse_inertial_vectors_with_velocity():
+    from app.api.v1.solar_system import _parse_inertial
+    text = ("header\n$$SOE\n2461356.500000000, A.D. 2026-Nov-12 00:00:00.0000, 1.0E+03, -2.0E+03, 3.0E+03, 0.5E+00, -0.25E+00, 1.0E-01,\n"
+            "2461356.501388889, A.D. 2026-Nov-12 00:02:00.0000, 1.1E+03, -2.1E+03, 3.1E+03, 0.5E+00, -0.25E+00, 1.0E-01,\n$$EOE")
+    rows = _parse_inertial(text)
+    assert len(rows) == 2
+    assert rows[0][0] == round((2461356.5 - 2440587.5) * 86400)
+    assert rows[0][1:] == [1000.0, -2000.0, 3000.0, 0.5, -0.25, 0.1]
+    assert _parse_inertial("no ephemeris") == []
+
+
+def test_earth_sat_catalog_has_no_navigation_constellations():
+    from app.api.v1.solar_system import EARTH_SATS
+    norads = [row[0] for row in EARTH_SATS]
+    assert len(norads) == len(set(norads))
+    names = " ".join(f"{row[1]} {row[2]}" for row in EARTH_SATS).upper()
+    for banned in ("GPS", "BEIDOU", "GLONASS", "GALILEO", "STARLINK", "北斗"):
+        assert banned not in names
+    # 中国与俄罗斯平台在列，且没有开放授权模型的显式标为 None
+    assert {row[4] for row in EARTH_SATS} >= {"中国", "俄罗斯"}
+    assert all(row[6] is None for row in EARTH_SATS if row[4] in ("中国", "俄罗斯"))
+
+
+def test_coverage_limit_clamps_window_end():
+    from app.api.v1.solar_system import _coverage_limit
+    assert _coverage_limit('No ephemeris for target "SOHO (spacecraft)" after A.D. 2026-DEC-14 23:50:00.0000 UT', "after") == datetime(2026, 12, 14, tzinfo=timezone.utc)

@@ -28,6 +28,13 @@ MODELS = {
     "sc_europa_clipper": "europa_clipper.gltf",
     "sc_juno": "Juno.gltf",
     "sc_roman_space_telescope": "roman.gltf",
+    "sc_iss": "ISS_stationary.gltf", "sc_hubble": "Hubble.gltf", "sc_chandra": "chandra.gltf", "sc_tess": "TESS.gltf",
+    "sc_terra": "Terra.gltf", "sc_aqua": "Aqua.gltf", "sc_aura": "Aura.gltf", "sc_landsat_8": "LandSat8.gltf", "sc_landsat_9": "Landsat9.gltf",
+    "sc_npp": "NPP.gltf", "sc_noaa_20": "noaa20.gltf", "sc_gpm": "GPM.gltf", "sc_nustar": "nustar.gltf", "sc_ixpe": "ixpe.gltf", "sc_sdo": "sdo.gltf",
+    "sc_swot_v2": "swot.gltf", "sc_icesatii": "ICESat2.gltf", "sc_sentinel_6": "Sentinel6.gltf", "sc_nisar": "Nisar.gltf", "sc_spherex": "spherex.gltf",
+    "sc_soho": "soho.gltf", "sc_dscovr": "dscovr.gltf", "sc_wind": "wind.gltf", "sc_ace": "ace.gltf", "sc_imap": "imap.gltf", "sc_euclid": "euclid.gltf",
+    "sc_lunar_reconnaissance_orbiter": "LRO.gltf", "sc_mars_reconnaissance_orbiter": "MRO.gltf", "sc_maven": "Maven.gltf", "sc_mars_odyssey": "mars_odyssey.gltf",
+    "sc_mars_express": "mars_express.gltf", "sc_trace_gas_orbiter": "TGO.gltf", "sc_danuri": "danuri.gltf", "sc_capstone": "capstone.gltf",
 }
 
 
@@ -52,7 +59,10 @@ def main() -> None:
             uris += [i["uri"] for i in gltf.get("images", []) if "uri" in i and not i["uri"].startswith("data:")]
             total = 0
             for uri in uris:
-                total += len(fetch(client, folder, uri))
+                try:
+                    total += len(fetch(client, folder, uri))
+                except httpx.HTTPStatusError as exc:  # 个别贴图在 Eyes 上 403，缺图的材质退化为纯色
+                    print("  skip", uri, exc.response.status_code)
             print(folder, name, "files", len(uris) + 1, "bytes", total, "ext", gltf.get("extensionsRequired"))
 
 

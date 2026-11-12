@@ -12,6 +12,7 @@ import {
   BillboardCollection, Cartesian3, Color, EllipsoidGeometry, GeometryInstance, Material, MaterialAppearance, Matrix3, Matrix4,
   Primitive, Quaternion, VerticalOrigin, type Billboard, type Viewer,
 } from "cesium";
+import { bodyRotation } from "./solarRotation";
 import { createRingGeometry } from "./solarRing";
 import { AXIAL_TILT_DEG, DAY_HOURS, RADIUS_KM, RING_TEXTURES, assetFileUrl, kmToUnits, programmaticPlanetTexture, programmaticRingTexture } from "./solarTextures";
 
@@ -35,15 +36,18 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
   czm_material material = czm_getDefaultMaterial(materialInput);
   vec3 n = normalize(materialInput.normalEC);
   vec3 toSun = normalize(czm_viewRotation * sunDirWC);
-  vec3 toEye = normalize(-materialInput.positionToEyeEC);
-  float ndl = dot(n, toSun);
+  // positionToEyeEC 已经是「片元 → 相机」方向；之前多取了一次负号，球面正面的 n·toEye 恒 ≤ 0，
+  // 边缘辉光在整个球盘上都是满值，行星整体被刷成一层白蓝色（「白化」）。
+  vec3 toEye = normalize(materialInput.positionToEyeEC);
+  float ndl = mix(dot(n, toSun), 1.0, flood);  // flood=1：泛光照明，全亮、无晨昏线与夜灯
   float day = smoothstep(-0.05, 0.22, ndl);
   vec3 albedo = texture(image, materialInput.st).rgb;
   vec3 lit = albedo * (0.025 + 0.975 * pow(max(ndl, 0.0), 0.62));
   vec3 city = texture(nightImage, materialInput.st).rgb * nightStrength;
   vec3 color = lit + city * (1.0 - day) * 1.15;
   float rim = pow(1.0 - max(dot(n, toEye), 0.0), 2.6);
-  color += atmoColor.rgb * rim * atmoStrength * (0.18 + 0.82 * smoothstep(-0.25, 0.4, ndl));
+  // atmoFade：相机贴近球面时整个可见面都接近掠射角，边缘辉光会把整颗星刷成一片白，贴近时淡出。
+  color += atmoColor.rgb * rim * atmoStrength * atmoFade * (0.18 + 0.82 * smoothstep(-0.25, 0.4, ndl));
   material.diffuse = vec3(0.0);
   material.emission = color;
   material.alpha = 1.0;
@@ -74,9 +78,13 @@ function haloUrl(): string {
   c.width = c.height = 128;
   const g = c.getContext("2d");
   if (!g) return "";
-  const grad = g.createRadialGradient(64, 64, 18, 64, 64, 64);
-  grad.addColorStop(0, "rgba(255,255,255,0.55)");
-  grad.addColorStop(0.35, "rgba(255,255,255,0.16)");
+  // 光晕精灵的直径 = 3.4 倍球径，球盘占精灵半径的 1/3.4≈0.29：盘内必须全透明，
+  // 否则精灵（它与球心同深度，会盖过球面）把整个球盘刷成一层白蓝色，球看起来像白化了。
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, "rgba(255,255,255,0)");
+  grad.addColorStop(0.27, "rgba(255,255,255,0)");
+  grad.addColorStop(0.31, "rgba(255,255,255,0.5)");
+  grad.addColorStop(0.5, "rgba(255,255,255,0.16)");
   grad.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
   haloImage = c.toDataURL("image/png");
@@ -87,12 +95,14 @@ export interface GlobalPlanetsOptions {
   positionOf: (id: number) => Cartesian3 | undefined;
   epochMs: () => number;
   selectedId: () => number;
+  /** 泛光照明（全亮）开关；关闭时按太阳方向显示昼夜与晨昏线。 */
+  flood?: () => boolean;
   /** 资产清单里存在的贴图文件名。 */
   textures: Set<string>;
 }
 
 interface Item {
-  id: number; radius: number; sphere: Primitive; ring?: Primitive; halo?: Billboard;
+  material: Material; id: number; radius: number; sphere: Primitive; ring?: Primitive; halo?: Billboard;
   sun: Cartesian3; tilt: Quaternion; dayMs: number; capParent: number | null; look: Look;
 }
 
@@ -112,7 +122,7 @@ export function installGlobalPlanets(viewer: Viewer, options: GlobalPlanetsOptio
         type: "GlobalPlanet",
         uniforms: {
           image: image ?? Material.DefaultImageId, nightImage: id === 399 ? nightUrl : Material.DefaultImageId, nightStrength: id === 399 ? 1 : 0,
-          sunDirWC: sun, atmoColor: atmo, atmoStrength: look.atmoStrength,
+          sunDirWC: sun, atmoColor: atmo, atmoStrength: look.atmoStrength, atmoFade: 1, flood: 0,
         },
         source: FRAGMENT,
       },
@@ -140,13 +150,13 @@ export function installGlobalPlanets(viewer: Viewer, options: GlobalPlanetsOptio
     }
     const halo = look.halo ? haloCollection.add({ position: Cartesian3.ZERO, image: haloUrl(), color: Color.fromCssColorString(look.halo).withAlpha(0.55), sizeInMeters: true, width: 1, height: 1, verticalOrigin: VerticalOrigin.CENTER, show: false, disableDepthTestDistance: 0 }) : undefined;
     items.push({
-      id, radius: kmToUnits(RADIUS_KM[id]), sphere, ring, halo, sun,
+      id, material, radius: kmToUnits(RADIUS_KM[id]), sphere, ring, halo, sun,
       tilt: Quaternion.fromAxisAngle(Cartesian3.UNIT_X, ((AXIAL_TILT_DEG[id] ?? 0) * Math.PI) / 180),
       dayMs: (DAY_HOURS[id] ?? 24) * 3_600_000, capParent: id === 301 ? 399 : id === 399 ? null : 10, look,
     });
   }
 
-  const scratchQ = new Quaternion(), scratchSpin = new Quaternion(), scratchM3 = new Matrix3();
+  const scratchM3 = new Matrix3();
   const scratchPos = new Cartesian3();
   const frame = () => {
     if (viewer.isDestroyed()) return;
@@ -155,7 +165,6 @@ export function installGlobalPlanets(viewer: Viewer, options: GlobalPlanetsOptio
     const frustum = camera.frustum as { fovy?: number };
     const fovy = frustum.fovy ?? 1;
     const pxPerRad = (canvas.clientHeight / 2) / Math.tan(fovy / 2);
-    const selected = options.selectedId();
     const moonPos = options.positionOf(301), earthPos = options.positionOf(399);
     const epoch = options.epochMs();
     for (const item of items) {
@@ -168,17 +177,21 @@ export function installGlobalPlanets(viewer: Viewer, options: GlobalPlanetsOptio
       let cap = parent ? Cartesian3.distance(pos, parent) * 0.16 : Number.POSITIVE_INFINITY;
       if (item.id === 399 && moonPos) cap = Cartesian3.distance(pos, moonPos) * 0.3;
       radius = Math.max(item.radius, Math.min(radius, cap));
-      // 选中且已经贴近（放大系数≈1）时，近景真实球接管，这里让位避免 z 冲突。
-      const takenOver = item.id === selected && radius <= item.radius * 1.02;
+      // 九大天体不再有单独的近景球：全景着色器在任何缩放下都负责（含昼夜、夜灯、环），避免两套光照互相不一致。
+      const takenOver = false;
       item.sphere.show = !takenOver;
-      // 自转 + 轴倾角
-      Quaternion.fromAxisAngle(Cartesian3.UNIT_Z, ((epoch % item.dayMs) / item.dayMs) * Math.PI * 2, scratchSpin);
-      Quaternion.multiply(item.tilt, scratchSpin, scratchQ);
-      Matrix3.fromQuaternion(scratchQ, scratchM3);
+      (item.material.uniforms as { flood: number }).flood = options.flood?.() ? 1 : 0;
+      (item.material.uniforms as { atmoFade: number }).atmoFade = Math.min(1, Math.max(0, (dist / radius - 1.05) / 1.2));
+      // 自转姿态：IAU 极轴赤经赤纬 + 本初子午线 W（地球为 ERA），场景是 ICRF 赤道系。
+      bodyRotation(item.id, epoch, scratchM3);
       const scaled = Matrix3.multiplyByScale(scratchM3, new Cartesian3(radius, radius, radius), new Matrix3());
       Matrix4.fromRotationTranslation(scaled, pos, item.sphere.modelMatrix);
       // 朝向太阳的方向（太阳在原点）
       Cartesian3.negate(Cartesian3.normalize(pos, scratchPos), item.sun);
+      // ⚠️ Material 构造时把 fabric 深拷贝了一份：只改 item.sun 这个原始对象，着色器里的 sunDirWC 永远停在初值 (1,0,0)，
+      // 昼夜分界线就成了「写死」的。必须每帧把当前方向写回材质自己的 uniforms。
+      (item.material.uniforms as { sunDirWC: Cartesian3 }).sunDirWC = item.sun;
+      if (item.ring) (item.ring.appearance as MaterialAppearance).material.uniforms.sunDirWC = item.sun;
       if (item.ring) {
         item.ring.show = true;
         Matrix4.fromRotationTranslation(scaled, pos, item.ring.modelMatrix);

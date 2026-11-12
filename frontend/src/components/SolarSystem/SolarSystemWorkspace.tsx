@@ -20,6 +20,7 @@ import { SurfaceFeatureCard, SurfaceLayersPanel, SurfaceMeasureCard } from "./So
 import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
 import { sitesOf } from "./solarLandingSites";
 import { installGlobalPlanets } from "./solarPlanets";
+const GLOBAL_PLANET_IDS = new Set([199, 299, 399, 301, 499, 599, 699, 799, 899]);
 import { drawMissionRoute, type MissionRoute } from "./solarRoute";
 import { ATTITUDE, attitudeQuaternion } from "./solarAttitude";
 import { openSpacePanel, useSolarLinkStore } from "../../store/solarLinkStore";
@@ -27,6 +28,9 @@ import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
 import SolarCatalog from "./SolarCatalog";
 import SolarDetailCard from "./SolarDetailCard";
+import SolarSatCard from "./SolarSatCard";
+import { useStoredState } from "./solarPrefs";
+import { installOrbitalSats, satsFromEarthApi, satsFromOrbiterApi, type EarthSatApi, type OrbiterApi, type OrbitalSat, type OrbitalSatsControl } from "./solarOrbitalSats";
 import { SolarStories, SolarTimeBar, SolarToolRail } from "./SolarHud";
 import { SIM_MAX_MS, SIM_MIN_MS, simFromInput, simToInput, useSolarClock } from "./solarClock";
 import { installSolarBloom, orbitMarkerUrl, selectedMarkerUrl, sunGlowUrl, type BloomControl } from "./solarVisuals";
@@ -78,21 +82,24 @@ export default function SolarSystemWorkspace() {
  const [query,setQuery] = useState("");
  const [panelOpen,setPanelOpen] = useState(false);
  const [catalogOpen,setCatalogOpen] = useState(false);
- const [storiesCollapsed,setStoriesCollapsed] = useState(false);
+ const [storiesCollapsed,setStoriesCollapsed] = useStoredState("storiesCollapsed",false);
  const [chromeHidden,setChromeHidden] = useState(false);
- const [bloom,setBloom] = useState(true);
- const [units,setUnits] = useState<DistanceUnit>("au");
+ const [bloom,setBloom] = useStoredState("bloom",true);
+ const [units,setUnits] = useStoredState<DistanceUnit>("units","au");
  const [follow,setFollow] = useState(false);
  const [shareHint,setShareHint] = useState("");
- const [layers,setLayers] = useState<SolarLayerState>(DEFAULT_LAYERS);
+ const [layers,setLayers] = useStoredState<SolarLayerState>("layers",DEFAULT_LAYERS);
  const showOrbits = layers.orbits;
  const setShowOrbits = (value:boolean) => setLayers(prev=>({...prev,orbits:value}));
  const [layersOpen,setLayersOpen] = useState(false);
  const [measure,setMeasure] = useState<{a:number;b:number}|null>(null);
  const [autoOrbit,setAutoOrbit] = useState(false);
- const [flood,setFlood] = useState(false);
+ const [flood,setFlood] = useStoredState("flood",false);
+ const floodRef = useRef(flood); floodRef.current = flood;
  const skyCtl = useRef<SkyControl|null>(null);
  const elemCtl = useRef<ElementBodiesControl|null>(null);
+ const satCtl = useRef<OrbitalSatsControl|null>(null);
+ const [orbitalSats,setOrbitalSats] = useState<OrbitalSat[]>([]);
  const orbitPrimitive = useRef<Primitive|null>(null);
  const [heavySeq,setHeavySeq] = useState(0);
  const [events,setEvents] = useState<Approach[]|null>(null);
@@ -122,7 +129,7 @@ export default function SolarSystemWorkspace() {
  const [starError,setStarError] = useState(false);
  const [surfaceCursor,setSurfaceCursor] = useState<[number, number] | null>(null);
  const [surfaceView,setSurfaceView] = useState<SurfaceView | null>(null);
- const [overlay,setOverlay] = useState<OverlayState>(DEFAULT_OVERLAY);
+ const [overlay,setOverlay] = useStoredState<OverlayState>("surfaceOverlay",DEFAULT_OVERLAY);
  const [featureNames,setFeatureNames] = useState<FeatureName[]>([]);
  const [picked,setPicked] = useState<PickedFeature|null>(null);
  const [orbiterTracks,setOrbiterTracks] = useState<OrbiterTrack[]>([]);
@@ -130,8 +137,8 @@ export default function SolarSystemWorkspace() {
  const [surfMeasure,setSurfMeasure] = useState<SurfaceMeasureResult|null>(null);
  const overlayCtl = useRef<SurfaceOverlayControl|null>(null);
  const surfMeasuringRef = useRef(false);
- const [graticule,setGraticule] = useState(false);
- const [graticuleStep,setGraticuleStep] = useState(15);
+ const [graticule,setGraticule] = useStoredState("graticule",false);
+ const [graticuleStep,setGraticuleStep] = useStoredState("graticuleStep",15);
  // 表面模式首屏要等 NASA Trek 影像与高程网格，期间球体是黑的；用瓦片队列长度给出可见的载入状态。
  const [surfaceTiles,setSurfaceTiles] = useState(0);
  const [terrain,setTerrain] = useState<"off" | "loading" | "ready" | "missing">("off");
@@ -169,9 +176,15 @@ export default function SolarSystemWorkspace() {
    const c=elemCtl.current, b=c?.body(id), pos=c?.positionOf(id);
    return b && pos ? {id,name:b.name,position_au:[pos.x/SCALE,pos.y/SCALE,pos.z/SCALE],center:"elements"} : undefined;
  };
- const findBody = (id:number): Body|undefined => [...(snapshot?.bodies ?? []),...craft,...(smallBody?[smallBody]:[])].find(b=>b.id===id) ?? elementBody(id);
+ /** 行星周围的人造天体（空间站 / 卫星 / 轨道器）换算成 Body 形状，供点击聚焦复用。 */
+ const satBody = (id:number): Body|undefined => {
+   const c=satCtl.current, s=c?.sat(id), pos=c?.positionOf(id);
+   return s && pos ? {id,name:s.name,position_au:[pos.x/SCALE,pos.y/SCALE,pos.z/SCALE],center:"orbital"} : undefined;
+ };
+ const extraPos = (id:number): Cartesian3|undefined => elemCtl.current?.positionOf(id) ?? satCtl.current?.positionOf(id);
+ const findBody = (id:number): Body|undefined => [...(snapshot?.bodies ?? []),...craft,...(smallBody?[smallBody]:[])].find(b=>b.id===id) ?? elementBody(id) ?? satBody(id);
  /** 任意目标的场景坐标；10 = 太阳。 */
- const scenePosition = (id:number): Cartesian3|undefined => id===10 ? Cartesian3.ZERO : motion.current.position(id) ?? elemCtl.current?.positionOf(id);
+ const scenePosition = (id:number): Cartesian3|undefined => id===10 ? Cartesian3.ZERO : motion.current.position(id) ?? extraPos(id);
  const jumpTo = (ms:number) => {locateRequest.current?.abort();setEventLocating(false);motion.current.clear();seek(ms); setSmallBody(null); setHeavySeq(n=>n+1); };
 
  // 播放时按固定现实间隔采样星历（positions 很便宜），不随倍率放大请求频率；
@@ -229,7 +242,8 @@ useEffect(() => {
  }, []);
  useEffect(() => {
    setTrailError("");
-   if (mode !== "space" || selected >= 0 || selected === -100000) { setRoute(null); return; }
+   // 行星周围的人造天体（合成 id ≤ -8000000）没有日心航线，不请求。
+   if (mode !== "space" || selected >= 0 || selected === -100000 || selected <= -8_000_000) { setRoute(null); return; }
    const cached = routeCache.current.get(selected);
    if (cached) { setRoute(cached); return; }
    setRoute(null);
@@ -496,9 +510,34 @@ useEffect(() => {
  // 全景贴图行星：九大天体在任何缩放下都是带真实贴图的球（放大到至少几像素），随太阳方向明暗、地球夜面灯光、大气辉光与土星环。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;
-  const planets=installGlobalPlanets(v,{positionOf:id=>motion.current.position(id),epochMs:()=>epochRef.current,selectedId:()=>selectedRef.current,textures});
+  const planets=installGlobalPlanets(v,{positionOf:id=>motion.current.position(id),epochMs:()=>epochRef.current,selectedId:()=>selectedRef.current,flood:()=>floodRef.current,textures});
   return () => planets.dispose();
  }, [mode,textures]);
+ // 行星周围的人造天体：地球轨道的空间站与卫星（Celestrak TLE）+ 月球 / 火星轨道器（Horizons 惯性系样本）。约 25 分钟刷新一次。
+ useEffect(() => {
+   if (mode !== "space") { setOrbitalSats([]); return; }
+   const c = new AbortController();
+   const load = async () => {
+     const [earth, moon, mars] = await Promise.all([
+       apiClient.get<{satellites:EarthSatApi[]}>("/space/solar-system/earth-satellites",{signal:c.signal,timeout:60000}).then(r=>r.data.satellites).catch(()=>[] as EarthSatApi[]),
+       apiClient.get<{orbiters:OrbiterApi[]}>("/space/solar-system/orbiters/moon",{signal:c.signal,timeout:60000}).then(r=>r.data.orbiters).catch(()=>[] as OrbiterApi[]),
+       apiClient.get<{orbiters:OrbiterApi[]}>("/space/solar-system/orbiters/mars",{signal:c.signal,timeout:60000}).then(r=>r.data.orbiters).catch(()=>[] as OrbiterApi[]),
+     ]);
+     if (c.signal.aborted) return;
+     setOrbitalSats([...satsFromEarthApi(earth), ...satsFromOrbiterApi(moon,301,"月球"), ...satsFromOrbiterApi(mars,499,"火星")]);
+   };
+   void load();
+   const timer = setInterval(() => void load(), 25 * 60 * 1000);
+   return () => { c.abort(); clearInterval(timer); };
+ }, [mode]);
+ useEffect(() => {
+  const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || !orbitalSats.length)return;
+  const control = installOrbitalSats(v, orbitalSats, {epochMs:()=>epochRef.current,parentPosition:id=>motion.current.position(id),selectedMarker:selectedMarkerUrl()});
+  satCtl.current = control;
+  control.setSelected(selectedRef.current);
+  return () => { control.dispose(); if(satCtl.current===control)satCtl.current=null; };
+ }, [orbitalSats,mode]);
+ useEffect(() => { satCtl.current?.setSelected(selected); satCtl.current?.setVisible(layers.sats || Boolean(satCtl.current?.has(selected))); }, [selected,layers.sats,orbitalSats]);
  // 根数目标层：目录到达后创建一次；位置由 preRender 按连续时钟传播，不参与轮询。
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || !elementBodies.length)return;
@@ -513,7 +552,7 @@ useEffect(() => {
   skyCtl.current?.setMilkyWay(layers.milkyWay);
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;
   for (const entity of v.entities.values) {
-   const id=Number(entity.id); if(!Number.isFinite(id) || elemCtl.current?.has(id))continue;
+   const id=Number(entity.id); if(!Number.isFinite(id) || elemCtl.current?.has(id) || satCtl.current?.has(id))continue;
    if (id<0 && id!==-100000) entity.show = layers.craft || id===selected;
   }
  }, [layers,selected,elementBodies,mode,snapshot,craft]);
@@ -545,7 +584,7 @@ useEffect(() => {
   const bodies = [...(snapshot?.bodies ?? []), ...craft, ...(smallBody ? [smallBody] : [])];
   const ids = new Set(bodies.map(b=>String(b.id)));
   // 根数目标（卫星/小天体）由 solarElementBodies 自己管理生命周期，这里不能当作「已消失的星历目标」清掉。
-  for (const entity of [...v.entities.values]) if (isBodyId(String(entity.id)) && !ids.has(entity.id) && !elementIds.has(String(entity.id))) {v.entities.remove(entity);motion.current.remove(Number(entity.id));}
+  for (const entity of [...v.entities.values]) if (isBodyId(String(entity.id)) && !ids.has(entity.id) && !elementIds.has(String(entity.id)) && !satCtl.current?.has(Number(entity.id))) {v.entities.remove(entity);motion.current.remove(Number(entity.id));}
   const plain = orbitMarkerUrl();
   const picked = selectedMarkerUrl();
   const scratchBody = new Cartesian2();
@@ -596,9 +635,9 @@ useEffect(() => {
    v.scene.light=light;
    // 模型 / 近景球读的位置与相机跟随读的是同一个函数、同一个模拟时刻：实体在 preRender 之前更新，若各读各的缓存，
    // 航天器每帧移动数百米而相机离模型只有几米，模型就会一帧错位后消失，转动视角时一顿一顿。
-   liveSelectedRef.current = () => motion.current.position(selected) ?? elemCtl.current?.positionOf(selected) ?? closeupPosRef.current;
+   liveSelectedRef.current = () => motion.current.position(selected) ?? extraPos(selected) ?? closeupPosRef.current;
    const removeListener = v.scene.preRender.addEventListener(()=>{
-     const current=motion.current.position(selected) ?? elemCtl.current?.positionOf(selected);if(!current)return;
+     const current=motion.current.position(selected) ?? extraPos(selected);if(!current)return;
      Cartesian3.clone(current,closeupPosRef.current);
      if(Cartesian3.magnitudeSquared(current)>0)light.direction=Cartesian3.normalize(current,new Cartesian3());
      if(lockedIdRef.current===selected){
@@ -621,7 +660,8 @@ useEffect(() => {
    const entry = catalogIndex.get(String(tid));
    // 卫星 / 矮行星 / 小行星没有贴图：按目录半径画示意质感的球，彗星（无半径）只保留标记。
    const radiusKm = RADIUS_KM[tid] ?? (entry?.elements && entry.radius_km ? entry.radius_km : undefined);
-   if (!modelFile && !radiusKm) return;
+   // 九大天体由全景着色器（solarPlanets）直接负责，含昼夜与夜灯，不再另放一个光照模型不同的近景球。
+   if (!modelFile && (GLOBAL_PLANET_IDS.has(tid) || !radiusKm)) return;
    if (modelFile) {
      // 模型随前端发布；真实尺寸（米）换算到场景单位，不再放大 10 倍或强制最小像素——
      // 远处由圆圈标记表示，镜头贴近（几十米）时才看到模型细节，与 NASA Eyes 一致。
@@ -701,7 +741,7 @@ useEffect(() => {
    const v=view.current;
    if (!v || v.isDestroyed()) return;
    // 根数目标（卫星 / 小天体）不在 DE440 / Horizons 采样里，位置由 elemCtl 每帧传播：有位置同样显示近景球。
-   const visible = Boolean(b) || Boolean(elemCtl.current?.positionOf(selected));
+   const visible = Boolean(b) || Boolean(extraPos(selected));
    if (closeupSphereRef.current) closeupSphereRef.current.show = visible;
    if (closeupRingRef.current) closeupRingRef.current.show = visible;
  }, [selected,snapshot,craft,smallBody,mode]);
@@ -722,11 +762,20 @@ useEffect(() => {
   navigation.current?.setAnchor(target, true);
   const model = CRAFT_MODELS[b.id];
   const modelSize = model ? metersToUnits(model.size) : 0;
-  navigation.current?.setClearance(radius > 0 ? radius * 1.35 : model ? modelSize * 0.35 : 2_000);
+  const isSat = Boolean(satCtl.current?.has(b.id));
+  navigation.current?.setClearance(radius > 0 ? radius * 1.35 : model ? modelSize * 0.35 : isSat ? 40 : 2_000);
   // 大天体贴近到 3 倍半径；小天体 / 航天器停在约 0.02 AU 外，仍能看见它与邻近目标的关系。
   // 有模型的航天器直接飞到约 2.5 倍外廓处，能看清模型；拉远仍可看到它在太阳系中的位置。
   const destination = model
     ? new Cartesian3(target.x - modelSize*1.6, target.y - modelSize*1.9, target.z + modelSize*0.9)
+    : isSat
+    ? (() => {
+        // 无模型的卫星：相机放在卫星「外侧」（背离母星）并沿切向错开，保证不会落进母星球体里面。
+        const parent = motion.current.position(satCtl.current!.sat(b.id)!.parentId) ?? Cartesian3.ZERO;
+        const radial = Cartesian3.normalize(Cartesian3.subtract(target, parent, new Cartesian3()), new Cartesian3());
+        const side = Cartesian3.normalize(Cartesian3.cross(radial, Cartesian3.UNIT_Z, new Cartesian3()), new Cartesian3());
+        return Cartesian3.add(target, Cartesian3.add(Cartesian3.multiplyByScalar(radial, 1200, new Cartesian3()), Cartesian3.multiplyByScalar(side, 1600, new Cartesian3()), new Cartesian3()), new Cartesian3());
+      })()
     : radius > 600
     ? new Cartesian3(target.x, target.y - radius*3.2, target.z + radius*2)
     : new Cartesian3(target.x, target.y - Math.max(radius*6,SCALE*0.02), target.z + Math.max(radius*3.5,SCALE*0.012));
@@ -920,7 +969,8 @@ useEffect(() => {
    {(renderError||error||surfaceError||eventError||starError||orbitError||craftError||eventLocating) && <div role="status" className="solar-status-notice">{renderError || (mode!=="space"?surfaceError:error) || eventError || (starError?"星空目录加载失败":orbitError||craftError) || "正在定位小天体…"}<button onClick={renderError||surfaceError?reloadScene:()=>setRefresh(n=>n+1)}>重试</button></div>}
   </div>}
   {chromeHidden && <button className="solar-ui-restore" onClick={()=>setChromeHidden(false)}>显示界面</button>}
-  {detailId && !catalogOpen && !chromeHidden && !panelOpen && mode==="space" && <SolarDetailCard bodyId={detailId} onClose={()=>setDetailId(null)} visualNote={visualNote} units={units} liveRange={liveRange} onMeasure={/^-?\d+$/.test(detailId) && detailId!=="399" ? ()=>{setLayersOpen(false);setMeasure({a:399,b:Number(detailId)});} : undefined} onSurface={detailId==="301"?()=>switchMode("moon"):detailId==="499"?()=>switchMode("mars"):undefined} />}
+  {detailId && !catalogOpen && !chromeHidden && !panelOpen && mode==="space" && satCtl.current?.has(Number(detailId)) && <SolarSatCard sat={satCtl.current.sat(Number(detailId))!} info={()=>satCtl.current?.info(Number(detailId))} units={units} onClose={()=>setDetailId(null)} onFocusParent={()=>{const sat=satCtl.current?.sat(Number(detailId));const parent=sat?findBody(sat.parentId):undefined;if(parent)focus(parent);}} onSurface={(()=>{const sat=satCtl.current?.sat(Number(detailId));return sat?.parentId===301?()=>switchMode("moon"):sat?.parentId===499?()=>switchMode("mars"):undefined;})()} />}
+  {detailId && !catalogOpen && !chromeHidden && !panelOpen && mode==="space" && !satCtl.current?.has(Number(detailId)) && <SolarDetailCard bodyId={detailId} onClose={()=>setDetailId(null)} visualNote={visualNote} units={units} liveRange={liveRange} onMeasure={/^-?\d+$/.test(detailId) && detailId!=="399" ? ()=>{setLayersOpen(false);setMeasure({a:399,b:Number(detailId)});} : undefined} onSurface={detailId==="301"?()=>switchMode("moon"):detailId==="499"?()=>switchMode("mars"):undefined} />}
   <SolarCatalog
     open={catalogOpen} onClose={()=>setCatalogOpen(false)}
     query={query} onQuery={setQuery}
@@ -929,7 +979,7 @@ useEffect(() => {
     onFocus={focus} onSelectEntry={selectEntry} onLocate={locateEvent} onLoadEvents={kind=>void loadEvents(kind)}
     onStory={jumpToStory}
     onMode={switchMode}
-    locatable={id=>elemCtl.current?.has(id) ?? false}
+    locatable={id=>(elemCtl.current?.has(id) || satCtl.current?.has(id)) ?? false}
     onLocateVoyager={id=>{const body=findBody(id);if(body){setCatalogOpen(false);focus(body);}}}
   />
  </div>;

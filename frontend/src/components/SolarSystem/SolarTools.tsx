@@ -7,16 +7,17 @@ import { AU_KM } from "./solarKepler";
 
 export interface SolarLayerState {
   orbits: boolean; labels: boolean; constellations: boolean; constellationNames: boolean; milkyWay: boolean;
-  moons: boolean; dwarfs: boolean; asteroids: boolean; comets: boolean; craft: boolean;
+  moons: boolean; dwarfs: boolean; asteroids: boolean; comets: boolean; craft: boolean; sats: boolean;
 }
 export const DEFAULT_LAYERS: SolarLayerState = {
   orbits: true, labels: true, constellations: false, constellationNames: false, milkyWay: true,
-  moons: true, dwarfs: true, asteroids: false, comets: true, craft: true,
+  moons: true, dwarfs: true, asteroids: false, comets: true, craft: true, sats: true,
 };
 const LAYER_GROUPS: { title: string; items: [keyof SolarLayerState, string, string][] }[] = [
   { title: "天体", items: [
     ["moons", "行星卫星", "靠近母星后显示"], ["dwarfs", "矮行星", "含轨道"], ["asteroids", "小行星", "选中后画轨道"],
-    ["comets", "彗星与星际天体", "选中后画轨道"], ["craft", "航天器", "JPL Horizons"] ] },
+    ["comets", "彗星与星际天体", "选中后画轨道"], ["craft", "航天器", "JPL Horizons"],
+    ["sats", "空间站与卫星", "地球 / 月球 / 火星周围，靠近后显示"] ] },
   { title: "标注", items: [["orbits", "行星轨迹", "DE440 历史轨迹"], ["labels", "目标名称", ""]] },
   { title: "天球", items: [
     ["constellations", "星座连线", "IAU 88 星座"], ["constellationNames", "星座名称", ""], ["milkyWay", "银河光带", "按银道坐标生成的示意"] ] },
