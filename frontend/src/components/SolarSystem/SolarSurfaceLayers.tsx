@@ -82,7 +82,7 @@ function OrbiterBody({ orbiter, body }: { orbiter: OrbiterTrack; body: SiteBody 
         <dt>星下点</dt><dd>{fix ? formatLonLat(fix.lon, fix.lat) : "窗口外"}</dd>
         <dt>距表面高度</dt><dd>{fix ? `${fix.altKm.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} km` : "—"}</dd>
       </dl>
-      <p>位置为 JPL Horizons 星历计算值（每秒按本机时钟插值），不是实时遥测。橙色线是约八小时的星下点轨迹，抬到轨道高度绘制。</p>
+      <p>位置为 JPL Horizons 星历计算值（每秒按本机时钟插值），不是实时遥测。橙色闭合曲线是一整圈轨道（惯性系，随天体自转同步转动），航天器始终落在线上。</p>
     </>
   );
 }

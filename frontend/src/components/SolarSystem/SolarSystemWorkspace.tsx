@@ -387,7 +387,7 @@ useEffect(() => {
    const v = view.current;
    if (!v || v.isDestroyed() || mode === "space") return;
    surfMeasuringRef.current = surfMeasuring;
-   const ctl = installSurfaceOverlay(v, v.scene.globe.ellipsoid, { names: featureNames, sites: sitesOf(mode), orbiters: orbiterTracks }, overlay, p => { if (!surfMeasuringRef.current) { setPicked(p); if (p) ctl.focus(p, { fly: false }); else ctl.clearFocus(); } });
+   const ctl = installSurfaceOverlay(v, v.scene.globe.ellipsoid, { names: featureNames, sites: sitesOf(mode), orbiters: orbiterTracks, spinDegPerDay: mode === "moon" ? 13.17636 : 350.89198226 }, overlay, p => { if (!surfMeasuringRef.current) { setPicked(p); if (p) ctl.focus(p, { fly: false }); else ctl.clearFocus(); } });
    overlayCtl.current = ctl;
    return () => { ctl.dispose(); if (overlayCtl.current === ctl) overlayCtl.current = null; };
  }, [mode, featureNames, orbiterTracks, overlay, surfMeasuring]);

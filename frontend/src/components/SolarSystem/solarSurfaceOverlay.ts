@@ -3,7 +3,7 @@
  * 地名数据由 backend/scripts/build_surface_names.py 从 USGS 行星命名表生成，放在 public/solar/surface/。
  */
 import {
-  ArcType, CallbackPositionProperty, Cartesian2, Cartesian3, Cartographic, Color, DistanceDisplayCondition, EllipsoidGeodesic, HeightReference, HorizontalOrigin, LabelStyle,
+  CallbackPositionProperty, Cartesian2, Material, Matrix3, Matrix4, PolylineCollection, Cartesian3, Cartographic, Color, DistanceDisplayCondition, EllipsoidGeodesic, HeightReference, HorizontalOrigin, LabelStyle,
   Math as CMath, NearFarScalar, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, type Ellipsoid, type Entity, type Viewer,
 } from "cesium";
 import { SITE_KIND_COLOR, type LandingSite, type SiteBody, type SiteKind } from "./solarLandingSites";
@@ -119,14 +119,14 @@ function ringPositions(ellipsoid: Ellipsoid, lonDeg: number, latDeg: number, rad
   return pts;
 }
 
-export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[]; orbiters: OrbiterTrack[] }, state: OverlayState, onPick: (p: PickedFeature | null) => void): SurfaceOverlayControl {
+export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[]; orbiters: OrbiterTrack[]; spinDegPerDay: number }, state: OverlayState, onPick: (p: PickedFeature | null) => void): SurfaceOverlayControl {
   const entities: Entity[] = [];
   const byEntity = new Map<string, PickedFeature>();
   let ring: Entity | null = null;
   // 背面剔除：标签和图标关了深度测试（否则会被地形吃掉），所以要自己按地平线判断，免得透过球体显示在另一面。
   const culled: { entity: Entity; position: () => Cartesian3 | undefined }[] = [];
   const radius = ellipsoid.maximumRadius;
-  const polylines: Entity[] = [];
+  const orbitLines: { col: PolylineCollection; t0: number; w: number }[] = [];
 
   if (state.names) {
     data.names.forEach((f, i) => {
@@ -202,15 +202,26 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
       entities.push(e);
       culled.push({ entity: e, position: () => update() });
       byEntity.set(e.id, { type: "orbiter", orbiter: o });
-      // 星下点地面轨迹（窗口内约 2 小时），抬到轨道高度；与地球卫星图层同样是随天体自转的固连系轨迹。
+      // 整圈轨道（惯性系椭圆）：把 [t0−P/2, t0+P/2] 内每个样本的星下点经度加上 ω·(t−t0)，还原成「t0 时刻固定在空间里」的位置；
+      // 画成一条闭合曲线，之后每帧让整条线绕极轴反向转 ω·(now−t0) 跟上天体自转，航天器始终落在线上。
+      const t0 = Date.now() / 1000, half = (o.periodH * 3600 * 1.04) / 2, w = data.spinDegPerDay / 86400;
       const pts: number[] = [];
-      for (const [, lon, lat, alt] of o.samples) pts.push(lon, lat, alt * 1000);
-      polylines.push(viewer.entities.add({ polyline: { positions: Cartesian3.fromDegreesArrayHeights(pts, ellipsoid), width: 1.4, arcType: ArcType.NONE, material: Color.fromCssColorString("#ffb454").withAlpha(0.45) } }));
+      for (const [t, lon, lat, alt] of o.samples) {
+        if (t < t0 - half || t > t0 + half) continue;
+        pts.push(lon + w * (t - t0), lat, alt * 1000);
+      }
+      if (pts.length >= 6) {
+        const col = new PolylineCollection();
+        col.add({ positions: Cartesian3.fromDegreesArrayHeights(pts, ellipsoid), width: 1.6, material: Material.fromType("Color", { color: Color.fromCssColorString("#ffb454").withAlpha(0.55) }) });
+        viewer.scene.primitives.add(col);
+        orbitLines.push({ col, t0, w });
+      }
     }
-    entities.push(...polylines);
   }
   const cullFrame = () => {
     if (viewer.isDestroyed()) return;
+    const nowS = Date.now() / 1000;
+    for (const l of orbitLines) Matrix4.fromRotationTranslation(Matrix3.fromRotationZ(-CMath.toRadians(l.w * (nowS - l.t0)), new Matrix3()), Cartesian3.ZERO, l.col.modelMatrix);
     const c = viewer.camera.positionWC, cc = Cartesian3.magnitudeSquared(c);
     if (cc <= radius * radius) return;
     const horizonC = Math.sqrt(cc - radius * radius);
@@ -258,6 +269,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
     clearFocus: clearRing,
     dispose() {
       removeCull();
+      if (!viewer.isDestroyed()) for (const l of orbitLines) viewer.scene.primitives.remove(l.col);
       if (!handler.isDestroyed()) handler.destroy();
       if (viewer.isDestroyed()) return;
       for (const e of entities) viewer.entities.remove(e);

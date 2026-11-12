@@ -427,11 +427,12 @@ async def spacecraft_positions(at: datetime = Query(...)):
 # Horizons 的 OBSERVER 表以航天器为观测中心、天体为目标，ObsSub-LON/LAT 即「星下点」（天体固连系，东经为正），
 # delta 是航天器到天体中心的距离。一次请求取 ±窗口的逐分钟样本，前端按本机时钟在样本间插值。
 ORBITERS = {
+    # (Horizons id, 名称, 机构, 轨道周期 h)。周期决定取样窗口：要画出完整一圈，窗口必须长于一个周期。
     "moon": {"radius_km": 1737.4, "target": "301", "craft": [
-        (-85, "月球勘测轨道器 LRO", "NASA"), (-155, "Danuri / KPLO", "KARI"), (-152, "月船二号轨道器", "ISRO"), (-1176, "CAPSTONE", "NASA")]},
+        (-85, "月球勘测轨道器 LRO", "NASA", 2.0), (-155, "Danuri / KPLO", "KARI", 2.0), (-152, "月船二号轨道器", "ISRO", 2.0), (-1176, "CAPSTONE", "NASA", 156.0)]},
     "mars": {"radius_km": 3389.5, "target": "499", "craft": [
-        (-74, "火星勘测轨道器 MRO", "NASA"), (-202, "MAVEN", "NASA"), (-53, "火星奥德赛", "NASA"), (-41, "火星快车", "ESA"),
-        (-143, "ExoMars 微量气体轨道器", "ESA/Roscosmos"), (-62, "希望号 EMM", "UAE/MBRSC")]},
+        (-74, "火星勘测轨道器 MRO", "NASA", 1.9), (-202, "MAVEN", "NASA", 4.6), (-53, "火星奥德赛", "NASA", 2.0), (-41, "火星快车", "ESA", 7.6),
+        (-143, "ExoMars 微量气体轨道器", "ESA/Roscosmos", 2.0), (-62, "希望号 EMM", "UAE/MBRSC", 55.0)]},
 }
 _ORBITER_WINDOW_MIN = 120  # 取 [now-60, now+60] 分钟，逐分钟
 
@@ -467,18 +468,21 @@ async def orbiters(body: str):
         cached = _cache_get(key, 1500)
         if cached is not None:
             return cached
-        # 窗口 [-3h, +5h]、2 分钟一个样本（240 点）：覆盖近地点周期较短的轨道器至少一整圈，前端 25 分钟刷新一次。
-        start = anchor - timedelta(hours=3)
-        stop = anchor + timedelta(hours=5)
         gate = asyncio.Semaphore(2)
         items: list[dict] = []
 
-        async def fetch(client: httpx.AsyncClient, craft_id: int, name: str, agency: str) -> None:
+        async def fetch(client: httpx.AsyncClient, craft_id: int, name: str, agency: str, period_h: float) -> None:
+            # 窗口 = max(8h, 1.15 个周期)，以 anchor 居中并向后多留 1 小时（前端 25 分钟刷新一次）；
+            # 样本数控制在约 480 点：周期短的 2 分钟一个，长周期的按比例放宽。
+            span_h = max(8.0, period_h * 1.15)
+            start = anchor - timedelta(hours=span_h / 2)
+            stop = anchor + timedelta(hours=span_h / 2 + 1)
+            step_min = max(2, round((span_h + 1) * 60 / 480))
             async with gate:
                 try:
                     r = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params={
                         "format": "json", "COMMAND": f"'{spec['target']}'", "CENTER": f"'500@{craft_id}'", "MAKE_EPHEM": "YES", "EPHEM_TYPE": "OBSERVER",
-                        "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": "'2 m'",
+                        "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_min} m'",
                         "QUANTITIES": "'14,20'", "CSV_FORMAT": "YES", "ANG_FORMAT": "DEG"})
                     rows = _parse_subpoints(r.json().get("result", ""))
                 except Exception:
@@ -487,7 +491,7 @@ async def orbiters(body: str):
                 items.append({"id": craft_id, "name": name, "agency": agency, "available": False})
                 return
             samples = [[round(t), round(lon, 4), round(lat, 4), round(delta * AU_KM - spec["radius_km"], 2)] for t, lon, lat, delta in rows]
-            items.append({"id": craft_id, "name": name, "agency": agency, "available": True, "samples": samples})
+            items.append({"id": craft_id, "name": name, "agency": agency, "available": True, "period_h": period_h, "samples": samples})
 
         async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=_JPL_HEADERS) as client:
             await asyncio.gather(*(fetch(client, *c) for c in spec["craft"]))

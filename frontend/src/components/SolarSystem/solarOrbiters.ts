@@ -4,13 +4,13 @@ import type { SiteBody } from "./solarLandingSites";
 
 /** [unix 秒, 经度(-180..180, 东正), 纬度, 距天体表面高度 km] */
 export type OrbiterSample = [number, number, number, number];
-export interface OrbiterTrack { id: number; name: string; agency: string; samples: OrbiterSample[] }
+export interface OrbiterTrack { id: number; name: string; agency: string; periodH: number; samples: OrbiterSample[] }
 export interface OrbiterFix { lon: number; lat: number; altKm: number }
 
 export async function loadOrbiters(body: SiteBody, signal?: AbortSignal): Promise<OrbiterTrack[]> {
-  const r = await apiClient.get<{ orbiters: { id: number; name: string; agency: string; available: boolean; samples?: OrbiterSample[] }[] }>(
+  const r = await apiClient.get<{ orbiters: { id: number; name: string; agency: string; available: boolean; period_h?: number; samples?: OrbiterSample[] }[] }>(
     `/space/solar-system/orbiters/${body}`, { signal, timeout: 60000 });
-  return r.data.orbiters.filter(o => o.available && o.samples?.length).map(o => ({ id: o.id, name: o.name, agency: o.agency, samples: o.samples! }));
+  return r.data.orbiters.filter(o => o.available && o.samples?.length).map(o => ({ id: o.id, name: o.name, agency: o.agency, periodH: o.period_h ?? 2, samples: o.samples! }));
 }
 
 const RAD = Math.PI / 180;
