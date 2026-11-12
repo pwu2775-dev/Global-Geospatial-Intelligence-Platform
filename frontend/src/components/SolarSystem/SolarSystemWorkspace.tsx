@@ -229,15 +229,19 @@ useEffect(() => {
  useEffect(() => {
    fetch("/solar/textures/moons/manifest.json").then(r => r.ok ? r.json() : {}).then(setMoonTextures).catch(() => undefined);
  }, []);
- // 目录是静态事实表，挂载时取一次即可；断网时后端退回内置快照。
+ // 目录与贴图清单是静态事实表，挂载时取一次；后端刚重启 / 暂时不可达时会失败，
+ // 失败就静默退回「示意纹理 + 空目录」会让用户看到假球，所以带退避重试，到达后各图层自动换成真实数据。
  useEffect(() => {
    const c = new AbortController();
-   apiClient.get<{categories: CatalogCategory[]}>("/space/solar-system/catalog", {signal:c.signal})
-    .then(r => {if(!c.signal.aborted) setCatalog(r.data.categories);})
-    .catch(() => {/* 目录只是辅助信息，失败静默 */});
-   apiClient.get<{items:{file:string;present:boolean}[]}>("/space/solar-system/assets", {signal:c.signal})
-    .then(r => {if(!c.signal.aborted) setTextures(new Set(r.data.items.filter(i=>i.present).map(i=>i.file.split("/").pop() ?? "")));})
-    .catch(() => {/* 资产清单失败 → 全部走程序化纹理 */});
+   const retry = <T,>(path:string, onData:(data:T)=>void) => {
+     let attempt = 0;
+     const run = () => apiClient.get<T>(path, {signal:c.signal, timeout:20000})
+       .then(r => {if(!c.signal.aborted) onData(r.data);})
+       .catch(() => {if(!c.signal.aborted && attempt < 8) {attempt += 1; window.setTimeout(run, Math.min(15000, 1500 * attempt));}});
+     void run();
+   };
+   retry<{categories: CatalogCategory[]}>("/space/solar-system/catalog", data => setCatalog(data.categories));
+   retry<{items:{file:string;present:boolean}[]}>("/space/solar-system/assets", data => setTextures(new Set(data.items.filter(i=>i.present).map(i=>i.file.split("/").pop() ?? ""))));
    return () => c.abort();
  }, []);
  useEffect(() => {
@@ -517,7 +521,8 @@ useEffect(() => {
  useEffect(() => {
    if (mode !== "space") { setOrbitalSats([]); return; }
    const c = new AbortController();
-   const load = async () => {
+   let quick = 0;
+   const load = async (): Promise<void> => {
      const [earth, moon, mars] = await Promise.all([
        apiClient.get<{satellites:EarthSatApi[]}>("/space/solar-system/earth-satellites",{signal:c.signal,timeout:60000}).then(r=>r.data.satellites).catch(()=>[] as EarthSatApi[]),
        apiClient.get<{orbiters:OrbiterApi[]}>("/space/solar-system/orbiters/moon",{signal:c.signal,timeout:60000}).then(r=>r.data.orbiters).catch(()=>[] as OrbiterApi[]),
@@ -525,6 +530,8 @@ useEffect(() => {
      ]);
      if (c.signal.aborted) return;
      setOrbitalSats([...satsFromEarthApi(earth), ...satsFromOrbiterApi(moon,301,"月球"), ...satsFromOrbiterApi(mars,499,"火星")]);
+     // 后端刚重启或 Horizons 暂时不通时三路可能为空：几秒后再试，不要等 25 分钟。
+     if (!earth.length && quick < 6) { quick += 1; window.setTimeout(() => void load(), 6000); }
    };
    void load();
    const timer = setInterval(() => void load(), 25 * 60 * 1000);

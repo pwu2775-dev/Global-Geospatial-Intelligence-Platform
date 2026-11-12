@@ -184,7 +184,9 @@ export function installGlobalPlanets(viewer: Viewer, options: GlobalPlanetsOptio
       (item.material.uniforms as { atmoFade: number }).atmoFade = Math.min(1, Math.max(0, (dist / radius - 1.05) / 1.2));
       // 自转姿态：IAU 极轴赤经赤纬 + 本初子午线 W（地球为 ERA），场景是 ICRF 赤道系。
       bodyRotation(item.id, epoch, scratchM3);
-      const scaled = Matrix3.multiplyByScale(scratchM3, new Cartesian3(radius, radius, radius), new Matrix3());
+      // Cesium 的 EllipsoidGeometry 把贴图 u=0 放在 +X（0° 经线），而全球等距圆柱贴图的 u=0 是 −180° 经线：
+      // 不修正的话贴图整体转了 180°（太阳照在地球西经 54° 时亮的却是东亚）。右乘 Rz(180°) = 翻转前两列的符号。
+      const scaled = Matrix3.multiplyByScale(scratchM3, new Cartesian3(-radius, -radius, radius), new Matrix3());
       Matrix4.fromRotationTranslation(scaled, pos, item.sphere.modelMatrix);
       // 朝向太阳的方向（太阳在原点）
       Cartesian3.negate(Cartesian3.normalize(pos, scratchPos), item.sun);
