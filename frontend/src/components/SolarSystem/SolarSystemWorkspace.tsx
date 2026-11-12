@@ -19,6 +19,7 @@ import { installSurfaceGraticule } from "./solarGraticule";
 import { SurfaceFeatureCard, SurfaceLayersPanel, SurfaceMeasureCard } from "./SolarSurfaceLayers";
 import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
 import { sitesOf } from "./solarLandingSites";
+import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
 import SolarCatalog from "./SolarCatalog";
 import SolarDetailCard from "./SolarDetailCard";
@@ -114,6 +115,7 @@ export default function SolarSystemWorkspace() {
  const [overlay,setOverlay] = useState<OverlayState>(DEFAULT_OVERLAY);
  const [featureNames,setFeatureNames] = useState<FeatureName[]>([]);
  const [picked,setPicked] = useState<PickedFeature|null>(null);
+ const [orbiterTracks,setOrbiterTracks] = useState<OrbiterTrack[]>([]);
  const [surfMeasuring,setSurfMeasuring] = useState(false);
  const [surfMeasure,setSurfMeasure] = useState<SurfaceMeasureResult|null>(null);
  const overlayCtl = useRef<SurfaceOverlayControl|null>(null);
@@ -269,7 +271,17 @@ useEffect(() => {
      const imagery = new WebMapTileServiceImageryProvider({url:surface.url,layer:surface.layer,style:"default",format:surface.format,tileMatrixSetID:"default028mm",tileWidth:surface.tileSize,tileHeight:surface.tileSize,tilingScheme:new GeographicTilingScheme({ellipsoid,numberOfLevelZeroTilesX:2,numberOfLevelZeroTilesY:1}),maximumLevel:surface.max,credit:"NASA/JPL Solar System Treks"});
      const removeProgress = v.scene.globe.tileLoadProgressEvent.addEventListener((n: number) => setSurfaceTiles(n));
      const removeImageryError = imagery.errorEvent.addEventListener(() => setSurfaceError("部分 NASA Trek 影像未能加载，可重载重试。"));
-     v.imageryLayers.addImageryProvider(imagery);
+     const imageryLayer = v.imageryLayers.addImageryProvider(imagery);
+     // 影像精度：屏幕空间误差压低一档，全球视角也加载更细的层级，避免整球发糊。
+     v.scene.globe.maximumScreenSpaceError = 1.2;
+     if (mode === "mars") {
+       // Viking MDIM 彩色镶嵌本身偏灰白、对比低，整球看起来像沾了泥的雪球；拉高饱和度与对比，压一点亮度。
+       imageryLayer.saturation = 1.55;
+       imageryLayer.contrast = 1.28;
+       imageryLayer.brightness = 0.92;
+       imageryLayer.gamma = 1.12;
+       imageryLayer.hue = -0.02;
+     }
      v.camera.setView({destination:Cartesian3.fromDegrees(0,0,surface.radius*2.2,ellipsoid),orientation:{heading:0,pitch:CMath.toRadians(-90),roll:0}});
      const cam = configureCamera(v, { minHeight: 30, maxHeight: surface.radius * 4, contextMenu: false });
      surfaceNav.current = cam;
@@ -357,15 +369,24 @@ useEffect(() => {
    loadFeatureNames(mode, c.signal).then(rows => { if (!c.signal.aborted) setFeatureNames(rows); }).catch(() => { if (!c.signal.aborted) setFeatureNames([]); });
    return () => c.abort();
  }, [mode]);
+ // 轨道器：Horizons 星下点时间窗，约 25 分钟刷新一次（窗口为 ±1 小时）。
+ useEffect(() => {
+   if (mode === "space") { setOrbiterTracks([]); return; }
+   const c = new AbortController();
+   const load = () => loadOrbiters(mode, c.signal).then(rows => { if (!c.signal.aborted) setOrbiterTracks(rows); }).catch(() => undefined);
+   void load();
+   const timer = setInterval(() => void load(), 25 * 60 * 1000);
+   return () => { c.abort(); clearInterval(timer); };
+ }, [mode]);
  // 地名 / 着陆点叠加层：图层开关变化时重建（约 500 个实体，开销可忽略）。
  useEffect(() => {
    const v = view.current;
    if (!v || v.isDestroyed() || mode === "space") return;
    surfMeasuringRef.current = surfMeasuring;
-   const ctl = installSurfaceOverlay(v, v.scene.globe.ellipsoid, { names: featureNames, sites: sitesOf(mode) }, overlay, p => { if (!surfMeasuringRef.current) { setPicked(p); if (p) ctl.focus(p, { fly: false }); else ctl.clearFocus(); } });
+   const ctl = installSurfaceOverlay(v, v.scene.globe.ellipsoid, { names: featureNames, sites: sitesOf(mode), orbiters: orbiterTracks }, overlay, p => { if (!surfMeasuringRef.current) { setPicked(p); if (p) ctl.focus(p, { fly: false }); else ctl.clearFocus(); } });
    overlayCtl.current = ctl;
    return () => { ctl.dispose(); if (overlayCtl.current === ctl) overlayCtl.current = null; };
- }, [mode, featureNames, overlay, surfMeasuring]);
+ }, [mode, featureNames, orbiterTracks, overlay, surfMeasuring]);
  useEffect(() => {
    const v = view.current;
    if (!v || v.isDestroyed() || mode === "space" || !surfMeasuring) return;
@@ -817,7 +838,7 @@ useEffect(() => {
      follow={follow} onToggleFollow={toggleFollow}
      onHide={()=>setChromeHidden(true)} onReset={()=>resetView()} onZoom={zoomScene}
    />
-   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} />}
+   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} orbiters={orbiterTracks} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} />}
    {mode!=="space" && picked && !surfMeasuring && <SurfaceFeatureCard picked={picked} body={mode} onClose={()=>{setPicked(null);overlayCtl.current?.clearFocus();}} />}
    {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
    {mode==="space" && layersOpen && <SolarLayersPanel layers={layers} onChange={setLayers} onClose={()=>setLayersOpen(false)} />}

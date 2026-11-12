@@ -421,3 +421,78 @@ async def spacecraft_positions(at: datetime = Query(...)):
     return {"time": at.isoformat(), "origin": "Sun", "frame": "ICRF",
             "note": "位置为星历/预测，非实时遥测；插值只在已缓存的真实采样窗口内进行。",
             "spacecraft": list(result.values())}
+
+
+# ── 月球 / 火星轨道器：星下点实时位置 ──
+# Horizons 的 OBSERVER 表以航天器为观测中心、天体为目标，ObsSub-LON/LAT 即「星下点」（天体固连系，东经为正），
+# delta 是航天器到天体中心的距离。一次请求取 ±窗口的逐分钟样本，前端按本机时钟在样本间插值。
+ORBITERS = {
+    "moon": {"radius_km": 1737.4, "target": "301", "craft": [
+        (-85, "月球勘测轨道器 LRO", "NASA"), (-155, "Danuri / KPLO", "KARI"), (-152, "月船二号轨道器", "ISRO"), (-1176, "CAPSTONE", "NASA")]},
+    "mars": {"radius_km": 3389.5, "target": "499", "craft": [
+        (-74, "火星勘测轨道器 MRO", "NASA"), (-202, "MAVEN", "NASA"), (-53, "火星奥德赛", "NASA"), (-41, "火星快车", "ESA"),
+        (-143, "ExoMars 微量气体轨道器", "ESA/Roscosmos"), (-62, "希望号 EMM", "UAE/MBRSC")]},
+}
+_ORBITER_WINDOW_MIN = 120  # 取 [now-60, now+60] 分钟，逐分钟
+
+
+def _parse_subpoints(text: str) -> list[list[float]]:
+    """$$SOE..$$EOE 之间的 CSV → [[unix_s, lon(-180..180), lat, delta_au], ...]。"""
+    start, stop = text.find("$$SOE"), text.find("$$EOE")
+    if start < 0 or stop < 0:
+        return []
+    rows = []
+    for line in text[start + 5:stop].strip().splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) < 7:
+            continue
+        try:
+            when = datetime.strptime(parts[0], "%Y-%b-%d %H:%M").replace(tzinfo=timezone.utc)
+            lon, lat, delta = float(parts[3]), float(parts[4]), float(parts[5])
+        except ValueError:
+            continue
+        rows.append([when.timestamp(), ((lon + 180) % 360) - 180, lat, delta])
+    return rows
+
+
+@router.get("/orbiters/{body}")
+async def orbiters(body: str):
+    spec = ORBITERS.get(body)
+    if spec is None:
+        raise HTTPException(404, "仅支持 moon / mars")
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    anchor = now.replace(minute=(now.minute // 30) * 30)  # 半小时对齐，窗口缓存复用
+    key = f"orb:{body}:{anchor.isoformat()}"
+    async with _lock_for(key):
+        cached = _cache_get(key, 1500)
+        if cached is not None:
+            return cached
+        start = anchor - timedelta(minutes=_ORBITER_WINDOW_MIN // 2 + 30)
+        stop = anchor + timedelta(minutes=_ORBITER_WINDOW_MIN // 2 + 60)
+        gate = asyncio.Semaphore(2)
+        items: list[dict] = []
+
+        async def fetch(client: httpx.AsyncClient, craft_id: int, name: str, agency: str) -> None:
+            async with gate:
+                try:
+                    r = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params={
+                        "format": "json", "COMMAND": f"'{spec['target']}'", "CENTER": f"'500@{craft_id}'", "MAKE_EPHEM": "YES", "EPHEM_TYPE": "OBSERVER",
+                        "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": "'1 m'",
+                        "QUANTITIES": "'14,20'", "CSV_FORMAT": "YES", "ANG_FORMAT": "DEG"})
+                    rows = _parse_subpoints(r.json().get("result", ""))
+                except Exception:
+                    rows = []
+            if len(rows) < 10:
+                items.append({"id": craft_id, "name": name, "agency": agency, "available": False})
+                return
+            samples = [[round(t), round(lon, 4), round(lat, 4), round(delta * AU_KM - spec["radius_km"], 2)] for t, lon, lat, delta in rows]
+            items.append({"id": craft_id, "name": name, "agency": agency, "available": True, "samples": samples})
+
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=_JPL_HEADERS) as client:
+            await asyncio.gather(*(fetch(client, *c) for c in spec["craft"]))
+        items.sort(key=lambda x: x["id"], reverse=True)
+        result = {"body": body, "source": "JPL Horizons（星下点逐分钟样本）", "radius_km": spec["radius_km"], "orbiters": items,
+                  "note": "星历计算值，非遥测；部分任务（含中国的天问一号、鹊桥）未收录于 Horizons。"}
+        if any(i["available"] for i in items):
+            return _cache_put(key, result)
+        return result

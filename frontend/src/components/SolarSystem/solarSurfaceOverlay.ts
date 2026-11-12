@@ -3,10 +3,11 @@
  * 地名数据由 backend/scripts/build_surface_names.py 从 USGS 行星命名表生成，放在 public/solar/surface/。
  */
 import {
-  Cartesian2, Cartesian3, Cartographic, Color, DistanceDisplayCondition, EllipsoidGeodesic, HeightReference, HorizontalOrigin, LabelStyle,
+  ArcType, CallbackPositionProperty, Cartesian2, Cartesian3, Cartographic, Color, DistanceDisplayCondition, EllipsoidGeodesic, HeightReference, HorizontalOrigin, LabelStyle,
   Math as CMath, NearFarScalar, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, type Ellipsoid, type Entity, type Viewer,
 } from "cesium";
 import { SITE_KIND_COLOR, type LandingSite, type SiteBody, type SiteKind } from "./solarLandingSites";
+import { orbiterAt, type OrbiterTrack } from "./solarOrbiters";
 
 export type NameKind = "m" | "c" | "r" | "v" | "t";
 export const NAME_KIND_LABEL: Record<NameKind, string> = { m: "海 · 平原 · 盆地", c: "撞击坑", r: "山脉 · 山峰", v: "峡谷 · 谷地 · 沟槽", t: "高地 · 台地" };
@@ -17,13 +18,15 @@ export interface FeatureName { name: string; kind: NameKind; lon: number; lat: n
 
 export type PickedFeature =
   | { type: "name"; feature: FeatureName }
-  | { type: "site"; site: LandingSite };
+  | { type: "site"; site: LandingSite }
+  | { type: "orbiter"; orbiter: OrbiterTrack };
 
 export interface OverlayState {
   names: boolean;
   nameKinds: Record<NameKind, boolean>;
   sites: boolean;
   siteKinds: Record<SiteKind, boolean>;
+  orbiters: boolean;
 }
 
 export const DEFAULT_OVERLAY: OverlayState = {
@@ -31,6 +34,7 @@ export const DEFAULT_OVERLAY: OverlayState = {
   nameKinds: { m: true, c: true, r: true, v: true, t: true },
   sites: true,
   siteKinds: { crewed: true, lander: true, rover: true, sample: true, crash: true, impact: true },
+  orbiters: true,
 };
 
 export async function loadFeatureNames(body: SiteBody, signal?: AbortSignal): Promise<FeatureName[]> {
@@ -73,6 +77,24 @@ function siteIcon(kind: SiteKind): string {
   return url;
 }
 
+/** 轨道器图标：菱形 + 两侧太阳翼。 */
+function orbiterIcon(): string {
+  const cached = iconCache.get("orbiter");
+  if (cached) return cached;
+  const size = 44, c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  if (!g) return "";
+  const color = "#ffb454", mid = size / 2;
+  g.fillStyle = "rgba(6,10,18,0.9)"; g.beginPath(); g.arc(mid, mid, 17, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 3; g.beginPath(); g.arc(mid, mid, 17, 0, Math.PI * 2); g.stroke();
+  g.fillRect(mid - 13, mid - 3, 8, 6); g.fillRect(mid + 5, mid - 3, 8, 6);
+  g.beginPath(); g.moveTo(mid, mid - 7); g.lineTo(mid + 4, mid); g.lineTo(mid, mid + 7); g.lineTo(mid - 4, mid); g.closePath(); g.fill();
+  const url = c.toDataURL("image/png");
+  iconCache.set("orbiter", url);
+  return url;
+}
+
 const nameId = (i: number) => `sf-name:${i}`;
 const siteId = (id: string) => `sf-site:${id}`;
 
@@ -97,10 +119,14 @@ function ringPositions(ellipsoid: Ellipsoid, lonDeg: number, latDeg: number, rad
   return pts;
 }
 
-export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[] }, state: OverlayState, onPick: (p: PickedFeature | null) => void): SurfaceOverlayControl {
+export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[]; orbiters: OrbiterTrack[] }, state: OverlayState, onPick: (p: PickedFeature | null) => void): SurfaceOverlayControl {
   const entities: Entity[] = [];
   const byEntity = new Map<string, PickedFeature>();
   let ring: Entity | null = null;
+  // 背面剔除：标签和图标关了深度测试（否则会被地形吃掉），所以要自己按地平线判断，免得透过球体显示在另一面。
+  const culled: { entity: Entity; position: () => Cartesian3 | undefined }[] = [];
+  const radius = ellipsoid.maximumRadius;
+  const polylines: Entity[] = [];
 
   if (state.names) {
     data.names.forEach((f, i) => {
@@ -122,6 +148,8 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
         },
       });
       entities.push(e);
+      const np = Cartesian3.fromDegrees(f.lon, f.lat, 0, ellipsoid);
+      culled.push({ entity: e, position: () => np });
       byEntity.set(e.id, { type: "name", feature: f });
     });
   }
@@ -145,9 +173,57 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
         },
       });
       entities.push(e);
+      const sp = Cartesian3.fromDegrees(s.lon, s.lat, 0, ellipsoid);
+      culled.push({ entity: e, position: () => sp });
       byEntity.set(e.id, { type: "site", site: s });
     }
   }
+  if (state.orbiters) {
+    for (const o of data.orbiters) {
+      const radiusKm = radius / 1000;
+      const live = new Cartesian3();
+      let have = false;
+      const update = () => {
+        const fix = orbiterAt(o.samples, Date.now(), radiusKm);
+        have = fix !== null;
+        if (fix) Cartesian3.fromDegrees(fix.lon, fix.lat, fix.altKm * 1000, ellipsoid, live);
+        return have ? live : undefined;
+      };
+      const e = viewer.entities.add({
+        id: `sf-orb:${o.id}`, name: o.name,
+        position: new CallbackPositionProperty(() => update(), false),
+        billboard: { image: orbiterIcon(), width: 26, height: 26, disableDepthTestDistance: Number.POSITIVE_INFINITY, verticalOrigin: VerticalOrigin.CENTER },
+        label: {
+          text: o.name, font: "600 12px sans-serif", fillColor: Color.fromCssColorString("#ffb454"), outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3,
+          style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(18, 0), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new DistanceDisplayCondition(0, 2.2e7),
+        },
+      });
+      entities.push(e);
+      culled.push({ entity: e, position: () => update() });
+      byEntity.set(e.id, { type: "orbiter", orbiter: o });
+      // 星下点地面轨迹（窗口内约 2 小时），抬到轨道高度；与地球卫星图层同样是随天体自转的固连系轨迹。
+      const pts: number[] = [];
+      for (const [, lon, lat, alt] of o.samples) pts.push(lon, lat, alt * 1000);
+      polylines.push(viewer.entities.add({ polyline: { positions: Cartesian3.fromDegreesArrayHeights(pts, ellipsoid), width: 1.4, arcType: ArcType.NONE, material: Color.fromCssColorString("#ffb454").withAlpha(0.45) } }));
+    }
+    entities.push(...polylines);
+  }
+  const cullFrame = () => {
+    if (viewer.isDestroyed()) return;
+    const c = viewer.camera.positionWC, cc = Cartesian3.magnitudeSquared(c);
+    if (cc <= radius * radius) return;
+    const horizonC = Math.sqrt(cc - radius * radius);
+    for (const item of culled) {
+      const p = item.position();
+      if (!p) { item.entity.show = false; continue; }
+      const pp = Cartesian3.magnitudeSquared(p);
+      const horizonP = pp > radius * radius ? Math.sqrt(pp - radius * radius) : 0;
+      // 点与相机的连线不穿过球体：c·p ≥ R² − √(|c|²−R²)·√(|p|²−R²)；留 1.5% 余量避免边缘闪烁。
+      item.entity.show = Cartesian3.dot(c, p) >= radius * radius * 0.985 - horizonC * horizonP;
+    }
+  };
+  const removeCull = viewer.scene.preRender.addEventListener(cullFrame);
 
   const handler = new ScreenSpaceEventHandler(viewer.scene.canvas);
   handler.setInputAction((e: { position: Cartesian2 }) => {
@@ -160,13 +236,18 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
   return {
     focus(p, opts) {
       clearRing();
-      const lon = p.type === "name" ? p.feature.lon : p.site.lon, lat = p.type === "name" ? p.feature.lat : p.site.lat;
+      let lon: number, lat: number;
+      if (p.type === "orbiter") {
+        const fix = orbiterAt(p.orbiter.samples, Date.now(), ellipsoid.maximumRadius / 1000);
+        if (!fix) return;
+        lon = fix.lon; lat = fix.lat;
+      } else { lon = p.type === "name" ? p.feature.lon : p.site.lon; lat = p.type === "name" ? p.feature.lat : p.site.lat; }
       const diameterM = p.type === "name" ? p.feature.diameterKm * 1000 : 0;
       if (diameterM > 0) {
         ring = viewer.entities.add({ polyline: { positions: ringPositions(ellipsoid, lon, lat, diameterM / 2), width: 2, clampToGround: true, material: Color.fromCssColorString("#7ee787").withAlpha(0.9) } });
       }
       if (opts?.fly !== false) {
-        const height = p.type === "name" ? Math.min(2.5e7, Math.max(diameterM * 2.4, 6000)) : 9000;
+        const height = p.type === "name" ? Math.min(2.5e7, Math.max(diameterM * 2.4, 6000)) : p.type === "orbiter" ? ellipsoid.maximumRadius * 1.6 : 9000;
         viewer.camera.flyTo({
           destination: Cartesian3.fromDegrees(lon, lat, height, ellipsoid), duration: 1.8,
           orientation: { heading: 0, pitch: CMath.toRadians(-90), roll: 0 },
@@ -176,6 +257,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
     },
     clearFocus: clearRing,
     dispose() {
+      removeCull();
       if (!handler.isDestroyed()) handler.destroy();
       if (viewer.isDestroyed()) return;
       for (const e of entities) viewer.entities.remove(e);

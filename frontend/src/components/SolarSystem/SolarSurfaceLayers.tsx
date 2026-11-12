@@ -1,5 +1,6 @@
 /** 月球 / 火星表面的图层面板（地名、着陆点）、搜索与要素 / 测距卡片。 */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { orbiterAt, type OrbiterFix, type OrbiterTrack } from "./solarOrbiters";
 import { SITE_KIND_COLOR, SITE_KIND_LABEL, sitesOf, type SiteBody, type SiteKind } from "./solarLandingSites";
 import { NAME_KINDS, NAME_KIND_LABEL, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult } from "./solarSurfaceOverlay";
 
@@ -17,8 +18,8 @@ function Toggle({ label, hint, checked, onChange, swatch }: { label: string; hin
   );
 }
 
-export function SurfaceLayersPanel({ body, state, onChange, names, onClose, onSelect }: {
-  body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; onClose: () => void; onSelect: (p: PickedFeature) => void;
+export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onClose, onSelect }: {
+  body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; orbiters: OrbiterTrack[]; onClose: () => void; onSelect: (p: PickedFeature) => void;
 }) {
   const [query, setQuery] = useState("");
   const sites = useMemo(() => sitesOf(body), [body]);
@@ -26,10 +27,11 @@ export function SurfaceLayersPanel({ body, state, onChange, names, onClose, onSe
     const q = query.trim().toLowerCase();
     if (!q) return [] as PickedFeature[];
     const out: PickedFeature[] = [];
+    for (const o of orbiters) if (o.name.toLowerCase().includes(q) || o.agency.toLowerCase().includes(q)) out.push({ type: "orbiter", orbiter: o });
     for (const s of sites) if (`${s.zh} ${s.name} ${s.agency}`.toLowerCase().includes(q)) out.push({ type: "site", site: s });
     for (const f of names) { if (out.length >= 14) break; if (`${f.zh} ${f.name}`.toLowerCase().includes(q)) out.push({ type: "name", feature: f }); }
     return out.slice(0, 14);
-  }, [query, sites, names]);
+  }, [query, sites, names, orbiters]);
   const siteCount = (k: SiteKind) => sites.filter(s => s.kind === k).length;
   return (
     <aside className="solar-popover solar-layers solar-surface-layers" aria-label="表面图层">
@@ -37,7 +39,9 @@ export function SurfaceLayersPanel({ body, state, onChange, names, onClose, onSe
       <input className="solar-search solar-surface-search" aria-label="搜索地名或着陆点" placeholder="搜索地名、任务（静海、阿波罗、祝融…）" value={query} onChange={e => setQuery(e.target.value)} />
       {query.trim() && <div className="solar-surface-results">
         {results.length === 0 && <p>没有匹配项。</p>}
-        {results.map(p => p.type === "site"
+        {results.map(p => p.type === "orbiter"
+          ? <button key={`o${p.orbiter.id}`} onClick={() => onSelect(p)}><span><i className="solar-layer-swatch" style={{ background: "#ffb454" }} />{p.orbiter.name}</span><small>轨道器 · {p.orbiter.agency}</small></button>
+          : p.type === "site"
           ? <button key={p.site.id} onClick={() => onSelect(p)}><span><i className="solar-layer-swatch" style={{ background: SITE_KIND_COLOR[p.site.kind] }} />{p.site.zh}</span><small>{p.site.agency} · {p.site.year}</small></button>
           : <button key={`${p.feature.name}-${p.feature.lon}`} onClick={() => onSelect(p)}><span>{p.feature.zh || p.feature.name}</span><small>{TYPE_LABEL[p.feature.kind]} · {Math.round(p.feature.diameterKm)} km</small></button>)}
       </div>}
@@ -51,13 +55,47 @@ export function SurfaceLayersPanel({ body, state, onChange, names, onClose, onSe
         <Toggle label="着陆点与巡视器" hint={`${sites.length} 处`} checked={state.sites} onChange={v => onChange({ ...state, sites: v })} />
         {state.sites && SITE_ORDER.filter(k => siteCount(k) > 0).map(k => <Toggle key={k} label={SITE_KIND_LABEL[k]} hint={`${siteCount(k)}`} swatch={SITE_KIND_COLOR[k]} checked={state.siteKinds[k]} onChange={v => onChange({ ...state, siteKinds: { ...state.siteKinds, [k]: v } })} />)}
       </section>
+      <section>
+        <h4>轨道器（实时）</h4>
+        <Toggle label="轨道器位置与星下点轨迹" hint={orbiters.length ? `${orbiters.length} 台在线` : "载入中或暂无数据"} swatch="#ffb454" checked={state.orbiters} onChange={v => onChange({ ...state, orbiters: v })} />
+      </section>
       <p className="solar-surface-note">地名来源 USGS《行星命名表》（IAU）；着陆点据各任务公布的位置整理，精度约数百米到数公里。</p>
     </aside>
   );
 }
 
+const RADIUS_KM = { moon: 1737.4, mars: 3389.5 } as const;
+
+function OrbiterBody({ orbiter, body }: { orbiter: OrbiterTrack; body: SiteBody }) {
+  const [fix, setFix] = useState<OrbiterFix | null>(null);
+  useEffect(() => {
+    const tick = () => setFix(orbiterAt(orbiter.samples, Date.now(), RADIUS_KM[body]));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [orbiter, body]);
+  return (
+    <>
+      <dl>
+        <dt>机构</dt><dd>{orbiter.agency}</dd>
+        <dt>星下点</dt><dd>{fix ? formatLonLat(fix.lon, fix.lat) : "窗口外"}</dd>
+        <dt>距表面高度</dt><dd>{fix ? `${fix.altKm.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} km` : "—"}</dd>
+      </dl>
+      <p>位置为 JPL Horizons 星历计算值（每秒按本机时钟插值），不是实时遥测。橙色线是约两小时的星下点轨迹，抬到轨道高度绘制。</p>
+    </>
+  );
+}
+
 export function SurfaceFeatureCard({ picked, body, onClose }: { picked: PickedFeature; body: SiteBody; onClose: () => void }) {
   const planet = body === "moon" ? "月球" : "火星";
+  if (picked.type === "orbiter") {
+    return (
+      <aside className="solar-popover solar-surface-card" aria-label="轨道器详情">
+        <header><strong>{picked.orbiter.name}</strong><button onClick={onClose} aria-label="关闭详情">✕</button></header>
+        <OrbiterBody orbiter={picked.orbiter} body={body} />
+      </aside>
+    );
+  }
   return (
     <aside className="solar-popover solar-surface-card" aria-label="地貌与任务详情">
       <header><strong>{picked.type === "name" ? (picked.feature.zh || picked.feature.name) : picked.site.zh}</strong><button onClick={onClose} aria-label="关闭详情">✕</button></header>
