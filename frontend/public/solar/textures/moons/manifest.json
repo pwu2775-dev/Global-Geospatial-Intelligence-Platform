@@ -1,0 +1,86 @@
+{
+  "603": {
+    "file": "tethys.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "卡西尼 ISS 全球镶嵌 293 m",
+    "mosaic": "Tethys_Cassini_mosaic_global_293m.tif"
+  },
+  "606": {
+    "file": "titan.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "卡西尼 ISS 全球镶嵌 4 km（红外波段，透过大气）",
+    "mosaic": "Titan_ISS_P19658_Mosaic_Global_4km.tif"
+  },
+  "608": {
+    "file": "iapetus.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "卡西尼 + 旅行者 全球镶嵌 783 m",
+    "mosaic": "Iapetus_Cassini_Voyager_mosaic_global_783m.tif"
+  },
+  "501": {
+    "file": "io.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "伽利略 SSI + 旅行者 全球彩色镶嵌 1 km",
+    "mosaic": "Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif"
+  },
+  "502": {
+    "file": "europa.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "旅行者 + 伽利略 全球镶嵌 500 m",
+    "mosaic": "Europa_Voyager_GalileoSSI_global_mosaic_500m.tif"
+  },
+  "503": {
+    "file": "ganymede.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "旅行者 + 伽利略 全球镶嵌 1 km",
+    "mosaic": "Ganymede_Voyager_GalileoSSI_global_mosaic_1km.tif"
+  },
+  "504": {
+    "file": "callisto.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "旅行者 + 伽利略 全球镶嵌 1 km",
+    "mosaic": "Callisto_Voyager_GalileoSSI_global_mosaic_1km.tif"
+  },
+  "602": {
+    "file": "enceladus.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "卡西尼 ISS 全球镶嵌 100 m（高通滤波，对比增强）",
+    "mosaic": "Enceladus_Cassini_ISS_Global_Mosaic_100m_HPF.tif"
+  },
+  "604": {
+    "file": "dione.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "卡西尼 + 旅行者 全球镶嵌 154 m",
+    "mosaic": "Dione_Cassini_Voyager_mosaic_global_154m.tif"
+  },
+  "605": {
+    "file": "rhea.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "卡西尼 + 旅行者 全球镶嵌 417 m",
+    "mosaic": "Rhea_Cassini_Voyager_mosaic_global_417m.tif"
+  },
+  "801": {
+    "file": "triton.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "旅行者 2 号 彩色镶嵌 600 m",
+    "mosaic": "Triton_Voyager2_ClrMosaic_GlobalFill_600m.tif"
+  },
+  "901": {
+    "file": "charon.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "新视野号 全球镶嵌 300 m",
+    "mosaic": "Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif"
+  },
+  "999": {
+    "file": "pluto.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "新视野号 全球镶嵌 300 m",
+    "mosaic": "Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif"
+  },
+  "2000001": {
+    "file": "ceres.jpg",
+    "source": "USGS Astrogeology / NASA PDS",
+    "note": "黎明号 FC 全球镶嵌 20 ppd",
+    "mosaic": "Ceres_Dawn_FC_DLR_global_20ppd_Oct2015.tif"
+  }
+}
