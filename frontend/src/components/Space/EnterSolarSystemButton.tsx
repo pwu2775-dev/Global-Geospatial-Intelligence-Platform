@@ -10,7 +10,7 @@ import { Orbit } from "lucide-react";
 import { useEngineStore } from "../../store/engineStore";
 
 const LABEL = "太阳系探索";
-const TITLE = "切换到太阳系三维工作区：DE440 行星、约百个可定位卫星与小天体、15 台深空航天器（需本地 DE440 星历）";
+const TITLE = "切换到太阳系三维工作区：DE440 行星、约百个可定位卫星与小天体、16 台深空航天器（需本地 DE440 星历）";
 
 export type EnterSolarVariant = "sidebar" | "panel" | "toolbar" | "overlay";
 

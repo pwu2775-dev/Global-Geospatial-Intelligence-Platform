@@ -27,6 +27,7 @@ MODELS = {
     "sc_juice": "juice.gltf",
     "sc_europa_clipper": "europa_clipper.gltf",
     "sc_juno": "Juno.gltf",
+    "sc_roman_space_telescope": "roman.gltf",
 }
 
 

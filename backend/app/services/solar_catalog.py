@@ -178,6 +178,7 @@ SPACECRAFT: list[dict[str, Any]] = [
     _craft(-170, "詹姆斯·韦布望远镜", "JWST", "日地 L2", "红外空间望远镜，位于日地第二拉格朗日点附近。"),
     _craft(-121, "贝皮可伦坡号", "BepiColombo", "前往水星", "ESA/JAXA 水星探测任务。"),
     _craft(-144, "太阳轨道器", "Solar Orbiter", "日心轨道", "ESA 近距离拍摄太阳极区的探测器。"),
+    _craft(-211, "南希·格雷丝·罗曼太空望远镜", "Nancy Grace Roman Space Telescope", "日地 L2", "2026-08-30 发射的广角红外巡天望远镜，研究暗能量与系外行星。"),
     {"id": "cassini", "name": "卡西尼号", "en": "Cassini", "type": "spacecraft", "status": "任务结束 2017", "horizons_id": None, "note": "土星轨道器，终章坠入土星大气。"},
     {"id": "iss", "name": "国际空间站", "en": "ISS", "type": "spacecraft", "status": "近地轨道", "horizons_id": None, "note": "载人近地轨道平台，位置由项目 TLE 图层提供。"},
     {"id": "dart", "name": "DART 撞击器", "en": "DART", "type": "spacecraft", "status": "任务结束 2022", "horizons_id": None, "note": "成功改变 Dimorphos 轨道周期。"},

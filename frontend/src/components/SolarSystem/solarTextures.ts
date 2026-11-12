@@ -51,9 +51,10 @@ export const CRAFT_MODELS: Record<number, CraftModel> = {
   [-61]: model("juno.glb", "eyes", 18.5), [-98]: model("new_horizons.glb", "eyes", 3),
   [-255]: model("psyche.glb", "eyes", 24.7), [-49]: model("lucy.glb", "eyes", 15.6),
   [-28]: model("juice.glb", "eyes", 27), [-159]: model("europa_clipper.glb", "eyes", 30.5),
-  [-121]: model("bepicolombo.glb", "esa", 30, 1e-4), [-144]: model("solar_orbiter.glb", "esa", 18, 0.01),
+  [-121]: model("bepicolombo.glb", "esa", 30), [-144]: model("solar_orbiter.glb", "esa", 18),
+  [-211]: model("roman.glb", "eyes", 13.4),
 };
-export const craftModelUrl = (m: CraftModel) => `/solar/models/${m.file}?v=3`;
+export const craftModelUrl = (m: CraftModel) => `/solar/models/${m.file}?v=4`;
 /** 米 → 场景单位。 */
 export const metersToUnits = (m: number) => kmToUnits(m / 1000);
 

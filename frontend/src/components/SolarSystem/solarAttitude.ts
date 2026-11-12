@@ -23,6 +23,7 @@ export const ATTITUDE: Record<number, AttitudeSpec> = {
   [-98]: spec({ axis: [0, 1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "巡航段天线盘对准地球"),
   [-96]: spec({ axis: [0, 0, -1], to: "sun" }, { axis: [1, 0, 0], to: "earth" }, "热防护罩始终朝向太阳"),
   [-170]: spec({ axis: [0, -1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "遮阳板朝向太阳，望远镜背向太阳"),
+  [-211]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
   [-61]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [-1, 0, 0], to: "earth" }, "太阳能板面对准太阳"),
   [-255]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
   [-49]: spec({ axis: [0, 0, 1], to: "sun" }, { axis: [0, 1, 0], to: "earth" }, "太阳能板面对准太阳"),
