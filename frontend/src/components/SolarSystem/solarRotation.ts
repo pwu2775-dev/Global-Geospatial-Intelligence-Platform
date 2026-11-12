@@ -21,6 +21,14 @@ const POLES: Record<number, Pole> = {
 };
 export const hasBodyRotation = (id: number) => id in POLES;
 
+/** 天体北极在 ICRF 里的单位向量（IAU 极轴赤经赤纬）；未登记返回 null。 */
+export function bodyPole(id: number): [number, number, number] | null {
+  const p = POLES[id];
+  if (!p) return null;
+  const ra = (p.ra * Math.PI) / 180, dec = (p.dec * Math.PI) / 180;
+  return [Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)];
+}
+
 const RAD = Math.PI / 180;
 const J2000_MS = Date.UTC(2000, 0, 1, 12, 0, 0);
 

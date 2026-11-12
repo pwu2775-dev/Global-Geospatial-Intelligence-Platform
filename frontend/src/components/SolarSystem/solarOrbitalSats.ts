@@ -9,8 +9,9 @@ import {
   Material, Matrix4, PolylineCollection, VerticalOrigin, type Entity, type Viewer,
 } from "cesium";
 import { AU_KM } from "./solarKepler";
-import { hermiteState, parseTle, rangeOf, speedOf, tleState, type InertialSample, type StateVector, type TleBody, type Vec3 } from "./solarOrbitalMath";
+import { hermiteState, inclinationDeg, parseTle, rangeOf, speedOf, tleState, type InertialSample, type StateVector, type TleBody, type Vec3 } from "./solarOrbitalMath";
 import { CRAFT_MODELS, earthSatId, planetOrbiterId, registerEyesModel } from "./solarTextures";
+import { bodyPole } from "./solarRotation";
 
 const UNIT_KM = AU_KM / 100_000_000; // 一个场景单位 = 1.496 km
 export const SAT_KIND_COLOR: Record<string, string> = {
@@ -31,6 +32,8 @@ export interface OrbitalSat {
   parentName: string;
   source: string;
   periodMin: number;
+  /** TLE 平均轨道倾角（度，相对地球赤道）；轨道器没有则由状态向量即时计算（相对母星赤道）。 */
+  meanInclinationDeg?: number;
   /** 母星质心相对状态（ICRF，km、km/s）；窗口外 / 传播失败返回 null。 */
   state: (ms: number) => StateVector | null;
   hasModel: boolean;
@@ -47,7 +50,7 @@ export function satsFromEarthApi(items: EarthSatApi[]): OrbitalSat[] {
     const id = earthSatId(it.norad);
     registerEyesModel(id, it.model);
     out.push({ id, name: it.name, en: it.en, agency: it.agency, country: it.country, kind: it.kind, parentId: 399, parentName: "地球",
-      source: "Celestrak TLE · SGP4", periodMin: body.periodMin, state: ms => tleState(body, ms), hasModel: Boolean(it.model) });
+      source: "NORAD TLE · SGP4", periodMin: body.periodMin, meanInclinationDeg: body.inclinationDeg, state: ms => tleState(body, ms), hasModel: Boolean(it.model) });
   }
   return out;
 }
@@ -79,7 +82,7 @@ function dotUrl(): string {
   return (dotCache = c.toDataURL("image/png"));
 }
 
-export interface SatInfo { altKm: number; speedKmS: number; rangeKm: number }
+export interface SatInfo { altKm: number; speedKmS: number; rangeKm: number; inclinationDeg: number | null }
 export interface OrbitalSatsControl {
   positionOf(id: number): Cartesian3 | undefined;
   has(id: number): boolean;
@@ -229,7 +232,9 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       const st = states.get(id), sat = byId.get(id);
       if (!st || !sat) return undefined;
       const rangeKm = rangeOf(st.r);
-      return { altKm: rangeKm - (PARENT_RADIUS_KM[sat.parentId] ?? 0), speedKmS: speedOf(st.v as Vec3), rangeKm };
+      const pole = bodyPole(sat.parentId);
+      const incl = sat.meanInclinationDeg ?? (pole ? inclinationDeg(st, pole) : null);
+      return { altKm: rangeKm - (PARENT_RADIUS_KM[sat.parentId] ?? 0), speedKmS: speedOf(st.v as Vec3), rangeKm, inclinationDeg: incl };
     },
     frameOf(id) {
       refresh();

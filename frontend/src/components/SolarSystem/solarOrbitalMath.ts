@@ -39,13 +39,13 @@ const mulVec = (m: number[], v: Vec3): Vec3 => [
   m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
 ];
 
-export interface TleBody { satrec: SatRec; periodMin: number }
+export interface TleBody { satrec: SatRec; periodMin: number; inclinationDeg: number }
 
 export function parseTle(l1: string, l2: string): TleBody | null {
   try {
     const satrec = twoline2satrec(l1, l2);
     if (satrec.error || !(satrec.no > 0)) return null;
-    return { satrec, periodMin: (2 * Math.PI) / satrec.no };
+    return { satrec, periodMin: (2 * Math.PI) / satrec.no, inclinationDeg: (satrec.inclo * 180) / Math.PI };
   } catch { return null; }
 }
 
@@ -81,4 +81,14 @@ export function hermiteState(samples: InertialSample[], ms: number): StateVector
 }
 
 export const speedOf = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
+
+/** 瞬时轨道倾角（度）：轨道角动量 h = r × v 与参考极轴的夹角。 */
+export function inclinationDeg(state: StateVector, pole: Vec3): number | null {
+  const [x, y, z] = state.r, [vx, vy, vz] = state.v;
+  const h: Vec3 = [y * vz - z * vy, z * vx - x * vz, x * vy - y * vx];
+  const hn = Math.hypot(h[0], h[1], h[2]);
+  if (!(hn > 0)) return null;
+  const c = (h[0] * pole[0] + h[1] * pole[1] + h[2] * pole[2]) / hn;
+  return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
+}
 export const rangeOf = (r: Vec3) => Math.hypot(r[0], r[1], r[2]);

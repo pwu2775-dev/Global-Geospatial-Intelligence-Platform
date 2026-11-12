@@ -319,6 +319,48 @@ def catalog():
     return {**data, "note": "位置仅对带 DE440/Horizons 标识的目标可用；其余为目录条目，不提供编造坐标。"}
 
 
+# 绕行星运行的任务按行星取根数（日心根数对它们没有意义）：朱诺号绕木星。
+_ELEMENT_CENTER = {-61: (599, "木星")}
+
+
+@router.get("/spacecraft/{craft_id}/orbit-elements")
+async def spacecraft_orbit_elements(craft_id: int):
+    """航天器的日心瞬时轨道根数（Horizons ELEMENTS，黄道面参考）：倾角、偏心率、半长轴。
+    逃逸轨迹（旅行者等）偏心率 > 1，半长轴为负，原样给出。"""
+    if craft_id not in {c[0] for c in CRAFT}:
+        raise HTTPException(404, "未知航天器")
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    key = f"elements2:{craft_id}:{now:%Y%m%d%H}"
+    async with _lock_for(key):
+        cached = _cache_get(key, 6 * 3600)
+        if cached is not None:
+            return cached
+        center_id, center_name = _ELEMENT_CENTER.get(craft_id, (10, "太阳"))
+        params = {"format": "json", "COMMAND": f"'{craft_id}'", "CENTER": f"'500@{center_id}'", "EPHEM_TYPE": "ELEMENTS", "REF_PLANE": "'ECLIPTIC'",
+                  "START_TIME": f"'{now:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{now + timedelta(hours=2):%Y-%m-%d %H:%M}'", "STEP_SIZE": "'1h'", "CSV_FORMAT": "YES"}
+        row: list[str] | None = None
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers=_JPL_HEADERS) as client:
+            for attempt in range(3):
+                try:
+                    r = await client.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params)
+                    text = r.json().get("result", "")
+                    start, stop = text.find("$$SOE"), text.find("$$EOE")
+                    if start >= 0 and stop > start:
+                        row = [c.strip() for c in text[start + 5:stop].strip().splitlines()[0].split(",")]
+                        break
+                except (httpx.HTTPError, ValueError):
+                    pass
+                await asyncio.sleep(1.5 * (attempt + 1))
+        if row is None or len(row) < 14:
+            raise HTTPException(503, "该航天器的轨道根数暂不可用（JPL Horizons）")
+        try:
+            result = {"id": craft_id, "source": f"JPL Horizons（{center_name}心瞬时根数）", "ref_plane": f"黄道面（J2000），以{center_name}为中心", "center": center_name, "epoch": row[1].replace("A.D. ", ""),
+                      "eccentricity": float(row[2]), "inclination_deg": float(row[4]), "semi_major_axis_au": float(row[11]) / AU_KM}
+        except ValueError:
+            raise HTTPException(503, "该航天器的轨道根数暂不可用") from None
+        return _cache_put(key, result)
+
+
 @router.get("/bodies/{body_id}")
 def body_detail(body_id: str):
     return sc.body_detail(body_id)

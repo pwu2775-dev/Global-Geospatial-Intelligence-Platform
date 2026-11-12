@@ -63,8 +63,27 @@ export function useBodyDetail(bodyId: string | null) {
   return { detail, error, retry:()=>setRevision(n=>n+1) };
 }
 
+interface CraftElements { inclination_deg: number; eccentricity: number; ref_plane: string; source: string }
+
+/** 航天器（Horizons id）的瞬时轨道根数：倾角、偏心率；取不到时静默不显示。 */
+function useCraftElements(bodyId: string | null) {
+  const [elements, setElements] = useState<CraftElements | null>(null);
+  useEffect(() => {
+    setElements(null);
+    // 负的 Horizons id；行星周围卫星的合成 id（≤ -8000000）由卫星详情卡负责
+    if (!bodyId || !/^-\d+$/.test(bodyId) || Number(bodyId) <= -8_000_000 || Number(bodyId) === -100000) return;
+    const controller = new AbortController();
+    apiClient.get<CraftElements>(`/space/solar-system/spacecraft/${bodyId}/orbit-elements`, { signal: controller.signal, timeout: 45000 })
+      .then(r => { if (!controller.signal.aborted) setElements(r.data); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [bodyId]);
+  return elements;
+}
+
 export default function SolarDetailCard({ bodyId, onClose, onSurface, visualNote, units = "au", liveRange, onMeasure }: SolarDetailCardProps) {
   const { detail, error, retry } = useBodyDetail(bodyId);
+  const craftElements = useCraftElements(bodyId);
   const rows: string[] = [];
   if (detail) {
     const label = TYPE_LABEL[detail.type ?? ""] ?? null;
@@ -77,6 +96,15 @@ export default function SolarDetailCard({ bodyId, onClose, onSurface, visualNote
     if (detail.year_days) rows.push(`公转 ${detail.year_days.toLocaleString("zh-CN")} 天`);
     if (detail.period_years) rows.push(`公转周期约 ${detail.period_years} 年`);
     if (detail.moons) rows.push(`已知卫星 ${detail.moons} 颗`);
+    // 目录天体（卫星 / 矮行星 / 小行星 / 彗星）：来自 JPL 轨道根数
+    if (detail.elements && Number.isFinite(detail.elements.i)) {
+      const plane = detail.elements.frame === "ECLIPJ2000" ? "黄道面" : "ICRF 赤道面";
+      rows.push(`轨道倾角 ${detail.elements.i.toFixed(2)}°（相对${plane}）`);
+    }
+    if (craftElements) {
+      rows.push(`轨道倾角 ${craftElements.inclination_deg.toFixed(2)}°（相对${craftElements.ref_plane}）`);
+      rows.push(`偏心率 ${craftElements.eccentricity.toFixed(craftElements.eccentricity > 1 ? 3 : 4)}${craftElements.eccentricity > 1 ? "（逃逸轨迹）" : ""}`);
+    }
     if (detail.status) rows.push(`状态：${detail.status}`);
   }
   return (

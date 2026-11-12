@@ -530,7 +530,15 @@ useEffect(() => {
    }
   };
   onTick();
+  // ⚠️ 实体（含近景模型、卫星标记）是由 CesiumWidget 自己登记在 clock.onTick 上的 _onTick 里更新的（dataSourceDisplay.update）。
+  // 事件按登记顺序触发，我们后登记就会排在它后面：实体用的是上一帧的位置与缓存，而相机刚按新位置挪过——
+  // 模型和标记永远比相机慢一帧，近地卫星每帧位移几十个单位，相机离模型只有 0.1，模型就被挪到视野之外，一帧有一帧无地闪。
+  // 所以先摘下 widget 的监听，登记我们的，再把它加回去，保证帧起点工作先于实体更新。
+  const widget=v.cesiumWidget as unknown as object;
+  const widgetTick=(Object.getPrototypeOf(widget) as {_onTick?:(clock:unknown)=>void})._onTick;
+  if(widgetTick)v.clock.onTick.removeEventListener(widgetTick as never,widget);
   const remove=v.clock.onTick.addEventListener(onTick);
+  if(widgetTick)v.clock.onTick.addEventListener(widgetTick as never,widget);
   return () => {remove();};
  }, [mode]);
  // 全景贴图行星：九大天体在任何缩放下都是带真实贴图的球（放大到至少几像素），随太阳方向明暗、地球夜面灯光、大气辉光与土星环。

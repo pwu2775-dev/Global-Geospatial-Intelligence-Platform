@@ -33,11 +33,13 @@ export default function SolarSatCard({ sat, info, onClose, onSurface, onFocusPar
         <dl className="solar-detail-live">
           <div><dt>轨道高度</dt><dd>{Math.round(live.altKm).toLocaleString("zh-CN")} km</dd></div>
           <div><dt>轨道速度</dt><dd>{live.speedKmS.toFixed(2)} km/s</dd></div>
+          {live.inclinationDeg !== null && <div><dt>轨道倾角</dt><dd>{live.inclinationDeg.toFixed(2)}°</dd></div>}
         </dl>
       ) : <p className="solar-detail-note">当前模拟时刻没有可用的轨道数据（星历窗口外或 TLE 已过期）。</p>}
       <ul>
         <li>{SAT_KIND_LABEL[sat.kind] ?? sat.kind}</li>
         <li>绕 {sat.parentName} 运行，周期 {minutes(sat.periodMin)}</li>
+        <li>{sat.meanInclinationDeg !== undefined ? `轨道倾角取自两行根数（平均值），相对${sat.parentName}赤道面` : `轨道倾角为瞬时（吻切）值，相对${sat.parentName}赤道面，随摄动缓慢变化`}</li>
         <li>机构：{sat.agency}{sat.country ? `（${sat.country}）` : ""}</li>
       </ul>
       <footer>{sat.source}{sat.hasModel ? " · 模型 Courtesy NASA/JPL-Caltech" : ""}</footer>

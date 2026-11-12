@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hermiteState, parseTle, precessionToJ2000, rangeOf, speedOf, tleState, type InertialSample } from "./solarOrbitalMath";
+import { hermiteState, inclinationDeg, parseTle, precessionToJ2000, rangeOf, speedOf, tleState, type InertialSample } from "./solarOrbitalMath";
 
 const J2000_MS = Date.UTC(2000, 0, 1, 12, 0, 0);
 
@@ -50,4 +50,25 @@ describe("TLE → SGP4 → ICRF", () => {
     expect(speedOf(s.v)).toBeGreaterThan(7.5);
   });
   it("损坏的 TLE 返回 null", () => expect(parseTle("bad", "line")).toBeNull());
+});
+
+describe("轨道倾角", () => {
+  const circular = (incDeg: number) => {
+    const i = (incDeg * Math.PI) / 180, R = 7000, v = 7.5;
+    return { r: [R, 0, 0] as [number, number, number], v: [0, v * Math.cos(i), v * Math.sin(i)] as [number, number, number] };
+  };
+  it("赤道轨道 0°、极轨 90°、倾斜轨道还原输入", () => {
+    const pole: [number, number, number] = [0, 0, 1];
+    expect(inclinationDeg(circular(0), pole)).toBeCloseTo(0, 6);
+    expect(inclinationDeg(circular(90), pole)).toBeCloseTo(90, 6);
+    expect(inclinationDeg(circular(51.64), pole)).toBeCloseTo(51.64, 6);
+    expect(inclinationDeg(circular(98), pole)).toBeCloseTo(98, 6); // 逆行轨道 > 90°
+  });
+  it("速度为零时无法定义", () => {
+    expect(inclinationDeg({ r: [7000, 0, 0], v: [0, 0, 0] }, [0, 0, 1])).toBeNull();
+  });
+  it("国际空间站 TLE 的平均倾角约 51.6°", () => {
+    const body = parseTle("1 25544U 98067A   26316.17460339  .00008107  00000+0  15334-3 0  9995", "2 25544  51.6324 287.7668 0007312  16.4277 343.6947 15.49327857594697")!;
+    expect(body.inclinationDeg).toBeCloseTo(51.6324, 3);
+  });
 });
