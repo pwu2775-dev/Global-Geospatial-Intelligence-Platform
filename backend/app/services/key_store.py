@@ -662,18 +662,28 @@ async def _test_qweather(v: dict) -> tuple[bool, str]:
     return False, f"和风 code={payload.get('code') or response.status_code}（检查 Host / 凭据 / 额度）"
 
 
+_SAS_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+           "Chrome/141.0.0.0 Safari/537.36")
+
+
 async def _test_sasclouds(v: dict) -> tuple[bool, str]:
     token = (v.get("token") or "").strip()
     if not token:
         return False, "令牌不能为空"
-    r = await _get("https://www.sasclouds.com/api/sateorbit/v2/satorbit/config", headers={**_UA, "token": token})
+    page = "https://www.sasclouds.com/chinese/orbitalPredict/"
+    headers = {"User-Agent": _SAS_UA, "Accept": "application/json, text/plain, */*",
+               "Referer": page, "Origin": "https://www.sasclouds.com", "token": token}
+    # 平台前置华为云 WAF：简短 UA 或没有 WAF cookie 会被 403；先访问页面拿 cookie 再带令牌请求
+    async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=True) as c:
+        await c.get(page)
+        r = await c.get("https://www.sasclouds.com/api/sateorbit/v2/satorbit/config")
     try:
         payload = r.json()
     except ValueError:
         return False, f"HTTP {r.status_code}：返回非 JSON（可能被平台防火墙拦截）"
     if r.status_code == 200 and payload.get("code") == 0:
-        return True, "正常"
-    return False, f"平台返回：{str(payload.get('message') or r.status_code)[:60]}"
+        return True, f"正常（卫星目录 {len(payload.get('data') or [])} 项）"
+    return False, f"平台返回：{str(payload.get('message') or r.status_code)[:60]}（令牌可能已被新的登录作废）"
 
 
 TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
