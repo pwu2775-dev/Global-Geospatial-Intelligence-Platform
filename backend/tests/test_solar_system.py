@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 from fastapi import HTTPException
@@ -167,3 +167,36 @@ def test_earth_sat_catalog_has_no_navigation_constellations():
 def test_coverage_limit_clamps_window_end():
     from app.api.v1.solar_system import _coverage_limit
     assert _coverage_limit('No ephemeris for target "SOHO (spacecraft)" after A.D. 2026-DEC-14 23:50:00.0000 UT', "after") == datetime(2026, 12, 14, tzinfo=timezone.utc)
+
+
+def test_coverage_edge_keeps_time_of_day():
+    from app.api.v1.solar_system import _coverage_edge
+    text = 'No ephemeris for target "James Webb Space Telescope (spacecraft)" prior to A.D. 2021-DEC-25 13:01:09.1837 TDB'
+    assert _coverage_edge(text, "prior to") == datetime(2021, 12, 25, 13, 1, tzinfo=timezone.utc)
+    assert _coverage_edge("无关文本", "prior to") is None
+
+
+def test_horizons_window_clamps_start_to_coverage_and_returns_actual_start():
+    import asyncio
+    from app.api.v1.solar_system import _horizons_window
+
+    refusal = {"signature": {"version": "1.2"}, "result": 'No ephemeris for target "JWST (spacecraft)" prior to A.D. 2021-DEC-25 13:01:09.1837 TDB'}
+    ok = {"signature": {"version": "1.2"}, "result": "$$SOE\nX = 1.5E+08 Y = 0.0E+00 Z = 0.0E+00\nX = 1.6E+08 Y = 1.0E+06 Z = 0.0E+00\n$$EOE"}
+    calls: list[dict] = []
+
+    class FakeResponse:
+        def __init__(self, payload): self._p = payload
+        def raise_for_status(self): pass
+        def json(self): return self._p
+
+    class FakeClient:
+        async def get(self, _url, params):
+            calls.append(params)
+            return FakeResponse(refusal if len(calls) == 1 else ok)
+
+    start = datetime(2021, 12, 15, tzinfo=timezone.utc)
+    points, actual_start = asyncio.run(_horizons_window(FakeClient(), -170, start, start + timedelta(days=75)))
+    assert len(points) == 2
+    assert actual_start == datetime(2021, 12, 25, 13, 3, tzinfo=timezone.utc)  # 覆盖起点 13:01 + 2 分钟余量
+    assert calls[1]["START_TIME"] == "'2021-12-25 13:03'"
+    assert calls[0]["START_TIME"] == "'2021-12-15 00:00'"

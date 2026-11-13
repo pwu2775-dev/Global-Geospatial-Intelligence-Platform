@@ -260,6 +260,14 @@ def _coverage_limit(text: str, which: str) -> datetime | None:
     return datetime(int(m.group(1)), _MONTHS[m.group(2)], int(m.group(3)), tzinfo=timezone.utc)
 
 
+def _coverage_edge(text: str, which: str) -> datetime | None:
+    """同 _coverage_limit，但保留时分（JWST 这类任务的星历从发射当天某一分钟才开始）；TDB 与 UT 差约 69 秒，调用方再留余量。"""
+    m = re.search(rf"No ephemeris for target[^\n]*{which} A\.D\. (\d{{4}})-([A-Z]{{3}})-(\d{{2}})(?: (\d{{2}}):(\d{{2}}))?", text)
+    if not m:
+        return None
+    return datetime(int(m.group(1)), _MONTHS[m.group(2)], int(m.group(3)), int(m.group(4) or 0), int(m.group(5) or 0), tzinfo=timezone.utc)
+
+
 @router.get("/spacecraft/{craft_id}/route")
 async def spacecraft_route(craft_id: int):
     plan = ROUTE_PLAN.get(craft_id)
@@ -446,9 +454,10 @@ def tracks(at: datetime = Query(...), ids: str = Query("199,399,499,699"), days:
     return {"time": at.isoformat(), "source": "JPL DE440（本地计算后写盘缓存）", "tracks": result}
 
 
-async def _horizons_window(client: httpx.AsyncClient, craft_id: int, start: datetime, stop: datetime, step_days: int = 1) -> list[list[float]]:
-    """取一段真实 Horizons 矢量（用于写盘缓存 + 前端插值）。"""
-    for _attempt in range(2):
+async def _horizons_window(client: httpx.AsyncClient, craft_id: int, start: datetime, stop: datetime, step_days: int = 1) -> tuple[list[list[float]], datetime]:
+    """取一段真实 Horizons 矢量（用于写盘缓存 + 前端插值）。返回 (采样点, 实际起点)：
+    窗口越过星历覆盖边界时会把起点 / 终点收进覆盖范围，调用方必须按「实际起点」做插值。"""
+    for _attempt in range(3):
         params = {"format": "json", "COMMAND": f"'{craft_id}'", "EPHEM_TYPE": "'VECTORS'",
                   "CENTER": "'500@10'", "START_TIME": f"'{start:%Y-%m-%d %H:%M}'",
                   "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step_days}d'",
@@ -466,12 +475,17 @@ async def _horizons_window(client: httpx.AsyncClient, craft_id: int, start: date
         if after and after < stop:
             stop = after - timedelta(days=1)
             continue
+        # 窗口早于星历起点（如发射后头一个月的窗口 / 刚发射的任务）：把起点推到覆盖开始后，再取一次。
+        prior = _coverage_edge(text, "prior to")
+        if prior and prior > start:
+            start = prior + timedelta(minutes=2)
+            continue
         raise ValueError("no ephemeris")
     section = text.split("$$SOE", 1)[1].split("$$EOE", 1)[0]
     vectors = re.findall(r"X\s*=\s*([+\-\d.E]+)\s+Y\s*=\s*([+\-\d.E]+)\s+Z\s*=\s*([+\-\d.E]+)", section)
     if len(vectors) < 2:
         raise ValueError("missing trajectory")
-    return [[float(v) / AU_KM for v in xyz] for xyz in vectors]
+    return [[float(v) / AU_KM for v in xyz] for xyz in vectors], start
 
 
 @router.get("/spacecraft-positions")
@@ -521,9 +535,10 @@ async def spacecraft_positions(at: datetime = Query(...)):
                 if pts is None:
                     async with gate:
                         pts = None
+                        track_start = window_start
                         for attempt in range(3):  # Horizons 偶发 503：退避重试，免得一次失败让该任务整月（30 分钟负缓存）消失
                             try:
-                                pts = await _horizons_window(client, craft_id, window_start, window_stop, step_days)
+                                pts, track_start = await _horizons_window(client, craft_id, window_start, window_stop, step_days)
                                 break
                             except (httpx.HTTPError, ValueError, IndexError, TypeError):
                                 await asyncio.sleep(1.5 * (attempt + 1))
@@ -532,9 +547,12 @@ async def spacecraft_positions(at: datetime = Query(...)):
                             result[str(craft_id)] = {"id": craft_id, "name": name, "available": False,
                                                      "reason": "该时段无可用星历"}
                             return
-                    sc.cache_trajectory(key, {"id": craft_id, "name": name, "start": window_start.isoformat(),
+                    sc.cache_trajectory(key, {"id": craft_id, "name": name, "start": track_start.isoformat(),
                                               "step_days": step_days, "points_au": pts, "source": "JPL Horizons"})
-                pos = sc.interpolate_track(pts, window_start, step_days, at)
+                    cached_start = track_start
+                else:
+                    cached_start = datetime.fromisoformat(cached["start"]).astimezone(timezone.utc) if cached.get("start") else window_start
+                pos = sc.interpolate_track(pts, cached_start, step_days, at)
                 result[str(craft_id)] = {"id": craft_id, "name": name, "available": pos is not None,
                                          "position_au": pos, "source": "JPL Horizons（本地缓存插值）"}
 
