@@ -263,31 +263,41 @@ const CM_SCAN_BASE_Z = -43.6;          // 扫描模型里防热底的 z（厘米
 const CM_SCAN_TOP_Z = -317.7;          // 扫描模型里舱顶对接通道的 z（厘米）
 const LM_TOP_Y = 5.12;                 // 登月舱模型的对接口（模型 +Y 最高处）
 const LM_SCALE = 1.87;                 // 登月舱模型 → 组合体单位（登月舱高约 7 m）
-const STACK_PIVOT: V3 = [-1.8, AXIS_C[1], AXIS_C[2]];
+// 「阿波罗-联盟号」模型的服务舱偏矮胖（长径比约 1.2，真实服务舱长 7.5 m、直径 3.9 m，约 1.9），显得发动机喷管特别大。
+// 拼装时把服务舱筒身沿轴向拉长到真实比例，喷管不拉伸、只随筒身底部平移。
+const SM_TOP_X = -3.7, SM_BASE_X = -9.6, SM_STRETCH = 1.5;
+export function stretchServiceModuleX(x: number): number {
+  if (x >= SM_BASE_X) return SM_TOP_X + (x - SM_TOP_X) * SM_STRETCH;
+  return SM_TOP_X + (SM_BASE_X - SM_TOP_X) * SM_STRETCH + (x - SM_BASE_X);
+}
+const STACK_PIVOT: V3 = [-3.0, AXIS_C[1], AXIS_C[2]];
 
 /**
  * 把三份官方模型拼成「对接组合体」：服务舱（阿波罗-联盟号模型的服务舱部分，已挖掉破损侧板）、指令舱（史密森尼对
  * 阿波罗 11 号「哥伦比亚」号的扫描，取等高截面线）、登月舱（NASA 3D Resources）。纯函数，便于测试。
  */
 export function composeApolloStack(sm: Wire, cm: Wire, lm: Wire): Wire {
-  const points: number[] = [], lines: number[] = [];
-  const add = (wire: Wire, map: (x: number, y: number, z: number) => V3) => {
+  const points: number[] = [], lines: number[] = [], sil: number[] = [];
+  // map 同时给出点与法线的变换（法线只做旋转）；轮廓边的端点索引随顶点偏移，法线换到组合体坐标
+  const add = (wire: Wire, map: (x: number, y: number, z: number) => V3, rot: (x: number, y: number, z: number) => V3) => {
     const base = points.length / 3;
     for (let i = 0; i < wire.points.length; i += 3) points.push(...map(wire.points[i] / wire.scale, wire.points[i + 1] / wire.scale, wire.points[i + 2] / wire.scale));
     for (const v of wire.lines) lines.push(v + base);
+    const s = wire.sil ?? [];
+    for (let k = 0; k + 7 < s.length; k += 8) sil.push(s[k] + base, s[k + 1] + base, ...rot(s[k + 2], s[k + 3], s[k + 4]), ...rot(s[k + 5], s[k + 6], s[k + 7]));
   };
-  add(sm, (x, y, z) => [x, y, z]);
-  add(cm, (x, y, z) => [CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - z), AXIS_C[1] + CM_PER_CM * x, AXIS_C[2] + CM_PER_CM * y]);
+  add(sm, (x, y, z) => [stretchServiceModuleX(x), y, z], (x, y, z) => [x, y, z]);
+  add(cm, (x, y, z) => [CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - z), AXIS_C[1] + CM_PER_CM * x, AXIS_C[2] + CM_PER_CM * y], (x, y, z) => [-z, x, y]);
   const dockX = CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - CM_SCAN_TOP_Z);
-  add(lm, (x, y, z) => [dockX + LM_SCALE * (LM_TOP_Y - y), AXIS_C[1] + LM_SCALE * z, AXIS_C[2] + LM_SCALE * x]);
-  return { scale: 1, points, lines, damage: sm.damage ?? [], sil: sm.sil ?? [] };
+  add(lm, (x, y, z) => [dockX + LM_SCALE * (LM_TOP_Y - y), AXIS_C[1] + LM_SCALE * z, AXIS_C[2] + LM_SCALE * x], (x, y, z) => [-y, z, x]);
+  return { scale: 1, points, lines, damage: sm.damage ?? [], sil };
 }
 
 /**
- * 组合体姿态：镜头在后方，舱头（登月舱一端）朝左前方的地球、伸向屏幕深处；服务舱尾部离镜头最近。
+ * 组合体姿态：几乎正侧面（视线与长轴接近垂直，只偏约 9°），镜头在较远处（长焦、透视轻），舱头（登月舱一端）朝左边的地球。
  * 绕长轴预先转 150°，让被炸掉的那块侧板（服务舱模型的 250°–310° 扇区）正对镜头；再叠一点缓慢摆动。
  */
-export const APOLLO_AXIS: V3 = norm([-0.86, 0.08, 0.5]);
+export const APOLLO_AXIS: V3 = norm([-0.985, 0.08, 0.15]);
 const APOLLO_ROLL = (150 * Math.PI) / 180;
 export function apolloBasis(time: number): Basis {
   const x = APOLLO_AXIS, up: V3 = [0, 1, 0], k = dot(up, x);
@@ -378,7 +388,7 @@ export function drawApollo(canvas: HTMLCanvasElement, stack: Wire | null, state:
   if (!stack) return;
 
   // ── 对接组合体：服务舱尾部离镜头最近；破损侧板描成琥珀色 ──
-  const place: Placement = { basis: apolloBasis(time), pivot: STACK_PIVOT, size: 0.115, depth: 3.1 };
+  const place: Placement = { basis: apolloBasis(time), pivot: STACK_PIVOT, size: 0.23, depth: 7.5 };
   const screen = projectWire(f, stack, place);
   strokeLines(ctx, screen, stack.lines, [
     [0.3, 99, "rgba(110,160,210,0.34)", 0.55, 0],

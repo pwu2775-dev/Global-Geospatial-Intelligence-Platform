@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APOLLO_AXIS, CASSINI_V, apolloBasis, basisFrom, cassiniBasis, composeApolloStack, type Basis, type V3, type Wire } from "./heroScenes";
+import { APOLLO_AXIS, CASSINI_V, stretchServiceModuleX, apolloBasis, basisFrom, cassiniBasis, composeApolloStack, type Basis, type V3, type Wire } from "./heroScenes";
 import smWire from "./apolloSmWire.json";
 import cmWire from "./apolloCmWire.json";
 import lmWire from "./lunarModuleWire.json";
@@ -50,5 +50,13 @@ describe("官方模型拼成的阿波罗对接组合体", () => {
     for (let i = nSm; i < nSm + nCm; i++) r = Math.max(r, Math.hypot(stack.points[i * 3 + 1] - 0.25, stack.points[i * 3 + 2] + 0.03));
     expect(r).toBeGreaterThan(2.3);
     expect(r).toBeLessThan(2.8);
+  });
+});
+
+describe("服务舱按真实长径比拉长", () => {
+  it("顶端不动、筒身拉长 1.5 倍，喷管只平移不拉伸", () => {
+    expect(stretchServiceModuleX(-3.7)).toBeCloseTo(-3.7, 6);
+    expect(stretchServiceModuleX(-9.6) - stretchServiceModuleX(-3.7)).toBeCloseTo(-5.9 * 1.5, 6);
+    expect(stretchServiceModuleX(-12.26) - stretchServiceModuleX(-9.6)).toBeCloseTo(-2.66, 6);
   });
 });
