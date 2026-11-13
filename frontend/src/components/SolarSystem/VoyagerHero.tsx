@@ -222,6 +222,8 @@ const SOURCES = [
   { id: "jpl", name: "NASA/JPL-Caltech", href: "https://www.jpl.nasa.gov/", logo: "/solar/logos/jpl.svg", note: "Solar System Dynamics 组：DE440、Horizons、SBDB、CNEOS；NASA Eyes 由 JPL VTAD 制作" },
   { id: "esa", name: "ESA", href: "https://www.esa.int/", logo: "/solar/logos/esa.svg", note: "SciFleet 官方模型：贝皮可伦坡号、太阳轨道器（Blender 重建完整 PBR 材质）" },
   { id: "usgs", name: "USGS", href: "https://www.usgs.gov/", logo: "/solar/logos/usgs.svg", note: "Astrogeology 行星地质中心：卫星 / 矮行星全球镶嵌贴图、月球与火星 IAU 地名（行星命名表）" },
+  // 没有官方矢量 logo 的来源只用文字标签，不仿制标识
+  { id: "norad", name: "NORAD TLE", href: "https://celestrak.org/", logo: "", note: "地球轨道 76 个主要平台的公开两行根数（与 CelesTrak 同源，经 tle.ivanstanojevic.me 取得）：国际空间站、中国空间站与高分 / 资源 / 海洋 / 风云 / 陆地探测系列、日本 ALOS / GCOM / GOSAT / 向日葵、欧洲、印度与俄罗斯平台；SGP4 传播，精度约公里级，非实时遥测。中国与日本平台无开放授权三维模型，以默认标记显示" },
 ] as const;
 
 export function SourceStrip() {
@@ -234,7 +236,7 @@ export function SourceStrip() {
             <a href={s.href} target="_blank" rel="noreferrer" title={`${s.name}：${s.note}（打开官方首页）`} className={`voyager-source is-${s.id}`}>
               {s.id === "nasa"
                 ? <span className="nasa-meatball" role="img" aria-label="NASA" dangerouslySetInnerHTML={{ __html: NASA_ANIMATED }} />
-                : <img src={s.logo} alt={s.name} draggable={false} />}
+                : s.logo ? <img src={s.logo} alt={s.name} draggable={false} /> : <span className="voyager-source-text">{s.name}</span>}
             </a>
           </li>
         ))}

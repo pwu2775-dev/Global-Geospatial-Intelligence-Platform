@@ -782,6 +782,7 @@
 .voyager-source.is-jpl img, .voyager-source.is-esa img, .voyager-source.is-usgs img { filter: brightness(0) invert(1); }
 .voyager-source.is-jpl { height: 22px; }
 .voyager-source.is-esa { height: 18px; }
+.voyager-source-text { font: 600 11px var(--solar-mono); letter-spacing: .14em; color: #cfd9e6; white-space: nowrap; }
 .voyager-source:hover, .voyager-source:focus-visible { opacity: 1; transform: translateY(-1px); filter: drop-shadow(0 0 8px rgba(140, 190, 255, .5)); }
 /* NASA 动态标志：仿 NASA 直播开场——短弧沿倾斜轨道椭圆逆时针绕球一圈后短暂停顿（核对自 NASA YouTube 直播录屏）。 */
 .nasa-orbit-anim ellipse { animation: nasa-orbit-sweep 2.6s cubic-bezier(.35, .05, .55, .95) infinite; }
