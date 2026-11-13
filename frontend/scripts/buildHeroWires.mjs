@@ -2,7 +2,7 @@
  * 目录页动态画面的矢量线框：从官方 glTF / GLB 模型离线提取折痕边，输出成随代码发布的 JSON。
  *
  * 用法（在 frontend/ 下）：
- *   node scripts/buildHeroWires.mjs <模型.gltf|.glb> <输出.json> [--angle 22] [--max 12000] [--skip 名称,名称] [--source "来源说明"]
+ *   node scripts/buildHeroWires.mjs <模型.gltf|.glb> <输出.json> [--angle 22] [--max 12000] [--skip 名称,名称] [--min-part 0.06] [--clip "x<-0.3"] [--cut "x0,x1,θ0,θ1,cy,cz,rmin"] [--units 100] [--sil-min 0.02] [--source "来源说明"]
  *
  * 来源：
  *   卡西尼号  https://eyes.nasa.gov/assets/static/models/sc_cassini/Cassini.gltf （+ cassini.bin；NASA/JPL-Caltech）
@@ -127,6 +127,41 @@ for (const { positions, indices } of all) {
     if (a !== b && b !== c && a !== c) tris.push(a, b, c);
   }
 }
+// --clip "x<-0.3"：只保留重心满足条件的三角形（从一整块网格里切出某个部件，如阿波罗-联盟号模型里的阿波罗）
+const centroid = (f, k) => (verts[tris[f] * 3 + k] + verts[tris[f + 1] * 3 + k] + verts[tris[f + 2] * 3 + k]) / 3;
+const clip = opt("clip", "");
+if (clip) {
+  const m = /^([xyz])([<>])(-?[\d.]+)$/.exec(clip.replace(/\s/g, ""));
+  if (!m) throw new Error(`--clip 格式应为 x<-0.3，收到 ${clip}`);
+  const axis = "xyz".indexOf(m[1]), limit = Number(m[3]), below = m[2] === "<";
+  const kept = [];
+  for (let f = 0; f < tris.length; f += 3) { const c = centroid(f, axis); if (below ? c < limit : c > limit) kept.push(tris[f], tris[f + 1], tris[f + 2]); }
+  console.log(`--clip ${clip}：${tris.length / 3} → ${kept.length / 3} 个三角形`);
+  tris.length = 0; tris.push(...kept);
+}
+// --cut "x0,x1,θ0,θ1,cy,cz,rmin"：沿 x 轴的圆柱上挖掉一块蒙皮（θ = atan2(z−cz, y−cy)，度），模拟被炸飞的面板；
+// 挖出来的洞口边缘单独输出为 damage，前端用警示色描。
+const damageKeys = new Set();
+const cut = opt("cut", "");
+if (cut) {
+  const [x0, x1, t0, t1, cy, cz, rmin] = cut.split(",").map(Number);
+  const before = new Map();
+  const edgeKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+  for (let f = 0; f < tris.length; f += 3) for (let k = 0; k < 3; k++) { const key = edgeKey(tris[f + k], tris[f + (k + 1) % 3]); before.set(key, (before.get(key) ?? 0) + 1); }
+  const kept = [];
+  let removed = 0;
+  for (let f = 0; f < tris.length; f += 3) {
+    const x = centroid(f, 0), y = centroid(f, 1) - cy, z = centroid(f, 2) - cz;
+    const theta = ((Math.atan2(z, y) * 180) / Math.PI + 360) % 360, r = Math.hypot(y, z);
+    if (x > x0 && x < x1 && r > rmin && theta > t0 && theta < t1) { removed++; continue; }
+    kept.push(tris[f], tris[f + 1], tris[f + 2]);
+  }
+  const after = new Map();
+  for (let f = 0; f < kept.length; f += 3) for (let k = 0; k < 3; k++) { const key = edgeKey(kept[f + k], kept[f + (k + 1) % 3]); after.set(key, (after.get(key) ?? 0) + 1); }
+  for (const [key, n] of after) if (n < (before.get(key) ?? n)) damageKeys.add(key);
+  console.log(`--cut ${cut}：挖掉 ${removed} 个三角形，洞口边 ${damageKeys.size} 条`);
+  tris.length = 0; tris.push(...kept);
+}
 
 // ── 折痕边：只有一个面的边界边，或相邻面法线夹角 ≥ ANGLE ──
 const edges = new Map();
@@ -147,6 +182,7 @@ for (let f = 0; f < tris.length; f += 3) {
   }
 }
 const cosLimit = Math.cos(ANGLE * Math.PI / 180);
+const SIL_MIN = Number(opt("sil-min", 0)), silhouettes = [];
 let keep = [];
 for (const e of edges.values()) {
   let crease = e.normals.length === 1;
@@ -155,16 +191,43 @@ for (const e of edges.values()) {
     const d = Math.abs(e.normals[i][0] * e.normals[j][0] + e.normals[i][1] * e.normals[j][1] + e.normals[i][2] * e.normals[j][2]);
     if (d < cosLimit) { crease = true; break; }
   }
-  if (crease) keep.push({ ...e, len: Math.hypot(verts[e.a * 3] - verts[e.b * 3], verts[e.a * 3 + 1] - verts[e.b * 3 + 1], verts[e.a * 3 + 2] - verts[e.b * 3 + 2]) });
+  if (damageKeys.has(`${e.a}_${e.b}`)) { crease = true; e.damage = true; }
+  const len = Math.hypot(verts[e.a * 3] - verts[e.b * 3], verts[e.a * 3 + 1] - verts[e.b * 3 + 1], verts[e.a * 3 + 2] - verts[e.b * 3 + 2]);
+  if (crease) keep.push({ ...e, len });
+  // 光滑曲面（圆柱、圆锥）没有折痕，只能在运行时按视线画轮廓：保留两侧面法线，前端判断「一面朝向、一面背向」即为轮廓边
+  else if (SIL_MIN > 0 && e.normals.length === 2 && len >= SIL_MIN * extent) silhouettes.push({ ...e, len });
+}
+// 去掉悬空的小零件（贴花、铆钉、离散的小面片）：按连通分量的包围盒对角线过滤，否则线框周围会飘着一圈碎屑
+const MIN_PART = Number(opt("min-part", 0));
+if (MIN_PART > 0) {
+  const parent = new Map();
+  const find = v => { let r = v; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(v) !== r) { const n = parent.get(v); parent.set(v, r); v = n; } return r; };
+  for (const e of keep) { for (const v of [e.a, e.b]) if (!parent.has(v)) parent.set(v, v); parent.set(find(e.a), find(e.b)); }
+  const box = new Map();
+  for (const v of parent.keys()) {
+    const r = find(v); let b = box.get(r);
+    if (!b) { b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; box.set(r, b); }
+    for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], verts[v * 3 + k]); b[3 + k] = Math.max(b[3 + k], verts[v * 3 + k]); }
+  }
+  const before = keep.length;
+  keep = keep.filter(e => { if (e.damage) return true; const b = box.get(find(e.a)); return Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) >= MIN_PART * extent; });
+  console.log(`去掉悬空小零件：${before} → ${keep.length} 条边`);
 }
 const total = keep.length;
-if (keep.length > MAX) keep = keep.sort((x, y) => y.len - x.len).slice(0, MAX); // 超出预算时丢最短的碎边
+if (keep.length > MAX) keep = keep.sort((x, y) => (y.damage ? 1e9 : y.len) - (x.damage ? 1e9 : x.len)).slice(0, MAX); // 超出预算时丢最短的碎边
 
 // ── 重新编号、归一化输出 ──
-const remap = new Map(), points = [], lines = [];
-const id = i => { let n = remap.get(i); if (n === undefined) { n = points.length / 3; remap.set(i, n); for (let k = 0; k < 3; k++) points.push(Math.round((verts[i * 3 + k] - center[k]) / extent * SCALE)); } return n; };
-for (const e of keep) lines.push(id(e.a), id(e.b));
-writeFileSync(output, JSON.stringify({ source: SOURCE, scale: SCALE, points, lines, soft: [] }));
+// --units 100：不居中、不归一化，按原始单位 × units 取整输出（多个部件要在前端按真实尺寸拼装时用）
+const UNITS = Number(opt("units", 0));
+const outScale = UNITS > 0 ? UNITS : SCALE;
+const remap = new Map(), points = [], lines = [], damage = [];
+const id = i => { let n = remap.get(i); if (n === undefined) { n = points.length / 3; remap.set(i, n); for (let k = 0; k < 3; k++) points.push(UNITS > 0 ? Math.round(verts[i * 3 + k] * UNITS) : Math.round((verts[i * 3 + k] - center[k]) / extent * SCALE)); } return n; };
+for (const e of keep) (e.damage ? damage : lines).push(id(e.a), id(e.b));
+// sil：[端点 a, 端点 b, 法线 1（×127 取整）, 法线 2]×N
+const sil = [];
+for (const e of silhouettes) sil.push(id(e.a), id(e.b), ...e.normals[0].map(v => Math.round(v * 127)), ...e.normals[1].map(v => Math.round(v * 127)));
+if (SIL_MIN > 0) console.log(`轮廓候选边 ${silhouettes.length} 条`);
+writeFileSync(output, JSON.stringify({ source: SOURCE, scale: outScale, points, lines, soft: [], ...(damage.length ? { damage } : {}), ...(sil.length ? { sil } : {}) }));
 console.log(report.join("\n"));
 console.log(`整体范围 x[${lo[0].toFixed(2)},${hi[0].toFixed(2)}] y[${lo[1].toFixed(2)},${hi[1].toFixed(2)}] z[${lo[2].toFixed(2)},${hi[2].toFixed(2)}]，最长边 ${extent.toFixed(2)}`);
 console.log(`三角形 ${tris.length / 3}，折痕边 ${total} → 保留 ${keep.length}，顶点 ${points.length / 3}，输出 ${output}`);

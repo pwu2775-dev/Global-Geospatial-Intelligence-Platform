@@ -14,7 +14,7 @@ import apiClient from "../../api/client";
 import type { CraftPosition, Snapshot } from "./solarTypes";
 // NASA 标志（维基共享资源矢量，已检查无脚本）以内联 SVG 渲染，才能单独驱动红色「矢量」丝带的旋转动画。
 import nasaSvg from "./nasaMeatball.svg?raw";
-import { drawApollo, drawCassini, makeApolloState, makeStreaks, type Wire as SceneWire } from "./heroScenes";
+import { composeApolloStack, drawApollo, drawCassini, makeApolloState, makeCassiniState, type Wire as SceneWire } from "./heroScenes";
 import { useStoredState } from "./solarPrefs";
 import { SOLAR_STORIES, type SolarStory } from "./solarStories";
 
@@ -286,17 +286,19 @@ export default function VoyagerHero({ active, onLocate, onStory }: { active: boo
     const failSilently = () => { /* 线框缺失时仍显示背景与读数 */ };
     if (scene.id === "voyager") void import("./voyagerWire.json").then(mod => { if (alive) wire = markBoom((mod.default ?? mod) as unknown as Wire); }).catch(failSilently);
     else if (scene.id === "cassini") void import("./cassiniWire.json").then(mod => { if (alive) sceneWire = (mod.default ?? mod) as unknown as SceneWire; }).catch(failSilently);
-    else void import("./lunarModuleWire.json").then(mod => { if (alive) sceneWire = (mod.default ?? mod) as unknown as SceneWire; }).catch(failSilently);
+    else void Promise.all([import("./apolloCsmWire.json"), import("./lunarModuleWire.json")]).then(([csm, lm]) => {
+      if (alive) sceneWire = composeApolloStack((csm.default ?? csm) as unknown as SceneWire, (lm.default ?? lm) as unknown as SceneWire);
+    }).catch(failSilently);
     const dust = new Float32Array(DUST * 4);
     for (let i = 0; i < DUST; i++) { dust[i * 4] = (Math.random() - 0.5) * 6.4; dust[i * 4 + 1] = (Math.random() - 0.5) * 2.8; dust[i * 4 + 2] = 0.6 + Math.random() * 3.6; dust[i * 4 + 3] = 0.5 + Math.random() * 1.6; }
-    const streaks = scene.id === "cassini" ? makeStreaks() : null;
+    const cassini = scene.id === "cassini" ? makeCassiniState() : null;
     const apollo = scene.id === "apollo13" ? makeApolloState() : null;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let raf = 0, last = performance.now(), lastText = 0;
     const frame = (t: number) => {
       const dt = Math.min(0.05, (t - last) / 1000); last = t;
       const time = still ? 0 : t / 1000, delta = still ? 0 : dt;
-      if (streaks) drawCassini(el, sceneWire, streaks, time, delta);
+      if (cassini) drawCassini(el, sceneWire, cassini, time, delta);
       else if (apollo) drawApollo(el, sceneWire, apollo, time, delta);
       else drawScene(el, wire, dust, time, delta);
       if (scene.id === "voyager" && t - lastText > 90) {
