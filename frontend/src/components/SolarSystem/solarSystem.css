@@ -779,7 +779,7 @@
 .voyager-source { position: relative; display: grid; place-items: center; height: 28px; padding: 2px 4px; overflow: hidden; border-radius: 2px; transition: transform .2s ease, filter .2s ease, opacity .2s ease; opacity: .78; }
 .voyager-source img { display: block; height: 100%; width: auto; }
 /* JPL / ESA 原色为黑与深蓝，在深空底上看不见：统一转成白色单色，悬停时全亮 */
-.voyager-source.is-jpl img, .voyager-source.is-esa img, .voyager-source.is-usgs img { filter: brightness(0) invert(1); }
+.voyager-source.is-jpl img, .voyager-source.is-esa img, .voyager-source.is-usgs img, .voyager-source.is-sasclouds img { filter: brightness(0) invert(1); }
 .voyager-source.is-jpl { height: 22px; }
 .voyager-source.is-esa { height: 18px; }
 .voyager-source-text { font: 600 11px var(--solar-mono); letter-spacing: .14em; color: #cfd9e6; white-space: nowrap; }
@@ -802,10 +802,16 @@
 /* logo 尺寸按像素固定：SVG 固有尺寸很大，百分比高度在 grid 子项里不生效会撑破 44px 的来源条 */
 .voyager-source { display: flex; height: auto; padding: 3px 4px; }
 .voyager-source img { height: 26px; width: auto; max-width: 120px; }
-.voyager-source.is-jpl img { height: 20px; }
-.voyager-source.is-esa img { height: 15px; }
-.voyager-source.is-usgs img { height: 18px; }
-.voyager-sources ul { gap: 22px; }
+/* 来源条宽度只有 ~420px：六个标志 + 标签要排得下，间距与高度按此收紧 */
+.voyager-source { padding: 3px 2px; }
+.voyager-source.is-jpl img { height: 16px; }
+.voyager-source.is-esa img { height: 13px; }
+.voyager-source.is-usgs img { height: 15px; }
+.voyager-source.is-sasclouds img { height: 10px; max-width: 100px; }
+.voyager-source.is-norad img { height: 22px; }
+.voyager-sources { gap: 10px; }
+.voyager-sources-label { font-size: 8px; letter-spacing: .14em; }
+.voyager-sources ul { gap: 10px; }
 
 /* 月球 / 火星表面：地名、着陆点、测距 */
 .solar-layer-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 0; }
