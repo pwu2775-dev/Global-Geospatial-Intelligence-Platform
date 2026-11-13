@@ -2,7 +2,7 @@
  * 目录页动态画面的矢量线框：从官方 glTF / GLB 模型离线提取折痕边，输出成随代码发布的 JSON。
  *
  * 用法（在 frontend/ 下）：
- *   node scripts/buildHeroWires.mjs <模型.gltf|.glb> <输出.json> [--angle 22] [--max 12000] [--skip 名称,名称] [--min-part 0.06] [--clip "x<-0.3"] [--cut "x0,x1,θ0,θ1,cy,cz,rmin"] [--units 100] [--sil-min 0.02] [--source "来源说明"]
+ *   node scripts/buildHeroWires.mjs <模型.gltf|.glb> <输出.json> [--angle 22] [--max 12000] [--skip 名称,名称] [--min-part 0.06] [--clip "x<-0.3"] [--cut "x0,x1,θ0,θ1,cy,cz,rmin"] [--units 100] [--sil-min 0.02] [--contours "z,40,16,0.4"] [--local] [--source "来源说明"]
  *
  * 来源：
  *   卡西尼号  https://eyes.nasa.gov/assets/static/models/sc_cassini/Cassini.gltf （+ cassini.bin；NASA/JPL-Caltech）
@@ -90,7 +90,8 @@ function weld(x, y, z, q) {
 }
 const pending = [];
 function walk(index, parent) {
-  const n = json.nodes[index], world = mul(parent, local(n));
+  // --local：忽略节点变换，直接用网格自身坐标（扫描模型的根节点常带一个任意倾斜，网格本身才是轴对齐的）
+  const n = json.nodes[index], world = args.includes("--local") ? parent : mul(parent, local(n));
   if (n.mesh !== undefined && !SKIP.has(n.name) && !SKIP.has(json.meshes[n.mesh].name)) pending.push({ name: n.name ?? json.meshes[n.mesh].name, mesh: json.meshes[n.mesh], world });
   for (const c of n.children ?? []) walk(c, world);
 }
@@ -139,12 +140,12 @@ if (clip) {
   console.log(`--clip ${clip}：${tris.length / 3} → ${kept.length / 3} 个三角形`);
   tris.length = 0; tris.push(...kept);
 }
-// --cut "x0,x1,θ0,θ1,cy,cz,rmin"：沿 x 轴的圆柱上挖掉一块蒙皮（θ = atan2(z−cz, y−cy)，度），模拟被炸飞的面板；
+// --cut "x0,x1,θ0,θ1,cy,cz,rmin[,rmax]"：沿 x 轴的圆柱上挖掉一块蒙皮（θ = atan2(z−cz, y−cy)，度），模拟被炸飞的面板；
 // 挖出来的洞口边缘单独输出为 damage，前端用警示色描。
 const damageKeys = new Set();
 const cut = opt("cut", "");
 if (cut) {
-  const [x0, x1, t0, t1, cy, cz, rmin] = cut.split(",").map(Number);
+  const [x0, x1, t0, t1, cy, cz, rmin, rmax = Infinity] = cut.split(",").map(Number);
   const before = new Map();
   const edgeKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
   for (let f = 0; f < tris.length; f += 3) for (let k = 0; k < 3; k++) { const key = edgeKey(tris[f + k], tris[f + (k + 1) % 3]); before.set(key, (before.get(key) ?? 0) + 1); }
@@ -153,7 +154,7 @@ if (cut) {
   for (let f = 0; f < tris.length; f += 3) {
     const x = centroid(f, 0), y = centroid(f, 1) - cy, z = centroid(f, 2) - cz;
     const theta = ((Math.atan2(z, y) * 180) / Math.PI + 360) % 360, r = Math.hypot(y, z);
-    if (x > x0 && x < x1 && r > rmin && theta > t0 && theta < t1) { removed++; continue; }
+    if (x > x0 && x < x1 && r > rmin && r < rmax && theta > t0 && theta < t1) { removed++; continue; }
     kept.push(tris[f], tris[f + 1], tris[f + 2]);
   }
   const after = new Map();
@@ -161,6 +162,69 @@ if (cut) {
   for (const [key, n] of after) if (n < (before.get(key) ?? n)) damageKeys.add(key);
   console.log(`--cut ${cut}：挖掉 ${removed} 个三角形，洞口边 ${damageKeys.size} 条`);
   tris.length = 0; tris.push(...kept);
+}
+
+// --contours "z,40,16,0.4"：扫描模型（表面有噪点、折痕边会糊成一团）改用等高截面线：沿轴向等距切 N 刀得到一圈圈截面，
+// 再过轴切 M 个子午面得到侧面轮廓；截线按网格边串成折线后用 Douglas–Peucker 化简（容差为原始单位）。
+const contours = opt("contours", "");
+if (contours) {
+  const [axisName, nStr, mStr, tolStr] = contours.split(",");
+  const axis = "xyz".indexOf(axisName), N = Number(nStr), M = Number(mStr), TOL = Number(tolStr ?? 0.5);
+  const u = (axis + 1) % 3, v = (axis + 2) % 3;
+  let aLo = Infinity, aHi = -Infinity, uLo = Infinity, uHi = -Infinity, vLo = Infinity, vHi = -Infinity;
+  for (let i = 0; i < verts.length; i += 3) { aLo = Math.min(aLo, verts[i + axis]); aHi = Math.max(aHi, verts[i + axis]); uLo = Math.min(uLo, verts[i + u]); uHi = Math.max(uHi, verts[i + u]); vLo = Math.min(vLo, verts[i + v]); vHi = Math.max(vHi, verts[i + v]); }
+  const cu = (uLo + uHi) / 2, cv = (vLo + vHi) / 2;
+  const planes = [];
+  for (let k = 1; k <= N; k++) { const n = [0, 0, 0]; n[axis] = 1; planes.push({ n, d: aLo + ((aHi - aLo) * k) / (N + 1) }); }
+  for (let k = 0; k < M; k++) { const t = (Math.PI * k) / M, n = [0, 0, 0]; n[u] = Math.cos(t); n[v] = Math.sin(t); planes.push({ n, d: n[u] * cu + n[v] * cv }); }
+  const outPts = [], outLines = [];
+  const rdp = (pts, lo, hi, keepIdx) => {
+    let best = -1, bd = TOL;
+    const [ax, ay, az] = pts[lo], [bx, by, bz] = pts[hi], dx = bx - ax, dy = by - ay, dz = bz - az, L2 = dx * dx + dy * dy + dz * dz || 1e-12;
+    for (let i = lo + 1; i < hi; i++) {
+      const [px, py, pz] = pts[i], t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / L2));
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy, pz - az - t * dz);
+      if (d > bd) { bd = d; best = i; }
+    }
+    if (best >= 0) { rdp(pts, lo, best, keepIdx); keepIdx.push(best); rdp(pts, best, hi, keepIdx); }
+  };
+  for (const { n, d } of planes) {
+    const f = i => n[0] * verts[i * 3] + n[1] * verts[i * 3 + 1] + n[2] * verts[i * 3 + 2] - d;
+    const pointOf = new Map(), adj = new Map();
+    const cross = (a, b) => {
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      if (!pointOf.has(key)) { const fa = f(a), fb = f(b), t = fa / (fa - fb); pointOf.set(key, [0, 1, 2].map(k => verts[a * 3 + k] + (verts[b * 3 + k] - verts[a * 3 + k]) * t)); }
+      return key;
+    };
+    const link = (p, q) => { if (!adj.has(p)) adj.set(p, []); if (!adj.has(q)) adj.set(q, []); adj.get(p).push(q); adj.get(q).push(p); };
+    for (let t = 0; t < tris.length; t += 3) {
+      const a = tris[t], b = tris[t + 1], c = tris[t + 2], fa = f(a), fb = f(b), fc = f(c);
+      const hits = [];
+      if ((fa > 0) !== (fb > 0)) hits.push(cross(a, b));
+      if ((fb > 0) !== (fc > 0)) hits.push(cross(b, c));
+      if ((fc > 0) !== (fa > 0)) hits.push(cross(c, a));
+      if (hits.length === 2) link(hits[0], hits[1]);
+    }
+    const seen = new Set();
+    const ends = [...adj.keys()].sort((x, y) => adj.get(x).length - adj.get(y).length); // 先从端点（度为 1）出发，再处理闭环
+    for (const start of ends) {
+      if (seen.has(start)) continue;
+      const chain = [start]; seen.add(start);
+      let cur = start;
+      for (;;) { const next = adj.get(cur).find(q => !seen.has(q)); if (!next) break; seen.add(next); chain.push(next); cur = next; }
+      if (chain.length < 4) continue;
+      const pts = chain.map(k => pointOf.get(k)), keepIdx = [0];
+      rdp(pts, 0, pts.length - 1, keepIdx); keepIdx.push(pts.length - 1);
+      keepIdx.sort((x, y) => x - y);
+      const base = outPts.length / 3;
+      for (const i of keepIdx) outPts.push(...pts[i]);
+      for (let i = 0; i + 1 < keepIdx.length; i++) outLines.push(base + i, base + i + 1);
+    }
+  }
+  const U = Number(opt("units", 1)) || 1;
+  writeFileSync(output, JSON.stringify({ source: SOURCE, scale: U, points: outPts.map(x => Math.round(x * U)), lines: outLines, soft: [] }));
+  console.log(`等高截面线：${planes.length} 个截面，${outLines.length / 2} 条线段，${outPts.length / 3} 个点；轴 ${axisName} 范围 [${aLo.toFixed(1)}, ${aHi.toFixed(1)}]，截面中心 (${cu.toFixed(1)}, ${cv.toFixed(1)})，输出 ${output}`);
+  process.exit(0);
 }
 
 // ── 折痕边：只有一个面的边界边，或相邻面法线夹角 ≥ ANGLE ──

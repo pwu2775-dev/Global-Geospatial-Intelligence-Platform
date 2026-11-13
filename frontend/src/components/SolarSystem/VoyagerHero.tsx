@@ -286,8 +286,9 @@ export default function VoyagerHero({ active, onLocate, onStory }: { active: boo
     const failSilently = () => { /* 线框缺失时仍显示背景与读数 */ };
     if (scene.id === "voyager") void import("./voyagerWire.json").then(mod => { if (alive) wire = markBoom((mod.default ?? mod) as unknown as Wire); }).catch(failSilently);
     else if (scene.id === "cassini") void import("./cassiniWire.json").then(mod => { if (alive) sceneWire = (mod.default ?? mod) as unknown as SceneWire; }).catch(failSilently);
-    else void Promise.all([import("./apolloCsmWire.json"), import("./lunarModuleWire.json")]).then(([csm, lm]) => {
-      if (alive) sceneWire = composeApolloStack((csm.default ?? csm) as unknown as SceneWire, (lm.default ?? lm) as unknown as SceneWire);
+    else void Promise.all([import("./apolloSmWire.json"), import("./apolloCmWire.json"), import("./lunarModuleWire.json")]).then(([sm, cm, lm]) => {
+      const as = (m: { default?: unknown }) => (m.default ?? m) as unknown as SceneWire;
+      if (alive) sceneWire = composeApolloStack(as(sm), as(cm), as(lm));
     }).catch(failSilently);
     const dust = new Float32Array(DUST * 4);
     for (let i = 0; i < DUST; i++) { dust[i * 4] = (Math.random() - 0.5) * 6.4; dust[i * 4 + 1] = (Math.random() - 0.5) * 2.8; dust[i * 4 + 2] = 0.6 + Math.random() * 3.6; dust[i * 4 + 3] = 0.5 + Math.random() * 1.6; }

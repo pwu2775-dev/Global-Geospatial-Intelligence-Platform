@@ -111,13 +111,18 @@ export const CASSINI_V: V3 = norm([0.8, -0.5, 0.33]);
 const CASSINI_PIVOT: V3 = [0, 0.136, 0.251];
 const STREAKS = 150, EMBERS = 260, BANDS = 26;
 
-/** 卡西尼本体顺着前进方向扎下去，磁强计桁架拖在后方，高增益天线朝上；带一点越来越吃力的抖动。 */
+/**
+ * 最后一次俯冲的真实姿态（NASA/JPL 公布）：离子与中性质谱仪 INMS 正对来流采样大气，高增益天线指向地球实时回传，
+ * 推力器不断点火维持这一姿态，直到大气力矩压垮推力器、天线失锁。
+ * 卡西尼本体坐标（NAIF 帧文件 cas_v43.tf）：HGA 视线 −Z、磁强计桁架 +Y、INMS 与原惠更斯探测器一侧 −X。
+ * 换到 Eyes 的 glTF 模型：HGA = 模型 +Y，桁架 = 模型 −Z，INMS（惠更斯曾在的一侧，模型里惠更斯位于 +X）= 模型 +X。
+ * 所以：模型 +X → 前进方向，模型 +Y → 上方天空（地球方向），桁架横在侧面。带一点推力器顶不住的抖动。
+ */
 export function cassiniBasis(time: number): Basis {
   const shake = Math.sin(time * 9.3) * 0.016 + Math.sin(time * 2.1) * 0.02, nod = Math.sin(time * 6.1) * 0.014 + Math.sin(time * 1.3) * 0.02;
-  // 模型 −Z 是 11 m 磁强计桁架：拖在身后（左上方）；模型 +Y 高增益天线：朝上方的天空（地球方向）
-  const z = norm([CASSINI_V[0] + nod, CASSINI_V[1] + shake, CASSINI_V[2]]), u: V3 = [-0.35, 1, 0.25], k = dot(u, z);
-  const y = norm([u[0] - k * z[0], u[1] - k * z[1], u[2] - k * z[2]]);
-  return { x: cross(y, z), y, z };
+  const x = norm([CASSINI_V[0] + nod, CASSINI_V[1] + shake, CASSINI_V[2]]), u: V3 = [-0.25, 1, 0.3], k = dot(u, x);
+  const y = norm([u[0] - k * x[0], u[1] - k * x[1], u[2] - k * x[2]]);
+  return { x, y, z: cross(x, y) };
 }
 
 export interface CassiniState { streaks: Float32Array; embers: Float32Array; bands: Float32Array }
@@ -250,117 +255,139 @@ export function drawCassini(canvas: HTMLCanvasElement, wire: Wire | null, state:
 }
 
 // ═══════════════════════ 阿波罗 13 号返航 ═══════════════════════
-// 组合体坐标（米，沿用阿波罗-联盟号模型的阿波罗部分）：+X 从服务舱发动机指向指令舱舱头；舱头对接登月舱。
-const CM_APEX_X = -0.14;          // 指令舱对接探头的最前端
-const LM_TOP_Y = 5.12;            // 登月舱模型的对接口（模型 +Y 最高处）
-const LM_SCALE = 1.54;            // 登月舱模型 → 与指令/服务舱同一比例（按登月舱高约 7 m、指令/服务舱长约 11 m）
-const AXIS_C: V3 = [0, 0.25, -0.03]; // 指令/服务舱的对称轴（y, z）
-const STACK_PIVOT: V3 = [-2.6, AXIS_C[1], AXIS_C[2]];
+// 组合体坐标沿用「阿波罗-联盟号」模型的单位（1 单位 ≈ 0.75 m）：+X 从服务舱发动机指向舱头，再接登月舱。
+const AXIS_C: V3 = [0, 0.25, -0.03];   // 服务舱的对称轴（y, z）
+const CM_BASE_X = -3.95;               // 指令舱防热底的位置（原模型里指令舱从这里开始）
+const CM_PER_CM = 0.01313;             // 扫描（厘米）→ 组合体单位：按指令舱底径 3.9 m 对齐服务舱
+const CM_SCAN_BASE_Z = -43.6;          // 扫描模型里防热底的 z（厘米）
+const CM_SCAN_TOP_Z = -317.7;          // 扫描模型里舱顶对接通道的 z（厘米）
+const LM_TOP_Y = 5.12;                 // 登月舱模型的对接口（模型 +Y 最高处）
+const LM_SCALE = 1.87;                 // 登月舱模型 → 组合体单位（登月舱高约 7 m）
+const STACK_PIVOT: V3 = [-1.8, AXIS_C[1], AXIS_C[2]];
 
-/** 把官方指令/服务舱与登月舱两份线框拼成「对接组合体」。纯函数，便于测试。 */
-export function composeApolloStack(csm: Wire, lm: Wire): Wire {
-  const points: number[] = [], lines: number[] = [], damage: number[] = [];
-  const csmCount = csm.points.length / 3;
-  for (let i = 0; i < csm.points.length; i++) points.push(csm.points[i] / csm.scale);
-  for (let i = 0; i < lm.points.length; i += 3) {
-    const lx = lm.points[i] / lm.scale, ly = lm.points[i + 1] / lm.scale, lz = lm.points[i + 2] / lm.scale;
-    points.push(CM_APEX_X + LM_SCALE * (LM_TOP_Y - ly), AXIS_C[1] + LM_SCALE * lz, AXIS_C[2] + LM_SCALE * lx);
-  }
-  lines.push(...csm.lines);
-  for (const v of lm.lines) lines.push(v + csmCount);
-  damage.push(...(csm.damage ?? []));
-  return { scale: 1, points, lines, damage, sil: csm.sil ?? [] };
+/**
+ * 把三份官方模型拼成「对接组合体」：服务舱（阿波罗-联盟号模型的服务舱部分，已挖掉破损侧板）、指令舱（史密森尼对
+ * 阿波罗 11 号「哥伦比亚」号的扫描，取等高截面线）、登月舱（NASA 3D Resources）。纯函数，便于测试。
+ */
+export function composeApolloStack(sm: Wire, cm: Wire, lm: Wire): Wire {
+  const points: number[] = [], lines: number[] = [];
+  const add = (wire: Wire, map: (x: number, y: number, z: number) => V3) => {
+    const base = points.length / 3;
+    for (let i = 0; i < wire.points.length; i += 3) points.push(...map(wire.points[i] / wire.scale, wire.points[i + 1] / wire.scale, wire.points[i + 2] / wire.scale));
+    for (const v of wire.lines) lines.push(v + base);
+  };
+  add(sm, (x, y, z) => [x, y, z]);
+  add(cm, (x, y, z) => [CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - z), AXIS_C[1] + CM_PER_CM * x, AXIS_C[2] + CM_PER_CM * y]);
+  const dockX = CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - CM_SCAN_TOP_Z);
+  add(lm, (x, y, z) => [dockX + LM_SCALE * (LM_TOP_Y - y), AXIS_C[1] + LM_SCALE * z, AXIS_C[2] + LM_SCALE * x]);
+  return { scale: 1, points, lines, damage: sm.damage ?? [], sil: sm.sil ?? [] };
 }
 
-/** 组合体姿态：长轴朝右上方、伸向屏幕深处的地球（镜头在后方），绕长轴只轻轻摆动，破口始终朝向镜头一侧。 */
-export const APOLLO_AXIS: V3 = norm([0.8, 0.17, 0.57]);
+/**
+ * 组合体姿态：镜头在后方，舱头（登月舱一端）朝左前方的地球、伸向屏幕深处；服务舱尾部离镜头最近。
+ * 绕长轴预先转 150°，让被炸掉的那块侧板（服务舱模型的 250°–310° 扇区）正对镜头；再叠一点缓慢摆动。
+ */
+export const APOLLO_AXIS: V3 = norm([-0.86, 0.08, 0.5]);
+const APOLLO_ROLL = (150 * Math.PI) / 180;
 export function apolloBasis(time: number): Basis {
   const x = APOLLO_AXIS, up: V3 = [0, 1, 0], k = dot(up, x);
   const y0 = norm([up[0] - k * x[0], up[1] - k * x[1], up[2] - k * x[2]]), z0 = cross(x, y0);
-  const roll = Math.sin(time * 0.11) * 0.22, c = Math.cos(roll), s = Math.sin(roll);
+  const roll = APOLLO_ROLL + Math.sin(time * 0.11) * 0.12, c = Math.cos(roll), s = Math.sin(roll);
   const y: V3 = [y0[0] * c + z0[0] * s, y0[1] * c + z0[1] * s, y0[2] * c + z0[2] * s];
   return { x, y, z: cross(x, y) };
 }
 
 export interface ApolloState { stars: Float32Array }
-const STARS = 170;
+const STARS = 190;
 export function makeApolloState(): ApolloState {
   const stars = new Float32Array(STARS * 4);
   for (let i = 0; i < STARS; i++) { stars[i * 4] = Math.random(); stars[i * 4 + 1] = Math.random(); stars[i * 4 + 2] = 0.25 + Math.random() * 0.75; stars[i * 4 + 3] = Math.random() * 6.28; }
   return { stars };
 }
 
-const CRATERS: [number, number, number][] = [[0.42, -0.62, 0.09], [0.62, -0.38, 0.06], [0.25, -0.8, 0.07], [0.72, -0.18, 0.05], [0.5, -0.45, 0.04], [0.82, -0.5, 0.035], [0.33, -0.5, 0.05], [0.66, -0.66, 0.045], [0.15, -0.92, 0.05], [0.88, -0.3, 0.03]];
+const SWIRLS: [number, number, number, number][] = [[0.55, -0.45, 0.16, 0.4], [0.7, -0.15, 0.11, 2.2], [0.35, -0.7, 0.12, 4.1], [0.8, 0.15, 0.09, 1.2]];
 
+/** 构图参考电影《阿波罗 13 号》第 6 天的镜头：左边是被阳光照亮一弯的地球、光线斜斜地扫过，右边是飞船从后方驶向地球。 */
 export function drawApollo(canvas: HTMLCanvasElement, stack: Wire | null, state: ApolloState, time: number, dt: number) {
-  const f = beginFrame(canvas, 0.5, 0.4);
+  const f = beginFrame(canvas, 0.68, 0.5);
   if (!f) return;
-  const { ctx, w, h, we, cx, cy, focal } = f;
+  const { ctx, w, h, we } = f;
 
   // ── 星空 ──
   const { stars } = state;
   for (let i = 0; i < STARS; i++) {
     const o = i * 4;
-    stars[o] -= 0.0025 * stars[o + 2] * dt; if (stars[o] < 0) stars[o] += 1;
-    const a = 0.12 + stars[o + 2] * 0.5 * (0.75 + 0.25 * Math.sin(time * 1.1 + stars[o + 3]));
-    ctx.fillStyle = i % 19 === 0 ? `rgba(255,228,190,${a.toFixed(3)})` : `rgba(205,222,255,${a.toFixed(3)})`;
-    const size = 0.6 + stars[o + 2] * 1.1;
+    stars[o] += 0.002 * stars[o + 2] * dt; if (stars[o] > 1) stars[o] -= 1;
+    const a = 0.1 + stars[o + 2] * 0.42 * (0.75 + 0.25 * Math.sin(time * 1.1 + stars[o + 3]));
+    ctx.fillStyle = i % 13 === 0 ? `rgba(255,236,190,${a.toFixed(3)})` : `rgba(205,222,255,${a.toFixed(3)})`;
+    const size = 0.6 + stars[o + 2] * 1.0;
     ctx.fillRect(stars[o] * w, stars[o + 1] * h, size, size);
   }
 
-  // ── 刚刚绕过的月球：左下角的巨大临边，太阳从右边照来 ──
-  const mx = we * 0.02, my = h * 1.28, mr = h * 0.86;
-  const lit = ctx.createRadialGradient(mx + mr * 0.55, my - mr * 0.55, mr * 0.1, mx, my, mr);
-  lit.addColorStop(0, "rgba(140,150,166,0.10)"); lit.addColorStop(0.7, "rgba(80,88,102,0.05)"); lit.addColorStop(1, "rgba(30,34,40,0.03)");
-  ctx.fillStyle = lit; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip();
-  ctx.strokeStyle = "rgba(206,212,224,0.32)"; ctx.lineWidth = 0.7;
-  for (const [ox, oy, cr] of CRATERS) {
-    const x = mx + ox * mr, y = my + oy * mr, sq = 0.35 + 0.65 * (1 - Math.hypot(ox, oy) ** 2);
-    ctx.beginPath(); ctx.ellipse(x, y, cr * mr, cr * mr * Math.max(0.25, sq), Math.atan2(oy, ox) + Math.PI / 2, 0, Math.PI * 2); ctx.stroke();
+  // ── 地球：左侧大半个球，只有右上一弯被照亮，带大气辉光 ──
+  const ex = we * 0.1, ey = h * 0.66, er = h * 0.4, spin = time * 0.02;
+  const sunAng = -0.75, lx = Math.cos(sunAng), ly = Math.sin(sunAng); // 光从右上方来
+  // 径向渐变在内圆以内沿用第一个色标，所以都从圆心起算，只在需要的半径段给亮度
+  const atmo = ctx.createRadialGradient(ex, ey, 0, ex, ey, er * 1.16);
+  atmo.addColorStop(0, "rgba(90,160,255,0)"); atmo.addColorStop(0.86, "rgba(90,160,255,0)"); atmo.addColorStop(0.9, "rgba(120,190,255,0.22)"); atmo.addColorStop(1, "rgba(90,160,255,0)");
+  ctx.fillStyle = atmo; ctx.beginPath(); ctx.arc(ex, ey, er * 1.16, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = "rgba(6,12,24,0.92)"; ctx.fillRect(ex - er, ey - er, er * 2, er * 2);
+  const day = ctx.createRadialGradient(ex + lx * er * 0.9, ey + ly * er * 0.9, 0, ex + lx * er * 0.55, ey + ly * er * 0.55, er * 1.15);
+  day.addColorStop(0, "rgba(214,232,255,0.95)"); day.addColorStop(0.35, "rgba(120,170,230,0.7)"); day.addColorStop(0.62, "rgba(40,80,150,0.25)"); day.addColorStop(1, "rgba(10,20,40,0)");
+  ctx.fillStyle = day; ctx.fillRect(ex - er, ey - er, er * 2, er * 2);
+  ctx.lineWidth = 0.7;
+  for (let i = 0; i < 9; i++) {
+    const lat = -0.8 + i * 0.2, yy = ey + er * lat, rr = er * Math.sqrt(1 - lat * lat);
+    ctx.strokeStyle = `rgba(230,240,255,${(0.1 + (i % 3 === 1 ? 0.08 : 0)).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(ex, yy, rr, rr * 0.12, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  ctx.strokeStyle = "rgba(190,198,210,0.12)";
-  for (let i = 1; i <= 5; i++) { ctx.beginPath(); ctx.arc(mx, my, mr * (1 - i * 0.07), Math.PI * 1.45, Math.PI * 1.98); ctx.stroke(); }
+  for (let i = 0; i < 8; i++) {
+    const a = spin + (i * Math.PI) / 8;
+    ctx.strokeStyle = "rgba(200,225,255,0.09)";
+    ctx.beginPath(); ctx.ellipse(ex, ey, Math.max(0.5, er * Math.abs(Math.cos(a))), er, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(255,255,255,0.32)"; ctx.lineWidth = 1.1;
+  for (const [ox, oy, r0, a0] of SWIRLS) { ctx.beginPath(); ctx.arc(ex + ox * er, ey + oy * er, r0 * er, a0 + spin, a0 + spin + 2.4); ctx.stroke(); }
+  // 夜面：一个偏离太阳方向的柔边暗圆盖住大半个球，只留右上一弯亮面
+  const nx = ex - lx * er * 0.42, ny = ey - ly * er * 0.42, nr = er * 1.08;
+  const night = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
+  night.addColorStop(0, "rgba(3,6,14,0.97)"); night.addColorStop(0.82, "rgba(3,6,14,0.94)"); night.addColorStop(0.93, "rgba(3,6,14,0.55)"); night.addColorStop(1, "rgba(3,6,14,0)");
+  ctx.fillStyle = night; ctx.beginPath(); ctx.arc(nx, ny, nr, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-  // 注意：径向渐变在内圆以内会沿用第一个色标，所以从圆心起算，只在临边附近给亮度
-  const limbGlow = ctx.createRadialGradient(mx, my, 0, mx, my, mr * 1.06);
-  limbGlow.addColorStop(0, "rgba(220,226,236,0)"); limbGlow.addColorStop(0.9, "rgba(220,226,236,0)");
-  limbGlow.addColorStop(0.943, "rgba(220,226,236,0.30)"); limbGlow.addColorStop(1, "rgba(220,226,236,0)");
-  ctx.fillStyle = limbGlow; ctx.beginPath(); ctx.arc(mx, my, mr * 1.06, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "rgba(226,232,242,0.75)"; ctx.lineWidth = 1.1;
-  ctx.beginPath(); ctx.arc(mx, my, mr, Math.PI * 1.42, Math.PI * 1.99); ctx.stroke();
+  ctx.strokeStyle = "rgba(200,228,255,0.85)"; ctx.lineWidth = 1.4; ctx.shadowColor = "rgba(120,190,255,0.9)"; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(ex, ey, er, sunAng - 1.05, sunAng + 1.05); ctx.stroke();
+  ctx.shadowBlur = 0;
 
-  // ── 前方的地球：远处一个小小的蓝色圆盘 ──
-  const ex = we * 0.86, ey = h * 0.17, er = Math.max(7, h * 0.03);
-  const halo = ctx.createRadialGradient(ex, ey, er * 0.6, ex, ey, er * 3.4);
-  halo.addColorStop(0, "rgba(110,180,255,0.28)"); halo.addColorStop(1, "rgba(110,180,255,0)");
-  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(ex, ey, er * 3.4, 0, Math.PI * 2); ctx.fill();
-  const disc = ctx.createRadialGradient(ex - er * 0.35, ey - er * 0.2, er * 0.1, ex, ey, er);
-  disc.addColorStop(0, "rgba(190,226,255,0.95)"); disc.addColorStop(0.6, "rgba(90,160,240,0.85)"); disc.addColorStop(1, "rgba(40,90,180,0.7)");
-  ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill();
-  ctx.font = "500 8.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"; ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(150,196,244,0.8)"; ctx.fillText("EARTH", ex, ey + er + 13);
-  ctx.textAlign = "left"; ctx.fillStyle = "rgba(200,206,216,0.55)"; ctx.fillText("MOON", mx + mr * 0.08, my - mr * 1.04);
-
-  // ── 自由返回轨道：从月球背后绕出，经过飞船，伸向地球 ──
-  ctx.setLineDash([2, 6]); ctx.strokeStyle = "rgba(150,196,244,0.35)"; ctx.lineWidth = 0.9;
-  ctx.beginPath(); ctx.moveTo(mx + mr * 0.3, my - mr * 1.04); ctx.bezierCurveTo(cx - focal * 0.35, cy + focal * 0.2, cx - focal * 0.05, cy + focal * 0.05, cx + focal * 0.02, cy); ctx.stroke();
-  ctx.strokeStyle = "rgba(150,196,244,0.5)";
-  ctx.beginPath(); ctx.moveTo(cx + focal * 0.06, cy - focal * 0.03); ctx.quadraticCurveTo(we * 0.74, h * 0.24, ex - er * 1.4, ey + er * 0.6); ctx.stroke();
-  ctx.setLineDash([]);
+  // ── 斜扫过画面的光束（电影里的太阳光线），叠加混合 ──
+  ctx.globalCompositeOperation = "lighter";
+  ctx.filter = "blur(10px)";
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5, off = (t - 0.5) * h * 0.9 + Math.sin(time * 0.15 + i) * 6;
+    const x0 = ex + er * 0.6 + off * 0.3, y0 = ey - er * 0.9 + off;
+    const g = ctx.createLinearGradient(x0, y0, x0 - we * 0.5, y0 + h * 0.7);
+    const a = 0.035 + (i % 2) * 0.025;
+    g.addColorStop(0, `rgba(170,210,190,${a.toFixed(3)})`); g.addColorStop(1, "rgba(170,210,190,0)");
+    ctx.strokeStyle = g; ctx.lineWidth = 10 + (i % 3) * 14;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 - we * 0.5, y0 + h * 0.7); ctx.stroke();
+  }
+  ctx.filter = "none";
+  ctx.globalCompositeOperation = "source-over";
+  ctx.font = "500 8.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"; ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(150,196,244,0.75)"; ctx.fillText("EARTH", ex + er * 0.55, ey - er * 0.92);
   if (!stack) return;
 
-  // ── 对接组合体：服务舱尾部离镜头最近，蒙皮缺口描成琥珀色 ──
-  const place: Placement = { basis: apolloBasis(time), pivot: STACK_PIVOT, size: 0.125, depth: 3.1 };
+  // ── 对接组合体：服务舱尾部离镜头最近；破损侧板描成琥珀色 ──
+  const place: Placement = { basis: apolloBasis(time), pivot: STACK_PIVOT, size: 0.115, depth: 3.1 };
   const screen = projectWire(f, stack, place);
   strokeLines(ctx, screen, stack.lines, [
-    [0.3, 99, "rgba(96,150,200,0.36)", 0.6, 0],
-    [-0.25, 0.3, "rgba(156,210,245,0.70)", 0.85, 0],
-    [-99, -0.25, "rgba(232,246,255,0.95)", 1.05, 5],
-  ], "rgba(120,200,255,0.55)");
+    [0.3, 99, "rgba(110,160,210,0.34)", 0.55, 0],
+    [-0.25, 0.3, "rgba(170,214,245,0.66)", 0.8, 0],
+    [-99, -0.25, "rgba(236,246,255,0.92)", 1.0, 4],
+  ], "rgba(140,200,255,0.5)");
   strokeSilhouette(ctx, stack, screen, place, "rgba(226,242,255,0.92)", 1.15, 5, "rgba(120,200,255,0.55)");
   if (stack.damage?.length) {
     const flick = 0.8 + Math.sin(time * 2.3) * 0.12;
-    strokeLines(ctx, screen, stack.damage, [[-99, 99, `rgba(255,170,96,${flick.toFixed(3)})`, 1.4, 9]], "rgba(255,140,60,0.9)");
+    strokeLines(ctx, screen, stack.damage, [[-99, 99, `rgba(255,170,96,${flick.toFixed(3)})`, 1.5, 9]], "rgba(255,140,60,0.9)");
   }
 }
