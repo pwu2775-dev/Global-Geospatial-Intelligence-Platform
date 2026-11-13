@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     opensky_client_secret: str = ""
     # GeoNames Web Services requires a registered username; user-managed credentials live in key_store.
     geonames_username: str = ""
+    # 自然资源卫星遥感云服务平台登录令牌（轨道预测接口），用户在密钥页填写。
+    sasclouds_token: str = ""
     openmeteo_base_url: str = "https://api.open-meteo.com/v1"
     nominatim_base_url: str = "https://nominatim.openstreetmap.org"
     nominatim_user_agent: str = "GGIP/1.0"

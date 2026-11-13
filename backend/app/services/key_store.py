@@ -182,6 +182,15 @@ KEY_SOURCES: dict[str, KeySource] = {
             "未配置时该面板显示「未配置密钥」且**不请求上游**。数据需按 OpenCage 署名要求注明 OSM 贡献者。",
         ),
         KeySource(
+            "sasclouds", "自然资源卫星遥感云服务平台（登录令牌）",
+            (KeyField("token", "登录令牌 token"),),
+            "https://www.sasclouds.com/chinese/orbitalPredict/", ("sasclouds_token",),
+            "该平台的轨道预测接口需要登录后的令牌。取法：浏览器登录 sasclouds.com 后按 F12 → 应用(Application) → "
+            "本地存储空间(Local Storage) → https://www.sasclouds.com，复制键名为 token 的值（不是 Cookie 里的 HWWAFSESID）。"
+            "令牌只保存在本机 backend/data/user_api_keys.json，仅用于代你向该平台请求轨道预测；令牌过期后需重新填写。"
+            "请遵守平台的使用条款，不要用于批量抓取。",
+        ),
+        KeySource(
             "geonames", "GeoNames 全球地名",
             (KeyField("username", "用户名"),),
             "https://www.geonames.org/login", ("geonames_username",),
@@ -653,7 +662,22 @@ async def _test_qweather(v: dict) -> tuple[bool, str]:
     return False, f"和风 code={payload.get('code') or response.status_code}（检查 Host / 凭据 / 额度）"
 
 
+async def _test_sasclouds(v: dict) -> tuple[bool, str]:
+    token = (v.get("token") or "").strip()
+    if not token:
+        return False, "令牌不能为空"
+    r = await _get("https://www.sasclouds.com/api/sateorbit/v2/satorbit/config", headers={**_UA, "token": token})
+    try:
+        payload = r.json()
+    except ValueError:
+        return False, f"HTTP {r.status_code}：返回非 JSON（可能被平台防火墙拦截）"
+    if r.status_code == 200 and payload.get("code") == 0:
+        return True, "正常"
+    return False, f"平台返回：{str(payload.get('message') or r.status_code)[:60]}"
+
+
 TEST_FUNCS: dict[str, Callable[[dict], Awaitable[tuple[bool, str]]]] = {
+    "sasclouds": _test_sasclouds,
     "openweather": _test_openweather,
     "qweather": _test_qweather,
     "maptiler": _test_maptiler,
