@@ -236,7 +236,7 @@ export function SourceStrip() {
             <a href={s.href} target="_blank" rel="noreferrer" title={`${s.name}：${s.note}（打开官方首页）`} className={`voyager-source is-${s.id}`}>
               {s.id === "nasa"
                 ? <span className="nasa-meatball" role="img" aria-label="NASA" dangerouslySetInnerHTML={{ __html: NASA_ANIMATED }} />
-                : s.logo ? <img src={s.logo} alt={s.name} draggable={false} /> : <span className="voyager-source-text">{s.name}</span>}
+                : <img src={s.logo} alt={s.name} draggable={false} />}
             </a>
           </li>
         ))}
