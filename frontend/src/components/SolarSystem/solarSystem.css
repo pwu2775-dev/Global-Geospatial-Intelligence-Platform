@@ -724,9 +724,27 @@
 .solar-catalog.is-leaving { animation: solar-catalog-out .22s ease-in both; pointer-events: none; }
 @keyframes solar-catalog-in { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
 @keyframes solar-catalog-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-10px); } }
+.solar-catalog { container-type: inline-size; }
 .solar-catalog-top { display: contents; }
-.solar-catalog .voyager-hero { grid-column: 1; grid-row: 1 / span 3; min-height: 0; height: 100%; }
-.solar-catalog .voyager-hero-copy { min-height: 0; height: 100%; padding: 16px 18px 10px; gap: 10px; }
+/* 旅行者画面：去掉外框；星空铺满到抽屉的左 / 上 / 下边缘（抵消抽屉内边距），
+ * 右侧再多铺 --voyager-bleed 一段，用遮罩逐渐淡成右边目录区的黑色底。内部分界线保留。 */
+.solar-catalog .voyager-hero {
+  /* 淡出区宽度：右缘落在「导览故事」列靠右处（约占该列 88%），随视口宽度缩放 */
+  --voyager-bleed: calc(20px + 0.176 * (100cqw - 60px - max(380px, 0.37 * (100cqw - 40px))));
+  grid-column: 1; grid-row: 1 / span 3; min-height: 0; height: auto; align-self: stretch;
+  margin: -14px calc(-1 * var(--voyager-bleed)) -12px -20px;
+  border: 0; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--voyager-bleed)), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--voyager-bleed)), transparent 100%);
+}
+.solar-catalog .voyager-hero a, .solar-catalog .voyager-hero button { pointer-events: auto; }
+.solar-catalog-intro, .solar-catalog-grid, .solar-catalog-error { position: relative; z-index: 1; }
+/* 来源条随画面一起铺到左缘，并在右侧淡出区里继续铺开（logo 仍排在原来的内容宽度内） */
+.solar-catalog .voyager-sources {
+  margin: 0 calc(-1 * (18px + var(--voyager-bleed))) 0 -38px;
+  padding: 0 calc(18px + var(--voyager-bleed)) 0 38px;
+}
+.solar-catalog .voyager-hero-copy { min-height: 0; height: 100%; padding: 30px calc(18px + var(--voyager-bleed)) 10px 38px; gap: 10px; }
 .solar-catalog .voyager-hero-copy > header { max-width: 70%; }
 .solar-catalog .voyager-hero h2 { font-size: 23px; margin-top: 8px; }
 .solar-catalog .voyager-hero-en { font-size: 9.5px; letter-spacing: .26em; }
@@ -759,7 +777,7 @@
 }
 @media (max-width: 1100px) {
   .solar-catalog { height: min(88vh, 900px); overflow: auto; grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; }
-  .solar-catalog .voyager-hero { grid-column: 1; grid-row: 1; height: 240px; }
+  .solar-catalog .voyager-hero { --voyager-bleed: 0px; grid-column: 1; grid-row: 1; height: 240px; margin: -14px -20px 0; mask-image: none; -webkit-mask-image: none; }
   .solar-catalog-intro { grid-column: 1; grid-row: 2; }
   .solar-catalog-grid { grid-column: 1; grid-row: 3; grid-template-rows: none; }
   .solar-catalog-error { grid-column: 1; grid-row: 4; }

@@ -134,7 +134,15 @@ function drawScene(canvas: HTMLCanvasElement, wire: Wire | null, dust: Float32Ar
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const cx = w * 0.64, cy = h * 0.38, focal = Math.min(w * 0.75, h * 1.7);
+  // 目录页里画面向右多铺一段「淡出区」（CSS 变量 --voyager-bleed），构图仍按原来的宽度居中，淡出区只延伸星空
+  // 变量值是 clamp() 表达式、取不到像素，所以用文字层右内边距（= 淡出区 + 18px）反推
+  let bleed = 0;
+  if (getComputedStyle(canvas).getPropertyValue("--voyager-bleed").trim()) {
+    const copy = canvas.nextElementSibling as HTMLElement | null;
+    bleed = copy ? Math.max(0, Math.min(w * 0.5, Number.parseFloat(getComputedStyle(copy).paddingRight) - 18 || 0)) : 0;
+  }
+  const we = w - bleed;
+  const cx = we * 0.64, cy = h * 0.38, focal = Math.min(we * 0.75, h * 1.7);
 
   // ── 星尘：带拖尾的线段，近处粗亮、远处细暗；少量暖色作远方恒星 ──
   const [vx, vy, vz] = DUST_V;
