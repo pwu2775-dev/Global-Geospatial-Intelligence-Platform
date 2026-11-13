@@ -700,6 +700,35 @@ EARTH_SATS = [
     (41731, "墨子号量子科学实验卫星", "Micius (QUESS)", "CAS", "中国", "science", None),
     (43010, "风云三号 D 星", "Fengyun-3D", "CMA / CNSA", "中国", "weather", None),
     (41882, "风云四号 A 星（静止轨道）", "Fengyun-4A", "CMA / CNSA", "中国", "weather", None),
+    # 中国民用遥感 / 海洋 / 气象（编号已用 TLE 源按名称核对；无开放授权三维模型，前端用默认标记）
+    (39150, "高分一号", "Gaofen-1", "CNSA", "中国", "earth", None),
+    (43259, "高分一号 02 星", "Gaofen-1 02", "CNSA", "中国", "earth", None),
+    (43260, "高分一号 03 星", "Gaofen-1 03", "CNSA", "中国", "earth", None),
+    (43262, "高分一号 04 星", "Gaofen-1 04", "CNSA", "中国", "earth", None),
+    (40118, "高分二号", "Gaofen-2", "CNSA", "中国", "earth", None),
+    (41727, "高分三号（C 波段 SAR）", "Gaofen-3", "CNSA", "中国", "earth", None),
+    (41194, "高分四号（静止轨道）", "Gaofen-4", "CNSA", "中国", "earth", None),
+    (43461, "高分五号", "Gaofen-5 01", "CNSA", "中国", "earth", None),
+    (54640, "高分五号 01A", "Gaofen-5 01A", "CNSA", "中国", "earth", None),
+    (43484, "高分六号", "Gaofen-6", "CNSA", "中国", "earth", None),
+    (44703, "高分七号（立体测绘）", "Gaofen-7", "CNSA", "中国", "earth", None),
+    (41556, "资源三号 02 星", "ZiYuan-3 02", "MNR / CNSA", "中国", "earth", None),
+    (45939, "资源三号 03 星", "ZiYuan-3 03", "MNR / CNSA", "中国", "earth", None),
+    (67131, "资源三号 04 星", "ZiYuan-3 04", "MNR / CNSA", "中国", "earth", None),
+    (44528, "资源一号 02D", "ZiYuan-1 02D", "MNR / CNSA", "中国", "earth", None),
+    (50465, "资源一号 02E", "ZiYuan-1 02E", "MNR / CNSA", "中国", "earth", None),
+    (40336, "中巴地球资源卫星 04 星", "CBERS-4", "CAST / INPE", "中国", "earth", None),
+    (44883, "中巴地球资源卫星 04A 星", "CBERS-4A", "CAST / INPE", "中国", "earth", None),
+    (43609, "海洋一号 C", "Haiyang-1C", "MNR / CNSA", "中国", "earth", None),
+    (45721, "海洋一号 D", "Haiyang-1D", "MNR / CNSA", "中国", "earth", None),
+    (43655, "海洋二号 B", "Haiyang-2B", "MNR / CNSA", "中国", "earth", None),
+    (46469, "海洋二号 C", "Haiyang-2C", "MNR / CNSA", "中国", "earth", None),
+    (48621, "海洋二号 D", "Haiyang-2D", "MNR / CNSA", "中国", "earth", None),
+    (43194, "张衡一号（电磁监测）", "Zhangheng-1 (CSES)", "CNSA / ASI", "中国", "science", None),
+    (49008, "风云三号 E 星（晨昏轨道）", "Fengyun-3E", "CMA / CNSA", "中国", "weather", None),
+    (57490, "风云三号 F 星", "Fengyun-3F", "CMA / CNSA", "中国", "weather", None),
+    (56232, "风云三号 G 星（降水）", "Fengyun-3G", "CMA / CNSA", "中国", "weather", None),
+    (48808, "风云四号 B 星（静止轨道）", "Fengyun-4B", "CMA / CNSA", "中国", "weather", None),
     (57166, "流星-M 2-3 号", "Meteor-M No.2-3", "Roscosmos", "俄罗斯", "weather", None),
     (41105, "电子-L 2 号（静止轨道）", "Elektro-L No.2", "Roscosmos", "俄罗斯", "weather", None),
     (47719, "北极-M 1 号（大椭圆轨道）", "Arktika-M No.1", "Roscosmos", "俄罗斯", "weather", None),
@@ -749,7 +778,7 @@ async def _earth_tles() -> tuple[dict[int, tuple[str, str, str]], str]:
         gate = asyncio.Semaphore(8)
         try:
             async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": "GGIP/1.0"}) as client:
-                rows = await asyncio.wait_for(asyncio.gather(*(_fetch_tle_one(client, gate, row[0]) for row in EARTH_SATS)), timeout=45)
+                rows = await asyncio.wait_for(asyncio.gather(*(_fetch_tle_one(client, gate, row[0]) for row in EARTH_SATS)), timeout=70)
         except (asyncio.TimeoutError, httpx.HTTPError):
             rows = []
         fresh = {n: t for n, t in rows if t}
