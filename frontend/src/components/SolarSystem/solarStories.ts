@@ -17,6 +17,7 @@ export interface SolarStory {
 
 export const SOLAR_STORIES: SolarStory[] = [
   { title: "阿波罗 11 号登月", note: "1969 · 静海基地着陆", date: "1969-07-20T20:17", target: 301, rate: 60 },
+  { title: "阿波罗 13 号遇险", note: "1970 · 氧气罐爆炸，绕月返航", date: "1970-04-14T03:08", target: 301, rate: 3600 },
   { title: "旅行者 2 号发射", note: "1977 · 大巡游先发一步", date: "1977-08-20T14:29", target: -32, rate: 86400 },
   { title: "旅行者 1 号发射", note: "1977 · 大巡游起点", date: "1977-09-05T12:56", target: -31, rate: 86400 },
   { title: "旅行者 1 号飞掠木星", note: "1979 · 距木星中心约 34.8 万公里", date: "1979-03-05T12:05", target: -31, rate: 60 },

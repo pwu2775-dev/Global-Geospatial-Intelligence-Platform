@@ -116,7 +116,7 @@ export default function SolarCatalog(props: SolarCatalogProps) {
   return (
     <div ref={dialog} className={`solar-catalog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="目标目录" aria-hidden={leaving || undefined}>
       <div className="solar-catalog-top">
-        <VoyagerHero active={props.open && !leaving} onLocate={props.onLocateVoyager} />
+        <VoyagerHero active={props.open && !leaving} onLocate={props.onLocateVoyager} onStory={story => { props.onStory(story); props.onClose(); }} />
         <div className="solar-catalog-intro">
           <div className="solar-catalog-bar">
             <div><strong>GGIP</strong><span>目标目录</span><small title="行星与月球位置来自 DE440，航天器来自 JPL Horizons；卫星、矮行星、小行星与彗星由 JPL 轨道根数做二体传播，属近似位置。接近事件来自 CNEOS CAD，不代表撞击风险。">DE440 · JPL HORIZONS · SBDB · CNEOS</small></div>

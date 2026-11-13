@@ -844,3 +844,24 @@
 .solar-surface-card dt { margin-top: 8px; font-size: 10px; letter-spacing: .1em; color: var(--text-3); }
 .solar-surface-card dd { margin: 2px 0 0; font-size: 12px; color: var(--text-1); font-variant-numeric: tabular-nums; }
 .solar-surface-link { margin-top: 10px; width: 100%; padding: 7px 8px; cursor: pointer; }
+
+/* ── 旅行者画面的切换：左右箭头 + 圆点，位于标题右侧（不占淡出区）──────────────── */
+.voyager-hero-switch { position: absolute; top: 30px; right: calc(18px + var(--voyager-bleed, 0px)); z-index: 3; display: flex; align-items: center; gap: 8px; }
+.voyager-hero-switch button {
+  width: 26px; height: 26px; display: grid; place-items: center; padding: 0 0 2px; cursor: pointer;
+  font: 400 17px/1 var(--solar-mono); color: #b8d4f5; background: rgba(4, 10, 24, .55);
+  border: 1px solid rgba(140, 190, 255, .28); border-radius: 50%; transition: color .15s, border-color .15s, background .15s;
+}
+.voyager-hero-switch button:hover, .voyager-hero-switch button:focus-visible { color: #fff; border-color: rgba(190, 220, 255, .8); background: rgba(20, 44, 84, .7); filter: none !important; }
+.voyager-hero-switch span { display: flex; gap: 5px; }
+.voyager-hero-switch span i { width: 5px; height: 5px; border-radius: 50%; background: rgba(140, 190, 255, .28); transition: background .2s, box-shadow .2s; }
+.voyager-hero-switch span i.is-on { background: #cfe4ff; box-shadow: 0 0 6px rgba(160, 210, 255, .8); }
+/* 卡西尼一幕用暖色：标签小圆点与数字辉光改成琥珀色 */
+.voyager-hero.is-cassini .voyager-hero-tag { color: #caa77a; }
+.voyager-hero.is-cassini .voyager-hero-tag i { background: #ffb45e; box-shadow: 0 0 8px #ffb45e; }
+.voyager-hero.is-cassini .voyager-hero-km strong { text-shadow: 0 0 22px rgba(255, 170, 90, .45); }
+.voyager-hero.is-cassini .voyager-hero-km em { color: #f0c592; }
+.voyager-hero.is-cassini .voyager-hero-en { color: #c4a888; }
+.voyager-hero.is-cassini { background: radial-gradient(620px 360px at 80% 96%, rgba(196, 120, 52, .22), transparent 70%), linear-gradient(118deg, #050305 0%, #0d0806 54%, #1a0f07 100%); }
+.voyager-hero.is-apollo13 .voyager-hero-tag i { background: #ff8a5e; box-shadow: 0 0 8px #ff8a5e; }
+.voyager-hero-probes h3 small { white-space: nowrap; }

@@ -14,6 +14,9 @@ import apiClient from "../../api/client";
 import type { CraftPosition, Snapshot } from "./solarTypes";
 // NASA 标志（维基共享资源矢量，已检查无脚本）以内联 SVG 渲染，才能单独驱动红色「矢量」丝带的旋转动画。
 import nasaSvg from "./nasaMeatball.svg?raw";
+import { drawApollo, drawCassini, makeApolloState, makeStreaks, type Wire as SceneWire } from "./heroScenes";
+import { useStoredState } from "./solarPrefs";
+import { SOLAR_STORIES, type SolarStory } from "./solarStories";
 
 // NASA 直播（「LIVE EVENT STARTS SOON」）里的动态标志：红色矢量与字母不动，一段短弧沿倾斜的
 // 轨道椭圆绕球体飞行——从右下方升起、越过顶部、从左侧落下并收成一个点，约 2.4 秒一圈并有停顿。
@@ -254,27 +257,49 @@ export function SourceStrip() {
   );
 }
 
-export default function VoyagerHero({ active, onLocate }: { active: boolean; onLocate?: (id: number) => void }) {
+/** 三幕画面：旅行者（实时距离）、卡西尼号的终章、阿波罗 13 号返航。后两幕是历史事件，数字取自任务公布的记录。 */
+const SCENES = [
+  { id: "voyager", label: "旅行者的伟大旅程", tag: "INTERSTELLAR MISSION · SINCE 1977", en: "The Grand Journey of the Voyagers" },
+  { id: "cassini", label: "卡西尼号的壮丽终章", tag: "GRAND FINALE · 2017-09-15", en: "Cassini · The Grand Finale" },
+  { id: "apollo13", label: "阿波罗 13 号：成功的失败", tag: "APOLLO 13 · APRIL 1970", en: "Apollo 13 · A Successful Failure" },
+] as const;
+const CASSINI_SOI = Date.UTC(2004, 6, 1), CASSINI_END = Date.UTC(2017, 8, 15);
+/** 卡西尼号在土星轨道上的天数（2004-07-01 入轨 → 2017-09-15 坠入大气）。 */
+export const CASSINI_ORBIT_DAYS = Math.round((CASSINI_END - CASSINI_SOI) / 86_400_000);
+
+export default function VoyagerHero({ active, onLocate, onStory }: { active: boolean; onLocate?: (id: number) => void; onStory?: (story: SolarStory) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const readouts = useRef<Record<number, { km: HTMLElement | null; au: HTMLElement | null; light: HTMLElement | null }>>({});
-  const { ranges, failed } = useVoyagerRanges(active);
+  const [stored, setStored] = useStoredState<number>("hero-scene", 0);
+  const sceneIndex = Number.isInteger(stored) && stored >= 0 && stored < SCENES.length ? stored : 0;
+  const scene = SCENES[sceneIndex];
+  const step = (delta: number) => setStored((sceneIndex + delta + SCENES.length) % SCENES.length);
+  const { ranges, failed } = useVoyagerRanges(active && scene.id === "voyager");
   const rangesRef = useRef(ranges); rangesRef.current = ranges;
   const now = Date.now();
 
   useEffect(() => {
     if (!active || !canvas.current) return;
     const el = canvas.current;
-    let wire: Wire | null = null;
+    let wire: Wire | null = null, sceneWire: SceneWire | null = null;
     let alive = true;
-    void import("./voyagerWire.json").then(mod => { if (alive) wire = markBoom((mod.default ?? mod) as unknown as Wire); }).catch(() => { /* 线框缺失时仍显示星尘与读数 */ });
+    const failSilently = () => { /* 线框缺失时仍显示背景与读数 */ };
+    if (scene.id === "voyager") void import("./voyagerWire.json").then(mod => { if (alive) wire = markBoom((mod.default ?? mod) as unknown as Wire); }).catch(failSilently);
+    else if (scene.id === "cassini") void import("./cassiniWire.json").then(mod => { if (alive) sceneWire = (mod.default ?? mod) as unknown as SceneWire; }).catch(failSilently);
+    else void import("./lunarModuleWire.json").then(mod => { if (alive) sceneWire = (mod.default ?? mod) as unknown as SceneWire; }).catch(failSilently);
     const dust = new Float32Array(DUST * 4);
     for (let i = 0; i < DUST; i++) { dust[i * 4] = (Math.random() - 0.5) * 6.4; dust[i * 4 + 1] = (Math.random() - 0.5) * 2.8; dust[i * 4 + 2] = 0.6 + Math.random() * 3.6; dust[i * 4 + 3] = 0.5 + Math.random() * 1.6; }
+    const streaks = scene.id === "cassini" ? makeStreaks() : null;
+    const apollo = scene.id === "apollo13" ? makeApolloState() : null;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let raf = 0, last = performance.now(), lastText = 0;
     const frame = (t: number) => {
       const dt = Math.min(0.05, (t - last) / 1000); last = t;
-      drawScene(el, wire, dust, still ? 0 : t / 1000, still ? 0 : dt);
-      if (t - lastText > 90) {
+      const time = still ? 0 : t / 1000, delta = still ? 0 : dt;
+      if (streaks) drawCassini(el, sceneWire, streaks, time, delta);
+      else if (apollo) drawApollo(el, sceneWire, apollo, time, delta);
+      else drawScene(el, wire, dust, time, delta);
+      if (scene.id === "voyager" && t - lastText > 90) {
         lastText = t;
         for (const probe of PROBES) {
           const range = rangesRef.current[probe.id], out = readouts.current[probe.id];
@@ -289,18 +314,28 @@ export default function VoyagerHero({ active, onLocate }: { active: boolean; onL
     };
     raf = requestAnimationFrame(frame);
     return () => { alive = false; cancelAnimationFrame(raf); };
-  }, [active]);
+  }, [active, scene.id]);
+
+  const storyButton = (title: string, text: string) => {
+    const target = SOLAR_STORIES.find(s => s.title === title);
+    return onStory && target ? <button onClick={() => onStory(target)}>{text}</button> : null;
+  };
 
   return (
-    <section className="voyager-hero" aria-label="旅行者的伟大旅程">
+    <section className={`voyager-hero is-${scene.id}`} aria-label={scene.label}>
       <canvas ref={canvas} className="voyager-hero-canvas" aria-hidden="true" />
       <div className="voyager-hero-copy">
         <header>
-          <span className="voyager-hero-tag"><i />INTERSTELLAR MISSION · SINCE 1977</span>
-          <h2>旅行者的伟大旅程</h2>
-          <p className="voyager-hero-en">The Grand Journey of the Voyagers</p>
+          <span className="voyager-hero-tag"><i />{scene.tag}</span>
+          <h2>{scene.label}</h2>
+          <p className="voyager-hero-en">{scene.en}</p>
         </header>
-        <div className="voyager-hero-probes">
+        <div className="voyager-hero-switch" role="group" aria-label="切换画面">
+          <button onClick={() => step(-1)} aria-label="上一幕" title="上一幕">‹</button>
+          <span aria-hidden="true">{SCENES.map((s, i) => <i key={s.id} className={i === sceneIndex ? "is-on" : ""} />)}</span>
+          <button onClick={() => step(1)} aria-label="下一幕" title="下一幕">›</button>
+        </div>
+        {scene.id === "voyager" && <div className="voyager-hero-probes">
           {PROBES.map(probe => {
             const range = ranges[probe.id];
             const km = range ? rangeAt(range, now) : null;
@@ -320,7 +355,34 @@ export default function VoyagerHero({ active, onLocate }: { active: boolean; onL
               </article>
             );
           })}
-        </div>
+        </div>}
+        {scene.id === "cassini" && <div className="voyager-hero-probes">
+          <article>
+            <h3><span>最后的信号</span><small>LOSS OF SIGNAL · 2017-09-15</small></h3>
+            <p className="voyager-hero-km"><strong>11:55:46</strong><em>UTC</em></p>
+            <p className="voyager-hero-meta"><span>地面收到最后信号的时刻</span><span>信号在路上走了约 <b>83</b> 分钟</span></p>
+            {storyButton("卡西尼号坠入土星", "回到那一刻")}
+          </article>
+          <article>
+            <h3><span>土星轨道上</span><small>2004-07-01 – 2017-09-15</small></h3>
+            <p className="voyager-hero-km"><strong>{CASSINI_ORBIT_DAYS.toLocaleString("en-US")}</strong><em>天</em></p>
+            <p className="voyager-hero-meta"><span>绕土星 <b>294</b> 圈</span><span>进入大气约 <b>34</b> km/s</span><span>天线始终指向地球</span></p>
+            {storyButton("卡西尼号抵达土星", "回到入轨之日")}
+          </article>
+        </div>}
+        {scene.id === "apollo13" && <div className="voyager-hero-probes">
+          <article>
+            <h3><span>氧气罐爆炸</span><small>GET 55:54:53 · 1970-04-14</small></h3>
+            <p className="voyager-hero-km"><strong>03:07:53</strong><em>UTC</em></p>
+            <p className="voyager-hero-meta"><span>距地球约 <b>32</b> 万公里</span><span>服务舱 4 号扇区蒙皮被炸飞</span></p>
+            {storyButton("阿波罗 13 号遇险", "回到那一刻")}
+          </article>
+          <article>
+            <h3><span>安全溅落</span><small>SPLASHDOWN · 1970-04-17</small></h3>
+            <p className="voyager-hero-km"><strong>142:54:41</strong><em>任务时长</em></p>
+            <p className="voyager-hero-meta"><span>溅落 <b>18:07:41</b> UTC</span><span>最远距地 <b>400,171</b> km</span><span>登月舱「水瓶座」作救生艇</span></p>
+          </article>
+        </div>}
         <SourceStrip />
       </div>
     </section>
