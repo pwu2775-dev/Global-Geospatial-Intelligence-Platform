@@ -730,7 +730,7 @@
  * 右侧再多铺 --voyager-bleed 一段，用遮罩逐渐淡成右边目录区的黑色底。内部分界线保留。 */
 .solar-catalog .voyager-hero {
   /* 淡出区宽度：右缘落在「导览故事」列靠右处（约占该列 88%），随视口宽度缩放 */
-  --voyager-bleed: calc(20px + 0.176 * (100cqw - 60px - max(380px, 0.37 * (100cqw - 40px))));
+  --voyager-bleed: calc(20px + 0.205 * (100cqw - 60px - max(380px, 0.37 * (100cqw - 40px))));
   grid-column: 1; grid-row: 1 / span 3; min-height: 0; height: auto; align-self: stretch;
   margin: -14px calc(-1 * var(--voyager-bleed)) -12px -20px;
   border: 0; z-index: 0; pointer-events: none;

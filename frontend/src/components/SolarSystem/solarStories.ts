@@ -1,5 +1,10 @@
 /** 本地导览：跳转时间 + 可选回放速率与聚焦目标。位置仍由所选时刻的 DE440/Horizons
- * 计算，不伪造数据；target 只接受数字 DE440/Horizons id，无实时星历时静默跳过。 */
+ * 计算，不伪造数据；target 只接受数字 DE440/Horizons id，无实时星历时静默跳过。
+ *
+ * 事件时刻取各任务公布的时间，并用 JPL Horizons 核对过：飞掠 / 入轨 / 近日点的时刻，
+ * 探测器到天体中心的距离在该时刻前后确为极小值（见 note 里的数字）；韦布望远镜的星历
+ * 从发射当天才开始，而后端按「月初前 15 天」取窗口，发射后头一个月的窗口会越过覆盖起点而失败，
+ * 所以韦布的故事取在发射半年后。 */
 export interface SolarStory {
   title: string;
   note: string;
@@ -11,8 +16,17 @@ export interface SolarStory {
 }
 
 export const SOLAR_STORIES: SolarStory[] = [
+  { title: "阿波罗 11 号登月", note: "1969 · 静海基地着陆", date: "1969-07-20T20:17", target: 301, rate: 60 },
+  { title: "旅行者 2 号发射", note: "1977 · 大巡游先发一步", date: "1977-08-20T14:29", target: -32, rate: 86400 },
   { title: "旅行者 1 号发射", note: "1977 · 大巡游起点", date: "1977-09-05T12:56", target: -31, rate: 86400 },
-  { title: "新视野号飞掠冥王星", note: "2015 · 柯伊伯带之前", date: "2015-07-14T11:49", target: -98, rate: 3600 },
+  { title: "旅行者 1 号飞掠木星", note: "1979 · 距木星中心约 34.8 万公里", date: "1979-03-05T12:05", target: -31, rate: 60 },
+  { title: "旅行者 2 号飞掠海王星", note: "1989 · 距海王星中心约 3 万公里", date: "1989-08-25T03:56", target: -32, rate: 60 },
+  { title: "暗淡蓝点", note: "1990 · 旅行者 1 号回望，距地 40.5 AU", date: "1990-02-14T04:48", target: -31, rate: 86400 },
   { title: "卡西尼号抵达土星", note: "2004 · 入轨 SOI", date: "2004-07-01T03:00", target: 699, rate: 86400 },
+  { title: "新视野号飞掠冥王星", note: "2015 · 柯伊伯带之前", date: "2015-07-14T11:49", target: -98, rate: 3600 },
+  { title: "朱诺号入轨木星", note: "2016 · 近木点（距木星中心约 7.6 万公里）", date: "2016-07-05T02:51", target: -61, rate: 60 },
+  { title: "卡西尼号坠入土星", note: "2017 · 终曲，任务终点", date: "2017-09-15T11:50", target: 699, rate: 60 },
+  { title: "帕克探测器首次近日点", note: "2018 · 距太阳中心约 2480 万公里", date: "2018-11-06T03:27", target: -96, rate: 3600 },
+  { title: "韦布望远镜首批图像", note: "2022 · 日地 L2 的首批全彩图像发布", date: "2022-07-12T14:30", target: -170, rate: 3600 },
   { title: "回到现在", note: "恢复实时时刻", date: "" },
 ];
