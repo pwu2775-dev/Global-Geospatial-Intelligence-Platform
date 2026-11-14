@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APOLLO_AXIS, CASSINI_V, stretchServiceModuleX, apolloBasis, basisFrom, cassiniBasis, composeApolloStack, type Basis, type V3, type Wire } from "./heroScenes";
+import { APOLLO_AXIS, CASSINI_V, SM_STRETCH, foldLanderLeg, stretchServiceModuleX, apolloBasis, basisFrom, cassiniBasis, composeApolloStack, type Basis, type V3, type Wire } from "./heroScenes";
 import smWire from "./apolloSmWire.json";
 import cmWire from "./apolloCmWire.json";
 import lmWire from "./lunarModuleWire.json";
@@ -54,9 +54,25 @@ describe("官方模型拼成的阿波罗对接组合体", () => {
 });
 
 describe("服务舱按真实长径比拉长", () => {
-  it("顶端不动、筒身拉长 1.5 倍，喷管只平移不拉伸", () => {
+  it("顶端不动、筒身按 SM_STRETCH 拉长，喷管只平移不拉伸", () => {
     expect(stretchServiceModuleX(-3.7)).toBeCloseTo(-3.7, 6);
-    expect(stretchServiceModuleX(-9.6) - stretchServiceModuleX(-3.7)).toBeCloseTo(-5.9 * 1.5, 6);
+    expect(stretchServiceModuleX(-9.6) - stretchServiceModuleX(-3.7)).toBeCloseTo(-5.9 * SM_STRETCH, 6);
     expect(stretchServiceModuleX(-12.26) - stretchServiceModuleX(-9.6)).toBeCloseTo(-2.66, 6);
+  });
+});
+
+describe("登月舱着陆腿收起", () => {
+  it("下降级本体不动，脚垫翻到铰链上方（朝对接口一侧）", () => {
+    expect(foldLanderLeg(1.0, 1.0, 0.5)).toEqual([1.0, 1.0, 0.5]);
+    const [x, y, z] = foldLanderLeg(3.3, 0.2, 0.1); // 展开状态的脚垫位置
+    expect(y).toBeGreaterThan(2.5);
+    expect(Math.abs(x)).toBeLessThan(2.8);
+    expect(z).toBeCloseTo(0.1, 6);
+  });
+  it("四条腿对称：沿 −X、±Z 方向的腿同样翻折", () => {
+    const a = foldLanderLeg(3.3, 0.2, 0.1), b = foldLanderLeg(-3.3, 0.2, 0.1), c = foldLanderLeg(0.1, 0.2, 3.3);
+    expect(b[1]).toBeCloseTo(a[1], 6);
+    expect(b[0]).toBeCloseTo(-a[0], 6);
+    expect(c[1]).toBeCloseTo(a[1], 6);
   });
 });

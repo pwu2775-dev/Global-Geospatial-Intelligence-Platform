@@ -164,6 +164,29 @@ if (cut) {
   tris.length = 0; tris.push(...kept);
 }
 
+// --mesh：输出实体三角网（用于带遮挡的实心渲染）。--cluster 0.004：按「最长边 × 该比例」的网格再焊一次顶点，把扫描模型（15 万面）
+// 压到几千面；顶点按 --units 取整，与同参数烘出的线框共用同一坐标系。输出 {source, scale, points, tris}。
+if (args.includes("--mesh")) {
+  const U = Number(opt("units", 1)) || 1, C = Number(opt("cluster", 0));
+  const remap2 = new Map(), keyOf = new Map(), pts = [], out = [];
+  const cq = C > 0 ? extent * C : 0;
+  const idOf = i => {
+    const x = verts[i * 3], y = verts[i * 3 + 1], z = verts[i * 3 + 2];
+    const key = cq ? `${Math.round(x / cq)},${Math.round(y / cq)},${Math.round(z / cq)}` : String(i);
+    let n = keyOf.get(key);
+    if (n === undefined) { n = pts.length / 3; keyOf.set(key, n); pts.push(x, y, z); }
+    return n;
+  };
+  for (let f = 0; f < tris.length; f += 3) {
+    const a = idOf(tris[f]), b = idOf(tris[f + 1]), c = idOf(tris[f + 2]);
+    if (a !== b && b !== c && a !== c) out.push(a, b, c);
+  }
+  void remap2;
+  writeFileSync(output, JSON.stringify({ source: SOURCE, scale: U, points: pts.map(v => Math.round(v * U)), tris: out }));
+  console.log(`实体网格：${tris.length / 3} → ${out.length / 3} 个三角形，${pts.length / 3} 个点，输出 ${output}`);
+  process.exit(0);
+}
+
 // --contours "z,40,16,0.4"：扫描模型（表面有噪点、折痕边会糊成一团）改用等高截面线：沿轴向等距切 N 刀得到一圈圈截面，
 // 再过轴切 M 个子午面得到侧面轮廓；截线按网格边串成折线后用 Douglas–Peucker 化简（容差为原始单位）。
 const contours = opt("contours", "");

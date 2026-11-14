@@ -12,6 +12,7 @@
  *   线框：指令 / 服务舱取自 NASA 3D Resources「Apollo Soyuz」模型里的阿波罗部分（切掉联盟号与对接舱，
  *   挖掉服务舱一块侧板）；登月舱取自 NASA 3D Resources「Apollo Lunar Module」。
  */
+import { SolidRenderer, smoothNormals, type GLScene, type SolidMesh } from "./heroGL";
 export type V3 = [number, number, number];
 export interface Wire { scale: number; points: number[]; lines: number[]; damage?: number[]; sil?: number[] }
 export interface Basis { x: V3; y: V3; z: V3 }
@@ -265,7 +266,8 @@ const LM_TOP_Y = 5.12;                 // 登月舱模型的对接口（模型 +
 const LM_SCALE = 1.87;                 // 登月舱模型 → 组合体单位（登月舱高约 7 m）
 // 「阿波罗-联盟号」模型的服务舱偏矮胖（长径比约 1.2，真实服务舱长 7.5 m、直径 3.9 m，约 1.9），显得发动机喷管特别大。
 // 拼装时把服务舱筒身沿轴向拉长到真实比例，喷管不拉伸、只随筒身底部平移。
-const SM_TOP_X = -3.7, SM_BASE_X = -9.6, SM_STRETCH = 1.5;
+const SM_TOP_X = -3.7, SM_BASE_X = -9.6;
+export const SM_STRETCH = 1.3;
 export function stretchServiceModuleX(x: number): number {
   if (x >= SM_BASE_X) return SM_TOP_X + (x - SM_TOP_X) * SM_STRETCH;
   return SM_TOP_X + (SM_BASE_X - SM_TOP_X) * SM_STRETCH + (x - SM_BASE_X);
@@ -286,11 +288,68 @@ export function composeApolloStack(sm: Wire, cm: Wire, lm: Wire): Wire {
     const s = wire.sil ?? [];
     for (let k = 0; k + 7 < s.length; k += 8) sil.push(s[k] + base, s[k + 1] + base, ...rot(s[k + 2], s[k + 3], s[k + 4]), ...rot(s[k + 5], s[k + 6], s[k + 7]));
   };
-  add(sm, (x, y, z) => [stretchServiceModuleX(x), y, z], (x, y, z) => [x, y, z]);
-  add(cm, (x, y, z) => [CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - z), AXIS_C[1] + CM_PER_CM * x, AXIS_C[2] + CM_PER_CM * y], (x, y, z) => [-z, x, y]);
-  const dockX = CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - CM_SCAN_TOP_Z);
-  add(lm, (x, y, z) => [dockX + LM_SCALE * (LM_TOP_Y - y), AXIS_C[1] + LM_SCALE * z, AXIS_C[2] + LM_SCALE * x], (x, y, z) => [-y, z, x]);
+  add(sm, mapSm, (x, y, z) => [x, y, z]);
+  add(cm, mapCm, (x, y, z) => [-z, x, y]);
+  add(lm, mapLm, (x, y, z) => [-y, z, x]);
   return { scale: 1, points, lines, damage: sm.damage ?? [], sil };
+}
+
+export interface MeshData { scale: number; points: number[]; tris: number[] }
+export interface ApolloModel { wire: Wire; gl: GLScene }
+type Mapper = (x: number, y: number, z: number) => V3;
+const mapSm: Mapper = (x, y, z) => [stretchServiceModuleX(x), y, z];
+const mapCm: Mapper = (x, y, z) => [CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - z), AXIS_C[1] + CM_PER_CM * x, AXIS_C[2] + CM_PER_CM * y];
+/**
+ * 登月舱的着陆腿：模型里是展开状态（落月前才展开）。阿波罗 13 号返航时登月舱的腿还收着，
+ * 紧贴下降级侧面、脚垫朝上。这里把每条腿绕它与下降级相连的铰链点整体翻折上去，铰链附近按距离渐变，所以不会撕裂。
+ * 模型坐标：+Y 是对接口方向（上），四条腿沿 ±X、±Z 伸出。
+ */
+const LEG_HINGE_R = 2.15, LEG_HINGE_Y = 2.03, LEG_FOLD = (147 * Math.PI) / 180;
+const smooth01 = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+export function foldLanderLeg(x: number, y: number, z: number, fold = 1): V3 {
+  const alongX = Math.abs(x) >= Math.abs(z);
+  const rho = alongX ? Math.abs(x) : Math.abs(z), sign = alongX ? Math.sign(x) || 1 : Math.sign(z) || 1;
+  const w = smooth01((rho - LEG_HINGE_R) / 0.04) * fold;
+  if (w <= 0) return [x, y, z];
+  const th = LEG_FOLD * w, c = Math.cos(th), s = Math.sin(th);
+  const dr = rho - LEG_HINGE_R, dy = y - LEG_HINGE_Y;
+  const r2 = LEG_HINGE_R + dr * c - dy * s, y2 = LEG_HINGE_Y + dr * s + dy * c;
+  return alongX ? [sign * r2, y2, z] : [x, y2, sign * r2];
+}
+const mapLm: Mapper = (x0, y0, z0) => {
+  const [x, y, z] = foldLanderLeg(x0, y0, z0);
+  const dockX = CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - CM_SCAN_TOP_Z);
+  return [dockX + LM_SCALE * (LM_TOP_Y - y), AXIS_C[1] + LM_SCALE * z, AXIS_C[2] + LM_SCALE * x];
+};
+
+/**
+ * 实心渲染用的模型：三份官方模型的三角网（服务舱、指令舱扫描、登月舱）按与线框相同的映射拼进组合体坐标，
+ * 棱线取自对应的线框（服务舱、登月舱的折痕边，指令舱的截面线），服务舱破口另成一组琥珀色。
+ */
+export function composeApolloModel(p: { sm: Wire; cm: Wire; lm: Wire; smMesh: MeshData; cmMesh: MeshData; lmMesh: MeshData }): ApolloModel {
+  const mesh = (m: MeshData, map: Mapper, smooth: boolean): SolidMesh => {
+    const positions = new Float32Array(m.points.length);
+    for (let i = 0; i < m.points.length; i += 3) positions.set(map(m.points[i] / m.scale, m.points[i + 1] / m.scale, m.points[i + 2] / m.scale), i);
+    const indices = Uint32Array.from(m.tris);
+    return { positions, indices, normals: smooth ? smoothNormals(positions, indices) : null };
+  };
+  const segs = (w: Wire, ids: number[], map: Mapper): Float32Array => {
+    const out = new Float32Array(ids.length * 3);
+    for (let k = 0; k < ids.length; k++) out.set(map(w.points[ids[k] * 3] / w.scale, w.points[ids[k] * 3 + 1] / w.scale, w.points[ids[k] * 3 + 2] / w.scale), k * 3);
+    return out;
+  };
+  return {
+    wire: composeApolloStack(p.sm, p.cm, p.lm),
+    gl: {
+      meshes: [mesh(p.smMesh, mapSm, false), mesh(p.cmMesh, mapCm, true), mesh(p.lmMesh, mapLm, false)],
+      lines: [
+        { positions: segs(p.sm, p.sm.lines, mapSm), color: [0.74, 0.89, 1, 0.8] },
+        { positions: segs(p.cm, p.cm.lines, mapCm), color: [0.62, 0.82, 1, 0.3] },
+        { positions: segs(p.lm, p.lm.lines, mapLm), color: [0.74, 0.89, 1, 0.5] },
+      ],
+      damage: segs(p.sm, p.sm.damage ?? [], mapSm),
+    },
+  };
 }
 
 /**
@@ -318,7 +377,11 @@ export function makeApolloState(): ApolloState {
 const SWIRLS: [number, number, number, number][] = [[0.55, -0.45, 0.16, 0.4], [0.7, -0.15, 0.11, 2.2], [0.35, -0.7, 0.12, 4.1], [0.8, 0.15, 0.09, 1.2]];
 
 /** 构图参考电影《阿波罗 13 号》第 6 天的镜头：左边是被阳光照亮一弯的地球、光线斜斜地扫过，右边是飞船从后方驶向地球。 */
-export function drawApollo(canvas: HTMLCanvasElement, stack: Wire | null, state: ApolloState, time: number, dt: number) {
+let solid: SolidRenderer | null = null;
+/** 在不加强透视的前提下把飞船放大：只放大焦距，镜头距离与模型尺寸不变。 */
+const APOLLO_ZOOM = 1.45;
+export function drawApollo(canvas: HTMLCanvasElement, model: ApolloModel | null, state: ApolloState, time: number, dt: number) {
+  const stack = model?.wire ?? null;
   const f = beginFrame(canvas, 0.68, 0.5);
   if (!f) return;
   const { ctx, w, h, we } = f;
@@ -385,11 +448,23 @@ export function drawApollo(canvas: HTMLCanvasElement, stack: Wire | null, state:
   ctx.globalCompositeOperation = "source-over";
   ctx.font = "500 8.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"; ctx.textAlign = "left";
   ctx.fillStyle = "rgba(150,196,244,0.75)"; ctx.fillText("EARTH", ex + er * 0.55, ey - er * 0.92);
-  if (!stack) return;
+  if (!stack || !model) return;
 
-  // ── 对接组合体：服务舱尾部离镜头最近；破损侧板描成琥珀色 ──
+  // ── 对接组合体：实心网格 + 亮色棱线（隐藏线消除）；破损侧板的洞口描成琥珀色 ──
   const place: Placement = { basis: apolloBasis(time), pivot: STACK_PIVOT, size: 0.23, depth: 7.5 };
-  const screen = projectWire(f, stack, place);
+  const flick = 0.8 + Math.sin(time * 2.3) * 0.12;
+  solid ??= new SolidRenderer();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (solid.ok && solid.render(model.gl, { ...place, cx: f.cx, cy: f.cy, focal: f.focal * APOLLO_ZOOM, w: f.w, h: f.h }, dpr, flick)) {
+    ctx.drawImage(solid.canvas, 0, 0, f.w, f.h);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter"; ctx.filter = "blur(3px)"; ctx.globalAlpha = 0.4;
+    ctx.drawImage(solid.canvas, 0, 0, f.w, f.h);
+    ctx.restore();
+    return;
+  }
+  // 没有 WebGL2 时退回线框
+  const screen = projectWire({ ...f, focal: f.focal * APOLLO_ZOOM }, stack, place);
   strokeLines(ctx, screen, stack.lines, [
     [0.3, 99, "rgba(110,160,210,0.34)", 0.55, 0],
     [-0.25, 0.3, "rgba(170,214,245,0.66)", 0.8, 0],
@@ -397,7 +472,6 @@ export function drawApollo(canvas: HTMLCanvasElement, stack: Wire | null, state:
   ], "rgba(140,200,255,0.5)");
   strokeSilhouette(ctx, stack, screen, place, "rgba(226,242,255,0.92)", 1.15, 5, "rgba(120,200,255,0.55)");
   if (stack.damage?.length) {
-    const flick = 0.8 + Math.sin(time * 2.3) * 0.12;
     strokeLines(ctx, screen, stack.damage, [[-99, 99, `rgba(255,170,96,${flick.toFixed(3)})`, 1.5, 9]], "rgba(255,140,60,0.9)");
   }
 }
