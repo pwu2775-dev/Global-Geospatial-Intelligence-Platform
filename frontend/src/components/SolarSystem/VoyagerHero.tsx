@@ -288,10 +288,11 @@ export default function VoyagerHero({ active, onLocate, onStory }: { active: boo
     else if (scene.id === "cassini") void import("./cassiniWire.json").then(mod => { if (alive) sceneWire = (mod.default ?? mod) as unknown as SceneWire; }).catch(failSilently);
     else void Promise.all([
       import("./apolloSmWire.json"), import("./apolloCmWire.json"), import("./lunarModuleWire.json"),
-      import("./apolloSmMesh.json"), import("./apolloCmMesh.json"), import("./lunarModuleMesh.json"),
-    ]).then(([sm, cm, lm, smMesh, cmMesh, lmMesh]) => {
+      import("./apolloCmMesh.json"), import("./lunarModuleMesh.json"),
+      import("./csmSm.json"),
+    ]).then(([sm, cm, lm, cmMesh, lmMesh, csm]) => {
       const pick = <T,>(m: { default?: unknown }) => (m.default ?? m) as unknown as T;
-      if (alive) apolloModel = composeApolloModel({ sm: pick<SceneWire>(sm), cm: pick<SceneWire>(cm), lm: pick<SceneWire>(lm), smMesh: pick<MeshData>(smMesh), cmMesh: pick<MeshData>(cmMesh), lmMesh: pick<MeshData>(lmMesh) });
+      if (alive) apolloModel = composeApolloModel({ sm: pick<SceneWire>(sm), cm: pick<SceneWire>(cm), lm: pick<SceneWire>(lm), cmMesh: pick<MeshData>(cmMesh), lmMesh: pick<MeshData>(lmMesh), csm: pick<MeshData>(csm) });
     }).catch(failSilently);
     if (scene.id === "apollo13") void import("./earthCoast.json").then(mod => { if (alive) setEarthCoast((mod.default ?? mod) as unknown as EarthCoast); }).catch(failSilently);
     const dust = new Float32Array(DUST * 4);

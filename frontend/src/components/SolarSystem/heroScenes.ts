@@ -294,10 +294,10 @@ export function composeApolloStack(sm: Wire, cm: Wire, lm: Wire): Wire {
   return { scale: 1, points, lines, damage: sm.damage ?? [], sil };
 }
 
-export interface MeshData { scale: number; points: number[]; tris: number[] }
+export interface MeshData { scale: number; points: number[]; tris: number[]; lines?: number[]; damage?: number[] }
 export interface ApolloModel { wire: Wire; gl: GLScene }
 type Mapper = (x: number, y: number, z: number) => V3;
-const mapSm: Mapper = (x, y, z) => [stretchServiceModuleX(x), y, z];
+const mapSm: Mapper = (x, y, z) => [stretchServiceModuleX(x), y, z]; // 旧的线框服务舱（仅用于无 WebGL2 的后备）
 const mapCm: Mapper = (x, y, z) => [CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - z), AXIS_C[1] + CM_PER_CM * x, AXIS_C[2] + CM_PER_CM * y];
 /**
  * 登月舱的着陆腿：模型里是展开状态（落月前才展开）。阿波罗 13 号返航时登月舱的腿还收着，
@@ -321,33 +321,43 @@ const mapLm: Mapper = (x0, y0, z0) => {
   const dockX = CM_BASE_X + CM_PER_CM * (CM_SCAN_BASE_Z - CM_SCAN_TOP_Z);
   return [dockX + LM_SCALE * (LM_TOP_Y - y), AXIS_C[1] + LM_SCALE * z, AXIS_C[2] + LM_SCALE * x];
 };
+/**
+ * 服务舱：Blender 里重做的阿波罗 13 号受损态（米制；轴心 (0,0)，后封板 z≈0、舱头 z≈4.69、喷口 z≈−2.8；+Z 对着指令舱）。
+ * 按米 → 组合体单位换算（直径 3.89 m = 5.8 单位），舱头对齐旧服务舱的顶端。绕长轴的角度 CSM_ROLL 决定哪一面（破口在局部 +X）朝向镜头。
+ */
+export const CSM_K = 5.8 / 3.89, CSM_TOP_Z = 4.687, CSM_ROLL = (290 * Math.PI) / 180;
+export const csmMapper = (roll = CSM_ROLL): Mapper => (x, y, z) => {
+  const c = Math.cos(roll), s = Math.sin(roll);
+  return [SM_TOP_X + CSM_K * (z - CSM_TOP_Z), AXIS_C[1] + CSM_K * (x * c - y * s), AXIS_C[2] + CSM_K * (x * s + y * c)];
+};
 
 /**
- * 实心渲染用的模型：三份官方模型的三角网（服务舱、指令舱扫描、登月舱）按与线框相同的映射拼进组合体坐标，
- * 棱线取自对应的线框（服务舱、登月舱的折痕边，指令舱的截面线），服务舱破口另成一组琥珀色。
+ * 实心渲染用的模型：服务舱、指令舱扫描、登月舱的三角网按各自的映射拼进组合体坐标，棱线取自各自的线（服务舱、
+ * 登月舱的折痕边，指令舱的截面线）。sm 是旧的线框服务舱，只在没有 WebGL2 时的线框后备里用。
  */
-export function composeApolloModel(p: { sm: Wire; cm: Wire; lm: Wire; smMesh: MeshData; cmMesh: MeshData; lmMesh: MeshData }): ApolloModel {
+export function composeApolloModel(p: { sm: Wire; cm: Wire; lm: Wire; cmMesh: MeshData; lmMesh: MeshData; csm: MeshData }): ApolloModel {
   const mesh = (m: MeshData, map: Mapper, smooth: boolean): SolidMesh => {
     const positions = new Float32Array(m.points.length);
     for (let i = 0; i < m.points.length; i += 3) positions.set(map(m.points[i] / m.scale, m.points[i + 1] / m.scale, m.points[i + 2] / m.scale), i);
     const indices = Uint32Array.from(m.tris);
     return { positions, indices, normals: smooth ? smoothNormals(positions, indices) : null };
   };
-  const segs = (w: Wire, ids: number[], map: Mapper): Float32Array => {
+  const segs = (pts: number[], scale: number, ids: number[], map: Mapper): Float32Array => {
     const out = new Float32Array(ids.length * 3);
-    for (let k = 0; k < ids.length; k++) out.set(map(w.points[ids[k] * 3] / w.scale, w.points[ids[k] * 3 + 1] / w.scale, w.points[ids[k] * 3 + 2] / w.scale), k * 3);
+    for (let k = 0; k < ids.length; k++) out.set(map(pts[ids[k] * 3] / scale, pts[ids[k] * 3 + 1] / scale, pts[ids[k] * 3 + 2] / scale), k * 3);
     return out;
   };
+  const mCsm = csmMapper();
   return {
     wire: composeApolloStack(p.sm, p.cm, p.lm),
     gl: {
-      meshes: [mesh(p.smMesh, mapSm, false), mesh(p.cmMesh, mapCm, true), mesh(p.lmMesh, mapLm, false)],
+      meshes: [mesh(p.csm, mCsm, false), mesh(p.cmMesh, mapCm, true), mesh(p.lmMesh, mapLm, false)],
       lines: [
-        { positions: segs(p.sm, p.sm.lines, mapSm), color: [0.74, 0.89, 1, 0.8] },
-        { positions: segs(p.cm, p.cm.lines, mapCm), color: [0.62, 0.82, 1, 0.3] },
-        { positions: segs(p.lm, p.lm.lines, mapLm), color: [0.74, 0.89, 1, 0.5] },
+        { positions: segs(p.csm.points, p.csm.scale, p.csm.lines ?? [], mCsm), color: [0.74, 0.89, 1, 0.6] },
+        { positions: segs(p.cm.points, p.cm.scale, p.cm.lines, mapCm), color: [0.62, 0.82, 1, 0.3] },
+        { positions: segs(p.lm.points, p.lm.scale, p.lm.lines, mapLm), color: [0.74, 0.89, 1, 0.5] },
       ],
-      damage: segs(p.sm, p.sm.damage ?? [], mapSm),
+      damage: segs(p.csm.points, p.csm.scale, p.csm.damage ?? [], mCsm),
     },
   };
 }
@@ -356,7 +366,7 @@ export function composeApolloModel(p: { sm: Wire; cm: Wire; lm: Wire; smMesh: Me
  * 组合体姿态：几乎正侧面（视线与长轴接近垂直，只偏约 9°），镜头在较远处（长焦、透视轻），舱头（登月舱一端）朝左边的地球。
  * 绕长轴预先转 150°，让被炸掉的那块侧板（服务舱模型的 250°–310° 扇区）正对镜头；再叠一点缓慢摆动。
  */
-export const APOLLO_AXIS: V3 = norm([-0.985, 0.08, 0.15]);
+export const APOLLO_AXIS: V3 = norm([-0.6, 0.1, 0.8]);
 const APOLLO_ROLL = (150 * Math.PI) / 180;
 export function apolloBasis(time: number): Basis {
   const x = APOLLO_AXIS, up: V3 = [0, 1, 0], k = dot(up, x);
@@ -416,7 +426,7 @@ function strokeCoast(ctx: CanvasRenderingContext2D, g: CoastGpu, ex: number, ey:
 /** 构图参考电影《阿波罗 13 号》第 6 天的镜头：左边是被阳光照亮一弯的地球、光线斜斜地扫过，右边是飞船从后方驶向地球。 */
 let solid: SolidRenderer | null = null;
 /** 在不加强透视的前提下把飞船放大：只放大焦距，镜头距离与模型尺寸不变。 */
-const APOLLO_ZOOM = 1.45;
+const APOLLO_ZOOM = 1.0;
 export function drawApollo(canvas: HTMLCanvasElement, model: ApolloModel | null, state: ApolloState, time: number, dt: number) {
   const stack = model?.wire ?? null;
   const f = beginFrame(canvas, 0.68, 0.5);
