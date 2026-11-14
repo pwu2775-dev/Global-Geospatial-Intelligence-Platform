@@ -374,7 +374,44 @@ export function makeApolloState(): ApolloState {
   return { stars };
 }
 
-const SWIRLS: [number, number, number, number][] = [[0.55, -0.45, 0.16, 0.4], [0.7, -0.15, 0.11, 2.2], [0.35, -0.7, 0.12, 4.1], [0.8, 0.15, 0.09, 1.2]];
+/** 真实海陆分界线（Natural Earth，scripts/buildEarthCoast.mjs 烘出）：载入时展开成弧度与经纬的正余弦，逐帧只做正交投影。 */
+export interface EarthCoast { scale: number; lines: number[][] }
+interface CoastGpu { lon: Float32Array; sinLat: Float32Array; cosLat: Float32Array; starts: number[] }
+let coastGpu: CoastGpu | null = null;
+export function setEarthCoast(c: EarthCoast | null) {
+  if (!c) { coastGpu = null; return; }
+  const n = c.lines.reduce((t, l) => t + l.length / 2, 0);
+  const lon = new Float32Array(n), sinLat = new Float32Array(n), cosLat = new Float32Array(n), starts: number[] = [];
+  let k = 0;
+  for (const l of c.lines) {
+    starts.push(k);
+    for (let i = 0; i < l.length; i += 2, k++) { const la = (l[i + 1] / c.scale) * Math.PI / 180; lon[k] = (l[i] / c.scale) * Math.PI / 180; sinLat[k] = Math.sin(la); cosLat[k] = Math.cos(la); }
+  }
+  starts.push(k);
+  coastGpu = { lon, sinLat, cosLat, starts };
+}
+
+/** 把海岸线正交投影到画面上的地球圆盘，按各段朝向太阳的程度分三档描边：亮面清晰，暗面只留淡淡的轮廓。 */
+function strokeCoast(ctx: CanvasRenderingContext2D, g: CoastGpu, ex: number, ey: number, er: number, lon0: number, lat0: number, lx: number, ly: number) {
+  const sl0 = Math.sin(lat0), cl0 = Math.cos(lat0), ll = Math.hypot(lx, ly, 0.35), L0 = lx / ll, L1 = -ly / ll, L2 = 0.35 / ll;
+  const paths = [new Path2D(), new Path2D(), new Path2D()];
+  for (let li = 0; li + 1 < g.starts.length; li++) {
+    let have = false, px = 0, py = 0;
+    for (let k = g.starts[li]; k < g.starts[li + 1]; k++) {
+      const dl = g.lon[k] - lon0, cd = Math.cos(dl), cosc = sl0 * g.sinLat[k] + cl0 * g.cosLat[k] * cd;
+      if (cosc <= 0.015) { have = false; continue; }
+      const x = g.cosLat[k] * Math.sin(dl), y = cl0 * g.sinLat[k] - sl0 * g.cosLat[k] * cd;
+      const sx = ex + x * er, sy = ey - y * er;
+      if (have) {
+        const lit = x * L0 + y * L1 + cosc * L2, b = paths[lit > 0.3 ? 2 : lit > -0.05 ? 1 : 0];
+        b.moveTo(px, py); b.lineTo(sx, sy);
+      }
+      px = sx; py = sy; have = true;
+    }
+  }
+  const styles: [string, number][] = [["rgba(82,132,196,0.34)", 0.8], ["rgba(140,192,244,0.55)", 0.9], ["rgba(206,234,255,0.92)", 1.1]];
+  paths.forEach((path, i) => { ctx.strokeStyle = styles[i][0]; ctx.lineWidth = styles[i][1]; ctx.stroke(path); });
+}
 
 /** 构图参考电影《阿波罗 13 号》第 6 天的镜头：左边是被阳光照亮一弯的地球、光线斜斜地扫过，右边是飞船从后方驶向地球。 */
 let solid: SolidRenderer | null = null;
@@ -398,7 +435,7 @@ export function drawApollo(canvas: HTMLCanvasElement, model: ApolloModel | null,
   }
 
   // ── 地球：左侧大半个球，只有右上一弯被照亮，带大气辉光 ──
-  const ex = we * 0.1, ey = h * 0.66, er = h * 0.4, spin = time * 0.02;
+  const ex = we * 0.1, ey = h * 0.66, er = h * 0.4;
   const sunAng = -0.75, lx = Math.cos(sunAng), ly = Math.sin(sunAng); // 光从右上方来
   // 径向渐变在内圆以内沿用第一个色标，所以都从圆心起算，只在需要的半径段给亮度
   const atmo = ctx.createRadialGradient(ex, ey, 0, ex, ey, er * 1.16);
@@ -409,24 +446,13 @@ export function drawApollo(canvas: HTMLCanvasElement, model: ApolloModel | null,
   const day = ctx.createRadialGradient(ex + lx * er * 0.9, ey + ly * er * 0.9, 0, ex + lx * er * 0.55, ey + ly * er * 0.55, er * 1.15);
   day.addColorStop(0, "rgba(214,232,255,0.95)"); day.addColorStop(0.35, "rgba(120,170,230,0.7)"); day.addColorStop(0.62, "rgba(40,80,150,0.25)"); day.addColorStop(1, "rgba(10,20,40,0)");
   ctx.fillStyle = day; ctx.fillRect(ex - er, ey - er, er * 2, er * 2);
-  ctx.lineWidth = 0.7;
-  for (let i = 0; i < 9; i++) {
-    const lat = -0.8 + i * 0.2, yy = ey + er * lat, rr = er * Math.sqrt(1 - lat * lat);
-    ctx.strokeStyle = `rgba(230,240,255,${(0.1 + (i % 3 === 1 ? 0.08 : 0)).toFixed(3)})`;
-    ctx.beginPath(); ctx.ellipse(ex, yy, rr, rr * 0.12, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = spin + (i * Math.PI) / 8;
-    ctx.strokeStyle = "rgba(200,225,255,0.09)";
-    ctx.beginPath(); ctx.ellipse(ex, ey, Math.max(0.5, er * Math.abs(Math.cos(a))), er, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  ctx.strokeStyle = "rgba(255,255,255,0.32)"; ctx.lineWidth = 1.1;
-  for (const [ox, oy, r0, a0] of SWIRLS) { ctx.beginPath(); ctx.arc(ex + ox * er, ey + oy * er, r0 * er, a0 + spin, a0 + spin + 2.4); ctx.stroke(); }
   // 夜面：一个偏离太阳方向的柔边暗圆盖住大半个球，只留右上一弯亮面
   const nx = ex - lx * er * 0.42, ny = ey - ly * er * 0.42, nr = er * 1.08;
   const night = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
   night.addColorStop(0, "rgba(3,6,14,0.97)"); night.addColorStop(0.82, "rgba(3,6,14,0.94)"); night.addColorStop(0.93, "rgba(3,6,14,0.55)"); night.addColorStop(1, "rgba(3,6,14,0)");
   ctx.fillStyle = night; ctx.beginPath(); ctx.arc(nx, ny, nr, 0, Math.PI * 2); ctx.fill();
+  // 真实海陆分界线：画在夜面暗盖之后，所以暗面也能隐约看出大陆轮廓；缓慢自转，视点在非洲上空偏北
+  if (coastGpu) strokeCoast(ctx, coastGpu, ex, ey, er, (18 + time * 0.9) * Math.PI / 180, (24 * Math.PI) / 180, lx, ly);
   ctx.restore();
   ctx.strokeStyle = "rgba(200,228,255,0.85)"; ctx.lineWidth = 1.4; ctx.shadowColor = "rgba(120,190,255,0.9)"; ctx.shadowBlur = 10;
   ctx.beginPath(); ctx.arc(ex, ey, er, sunAng - 1.05, sunAng + 1.05); ctx.stroke();

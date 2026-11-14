@@ -14,7 +14,7 @@ import apiClient from "../../api/client";
 import type { CraftPosition, Snapshot } from "./solarTypes";
 // NASA 标志（维基共享资源矢量，已检查无脚本）以内联 SVG 渲染，才能单独驱动红色「矢量」丝带的旋转动画。
 import nasaSvg from "./nasaMeatball.svg?raw";
-import { composeApolloModel, drawApollo, drawCassini, makeApolloState, makeCassiniState, type ApolloModel, type MeshData, type Wire as SceneWire } from "./heroScenes";
+import { composeApolloModel, drawApollo, setEarthCoast, drawCassini, makeApolloState, makeCassiniState, type ApolloModel, type EarthCoast, type MeshData, type Wire as SceneWire } from "./heroScenes";
 import { useStoredState } from "./solarPrefs";
 import { SOLAR_STORIES, type SolarStory } from "./solarStories";
 
@@ -293,6 +293,7 @@ export default function VoyagerHero({ active, onLocate, onStory }: { active: boo
       const pick = <T,>(m: { default?: unknown }) => (m.default ?? m) as unknown as T;
       if (alive) apolloModel = composeApolloModel({ sm: pick<SceneWire>(sm), cm: pick<SceneWire>(cm), lm: pick<SceneWire>(lm), smMesh: pick<MeshData>(smMesh), cmMesh: pick<MeshData>(cmMesh), lmMesh: pick<MeshData>(lmMesh) });
     }).catch(failSilently);
+    if (scene.id === "apollo13") void import("./earthCoast.json").then(mod => { if (alive) setEarthCoast((mod.default ?? mod) as unknown as EarthCoast); }).catch(failSilently);
     const dust = new Float32Array(DUST * 4);
     for (let i = 0; i < DUST; i++) { dust[i * 4] = (Math.random() - 0.5) * 6.4; dust[i * 4 + 1] = (Math.random() - 0.5) * 2.8; dust[i * 4 + 2] = 0.6 + Math.random() * 3.6; dust[i * 4 + 3] = 0.5 + Math.random() * 1.6; }
     const cassini = scene.id === "cassini" ? makeCassiniState() : null;
