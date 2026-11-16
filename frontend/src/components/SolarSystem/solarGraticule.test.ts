@@ -1,6 +1,6 @@
 import { Cartesian3, Ellipsoid } from "cesium";
-import { describe, expect, it } from "vitest";
-import { graticuleLines, labelFacesCamera } from "./solarGraticule";
+import { describe, expect, it, vi } from "vitest";
+import { graticuleLines, installSurfaceGraticule, labelFacesCamera } from "./solarGraticule";
 
 describe("表面经纬网", () => {
   it("15° 含赤道和本初子午线，不含极点和 ±180° 重复线", () => {
@@ -27,5 +27,29 @@ describe("表面经纬网", () => {
     expect(labelFacesCamera(ellipsoid, camera, Cartesian3.fromDegrees(0, 30, 0, ellipsoid))).toBe(true);
     expect(labelFacesCamera(ellipsoid, camera, Cartesian3.fromDegrees(0, 0, 0, ellipsoid))).toBe(false);
     expect(labelFacesCamera(ellipsoid, camera, Cartesian3.fromDegrees(0, -40, 0, ellipsoid))).toBe(false);
+  });
+
+  it("安装时按前缀建实体并请求重绘，拆除时只清自己的实体", () => {
+    const entities = new Map<string, any>();
+    const requestRender = vi.fn();
+    const viewer: any = {
+      isDestroyed: () => false,
+      scene: { globe: { ellipsoid: Ellipsoid.WGS84 }, requestRender },
+      camera: { positionWC: new Cartesian3(0, 0, 2e7), positionCartographic: { height: 1e6 } },
+      entities: {
+        add: (e: any) => { entities.set(e.id, e); return e; },
+        getById: (id: string) => entities.get(id),
+        remove: (e: any) => { entities.delete(e.id); },
+      },
+    };
+    // 先放一个别的实体：拆除不得碰它
+    entities.set("keep-me", { id: "keep-me" });
+    const dispose = installSurfaceGraticule(viewer, 30, "cesium-graticule");
+    expect(entities.has("cesium-graticule-0")).toBe(true);
+    expect(requestRender).toHaveBeenCalledTimes(1);
+    dispose();
+    expect(entities.size).toBe(1);
+    expect(entities.has("keep-me")).toBe(true);
+    expect(requestRender).toHaveBeenCalledTimes(2);
   });
 });

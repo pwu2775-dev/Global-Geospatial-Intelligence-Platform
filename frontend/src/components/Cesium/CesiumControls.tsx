@@ -4,6 +4,7 @@ import { useState } from "react";
 import LocalReceiversWindow from "../Receivers/LocalReceiversWindow";
 import { cesiumImageryFor } from "../../utils/cesium/imagery";
 import { UI_TEXT } from "./cesiumUi";
+import { GRATICULE_STEPS } from "../SolarSystem/solarGraticule";
 
 /** 三维图层按类分组（id 与二维一致，开关状态共用） */
 const GROUPS: { title: string; items: readonly (readonly [string, string])[] }[] = [
@@ -29,6 +30,8 @@ export default function CesiumControls() {
   const realistic = useMapStore((s) => s.cesiumRealisticLighting);
   const nightLights = useMapStore((s) => s.cesiumNightLights);
   const edgeShadow = useMapStore((s) => s.cesiumEdgeShadow);
+  const graticule = useMapStore((s) => s.cesiumGraticule);
+  const graticuleStep = useMapStore((s) => s.cesiumGraticuleStep);
   const spec = cesiumImageryFor(basemap);
   return (
     <details open className="cesium-controls" style={{ ...UI_TEXT, fontSize: 13, lineHeight: 1.5 }}>
@@ -77,6 +80,19 @@ export default function CesiumControls() {
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
         <input type="checkbox" checked={sun} onChange={(e) => useMapStore.getState().setCesiumSun(e.target.checked)} />太阳天体
       </label>
+      <div style={{ borderTop: "1px solid var(--border-2)", margin: "12px 0 4px", paddingTop: 8, color: "var(--text-3)" }}>参考网格</div>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={graticule} onChange={(e) => useMapStore.getState().setCesiumGraticule(e.target.checked)} />经纬网
+      </label>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", alignItems: "center", cursor: graticule ? "pointer" : "default", color: graticule ? "var(--text-1)" : "var(--text-3)" }}>
+        经纬网间距
+        <select aria-label="经纬网间距" value={graticuleStep} disabled={!graticule}
+          onChange={(e) => useMapStore.getState().setCesiumGraticuleStep(Number(e.target.value))}
+          style={{ background: "var(--bg-1)", color: "var(--text-1)", padding: "4px 6px" }}>
+          {GRATICULE_STEPS.map((n) => <option key={n} value={n}>{n}°</option>)}
+        </select>
+      </label>
+      <p style={{ fontSize: 10, color: "var(--text-3)", margin: "4px 0" }}>经纬线贴地绘制，数字只标在朝向相机的一面；与太阳系工作区的月球/火星表面同款。</p>
       <p style={{ fontSize: 11, color: "var(--text-3)", margin: "12px 0 0", lineHeight: 1.8 }}>
         左键拖动地球 · 滚轮缩放<br />中键拖动旋转 / 倾斜 · 右键点击菜单
       </p>

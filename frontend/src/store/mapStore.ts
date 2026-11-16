@@ -128,6 +128,9 @@ interface MapState {
   cesiumRealisticLighting: boolean;
   cesiumNightLights: boolean;
   cesiumEdgeShadow: boolean;
+  /** 地球 Cesium 工作区表面经纬网：与太阳系月球/火星表面模式同款，开关与间距都持久化。 */
+  cesiumGraticule: boolean;
+  cesiumGraticuleStep: number;
   cesiumCloudStatus: "idle" | "loading" | "ready" | "error";
 
   // 右下角比例尺开关
@@ -200,6 +203,8 @@ interface MapState {
   setCesiumRealisticLighting: (v: boolean) => void;
   setCesiumNightLights: (v: boolean) => void;
   setCesiumEdgeShadow: (v: boolean) => void;
+  setCesiumGraticule: (v: boolean) => void;
+  setCesiumGraticuleStep: (v: number) => void;
   setCesiumCloudStatus: (v: "idle" | "loading" | "ready" | "error") => void;
   setMaxZoomExtended: (v: boolean) => void;
   setCursor: (c: [number, number] | null) => void;
@@ -297,6 +302,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   cesiumRealisticLighting: true,
   cesiumNightLights: true,
   cesiumEdgeShadow: true,
+  cesiumGraticule: false,
+  cesiumGraticuleStep: 15,
   cesiumCloudStatus: "idle",
   terminatorNightFade: false,
   terminatorFadeStrength: 0.0,
@@ -343,6 +350,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   setCesiumRealisticLighting: (cesiumRealisticLighting) => set({ cesiumRealisticLighting }),
   setCesiumNightLights: (cesiumNightLights) => set({ cesiumNightLights }),
   setCesiumEdgeShadow: (cesiumEdgeShadow) => set({ cesiumEdgeShadow }),
+  setCesiumGraticule: (cesiumGraticule) => set({ cesiumGraticule }),
+  setCesiumGraticuleStep: (step) => set({ cesiumGraticuleStep: step }),
   setCesiumCloudStatus: (cesiumCloudStatus) => set({ cesiumCloudStatus }),
   setMaxZoomExtended: (maxZoomExtended) => set({ maxZoomExtended }),
   setTerminatorNightFade: (v: boolean) => set({ terminatorNightFade: v }),
@@ -438,6 +447,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     cesiumRealisticLighting: s.cesiumRealisticLighting,
     cesiumNightLights: s.cesiumNightLights,
     cesiumEdgeShadow: s.cesiumEdgeShadow,
+    cesiumGraticule: s.cesiumGraticule,
+    cesiumGraticuleStep: s.cesiumGraticuleStep,
     maxZoomExtended: s.maxZoomExtended,
     terminatorNightFade: s.terminatorNightFade,
     terminatorFadeStrength: s.terminatorFadeStrength,

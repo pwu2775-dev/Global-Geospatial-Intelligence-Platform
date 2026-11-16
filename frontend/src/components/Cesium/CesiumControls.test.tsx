@@ -58,6 +58,24 @@ describe("三维工作区直接控制", () => {
     fireEvent.click(sun);
     expect(useMapStore.getState().cesiumSun).toBe(true);
   });
+  it("经纬网开关与间距独立保存，间距在未开启时禁用", () => {
+    useMapStore.setState({ cesiumGraticule: false, cesiumGraticuleStep: 15 });
+    render(<CesiumControls />);
+    const toggle = screen.getByRole("checkbox", { name: "经纬网" }) as HTMLInputElement;
+    const step = screen.getByRole("combobox", { name: "经纬网间距" }) as HTMLSelectElement;
+    expect(toggle.checked).toBe(false);
+    expect(step.disabled).toBe(true);
+    expect(step.value).toBe("15");
+    fireEvent.click(toggle);
+    expect(useMapStore.getState().cesiumGraticule).toBe(true);
+    expect(step.disabled).toBe(false);
+    fireEvent.change(step, { target: { value: "5" } });
+    expect(useMapStore.getState().cesiumGraticuleStep).toBe(5);
+    const saved = JSON.parse(localStorage.getItem("ggip-map-settings") || "{}").state;
+    expect(saved.cesiumGraticule).toBe(true);
+    expect(saved.cesiumGraticuleStep).toBe(5);
+    fireEvent.click(toggle);
+  });
   it("三维切换底图不覆盖二维底图，并保存独立选择", () => {
     useMapStore.setState({activeBasemapId:"gsi-photo"});
     render(<CesiumControls />);

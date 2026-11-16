@@ -21,6 +21,7 @@ import { readCesiumView } from "./cesiumCamera";
 import { configureCamera, installAtmosphere, installLook, installPolarFill, installStarfield, installSurfaceDetail } from "./cesiumScene";
 import CesiumTerrainLayer from "./CesiumTerrainLayer";
 import CesiumOverlayLayers from "./CesiumOverlayLayers";
+import CesiumGraticule from "./CesiumGraticule";
 import CesiumBordersLayer from "./CesiumBordersLayer";
 import CesiumPointLayers from "./CesiumPointLayers";
 import CesiumShipsLayer from "./CesiumShipsLayer";
@@ -284,6 +285,7 @@ export default function CesiumWorkspace() {
           <>
             <CesiumTerrainLayer />
             <CesiumOverlayLayers />
+            <CesiumGraticule />
             <CesiumBordersLayer />
             <CesiumPointLayers />
             <CesiumShipsLayer />

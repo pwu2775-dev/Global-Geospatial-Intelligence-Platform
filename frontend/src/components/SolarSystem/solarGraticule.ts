@@ -48,13 +48,15 @@ function labelLift(cameraHeight: number): Cartesian3 {
   return eyeOffsetScratch;
 }
 
-/** 在当前球体上画经纬线。返回拆除函数。 */
-export function installSurfaceGraticule(viewer: Viewer, stepDeg: number): () => void {
+/** 在当前球体上画经纬线。返回拆除函数。
+ * idPrefix 让地球 Cesium 与太阳系表面模式即使同时挂载也不互相删除实体。
+ * 地球工作区开了 requestRenderMode，增加/移除实体后必须显式请求重绘。 */
+export function installSurfaceGraticule(viewer: Viewer, stepDeg: number, idPrefix = "graticule"): () => void {
   const ellipsoid = viewer.scene.globe.ellipsoid;
   const lines = graticuleLines(stepDeg);
   const ids: string[] = [];
   lines.forEach((line, index) => {
-    const id = `graticule-${index}`;
+    const id = `${idPrefix}-${index}`;
     ids.push(id);
     const labelStep = stepDeg >= 10 ? stepDeg : 30;
     const labeled = Math.abs(line.value) % labelStep < 1e-6;
@@ -87,11 +89,14 @@ export function installSurfaceGraticule(viewer: Viewer, stepDeg: number): () => 
       } : undefined,
     });
   });
+  // requestRenderMode 下新增实体不会自动重绘（地球 Cesium 工作区即为此模式）。
+  viewer.scene.requestRender();
   return () => {
     if (viewer.isDestroyed()) return;
     for (const id of ids) {
       const entity = viewer.entities.getById(id);
       if (entity) viewer.entities.remove(entity);
     }
+    viewer.scene.requestRender();
   };
 }
