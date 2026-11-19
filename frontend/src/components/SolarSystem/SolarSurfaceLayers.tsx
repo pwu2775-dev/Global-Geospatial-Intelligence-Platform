@@ -1,7 +1,8 @@
 /** 月球 / 火星表面的图层面板（地名、着陆点）、搜索与要素 / 测距卡片。 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { orbiterAt, orbiterInclinationDeg, type OrbiterFix, type OrbiterTrack } from "./solarOrbiters";
 import { bodyRotationRate } from "./solarRotation";
+import { axisInfo } from "./solarAxis";
 import { SITE_KIND_COLOR, SITE_KIND_LABEL, sitesOf, type SiteBody, type SiteKind } from "./solarLandingSites";
 import { NAME_KINDS, NAME_KIND_LABEL, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult } from "./solarSurfaceOverlay";
 
@@ -19,8 +20,8 @@ function Toggle({ label, hint, checked, onChange, swatch }: { label: string; hin
   );
 }
 
-export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onOpenPanel, onClose, onSelect }: {
-  body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; orbiters: OrbiterTrack[]; onOpenPanel: () => void; onClose: () => void; onSelect: (p: PickedFeature) => void;
+export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onOpenPanel, onClose, onSelect, extra }: {
+  body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; orbiters: OrbiterTrack[]; onOpenPanel: () => void; onClose: () => void; onSelect: (p: PickedFeature) => void; extra?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const sites = useMemo(() => sitesOf(body), [body]);
@@ -33,6 +34,7 @@ export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onO
     for (const f of names) { if (out.length >= 14) break; if (`${f.zh} ${f.name}`.toLowerCase().includes(q)) out.push({ type: "name", feature: f }); }
     return out.slice(0, 14);
   }, [query, sites, names, orbiters]);
+  const tilt = axisInfo(body);
   const siteCount = (k: SiteKind) => sites.filter(s => s.kind === k).length;
   return (
     <aside className="solar-popover solar-layers solar-surface-layers" aria-label="表面图层">
@@ -57,9 +59,14 @@ export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onO
         {state.sites && SITE_ORDER.filter(k => siteCount(k) > 0).map(k => <Toggle key={k} label={SITE_KIND_LABEL[k]} hint={`${siteCount(k)}`} swatch={SITE_KIND_COLOR[k]} checked={state.siteKinds[k]} onChange={v => onChange({ ...state, siteKinds: { ...state.siteKinds, [k]: v } })} />)}
       </section>
       <section>
+        <h4>自转</h4>
+        <Toggle label="自转轴与轴倾角" hint={`${tilt.toOrbitDeg.toFixed(2)}°（${tilt.orbitRef}）`} swatch="#8fe3ff" checked={!!state.axis} onChange={v => onChange({ ...state, axis: v })} />
+      </section>
+      <section>
         <h4>轨道器（实时）</h4>
         <Toggle label="轨道器位置与星下点轨迹" hint={orbiters.length ? `${orbiters.length} 台在线` : "载入中或暂无数据"} swatch="#ffb454" checked={state.orbiters} onChange={v => onChange({ ...state, orbiters: v })} />
       </section>
+      {extra}
       <button className="solar-header-btn solar-surface-link" onClick={onOpenPanel}>在航天面板查看任务统计 →</button>
       <p className="solar-surface-note">地名来源 USGS《行星命名表》（IAU）；着陆点据各任务公布的位置整理，精度约数百米到数公里。</p>
     </aside>

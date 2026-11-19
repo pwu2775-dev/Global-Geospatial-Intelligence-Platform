@@ -302,3 +302,5 @@ router.include_router(launch_archive_router)
 router.include_router(space_astro_router)
 from app.api.v1.solar_system import router as solar_system_router
 router.include_router(solar_system_router)
+from app.api.v1.mars_dust import router as mars_dust_router
+router.include_router(mars_dust_router)

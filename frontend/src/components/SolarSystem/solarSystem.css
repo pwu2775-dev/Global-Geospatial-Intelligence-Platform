@@ -6,6 +6,8 @@
   --accent: var(--accent-hi);
   --solar-panel: color-mix(in srgb, var(--bg-1) 94%, transparent);
   --solar-shadow: 0 12px 36px #0003;
+  /* 右下角自下而上：状态栏、实时位置卡（约 190 px 高）、其上再放数据状态与要素详情，互不遮挡 */
+  --solar-info-stack: 258px;
 }
 .solar-system-canvas { position: absolute; inset: 0; }
 .solar-system-root[data-mode="space"] .solar-system-canvas canvas { cursor: grab; }
@@ -397,7 +399,7 @@
 .solar-surface-status select:disabled { opacity: .45; cursor: default; }
 
 .solar-surface-info {
-  position: absolute; z-index: 2; left: 16px; bottom: 44px; width: min(340px, calc(100vw - 32px));
+  position: absolute; z-index: 2; left: auto; right: 16px; bottom: 44px; width: min(320px, calc(100vw - 32px));
   padding: 10px 12px; background: var(--solar-panel); border: 1px solid var(--border-2);
   backdrop-filter: blur(12px);
 }
@@ -464,7 +466,7 @@
 .solar-data-status > span { line-height: 1.6; }
 .solar-status-notice { pointer-events: auto; color: var(--text-1); text-shadow: none; background: var(--bg-1); border: 1px solid var(--border-2); border-left: 2px solid var(--accent-hi); padding: 10px; line-height: 1.7; }
 .solar-status-notice button { margin-left: 8px; color: var(--accent-hi); background: transparent; border: 0; cursor: pointer; font: inherit; text-decoration: underline; }
-.solar-system-root[data-mode="moon"] .solar-data-status,.solar-system-root[data-mode="mars"] .solar-data-status { left: auto; right: 16px; bottom: 64px; }
+.solar-system-root[data-mode="moon"] .solar-data-status,.solar-system-root[data-mode="mars"] .solar-data-status { left: auto; right: 16px; bottom: var(--solar-info-stack); }
 .solar-system-root[data-mode="moon"] .solar-system-panel,.solar-system-root[data-mode="mars"] .solar-system-panel { bottom: 76px; }
 .solar-surface-status { height: auto; min-height: 36px; flex-wrap: wrap; gap: 6px; padding: 7px 14px; background: var(--bg-1); color: var(--text-2); border-color: var(--border-2); }
 .solar-surface-status > div { flex-wrap: wrap; gap: 8px; }
@@ -839,7 +841,7 @@
 .solar-surface-results > button:hover { background: var(--accent-dim); color: var(--accent-hi); }
 .solar-surface-results small { font-size: 10px; color: var(--text-3); white-space: nowrap; }
 .solar-surface-results > p, .solar-surface-note { margin: 8px 0 0; font-size: 10px; line-height: 1.7; color: var(--text-3); }
-.solar-surface-card { top: auto; bottom: 64px; right: 64px; width: 300px; max-height: 46dvh; }
+.solar-surface-card { top: auto; bottom: var(--solar-info-stack); right: 16px; width: 300px; max-height: min(46dvh, calc(100dvh - var(--solar-info-stack) - 80px)); }
 .solar-surface-card dl { margin: 10px 0 0; display: grid; gap: 0; }
 .solar-surface-card dt { margin-top: 8px; font-size: 10px; letter-spacing: .1em; color: var(--text-3); }
 .solar-surface-card dd { margin: 2px 0 0; font-size: 12px; color: var(--text-1); font-variant-numeric: tabular-nums; }
@@ -865,3 +867,45 @@
 .voyager-hero.is-cassini { background: radial-gradient(620px 360px at 80% 96%, rgba(196, 120, 52, .22), transparent 70%), linear-gradient(118deg, #050305 0%, #0d0806 54%, #1a0f07 100%); }
 .voyager-hero.is-apollo13 .voyager-hero-tag i { background: #ff8a5e; box-shadow: 0 0 8px #ff8a5e; }
 .voyager-hero-probes h3 small { white-space: nowrap; }
+
+/* ───────── 火星沙尘专题：沙色强调 + 等宽数字，其余沿用工作区的玻璃面板与细线 ───────── */
+.solar-system-root { --solar-dust: #e9a13b; --solar-dust-dim: color-mix(in srgb, #e9a13b 16%, transparent); }
+.solar-dust h4 { color: var(--solar-dust); }
+.solar-dust-date { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 6px 0 2px; padding: 6px 8px; background: var(--solar-dust-dim); border-left: 2px solid var(--solar-dust); }
+.solar-dust-date b { font: 600 11px var(--solar-mono); letter-spacing: .04em; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.solar-dust-date span { font-size: 10px; color: var(--text-2); }
+.solar-dust-date em { margin-left: auto; font-style: normal; font-size: 10px; letter-spacing: .08em; padding: 1px 6px; border: 1px solid var(--solar-hair); color: var(--solar-dust); }
+.solar-dust-date em[data-kind="scenario"] { color: var(--text-2); }
+.solar-popover p.solar-dust-hint, .solar-popover p.solar-dust-credit { margin: 6px 0 0; font-size: 10px; line-height: 1.7; color: var(--text-3); }
+.solar-popover p.solar-dust-hint.is-error { color: #ff9c8a; }
+.solar-dust-credit a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+.solar-dust-seg { display: grid; grid-template-columns: repeat(4, 1fr); margin: 10px 0 4px; border: 1px solid var(--solar-hair); }
+.solar-dust-seg button { padding: 5px 2px; font: inherit; font-size: 10px; letter-spacing: .04em; color: var(--text-2); background: transparent; border: 0; border-left: 1px solid var(--solar-hair); cursor: pointer; }
+.solar-dust-seg button:first-child { border-left: 0; }
+.solar-dust-seg button:hover { color: var(--text-1); }
+.solar-dust-seg button.is-on { color: var(--solar-dust); background: var(--solar-dust-dim); }
+.solar-dust-opacity { display: grid; grid-template-columns: auto 1fr 38px; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 10px; color: var(--text-3); letter-spacing: .08em; }
+.solar-dust-opacity input { width: 100%; accent-color: var(--solar-dust); }
+.solar-dust-opacity output { font: 500 10px var(--solar-mono); color: var(--text-2); text-align: right; }
+.solar-dust-panel { right: auto; left: 16px; top: 112px; width: 292px; max-height: calc(100dvh - 300px); }
+/* 地图左下角的色标：落在署名文字之上，不挡左下角的数据署名与底部状态栏 */
+.solar-dust-map-legend { position: absolute; z-index: 2; left: 16px; bottom: 92px; width: 236px; padding: 8px 10px 7px; background: var(--solar-panel); border: 1px solid var(--solar-hair); backdrop-filter: blur(12px); pointer-events: none; }
+.solar-dust-map-legend-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.solar-dust-map-legend-head strong { font-size: 11px; letter-spacing: .12em; color: var(--solar-dust); }
+.solar-dust-map-legend-head span { font: 500 9px var(--solar-mono); color: var(--text-2); white-space: nowrap; }
+.solar-dust-map-legend small { display: block; margin-top: 1px; font-size: 9px; line-height: 1.6; color: var(--text-3); }
+.solar-dust-legend-bar { height: 9px; border: 1px solid var(--solar-hair); background-color: #1a1210; background-blend-mode: normal; }
+.solar-dust-legend-ticks { position: relative; height: 14px; margin-top: 2px; }
+.solar-dust-legend-ticks span { position: absolute; transform: translateX(-50%); font: 500 9px var(--solar-mono); color: var(--text-3); }
+.solar-dust-legend-ticks span:last-child { transform: translateX(-100%); }
+.solar-dust-legend small { display: block; margin-top: 2px; font-size: 10px; line-height: 1.7; color: var(--text-3); }
+.solar-dust-readout { margin: 8px 0 0; display: grid; }
+.solar-dust-readout > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--solar-hair); }
+.solar-dust-readout > div:last-child { border-bottom: 0; }
+.solar-dust-readout dt { font-size: 10px; letter-spacing: .1em; color: var(--text-3); }
+.solar-dust-readout dd { margin: 0; font: 500 13px var(--solar-mono); color: var(--text-1); font-variant-numeric: tabular-nums; }
+.solar-dust-readout dd small { margin-left: 6px; font: 400 10px var(--font-body); color: var(--solar-dust); }
+.solar-dust-chart-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 10px; }
+.solar-dust-chart-pick select { min-width: 0; height: 28px; padding: 0 6px; font: inherit; font-size: 11px; color: var(--text-1); background: var(--bg-2); border: 1px solid var(--border-2); }
+.solar-dust-chart-pick .solar-detail-action { width: auto; margin: 0; padding: 0 12px; }
+.solar-dust-chart-pick .solar-detail-action:disabled { opacity: .4; cursor: default; }

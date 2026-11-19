@@ -3,11 +3,12 @@
  * 地名数据由 backend/scripts/build_surface_names.py 从 USGS 行星命名表生成，放在 public/solar/surface/。
  */
 import {
-  CallbackPositionProperty, Cartesian2, Material, Matrix3, Matrix4, PolylineCollection, Cartesian3, Cartographic, Color, DistanceDisplayCondition, EllipsoidGeodesic, HeightReference, HorizontalOrigin, LabelStyle,
-  Math as CMath, NearFarScalar, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, type Ellipsoid, type Entity, type Viewer,
+  ArcType, CallbackPositionProperty, Cartesian2, Material, Matrix3, Matrix4, PolylineCollection, Cartesian3, Cartographic, Color, DistanceDisplayCondition, EllipsoidGeodesic, HeightReference, HorizontalOrigin, LabelStyle,
+  Math as CMath, NearFarScalar, PolylineDashMaterialProperty, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, type Ellipsoid, type Entity, type Viewer,
 } from "cesium";
 import { SITE_KIND_COLOR, type LandingSite, type SiteBody, type SiteKind } from "./solarLandingSites";
 import { orbiterAt, type OrbiterTrack } from "./solarOrbiters";
+import { axisNorthLabel, axisSouthLabel, type AxisInfo } from "./solarAxis";
 
 export type NameKind = "m" | "c" | "r" | "v" | "t";
 export const NAME_KIND_LABEL: Record<NameKind, string> = { m: "海 · 平原 · 盆地", c: "撞击坑", r: "山脉 · 山峰", v: "峡谷 · 谷地 · 沟槽", t: "高地 · 台地" };
@@ -27,6 +28,8 @@ export interface OverlayState {
   sites: boolean;
   siteKinds: Record<SiteKind, boolean>;
   orbiters: boolean;
+  /** 自转轴与轴倾角；旧存档里没有这个字段，按关闭处理 */
+  axis: boolean;
 }
 
 export const DEFAULT_OVERLAY: OverlayState = {
@@ -35,6 +38,7 @@ export const DEFAULT_OVERLAY: OverlayState = {
   sites: true,
   siteKinds: { crewed: true, lander: true, rover: true, sample: true, crash: true, impact: true },
   orbiters: true,
+  axis: false,
 };
 
 export async function loadFeatureNames(body: SiteBody, signal?: AbortSignal): Promise<FeatureName[]> {
@@ -119,7 +123,7 @@ function ringPositions(ellipsoid: Ellipsoid, lonDeg: number, latDeg: number, rad
   return pts;
 }
 
-export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[]; orbiters: OrbiterTrack[]; spinDegPerDay: number }, state: OverlayState, onPick: (p: PickedFeature | null) => void): SurfaceOverlayControl {
+export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[]; orbiters: OrbiterTrack[]; spinDegPerDay: number; axis?: AxisInfo | null }, state: OverlayState, onPick: (p: PickedFeature | null) => void): SurfaceOverlayControl {
   const entities: Entity[] = [];
   const byEntity = new Map<string, PickedFeature>();
   let ring: Entity | null = null;
@@ -217,6 +221,30 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
         orbitLines.push({ col, t0, w });
       }
     }
+  }
+  if (state.axis && data.axis) {
+    // 自转轴：本体固连系里就是 z 轴，从球心穿出两极、各向外延伸 0.7 个极半径；穿过球体的部分被地球自己遮住，只露出两端
+    const polar = ellipsoid.radii.z, tip = polar * 1.7;
+    const north = new Cartesian3(0, 0, tip), south = new Cartesian3(0, 0, -tip);
+    const color = Color.fromCssColorString("#8fe3ff");
+    entities.push(viewer.entities.add({
+      id: "sf-axis", name: "自转轴",
+      polyline: { positions: [south, north], width: 2.2, arcType: ArcType.NONE, material: new PolylineDashMaterialProperty({ color: color.withAlpha(0.92), gapColor: Color.TRANSPARENT, dashLength: 16 }) },
+    }));
+    const end = (id: string, at: Cartesian3, text: string, up: number) => {
+      const e = viewer.entities.add({
+        id, name: text.split("\n")[0], position: at,
+        point: { pixelSize: 7, color, outlineColor: Color.fromAlpha(Color.BLACK, 0.85), outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+        label: {
+          text, font: "600 12px sans-serif", fillColor: color, outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
+          pixelOffset: new Cartesian2(12, up), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+      });
+      entities.push(e);
+      culled.push({ entity: e, position: () => at });
+    };
+    end("sf-axis-n", north, axisNorthLabel(data.axis), -18);
+    end("sf-axis-s", south, axisSouthLabel, 8);
   }
   const cullFrame = () => {
     if (viewer.isDestroyed()) return;
