@@ -178,9 +178,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const mapRef    = useRef<maplibregl.Map | null>(null);
   const cleanupNavRef = useRef<(() => void) | null>(null);
 
-  const longitude = useMapStore((s) => s.longitude);
-  const latitude = useMapStore((s) => s.latitude);
-  const zoom = useMapStore((s) => s.zoom);
+
   const activeBasemapId = useMapStore((s) => s.activeBasemapId);
   // 首次构造也必须使用持久化的底图；否则加载默认样式后却将它标记为用户底图，
   // 底图切换 effect 会跳过纠正，卫星模式也会留下整套矢量图层与地形渲染开销。
@@ -220,8 +218,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
     const m = new maplibregl.Map({
       container: containerRef.current,
       style,
-      center: [longitude, latitude],
-      zoom,
+      center: [useMapStore.getState().longitude, useMapStore.getState().latitude],
+      zoom: useMapStore.getState().zoom,
       // 方位/俯仰也要恢复：从 Cesium 三维工作区切回、或刷新页面时，否则总是回到正北俯视
       bearing: useMapStore.getState().bearing,
       pitch: useMapStore.getState().pitch,
@@ -264,8 +262,6 @@ export default function MapView({ onMapReady }: MapViewProps) {
 
     // 节流视口写回 store（避免每帧 setState 触发 React 重渲染 → 卡顿）
     const store = useMapStore.getState();
-    let viewFrame: number | null = null;
-    let cursorFrame: number | null = null;
     const writeCameraAltitude = () => {
       const c = m.getCenter();
       const z = m.getZoom();
@@ -288,20 +284,27 @@ export default function MapView({ onMapReady }: MapViewProps) {
         pitch: m.getPitch(),
       });
     };
+    // 视高读数限频 ~10Hz（OPT-001）：此前每次 move 帧都写 store（StatusBar 重渲染）
+    let lastAltAt = 0;
     const onMapMove = () => {
-      if (viewFrame !== null) return;
-      viewFrame = requestAnimationFrame(() => { viewFrame = null; writeCameraAltitude(); });
+      const now = performance.now();
+      if (now - lastAltAt < 100) return;
+      lastAltAt = now;
+      writeCameraAltitude();
     };
+    // 光标坐标限频 ~12Hz（OPT-001）：readout 不需要 60Hz；此前每 mousemove 一帧
+    // 都写 store 并重渲染 Header 的 CursorReadout，拖拽期是固定的每帧开销。
+    // 时间闸门而非 rAF：间隔内的 mousemove 直接丢弃（下一次移动自然更新）。
+    let lastCursorAt = 0;
     const onMouseMove = (e: maplibregl.MapMouseEvent) => {
-      if (cursorFrame !== null) return;
-      cursorFrame = requestAnimationFrame(() => {
-        cursorFrame = null;
-        // 三维地球外的太空背景、平面地图地平线以上的天空：unproject 仍会给出一个"坐标"，
-        // 但那不是地表上的点，显示出来是错的——落在地表之外就清空读数
-        let onSurface = true;
-        try { onSurface = m.transform.isPointOnMapSurface(e.point); } catch { /* 旧版本无此方法：按在地表处理 */ }
-        store.setCursor(onSurface ? [e.lngLat.lng, e.lngLat.lat] : null);
-      });
+      const now = performance.now();
+      if (now - lastCursorAt < 80) return;
+      lastCursorAt = now;
+      // 三维地球外的太空背景、平面地图地平线以上的天空：unproject 仍会给出一个"坐标"，
+      // 但那不是地表上的点，显示出来是错的——落在地表之外就清空读数
+      let onSurface = true;
+      try { onSurface = m.transform.isPointOnMapSurface(e.point); } catch { /* 旧版本无此方法：按在地表处理 */ }
+      store.setCursor(onSurface ? [e.lngLat.lng, e.lngLat.lat] : null);
     };
     const onMouseOut = () => store.setCursor(null);
 
@@ -384,8 +387,6 @@ export default function MapView({ onMapReady }: MapViewProps) {
     return () => {
       cleanupNavRef.current?.();
       cleanupNavRef.current = null;
-      if (viewFrame !== null) cancelAnimationFrame(viewFrame);
-      if (cursorFrame !== null) cancelAnimationFrame(cursorFrame);
       m.off("error", onMapError);
       m.off("move", onMapMove);
       m.off("moveend", persistViewport);

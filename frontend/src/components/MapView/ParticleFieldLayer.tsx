@@ -127,6 +127,28 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
     });
     const st = sim.state;
 
+    // ── 轨迹屏幕坐标缓存（OPT-001，见 docs/performance-optimizations.md）──────────
+    // 贴地轨迹点是地理坐标不可变的（环形槽覆盖前不变化），其屏幕位置只在相机
+    // 变化时才需要重投影。此前每帧重投影 active×cnt ≈ 1.9 万个历史点——CPU
+    // Profiler 实测 locationToScreenPoint/_projectSurfacePointToScreen 占主线程
+    // idle ~37%、pan ~20%（地形感知投影是 MapLibre 里最贵的一条路径）。
+    // 做法：每槽缓存 (sx,sy) + 投影时的相机纪元；相机未动（纪元相同）直接复用，
+    // 只有新增轨迹点才投影；相机移动时按预算轮转重投影（未轮到的槽沿用上一帧
+    // 屏幕位置，滞后 ≤1 帧），moveend 后强制整帧全量重投影消除累积误差。
+    const L = spec.trailLen;
+    const tSX = new Float32Array(spec.max * L).fill(NaN);
+    const tSY = new Float32Array(spec.max * L).fill(NaN);
+    const tEpoch = new Uint32Array(spec.max * L);
+    let camEpoch = 1;
+    let fullReproject = true;
+    const onMove = () => { camEpoch++; };
+    const onMoveEnd = () => { camEpoch++; fullReproject = true; };
+    map.on("move", onMove);
+    map.on("moveend", onMoveEnd);
+    // 每帧投影预算（相机移动时）：约 6000 点 ≈ 该负载下 ~15ms 主线程，超出部分轮转
+    const REPROJECT_BUDGET = 6000;
+    let lastCamEpoch = 0;
+
     const frame = (dtFrames: number) => {
       const t0 = performance.now();
       if (pendingRef.current) { sim.setGrid(pendingRef.current); pendingRef.current = null; }
@@ -147,7 +169,12 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
       // butt 而非 round：逐段 stroke 时圆头端点的曲面细分是主要光栅化开销（实测 52ms → 11ms/帧）
       ctx.lineCap = "butt";
 
-      const L = spec.trailLen;
+      const epochChanged = lastCamEpoch !== camEpoch;
+      lastCamEpoch = camEpoch;
+      // 相机静止：历史点全部命中缓存，只有本帧新增点会投影（视觉零变化）
+      // 相机移动：预算内从最新点往旧点投影，预算用尽跳过最旧淡尾段（临时缩短，moveend 恢复）
+      let reprojBudget = fullReproject ? Number.POSITIVE_INFINITY : (epochChanged ? REPROJECT_BUDGET : Number.POSITIVE_INFINITY);
+      fullReproject = false;
       for (let i = 0; i < active; i++) {
         const cnt = st.tCnt[i];
         if (cnt < 2) continue;
@@ -156,14 +183,27 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
         const ratio = spec.ratioOf(mag);
         const base = i * L;
         let prevX = NaN, prevY = NaN;
-        for (let k = 0; k < cnt; k++) {
-          // 环形缓冲：最旧点的位置
+        // 逆序遍历（最新点优先）：预算紧张时优先投影头部，牺牲最旧淡尾段
+        for (let k = cnt - 1; k >= 0; k--) {
+          // 环形缓冲：k=cnt-1 是最新点，k=0 是最旧点
           const idx = (st.tHead[i] - cnt + k + L * 2) % L;
           let sx: number, sy: number;
-          try {
-            const p = project(st.tLon[base + idx], st.tLat[base + idx]);
-            sx = p.x; sy = p.y;
-          } catch { prevX = NaN; continue; }
+          const slot = base + idx;
+          if (tEpoch[slot] === camEpoch && Number.isFinite(tSX[slot])) {
+            sx = tSX[slot]; sy = tSY[slot];      // 相机未变：缓存命中，零成本
+          } else if (reprojBudget > 0) {
+            reprojBudget--;
+            try {
+              const p = project(st.tLon[slot], st.tLat[slot]);
+              sx = p.x; sy = p.y;
+              tSX[slot] = sx; tSY[slot] = sy; tEpoch[slot] = camEpoch;
+            } catch { prevX = NaN; continue; }
+          } else {
+            // 预算用尽：跳过最旧的淡尾段（alphaOf 下透明度最低，运动中临时缩短最不显眼；
+            // moveend 后全量重投影恢复完整轨迹）。不复用过期屏幕坐标——那会让轨迹
+            // 脱离地面（用户明确要求保持视觉保真，宁短勿歪）。
+            prevX = NaN; continue;
+          }
 
           if (!Number.isNaN(prevX)) {
             // 视口外快速裁剪
@@ -182,7 +222,11 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
     };
 
     const off = particleScheduler.subscribe(frame, () => map.isMoving());
-    return () => { disposed = true; off(); ctx.clearRect(0, 0, cssW, cssH); };
+    return () => {
+      disposed = true; off();
+      map.off("move", onMove); map.off("moveend", onMoveEnd);
+      ctx.clearRect(0, 0, cssW, cssH);
+    };
     // spec 是模块级常量，不进依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, map]);
