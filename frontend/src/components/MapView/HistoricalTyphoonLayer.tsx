@@ -14,6 +14,7 @@ import { esc } from "../../utils/html";
 import { ktToKmh, pointFeatures, segmentFeatures, timeLabel, trackBounds } from "../../utils/globalClimate/typhoonTrack";
 import { markHistoryTyphoonClickConsumed, setHistoryTyphoonHitTester } from "../../utils/globalClimate/typhoonClickGuard";
 import type { StormDetail } from "../../utils/globalClimate/types";
+import { onLayerHover } from "../../utils/layerHover";
 
 export const HISTTC_SRC = "ggip-histtc-src";
 export const HISTTC_HL_SRC = "ggip-histtc-hl-src";
@@ -142,9 +143,8 @@ export default function HistoricalTyphoonLayer() {
     map.on("click", L_PT, onClick);
     map.on("click", L_PEAK, onClick);
     map.on("click", L_LINE, onLineClick);
-    map.on("mousemove", L_PT, onMove);
-    map.on("mouseenter", L_PT, enter);
-    map.on("mouseleave", L_PT, onOut);
+    // OPT-002：委托 mousemove/enter/leave 会在拖拽中逐帧 queryRenderedFeatures，改用 onLayerHover
+    const offHover = onLayerHover(map, [L_PT], { enter, move: onMove, leave: onOut });
     setHistoryTyphoonHitTester((ll) => {
       const px = map.project([ll.lng, ll.lat]);
       const layers = PICK_LAYERS.filter((id) => map.getLayer(id));
@@ -154,7 +154,7 @@ export default function HistoricalTyphoonLayer() {
     return () => {
       try {
         map.off("click", L_PT, onClick); map.off("click", L_PEAK, onClick); map.off("click", L_LINE, onLineClick);
-        map.off("mousemove", L_PT, onMove); map.off("mouseenter", L_PT, enter); map.off("mouseleave", L_PT, onOut);
+        offHover();
       } catch { /* 样式重置 */ }
       setHistoryTyphoonHitTester(null);
       closeSharedPopup(OWNER);

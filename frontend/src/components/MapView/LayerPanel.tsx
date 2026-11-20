@@ -12,7 +12,7 @@ import GridStylePanel from "./GridStylePanel";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 import { freshnessOf } from "../../utils/layerFreshness";
 import { layerMatchesQuery } from "../../utils/layerSearch";
-import { requirementNotices } from "../../utils/layerRequirements";
+import { requirementDisplayZoom, requirementNotices, requirementZoomBucket } from "../../utils/layerRequirements";
 
 // 分组显示顺序
 const GROUP_ORDER = ["Real-time", "Road", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Biology", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid", "Annotations"];
@@ -288,7 +288,9 @@ function BioDensityNote() {
   );
 }
 
-/** 图层前置条件提示：在打开开关前就告诉用户为什么可能没有数据。 */function RequirementNote({ layerId, zoom, projection, id }: { layerId: string; zoom: number; projection: string; id?: string }) {
+/** 图层前置条件提示：在打开开关前就告诉用户为什么可能没有数据。 */function RequirementNote({ layerId, projection, id }: { layerId: string; projection: string; id?: string }) {
+  // 只有"需放大到 N 级"未满足时才订阅具体读数，其余缩放变化不重渲染（OPT-002）
+  const zoom = useMapStore((s) => requirementDisplayZoom(layerId, s.zoom));
   const notices = requirementNotices(layerId, zoom, projection);
   if (!notices.length) return null;
   return (
@@ -346,7 +348,10 @@ export default function LayerPanel() {
   const setTerminatorNightFade = useMapStore((s) => s.setTerminatorNightFade);
   const terminatorFadeStrength = useMapStore((s) => s.terminatorFadeStrength);
   const setTerminatorFadeStrength = useMapStore((s) => s.setTerminatorFadeStrength);
-  const zoom = useMapStore((s) => s.zoom);
+  // 订阅阈值分档而非原始 zoom：手势结束不再整面板重渲染（OPT-002）；分档变化时再读当前值
+  const zoomBucket = useMapStore((s) => requirementZoomBucket(s.zoom));
+  const zoom = useMapStore.getState().zoom;
+  void zoomBucket;
   const projection = useMapStore((s) => s.projection);
   const isGlobe = projection === "globe";
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(loadCollapsedGroups);
@@ -574,7 +579,7 @@ export default function LayerPanel() {
                 </label>
 
                 {st && <StatusNote st={st} />}
-                <RequirementNote layerId={layer.id} zoom={zoom} projection={projection} id={reqId} />
+                <RequirementNote layerId={layer.id} projection={projection} id={reqId} />
 
                 {showOpacity && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>

@@ -3,6 +3,7 @@ import maplibregl from 'maplibre-gl';
 import { useMap } from './MapView';
 import { useReconcile } from '../../hooks/useReconcile';
 import { useSiteAnalysisStore } from '../../store/siteAnalysisStore';
+import { onLayerHover, type LayerHoverEvent } from "../../utils/layerHover";
 const SOURCE = 'ggip-site-analysis', FILL = `${SOURCE}-fill`, LINE = `${SOURCE}-outline`;
 const slopeColors = ['#2eaa75', '#9bc74d', '#e9d64b', '#ee9a39', '#dc6038', '#b82c48'];
 const aspectColors = ['#e94c54', '#ef9944', '#e8d744', '#9dc942', '#31aa77', '#48bfcb', '#467ed6', '#a168d2'];
@@ -34,17 +35,17 @@ export default function SiteAnalysisLayer() {
   useEffect(() => {
     if (!map || !active) return;
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
-    const move = (event: maplibregl.MapMouseEvent) => {
-      if (!map.getLayer(FILL)) return;
-      const p = map.queryRenderedFeatures(event.point, { layers: [FILL] })[0]?.properties;
+    // OPT-002：悬停走 onLayerHover（拖拽中不查询、每帧至多一次）
+    const move = (event: LayerHoverEvent) => {
+      const p = event.features[0]?.properties;
       if (!p) { popup.remove(); return; }
       const fmt = (v: number) => Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
       const value = state.mode === 'slope' ? `坡度 ${fmt(state.percent ? p.percent : p.slope)}${state.percent ? '%' : '°'}` : state.mode === 'aspect' ? p.aspect == null ? '平地（无坡向）' : `下坡朝向 ${fmt(p.aspect)}°` : `高差 ${fmt(p.delta)} m<br/>挖方 ${fmt(p.cut)} m³ · 填方 ${fmt(p.fill)} m³`;
       popup.setLngLat(event.lngLat).setHTML(`<div>DEM 高程 ${fmt(p.elevation)} m<br/>${value}</div>`).addTo(map);
     };
     const leave = () => popup.remove();
-    map.on('mousemove', move); map.on('mouseout', leave);
-    return () => { map.off('mousemove', move); map.off('mouseout', leave); popup.remove(); };
+    const offHover = onLayerHover(map, [FILL], { move, leave });
+    return () => { offHover(); popup.remove(); };
   }, [map, active, state.mode, state.percent]);
   useEffect(() => () => {
     try { [LINE, FILL].forEach(id => { if (map?.getLayer(id)) map.removeLayer(id); }); if (map?.getSource(SOURCE)) map.removeSource(SOURCE); } catch { /* disposed map */ }

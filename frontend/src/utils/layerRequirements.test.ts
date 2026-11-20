@@ -102,3 +102,19 @@ describe("requirementNotices", () => {
     }
   });
 });
+
+describe("面板重渲染闸门（OPT-002）", () => {
+  it("分档只在跨越 minZoom 阈值时变化", async () => {
+    const { requirementZoomBucket } = await import("./layerRequirements");
+    expect(requirementZoomBucket(9.2)).toBe(requirementZoomBucket(9.9));
+    expect(requirementZoomBucket(9.99)).toBeLessThan(requirementZoomBucket(10));
+  });
+  it("提示读数：已满足时为 Infinity（不随缩放变化），未满足时与显示精度一致且判定不变", async () => {
+    const { requirementDisplayZoom, requirementNotices } = await import("./layerRequirements");
+    expect(requirementDisplayZoom("grid-mgrs", 8)).toBe(Infinity);
+    expect(requirementDisplayZoom("grid-mgrs", 8.7)).toBe(Infinity);
+    expect(requirementDisplayZoom("grid-mgrs", 6.96)).toBe(6.9);
+    expect(requirementNotices("grid-mgrs", requirementDisplayZoom("grid-mgrs", 6.96), "globe")[0].text).toContain("6.9");
+    expect(requirementNotices("grid-mgrs", requirementDisplayZoom("grid-mgrs", 7), "globe")).toHaveLength(0);
+  });
+});

@@ -92,3 +92,77 @@ setTerrain 渲染自身的固有开销），加上 `frameProjector.fresh` 2.6% �
 ### 下一次基准
 
 **OPT-002 的基线 = 本条"结果"列**（`output/perf/perf-after.json`）。
+
+---
+
+## OPT-002 — 20+ 图层下拖拽/缩放/俯仰的残余卡顿（2026-11-20）
+
+**状态**：已完成。
+
+### 测量方法变更（自本条起）
+
+- 脚本换为 `output/perf/measure3.mjs <tag> [full|25]`：在 OPT-001 的相位基础上分两个视图测
+  （`city` = 法兰克福 z11.5；`region` = 中国/东南亚 z3.6，大量全球数据层同时在屏），
+  并新增**加载耗时**相位（`load.*`：jumpTo 到新区域后直到 `areTilesLoaded()`），
+  用来守住"优化不能让新视野加载变慢"。结果 `output/perf/perf3-<tag>.json`。
+- 热点归因：`output/perf/profile4.mjs`（CDP Profiler，含全栈包含耗时与热点调用链）。
+- Firefox（GPU，WebDriver BiDi，独立 profile）：`output/perf/measureFF.mjs`；Firefox 没有
+  longtask API，只看 FPS / 帧间隔。
+- 单次运行的波动很大（后台实时数据、网络），同一代码两次之间 FPS 可差 ±20%；
+  `load.*` 基本由网络决定，只用于发现量级上的回退。
+
+### 热点归因（Chrome，优化前）
+
+| 交互 | 主要来源 | 占主线程 |
+|---|---|---|
+| 中键俯仰 / 右键缩放（region） | **悬停命中查询**：委托事件 `map.on("mouseenter"/"mouseleave"/"mousemove", layerId)` 与 OONI 的普通 mousemove 每次都同步 `queryRenderedFeatures`；开着三维地形时 `tilesIn → terrain.pointCoordinate` 对每个数据源的查询框角点做一次**同步 GPU readPixels**（管线停顿），拖拽中也照做 | 俯仰 ~37%，缩放 ~50% |
+| 平移（city） | 粒子轨迹投影 `locationToScreenPoint` 通用路径（每点分配 LngLat/MercatorCoordinate/展开数组/Point）+ 高程缓存三次 Map 查表 | ~26% |
+| 右键/中键拖拽 | 自定义拖拽每帧 `jumpTo`，**每帧发一次完整 movestart/moveend**：所有 moveend 监听者（船舶、气象网格、粒子网格、面板 viewport 写回）逐帧触发；同时 `map.isMoving()` 帧间为假，粒子画布按静止降到 30Hz、跟不上底图 | — |
+| 手势结束 | 图层面板（数百行）订阅原始 `zoom`，每次 moveend 整面板重渲染 | ~3–9%（集中在手势结束帧） |
+
+### 改动
+
+1. **内联投影**（`utils/frameProjector.ts`）：直接取当前相机矩阵
+   （三维地球 `_globeViewProjMatrixNoCorrection`；平面 `_pixelMatrix3D`/`_pixelMatrix`），
+   逐项复刻 MapLibre 5.24 的 `locationToScreenPoint`，无对象分配；返回复用对象。
+   高程缓存改为单次 `Map.get` 取 `[值, 过期]`。内部字段缺失（MapLibre 升级改名）时自动退回原生实现。
+   **逐像素校验**：真实页面、三维地形开启，平面/三维地球 × 城市/喜马拉雅倾斜 60°/区域视图各 400 点，
+   与原生 `locationToScreenPoint` 最大误差 **0 px**（`output/perf/verify-proj-exact.mjs`）。
+2. **悬停查询不再进拖拽**（新 `utils/layerHover.ts`）：替代委托 mouseenter/mouseleave/mousemove——
+   一个普通 mousemove，按着鼠标键或相机在动时不查询，静止时 rAF 合并（每帧至多一次）。
+   改造：太阳直射点、潮汐、台海活动区、历史台风、OONI、场地分析；标绘层悬停加拖拽闸门。
+   真实页面验证：OONI 悬停弹窗与指针光标正常；30 步中键拖拽期间查询 ≤1 次（松手前已排队的那次）。
+3. **自定义拖拽事件合并**（新 `utils/cameraGesture.ts`，MapView 接入）：手势中每种 *start 只放行
+   第一次、*end 暂扣，松手时按 zoomend/rotateend/pitchend/moveend 各补发一次——与原生左键平移一致；
+   逐帧 move/zoom/rotate/pitch 照发。`isCameraBusy(map)` 供粒子调度与悬停判断"相机正被操作"
+   （粒子在右键/中键拖拽中恢复满帧，不再落后底图）。**刻意不覆盖 `map.isMoving()`**：那会让 MapLibre
+   在拖拽中限流栅格瓦片请求，违背"加载不能变差"。
+4. **图层面板订阅阈值分档**（`layerRequirements.ts` 的 `requirementZoomBucket`/`requirementDisplayZoom`）：
+   面板只在跨越某个 minZoom 阈值时重渲染；"需放大到 N 级（当前 x.x）"的读数由提示行自己订阅。
+
+### 结果（Chrome，`perf3-base.json` → `perf3-opt3.json`；括号内为同代码另一次 `opt2` 运行）
+
+| 相位 | FPS 前→后 | longtask 总时长 ms 前→后 | 最长 ms 前→后 |
+|---|---|---|---|
+| city.pan | 17.3 → **29.0**（35.3） | 5731 → **274** | 95 → 64 |
+| city.zoomRight | 17.0 → **23.0**（26.6） | 1314 → 473 | 79 → 125 |
+| city.pitchMiddle | 15.9 → 18.5（17.8） | 2739 → 2525 | 95 → 98 |
+| city.wheel | 26.1 → **32.1**（35.8） | 232 → 122 | 66 → 69 |
+| region.pan | 22.6 → 26.5（28.3） | 3573 → **54** | 95 → 54 |
+| region.zoomRight | 8.9 → **15.8**（18.1） | 4535 → 1230 | **584 → 99** |
+| region.pitchMiddle | 8.5 → **13.4**（13.5） | 5883 → 3887 | 169 → 93 |
+| region.wheel | 17.6 → 20.7（27.3） | 4267 → 3154 | 82 → 94 |
+| load.zoomOutTo5 / jumpToTokyo9 | 19.8s / 13.0s → 14.0s / 6.8s | — | — |
+
+- 视觉：优化前后同视图截图逐处对照无差异（`shot-base-city.png` / `shot-opt3-city.png`）。
+- 加载：瓦片加载由 MapLibre 渲染循环驱动，本条不改变其请求时机；`load.*` 数值属网络波动范围。
+- **Firefox**（`perfff-ffbase.json` → `perfff-ffopt.json`）：基线本就明显好于 Chrome（Firefox 的 readPixels
+  不是 Chrome/ANGLE 那种同步管线停顿），前后差异在单次运行噪声内（例：city.pan 45 → 37~54，
+  region.pitchMiddle 22 → 20）——本条的收益主要在 Chrome/Edge。右键/中键拖拽中粒子恢复满帧会多一些绘制，
+  这是修正"粒子跟不上底图"的代价。
+- 剩余：俯仰时主线程 ~50% 在 MapLibre 自身渲染（`_updateSources` 的 covering tiles/frustum、符号放置、
+  逐图层 draw），属于引擎 × 图层数的固有成本；粒子三层 ~15%。
+
+### 下一次基准
+
+**OPT-003 的基线 = `output/perf/perf3-opt3.json`（Chrome）与 `perfff-ffopt.json`（Firefox）。**

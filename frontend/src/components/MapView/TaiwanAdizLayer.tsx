@@ -15,6 +15,7 @@ import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData, setPaintIfChanged } from "../../utils/mapSourceSync";
 import { esc, safeUrl } from "../../utils/html";
 import { showSharedPopup } from "../../utils/sharedPopup";
+import { onLayerHover } from "../../utils/layerHover";
 
 const REF_SRC = "ggip-adiz-ref-src", ACT_SRC = "ggip-adiz-act-src";
 const L_DEFACTO = "ggip-adiz-defacto", L_OUTER = "ggip-adiz-outer", L_LIMIT = "ggip-adiz-limit",
@@ -120,9 +121,11 @@ export default function TaiwanAdizLayer() {
     const enter = () => { map.getCanvas().style.cursor = "pointer"; };
     const leave = () => { map.getCanvas().style.cursor = ""; };
     const layers = ADIZ_PICK_LAYERS;
-    for (const id of layers) { map.on("click", id, onClick); map.on("mouseenter", id, enter); map.on("mouseleave", id, leave); }
+    for (const id of layers) map.on("click", id, onClick);
+    const offHover = onLayerHover(map, layers, { enter, leave }); // OPT-002：不用委托悬停事件
     return () => {
-      try { for (const id of layers) { map.off("click", id, onClick); map.off("mouseenter", id, enter); map.off("mouseleave", id, leave); } } catch { /* 地图已销毁 */ }
+      offHover();
+      try { for (const id of layers) map.off("click", id, onClick); } catch { /* 地图已销毁 */ }
     };
   }, [map]);
 

@@ -12,6 +12,7 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup, isSharedPopupOwnedBy } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { onLayerHover } from "../../utils/layerHover";
 
 const SRC = "tide-src";
 export const TIDE_LAYER = "weather-tides-flyr";
@@ -114,12 +115,10 @@ export default function TideLayer() {
     const onEnter = () => { map.getCanvas().style.cursor = "pointer"; };
     const onLeave = () => { map.getCanvas().style.cursor = ""; };
     map.on("click", TIDE_LAYER, onClick);
-    map.on("mouseenter", TIDE_LAYER, onEnter);
-    map.on("mouseleave", TIDE_LAYER, onLeave);
+    const offHover = onLayerHover(map, [TIDE_LAYER], { enter: onEnter, leave: onLeave }); // OPT-002
     return () => {
       map.off("click", TIDE_LAYER, onClick);
-      map.off("mouseenter", TIDE_LAYER, onEnter);
-      map.off("mouseleave", TIDE_LAYER, onLeave);
+      offHover();
     };
   }, [map, reconcile, openPopup]);
 

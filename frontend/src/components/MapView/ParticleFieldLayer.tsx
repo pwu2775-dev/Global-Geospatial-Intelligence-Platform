@@ -24,6 +24,7 @@ import { particleScheduler } from "../../utils/frameScheduler";
 import { createBudget, createParticleSim, type FieldGrid, type Sampler } from "../../utils/particleSim";
 import type { RGB } from "../../utils/flowScales";
 import { loadLandMask, type IsLand } from "../../utils/landMask";
+import { isCameraBusy } from "../../utils/cameraGesture";
 
 export interface ParticleLayerSpec {
   layerId: string;
@@ -221,7 +222,8 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
       budget.record(performance.now() - t0);
     };
 
-    const off = particleScheduler.subscribe(frame, () => map.isMoving());
+    // isCameraBusy：右键/中键自定义拖拽时 map.isMoving() 为假，不能让粒子降到静止帧率（OPT-002）
+    const off = particleScheduler.subscribe(frame, () => isCameraBusy(map));
     return () => {
       disposed = true; off();
       map.off("move", onMove); map.off("moveend", onMoveEnd);

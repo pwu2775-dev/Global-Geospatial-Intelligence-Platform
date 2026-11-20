@@ -13,6 +13,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { fmtLat, fmtLon, subsolarInfo, subsolarTrack } from "../../utils/subsolar";
 import { showSharedPopup } from "../../utils/sharedPopup";
+import { onLayerHover } from "../../utils/layerHover";
 
 const SRC = "ggip-subsolar";
 const L_TRACK = "ggip-subsolar-track", L_GLOW = "ggip-subsolar-glow", L_RING = "ggip-subsolar-ring", L_CORE = "ggip-subsolar-core", L_LABEL = "ggip-subsolar-label";
@@ -92,9 +93,12 @@ export default function SubsolarLayer() {
     };
     const enter = () => { map.getCanvas().style.cursor = "pointer"; };
     const leave = () => { map.getCanvas().style.cursor = ""; };
-    for (const id of SUBSOLAR_PICK_LAYERS) { map.on("click", id, onClick); map.on("mouseenter", id, enter); map.on("mouseleave", id, leave); }
+    for (const id of SUBSOLAR_PICK_LAYERS) map.on("click", id, onClick);
+    // 悬停用 onLayerHover：委托 mouseenter/leave 会在拖拽中逐帧 queryRenderedFeatures（OPT-002）
+    const offHover = onLayerHover(map, SUBSOLAR_PICK_LAYERS, { enter, leave });
     return () => {
-      try { for (const id of SUBSOLAR_PICK_LAYERS) { map.off("click", id, onClick); map.off("mouseenter", id, enter); map.off("mouseleave", id, leave); } } catch { /* 地图已销毁 */ }
+      offHover();
+      try { for (const id of SUBSOLAR_PICK_LAYERS) map.off("click", id, onClick); } catch { /* 地图已销毁 */ }
     };
   }, [map]);
 

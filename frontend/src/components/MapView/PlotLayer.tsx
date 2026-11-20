@@ -327,6 +327,8 @@ export default function PlotLayer() {
     };
     const onMove = (e: maplibregl.MapMouseEvent) => {
       if (dragId) { usePlotStore.getState().update(dragId, { coords: [[e.lngLat.lng, e.lngLat.lat]] }); return; }
+      // 拖拽/相机移动中不做悬停命中（三维地形下 queryRenderedFeatures 会同步 readPixels，OPT-002）
+      if (e.originalEvent.buttons || map.isMoving()) return;
       if (layers().length) map.getCanvas().style.cursor = hit(e.point) ? "pointer" : "";
     };
     const onUp = () => {

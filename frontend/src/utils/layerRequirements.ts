@@ -102,3 +102,25 @@ export function requirementNotices(
   }
   return out;
 }
+
+// ── 面板重渲染闸门（OPT-002）─────────────────────────────────────────────────
+// 图层面板有数百行，若直接订阅 store.zoom，每次手势结束（moveend 写 viewport）都整面板重渲染。
+// 提示是否出现只在跨越某个 minZoom 阈值时才变化：面板订阅"阈值分档"，具体读数由各提示行自己订阅。
+const MIN_ZOOM_THRESHOLDS = [...new Set(Object.values(LAYER_REQUIREMENTS).map((r) => r.minZoom).filter((z): z is number => z != null))].sort((a, b) => a - b);
+
+/** 当前缩放跨过了几个 minZoom 阈值（只有它变了，各图层的提示集合才可能变）。 */
+export function requirementZoomBucket(zoom: number): number {
+  let n = 0;
+  for (const t of MIN_ZOOM_THRESHOLDS) if (zoom >= t) n++;
+  return n;
+}
+
+/**
+ * 提示行要用的缩放读数：只有该图层有 minZoom 且尚未达到时才需要具体数值（显示"当前 x.x"），
+ * 取 0.1 精度（与显示一致）；否则返回 Infinity，表示"已满足"，读数变化不触发重渲染。
+ */
+export function requirementDisplayZoom(layerId: string, zoom: number): number {
+  const m = LAYER_REQUIREMENTS[layerId]?.minZoom;
+  if (m == null || zoom >= m) return Number.POSITIVE_INFINITY;
+  return Math.floor(zoom * 10) / 10;
+}

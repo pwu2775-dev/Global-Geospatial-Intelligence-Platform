@@ -23,6 +23,7 @@ import { styleReady } from "../../utils/styleReady";
 import { installMapDragNavigation } from "../../utils/mapDragNavigation";
 import { GLOBAL_SATELLITE_ID, globalSatelliteStyle } from "../../utils/globalSatellite";
 import { RASTER_TILE_CONFIGS, basemapOverlayParts } from "../../utils/basemapTiles";
+import { installGestureCoalescing } from "../../utils/cameraGesture";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
@@ -245,6 +246,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
 
     // ── 谷歌地球式自定义拖拽：右键=缩放（上下），中键(按住滚轮)=旋转+俯仰 ──
     let customDragging = false;
+    // 自定义拖拽每帧 jumpTo 会逐帧发 movestart/moveend：合并成一次手势（OPT-002，见 utils/cameraGesture）
+    const gesture = installGestureCoalescing(m);
     cleanupNavRef.current = installMapDragNavigation(m,
       () => {
         const st = useMapStore.getState();
@@ -252,7 +255,9 @@ export default function MapView({ onMapReady }: MapViewProps) {
       },
       (active) => {
         customDragging = active;
-        if (!active) persistViewport();
+        if (active) gesture.begin();
+        // 手势结束补发的 moveend 会触发 persistViewport（相机没动过则无 moveend，也无需持久化）
+        else gesture.end();
       },
     );
 

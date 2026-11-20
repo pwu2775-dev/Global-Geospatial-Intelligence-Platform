@@ -10,6 +10,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { joinOoniCountries } from "../../utils/ooni";
 import { esc } from "../../utils/html";
 import { styleReady } from "../../utils/styleReady";
+import { onLayerHover, type LayerHoverEvent } from "../../utils/layerHover";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 const SOURCE = "ggip-ooni-countries-src";
@@ -122,8 +123,9 @@ export default function OoniCountryLayer() {
     const hit = (event: maplibregl.MapMouseEvent) => map.getLayer(OONI_FILL_LAYER)
       ? map.queryRenderedFeatures(event.point, { layers: [OONI_FILL_LAYER] })[0]
       : undefined;
-    const onMove = (event: maplibregl.MapMouseEvent) => {
-      const feature = hit(event);
+    // OPT-002：悬停走 onLayerHover（拖拽中不查询、每帧至多一次），不再每个 mousemove 同步 queryRenderedFeatures
+    const onMove = (event: LayerHoverEvent) => {
+      const feature = event.features[0];
       const properties = feature?.properties || {};
       if (!properties.ooni_has_data) {
         popup.current?.remove(); popup.current = null;
@@ -155,12 +157,10 @@ export default function OoniCountryLayer() {
       const store = useAnalysisStore.getState();
       store.setOoniSelectedCountry(store.ooniSelectedCountry === code ? null : code);
     };
-    map.on("mousemove", onMove);
-    map.on("mouseleave", onLeave);
+    const offHover = onLayerHover(map, [OONI_FILL_LAYER], { move: onMove, leave: onLeave });
     map.on("click", onClick);
     return () => {
-      map.off("mousemove", onMove);
-      map.off("mouseleave", onLeave);
+      offHover();
       map.off("click", onClick);
       popup.current?.remove();
     };
