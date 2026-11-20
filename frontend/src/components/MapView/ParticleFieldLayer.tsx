@@ -25,6 +25,7 @@ import { createBudget, createParticleSim, type FieldGrid, type Sampler } from ".
 import type { RGB } from "../../utils/flowScales";
 import { loadLandMask, type IsLand } from "../../utils/landMask";
 import { isCameraBusy } from "../../utils/cameraGesture";
+import { reportAppCost } from "../../utils/layerCost";
 
 export interface ParticleLayerSpec {
   layerId: string;
@@ -219,7 +220,9 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
         }
       }
       trails.draw(ctx);
-      budget.record(performance.now() - t0);
+      const dt = performance.now() - t0;
+      budget.record(dt);
+      reportAppCost(spec.layerId, dt);   // 图层负载弹窗的粒子耗时（无采集器时为空操作）
     };
 
     // isCameraBusy：右键/中键自定义拖拽时 map.isMoving() 为假，不能让粒子降到静止帧率（OPT-002）

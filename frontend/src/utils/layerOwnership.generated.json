@@ -1,0 +1,484 @@
+{
+ "admin-countries": [
+  "ggip-admin0-label",
+  "ggip-admin0-line"
+ ],
+ "admin-disputed": [
+  "ggip-disputed-label",
+  "ggip-disputed-line"
+ ],
+ "admin-eez": [
+  "admin-eez-rlyr"
+ ],
+ "admin-provinces": [
+  "ggip-admin1-label",
+  "ggip-admin1-line"
+ ],
+ "admin-tianditu-boundary": [
+  "admin-tianditu-boundary-rlyr"
+ ],
+ "aircraft": [
+  "ggip-aircraft3d"
+ ],
+ "aircraft-local": [
+  "ggip-aircraft3d"
+ ],
+ "astro-subpoints": [
+  "astro-label",
+  "astro-moon-dot",
+  "astro-sun-dot"
+ ],
+ "bio-gbif-density": [
+  "bio-gbif-density-rlyr"
+ ],
+ "conflict-events": [
+  "ggip-acled-layer"
+ ],
+ "conflict-frontlines": [
+  "ggip-frontline-fill",
+  "ggip-frontline-line"
+ ],
+ "conflict-zones": [
+  "ggip-conflict-dot",
+  "ggip-conflict-glow",
+  "ggip-conflict-label"
+ ],
+ "energy-grid-lines": [
+  "oim-power-line"
+ ],
+ "energy-grid-plants": [
+  "oim-plant-area",
+  "oim-plant-gen",
+  "oim-plant-pt"
+ ],
+ "energy-grid-substations": [
+  "oim-sub-area",
+  "oim-sub-pt"
+ ],
+ "energy-live-power": [
+  "ggip-power-live-halo",
+  "ggip-power-live-point"
+ ],
+ "energy-pipelines": [
+  "oim-petro-pipe",
+  "oim-petro-site",
+  "oim-petro-well"
+ ],
+ "energy-solar": [
+  "energy-solar-flyr"
+ ],
+ "energy-thermal": [
+  "energy-thermal-flyr"
+ ],
+ "energy-wind": [
+  "energy-wind-flyr"
+ ],
+ "env-subsolar": [
+  "ggip-subsolar-core",
+  "ggip-subsolar-glow",
+  "ggip-subsolar-label",
+  "ggip-subsolar-ring",
+  "ggip-subsolar-track"
+ ],
+ "env-terminator": [
+  "ggip-terminator-fill",
+  "ggip-terminator-line"
+ ],
+ "geology-macrostrat": [
+  "geology-macrostrat-fill",
+  "geology-macrostrat-line"
+ ],
+ "grid-geo": [
+  "grid-geo-label",
+  "grid-geo-line"
+ ],
+ "grid-mgrs": [
+  "grid-mgrs-label",
+  "grid-mgrs-line"
+ ],
+ "grid-timezones": [
+  "ggip-dateline-line",
+  "ggip-tzones-fill",
+  "ggip-tzones-line"
+ ],
+ "grid-utm": [
+  "grid-utm-label",
+  "grid-utm-line"
+ ],
+ "infrastructure-airports": [
+  "ggip-aero-apron",
+  "ggip-aero-ref",
+  "ggip-aero-runway",
+  "ggip-aero-taxi",
+  "ggip-ap-label",
+  "ggip-ap-large",
+  "ggip-ap-med"
+ ],
+ "infrastructure-airspace": [
+  "ggip-airspace-fill",
+  "ggip-airspace-label",
+  "ggip-airspace-line"
+ ],
+ "infrastructure-buildings": [
+  "infrastructure-buildings"
+ ],
+ "infrastructure-navaids": [
+  "ggip-navaid-dme",
+  "ggip-navaid-label",
+  "ggip-navaid-ndb",
+  "ggip-navaid-vor"
+ ],
+ "infrastructure-ports": [
+  "ggip-port-label",
+  "ggip-port-large",
+  "ggip-port-med",
+  "ggip-port-small",
+  "ggip-port-vsmall"
+ ],
+ "infrastructure-railways": [
+  "infrastructure-railways-rlyr"
+ ],
+ "infrastructure-seamarks": [
+  "infrastructure-seamarks-rlyr"
+ ],
+ "infrastructure-telecom": [
+  "oim-tel-dc",
+  "oim-tel-line"
+ ],
+ "infrastructure-water": [
+  "oim-water-line",
+  "oim-water-poly",
+  "oim-water-pt"
+ ],
+ "infrastructure-waypoints": [
+  "ggip-waypoint-label",
+  "ggip-waypoint-pt"
+ ],
+ "mil-aircraft": [
+  "ggip-mil-ac-layer"
+ ],
+ "mil-bases": [
+  "mil-bases-flyr"
+ ],
+ "mil-nuclear": [
+  "mil-nuclear-flyr"
+ ],
+ "night-lights": [
+  "night-lights-rlyr"
+ ],
+ "osint-3dmr": [
+  "ggip-3dmr-halo",
+  "ggip-3dmr-point"
+ ],
+ "osint-air-accidents": [
+  "osint-air-accidents-flyr"
+ ],
+ "osint-airquality": [
+  "osint-airquality-flyr"
+ ],
+ "osint-cbers4a-scenes": [
+  "ggip-cbers4a-scenes-fill",
+  "ggip-cbers4a-scenes-line"
+ ],
+ "osint-cctv": [
+  "osint-cctv-flyr"
+ ],
+ "osint-cyber": [
+  "osint-cyber-flyr"
+ ],
+ "osint-disaster-extents": [
+  "ggip-disaster-fill",
+  "ggip-disaster-line",
+  "ggip-disaster-pt"
+ ],
+ "osint-fires": [
+  "osint-fires-rlyr"
+ ],
+ "osint-gdelt": [
+  "osint-gdelt-flyr"
+ ],
+ "osint-humanitarian": [
+  "ggip-reliefweb-layer"
+ ],
+ "osint-landcover": [
+  "osint-landcover-rlyr"
+ ],
+ "osint-landcover-10m": [
+  "osint-landcover-10m-rlyr"
+ ],
+ "osint-mapillary": [
+  "ggip-mapillary-image",
+  "ggip-mapillary-image-active",
+  "ggip-mapillary-overview",
+  "ggip-mapillary-sequence"
+ ],
+ "osint-marine-casualties": [
+  "osint-marine-casualties-flyr"
+ ],
+ "osint-ndvi": [
+  "osint-ndvi-rlyr"
+ ],
+ "osint-osm2world": [
+  "deck-layer-group-last"
+ ],
+ "osint-outages": [
+  "osint-outages-flyr"
+ ],
+ "osint-outbreaks": [
+  "ggip-who-layer"
+ ],
+ "osint-plateau": [
+  "deck-layer-group-last"
+ ],
+ "osint-population": [
+  "osint-population-rlyr"
+ ],
+ "osint-quakes": [
+  "ggip-quakes-layer"
+ ],
+ "osint-radar": [
+  "osint-radar-rlyr"
+ ],
+ "osint-satellite": [
+  "osint-satellite-rlyr"
+ ],
+ "osint-sentinel2-scenes": [
+  "ggip-sentinel2-scenes-fill",
+  "ggip-sentinel2-scenes-line"
+ ],
+ "osint-taiwan-adiz": [
+  "ggip-adiz-act-fill",
+  "ggip-adiz-act-line",
+  "ggip-adiz-balloon",
+  "ggip-adiz-cut",
+  "ggip-adiz-defacto",
+  "ggip-adiz-limit",
+  "ggip-adiz-median",
+  "ggip-adiz-outer"
+ ],
+ "osint-telegram": [
+  "osint-telegram-flyr"
+ ],
+ "osint-vantor-events": [
+  "ggip-vantor-events-fill",
+  "ggip-vantor-events-line"
+ ],
+ "osint-volcanoes": [
+  "osint-volcanoes-flyr"
+ ],
+ "research-observatory": [
+  "research-observatory-flyr"
+ ],
+ "research-polar": [
+  "research-polar-flyr"
+ ],
+ "research-radio": [
+  "research-radio-flyr"
+ ],
+ "road-congestion": [
+  "ggip-traffic-flow-line"
+ ],
+ "road-incidents": [
+  "ggip-traffic-incidents-lines",
+  "ggip-traffic-incidents-points"
+ ],
+ "road-signals": [
+  "ggip-traffic-signals-points"
+ ],
+ "road-tms": [
+  "road-tms-flyr"
+ ],
+ "routes-air": [
+  "routes-air-line"
+ ],
+ "routes-chokepoints": [
+  "ggip-chokepoint-dot",
+  "ggip-chokepoint-glow",
+  "ggip-chokepoint-label"
+ ],
+ "routes-sea": [
+  "routes-sea-line"
+ ],
+ "ships": [
+  "ggip-ships-layer",
+  "ggip-ships-layer-stopped"
+ ],
+ "ships-local": [
+  "ggip-ships-layer",
+  "ggip-ships-layer-stopped"
+ ],
+ "space-aurora": [
+  "space-aurora-flyr"
+ ],
+ "space-launch": [
+  "space-launch-flyr"
+ ],
+ "space-launch-events": [
+  "space-launch-events-flyr"
+ ],
+ "strategic-cables": [
+  "strategic-cables-flyr"
+ ],
+ "strategic-datacenters": [
+  "strategic-datacenters-flyr"
+ ],
+ "strategic-nuclear": [
+  "strategic-nuclear-flyr"
+ ],
+ "strategic-offshore": [
+  "strategic-offshore-flyr"
+ ],
+ "strategic-oil": [
+  "strategic-oil-flyr"
+ ],
+ "strategic-special": [
+  "strategic-special-flyr"
+ ],
+ "terrain-3d": [
+  "ggip-hillshade"
+ ],
+ "terrain-contours": [
+  "ggip-contour-label",
+  "ggip-contour-line"
+ ],
+ "terrain-hillshade": [
+  "ggip-hs-2d"
+ ],
+ "terrain-hypsometric": [
+  "ggip-hypso"
+ ],
+ "terrain-rainpath": [
+  "ggip-rainpath-case",
+  "ggip-rainpath-dem",
+  "ggip-rainpath-label",
+  "ggip-rainpath-line",
+  "ggip-rainpath-pt"
+ ],
+ "trains-fi": [
+  "trains-fi-flyr"
+ ],
+ "transit-nl": [
+  "transit-nl-flyr"
+ ],
+ "transport-bikeshare": [
+  "transport-bikeshare-networks-flyr",
+  "transport-bikeshare-stations-flyr"
+ ],
+ "transport-disruptions": [
+  "transport-disruptions-fill",
+  "transport-disruptions-line"
+ ],
+ "transport-ports": [
+  "transport-ports-flyr"
+ ],
+ "user-import": [
+  "user-import-fill",
+  "user-import-label",
+  "user-import-line",
+  "user-import-outline",
+  "user-import-point"
+ ],
+ "user-pins": [
+  "user-pins-dot",
+  "user-pins-label"
+ ],
+ "user-plot": [
+  "user-plot-arrow",
+  "user-plot-draft-line",
+  "user-plot-draft-pt",
+  "user-plot-edit-mid",
+  "user-plot-edit-vtx",
+  "user-plot-fill",
+  "user-plot-line",
+  "user-plot-line-dash",
+  "user-plot-outline",
+  "user-plot-sel-line",
+  "user-plot-sel-pt",
+  "user-plot-symbol",
+  "user-plot-text"
+ ],
+ "weather-alerts": [
+  "ggip-wxalert-fill",
+  "ggip-wxalert-line"
+ ],
+ "weather-aviation-metar": [
+  "ggip-awx-pt"
+ ],
+ "weather-aviation-sigmet": [
+  "ggip-sigmet-fill",
+  "ggip-sigmet-line"
+ ],
+ "weather-clouds": [
+  "ggip-weather-heatmap-layer"
+ ],
+ "weather-cyclones": [
+  "ggip-cyc-center",
+  "ggip-cyc-cone",
+  "ggip-cyc-cone-line",
+  "ggip-cyc-label",
+  "ggip-cyc-pt",
+  "ggip-cyc-pt-time",
+  "ggip-cyc-track"
+ ],
+ "weather-geosat": [
+  "ggip-geosat-lyr-0",
+  "ggip-geosat-lyr-1",
+  "ggip-geosat-lyr-10",
+  "ggip-geosat-lyr-11",
+  "ggip-geosat-lyr-12",
+  "ggip-geosat-lyr-13",
+  "ggip-geosat-lyr-14",
+  "ggip-geosat-lyr-15",
+  "ggip-geosat-lyr-16",
+  "ggip-geosat-lyr-17",
+  "ggip-geosat-lyr-2",
+  "ggip-geosat-lyr-3",
+  "ggip-geosat-lyr-4",
+  "ggip-geosat-lyr-5",
+  "ggip-geosat-lyr-6",
+  "ggip-geosat-lyr-7",
+  "ggip-geosat-lyr-8",
+  "ggip-geosat-lyr-9"
+ ],
+ "weather-precipitation": [
+  "ggip-weather-heatmap-layer"
+ ],
+ "weather-pressure": [
+  "ggip-weather-heatmap-layer"
+ ],
+ "weather-sea-ice": [
+  "weather-sea-ice-rlyr"
+ ],
+ "weather-temperature": [
+  "ggip-weather-heatmap-layer"
+ ],
+ "weather-tides": [
+  "weather-tides-flyr"
+ ],
+ "osint-ooni": [
+  "ggip-ooni-countries-fill",
+  "ggip-ooni-countries-line",
+  "ggip-ooni-countries-selected"
+ ],
+ "osint-firms": [
+  "ggip-firms-lyr"
+ ],
+ "osint-eonet": [
+  "ggip-eonet-lyr"
+ ],
+ "osint-recon": [
+  "osint-recon-label"
+ ],
+ "broadcast-hfsdr": [
+  "broadcast-hfsdr-flyr",
+  "broadcast-hfsdr-label"
+ ],
+ "broadcast-radio": [
+  "broadcast-radio-flyr",
+  "broadcast-radio-label"
+ ],
+ "space-satellites": [
+  "ggip-sat3d",
+  "ggip-sat-orbit-line"
+ ]
+}

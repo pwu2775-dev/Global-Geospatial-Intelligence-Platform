@@ -166,3 +166,20 @@ setTerrain 渲染自身的固有开销），加上 `frameProjector.fresh` 2.6% �
 ### 下一次基准
 
 **OPT-003 的基线 = `output/perf/perf3-opt3.json`（Chrome）与 `perfff-ffopt.json`（Firefox）。**
+
+---
+
+## 图层负载面板（2026-11-20，观测工具，非优化项）
+
+为回答"哪些图层最贵"而加的**实时**观测入口，不改变渲染行为：
+
+- 状态栏右侧「图层 已开启/总数」，悬停弹出逐图层列表（按类型着色、逐层耗时、P95、占整帧百分比）；
+  侧栏「状态 → 性能」页是同一份数据的完整版（另有类型分布条）。
+- 数据来源 `utils/layerCost.ts`：面板打开时给 `map.painter.renderLayer/render` 套计时（实例属性覆盖原型方法），
+  关闭即还原，**平时零开销**；滚动保留最近 60 帧，约 2 次/秒刷新；地图静止时按 60ms 触发重绘以便有样本。
+  样式图层 → 界面图层的归属表 `utils/layerOwnership.generated.json` 由
+  `output/perf/calib-ownership.mjs`（真实页面逐个开图层，对比样式图层集合）+ `frontend/scripts/buildLayerOwnership.mjs` 生成；
+  新增图层后需重新生成，未登记的样式图层归入「底图与其他」。
+- 粒子图层（风场/海流/海浪）是独立 2D 画布，由 `ParticleFieldLayer` 通过 `reportAppCost` 上报每次回调耗时。
+- **口径**：主线程提交绘制命令的 CPU 耗时，不含 GPU 实际执行（WebGL 异步，逐图层 GPU 计时不可靠）。
+  纯 DOM/数据层没有独立绘制，显示「—」。分组（类型）与颜色见 `utils/layerGroups.ts`，与图层面板共用。

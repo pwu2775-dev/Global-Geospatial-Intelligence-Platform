@@ -12,10 +12,10 @@ import GridStylePanel from "./GridStylePanel";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 import { freshnessOf } from "../../utils/layerFreshness";
 import { layerMatchesQuery } from "../../utils/layerSearch";
+import { GROUP_ORDER, GROUP_ZH, layerGroupOf } from "../../utils/layerGroups";
 import { requirementDisplayZoom, requirementNotices, requirementZoomBucket } from "../../utils/layerRequirements";
 
 // 分组显示顺序
-const GROUP_ORDER = ["Real-time", "Road", "Conflict", "Military", "Space", "Weather", "OSINT", "Broadcast", "Biology", "Energy", "Research", "Strategic", "Routes", "Infrastructure", "Boundaries", "Terrain", "Environment", "Grid", "Annotations"];
 
 // 卫星类别（多选）
 const SAT_GROUPS: { id: string; name: string }[] = [
@@ -163,27 +163,6 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "user-pins":             { name: "我的图钉", desc: "右键菜单手动添加的标注点·仅存于本机浏览器" },
 };
 
-const GROUP_ZH: Record<string, string> = {
-  "Real-time":      "实时数据",
-  "Road":           "道路交通",
-  "Conflict":       "冲突态势",
-  "Military":       "军事情报",
-  "Space":          "航天",
-  "Weather":        "气象图层",
-  "OSINT":          "OSINT 信源",
-  "Broadcast":      "广播电视",
-  "Energy":         "能源设施",
-  "Research":       "科研设施",
-  "Strategic":      "战略设施",
-  "Infrastructure": "基础设施",
-  "Boundaries":     "行政区划",
-  "Routes":         "航线网络",
-  "Terrain":        "地形地势",
-  "Environment":    "环境天象",
-  "Biology":        "自然生态",
-  "Grid":           "坐标参考系",
-  "Annotations":    "标注",
-};
 
 // 折叠状态持久化：76 个图层分 16 组，此前每次刷新都会全部重新展开，
 // 面板瞬间铺满几百行——用户手动收起的分组理应留住。
@@ -368,47 +347,7 @@ export default function LayerPanel() {
 
   const groups: Record<string, typeof availableLayers> = {};
   for (const layer of availableLayers) {
-    const group = layer.id.startsWith("road-")
-      ? "Road"
-      : layer.id.startsWith("geology-")
-      ? "Environment"
-      : layer.id.startsWith("geology-") || layer.id === "night-lights"
-      ? "Environment"
-      : layer.id.startsWith("astro-")
-      ? "Space"
-      : layer.id.startsWith("conflict-")
-      ? "Conflict"
-      : layer.id.startsWith("mil-")
-      ? "Military"
-      : layer.id.startsWith("weather-")
-      ? "Weather"
-      : layer.id.startsWith("broadcast-")
-      ? "Broadcast"
-      : layer.id.startsWith("osint-")
-        ? "OSINT"
-        : layer.id.startsWith("bio-")
-        ? "Biology"
-        : layer.id.startsWith("space-")
-        ? "Space"
-        : layer.id.startsWith("energy-")
-        ? "Energy"
-        : layer.id.startsWith("research-")
-        ? "Research"
-        : layer.id.startsWith("strategic-")
-        ? "Strategic"
-        : layer.id.startsWith("admin-")
-        ? "Boundaries"
-        : layer.id.startsWith("infrastructure-")
-          ? "Infrastructure"
-          : layer.id.startsWith("routes-")
-            ? "Routes"
-            : layer.id.startsWith("terrain-")
-              ? "Terrain"
-              : layer.id.startsWith("grid-")
-                ? "Grid"
-                : (layer.id === "user-pins" || layer.id === "user-plot" || layer.id === "user-import")
-                  ? "Annotations"
-                  : "Real-time";
+    const group = layerGroupOf(layer.id);
     if (!groups[group]) groups[group] = [];
     groups[group].push(layer);
   }

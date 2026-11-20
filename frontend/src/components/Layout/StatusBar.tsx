@@ -5,6 +5,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useLayerStatusStore } from "../../store/layerStatusStore";
 import { LAYER_ZH } from "../MapView/LayerPanel";
 import { freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
+import { LayerCountBadge } from "./LayerPerf";
 
 export default function StatusBar() {
   // 精确选择器：状态栏整库订阅 mapStore 时会随 cursor（每次鼠标移动）60Hz 重渲染
@@ -64,6 +65,9 @@ export default function StatusBar() {
 
       {/* 数据时间戳 */}
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        {/* 已开启图层数/总数；悬停显示逐图层类型与实时绘制耗时 */}
+        <LayerCountBadge />
+        <span style={{ color: "var(--border)" }}>|</span>
         {/* 信源异常汇总：侧栏收起时这里是唯一的可见提示 */}
         {failing.length > 0 && (
           <>
