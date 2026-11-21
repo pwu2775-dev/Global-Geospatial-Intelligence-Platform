@@ -19,6 +19,8 @@ import { installSurfaceGraticule } from "./solarGraticule";
 import { SurfaceFeatureCard, SurfaceLayersPanel, SurfaceMeasureCard } from "./SolarSurfaceLayers";
 import { axisInfo } from "./solarAxis";
 import { MarsDustChartWindow, MarsDustLegend, MarsDustPanel, MarsDustToggleRow } from "./SolarMarsDustPanel";
+import { GravityLegend, GravityPanel, GravityToggleRow } from "./SolarGravityPanel";
+import { DEFAULT_GRAVITY, useGravity, type GravityState } from "./useGravity";
 import { DEFAULT_DUST, useMarsDust, type MarsDustState } from "./useMarsDust";
 import type { DustTarget } from "./MarsDustSeasonChart";
 import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
@@ -173,6 +175,12 @@ export default function SolarSystemWorkspace() {
  const [dustChart,setDustChart] = useState<DustTarget|null>(null);
  const dustOn: MarsDustState = {...DEFAULT_DUST,...dustState};
  const dust = useMarsDust({ active: mode==="mars" && dustOn.enabled, getViewer: ()=>view.current, ms: clock.epochMs, state: dustOn, resetKey: mode });
+ // 重力场专题（月球 / 火星表面）；与火星沙尘都是整幅着色，同时开会互相盖住，所以互斥
+ const [gravState,setGravState] = useStoredState<GravityState>("gravity",DEFAULT_GRAVITY);
+ const gravOn: GravityState = {...DEFAULT_GRAVITY,...gravState};
+ const gravity = useGravity({ active: mode!=="space" && gravOn.enabled, body: mode==="space" ? null : mode, state: gravOn, getViewer: ()=>view.current });
+ const toggleGravity = (v: boolean) => { setGravState({...gravOn,enabled:v}); if (v && dustOn.enabled) setDustState({...dustOn,enabled:false}); };
+ const toggleDust = (v: boolean) => { setDustState({...dustOn,enabled:v}); if (v && gravOn.enabled) setGravState({...gravOn,enabled:false}); };
  const surfMeasuringRef = useRef(false);
  const [graticule,setGraticule] = useStoredState("graticule",false);
  const [graticuleStep,setGraticuleStep] = useStoredState("graticuleStep",15);
@@ -1036,9 +1044,12 @@ useEffect(() => {
      follow={follow} onToggleFollow={toggleFollow}
      onHide={()=>setChromeHidden(true)} onReset={()=>resetView()} onZoom={zoomScene}
    />
-   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} orbiters={orbiterTracks} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} extra={mode==="mars" ? <MarsDustToggleRow enabled={dustOn.enabled} onChange={v=>setDustState({...dustOn,enabled:v})} /> : undefined} />}
+   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} orbiters={orbiterTracks} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} extra={<>{mode==="mars" && <MarsDustToggleRow enabled={dustOn.enabled} onChange={toggleDust} />}<section>{mode!=="mars" && <h4>专题</h4>}<GravityToggleRow enabled={gravOn.enabled} onChange={toggleGravity} /></section></>} />}
    {mode==="mars" && dustOn.enabled && <MarsDustPanel state={dustOn} onChange={setDustState} dust={dust} cursor={surfaceCursor} onOpenChart={setDustChart} onClose={()=>setDustState({...dustOn,enabled:false})} />}
    {mode==="mars" && dustOn.enabled && <MarsDustLegend dust={dust} />}
+   {mode!=="space" && gravOn.enabled && <GravityPanel body={mode} state={gravOn} onChange={setGravState} grid={gravity.grid} status={gravity.status} error={gravity.error}
+     cursor={surfaceCursor} names={featureNames} onFocus={f=>{const p={type:"name" as const,feature:f};setPicked(p);overlayCtl.current?.focus(p);}} onClose={()=>toggleGravity(false)} />}
+   {mode!=="space" && gravOn.enabled && <GravityLegend grid={gravity.grid} />}
    {mode==="mars" && dustChart && <MarsDustChartWindow target={dustChart} dust={dust} onClose={()=>setDustChart(null)} />}
    {mode!=="space" && picked && !surfMeasuring && <SurfaceFeatureCard picked={picked} body={mode} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>{setPicked(null);overlayCtl.current?.clearFocus();}} />}
    {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
