@@ -68,6 +68,8 @@ const EXPLICIT: Record<string, string> = {
   "ggip-adiz-act-src": "osint-taiwan-adiz",
   "ggip-rainpath-src": "terrain-rainpath",
   "ggip-geosat-src-0": "weather-geosat",
+  "ggip-lightning-aged-src": "weather-lightning",
+  "ggip-lightning-recent-src": "weather-lightning",
   "ggip-hypso-dem": "terrain-hypsometric",
   "ggip-adiz-ref-src": "osint-taiwan-adiz",
   // 航运 / 广电
@@ -124,6 +126,9 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
   "/osint/ooni/countries": ["osint-ooni"],
   "/osint/taiwan-adiz/activity": ["osint-taiwan-adiz"],
   "/weather/geosat/latest": ["weather-geosat"],
+  "/weather/lightning/strikes": ["weather-lightning"],
+  "/weather/lightning/stats": [],
+  "/aviation/lightning-impact": [],
   "/osint/taiwan-adiz/reference": ["osint-taiwan-adiz"],
   "/osint/taiwan-adiz/meta": ["osint-taiwan-adiz"],
   "/osint/buildings": ["infrastructure-buildings"],

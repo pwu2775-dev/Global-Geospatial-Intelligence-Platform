@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from app.api.v1 import places
 from app.api.v1._errors import upstream_error
 from app.services import air_traffic, airport_search, awc
+from app.services import lightning as lightning_svc
 
 router = APIRouter(prefix="/aviation", tags=["aviation"])
 
@@ -48,6 +49,37 @@ async def search_airports(q: str = Query(..., min_length=2, max_length=60), limi
         raise HTTPException(status_code=502, detail=f"airport data unavailable: {exc}") from exc
     return {"query": q, "results": airport_search.search(_airport_features(), q, limit),
             "attribution": "OurAirports（公有领域）；英文名称"}
+
+
+@router.get("/lightning-impact")
+async def lightning_impact(
+    radius_km: float = Query(30, ge=5, le=100),
+    minutes: int = Query(15, ge=1, le=60),
+    limit: int = Query(40, ge=1, le=200),
+):
+    """近 minutes 分钟内 radius_km 范围出现闪电的机场（仅有定期航班或大中型机场），按最近距离排序。
+
+    闪电来自 Blitzortung 志愿者网（相对活跃度，覆盖不均），分级是运行提示而非官方停场判据。"""
+    import time
+    try:
+        await places._ensure_airports()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"airport data unavailable: {exc}") from exc
+    lightning_svc.lightning_service.touch()
+    rows, _ = lightning_svc.lightning_service.strikes(None, minutes, None, 50000)
+    aps = [
+        {"ident": f["properties"].get("ident"), "iata": f["properties"].get("iata"),
+         "name": f["properties"].get("name"), "city": f["properties"].get("city"), "country": f["properties"].get("country"),
+         "lon": f["geometry"]["coordinates"][0], "lat": f["geometry"]["coordinates"][1]}
+        for f in _airport_features()
+        if f["properties"].get("sched") or f["properties"].get("type") == "large_airport"
+    ]
+    hits = lightning_svc.airport_impacts(aps, rows, radius_km, int(time.time() * 1000))
+    st = lightning_svc.lightning_service.status
+    return {"airports": hits[:limit], "total": len(hits), "radius_km": radius_km, "minutes": minutes,
+            "checked": len(aps), "strikes_in_window": len(rows), "status": st,
+            "note": "闪电来自 Blitzortung 志愿者探测网，相对活跃度、覆盖不均；分级为运行提示，不是官方停场判据。",
+            "attribution": lightning_svc.ATTRIBUTION}
 
 
 @router.get("/airports/browse")

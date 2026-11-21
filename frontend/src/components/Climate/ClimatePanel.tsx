@@ -11,12 +11,14 @@ import Trends from "./Trends";
 import { CLIMATE_THEME_CSS, StatusLine } from "./charts/common";
 
 const HistoricalTyphoonSection = lazy(() => import("./HistoricalTyphoonSection"));
+const LightningSection = lazy(() => import("./LightningSection"));
 
 const PAGES: { key: ClimatePage; label: string }[] = [
   { key: "overview", label: "概览" },
   { key: "trends", label: "趋势" },
   { key: "atmosphere", label: "大气" },
   { key: "typhoon", label: "台风" },
+  { key: "lightning", label: "雷电" },
 ];
 
 /** 现役台风列表：数据读取与点击行为与 Sidebar 的 CycloneList 一致 */
@@ -66,7 +68,7 @@ class LoadBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(err: unknown) { console.error("历史台风模块加载失败", err); }
   render() {
-    if (this.state.failed) return <StatusLine kind="error">历史台风模块加载失败</StatusLine>;
+    if (this.state.failed) return <StatusLine kind="error">雷电/历史台风模块加载失败</StatusLine>;
     return this.props.children;
   }
 }
@@ -91,6 +93,13 @@ export default function ClimatePanel({ onGoLocalData }: { onGoLocalData: () => v
       {page === "overview" && <Overview />}
       {page === "trends" && <Trends />}
       {page === "atmosphere" && <Atmosphere />}
+      {page === "lightning" && (
+        <LoadBoundary>
+          <Suspense fallback={<StatusLine kind="loading">正在加载雷电模块…</StatusLine>}>
+            <LightningSection />
+          </Suspense>
+        </LoadBoundary>
+      )}
       {page === "typhoon" && (
         <div>
           <ActiveCycloneList />

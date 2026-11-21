@@ -1,5 +1,6 @@
 /** 图例栏 — 按激活图层动态显示（中文，无 Emoji）。 */
 
+import { AGE_COLORS, AGE_LABELS } from "../../utils/lightning";
 import { useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import {
@@ -492,6 +493,12 @@ export default function LegendBar() {
   if (has("terrain-hypsometric")) sections.push(
     <Section key="hypso" title="分层设色地形（海拔）">
       <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "linear-gradient(90deg,#4f8a5b,#d9cf94,#a37650,#fff)" }} />} label="低地绿 → 丘陵黄褐 → 高山灰白（配色方案与海拔范围见图层设置）" />
+    </Section>);
+
+  if (has("weather-lightning")) sections.push(
+    <Section key="lightning" title="闪电（Blitzortung，按发生时间）">
+      {AGE_LABELS.map((l, i) => <Item key={l} swatch={<Dot c={AGE_COLORS[i]} stroke="#06212a" />} label={l} />)}
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, border: "1px dashed #8a99a8" }} />} label="志愿者网，覆盖不均：相对活跃度，不是绝对闪电数" />
     </Section>);
 
   if (has("weather-geosat")) sections.push(

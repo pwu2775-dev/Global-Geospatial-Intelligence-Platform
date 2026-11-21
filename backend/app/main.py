@@ -14,6 +14,7 @@ from app.core.database import engine
 from app.core import httpx_tuning
 from app.core.redis import close_redis, redis_client
 from app.services.aisstream import ais_service
+from app.services.lightning import lightning_service
 from app.services.track_recorder import track_recorder
 
 
@@ -49,6 +50,7 @@ async def lifespan(app: FastAPI):
     # Shutdown
     await track_recorder.stop()
     await ais_service.stop()
+    await lightning_service.stop()
     await close_redis()
     await engine.dispose()
 

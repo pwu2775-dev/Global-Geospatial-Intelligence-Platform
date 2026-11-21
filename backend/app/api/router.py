@@ -69,6 +69,7 @@ from app.api.v1.geonames import router as geonames_router
 from app.api.v1.hdi import router as hdi_router
 from app.api.v1.taiwan_adiz import router as taiwan_adiz_router
 from app.api.v1.geosat import router as geosat_router
+from app.api.v1.lightning import router as lightning_router
 from app.api.v1.rainpath import router as rainpath_router
 from app.api.v1.urban_thermal import router as urban_thermal_router
 from app.api.v1.weather_history import router as weather_history_router
@@ -153,6 +154,7 @@ api_v1_router.include_router(geonames_router)
 api_v1_router.include_router(hdi_router)
 api_v1_router.include_router(rainpath_router)
 api_v1_router.include_router(geosat_router)
+api_v1_router.include_router(lightning_router)
 api_v1_router.include_router(weather_history_router)
 api_v1_router.include_router(weather_sounding_router)
 api_v1_router.include_router(status_router)

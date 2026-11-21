@@ -27,6 +27,7 @@ import WindCanvas from "./WindCanvas";
 import OceanCurrentCanvas from "./OceanCurrentCanvas";
 import WaveCanvas from "./WaveCanvas";
 import TideLayer from "./TideLayer";
+import LightningLayer from "./LightningLayer";
 import WeatherHeatmap from "./WeatherHeatmap";
 import CycloneLayer from "./CycloneLayer";
 import AirportsLayer from "./AirportsLayer";
@@ -225,6 +226,7 @@ export default function MapWorkspace() {
           <OceanCurrentCanvas />
           <WaveCanvas />
           <TideLayer />
+          <LightningLayer />
           <WeatherHeatmap />
           <CycloneLayer />
           <AirportsLayer />

@@ -31,6 +31,14 @@
  "bio-gbif-density": [
   "bio-gbif-density-rlyr"
  ],
+ "broadcast-hfsdr": [
+  "broadcast-hfsdr-flyr",
+  "broadcast-hfsdr-label"
+ ],
+ "broadcast-radio": [
+  "broadcast-radio-flyr",
+  "broadcast-radio-label"
+ ],
  "conflict-events": [
   "ggip-acled-layer"
  ],
@@ -191,8 +199,14 @@
   "ggip-disaster-line",
   "ggip-disaster-pt"
  ],
+ "osint-eonet": [
+  "ggip-eonet-lyr"
+ ],
  "osint-fires": [
   "osint-fires-rlyr"
+ ],
+ "osint-firms": [
+  "ggip-firms-lyr"
  ],
  "osint-gdelt": [
   "osint-gdelt-flyr"
@@ -218,6 +232,11 @@
  "osint-ndvi": [
   "osint-ndvi-rlyr"
  ],
+ "osint-ooni": [
+  "ggip-ooni-countries-fill",
+  "ggip-ooni-countries-line",
+  "ggip-ooni-countries-selected"
+ ],
  "osint-osm2world": [
   "deck-layer-group-last"
  ],
@@ -238,6 +257,9 @@
  ],
  "osint-radar": [
   "osint-radar-rlyr"
+ ],
+ "osint-recon": [
+  "osint-recon-label"
  ],
  "osint-satellite": [
   "osint-satellite-rlyr"
@@ -315,6 +337,10 @@
  ],
  "space-launch-events": [
   "space-launch-events-flyr"
+ ],
+ "space-satellites": [
+  "ggip-sat3d",
+  "ggip-sat-orbit-line"
  ],
  "strategic-cables": [
   "strategic-cables-flyr"
@@ -440,6 +466,11 @@
   "ggip-geosat-lyr-8",
   "ggip-geosat-lyr-9"
  ],
+ "weather-lightning": [
+  "ggip-lightning-aged",
+  "ggip-lightning-halo",
+  "ggip-lightning-recent"
+ ],
  "weather-precipitation": [
   "ggip-weather-heatmap-layer"
  ],
@@ -454,31 +485,5 @@
  ],
  "weather-tides": [
   "weather-tides-flyr"
- ],
- "osint-ooni": [
-  "ggip-ooni-countries-fill",
-  "ggip-ooni-countries-line",
-  "ggip-ooni-countries-selected"
- ],
- "osint-firms": [
-  "ggip-firms-lyr"
- ],
- "osint-eonet": [
-  "ggip-eonet-lyr"
- ],
- "osint-recon": [
-  "osint-recon-label"
- ],
- "broadcast-hfsdr": [
-  "broadcast-hfsdr-flyr",
-  "broadcast-hfsdr-label"
- ],
- "broadcast-radio": [
-  "broadcast-radio-flyr",
-  "broadcast-radio-label"
- ],
- "space-satellites": [
-  "ggip-sat3d",
-  "ggip-sat-orbit-line"
  ]
 }

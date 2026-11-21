@@ -19,6 +19,7 @@ const SUPPLEMENT = {
   "broadcast-hfsdr": ["broadcast-hfsdr-flyr", "broadcast-hfsdr-label"],
   "broadcast-radio": ["broadcast-radio-flyr", "broadcast-radio-label"],
   "space-satellites": ["ggip-sat3d", "ggip-sat-orbit-line"],
+  "weather-lightning": ["ggip-lightning-aged", "ggip-lightning-halo", "ggip-lightning-recent"],
 };
 const out = {};
 for (const id of Object.keys(owners).sort()) {

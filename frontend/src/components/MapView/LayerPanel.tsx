@@ -67,6 +67,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-gdelt":           { name: "全球新闻热点", desc: "GDELT 地理新闻事件(24h)" },
   "osint-airquality":      { name: "空气质量", desc: "PM2.5/US AQI·主要城市(Open-Meteo)" },
   "osint-cyber":           { name: "僵尸网络C2", desc: "abuse.ch 活跃C2服务器·已定位" },
+  "weather-lightning":     { name: "闪电（实时）", desc: "Blitzortung 志愿者探测网 · 按年龄着色(1分/5分/15分/30分/60分) · 相对活跃度非绝对数 · 统计见气候→雷电、航空→气象" },
   "weather-geosat":        { name: "静止卫星云图", desc: "GOES-East/West · Himawari-9 · 真彩/可见光/红外/气团 · 10 分钟一帧可播放 · NASA GIBS(约1小时延迟)" },
   "osint-air-accidents":   { name: "航空事故记录", desc: "Wikidata 知名航空事故（含日期与遇难人数）·非官方数据库，不代表全部事故·圆点按遇难人数分级" },
   "osint-marine-casualties": { name: "海难记录", desc: "Wikidata 知名海事灾难/沉船（含日期与遇难人数）·非官方数据库，不代表全部事故·圆点按遇难人数分级" },

@@ -1,4 +1,4 @@
-/** 航空页：实时航班 / 全球通行量 / 机场检索 / 航空气象 / 事故检索。"实时航班"沿用原有的视野内航班列表与空管（由 Sidebar 传入）。 */
+/** 航空页：实时航班 / 全球通行量 / 机场检索 / 航空气象（含雷击对机场的影响）/ 事故检索。"实时航班"沿用原有的视野内航班列表与空管（由 Sidebar 传入）。 */
 
 import { useState, type ReactNode } from "react";
 import SubTabs from "../common/SubTabs";
@@ -9,6 +9,7 @@ import EurostatAviationSection from "./EurostatAviationSection";
 import AirportSearchView from "./AirportSearchView";
 import LocalReceiversPanel from "../Receivers/LocalReceiversPanel";
 import AviationWeatherSection from "../Analysis/AviationWeatherSection";
+import AviationLightningSection from "./AviationLightningSection";
 import NavaidsView from "./NavaidsView";
 import TransportSourceExtensions from "../common/TransportSourceExtensions";
 
@@ -25,7 +26,7 @@ export default function AviationPanel({ live }: { live: ReactNode }) {
       {view === "traffic" && <><GlobalTrafficView /><EurocontrolSection /><EurostatAviationSection /><TransportSourceExtensions mode="airport" /></>}
       {view === "navaids" && <NavaidsView />}
       {view === "airports" && <AirportSearchView />}
-      {view === "weather" && <AviationWeatherSection variant="view" />}
+      {view === "weather" && <><AviationWeatherSection variant="view" /><AviationLightningSection /></>}
       {view === "accidents" && <AccidentSearchView kind="aviation" />}
     </div>
   );

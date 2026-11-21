@@ -9,7 +9,7 @@ import apiClient from "../api/client";
 import type { AirQualityResponse, ClimateOverview, ClimateSeries, EmissionsTop } from "../utils/globalClimate/types";
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
-export type ClimatePage = "overview" | "trends" | "atmosphere" | "typhoon";
+export type ClimatePage = "overview" | "trends" | "atmosphere" | "typhoon" | "lightning";
 
 export interface Slot<T> { status: LoadStatus; data: T | null; error: string | null }
 const emptySlot = <T,>(): Slot<T> => ({ status: "idle", data: null, error: null });
