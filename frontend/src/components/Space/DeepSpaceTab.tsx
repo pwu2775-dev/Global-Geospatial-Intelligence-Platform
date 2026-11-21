@@ -153,7 +153,14 @@ function LaunchLink({ body, onOpenLaunches }: { body: DeepBody; onOpenLaunches: 
   const hits = (rows ?? []).filter(p => keyword.test(`${p.name} ${p.mission_name ?? ""}`));
   return (
     <div style={{ marginTop: 12 }}>
-      <div className="section-label" style={{ marginBottom: 6 }}>未来 30 天相关发射</div>
+      <div className="section-label" style={{ marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <span>未来 30 天相关发射</span>
+        {body === "mars" && (
+          <button onClick={() => openSolarView({ mode: "space", epochMs: Date.now(), dynamics: { origin: 399, target: 499 } })}
+            title="在太阳系工作区打开地球→火星发射窗口猪排图"
+            style={{ fontSize: 9, padding: "1px 6px", cursor: "pointer", background: "transparent", color: "var(--accent-hi)", border: "1px solid var(--border-2)" }}>看发射窗口</button>
+        )}
+      </div>
       {rows === null && <div style={{ fontSize: 11, color: "var(--text-3)" }}>载入中…</div>}
       {rows !== null && hits.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>窗口内没有前往{BODY_LABEL[body]}的发射记录。</div>}
       {hits.map(p => (

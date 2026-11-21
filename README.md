@@ -623,6 +623,16 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
     [规格](docs/superpowers/specs/2026-11-21-heliosphere-space-weather-design.md)。**口径**：DONKI 为初步研究产品、
     CME 经度误差可达 ±20°；DBM 一维简化只作对照；历史 X 射线按耀斑等级近似；默认只画重点 CME（做过 ENLIL 模拟、
     ≥ 800 km/s 或选中的）。
+  - **天体动力学**（工具栏「天体动力学」，左侧专题面板）：
+    **发射窗口猪排图**——任选两颗行星，按本地 DE440 星历与向量化万有变量兰伯特解算出发 × 到达日期网格（120×120 约 1 秒），
+    热图可切换出发 C3 / 到达 v∞ / 总 Δv（200 km 停泊轨道出发），叠加等值线与飞行时间线、C3 与总 Δv 最小窗口、会合周期；
+    点格子把转移轨道画进场景并把时间轴拨到出发日。真实任务（勇气号、机遇号、好奇号、MAVEN、洞察号、希望号、天问一号、
+    毅力号、金星快车、新视野号）按可核实的发射/到达日期标在图上，可一键到地球地图看发射场；航天面板「深空任务 → 火星」
+    可「看发射窗口」直达。**引力弹弓**——由 Horizons 完整航线算日心速度、当地逃逸速度与比轨道能量曲线（标出能量转正、
+    逃离太阳系的时刻），自动识别每次飞掠/入轨，并向 Horizons 取以行星为中心的细采样状态向量，按二体双曲线解析出近拱点高度、
+    v∞、偏转角与引力弹弓给出的速度改变量。实测：毅力号日期 C3 = 14.46 km²/s²；旅行者 2 号木星最近距离 721,375 km、
+    海王星飞掠高度约 4,600 km；朱诺号地球飞掠高度 562 km。**口径**：兰伯特为日心二体、零圈直接转移，不含逃逸/捕获段与深空机动。
+    设计见 [规格](docs/superpowers/specs/2026-11-21-astrodynamics-design.md)。
   数据说明：星历/预测非实时遥测；根数传播与程序化纹理均为近似/示意。分阶段实现与 QA 记录见
   [NASA Eyes 对齐计划](docs/solar-system-eyes-parity-plan-2026-11-11.md) 与
   [交付精修记录](docs/solar-system-polish-2026-11-11.md)
@@ -974,6 +984,7 @@ Copy-Item .env.example .env
 | 静止卫星云图 | `/api/v1/weather/geosat` | `/latest`（GIBS 各产品最新可用时刻，读 GetCapabilities 并缓存 10 分钟；瓦片由浏览器直连 GIBS） |
 | 闪电 | `/api/v1/weather/lightning` | `/strikes?minutes=&since=&bbox=`（Blitzortung 实时闪电点位，按 `since` 增量拉取）、`/stats?minutes=`（分时频次、近 1/5 分钟速率、1° 热点格、粗略分区、定位质量）、`/near?points=`；另有 `/api/v1/aviation/lightning-impact?radius_km=&minutes=`（定期航班/大型机场周边的雷击，按 8/25 km 分级）。后端**按需连接**、15 分钟无人查询断开，统计只覆盖开始接收之后；志愿者网覆盖不均，计数是相对活跃度；**仅限非商业使用** |
 | 日球层空间天气 | `/api/v1/space/solar-system/heliosphere` | `/events?start=&end=`（≤ 60 天：DONKI CME 最准分析 + WSA-ENLIL 逐目标到达、耀斑、SEP、行星际激波，按关联连成事件链）、`/conditions?start=&end=`（逐小时太阳风速与 Kp：OMNI2 优先，最近数日用 SWPC 实时，逐条标来源）、`/xray?at=`（7 天内为 GOES 实测，更早按 DONKI 耀斑等级与起止时间重建，`approx=true`）、`/scales`（NOAA 当前与 24 小时 R/S/G）。上游失败返回 502 并说明不代表没有事件 |
+| 天体动力学 | `/api/v1/space/solar-system/dynamics` | `/porkchop?origin=&target=&dep_start=&dep_end=&tof_min=&tof_max=&n=`（DE440 + 向量化兰伯特，C3 / 到达 v∞ / 总 Δv 网格，n ≤ 200，出发跨度 ≤ 3 年，1950–2050）、`/transfer?origin=&target=&dep=&arr=`（单条转移轨道采样点）、`/missions`（真实任务发射/到达日期与发射场，不录入未核实的官方 C3）、`/flybys/{craft_id}`（航线能量序列 + 飞掠/入轨几何，Horizons 细采样，磁盘缓存 7 天） |
 | 陆地掩膜 | `/api/v1/weather/land-mask` | 0.25° 全球陆地位图原始字节（1440×720，行主序、高位在前，第 0 行北纬 90°；ETag/304，`X-Mask-*` 头给尺寸），供海流/海浪粒子避陆；依赖本地基础数据 `ne_50m_admin_0_countries`，缺失时返回 503 并说明原因 |
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |
 | 交通 | `/api/v1/transport` | PortWatch 港口通行/咽喉日度/中断事件、荷兰公交、芬兰列车与道路传感器、`/transit/feeds` `/transit/network` `/transit/feed-vehicles`（Transitland 全球公交地铁：信源检索/静态路网/实时车辆） |

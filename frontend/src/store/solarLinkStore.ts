@@ -23,6 +23,8 @@ export interface SolarRequest {
   epochMs?: number;
   /** 打开日球层空间天气并选中该 DONKI 事件。 */
   helioEventId?: string;
+  /** 打开天体动力学「发射窗口」并预选出发/目标行星。 */
+  dynamics?: { origin: number; target: number };
 }
 
 export type DeepBody = "moon" | "mars" | "space";

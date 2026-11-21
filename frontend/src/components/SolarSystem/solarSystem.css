@@ -943,3 +943,23 @@
 .solar-helio-toggle input { margin-top: 2px; accent-color: #fbbf24; }
 .solar-helio-toggle small { display: block; color: var(--text-3); font-size: 9px; }
 .solar-helio-table td:last-child { white-space: normal; }
+
+/* ── 天体动力学面板 ── */
+.solar-dyn-row { display: flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 10px; color: var(--text-3); }
+.solar-dyn-row select { min-width: 0; height: 26px; font: inherit; font-size: 11px; color: var(--text-1); background: var(--bg-2); border: 1px solid var(--border-2); }
+.solar-dyn-row button { height: 26px; padding: 0 7px; font: inherit; font-size: 10px; color: var(--text-2); background: transparent; border: 1px solid var(--solar-hair); cursor: pointer; }
+.solar-dyn-row button:hover { color: var(--text-1); }
+.solar-dyn-chart { margin-top: 8px; }
+.solar-dyn-legend { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; margin: 2px 8px 0 40px; font: 500 9px var(--solar-mono); color: var(--text-3); }
+.solar-dyn-legend span { height: 6px; border: 1px solid var(--solar-hair); }
+.solar-dyn-legend em { font-style: normal; }
+.solar-dyn-link { padding: 0; font: inherit; color: #5dff9a; background: transparent; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.solar-dyn-pick { margin-top: 8px; padding: 6px 8px; border: 1px solid rgba(93,255,154,.35); font-size: 10px; color: var(--text-1); display: grid; gap: 2px; }
+.solar-dyn-pick span { font-family: var(--solar-mono); color: var(--text-2); }
+.solar-dyn-pick em { font-style: normal; color: var(--text-3); }
+.solar-dyn-h { margin: 10px 0 2px; font-size: 10px; font-weight: 500; letter-spacing: .1em; color: var(--text-3); }
+.solar-dyn-mission { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; padding: 3px 0; font-size: 10px; color: var(--text-2); border-bottom: 1px solid var(--solar-hair); }
+.solar-dyn-mission span { font-family: var(--solar-mono); font-size: 9px; color: var(--text-3); }
+.solar-dyn-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 9px; color: var(--text-3); }
+.solar-dyn-key i { display: inline-block; width: 10px; height: 2px; margin-right: -4px; }
+.solar-dyn-panel .solar-helio-table tbody tr:hover { background: rgba(255,255,255,.04); }

@@ -49,6 +49,8 @@ import type { Entity } from "cesium";
 import { installSolarSky, type SkyControl } from "./solarSky";
 import { elementBodiesFromCatalog, installElementBodies, type ElementBodiesControl } from "./solarElementBodies";
 import HelioPanel from "./HelioPanel";
+import DynamicsPanel from "./DynamicsPanel";
+import { installTransferLayer, type TransferControl } from "./solarTransferLayer";
 import { useHelio } from "./useHelio";
 import { useSolarStore } from "../../store/solarStore";
 import { DEFAULT_LAYERS, SolarLayersPanel, SolarMeasure, SolarSearch, type SolarLayerState, type TargetOption } from "./SolarTools";
@@ -84,7 +86,7 @@ export default function SolarSystemWorkspace() {
  const linkRef = useRef(useSolarLinkStore.getState().request);
  useEffect(() => { if (useSolarLinkStore.getState().request) useSolarLinkStore.getState().setRequest(null); }, []);
  // 跳转请求（如「在太阳系中查看来源」）是用户刚做的显式操作，时间优先于地址栏里残留的分享参数
- const clock = useSolarClock(linkRef.current?.epochMs ? { epochMs: linkRef.current.epochMs, rate: 3600 } : { epochMs: shareRef.current?.epochMs, rate: shareRef.current?.rate });
+ const clock = useSolarClock(linkRef.current?.epochMs ? { epochMs: linkRef.current.epochMs, rate: linkRef.current.helioEventId ? 3600 : 1 } : { epochMs: shareRef.current?.epochMs, rate: shareRef.current?.rate });
  const { epochRef, epochMs, playing, setPlaying, togglePlay, rate, setRate, seek } = clock;
  const [mode,setMode] = useState<Mode>(shareRef.current?.mode ?? linkRef.current?.mode ?? "space");
  const [query,setQuery] = useState("");
@@ -97,6 +99,23 @@ export default function SolarSystemWorkspace() {
  const [follow,setFollow] = useState(false);
  const [shareHint,setShareHint] = useState("");
  const [layers,setLayers] = useStoredState<SolarLayerState>("layers",DEFAULT_LAYERS);
+ // 天体动力学面板（与空间天气面板同一位置，打开时空间天气面板让位）
+ const [dynOpen,setDynOpen] = useState(Boolean(linkRef.current?.dynamics));
+ const dynInit = useRef(linkRef.current?.dynamics ?? null);
+ const transferCtl = useRef<TransferControl|null>(null);
+ const pendingTransfer = useRef<{points_au:number[][];label:string}|null>(null);
+ useEffect(() => {
+  if (!dynOpen || mode!=="space") return;
+  let raf = 0, ctl: TransferControl | null = null;
+  const attempt = () => {
+   const v = view.current;
+   if (!v || v.isDestroyed()) { raf = requestAnimationFrame(attempt); return; }
+   ctl = installTransferLayer(v, SCALE); transferCtl.current = ctl; ctl.set(pendingTransfer.current);
+  };
+  attempt();
+  return () => { cancelAnimationFrame(raf); ctl?.destroy(); if (transferCtl.current===ctl) transferCtl.current = null; };
+ }, [dynOpen, mode]);
+ const setTransfer = (t: {points_au:number[][];label:string}|null) => { pendingTransfer.current = t; transferCtl.current?.set(t); };
  // 从地球侧跳来查看某个空间天气事件：打开图层（只改这一次，之后按用户自己的开关存档）
  useEffect(() => { if (linkRef.current?.helioEventId) setLayers(prev=>({...prev,helio:true})); }, []); // eslint-disable-line react-hooks/exhaustive-deps
  const showOrbits = layers.orbits;
@@ -1001,6 +1020,7 @@ useEffect(() => {
    </aside>}
    <SolarToolRail
      surface={mode!=="space"}
+     dynamicsOpen={dynOpen} onDynamics={()=>setDynOpen(o=>!o)}
      onCatalog={()=>setCatalogOpen(true)} infoOpen={panelOpen} onInfo={()=>setPanelOpen(!panelOpen)}
      layersOpen={layersOpen} onLayers={()=>{setMeasure(null);setLayersOpen(!layersOpen);}}
      measuring={mode==="space" ? measure!==null : surfMeasuring} onMeasure={mode==="space" ? openMeasure : ()=>{setLayersOpen(false);setPicked(null);setSurfMeasure(null);setSurfMeasuring(m=>!m);}}
@@ -1019,7 +1039,9 @@ useEffect(() => {
    {mode==="mars" && dustChart && <MarsDustChartWindow target={dustChart} dust={dust} onClose={()=>setDustChart(null)} />}
    {mode!=="space" && picked && !surfMeasuring && <SurfaceFeatureCard picked={picked} body={mode} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>{setPicked(null);overlayCtl.current?.clearFocus();}} />}
    {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
-   {mode==="space" && layers.helio && !catalogOpen && !chromeHidden && <HelioPanel helio={spaceWx} seek={jumpTo}
+   {mode==="space" && dynOpen && !catalogOpen && !chromeHidden && <DynamicsPanel epochMs={epochMs} seek={jumpTo} onTransfer={setTransfer}
+     initial={dynInit.current} onClose={()=>setDynOpen(false)} />}
+   {mode==="space" && layers.helio && !dynOpen && !catalogOpen && !chromeHidden && <HelioPanel helio={spaceWx} seek={jumpTo}
      positionAu={id=>{const p=scenePosition(id);return p?[p.x/SCALE,p.y/SCALE,p.z/SCALE]:undefined;}} observers={helioObservers()}
      onClose={()=>setLayers(prev=>({...prev,helio:false}))} onEarthImpact={openEarthImpact}
      onOpenSolarAnalysis={()=>{useEngineStore.getState().setEngine("maplibre");useSolarStore.getState().show("events");}} />}

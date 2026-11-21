@@ -34,6 +34,9 @@ export function SolarStories({ collapsed, onToggle, onStory }: SolarStoriesProps
 
 export interface SolarToolRailProps {
   surface?: boolean;
+  /** 天体动力学面板（发射窗口 / 引力弹弓），只在太阳系全景里出现。 */
+  dynamicsOpen?: boolean;
+  onDynamics?: () => void;
   onCatalog: () => void;
   infoOpen: boolean;
   onInfo: () => void;
@@ -108,6 +111,11 @@ export function SolarToolRail(p: SolarToolRailProps) {
         <RailIcon><path d="M13.2 8 A5.2 5.2 0 1 1 10.6 3.5" /><path d="M10.2 1.4 L10.9 3.7 L8.6 4.4" /><circle cx="8" cy="8" r="1.2" fill="currentColor" /></RailIcon>
       </RailButton>
       </>}
+      {!p.surface && p.onDynamics && (
+        <RailButton label="天体动力学" title="天体动力学：发射窗口猪排图与引力弹弓分析" active={p.dynamicsOpen} onClick={p.onDynamics}>
+          <RailIcon><circle cx="3.4" cy="11.8" r="1.4" /><circle cx="12.6" cy="4.2" r="1.8" /><path d="M4.6 10.8 C 6 5.6, 9 4.4, 10.8 4.4" strokeDasharray="1.6 1.4" /></RailIcon>
+        </RailButton>
+      )}
       <RailButton label="测距" title={p.surface ? "测量地表两点距离" : "测量两个目标之间的距离与光行时"} active={p.measuring} onClick={p.onMeasure}>
         <RailIcon><path d="M2.4 11.2 L11.2 2.4 L13.6 4.8 L4.8 13.6 Z" /><path d="M5 9.4 L6.2 10.6 M7 7.4 L8.2 8.6 M9 5.4 L10.2 6.6" /></RailIcon>
       </RailButton>
