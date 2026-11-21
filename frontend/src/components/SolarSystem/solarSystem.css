@@ -965,3 +965,6 @@
 .solar-dyn-panel .solar-helio-table tbody tr:hover { background: rgba(255,255,255,.04); }
 /* 专题面板（空间天气 / 磁层 / 动力学）打开时，目标详情卡让到它右边，不再叠在一起 */
 .solar-helio-panel ~ .solar-detail-card { left: 404px; }
+
+/* 拉格朗日点面板放右侧，可与左侧空间天气面板并存 */
+.solar-lagrange-panel { left: auto; right: 64px; top: 112px; width: 300px; }
