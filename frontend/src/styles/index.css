@@ -166,6 +166,28 @@ html, body, #root {
 }
 .ggip-popup-inner .popup-btn:hover { color: var(--text); border-color: var(--border-strong); }
 
+/* ── 弹窗内坐标复制块（航点等）：默认十进制，箭头展开全部格式 ─── */
+.wp-coord { margin-top: 6px; }
+.wp-coord-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 3px 0; background: transparent; border: 0; cursor: pointer;
+  color: var(--text); font: inherit; text-align: left;
+}
+.wp-coord-toggle:hover { color: var(--accent-hi); }
+.wp-coord-label { color: var(--text-muted); font-size: 10px; flex-shrink: 0; }
+.wp-coord-dd {
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wp-coord-arrow {
+  margin-left: auto; flex-shrink: 0; color: var(--text-3);
+  transition: transform .15s ease;
+}
+.wp-coord-arrow.expanded { transform: rotate(180deg); }
+.wp-coord-list {
+  margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--border);
+}
+
 /* ── 地图右键菜单 ─── */
 .ggip-ctx-item:hover { background: var(--surface-hover); }
 

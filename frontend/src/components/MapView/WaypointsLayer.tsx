@@ -7,15 +7,17 @@
  * 诚实口径：仅美国；FAA 5 字符编码；坐标 WGS-84；参考数据非运行状态。
  */
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
+import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
-import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { showSharedPopup, closeSharedPopup, getSharedPopupElement } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { makeNavaidSymbol } from "../../utils/navaidSymbols";
+import WaypointCoordCopy from "./WaypointCoordCopy";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -35,6 +37,8 @@ export default function WaypointsLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("infrastructure-waypoints"));
   const onRef = useRef(on); onRef.current = on;
+  // 弹窗坐标块：共享弹窗是 HTML 字符串单例，用 portal 把 React 组件挂进占位节点。
+  const [coordHost, setCoordHost] = useState<{ el: HTMLElement; lat: number; lon: number } | null>(null);
 
   const reconcile = useCallback(() => {
     if (!map || !styleReady(map)) return;
@@ -84,17 +88,27 @@ export default function WaypointsLayer() {
       const p = f.properties as any;
       const ident = p.ident ?? "";
       const name = p.name ?? ident;
+      // 航点真实坐标取要素几何（[lon, lat]），不是点击像素位置。
+      const geom = f.geometry as GeoJSON.Point | undefined;
+      const coords = geom?.type === "Point" ? (geom.coordinates as [number, number]) : null;
+      const lon = coords?.[0] ?? e.lngLat.lng;
+      const lat = coords?.[1] ?? e.lngLat.lat;
       showSharedPopup(map, e.lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(ident)}</div>` +
           row("名称", name) +
+          `<div class="wp-coord-host"></div>` +
           `<div style="font-size:9px;color:var(--text-3);margin-top:6px">FAA CIFP · 航路航点</div></div>`,
-        POPUP_OWNER, { offset: 6, maxWidth: "220px" });
+        POPUP_OWNER, { offset: 6, maxWidth: "270px" });
+      // 把坐标复制组件挂进刚写入的占位节点。共享弹窗是单例，取当前 DOM 里的节点。
+      const host = getSharedPopupElement()?.querySelector<HTMLElement>(".wp-coord-host");
+      setCoordHost(host ? { el: host, lat, lon } : null);
     };
     map.on("click", WP_PT, onClick);
 
     return () => {
       map.off("click", WP_PT, onClick);
       closeSharedPopup(POPUP_OWNER);
+      setCoordHost(null);
       for (const id of ALL) { try { if (map.getLayer(id)) map.removeLayer(id); } catch { /* */ } }
       try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* */ }
     };
@@ -102,5 +116,5 @@ export default function WaypointsLayer() {
 
   useEffect(() => { reconcile(); }, [on, reconcile]);
 
-  return null;
+  return coordHost ? createPortal(<WaypointCoordCopy lat={coordHost.lat} lon={coordHost.lon} />, coordHost.el) : null;
 }
