@@ -63,12 +63,12 @@ export default function HelioPanel({ helio, seek, positionAu, observers, onClose
     if (e.kind === "CME") { setSelected(e.id); setTab("arrival"); }
   };
   const impact = (e: HelioEvent): EarthImpactRequest | null => {
-    if (e.kind === "FLR") return { epochMs: Date.parse(e.peak ?? e.time), kind: "flare", eventId: e.id, label: `耀斑 ${e.class ?? ""}` };
-    if (e.kind === "SEP") return { epochMs: Date.parse(e.time), kind: "sep", eventId: e.id, label: "太阳高能粒子事件" };
-    if (e.kind === "IPS" && e.location === "Earth") return { epochMs: Date.parse(e.time) + 6 * 3_600_000, kind: "storm", eventId: e.id, label: "激波到达地球后的地磁暴" };
+    if (e.kind === "FLR") return { epochMs: Date.parse(e.peak ?? e.time), sourceMs: Date.parse(e.peak ?? e.time), kind: "flare", eventId: e.id, label: `耀斑 ${e.class ?? ""}` };
+    if (e.kind === "SEP") return { epochMs: Date.parse(e.time), sourceMs: Date.parse(e.time) - 3_600_000, kind: "sep", eventId: e.id, label: "太阳高能粒子事件" };
+    if (e.kind === "IPS" && e.location === "Earth") return { epochMs: Date.parse(e.time) + 6 * 3_600_000, sourceMs: Date.parse(e.time) - 2 * 86_400_000, kind: "storm", eventId: e.id, label: "激波到达地球后的地磁暴" };
     if (e.kind === "CME") {
       const earth = e.enlil?.impacts.find((i) => i.location === "Earth");
-      if (earth) return { epochMs: Date.parse(earth.arrival) + 6 * 3_600_000, kind: "storm", eventId: e.id, label: "CME 预计到达地球后的地磁暴" };
+      if (earth) return { epochMs: Date.parse(earth.arrival) + 6 * 3_600_000, sourceMs: Date.parse(e.geometry?.time21_5 ?? e.time), kind: "storm", eventId: e.id, label: "CME 预计到达地球后的地磁暴" };
     }
     return null;
   };

@@ -27,7 +27,11 @@ export interface Scales { current: { R: string | null; S: string | null; G: stri
 type Status = "loading" | "ready" | "error";
 interface Win { status: Status; events: HelioEvent[]; chains: string[][]; conditions: ConditionRow[]; error: string | null; condError: string | null; at?: number }
 
-export interface EarthImpactRequest { epochMs: number; kind: "flare" | "storm" | "sep"; eventId: string; label: string }
+export interface EarthImpactRequest {
+  epochMs: number; kind: "flare" | "storm" | "sep"; eventId: string; label: string;
+  /** 回到太阳系查看来源时拨到的时刻（耀斑峰值 / CME 过 21.5 R☉ 时刻）。 */
+  sourceMs: number;
+}
 
 interface State {
   windows: Record<number, Win>;

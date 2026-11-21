@@ -1,6 +1,7 @@
 /** 图例栏 — 按激活图层动态显示（中文，无 Emoji）。 */
 
 import { AGE_COLORS, AGE_LABELS } from "../../utils/lightning";
+import { HAF_STOPS } from "./SpaceWeatherImpactLayer";
 import { useState } from "react";
 import { useMapStore } from "../../store/mapStore";
 import {
@@ -495,6 +496,16 @@ export default function LegendBar() {
       <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "linear-gradient(90deg,#4f8a5b,#d9cf94,#a37650,#fff)" }} />} label="低地绿 → 丘陵黄褐 → 高山灰白（配色方案与海拔范围见图层设置）" />
     </Section>);
 
+  if (has("space-hf-absorption")) sections.push(
+    <Section key="hfabs" title="短波吸收（D-RAP，受影响最高频率）">
+      <Grad stops={HAF_STOPS.map(([, c]) => c)} labels={["1 MHz", "30 MHz"]} />
+      <Item swatch={<Dot c="rgba(0,0,0,0)" stroke="#ff4d4f" />} label="吸收区内的 HF 接收机（≥ 5 MHz 受影响）" />
+    </Section>);
+  if (has("space-aurora-kp")) sections.push(
+    <Section key="aurorakp" title="极光边界（按 Kp 估算）">
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 0, borderTop: "2px dashed #5dff9a" }} />} label="极光赤道向边界（地磁纬度 66° − 2°·Kp）" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "rgba(192,132,252,0.3)" }} />} label="极盖吸收区（仅 SEP 事件视图）" />
+    </Section>);
   if (has("weather-lightning")) sections.push(
     <Section key="lightning" title="闪电（Blitzortung，按发生时间）">
       {AGE_LABELS.map((l, i) => <Item key={l} swatch={<Dot c={AGE_COLORS[i]} stroke="#06212a" />} label={l} />)}

@@ -275,3 +275,17 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1
 :root[data-theme="light"] .maplibregl-ctrl-attrib { background: var(--bg-1); color: var(--text-2); }
 :root[data-theme="light"] .maplibregl-ctrl-attrib a { color: var(--text-2); }
 :root[data-theme="light"] button:disabled { opacity: .65; }
+
+/* ── 空间天气影响横幅（从太阳系工作区「地球影响」跳来时显示） ─── */
+.ggip-swx-banner {
+  position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 20;
+  width: min(560px, calc(100vw - 32px)); padding: 8px 12px; background: var(--surface); border: 1px solid #c084fc;
+  box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: 11px; color: var(--text-2);
+}
+.ggip-swx-banner-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ggip-swx-banner-head strong { color: var(--text); font-size: 12px; letter-spacing: .04em; }
+.ggip-swx-banner-head button { background: transparent; border: 0; color: var(--text-3); cursor: pointer; }
+.ggip-swx-banner-body { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-family: var(--font-mono); color: var(--text); }
+.ggip-swx-banner-body .is-error { color: var(--critical); font-family: inherit; }
+.ggip-swx-banner-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 10px; color: var(--text-3); }
+.ggip-swx-banner-foot button { flex-shrink: 0; padding: 3px 8px; font-size: 10px; cursor: pointer; background: transparent; color: #c084fc; border: 1px solid #c084fc; }

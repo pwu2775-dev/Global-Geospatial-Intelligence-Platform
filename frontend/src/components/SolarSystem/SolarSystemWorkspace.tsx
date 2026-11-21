@@ -83,7 +83,8 @@ export default function SolarSystemWorkspace() {
  // 航天面板跳转请求：挂载时取走一次（分享链接优先）。
  const linkRef = useRef(useSolarLinkStore.getState().request);
  useEffect(() => { if (useSolarLinkStore.getState().request) useSolarLinkStore.getState().setRequest(null); }, []);
- const clock = useSolarClock({ epochMs: shareRef.current?.epochMs ?? linkRef.current?.epochMs, rate: shareRef.current?.rate ?? (linkRef.current?.epochMs ? 3600 : undefined) });
+ // 跳转请求（如「在太阳系中查看来源」）是用户刚做的显式操作，时间优先于地址栏里残留的分享参数
+ const clock = useSolarClock(linkRef.current?.epochMs ? { epochMs: linkRef.current.epochMs, rate: 3600 } : { epochMs: shareRef.current?.epochMs, rate: shareRef.current?.rate });
  const { epochRef, epochMs, playing, setPlaying, togglePlay, rate, setRate, seek } = clock;
  const [mode,setMode] = useState<Mode>(shareRef.current?.mode ?? linkRef.current?.mode ?? "space");
  const [query,setQuery] = useState("");

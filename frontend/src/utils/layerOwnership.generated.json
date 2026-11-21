@@ -332,6 +332,14 @@
  "space-aurora": [
   "space-aurora-flyr"
  ],
+ "space-aurora-kp": [
+  "ggip-aurorakp-line",
+  "ggip-aurorakp-pca"
+ ],
+ "space-hf-absorption": [
+  "ggip-hfabs-fill",
+  "ggip-hfabs-rx"
+ ],
  "space-launch": [
   "space-launch-flyr"
  ],
