@@ -8,16 +8,20 @@ import { AU_KM } from "./solarKepler";
 export interface SolarLayerState {
   orbits: boolean; labels: boolean; constellations: boolean; constellationNames: boolean; milkyWay: boolean;
   moons: boolean; dwarfs: boolean; asteroids: boolean; comets: boolean; craft: boolean; sats: boolean;
+  /** 日球层空间天气（CME 锥体、耀斑方向）与帕克螺旋；旧存档里没有这两个键，按关闭处理。 */
+  helio?: boolean; parker?: boolean;
 }
 export const DEFAULT_LAYERS: SolarLayerState = {
   orbits: true, labels: true, constellations: false, constellationNames: false, milkyWay: true,
   moons: true, dwarfs: true, asteroids: false, comets: true, craft: true, sats: true,
+  helio: false, parker: true,
 };
 const LAYER_GROUPS: { title: string; items: [keyof SolarLayerState, string, string][] }[] = [
   { title: "天体", items: [
     ["moons", "行星卫星", "靠近母星后显示"], ["dwarfs", "矮行星", "含轨道"], ["asteroids", "小行星", "选中后画轨道"],
     ["comets", "彗星与星际天体", "选中后画轨道"], ["craft", "航天器", "JPL Horizons"],
     ["sats", "空间站与卫星", "地球 / 月球 / 火星周围，靠近后显示"] ] },
+  { title: "空间天气", items: [["helio", "日球层空间天气", "DONKI CME 锥体 / 耀斑 / 专题面板"], ["parker", "帕克螺旋", "按实测太阳风速，需先开空间天气"]] },
   { title: "标注", items: [["orbits", "行星轨迹", "DE440 历史轨迹"], ["labels", "目标名称", ""]] },
   { title: "天球", items: [
     ["constellations", "星座连线", "IAU 88 星座"], ["constellationNames", "星座名称", ""], ["milkyWay", "银河光带", "按银道坐标生成的示意"] ] },
@@ -33,7 +37,7 @@ export function SolarLayersPanel({ layers, onChange, onClose }: { layers: SolarL
           {group.items.map(([key, label, hint]) => (
             <label key={key} className="solar-layer-row">
               <span>{label}{hint && <small>{hint}</small>}</span>
-              <span className="toggle-switch"><input type="checkbox" checked={layers[key]} aria-label={label}
+              <span className="toggle-switch"><input type="checkbox" checked={!!layers[key]} aria-label={label}
                 onChange={e => onChange({ ...layers, [key]: e.target.checked })} /><span className="toggle-slider" /></span>
             </label>
           ))}

@@ -27,7 +27,7 @@ import { installGlobalPlanets } from "./solarPlanets";
 const GLOBAL_PLANET_IDS = new Set([199, 299, 399, 301, 499, 599, 699, 799, 899]);
 import { drawMissionRoute, type MissionRoute } from "./solarRoute";
 import { ATTITUDE, attitudeQuaternion, satelliteAttitude } from "./solarAttitude";
-import { openSpacePanel, useSolarLinkStore } from "../../store/solarLinkStore";
+import { openEarthImpact, openSpacePanel, useSolarLinkStore } from "../../store/solarLinkStore";
 import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
 import SolarCatalog from "./SolarCatalog";
@@ -48,6 +48,9 @@ import type { Approach, Body, CatalogCategory, CatalogEntry, CraftPosition, Even
 import type { Entity } from "cesium";
 import { installSolarSky, type SkyControl } from "./solarSky";
 import { elementBodiesFromCatalog, installElementBodies, type ElementBodiesControl } from "./solarElementBodies";
+import HelioPanel from "./HelioPanel";
+import { useHelio } from "./useHelio";
+import { useSolarStore } from "../../store/solarStore";
 import { DEFAULT_LAYERS, SolarLayersPanel, SolarMeasure, SolarSearch, type SolarLayerState, type TargetOption } from "./SolarTools";
 import { programmaticRockTexture } from "./solarTextures";
 import { AU_KM } from "./solarKepler";
@@ -80,7 +83,7 @@ export default function SolarSystemWorkspace() {
  // 航天面板跳转请求：挂载时取走一次（分享链接优先）。
  const linkRef = useRef(useSolarLinkStore.getState().request);
  useEffect(() => { if (useSolarLinkStore.getState().request) useSolarLinkStore.getState().setRequest(null); }, []);
- const clock = useSolarClock({ epochMs: shareRef.current?.epochMs, rate: shareRef.current?.rate });
+ const clock = useSolarClock({ epochMs: shareRef.current?.epochMs ?? linkRef.current?.epochMs, rate: shareRef.current?.rate ?? (linkRef.current?.epochMs ? 3600 : undefined) });
  const { epochRef, epochMs, playing, setPlaying, togglePlay, rate, setRate, seek } = clock;
  const [mode,setMode] = useState<Mode>(shareRef.current?.mode ?? linkRef.current?.mode ?? "space");
  const [query,setQuery] = useState("");
@@ -93,6 +96,8 @@ export default function SolarSystemWorkspace() {
  const [follow,setFollow] = useState(false);
  const [shareHint,setShareHint] = useState("");
  const [layers,setLayers] = useStoredState<SolarLayerState>("layers",DEFAULT_LAYERS);
+ // 从地球侧跳来查看某个空间天气事件：打开图层（只改这一次，之后按用户自己的开关存档）
+ useEffect(() => { if (linkRef.current?.helioEventId) setLayers(prev=>({...prev,helio:true})); }, []); // eslint-disable-line react-hooks/exhaustive-deps
  const showOrbits = layers.orbits;
  const setShowOrbits = (value:boolean) => setLayers(prev=>({...prev,orbits:value}));
  const [layersOpen,setLayersOpen] = useState(false);
@@ -118,6 +123,8 @@ export default function SolarSystemWorkspace() {
  const [moonOrbit,setMoonOrbit] = useState<MoonOrbit|null>(null);
  const [orbitError,setOrbitError] = useState("");
  const [craft,setCraft] = useState<Body[]>([]);
+ const craftRef = useRef<Body[]>([]);
+ craftRef.current = craft;
  const [route,setRoute] = useState<MissionRoute|null>(null);
  const routeCache = useRef(new Map<number,MissionRoute>());
  const [trailError,setTrailError] = useState("");
@@ -194,6 +201,13 @@ export default function SolarSystemWorkspace() {
  const findBody = (id:number): Body|undefined => [...(snapshot?.bodies ?? []),...craft,...(smallBody?[smallBody]:[])].find(b=>b.id===id) ?? elementBody(id) ?? satBody(id);
  /** 任意目标的场景坐标；10 = 太阳。 */
  const scenePosition = (id:number): Cartesian3|undefined => id===10 ? Cartesian3.ZERO : motion.current.position(id) ?? extraPos(id);
+ const helioObservers = () => {
+  const planets = [[199,"水星"],[299,"金星"],[399,"地球"],[499,"火星"],[599,"木星"],[699,"土星"],[799,"天王星"],[899,"海王星"]] as const;
+  return [...planets.map(([id,name])=>({id,name,color:COLORS[id]})), ...craftRef.current.filter(c=>c.id!==-100000).map(c=>({id:c.id,name:c.name,color:CRAFT_COLOR}))];
+ };
+ const spaceWx = useHelio({ active: mode==="space" && !!layers.helio, parker: layers.parker !== false, getViewer: ()=>view.current, scale: SCALE, epochRef, epochMs,
+  positionOf: id=>scenePosition(id), observers: helioObservers });
+ useEffect(() => { const id = linkRef.current?.helioEventId; if (id) spaceWx.setSelected(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
  const jumpTo = (ms:number) => {locateRequest.current?.abort();setEventLocating(false);motion.current.clear();seek(ms); setSmallBody(null); setHeavySeq(n=>n+1); };
 
  // 播放时按固定现实间隔采样星历（positions 很便宜），不随倍率放大请求频率；
@@ -1004,6 +1018,10 @@ useEffect(() => {
    {mode==="mars" && dustChart && <MarsDustChartWindow target={dustChart} dust={dust} onClose={()=>setDustChart(null)} />}
    {mode!=="space" && picked && !surfMeasuring && <SurfaceFeatureCard picked={picked} body={mode} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>{setPicked(null);overlayCtl.current?.clearFocus();}} />}
    {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
+   {mode==="space" && layers.helio && !catalogOpen && !chromeHidden && <HelioPanel helio={spaceWx} seek={jumpTo}
+     positionAu={id=>{const p=scenePosition(id);return p?[p.x/SCALE,p.y/SCALE,p.z/SCALE]:undefined;}} observers={helioObservers()}
+     onClose={()=>setLayers(prev=>({...prev,helio:false}))} onEarthImpact={openEarthImpact}
+     onOpenSolarAnalysis={()=>{useEngineStore.getState().setEngine("maplibre");useSolarStore.getState().show("events");}} />}
    {mode==="space" && layersOpen && <SolarLayersPanel layers={layers} onChange={setLayers} onClose={()=>setLayersOpen(false)} />}
    {mode==="space" && measure && <SolarMeasure a={measure.a} b={measure.b} options={targetOptions} separationKm={separationKm} onChange={(a,b)=>setMeasure({a,b})} onClose={()=>setMeasure(null)} />}
    {mode !== "space" && (surfaceTiles > 0 || terrain === "loading") && <div className="solar-surface-loading" role="status"><i />正在载入 NASA Trek 表面影像{terrain === "loading" ? "与高程" : ""}{surfaceTiles > 0 ? ` · 剩余 ${surfaceTiles} 块` : ""}</div>}

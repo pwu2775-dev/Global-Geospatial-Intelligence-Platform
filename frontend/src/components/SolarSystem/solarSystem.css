@@ -909,3 +909,37 @@
 .solar-dust-chart-pick select { min-width: 0; height: 28px; padding: 0 6px; font: inherit; font-size: 11px; color: var(--text-1); background: var(--bg-2); border: 1px solid var(--border-2); }
 .solar-dust-chart-pick .solar-detail-action { width: auto; margin: 0; padding: 0 12px; }
 .solar-dust-chart-pick .solar-detail-action:disabled { opacity: .4; cursor: default; }
+
+/* ── 日球层空间天气专题面板（复用沙尘专题的面板骨架） ── */
+.solar-helio-panel { width: 372px; overflow-y: auto; overflow-x: hidden; }
+.solar-helio-panel .solar-dust-seg { grid-template-columns: repeat(4, 1fr); }
+.solar-helio-list { display: grid; gap: 8px; margin-top: 8px; }
+.solar-helio-chain { border-left: 2px solid var(--solar-hair); padding-left: 6px; display: grid; gap: 2px; }
+.solar-helio-ev { display: flex; align-items: center; gap: 4px; }
+.solar-helio-ev.is-sel .solar-helio-ev-main { background: rgba(251,191,36,.10); }
+.solar-helio-ev-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 8px auto 1fr auto; align-items: center; gap: 6px; padding: 3px 4px; font: inherit; font-size: 10px; color: var(--text-2); background: transparent; border: 0; cursor: pointer; text-align: left; }
+.solar-helio-ev-main:hover { background: rgba(255,255,255,.04); color: var(--text-1); }
+.solar-helio-ev-main i { width: 8px; height: 8px; border-radius: 50%; }
+.solar-helio-ev-main b { font-weight: 600; color: var(--text-1); white-space: nowrap; }
+.solar-helio-ev-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.solar-helio-ev-main em { font: 500 9px var(--solar-mono); font-style: normal; color: var(--text-3); white-space: nowrap; }
+.solar-helio-ev-earth { flex-shrink: 0; padding: 2px 6px; font: inherit; font-size: 9px; color: #38bdf8; background: transparent; border: 1px solid rgba(56,189,248,.45); cursor: pointer; }
+.solar-helio-ev-earth:hover { background: rgba(56,189,248,.12); }
+.solar-helio-pick { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; margin-top: 10px; font-size: 10px; color: var(--text-3); }
+.solar-helio-pick select { min-width: 0; height: 26px; font: inherit; font-size: 10px; color: var(--text-1); background: var(--bg-2); border: 1px solid var(--border-2); }
+.solar-helio-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 10px; }
+.solar-helio-table th, .solar-helio-table td { padding: 4px 2px; border-bottom: 1px solid var(--solar-hair); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.solar-helio-table th:first-child { text-align: left; font-weight: 500; color: var(--text-1); }
+.solar-helio-table thead th { color: var(--text-3); font-weight: 400; letter-spacing: .04em; }
+.solar-helio-table td { font-family: var(--solar-mono); color: var(--text-2); }
+.solar-helio-table small { color: #fbbf24; }
+.solar-helio-table tr.is-ref th, .solar-helio-table tr.is-ref td { color: var(--text-3); }
+.solar-helio-conn { display: grid; grid-template-columns: 96px 1fr 40px; align-items: center; gap: 6px; font-size: 10px; color: var(--text-2); padding-left: 14px; }
+.solar-helio-conn .bar { height: 6px; background: rgba(255,255,255,.05); border: 1px solid var(--solar-hair); }
+.solar-helio-conn .bar span { display: block; height: 100%; background: #c084fc; }
+.solar-helio-conn em { font: 500 10px var(--solar-mono); font-style: normal; text-align: right; color: var(--text-1); }
+.solar-helio-panel .solar-detail-action { margin-top: 10px; width: 100%; }
+.solar-helio-toggle { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 10px; color: var(--text-2); cursor: pointer; }
+.solar-helio-toggle input { margin-top: 2px; accent-color: #fbbf24; }
+.solar-helio-toggle small { display: block; color: var(--text-3); font-size: 9px; }
+.solar-helio-table td:last-child { white-space: normal; }

@@ -19,17 +19,21 @@ export function footpointHeeqLon(obs: Vec3, V: number, ms: number, basis: Basis 
   return wrap180(lon + (OMEGA_SUN * (rKm - R_SUN_KM) / V) / D2R);
 }
 
-/** 从太阳表面到观测者的场线折线（ICRF，AU），n 个点，等对数距离采样（近日处更密）。 */
-export function parkerLine(obs: Vec3, V: number, ms: number, n = 48, basis: Basis = heeqBasis(ms)): Vec3[] {
+/**
+ * 从太阳表面到观测者的场线折线（ICRF，AU）。φ 随 r 线性变化，所以按 r 等距采样、
+ * 点数按总缠绕角每 ≤ 3° 一个点（外日球层的观测者要绕好几圈，固定点数会变成锯齿）。
+ */
+export function parkerLine(obs: Vec3, V: number, ms: number, minPoints = 32, basis: Basis = heeqBasis(ms)): Vec3[] {
   const rObsKm = norm(obs) * AU_KM;
   if (rObsKm <= R_SUN_KM * 1.01) return [];
   const { lon, lat } = icrfToHeeq(obs, ms, basis);
   const la = lat * D2R, c = Math.cos(la), s = Math.sin(la);
   const { x, y, z } = basis;
+  const total = (OMEGA_SUN * (rObsKm - R_SUN_KM)) / V;
+  const n = Math.max(minPoints, Math.ceil(total / (3 * D2R)) + 1);
   const pts: Vec3[] = [];
-  const l0 = Math.log(R_SUN_KM), l1 = Math.log(rObsKm);
   for (let i = 0; i < n; i++) {
-    const rKm = Math.exp(l0 + ((l1 - l0) * i) / (n - 1));
+    const rKm = R_SUN_KM + ((rObsKm - R_SUN_KM) * i) / (n - 1);
     const phi = lon * D2R + (OMEGA_SUN * (rObsKm - rKm)) / V;
     const r = rKm / AU_KM;
     const cp = Math.cos(phi) * c, sp = Math.sin(phi) * c;
