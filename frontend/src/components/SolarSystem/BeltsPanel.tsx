@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AU_KM, ASTEROID_CLASSES, KIRKWOOD, NEPTUNE_RES, OORT, TNO_COLORS, VOYAGER1_AU_PER_YEAR, histogram, lightTime, scaleMarks, voyagerYears,
+  AU_KM, ASTEROID_CLASSES, TNO_CLS_COL, TNO_STRIDE, KIRKWOOD, NEPTUNE_RES, OORT, TNO_COLORS, VOYAGER1_AU_PER_YEAR, histogram, lightTime, scaleMarks, voyagerYears,
 } from "./beltsMath";
 import type { BeltsDecoded } from "./useBelts";
 import type { BeltsVisibility } from "./solarBeltsLayer";
@@ -61,10 +61,10 @@ function KuiperScatter({ d }: { d: BeltsDecoded }) {
       ctx.beginPath(); ctx.moveTo(x(r.a), T); ctx.lineTo(x(r.a), H - B); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = "#94a3b8"; ctx.fillText(r.label, x(r.a) - 7, 9);
     });
-    for (let k = 0; k + 7 < rows.length; k += 8) {
+    for (let k = 0; k + TNO_STRIDE <= rows.length; k += TNO_STRIDE) {
       const a = rows[k], e = rows[k + 1];
       if (a < a0 || a > a1 || e > e1) continue;
-      ctx.fillStyle = TNO_COLORS[rows[k + 7]] ?? TNO_COLORS[5];
+      ctx.fillStyle = TNO_COLORS[rows[k + TNO_CLS_COL]] ?? TNO_COLORS[5];
       ctx.fillRect(x(a) - 0.8, y(e) - 0.8, 1.6, 1.6);
     }
     for (const [q, c] of [[30, "#f87171"], [40, "#34d399"]] as const) {
@@ -221,7 +221,7 @@ export function BeltsPanel({ belts, status, error, voyagerAu, onZoom, onClose, l
           <h4 className="solar-dyn-h">海王星外天体 a–e 图（{nf(r.tnos.count)} 颗）</h4>
           <KuiperScatter d={belts} />
           <div className="solar-dust-hint">{r.tnos.classes.map((c, k) => <span key={c} style={{ color: TNO_COLORS[k], marginRight: 8 }}>■ {c} {nf(r.tnos.class_counts[k])}</span>)}</div>
-          <p className="solar-dust-hint">竖虚线为与海王星的共振；冥王星在 3:2 共振里，所以虽然近日点在海王星轨道内却永远撞不上。红线 q = 30 AU（近日点到海王星轨道）以上的天体被海王星散射；绿线 q = 40 AU 以上的「独立天体」（赛德娜等）海王星已管不着，它们的成因是外太阳系研究热点。分类为按 a、q 的简化分法。</p>
+          <p className="solar-dust-hint">竖虚线为与海王星的共振；冥王星在 3:2 共振里，所以虽然近日点在海王星轨道内却永远撞不上。红线 q = 30 AU（近日点到海王星轨道）以上的天体被海王星散射；绿线 q = 40 AU 以上的「独立天体」（赛德娜等）海王星已管不着，它们的成因是外太阳系研究热点。分类为按 a、q 的简化分法。场景里的蓝色光晕由这些天体当前位置撒点而成，呈团块状一半来自观测偏差：巡天只覆盖了部分天区，已知天体集中在被搜索过的方向。</p>
           <h4 className="solar-dyn-h">著名天体</h4>
           {r.tnos.notable.map((n) => (
             <div key={n.name} className="solar-dyn-mission"><b style={{ fontWeight: 500 }}>{n.name}</b><span>a {n.a} AU · e {n.e} · i {n.i}°</span><span>{n.cls}</span></div>

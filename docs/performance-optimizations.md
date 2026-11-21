@@ -169,6 +169,85 @@ setTerrain 渲染自身的固有开销），加上 `frameProjector.fresh` 2.6% �
 
 ---
 
+## OPT-003 — 太阳系工作区开启新增科研图层后的卡顿（2026-11-22）
+
+**状态**：已完成。**范围**：太阳系工作区（Cesium），不是 MapLibre；与 OPT-001/002 的数值不可比。
+
+### 测量方法（太阳系工作区，自本条起）
+
+- 脚本 `output/perf/measureSolar.mjs <tag> [相位名|attrib|polyaudit]`：真实有头 Chrome、GPU 渲染、同 OPT-001 的四个防节流参数，
+  **视口 1920×1080（16:9）**，独立 profile `chrome-profile-solar`。结果 `output/perf/perf-solar-<tag>.json`，并存全景 / 奥尔特云截图。
+- 负载：本轮新增的 7 个图层全开——小行星带、柯伊伯带、奥尔特云、哈雷彗星、拉格朗日点与希尔球、地球磁层与辐射带、日球层空间天气。
+- 相位（各 6 s）：`idle` 全景静止 → `orbit` 左键环绕 → `wheel` 滚轮来回 → `play1d` 播放 1 天/秒 → `play30d` 30 天/秒
+  → `inner` 内太阳系视角 + 1 天/秒 → `oort` 拉到 25 万 AU 静止。
+- 指标：rAF FPS、帧间隔 p95、longtask（次数 / 总 ms / 最长）、**Cesium 每帧 CPU**（`scene.preUpdate → postRender`，p50/p95）。
+- 归因工具：`attrib` = 全关后逐个只开一个图层测静止 CPU；`polyaudit` = 包住 `PolylineCollection.prototype.update` 按集合统计耗时 / 重建次数；
+  第二参数为相位名时对该相位采 CDP CPU profile（自耗时 + 「最近的项目源码帧」归因）。
+- 本机显示器高刷，静止相位 FPS 上限约 150–180；同一代码两次运行播放相位 FPS 可差 ±25%（例：`play1d` 82 ~ 111）。
+
+### 基线（`perf-solar-base.json`）与逐图层归因（`perf-solar-base-attrib.json`）
+
+| 相位 | FPS | 帧 p95 ms | longtask 总 ms | Cesium CPU p50 / p95 ms |
+|---|---|---|---|---|
+| idle | 1.8 | 533 | 6141 | 507 / 522 |
+| orbit | 2.0 | 550 | 8886 | 470 / 537 |
+| wheel | 2.0 | 561 | 7868 | 479 / 546 |
+| play1d | 1.8 | 572 | 5902 | 505 / 544 |
+| play30d | 8.3 | 178 | 5875 | 41 / 110 |
+| inner | 9.8 | 117 | 5798 | 24 / 37 |
+| oort | 2.0 | 506 | 6426 | 444 / 491 |
+
+单开一个图层的静止 CPU p50：日球层空间天气 **425 ms**；哈雷彗星、拉格朗日点约 23 ms；其余 2–3 ms。
+
+### 热点归因
+
+| 来源 | 机制 | 量级 |
+|---|---|---|
+| 日球层空间天气的 CME 球冠 | `Entity.ellipsoid` 的半径是 `CallbackProperty` → Cesium 当动态几何，**每帧同步重建整个椭球几何**（`EllipsoidGeometry.createGeometry`、`computeTriangleAttributes`、`splitLongitudeTriangles`…）；当前 30 天窗口里同时在途的快速 CME 多个 | 每帧 ~400 ms |
+| 改 `PolylineCollection.modelMatrix` | **Cesium 的 `updateMode` 只要 modelMatrix 不等就置 `_createVertexArray`，整组顶点在 CPU 上重写**（`EncodedCartesian3.fromCartesian` + `PolylineBucket.write`）。项目里多处以为「用 modelMatrix 平移不重建」：行星卫星轨道环、轨道器轨道、月球地心轨道、CME 前沿圆环、希尔圆，都每帧跟着母星挪一点 → 每帧整组重写 | 合计每帧 ~5 ms |
+| 轨道器轨道线 show 抖动（既有） | `compute()` 每帧先把所有线置 `show=false` 再逐条置回 `true`，每条线每帧被标脏；聚焦地球时 76 条 × 221 点每帧重写 | 每帧 ~3.5 ms |
+| 轨道器轨道线重建（既有，播放时） | 过期阈值 min(0.2 周期, 30 分钟)，1 天/秒播放时每帧全部过期：76 条 × 221 次 SGP4 ≈ 1.7 万次/帧（GEO 走深空分支 `dspace` 更贵） | play1d 时占 CPU 28% |
+| 小行星 / TNO 传播（新） | 3.3 万颗每天重算：每颗 6 个三角函数 + pow + 冷启动解开普勒方程；快速播放时每帧都过期，还要每帧重写 3.3 万个点的顶点 | play30d 时 ~25% |
+| 哈雷彗星 / 拉格朗日点（新） | `Entity` + `CallbackProperty`（位置、大小、颜色、距离显示条件、彗尾折线）每帧求值、动态折线每帧重写 | 各几 ms，p95 尖峰 |
+
+### 改动
+
+1. **CME 球冠与圆环改为单位几何 + modelMatrix 缩放**（`solarHelioLayer.ts`）：球冠是 `Primitive(EllipsoidGeometry 单位半径, maximumCone)`，
+   前沿圆环与母线是局部坐标系（z = CME 轴）的单位 `PolylineCollection`；每帧只改缩放与显隐。球冠**按需创建**（只有 ≥ 1000 km/s 或选中的 CME 才画，
+   2024-05-10 窗口 129 个 CME 只建 3 个）。
+2. **亚像素跟随节流**（新 `solarFollow.ts`）：`follow(viewer, collection, state, pos, scale, q)` 把位置 / 缩放变化折算成屏幕像素，
+   **不到 0.3 px 不改 modelMatrix**。接入：行星卫星轨道环（`solarElementBodies.ts`，且只在有圆环可见时）、轨道器轨道（`solarOrbitalSats.ts`）、
+   月球地心轨道（工作区）、CME 前沿、希尔圆（`solarLagrangeLayer.ts`）。实时 1× 下全景里几乎从不触发；拉近跟随时累积到阈值才更新，无可见滞后。
+3. **轨道器轨道线**（`solarOrbitalSats.ts`）：先算出本帧要显示的集合，只改变化了的 `show`；过期线**每帧至多重建 2 条**（按最旧优先），新线照常立即建。
+4. **批量开普勒传播器**（`beltsMath.ts` 的 `KeplerBatch`）：每个天体的 P、Q 基向量（已转 ICRF）、b、n、M₀ 预计算，
+   偏近点角用上次结果热启动牛顿迭代；与逐个传播逐位一致（单测，含大跳）。点位改写至多每 40 ms 一次，密度光晕重撒至多每秒一次。
+5. **拉格朗日点、哈雷彗星改图元**：`PointPrimitiveCollection` / `LabelCollection` / 单位圆 `PolylineCollection`，只在位置（超过亚像素阈值）或选中状态变化时改写。
+
+### 结果（`perf-solar-base.json` → `perf-solar-final.json`；括号内为同代码另一次运行 `perf-solar-opt3/opt2.json`）
+
+| 相位 | FPS 前→后 | 帧 p95 ms 前→后 | longtask 总 ms 前→后 | Cesium CPU p50 ms 前→后 |
+|---|---|---|---|---|
+| idle | 1.8 → **157** | 533 → 11 | 6141 → **0** | 507 → **3.2** |
+| orbit | 2.0 → **164** | 550 → 11 | 8886 → **0** | 470 → **3.1** |
+| wheel | 2.0 → **171** | 561 → 6 | 7868 → **0** | 479 → **3.1** |
+| play1d | 1.8 → **82**（111） | 572 → 22 | 5902 → 145 | 505 → **6.6** |
+| play30d | 8.3 → **71**（72） | 178 → 28 | 5875 → 646 | 41 → **6.5** |
+| inner | 9.8 → **69**（70） | 117 → 28 | 5798 → 100 | 24 → **11.7** |
+| oort | 2.0 → **140** | 506 → 11 | 6426 → **0** | 444 → **3.2** |
+
+- 逐图层归因（`perf-solar-opt-attrib.json`）：每个图层单开静止 CPU p50 都在 2.0–2.8 ms（基线空间天气 425 ms、哈雷 / 拉格朗日 ~23 ms）。
+- 视觉：前后全景截图（`solar-base-overview.png` / `solar-final-overview.png`）三维内容一致；2024-05-10 加农暴窗口的 CME 球冠、前沿圆环、帕克螺旋
+  在内置浏览器里逐处对照正常。
+- 剩余：`play30d` 仍有约 6 次 longtask（最长 ~140 ms），来自每秒一次的密度光晕重撒（512² 撒点 + 3 遍模糊 + 贴图上传）与轨道器 SGP4；
+  `inner` 视角 CPU 11.7 ms 主要是 Cesium 自身渲染（大量标签 / 点）。地球磁层图层仍每帧改 3 个折线集合的 modelMatrix
+  （只在相机离地球 0.03 AU 内显示，全景不受影响），后续可接入 `solarFollow`。
+
+### 下一次基准
+
+**太阳系工作区的下一条基线 = `output/perf/perf-solar-final.json`**（MapLibre 工作区仍以 OPT-002 的 `perf3-opt3.json` 为准）。
+
+---
+
 ## 图层负载面板（2026-11-20，观测工具，非优化项）
 
 为回答"哪些图层最贵"而加的**实时**观测入口，不改变渲染行为：

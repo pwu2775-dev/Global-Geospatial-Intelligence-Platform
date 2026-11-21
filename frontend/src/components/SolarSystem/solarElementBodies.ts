@@ -8,6 +8,7 @@ import {
   HorizontalOrigin, LabelStyle, Material, Matrix4, NearFarScalar, PolylineCollection, VerticalOrigin,
   type Entity, type Viewer,
 } from "cesium";
+import { follow, newFollow, type FollowState } from "./solarFollow";
 import { elementOrbitAu, elementOrbitLocalAu, elementPositionAu, jdFromMs, meanMotionRadPerDay, type OrbitElements } from "./solarKepler";
 import type { CatalogEntry } from "./solarTypes";
 
@@ -77,6 +78,7 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
   const entities = new Map<number, Entity>();
   const orbitEntities = new Map<number, Entity>();
   const moonOrbits = new Map<number, PolylineCollection>();
+  const moonFollow = new Map<number, FollowState>();
   // PolylineCollection 的 distanceDisplayCondition 按未乘 modelMatrix 的局部坐标算距离，
   // 跟着母星平移的轨道环会被永久判为「太远」。这里自己按相机到母星的距离控制显隐。
   const moonRings = new Map<number, { line: { show: boolean }; reach: number }[]>();
@@ -143,8 +145,13 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
       const parent = positions.get(parentId) ?? options.parentPosition(parentId);
       collection.show = layers.moons && Boolean(parent);
       if (!parent) continue;
-      collection.modelMatrix = Matrix4.fromTranslation(parent, collection.modelMatrix);
       const distance = Cartesian3.distance(viewer.camera.positionWC, parent);
+      // 改 modelMatrix 会让 Cesium 整组重写顶点（见 solarFollow）：只在有圆环可见、且母星在屏幕上挪动超过亚像素阈值时才改
+      const rings = moonRings.get(parentId) ?? [];
+      if (collection.show && rings.some((r) => distance < r.reach)) {
+        let st = moonFollow.get(parentId); if (!st) { st = newFollow(); moonFollow.set(parentId, st); }
+        follow(viewer, collection, st, parent);
+      }
       for (const ring of moonRings.get(parentId) ?? []) {
         const visible = distance < ring.reach;
         if (ring.line.show !== visible) ring.line.show = visible;

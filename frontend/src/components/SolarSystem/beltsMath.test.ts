@@ -45,3 +45,31 @@ describe("小天体带", () => {
     expect(histogram([0.1, 0.2, 0.9, 2], 0, 1, 2)).toEqual([2, 1]);
   });
 });
+
+import { splatDensity } from "./beltsMath";
+describe("密度撒点", () => {
+  it("集中处最亮、远处为零，范围 [0,1]", () => {
+    const xyz = new Float64Array(300);
+    for (let k = 0; k < 100; k++) { xyz[3 * k] = 2 + (k % 3) * 0.01; }
+    const g = splatDensity(xyz, 5, 64, 1);
+    const at = (x: number, y: number) => g[Math.floor((y + 5) * 6.4) * 64 + Math.floor((x + 5) * 6.4)];
+    expect(at(2, 0)).toBeGreaterThan(0.5);
+    expect(at(-3, -3)).toBe(0);
+    expect(Math.max(...g)).toBeLessThanOrEqual(1);
+  });
+});
+
+import { KeplerBatch } from "./beltsMath";
+describe("批量开普勒传播器", () => {
+  it("与逐个传播一致（含连续推进的热启动与大跳）", () => {
+    const rows = new Float32Array([2.77, 0.079, 10.6, 80.3, 73.6, 145.0, 2461000.5, 3.4,
+      5.2, 0.15, 25.0, 300.0, 10.0, 350.0, 2461000.5, 9.0,
+      43.0, 0.25, 17.0, 110.0, 113.0, 40.0, 2461000.5, 0.1]);
+    const kb = new KeplerBatch(rows, 8);
+    const a = new Float64Array(9), b = new Float64Array(9);
+    for (const jd of [2461000.5, 2461001.5, 2461002.7, 2461400, 2470000, 2440000]) {
+      kb.propagate(jd, a); propagate(rows, 8, jd, b);
+      for (let k = 0; k < 9; k++) expect(a[k]).toBeCloseTo(b[k], 8);
+    }
+  });
+});

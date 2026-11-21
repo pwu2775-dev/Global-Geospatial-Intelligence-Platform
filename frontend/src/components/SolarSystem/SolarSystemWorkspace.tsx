@@ -56,6 +56,7 @@ import { installTransferLayer, type TransferControl } from "./solarTransferLayer
 import { useHelio } from "./useHelio";
 import { useMagneto } from "./useMagneto";
 import { useLagrange } from "./useLagrange";
+import { follow as followMatrix, newFollow } from "./solarFollow";
 import { LagrangePanel } from "./LagrangePanel";
 import { useBelts } from "./useBelts";
 import { BeltsPanel } from "./BeltsPanel";
@@ -358,6 +359,8 @@ useEffect(() => {
    setStarError(false);
    const removeStars = installSolarStarfield(v, () => setStarError(true), () => navigation.current?.distance() ?? Cartesian3.magnitude(v.camera.positionWC), surface ? d => Math.max(10_000_000, Math.min(400_000_000, d * 8)) : undefined);
    bloomCtl.current = installSolarBloom(v, mode === "space" && bloomRef.current);
+   // 仅开发环境：给浏览器里的性能测量留个句柄
+   if (import.meta.env.DEV) (window as unknown as { __solarViewer?: unknown }).__solarViewer = v;
    let nav: ReturnType<typeof installSolarNavigation> | null = null;
    let surfaceDispose: (() => void) | null = null;
    if (mode === "space") {
@@ -574,10 +577,12 @@ useEffect(() => {
   if(positions.length<2)return;
   const collection=v.scene.primitives.add(new PolylineCollection()) as PolylineCollection;
   collection.add({positions,width:1.4,material:Material.fromType("Color",{color:Color.fromCssColorString(COLORS[301]).withAlpha(0.6)})});
+  const fst=newFollow();
   const remove=v.scene.preRender.addEventListener(()=>{
    const earth=motion.current.position(moonOrbit.center);
    collection.show=Boolean(earth)&&Cartesian3.distance(v.camera.positionWC,earth!)<SCALE*0.6;
-   if(earth)collection.modelMatrix=Matrix4.fromTranslation(earth,collection.modelMatrix);
+   // 只在显示时、且地球在屏幕上挪动超过亚像素阈值才改 modelMatrix（改一次就整条重写顶点，见 solarFollow）
+   if(earth&&collection.show)followMatrix(v,collection,fst,earth);
   });
   return () => {remove(); if(!v.isDestroyed())v.scene.primitives.remove(collection);};
  }, [moonOrbit,showOrbits,mode]);

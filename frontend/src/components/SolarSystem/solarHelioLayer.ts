@@ -2,19 +2,21 @@
  * 太阳系场景里的日球层空间天气图形：CME 球冠锥体、帕克螺旋场线、耀斑方向标记。
  *
  * · CME：DONKI 最准分析的方向（HEEQ，按发射时刻的地球位置定轴）与半角；前沿距离按 DBM 随模拟时间推进，
- *   从 21.5 R☉ 时刻显示到前沿越过 MAX_AU（2 AU）。前沿是以太阳为心的球冠（EllipsoidGraphics 的 maximumCone 裁出锥角）。
+ *   从 21.5 R☉ 时刻显示到前沿越过 MAX_AU（2 AU）。前沿是以太阳为心的球冠（单位半径 EllipsoidGeometry 用 maximumCone 裁出锥角，
+ *   每帧只改 modelMatrix 缩放，不重建几何）。
  * · 帕克螺旋：每个观测者（行星、航天器）一条，风速取该时刻实测（缺测用 400 km/s 典型值）；
  *   每 250 ms 现实时间重算一次，PolylineCollection 原地改点，不重建实体。
  * · 耀斑：日面源方向上一段 0.12 AU 的短射线（太阳在全景里只有几个像素，真实比例的日面点看不见，故为放大示意）。
  */
 
 import {
-  ArcType, CallbackProperty, Cartesian2, Cartesian3, Color, ColorMaterialProperty, ConstantPositionProperty, ConstantProperty, HorizontalOrigin,
-  LabelStyle, Material, NearFarScalar, PolylineCollection, Quaternion, VerticalOrigin, type Entity, type Polyline, type Viewer,
+  ArcType, CallbackProperty, Cartesian2, Cartesian3, Color, EllipsoidGeometry, GeometryInstance, HorizontalOrigin,
+  LabelStyle, Material, MaterialAppearance, NearFarScalar, PolylineCollection, Primitive, Quaternion, VerticalOrigin, type Entity, type Polyline, type Viewer,
 } from "cesium";
 import { AU_KM, heeqBasis, heeqToIcrf, parseSourceLocation, unit, type Vec3 } from "./helioCoords";
 import { DEFAULT_WIND, dbmDistanceKm, dbmSpeed } from "./helioDbm";
 import { parkerLine } from "./helioParker";
+import { follow, newFollow } from "./solarFollow";
 import type { HelioEvent } from "../../store/spaceWeatherStore";
 
 /** CME 显示到前沿越过 2 AU（覆盖水星到火星；更远处 DBM 的一维近似也越不可靠，且几十个慢 CME 会叠成一团）。 */
@@ -60,16 +62,10 @@ export function cmeAxis(e: HelioEvent): Vec3 | null {
   return unit(heeqToIcrf(g.lon, g.lat, t0, heeqBasis(t0)));
 }
 
-function perpendiculars(d: Vec3): [Vec3, Vec3] {
-  const a: Vec3 = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-  const u = unit([d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]]);
-  const v: Vec3 = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
-  return [u, v];
-}
-
 export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): HelioLayerControl {
   let state: HelioLayerState = { events: [], visible: false, parker: false, selected: null };
   const cmeEntities = new Map<string, Entity[]>();
+  const cmePrims = new Map<string, { update: () => void; destroy: () => void }>();
   const flareEntities = new Map<string, Entity[]>();
   const lines = viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection;
   const lineById = new Map<number, Polyline>();
@@ -92,51 +88,51 @@ export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): Helio
     const front = () => cmeFront(e, opt.simNow(), launchWind);
     const shown = () => state.visible && front() !== null;
     const sel = () => state.selected === e.id;
-    const [u, v] = perpendiculars(d);
-    const edge = (theta: number, r: number) => {
-      const c = Math.cos(half), s = Math.sin(half);
-      return toScene([
-        r * (c * d[0] + s * (Math.cos(theta) * u[0] + Math.sin(theta) * v[0])),
-        r * (c * d[1] + s * (Math.cos(theta) * u[1] + Math.sin(theta) * v[1])),
-        r * (c * d[2] + s * (Math.cos(theta) * u[2] + Math.sin(theta) * v[2])),
-      ]);
-    };
-    const es: Entity[] = [];
-    es.push(viewer.entities.add({
-      id: `helio-cme-${e.id}`, name: `CME ${e.id}`,
-      position: new ConstantPositionProperty(Cartesian3.ZERO),
-      orientation: new ConstantProperty(q),
-      // 半透明球冠只给选中的和快速 CME；其余只画前沿圆环，避免几十个壳叠成一团
-      show: new CallbackProperty(() => shown() && (sel() || g.speed >= 1000), false) as never,
-      ellipsoid: {
-        radii: new CallbackProperty(() => { const r = (front()?.au ?? 0.01) * S; return new Cartesian3(r, r, r); }, false) as never,
-        innerRadii: new CallbackProperty(() => { const r = (front()?.au ?? 0.01) * S * 0.965; return new Cartesian3(r, r, r); }, false) as never,
-        minimumCone: 0, maximumCone: half,
-        material: new ColorMaterialProperty(new CallbackProperty(() => color.withAlpha(sel() ? 0.34 : 0.1), false) as never),
-        outline: false,
+    // 球冠与前沿圆环 / 母线都按「单位半径、z 轴 = CME 轴线」建一次，每帧只改 modelMatrix 的缩放与显隐。
+    // 以前用 Entity ellipsoid + CallbackProperty 半径：Cesium 每帧同步重建整个椭球几何（DynamicGeometryUpdater），
+    // 加农暴前后同时在途几十个 CME 时单帧 400 ms 以上（OPT-003）。
+    // 球冠只给快速 / 选中的 CME 用：第一次需要时才建（一个时间窗里常有上百个 CME，绝大多数永远不画球冠）
+    let cap: Primitive | null = null;
+    const makeCap = () => viewer.scene.primitives.add(new Primitive({
+      geometryInstances: new GeometryInstance({ geometry: new EllipsoidGeometry({
+        radii: new Cartesian3(1, 1, 1), innerRadii: new Cartesian3(0.965, 0.965, 0.965), minimumCone: 0, maximumCone: half,
+        vertexFormat: MaterialAppearance.MaterialSupport.BASIC.vertexFormat, stackPartitions: 24, slicePartitions: 48,
+      }) }),
+      appearance: new MaterialAppearance({ material: Material.fromType("Color", { color: color.withAlpha(0.1) }), translucent: true, flat: true, faceForward: true }),
+      modelMatrix: outline.modelMatrix, show: false,
+    })) as Primitive;
+    const outline = viewer.scene.primitives.add(new PolylineCollection({ show: false })) as PolylineCollection;
+    const c0 = Math.cos(half), s0 = Math.sin(half);
+    const local = (theta: number) => new Cartesian3(s0 * Math.cos(theta), s0 * Math.sin(theta), c0);
+    const ringPts: Cartesian3[] = [];
+    for (let i = 0; i <= 48; i++) ringPts.push(local((i / 48) * Math.PI * 2));
+    const ringLine = outline.add({ positions: ringPts, width: 1.2, material: Material.fromType("Color", { color: color.withAlpha(0.75) }) });
+    const gens: Polyline[] = [];
+    for (let k = 0; k < 4; k++) gens.push(outline.add({ positions: [Cartesian3.ZERO, local((k / 4) * Math.PI * 2)], width: 1, material: Material.fromType("Color", { color: color.withAlpha(0.3) }) }));
+    const fst = newFollow();
+    cmePrims.set(e.id, {
+      update: () => {
+        const f = state.visible ? front() : null;
+        const strong = sel() || g.speed >= 1000;
+        outline.show = !!f;
+        if (f && strong && !cap) cap = makeCap();
+        if (cap) cap.show = !!f && strong;
+        for (const l of gens) l.show = !!f && strong;
+        if (!f) return;
+        // 前沿半径变化不到亚像素就不改：PolylineCollection 改 modelMatrix 会整组重写顶点（solarFollow）
+        if (follow(viewer, outline, fst, Cartesian3.ZERO, f.au * S, q) && cap) cap.modelMatrix = outline.modelMatrix;
+        else if (cap && cap.modelMatrix !== outline.modelMatrix) cap.modelMatrix = outline.modelMatrix;
+        const w = sel() ? 2.4 : 1.2;
+        if (ringLine.width !== w) ringLine.width = w;
+        const a = sel() ? 0.34 : 0.1;
+        if (cap) {
+          const mat = (cap.appearance as MaterialAppearance).material;
+          if ((mat.uniforms.color as Color).alpha !== a) mat.uniforms.color = color.withAlpha(a);
+        }
       },
-    }));
-    const ring = new CallbackProperty(() => {
-      const f = front(); if (!f) return [];
-      const pts: Cartesian3[] = [];
-      for (let i = 0; i <= 48; i++) pts.push(edge((i / 48) * Math.PI * 2, f.au));
-      return pts;
-    }, false);
-    es.push(viewer.entities.add({
-      id: `helio-cme-ring-${e.id}`, show: new CallbackProperty(shown, false) as never,
-      polyline: { arcType: ArcType.NONE, positions: ring as never, width: new CallbackProperty(() => (sel() ? 2.4 : 1.2), false) as never, material: color.withAlpha(0.75) },
-    }));
-    for (let k = 0; k < 4; k++) {
-      const th = (k / 4) * Math.PI * 2;
-      es.push(viewer.entities.add({
-        id: `helio-cme-gen-${e.id}-${k}`, show: new CallbackProperty(() => shown() && (sel() || g.speed >= 1000), false) as never,
-        polyline: {
-          arcType: ArcType.NONE,
-          positions: new CallbackProperty(() => { const f = front(); return f ? [Cartesian3.ZERO, edge(th, f.au)] : []; }, false) as never,
-          width: 1, material: color.withAlpha(0.3),
-        },
-      }));
-    }
+      destroy: () => { if (!viewer.isDestroyed()) { if (cap) viewer.scene.primitives.remove(cap); viewer.scene.primitives.remove(outline); } },
+    });
+    const es: Entity[] = [];
     es.push(viewer.entities.add({
       id: `helio-cme-tip-${e.id}`,
       show: new CallbackProperty(() => shown() && (sel() || g.speed >= 1000), false) as never,
@@ -202,7 +198,7 @@ export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): Helio
     }
     for (const [id, l] of lineById) if (!live.has(id)) { lines.remove(l); lineById.delete(id); }
   };
-  const remove = viewer.scene.preRender.addEventListener(updateParker);
+  const remove = viewer.scene.preRender.addEventListener(() => { updateParker(); for (const c of cmePrims.values()) c.update(); });
 
   return {
     set(next) {
@@ -210,6 +206,7 @@ export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): Helio
       state = next;
       if (changed) {
         removeAll(cmeEntities); removeAll(flareEntities);
+        for (const c of cmePrims.values()) c.destroy(); cmePrims.clear();
         for (const e of next.events) {
           if (e.kind === "CME" && e.geometry) buildCme(e);
           else if (e.kind === "FLR") buildFlare(e);
@@ -221,6 +218,7 @@ export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): Helio
     destroy() {
       remove();
       removeAll(cmeEntities); removeAll(flareEntities);
+      for (const c of cmePrims.values()) c.destroy(); cmePrims.clear();
       if (!viewer.isDestroyed()) viewer.scene.primitives.remove(lines);
     },
   };

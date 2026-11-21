@@ -48,15 +48,16 @@ export const NEPTUNE_RES: { label: string; a: number }[] = [
   [4, 3], [3, 2], [5, 3], [7, 4], [2, 1], [5, 2],
 ].map(([p, q]) => ({ label: `${p}:${q}`, a: neptuneResonance(p, q) }));
 
+/** 主带内→外由浅变暗：对应 S 型（硅酸盐、反照率高）到 C 型（碳质、暗）的成分梯度。 */
 export const ASTEROID_CLASSES = [
-  { label: "近地（q < 1.3 AU）", color: "#f87171" },
-  { label: "匈牙利族", color: "#f0abfc" },
-  { label: "主带内区", color: "#cbd5e1" },
-  { label: "主带中区", color: "#a8a29e" },
-  { label: "主带外区", color: "#d6b98c" },
-  { label: "希尔达群（3:2）", color: "#60a5fa" },
-  { label: "木星特洛伊（1:1）", color: "#4ade80" },
-  { label: "其他", color: "#64748b" },
+  { label: "近地（q < 1.3 AU）", color: "#fb7185" },
+  { label: "匈牙利族", color: "#e9d5ff" },
+  { label: "主带内区（S 型为主）", color: "#e8d9bf" },
+  { label: "主带中区", color: "#c9ad86" },
+  { label: "主带外区（C 型为主）", color: "#9c8468" },
+  { label: "希尔达群（3:2）", color: "#93b4e0" },
+  { label: "木星特洛伊（1:1）", color: "#86d3a4" },
+  { label: "其他", color: "#7c8798" },
 ];
 export function asteroidClass(a: number, e: number): number {
   if (a * (1 - e) < 1.3) return 0;
@@ -68,7 +69,7 @@ export function asteroidClass(a: number, e: number): number {
   if (a >= 5.05 && a < 5.35) return 6;
   return 7;
 }
-export const TNO_COLORS = ["#f59e0b", "#fb7185", "#38bdf8", "#a78bfa", "#34d399", "#64748b"];
+export const TNO_COLORS = ["#f2b56b", "#f29bab", "#9cc9ef", "#b9a7f0", "#7fd8b4", "#7c8798"];
 
 /** 确定性伪随机（mulberry32）。 */
 export function rng(seed: number) {
@@ -137,4 +138,94 @@ export function histogram(values: number[], lo: number, hi: number, bins: number
   const out = new Array(bins).fill(0);
   for (const v of values) { if (v < lo || v >= hi) continue; out[Math.floor(((v - lo) / (hi - lo)) * bins)]++; }
   return out;
+}
+
+/** 接口列布局：小行星 [a,e,i,Ω,ω,M,历元,H]；TNO 再加分类列。 */
+export const AST_STRIDE = 8;
+export const TNO_STRIDE = 9;
+export const TNO_CLS_COL = 8;
+export const H_COL = 7;
+
+/**
+ * 把 ICRF 位置（AU）投到黄道面上撒进 N×N 网格（范围 ±R AU），再做三遍盒式模糊（近似高斯）。
+ * 返回归一化到 [0,1] 的密度（按 98% 分位截顶，避免谷神星附近单格过亮）。
+ */
+export function splatDensity(xyz: Float64Array, R: number, N: number, blur = 2): Float32Array {
+  const g = new Float32Array(N * N);
+  const n = xyz.length / 3, k = N / (2 * R);
+  for (let p = 0; p < n; p++) {
+    const x = xyz[3 * p], y = CO * xyz[3 * p + 1] + SO * xyz[3 * p + 2];
+    const i = Math.floor((x + R) * k), j = Math.floor((y + R) * k);
+    if (i >= 0 && i < N && j >= 0 && j < N) g[j * N + i] += 1;
+  }
+  const tmp = new Float32Array(N * N);
+  for (let pass = 0; pass < 3; pass++) { boxBlur(g, tmp, N, blur, true); boxBlur(tmp, g, N, blur, false); }
+  const nz = Array.from(g).filter((v) => v > 0).sort((a, b) => a - b);
+  const cap = nz.length ? nz[Math.floor(nz.length * 0.98)] : 1;
+  for (let q = 0; q < g.length; q++) g[q] = Math.min(1, g[q] / cap);
+  return g;
+}
+
+function boxBlur(src: Float32Array, dst: Float32Array, N: number, r: number, horizontal: boolean) {
+  const w = 2 * r + 1;
+  for (let a = 0; a < N; a++) {
+    let acc = 0;
+    const at = (b: number) => { const c = Math.min(N - 1, Math.max(0, b)); return horizontal ? src[a * N + c] : src[c * N + a]; };
+    for (let b = -r; b <= r; b++) acc += at(b);
+    for (let b = 0; b < N; b++) {
+      if (horizontal) dst[a * N + b] = acc / w; else dst[b * N + a] = acc / w;
+      acc += at(b + r + 1) - at(b - r);
+    }
+  }
+}
+
+/**
+ * 批量开普勒传播器（OPT-003）：每个天体的轨道基向量 P、Q（已转到 ICRF）、b、n、M₀ 只算一次；
+ * 每次传播只解开普勒方程（以上一次的偏近点角为初值做牛顿迭代，时间连续推进时 2–3 步收敛），
+ * 省掉每天体每次 6 个三角函数与一次 pow。结果与 propagate 一致（单测对照）。
+ */
+export class KeplerBatch {
+  readonly n: number;
+  private P: Float64Array; private Q: Float64Array;
+  private a: Float64Array; private e: Float64Array; private b: Float64Array;
+  private nn: Float64Array; private M0: Float64Array; private ep: Float64Array; private E: Float64Array;
+  constructor(rows: Float32Array, stride: number) {
+    const n = (this.n = Math.floor(rows.length / stride));
+    this.P = new Float64Array(3 * n); this.Q = new Float64Array(3 * n);
+    this.a = new Float64Array(n); this.e = new Float64Array(n); this.b = new Float64Array(n);
+    this.nn = new Float64Array(n); this.M0 = new Float64Array(n); this.ep = new Float64Array(n); this.E = new Float64Array(n).fill(NaN);
+    for (let k = 0; k < n; k++) {
+      const o = k * stride;
+      const a = rows[o], e = rows[o + 1], inc = rows[o + 2] * RAD, om = rows[o + 3] * RAD, w = rows[o + 4] * RAD;
+      const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(om), sO = Math.sin(om), ci = Math.cos(inc), si = Math.sin(inc);
+      // 黄道系 P = R(Ω)R(i)R(ω)·x̂，Q = …·ŷ，再转赤道
+      const px = cO * cw - sO * ci * sw, py = sO * cw + cO * ci * sw, pz = si * sw;
+      const qx = -cO * sw - sO * ci * cw, qy = -sO * sw + cO * ci * cw, qz = si * cw;
+      this.P[3 * k] = px; this.P[3 * k + 1] = CO * py - SO * pz; this.P[3 * k + 2] = SO * py + CO * pz;
+      this.Q[3 * k] = qx; this.Q[3 * k + 1] = CO * qy - SO * qz; this.Q[3 * k + 2] = SO * qy + CO * qz;
+      this.a[k] = a; this.e[k] = e; this.b[k] = a * Math.sqrt(1 - e * e);
+      this.nn[k] = GAUSS_K / Math.pow(a, 1.5); this.M0[k] = rows[o + 5] * RAD; this.ep[k] = rows[o + 6];
+    }
+  }
+  propagate(jd: number, out: Float64Array): void {
+    const TWO_PI = 2 * Math.PI;
+    for (let k = 0; k < this.n; k++) {
+      const e = this.e[k];
+      let M = (this.M0[k] + this.nn[k] * (jd - this.ep[k])) % TWO_PI;
+      if (M < 0) M += TWO_PI;
+      let E = this.E[k];
+      // 热启动：上一次的 E 与本次 M 对应的 E 相差不大时直接用；否则（首次或大跳）用常规初值
+      if (!(Math.abs(E - e * Math.sin(E) - M) < 0.5)) E = e < 0.8 ? M : Math.PI;
+      for (let it = 0; it < 12; it++) {
+        const f = E - e * Math.sin(E) - M, d = f / (1 - e * Math.cos(E));
+        E -= d;
+        if (Math.abs(d) < 1e-10) break;
+      }
+      this.E[k] = E;
+      const x = this.a[k] * (Math.cos(E) - e), y = this.b[k] * Math.sin(E), i3 = 3 * k;
+      out[i3] = x * this.P[i3] + y * this.Q[i3];
+      out[i3 + 1] = x * this.P[i3 + 1] + y * this.Q[i3 + 1];
+      out[i3 + 2] = x * this.P[i3 + 2] + y * this.Q[i3 + 2];
+    }
+  }
 }

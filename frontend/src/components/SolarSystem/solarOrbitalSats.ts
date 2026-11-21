@@ -8,6 +8,7 @@ import {
   BillboardCollection, LabelCollection, Cartesian2, Cartesian3, Color, ConstantProperty, CallbackPositionProperty, DistanceDisplayCondition, HorizontalOrigin, LabelStyle,
   Material, Matrix4, PolylineCollection, VerticalOrigin, type Entity, type Viewer,
 } from "cesium";
+import { follow, newFollow, type FollowState } from "./solarFollow";
 import { AU_KM } from "./solarKepler";
 import { hermiteState, inclinationDeg, parseTle, rangeOf, speedOf, tleState, type InertialSample, type StateVector, type TleBody, type Vec3 } from "./solarOrbitalMath";
 import { CRAFT_MODELS, earthSatId, planetOrbiterId, registerEyesModel } from "./solarTextures";
@@ -171,6 +172,10 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
   interface Line { sat: OrbitalSat; poly: { show: boolean; positions: Cartesian3[]; material: Material; width: number }; builtAt: number; active: boolean }
   const collections = new Map<number, PolylineCollection>();
   const lines = new Map<number, Line>();
+  const want = new Set<number>();
+  const rebuildIds = new Set<number>();
+  const REBUILD_BUDGET = 2;   // 一条线 221 次 SGP4；GEO 走深空分支（dspace）更贵，快速播放时每帧至多重建 2 条
+  const colFollow = new Map<number, FollowState>();
   const COUNT = 220;
   const buildPoints = (sat: OrbitalSat, ms: number): Cartesian3[] => {
     const periodMs = sat.periodMin * 60_000;
@@ -190,6 +195,9 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
     if (!collection) { collection = viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection; collections.set(sat.parentId, collection); }
     let line = lines.get(sat.id);
     const stale = !line || Math.abs(ms - line.builtAt) > Math.min(sat.periodMin * 60_000 * 0.2, 30 * 60_000);
+    // 快速播放时每条线几乎每帧都「过期」：76 条 × 221 次 SGP4 一帧就是 1.7 万次（OPT-003）。
+    // 已有的线按预算轮换重建（最旧的优先，见 compute），新线照常立即建。
+    if (stale && line && !rebuildIds.has(sat.id)) { want.add(sat.id); return; }
     if (stale) {
       const pts = buildPoints(sat, ms);
       if (pts.length < 8) { if (line) line.poly.show = false; return; }
@@ -201,7 +209,7 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
     }
     if (line) {
       if (line.active !== active) { line.poly.width = active ? 2.2 : 1.2; line.poly.material = materialFor(sat, active); line.active = active; }
-      line.poly.show = true;
+      want.add(sat.id);
     }
   };
 
@@ -237,15 +245,31 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
     refresh();
     const ms = lastEpoch;
     const focusParent = selected !== null ? (byId.get(selected)?.parentId ?? (PARENT_RADIUS_KM[selected] ? selected : null)) : null;
-    for (const line of lines.values()) line.poly.show = false;
+    // 先算出这一帧要显示哪些线，再只改变化了的：以前先全部置 false 再逐条置 true，每条线每帧都被标脏，
+    // 聚焦地球时 76 条 × 221 点每帧整组重写（OPT-003）
+    want.clear();
     if (visible && focusParent !== null) {
+      // 每帧至多重建 REBUILD_BUDGET 条已过期的线，按上次重建时刻从旧到新
+      rebuildIds.clear();
+      const stale: Line[] = [];
+      for (const sat of sats) {
+        if (sat.parentId !== focusParent || sat.id === selected) continue;
+        const line = lines.get(sat.id);
+        if (line && Math.abs(ms - line.builtAt) > Math.min(sat.periodMin * 60_000 * 0.2, 30 * 60_000)) stale.push(line);
+      }
+      stale.sort((a, b) => Math.abs(ms - b.builtAt) - Math.abs(ms - a.builtAt));
+      for (const l of stale.slice(0, REBUILD_BUDGET)) rebuildIds.add(l.sat.id);
       for (const sat of sats) if (sat.parentId === focusParent && sat.id !== selected) ensureLine(sat, ms, false);
     }
+    for (const [id, line] of lines) { const v = want.has(id); if (line.poly.show !== v) line.poly.show = v; }
     syncActiveLine(ms, selected !== null ? byId.get(selected) : undefined, selected !== null ? positions.get(selected) : undefined);
     for (const [parentId, collection] of collections) {
       const parent = parents.get(parentId);
       collection.show = Boolean(parent) && visible;
-      if (parent) collection.modelMatrix = Matrix4.fromTranslation(parent, collection.modelMatrix);
+      if (parent && collection.show) {
+        let st = colFollow.get(parentId); if (!st) { st = newFollow(); colFollow.set(parentId, st); }
+        follow(viewer, collection, st, parent);
+      }
     }
     const at = selected !== null && byId.has(selected) ? positions.get(selected) : undefined;
     const show = Boolean(at) && visible;

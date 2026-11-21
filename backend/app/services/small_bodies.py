@@ -123,7 +123,7 @@ async def belts() -> dict[str, Any]:
     }
 
     ok = np.all(np.isfinite(np.stack([ast[k] for k in ELEM])), axis=0) & (ast["e"] < 1)
-    ast_cols = [ast[k][ok] for k in ELEM]
+    ast_cols = [ast[k][ok] for k in ELEM] + [np.nan_to_num(ast["H"][ok], nan=14.0)]
 
     tok = np.all(np.isfinite(np.stack([tno[k] for k in ELEM])), axis=0) & (tno["e"] < 1)
     tcls = classify_tno(tno["a"][tok], tno["e"][tok])
@@ -151,10 +151,10 @@ async def belts() -> dict[str, Any]:
         "fetched": int(min((CACHE / f"{k}.npz").stat().st_mtime for k in QUERIES) * 1000),
         "asteroids": {
             "count_numbered": int(a_all.size), "hist_edges": [float(edges[0]), float(edges[-1]), 0.01], "hist": hist.tolist(),
-            "zones": zones, "sample_cols": ELEM, "sample_count": int(ok.sum()), "sample": _b64(ast_cols), "sample_rule": "H < 14",
+            "zones": zones, "sample_cols": ELEM + ["H"], "sample_count": int(ok.sum()), "sample": _b64(ast_cols), "sample_rule": "H < 14",
         },
         "tnos": {
-            "count": int(tok.sum()), "cols": ELEM + ["cls"], "data": _b64([tno[k][tok] for k in ELEM] + [tcls.astype(np.float64)]),
+            "count": int(tok.sum()), "cols": ELEM + ["H", "cls"], "data": _b64([tno[k][tok] for k in ELEM] + [np.nan_to_num(H, nan=8.0), tcls.astype(np.float64)]),
             "classes": TNO_CLASSES, "class_counts": [int((tcls == k).sum()) for k in range(len(TNO_CLASSES))], "notable": notable,
         },
         "comets": {
