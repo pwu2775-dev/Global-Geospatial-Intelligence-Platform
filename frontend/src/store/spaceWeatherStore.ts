@@ -21,7 +21,10 @@ export interface HelioEvent {
   location?: string | null; linked: string[]; url?: string | null; instruments?: string[];
   analysis_note?: string | null;
 }
-export interface ConditionRow { time: string; speed: number | null; kp: number | null; speed_source: string | null; kp_source: string | null }
+export interface ConditionRow {
+  time: string; speed: number | null; density?: number | null; bz?: number | null; kp: number | null;
+  speed_source: string | null; bz_source?: string | null; kp_source: string | null;
+}
 export interface Scales { current: { R: string | null; S: string | null; G: string | null }; past24h: { R: string | null; S: string | null; G: string | null }; stamp: string }
 
 type Status = "loading" | "ready" | "error";

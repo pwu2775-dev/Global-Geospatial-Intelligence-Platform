@@ -209,7 +209,7 @@ def approx_xray(flares: list[dict], at: datetime) -> dict:
 # ── 太阳风 / Kp ───────────────────────────────────────────────────────────────
 
 def parse_omni_hourly(text: str) -> list[dict]:
-    """OMNI2 nx1 输出（vars 16,23,24,38,40 → bz, density, speed, kp×10, dst）→ 逐小时 {time, speed, kp, source}。"""
+    """OMNI2 nx1 输出（vars 16,23,24,38,40 → Bz GSM, 质子密度, 风速, Kp×10, Dst）→ 逐小时记录。"""
     import html
     m = re.search(r"<pre>(.*?)</pre>", text, re.S | re.I)
     if m:
@@ -224,20 +224,23 @@ def parse_omni_hourly(text: str) -> list[dict]:
             when = datetime(y, 1, 1, tzinfo=timezone.utc) + timedelta(days=d - 1, hours=h)
         except (ValueError, OverflowError):
             continue
-        speed = solar.number(cols[5], 9999)
         kp = solar.number(cols[6], 99)
-        rows.append({"time": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "speed": speed,
+        rows.append({"time": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "bz": solar.number(cols[3], 999.9),
+                     "density": solar.number(cols[4], 999.9), "speed": solar.number(cols[5], 9999),
                      "kp": kp / 10 if kp is not None else None, "source": "OMNI2"})
     return rows
 
 
-def merge_conditions(omni: list[dict], swpc_wind: list[dict], swpc_kp: list[dict], start: datetime, end: datetime) -> list[dict]:
-    """逐小时合并：OMNI 优先；OMNI 缺测的小时用 SWPC（风速取该小时均值，Kp 取覆盖该小时的 3 小时值）。"""
+def merge_conditions(omni: list[dict], swpc_wind: list[dict], swpc_kp: list[dict], start: datetime, end: datetime,
+                     swpc_mag: list[dict] | None = None) -> list[dict]:
+    """逐小时合并：OMNI 优先；OMNI 缺测的小时用 SWPC（风速/密度/Bz 取该小时均值，Kp 取覆盖该小时的 3 小时值）。
+    风速与密度同源（等离子体仪），来源记在 speed_source；Bz 单独记 bz_source。"""
     hours: dict[str, dict] = {}
     t = start.replace(minute=0, second=0, microsecond=0)
     while t <= end:
         k = t.strftime("%Y-%m-%dT%H:%M:%SZ")
-        hours[k] = {"time": k, "speed": None, "kp": None, "speed_source": None, "kp_source": None}
+        hours[k] = {"time": k, "speed": None, "density": None, "bz": None, "kp": None,
+                    "speed_source": None, "bz_source": None, "kp_source": None}
         t += timedelta(hours=1)
     for r in omni:
         h = hours.get(r["time"])
@@ -245,18 +248,30 @@ def merge_conditions(omni: list[dict], swpc_wind: list[dict], swpc_kp: list[dict
             continue
         if r.get("speed") is not None:
             h["speed"], h["speed_source"] = r["speed"], "OMNI2"
+            h["density"] = r.get("density")
+        if r.get("bz") is not None:
+            h["bz"], h["bz_source"] = r["bz"], "OMNI2"
         if r.get("kp") is not None:
             h["kp"], h["kp_source"] = r["kp"], "OMNI2"
-    acc: dict[str, list[float]] = {}
-    for r in swpc_wind:
-        tt = parse_time(r.get("time_tag") or "")
-        v = solar.number(r.get("proton_speed"))
-        if tt and v is not None and r.get("active") is not False:
-            acc.setdefault(tt.strftime("%Y-%m-%dT%H:00:00Z"), []).append(v)
-    for k, vs in acc.items():
+
+    def hourly(rows: list[dict], field: str) -> dict[str, float]:
+        acc: dict[str, list[float]] = {}
+        for r in rows:
+            tt = parse_time(r.get("time_tag") or "")
+            v = solar.number(r.get(field))
+            if tt and v is not None and r.get("active") is not False:
+                acc.setdefault(tt.strftime("%Y-%m-%dT%H:00:00Z"), []).append(v)
+        return {k: round(sum(vs) / len(vs), 2) for k, vs in acc.items()}
+
+    sp, dn, bz = hourly(swpc_wind, "proton_speed"), hourly(swpc_wind, "proton_density"), hourly(swpc_mag or [], "bz_gsm")
+    for k, v in sp.items():
         h = hours.get(k)
         if h and h["speed"] is None:
-            h["speed"], h["speed_source"] = round(sum(vs) / len(vs), 1), "SWPC"
+            h["speed"], h["density"], h["speed_source"] = v, dn.get(k), "SWPC"
+    for k, v in bz.items():
+        h = hours.get(k)
+        if h and h["bz"] is None:
+            h["bz"], h["bz_source"] = v, "SWPC"
     for r in swpc_kp:
         tt = parse_time(r.get("time_tag") or "")
         kp = solar.number(r.get("Kp"))
@@ -319,19 +334,24 @@ async def conditions(start: datetime, end: datetime) -> dict:
             omni += await _omni_year(y)
         except Exception:  # noqa: BLE001
             errors[f"omni_{y}"] = "OMNI 年文件暂不可用"
-    wind, kp = [], []
+    wind, kp, mag = [], [], []
     if end >= now - timedelta(days=8):
         try:
             wind = await _cached(("swpc_wind",), 300, lambda: solar.fetch(f"{solar.SWPC}/json/rtsw/rtsw_wind_1m.json"))
         except Exception:  # noqa: BLE001
             errors["swpc_wind"] = "SWPC 实时太阳风暂不可用"
         try:
+            mag = await _cached(("swpc_mag",), 300, lambda: solar.fetch(f"{solar.SWPC}/json/rtsw/rtsw_mag_1m.json"))
+        except Exception:  # noqa: BLE001
+            errors["swpc_mag"] = "SWPC 实时磁场暂不可用"
+        try:
             kp = await _cached(("swpc_kp",), 600, lambda: solar.fetch(f"{solar.SWPC}/products/noaa-planetary-k-index.json"))
         except Exception:  # noqa: BLE001
             errors["swpc_kp"] = "SWPC 行星 Kp 暂不可用"
     if not omni and not wind and not kp:
         raise ValueError("太阳风与 Kp 均不可用")
-    rows = merge_conditions(omni, wind if isinstance(wind, list) else [], kp if isinstance(kp, list) else [], start, end)
+    rows = merge_conditions(omni, wind if isinstance(wind, list) else [], kp if isinstance(kp, list) else [], start, end,
+                            mag if isinstance(mag, list) else [])
     return {"rows": rows, "errors": errors, "attribution": "NASA OMNIWeb OMNI2（近地逐小时）· NOAA SWPC（实时）",
             "note": "OMNI 已校时到近地；最近数日 OMNI 尚未发布时用 SWPC L1 实时值，两者口径略有不同。"}
 

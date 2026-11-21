@@ -20,7 +20,7 @@ const SUPPLEMENT = {
   "broadcast-radio": ["broadcast-radio-flyr", "broadcast-radio-label"],
   "space-satellites": ["ggip-sat3d", "ggip-sat-orbit-line"],
   "space-hf-absorption": ["ggip-hfabs-fill", "ggip-hfabs-rx"],
-  "space-aurora-kp": ["ggip-aurorakp-line", "ggip-aurorakp-pca"],
+  "space-aurora-kp": ["ggip-aurorakp-line", "ggip-aurorakp-lpp", "ggip-aurorakp-pca"],
   "weather-lightning": ["ggip-lightning-aged", "ggip-lightning-halo", "ggip-lightning-recent"],
 };
 const out = {};

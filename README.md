@@ -623,6 +623,11 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
     [规格](docs/superpowers/specs/2026-11-21-heliosphere-space-weather-design.md)。**口径**：DONKI 为初步研究产品、
     CME 经度误差可达 ±20°；DBM 一维简化只作对照；历史 X 射线按耀斑等级近似；默认只画重点 CME（做过 ENLIL 模拟、
     ≥ 800 km/s 或选中的）。
+  - **地球磁层与辐射带**（图层「空间天气 → 地球磁层与辐射带」，拉近地球看）：由实测太阳风（OMNI2 / SWPC 的密度、速度、Bz）
+    驱动的 Shue 1998 磁层顶、Farris & Russell 弓激波、偶极场线示意的内外辐射带与等离子体层顶（Carpenter & Anderson，前 24 小时
+    最大 Kp），随时间轴变化；空间天气面板「磁层」子页给出读数、±5 天磁层顶 / 等离子体层顶曲线与「磁层顶压入地球静止轨道」的时段
+    （加农暴 2024-05-10 18:00 至 05-11 15:00，最低约 5.1 Re）。地球地图「极光边界(按Kp)」图层同时画等离子体层顶足点。
+    经验 / 示意模型，不是粒子通量模型。设计见 [规格](docs/superpowers/specs/2026-11-21-magnetosphere-design.md)。
   - **天体动力学**（工具栏「天体动力学」，左侧专题面板）：
     **发射窗口猪排图**——任选两颗行星，按本地 DE440 星历与向量化万有变量兰伯特解算出发 × 到达日期网格（120×120 约 1 秒），
     热图可切换出发 C3 / 到达 v∞ / 总 Δv（200 km 停泊轨道出发），叠加等值线与飞行时间线、C3 与总 Δv 最小窗口、会合周期；
@@ -983,7 +988,7 @@ Copy-Item .env.example .env
 | 雨滴流向 | `/api/v1/terrain` | `/rain-path`（一次性）、`/rain-path/stream`（NDJSON 进度流：progress → result → context）、`POST /rain-path/context`（沿途河流/湖库/行政区，Overpass + Nominatim） |
 | 静止卫星云图 | `/api/v1/weather/geosat` | `/latest`（GIBS 各产品最新可用时刻，读 GetCapabilities 并缓存 10 分钟；瓦片由浏览器直连 GIBS） |
 | 闪电 | `/api/v1/weather/lightning` | `/strikes?minutes=&since=&bbox=`（Blitzortung 实时闪电点位，按 `since` 增量拉取）、`/stats?minutes=`（分时频次、近 1/5 分钟速率、1° 热点格、粗略分区、定位质量）、`/near?points=`；另有 `/api/v1/aviation/lightning-impact?radius_km=&minutes=`（定期航班/大型机场周边的雷击，按 8/25 km 分级）。后端**按需连接**、15 分钟无人查询断开，统计只覆盖开始接收之后；志愿者网覆盖不均，计数是相对活跃度；**仅限非商业使用** |
-| 日球层空间天气 | `/api/v1/space/solar-system/heliosphere` | `/events?start=&end=`（≤ 60 天：DONKI CME 最准分析 + WSA-ENLIL 逐目标到达、耀斑、SEP、行星际激波，按关联连成事件链）、`/conditions?start=&end=`（逐小时太阳风速与 Kp：OMNI2 优先，最近数日用 SWPC 实时，逐条标来源）、`/xray?at=`（7 天内为 GOES 实测，更早按 DONKI 耀斑等级与起止时间重建，`approx=true`）、`/scales`（NOAA 当前与 24 小时 R/S/G）。上游失败返回 502 并说明不代表没有事件 |
+| 日球层空间天气 | `/api/v1/space/solar-system/heliosphere` | `/events?start=&end=`（≤ 60 天：DONKI CME 最准分析 + WSA-ENLIL 逐目标到达、耀斑、SEP、行星际激波，按关联连成事件链）、`/conditions?start=&end=`（逐小时太阳风速、质子密度、Bz 与 Kp：OMNI2 优先，最近数日用 SWPC 实时，逐条标来源）、`/xray?at=`（7 天内为 GOES 实测，更早按 DONKI 耀斑等级与起止时间重建，`approx=true`）、`/scales`（NOAA 当前与 24 小时 R/S/G）。上游失败返回 502 并说明不代表没有事件 |
 | 天体动力学 | `/api/v1/space/solar-system/dynamics` | `/porkchop?origin=&target=&dep_start=&dep_end=&tof_min=&tof_max=&n=`（DE440 + 向量化兰伯特，C3 / 到达 v∞ / 总 Δv 网格，n ≤ 200，出发跨度 ≤ 3 年，1950–2050）、`/transfer?origin=&target=&dep=&arr=`（单条转移轨道采样点）、`/missions`（真实任务发射/到达日期与发射场，不录入未核实的官方 C3）、`/flybys/{craft_id}`（航线能量序列 + 飞掠/入轨几何，Horizons 细采样，磁盘缓存 7 天） |
 | 陆地掩膜 | `/api/v1/weather/land-mask` | 0.25° 全球陆地位图原始字节（1440×720，行主序、高位在前，第 0 行北纬 90°；ETag/304，`X-Mask-*` 头给尺寸），供海流/海浪粒子避陆；依赖本地基础数据 `ne_50m_admin_0_countries`，缺失时返回 503 并说明原因 |
 | 台海活动 | `/api/v1/osint/taiwan-adiz` | `/meta`（可选日期+每日数字+署名声明）、`/reference`（防空识别区/中线）、`/activity?start=&end=`（活动区域/气球轨迹 + 区间合计，最长 366 天） |

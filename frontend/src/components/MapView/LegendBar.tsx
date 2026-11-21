@@ -505,6 +505,7 @@ export default function LegendBar() {
     <Section key="aurorakp" title="极光边界（按 Kp 估算）">
       <Item swatch={<span style={{ display: "inline-block", width: 14, height: 0, borderTop: "2px dashed #5dff9a" }} />} label="极光赤道向边界（地磁纬度 66° − 2°·Kp）" />
       <Item swatch={<span style={{ display: "inline-block", width: 14, height: 9, background: "rgba(192,132,252,0.3)" }} />} label="极盖吸收区（仅 SEP 事件视图）" />
+      <Item swatch={<span style={{ display: "inline-block", width: 14, height: 0, borderTop: "2px dotted #f8fafc" }} />} label="等离子体层顶足点（外辐射带内缘，按前 24 小时最大 Kp）" />
     </Section>);
   if (has("weather-lightning")) sections.push(
     <Section key="lightning" title="闪电（Blitzortung，按发生时间）">

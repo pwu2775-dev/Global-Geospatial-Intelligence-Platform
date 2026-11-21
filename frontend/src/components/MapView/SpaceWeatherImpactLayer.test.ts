@@ -30,3 +30,15 @@ describe("SpaceWeatherImpactLayer 网格", () => {
     expect(f.filter((x) => x.properties!.kind === "pca")).toHaveLength(2);
   });
 });
+
+
+describe("等离子体层顶足点", () => {
+  it("给出前 24 小时最大 Kp 时加两条足点线，Kp 越大越靠低纬", () => {
+    const quiet = kpOverlay(2, false, 2).features.filter((f) => f.properties!.kind === "lpp");
+    const storm = kpOverlay(8, false, 8.7).features.filter((f) => f.properties!.kind === "lpp");
+    expect(quiet).toHaveLength(2);
+    const maxLat = (fs: typeof quiet) => Math.max(...(fs[0].geometry as GeoJSON.LineString).coordinates.map((c) => c[1]));
+    expect(maxLat(storm)).toBeLessThan(maxLat(quiet));
+    expect(kpOverlay(8, false).features.some((f) => f.properties!.kind === "lpp")).toBe(false);
+  });
+});

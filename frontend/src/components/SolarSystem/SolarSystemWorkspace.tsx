@@ -52,6 +52,7 @@ import HelioPanel from "./HelioPanel";
 import DynamicsPanel from "./DynamicsPanel";
 import { installTransferLayer, type TransferControl } from "./solarTransferLayer";
 import { useHelio } from "./useHelio";
+import { useMagneto } from "./useMagneto";
 import { useSolarStore } from "../../store/solarStore";
 import { DEFAULT_LAYERS, SolarLayersPanel, SolarMeasure, SolarSearch, type SolarLayerState, type TargetOption } from "./SolarTools";
 import { programmaticRockTexture } from "./solarTextures";
@@ -225,8 +226,10 @@ export default function SolarSystemWorkspace() {
   const planets = [[199,"水星"],[299,"金星"],[399,"地球"],[499,"火星"],[599,"木星"],[699,"土星"],[799,"天王星"],[899,"海王星"]] as const;
   return [...planets.map(([id,name])=>({id,name,color:COLORS[id]})), ...craftRef.current.filter(c=>c.id!==-100000).map(c=>({id:c.id,name:c.name,color:CRAFT_COLOR}))];
  };
- const spaceWx = useHelio({ active: mode==="space" && !!layers.helio, parker: layers.parker !== false, getViewer: ()=>view.current, scale: SCALE, epochRef, epochMs,
+ const spaceWx = useHelio({ fetchOnly: mode==="space" && !!layers.magneto, active: mode==="space" && !!layers.helio, parker: layers.parker !== false, getViewer: ()=>view.current, scale: SCALE, epochRef, epochMs,
   positionOf: id=>scenePosition(id), observers: helioObservers });
+ const magneto = useMagneto({ active: mode==="space" && !!layers.magneto, getViewer: ()=>view.current, scale: SCALE, epochRef, epochMs,
+  earth: ()=>scenePosition(399), windows: spaceWx.windows });
  useEffect(() => { const id = linkRef.current?.helioEventId; if (id) spaceWx.setSelected(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
  const jumpTo = (ms:number) => {locateRequest.current?.abort();setEventLocating(false);motion.current.clear();seek(ms); setSmallBody(null); setHeavySeq(n=>n+1); };
 
@@ -1041,9 +1044,10 @@ useEffect(() => {
    {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
    {mode==="space" && dynOpen && !catalogOpen && !chromeHidden && <DynamicsPanel epochMs={epochMs} seek={jumpTo} onTransfer={setTransfer}
      initial={dynInit.current} onClose={()=>setDynOpen(false)} />}
-   {mode==="space" && layers.helio && !dynOpen && !catalogOpen && !chromeHidden && <HelioPanel helio={spaceWx} seek={jumpTo}
+   {mode==="space" && (layers.helio || layers.magneto) && !dynOpen && !catalogOpen && !chromeHidden && <HelioPanel helio={spaceWx} seek={jumpTo}
+     helioOn={!!layers.helio} magneto={layers.magneto ? { ...magneto, epochMs } : null}
      positionAu={id=>{const p=scenePosition(id);return p?[p.x/SCALE,p.y/SCALE,p.z/SCALE]:undefined;}} observers={helioObservers()}
-     onClose={()=>setLayers(prev=>({...prev,helio:false}))} onEarthImpact={openEarthImpact}
+     onClose={()=>setLayers(prev=>({...prev,helio:false,magneto:false}))} onEarthImpact={openEarthImpact}
      onOpenSolarAnalysis={()=>{useEngineStore.getState().setEngine("maplibre");useSolarStore.getState().show("events");}} />}
    {mode==="space" && layersOpen && <SolarLayersPanel layers={layers} onChange={setLayers} onClose={()=>setLayersOpen(false)} />}
    {mode==="space" && measure && <SolarMeasure a={measure.a} b={measure.b} options={targetOptions} separationKm={separationKm} onChange={(a,b)=>setMeasure({a,b})} onClose={()=>setMeasure(null)} />}

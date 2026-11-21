@@ -10,10 +10,12 @@ import { SCOREBOARD, type VerifyStats } from "./helioVerify";
 import { cmeColor } from "./solarHelioLayer";
 import { conditionsAt, type HelioEvent, type EarthImpactRequest } from "../../store/spaceWeatherStore";
 import type { useHelio } from "./useHelio";
+import MagnetoTab from "./MagnetoTab";
+import type { MagnetoState } from "../../utils/magnetosphere";
 
 type Helio = ReturnType<typeof useHelio>;
-type Tab = "chain" | "arrival" | "verify" | "sep";
-const TABS: [Tab, string][] = [["chain", "事件链"], ["arrival", "到达预报"], ["verify", "预报验证"], ["sep", "SEP 连通"]];
+type Tab = "chain" | "arrival" | "verify" | "sep" | "magneto";
+const TABS: [Tab, string][] = [["chain", "事件链"], ["arrival", "到达预报"], ["verify", "预报验证"], ["sep", "SEP 连通"], ["magneto", "磁层"]];
 const KIND_ZH: Record<string, string> = { CME: "日冕物质抛射", FLR: "耀斑", SEP: "高能粒子", IPS: "行星际激波" };
 const KIND_COLOR: Record<string, string> = { CME: "#fbbf24", FLR: "#ff7a45", SEP: "#c084fc", IPS: "#38bdf8" };
 
@@ -32,15 +34,18 @@ function StatRow({ label, s }: { label: string; s: VerifyStats }) {
   );
 }
 
-export default function HelioPanel({ helio, seek, positionAu, observers, onClose, onEarthImpact, onOpenSolarAnalysis }: {
-  helio: Helio; seek: (ms: number) => void;
+export default function HelioPanel({ helio, helioOn = true, magneto = null, seek, positionAu, observers, onClose, onEarthImpact, onOpenSolarAnalysis }: {
+  helio: Helio; helioOn?: boolean; magneto?: { series: MagnetoState[]; now: MagnetoState | null; epochMs: number } | null;
+  seek: (ms: number) => void;
   positionAu: (id: number) => Vec3 | undefined;
   observers: { id: number; name: string }[];
   onClose: () => void;
   onEarthImpact: (r: EarthImpactRequest) => void;
   onOpenSolarAnalysis: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("chain");
+  const [tabPick, setTab] = useState<Tab>(helioOn ? "chain" : "magneto");
+  const tabs = TABS.filter(([id]) => (id === "magneto" ? !!magneto : helioOn));
+  const tab: Tab = tabs.some(([id]) => id === tabPick) ? tabPick : tabs[0][0];
   const { events, chains, status, error, condError, selected, setSelected, wind, kp, windSource, windows } = helio;
   const byId = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
   const cmes = useMemo(() => events.filter((e) => e.kind === "CME" && e.geometry), [events]);
@@ -75,13 +80,14 @@ export default function HelioPanel({ helio, seek, positionAu, observers, onClose
 
   return (
     <aside className="solar-popover solar-dust-panel solar-helio-panel" aria-label="日球层空间天气">
-      <header><strong>日球层空间天气</strong><button onClick={onClose} aria-label="关闭空间天气专题">✕</button></header>
+      <header><strong>{helioOn ? "日球层空间天气" : "地球磁层与辐射带"}</strong><button onClick={onClose} aria-label="关闭空间天气专题">✕</button></header>
 
       <dl className="solar-dust-readout">
         <div><dt>太阳风（近地）</dt><dd>{wind == null ? "—" : `${Math.round(wind)} km/s`}<small>{windSource ?? "缺测，螺旋按 400"}</small></dd></div>
         <div><dt>Kp</dt><dd>{kp == null ? "—" : kp.toFixed(1)}</dd></div>
         <div><dt>本窗口事件</dt><dd>{events.length}<small>CME {cmes.length} · SEP {seps.length}</small></dd></div>
       </dl>
+{helioOn && (<>
       {status === "loading" && <p className="solar-dust-hint">正在从 DONKI 取事件…</p>}
       {status === "error" && <p className="solar-dust-hint is-error" role="alert">{error}</p>}
       {status === "none" && <p className="solar-dust-hint">DONKI 从 2010 年开始，当前时间没有目录数据。</p>}
@@ -90,12 +96,15 @@ export default function HelioPanel({ helio, seek, positionAu, observers, onClose
         <input type="checkbox" checked={helio.allCmes} onChange={(e) => helio.setAllCmes(e.target.checked)} />
         <span>场景里画全部 CME<small>默认只画做过 ENLIL 模拟、≥ 800 km/s 或选中的；前沿显示到 2 AU</small></span>
       </label>
+      </>)}
 
-      <div className="solar-dust-seg" role="tablist" aria-label="空间天气子页">
-        {TABS.map(([id, label]) => (
+      <div className="solar-dust-seg" role="tablist" aria-label="空间天气子页" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
+        {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
+
+      {tab === "magneto" && magneto && <MagnetoTab series={magneto.series} now={magneto.now} epochMs={magneto.epochMs} seek={seek} />}
 
       {tab === "chain" && (
         <div className="solar-helio-list">

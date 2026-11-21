@@ -2,7 +2,8 @@
  * 空间天气对地球的影响（地球地图）：
  *  · space-hf-absorption：短波吸收（D-RAP 公式，按 GOES X 射线通量与太阳天顶角逐格计算）；
  *    开着广电「HF 接收机」图层时，落在吸收区（受影响频率 ≥ 5 MHz）的接收机加红圈。
- *  · space-aurora-kp：按 Kp 估算的极光赤道向边界（地磁坐标，偶极近似）；SEP 事件期间加画极盖吸收区（地磁纬度 ≥ 60°）。
+ *  · space-aurora-kp：按 Kp 估算的极光赤道向边界（地磁坐标，偶极近似）、等离子体层顶足点（按前 24 小时最大 Kp）；
+ *    SEP 事件期间加画极盖吸收区（地磁纬度 ≥ 60°）。
  *  · 从太阳系工作区「地球影响」跳来时：顶部横幅显示事件、影响时刻与当时的 R/G 等级，并可「在太阳系中查看来源」。
  * 实时模式用当前时间，5 分钟刷新；事件模式固定在请求的时刻。
  */
@@ -21,12 +22,13 @@ import {
   SCALE_ZH, auroraBoundaryLines, drapHaf, fluxToClass, gScale, geomagToGeo, rScale, zenithDeg,
 } from "../../utils/spaceWeatherEffects";
 import { HF_SRC } from "./HFReceiverLayer";
+import { footprintMlat, plasmapauseL } from "../../utils/magnetosphere";
 
 export const HF_LAYER_ID = "space-hf-absorption";
 export const KP_LAYER_ID = "space-aurora-kp";
 const HF_SRC_ID = "ggip-hfabs-src", HF_FILL = "ggip-hfabs-fill";
 const RX_SRC = "ggip-hfabs-rx-src", RX_LYR = "ggip-hfabs-rx";
-const KP_SRC = "ggip-aurorakp-src", KP_LINE = "ggip-aurorakp-line", PCA_FILL = "ggip-aurorakp-pca";
+const KP_SRC = "ggip-aurorakp-src", KP_LINE = "ggip-aurorakp-line", PCA_FILL = "ggip-aurorakp-pca", LPP_LINE = "ggip-aurorakp-lpp";
 const CELL = 3;           // 网格 3°
 const AFFECTED_MHZ = 5;
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -50,13 +52,32 @@ export function hfGrid(flux: number, ms: number): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features: feats };
 }
 
-/** 极光边界线（南北各一条）与可选的极盖吸收区（地磁纬度 ≥ 60° 的两个极冠）。 */
-export function kpOverlay(kp: number, pca: boolean): GeoJSON.FeatureCollection {
+/** 地磁纬度 ±mlat 的两条等值线（地理坐标折线）。 */
+function mlatLines(mlat: number): [number, number][][] {
+  const n: [number, number][] = [], s: [number, number][] = [];
+  for (let i = 0; i <= 144; i++) {
+    const a = geomagToGeo(mlat, -180 + i * 2.5), b = geomagToGeo(-mlat, -180 + i * 2.5);
+    n.push([a.lon, a.lat]); s.push([b.lon, b.lat]);
+  }
+  return [n, s];
+}
+
+/**
+ * 极光边界线（南北各一条）、等离子体层顶足点（Carpenter & Anderson 1992，按前 24 小时最大 Kp；偶极场线 cos²λ = 1/L）
+ * 与可选的极盖吸收区（地磁纬度 ≥ 60° 的两个极冠）。
+ */
+export function kpOverlay(kp: number, pca: boolean, kpMax24: number | null = null): GeoJSON.FeatureCollection {
   const { north, south } = auroraBoundaryLines(kp);
   const feats: GeoJSON.Feature[] = [
     { type: "Feature", properties: { kind: "aurora" }, geometry: { type: "LineString", coordinates: north } },
     { type: "Feature", properties: { kind: "aurora" }, geometry: { type: "LineString", coordinates: south } },
   ];
+  if (kpMax24 != null) {
+    const L = plasmapauseL(kpMax24);
+    for (const line of mlatLines(footprintMlat(L))) {
+      feats.push({ type: "Feature", properties: { kind: "lpp", L: Math.round(L * 10) / 10 }, geometry: { type: "LineString", coordinates: line } });
+    }
+  }
   if (pca) {
     for (const sign of [1, -1]) {
       const ring: [number, number][] = [];
@@ -76,7 +97,7 @@ function firstSymbolId(map: maplibregl.Map): string | undefined {
   return undefined;
 }
 
-interface Reading { ms: number; flux: number | null; fluxApprox: boolean; kp: number | null }
+interface Reading { ms: number; flux: number | null; fluxApprox: boolean; kp: number | null; kpMax24: number | null }
 
 export default function SpaceWeatherImpactLayer() {
   const map = useMap();
@@ -102,20 +123,22 @@ export default function SpaceWeatherImpactLayer() {
     const [x, c] = await Promise.allSettled([
       apiClient.get("/space/solar-system/heliosphere/xray", { params: { at } }),
       apiClient.get("/space/solar-system/heliosphere/conditions", {
-        params: { start: new Date(ms - 6 * 3_600_000).toISOString(), end: new Date(ms + 3_600_000).toISOString() },
+        params: { start: new Date(ms - 24 * 3_600_000).toISOString(), end: new Date(ms + 3_600_000).toISOString() },
       }),
     ]);
-    let kp: number | null = null;
+    let kp: number | null = null, kpMax24: number | null = null;
     if (c.status === "fulfilled") {
       let best = Infinity;
       for (const r of c.value.data.rows ?? []) {
-        const dt = Math.abs(Date.parse(r.time) - ms);
+        const t = Date.parse(r.time);
+        const dt = Math.abs(t - ms);
         if (r.kp != null && dt < best) { best = dt; kp = r.kp; }
+        if (r.kp != null && t <= ms) kpMax24 = Math.max(kpMax24 ?? 0, r.kp);
       }
     }
     const flux = x.status === "fulfilled" ? x.value.data.flux ?? null : null;
     setErr(x.status === "rejected" && c.status === "rejected" ? "X 射线与 Kp 均暂不可用；图层不显示，不代表没有影响" : null);
-    setReading({ ms, flux, fluxApprox: x.status === "fulfilled" ? !!x.value.data.approx : false, kp });
+    setReading({ ms, flux, fluxApprox: x.status === "fulfilled" ? !!x.value.data.approx : false, kp, kpMax24 });
   }, [request]);
 
   useEffect(() => {
@@ -151,7 +174,7 @@ export default function SpaceWeatherImpactLayer() {
       });
     }
     if (!kp) {
-      for (const l of [KP_LINE, PCA_FILL]) if (map.getLayer(l)) map.removeLayer(l);
+      for (const l of [LPP_LINE, KP_LINE, PCA_FILL]) if (map.getLayer(l)) map.removeLayer(l);
       if (map.getSource(KP_SRC)) map.removeSource(KP_SRC);
     } else {
       if (!map.getSource(KP_SRC)) map.addSource(KP_SRC, { type: "geojson", data: dataRef.current.kp });
@@ -163,6 +186,10 @@ export default function SpaceWeatherImpactLayer() {
         id: KP_LINE, type: "line", source: KP_SRC, filter: ["==", ["get", "kind"], "aurora"],
         paint: { "line-color": "#5dff9a", "line-width": 2, "line-dasharray": [3, 2] },
       });
+      if (!map.getLayer(LPP_LINE)) map.addLayer({
+        id: LPP_LINE, type: "line", source: KP_SRC, filter: ["==", ["get", "kind"], "lpp"],
+        paint: { "line-color": "#f8fafc", "line-width": 1.4, "line-opacity": 0.8, "line-dasharray": [1, 2] },
+      });
     }
   }, [map]);
   useReconcile(map, reconcile);
@@ -171,7 +198,7 @@ export default function SpaceWeatherImpactLayer() {
   useEffect(() => {
     if (!map || !reading) return;
     const hf = reading.flux ? hfGrid(reading.flux, reading.ms) : EMPTY;
-    const kp = reading.kp != null ? kpOverlay(reading.kp, request?.kind === "sep") : EMPTY;
+    const kp = reading.kp != null ? kpOverlay(reading.kp, request?.kind === "sep", reading.kpMax24) : EMPTY;
     let rx: GeoJSON.FeatureCollection = EMPTY;
     if (reading.flux && map.getSource(HF_SRC)) {
       const sub = subsolarPoint(reading.ms);
@@ -201,6 +228,7 @@ export default function SpaceWeatherImpactLayer() {
         <span>影响时刻 {new Date(request.epochMs).toISOString().slice(0, 16).replace("T", " ")} UTC</span>
         {r?.flux != null && <span>X 射线 {fluxToClass(r.flux)}{r.fluxApprox ? "（按耀斑等级近似）" : ""} · {SCALE_ZH.R[rs]}</span>}
         {r?.kp != null && <span>Kp {r.kp.toFixed(1)} · {SCALE_ZH.G[gs]}</span>}
+        {r?.kpMax24 != null && <span>等离子体层顶 L≈{plasmapauseL(r.kpMax24).toFixed(1)}</span>}
         {err && <span className="is-error">{err}</span>}
       </div>
       <div className="ggip-swx-banner-foot">

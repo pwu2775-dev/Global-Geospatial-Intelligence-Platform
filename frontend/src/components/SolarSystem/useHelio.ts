@@ -24,6 +24,8 @@ export function drawableEvents(events: HelioEvent[], allCmes = false, selected: 
 }
 
 export function useHelio(opt: {
+  /** 只取数不画图（如只开了地球磁层，也需要同一份太阳风窗口）。 */
+  fetchOnly?: boolean;
   active: boolean; parker: boolean; getViewer: () => Viewer | null; scale: number;
   epochRef: React.MutableRefObject<number>; epochMs: number;
   positionOf: (id: number) => Cartesian3 | undefined; observers: () => HelioObserver[];
@@ -39,9 +41,15 @@ export function useHelio(opt: {
   optRef.current = opt;
 
   const win = windowOf(opt.epochMs);
-  useEffect(() => { if (opt.active) ensure(opt.epochMs); }, [opt.active, win]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (opt.active || opt.fetchOnly) ensure(opt.epochMs); }, [opt.active, opt.fetchOnly, win]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const near = useMemo(() => eventsNear(windows, win * 30 * 86_400_000 + 1), [windows, win]);
+  // 取数失败（后端重启、上游抖动）不能一直停在错误状态：30 秒后重试（ensure 只会重发失败或过期的窗口）
+  useEffect(() => {
+    if (near.status !== "error" || !(opt.active || opt.fetchOnly)) return;
+    const t = setTimeout(() => ensure(optRef.current.epochMs), 30_000);
+    return () => clearTimeout(t);
+  }, [near.status, opt.active, opt.fetchOnly]);   // eslint-disable-line react-hooks/exhaustive-deps
   const drawable = useMemo(() => drawableEvents(near.events, allCmes, selected), [near.events, allCmes, selected]);
 
   // 工作区的 Viewer 在本 Hook 之后的 effect 里才创建：没有就逐帧等，装好后计数 +1 触发首次 set。

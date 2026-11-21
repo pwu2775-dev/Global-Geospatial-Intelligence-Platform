@@ -963,3 +963,5 @@
 .solar-dyn-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 9px; color: var(--text-3); }
 .solar-dyn-key i { display: inline-block; width: 10px; height: 2px; margin-right: -4px; }
 .solar-dyn-panel .solar-helio-table tbody tr:hover { background: rgba(255,255,255,.04); }
+/* 专题面板（空间天气 / 磁层 / 动力学）打开时，目标详情卡让到它右边，不再叠在一起 */
+.solar-helio-panel ~ .solar-detail-card { left: 404px; }

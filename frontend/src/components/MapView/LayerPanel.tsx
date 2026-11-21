@@ -76,7 +76,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "weather-alerts":        { name: "天气预警(美NWS)", desc: "官方活跃预警·仅美国" },
   "space-aurora":          { name: "极光带", desc: "NOAA SWPC OVATION 预报" },
   "space-hf-absorption":   { name: "短波吸收(D-RAP)", desc: "按 GOES X 射线与太阳天顶角计算日面一侧受影响最高频率·红圈=吸收区内的 HF 接收机·历史按耀斑等级近似" },
-  "space-aurora-kp":       { name: "极光边界(按Kp)", desc: "按 Kp 估算的极光赤道向边界(偶极近似)·可回看历史地磁暴·SEP 期间加极盖吸收区" },
+  "space-aurora-kp":       { name: "极光边界(按Kp)", desc: "按 Kp 估算的极光赤道向边界与等离子体层顶足点(偶极近似)·可回看历史地磁暴·SEP 期间加极盖吸收区" },
   "osint-cctv":            { name: "监控画面", desc: "交通局快照(TfL/WSDOT/LTA/NDW/THB/NZTA/ODOT/MiDrive/香港运输署/Caltrans/澳洲NSW/安大略511/DriveBC/卡尔加里)+全球核实公开直播摄像头" },
   "osint-outages":         { name: "互联网中断", desc: "IODA 断网事件(24h)" },
   "osint-telegram":        { name: "Telegram情报", desc: "公开频道地理解析+风险评分" },

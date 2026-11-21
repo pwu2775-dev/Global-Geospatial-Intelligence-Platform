@@ -73,12 +73,14 @@ def test_approx_xray_peaks_at_flare_peak_and_background_otherwise():
 def test_parse_omni_hourly_and_merge():
     text = "<pre>YEAR DOY HR 1 2 3 4 5\n2024 131  0  -5.0  12.0  750.  83 -150\n2024 131  1 999.9 999.9 9999. 99 99999\n</pre>"
     omni = h.parse_omni_hourly(text)
-    assert omni[0] == {"time": "2024-05-10T00:00:00Z", "speed": 750.0, "kp": 8.3, "source": "OMNI2"}
-    assert omni[1]["speed"] is None and omni[1]["kp"] is None
-    wind = [{"time_tag": "2024-05-10T01:10:00", "proton_speed": 600, "active": True},
-            {"time_tag": "2024-05-10T01:40:00", "proton_speed": 700, "active": True}]
+    assert omni[0] == {"time": "2024-05-10T00:00:00Z", "bz": -5.0, "density": 12.0, "speed": 750.0, "kp": 8.3, "source": "OMNI2"}
+    assert omni[1]["speed"] is None and omni[1]["kp"] is None and omni[1]["bz"] is None
+    wind = [{"time_tag": "2024-05-10T01:10:00", "proton_speed": 600, "proton_density": 10, "active": True},
+            {"time_tag": "2024-05-10T01:40:00", "proton_speed": 700, "proton_density": 20, "active": True}]
     kp = [{"time_tag": "2024-05-10T00:00:00", "Kp": 7.0}]
-    rows = h.merge_conditions(omni, wind, kp, datetime(2024, 5, 10, 0, tzinfo=UTC), datetime(2024, 5, 10, 2, tzinfo=UTC))
+    mag = [{"time_tag": "2024-05-10T01:20:00", "bz_gsm": -20, "active": True}]
+    rows = h.merge_conditions(omni, wind, kp, datetime(2024, 5, 10, 0, tzinfo=UTC), datetime(2024, 5, 10, 2, tzinfo=UTC), mag)
+    assert [(r["density"], r["bz"], r["bz_source"]) for r in rows] == [(12.0, -5.0, "OMNI2"), (15.0, -20.0, "SWPC"), (None, None, None)]
     assert [(r["speed"], r["speed_source"]) for r in rows] == [(750.0, "OMNI2"), (650.0, "SWPC"), (None, None)]
     assert [(r["kp"], r["kp_source"]) for r in rows] == [(8.3, "OMNI2"), (7.0, "SWPC"), (7.0, "SWPC")]
 
