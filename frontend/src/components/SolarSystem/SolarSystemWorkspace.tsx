@@ -57,11 +57,14 @@ import { useHelio } from "./useHelio";
 import { useMagneto } from "./useMagneto";
 import { useLagrange } from "./useLagrange";
 import { LagrangePanel } from "./LagrangePanel";
+import { useBelts } from "./useBelts";
+import { BeltsPanel } from "./BeltsPanel";
+import { HALLEY_ID } from "./halleyMath";
 import { conditionsAt } from "../../store/spaceWeatherStore";
 import { useSolarStore } from "../../store/solarStore";
 import { DEFAULT_LAYERS, SolarLayersPanel, SolarMeasure, SolarSearch, type SolarLayerState, type TargetOption } from "./SolarTools";
 import { programmaticRockTexture } from "./solarTextures";
-import { AU_KM } from "./solarKepler";
+import { AU_KM, type OrbitElements } from "./solarKepler";
 import { ConstantProperty, DirectionalLight, DistanceDisplayCondition } from "cesium";
 
 const SURFACE_CLEARANCE_M = 30;
@@ -243,6 +246,11 @@ export default function SolarSystemWorkspace() {
   earth: ()=>scenePosition(399), windows: spaceWx.windows });
  const [lagSystem,setLagSystem] = useState("sun-earth");
  useLagrange({ active: mode==="space" && !!layers.lagrange, getViewer: ()=>view.current, positionOf: id=>scenePosition(id), system: lagSystem });
+ const beltVis = useMemo(() => ({ asteroids: !!layers.asteroidBelt, kuiper: !!layers.kuiperBelt, oort: !!layers.oortCloud, halley: !!layers.halley }), [layers.asteroidBelt, layers.kuiperBelt, layers.oortCloud, layers.halley]);
+ const halleyElements = (catalogIndex.get(String(HALLEY_ID))?.elements ?? null) as OrbitElements | null;
+ const belts = useBelts({ vis: beltVis, mode, getViewer: ()=>view.current, scale: SCALE, epochRef, halley: halleyElements });
+ const beltsOn = beltVis.asteroids || beltVis.kuiper || beltVis.oort || beltVis.halley;
+ const beltsLeft = !!layers.lagrange;
  useEffect(() => { const id = linkRef.current?.helioEventId; if (id) spaceWx.setSelected(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
  const jumpTo = (ms:number) => {locateRequest.current?.abort();setEventLocating(false);motion.current.clear();seek(ms); setSmallBody(null); setHeavySeq(n=>n+1); };
 
@@ -354,9 +362,12 @@ useEffect(() => {
    let surfaceDispose: (() => void) | null = null;
    if (mode === "space") {
      setTerrain("off");
-     v.camera.frustum.far=1e12;
-     // 近裁剪面压到约 15 cm，镜头才能贴到航天器模型几米外；对数深度缓冲兼顾 1e12 的远端。
+     v.camera.frustum.far=1e15;
+     // 近裁剪面压到约 15 cm，镜头才能贴到航天器模型几米外；对数深度缓冲兼顾 1e15 的远端（奥尔特云与比邻星在 1e13 量级）。
      v.camera.frustum.near=1e-4;
+     // 相机离原点很远（奥尔特云尺度 1e13）时，双精度在该量级的分辨率约 1e-3，固定的 1e-4 近裁剪面会让 Cesium 算视锥面时
+     // nearCenter − position 变成零向量（normalize 报 NaN，整个场景停绘）。近裁剪面随相机到原点的距离放大（1e-13 倍，约为双精度分辨率的 450 倍；30 AU 内仍是 1e-4，近景不受影响）。
+     v.scene.preRender.addEventListener(() => { const f = v.camera.frustum as { near: number }; f.near = Math.max(1e-4, Cartesian3.magnitude(v.camera.positionWC) * 1e-13); });
      v.scene.backgroundColor=Color.fromCssColorString("#030711");
      nav=installSolarNavigation(v); navigation.current=nav;
      nav.setAnchor(Cartesian3.ZERO, false);
@@ -937,6 +948,15 @@ useEffect(() => {
   navigation.current?.setAnchor(Cartesian3.ZERO, false);
   navigation.current?.approach(new Cartesian3(0,-SCALE*(inner?4:58),SCALE*(inner?1:14)));
  };
+ /** 以太阳为锚点，保持当前视线方向，把相机拉到 au 远处（奥尔特云 / 柯伊伯带尺度）。 */
+ const zoomToScale = (au:number) => {
+  const v=view.current; if (!v || v.isDestroyed() || mode!=="space") return;
+  lockedIdRef.current = null; setInspecting(false); setFollow(false);
+  Cartesian3.clone(Cartesian3.ZERO, anchorRef.current);
+  navigation.current?.release(); navigation.current?.setAnchor(Cartesian3.ZERO, false);
+  const dir = Cartesian3.normalize(Cartesian3.magnitude(v.camera.positionWC) > 1 ? v.camera.positionWC : new Cartesian3(0,-1,0.25), new Cartesian3());
+  navigation.current?.approach(Cartesian3.multiplyByScalar(dir, au*SCALE, new Cartesian3()));
+ };
  const zoomScene = (inward:boolean) => {
    const v=view.current; if (!v) return;
    if (mode === "space") navigation.current?.zoom(inward ? -0.3 : 0.3);
@@ -1060,6 +1080,11 @@ useEffect(() => {
    {mode!=="space" && surfMeasuring && <SurfaceMeasureCard result={surfMeasure} onClose={()=>setSurfMeasuring(false)} />}
    {mode==="space" && dynOpen && !catalogOpen && !chromeHidden && <DynamicsPanel epochMs={epochMs} seek={jumpTo} onTransfer={setTransfer}
      initial={dynInit.current} onClose={()=>setDynOpen(false)} />}
+   {mode==="space" && beltsOn && !dynOpen && !catalogOpen && !chromeHidden && !(beltsLeft && (layers.helio || layers.magneto)) && <BeltsPanel belts={belts.data} status={belts.status} error={belts.error}
+     voyagerAu={(()=>{const p=scenePosition(-31);return p?Cartesian3.magnitude(p)/SCALE:null;})()} onZoom={zoomToScale} left={beltsLeft} vis={beltVis}
+     halley={halleyElements} epochMs={epochMs} earthAu={(()=>{const p=scenePosition(399);return p?[p.x/SCALE,p.y/SCALE,p.z/SCALE] as [number,number,number]:null;})()}
+     onJump={(ms)=>{jumpTo(ms);const b=findBody(HALLEY_ID);if(b)setTimeout(()=>focus(b),600);}} onFocusHalley={()=>{const b=findBody(HALLEY_ID);if(b)focus(b);}}
+     onClose={()=>setLayers(prev=>({...prev,asteroidBelt:false,kuiperBelt:false,oortCloud:false,halley:false}))} />}
    {mode==="space" && layers.lagrange && !dynOpen && !catalogOpen && !chromeHidden && <LagrangePanel system={lagSystem} onSystem={setLagSystem}
      positionAu={id=>{const p=scenePosition(id);return p?[p.x/SCALE,p.y/SCALE,p.z/SCALE]:undefined;}} windSpeed={conditionsAt(spaceWx.windows,epochMs).speed}
      onSelectCraft={id=>{const b=findBody(id);if(b)focus(b);}} onClose={()=>setLayers(prev=>({...prev,lagrange:false}))} />}

@@ -6,7 +6,8 @@ import { Cartesian3, Matrix4, type Viewer } from "cesium";
 /** 绝对下限约 1.5 m：航天器近景需要贴到模型几米外；行星仍由 setClearance 按半径限位。 */
 const MIN_DISTANCE = 0.001;
 const DEFAULT_CLEARANCE = 2_000;
-const MAX_DISTANCE = 50_000_000_000;
+/** 约 40 万 AU：能看完整个奥尔特云与比邻星（场景 1 AU = 1e8）。 */
+const MAX_DISTANCE = 40_000_000_000_000;
 const DRAG_PX = 4;
 const GLIDE_MAX = 0.05;
 const clampAngle = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));

@@ -14,6 +14,10 @@ export interface SolarLayerState {
   magneto?: boolean;
   /** 拉格朗日点与希尔球（日–行星、地–月）。 */
   lagrange?: boolean;
+  /** 小行星带 / 柯伊伯带（SBDB 真实根数）与奥尔特云（推断范围示意）。 */
+  asteroidBelt?: boolean; kuiperBelt?: boolean; oortCloud?: boolean;
+  /** 哈雷彗星常显轨道与专题页。 */
+  halley?: boolean;
 }
 export const DEFAULT_LAYERS: SolarLayerState = {
   orbits: true, labels: true, constellations: false, constellationNames: false, milkyWay: true,
@@ -26,6 +30,7 @@ const LAYER_GROUPS: { title: string; items: [keyof SolarLayerState, string, stri
     ["comets", "彗星与星际天体", "选中后画轨道"], ["craft", "航天器", "JPL Horizons"],
     ["sats", "空间站与卫星", "地球 / 月球 / 火星周围，靠近后显示"] ] },
   { title: "空间天气", items: [["helio", "日球层空间天气", "DONKI CME 锥体 / 耀斑 / 专题面板"], ["parker", "帕克螺旋", "按实测太阳风速，需先开空间天气"], ["magneto", "地球磁层与辐射带", "磁层顶/弓激波/辐射带，随太阳风变化；拉近地球看"]] },
+  { title: "小天体带", items: [["asteroidBelt", "小行星带", "JPL 真实根数 3.3 万颗，含专题面板"], ["kuiperBelt", "柯伊伯带", "全部已知海王星外天体，按动力学分类着色"], ["oortCloud", "奥尔特云", "推断范围示意，拉远到 150 AU 外显示"], ["halley", "哈雷彗星", "常显轨道、彗尾与回归年表"]] },
   { title: "动力学", items: [["lagrange", "拉格朗日点与希尔球", "日–行星与地–月 L1–L5，含零速度曲线面板"]] },
   { title: "标注", items: [["orbits", "行星轨迹", "DE440 历史轨迹"], ["labels", "目标名称", ""]] },
   { title: "天球", items: [

@@ -968,3 +968,6 @@
 
 /* 拉格朗日点面板放右侧，可与左侧空间天气面板并存 */
 .solar-lagrange-panel { left: auto; right: 64px; top: 112px; width: 300px; }
+
+/* 小天体带面板：默认右侧；拉格朗日面板也开着时换到左侧 */
+.solar-belts-panel { left: auto; right: 64px; top: 112px; width: 300px; }

@@ -21,7 +21,7 @@ describe("太阳系自由相机", () => {
   it("缩放始终限制在有限距离，不能穿过目标或飞出范围", () => {
     // 默认下限仍是 2000（行星近景）；航天器近景通过 floor 参数放宽到米级
     expect(clampedZoomDistance(1000, -20)).toBe(2000);
-    expect(clampedZoomDistance(50_000_000_000, 20)).toBe(50_000_000_000);
+    expect(clampedZoomDistance(40_000_000_000_000, 20)).toBe(40_000_000_000_000);
     expect(clampedZoomDistance(1_000_000, -0.3)).toBeLessThan(1_000_000);
   });
   it("绕目标旋转、滚轮缩放并在卸载时恢复原控制器", () => {

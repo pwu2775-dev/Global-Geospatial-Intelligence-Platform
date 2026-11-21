@@ -22,6 +22,8 @@ export const SOLAR_STORIES: SolarStory[] = [
   { title: "旅行者 1 号发射", note: "1977 · 大巡游起点", date: "1977-09-05T12:56", target: -31, rate: 86400 },
   { title: "旅行者 1 号飞掠木星", note: "1979 · 距木星中心约 34.8 万公里", date: "1979-03-05T12:05", target: -31, rate: 60 },
   { title: "旅行者 2 号飞掠海王星", note: "1989 · 距海王星中心约 3 万公里", date: "1989-08-25T03:56", target: -32, rate: 60 },
+  { title: "哈雷彗星近日点", note: "1986 · 一个月后乔托号距彗核 596 km 飞过", date: "1986-02-09T11:00", target: 1000001, rate: 86400 },
+  { title: "哈雷彗星远日点", note: "2023 · 海王星轨道外 35 AU 处折返，2061 年回归", date: "2023-12-09T00:00", target: 1000001, rate: 86400 },
   { title: "暗淡蓝点", note: "1990 · 旅行者 1 号回望，距地 40.5 AU", date: "1990-02-14T04:48", target: -31, rate: 86400 },
   { title: "卡西尼号抵达土星", note: "2004 · 入轨 SOI", date: "2004-07-01T03:00", target: 699, rate: 86400 },
   { title: "新视野号飞掠冥王星", note: "2015 · 柯伊伯带之前", date: "2015-07-14T11:49", target: -98, rate: 3600 },
