@@ -67,7 +67,7 @@ export default function FlightSimulator({ navigation }: { navigation: CameraNavi
   }
   const update = (patch: Partial<typeof state.config>) => useFlightStore.setState({ config: { ...state.config, ...patch } });
   return <>
-    {!active && <button className="flight-entry" aria-label="打开模拟飞行" onClick={open} disabled={!viewer || !navigation?.setSuspended} style={{ position: 'absolute', top: 104, right: 16, zIndex: 25, padding: '8px 10px', border: '1px solid var(--border-2)', background: 'var(--bg-1)', color: 'var(--accent-hi)', cursor: 'pointer', display: 'flex', gap: 6, alignItems: 'center' }}><Plane size={16} />模拟飞行</button>}
+    {!active && <button className="flight-entry" aria-label="打开模拟飞行" onClick={open} disabled={!viewer || !navigation?.setSuspended} style={{ position: 'absolute', top: 104, right: 'calc(var(--right-panel-w, 0px) + 16px)', transition: 'right 0.18s ease', zIndex: 25, padding: '8px 10px', border: '1px solid var(--border-2)', background: 'var(--bg-1)', color: 'var(--accent-hi)', cursor: 'pointer', display: 'flex', gap: 6, alignItems: 'center' }}><Plane size={16} />模拟飞行</button>}
     {state.setup && !active && <FloatingPanel title="Cesium 模拟飞行 · 空中 / 跑道出发" ariaLabel="模拟飞行设置" geom={geom} minW={330} onClose={() => useFlightStore.setState({ setup: false })}>{() => <div className="flight-setup">
       <label>模拟预设 <select value={state.config.preset} onChange={e => update({ preset: e.target.value as AircraftPreset })}>{Object.entries(PRESETS).map(([key, p]) => <option value={key} key={key}>{p.name}</option>)}</select></label>
       <p>两种简化固定翼预设，支持空中出发及所选跑道滑跑、起飞、接地；非真实机型性能复刻。</p>

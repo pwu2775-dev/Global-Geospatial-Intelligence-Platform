@@ -1,5 +1,10 @@
 import { Cartesian3, DynamicAtmosphereLightingType, type Viewer } from 'cesium';
 import { nearAtmosphereFor } from './atmosphere';
+/** 相机高度达到该值（约大气层顶）才强制逐像素地面散射；低于它保持 Cesium 默认，避免远处地形变黑。 */
+export const PER_FRAGMENT_MIN_HEIGHT = 100_000;
+/** Cesium 的 globe.nightFadeOutDistance 默认值（米）。 */
+const DEFAULT_NIGHT_FADE_OUT = 1e7;
+
 /** Keep sky, terrain and model/fog scattering in the same lighting regime. */
 export function installScatteringQuality(viewer: Viewer) {
   const { scene } = viewer;
@@ -21,8 +26,11 @@ export function installScatteringQuality(viewer: Viewer) {
   const update = () => {
     const p = nearAtmosphereFor(scene.camera.positionCartographic?.height ?? 0);
     // Cesium selects per-fragment terrain scattering when camera radius exceeds this public distance.
-    // Keep this shader choice stable through zoom; coarse vertex scattering causes wedges.
-    globe.nightFadeOutDistance = globe.ellipsoid.minimumRadius * .99;
+    // 高处（大气层之上）强制走逐像素散射：粗糙的逐顶点散射在整球视角会出现楔形色块。
+    // 但相机在大气层里（飞行模拟 / 低空）时必须保持 Cesium 默认值（走逐顶点路径）：逐像素路径是为相机在大气外设计的，
+    // 在大气内会把几十公里外的地形整片渲染成纯黑（远山背后一片黑，表现为一条平行于地平线的硬边）。
+    const height = scene.camera.positionCartographic?.height ?? 0;
+    globe.nightFadeOutDistance = height >= PER_FRAGMENT_MIN_HEIGHT ? globe.ellipsoid.minimumRadius * .99 : DEFAULT_NIGHT_FADE_OUT;
     for (const target of [sky, globe]) {
       target.atmosphereMieCoefficient = vector(target.atmosphereMieCoefficient, p.mieCoefficient);
       target.atmosphereMieScaleHeight = p.mieScaleHeight; target.atmosphereMieAnisotropy = p.mieAnisotropy;

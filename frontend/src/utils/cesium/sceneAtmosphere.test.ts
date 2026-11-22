@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Cartesian3, DynamicAtmosphereLightingType, Event } from 'cesium';
 import { atmosphereFor, nearAtmosphereFor } from './atmosphere';
-import { installScatteringQuality } from './sceneAtmosphere';
+import { PER_FRAGMENT_MIN_HEIGHT, installScatteringQuality } from './sceneAtmosphere';
 it('cleans near-air haze while retaining approved orbital profiles and continuous height transitions', () => {
   const near = nearAtmosphereFor(3000);
   expect(near.mieCoefficient[0]).toBe(4e-6); expect(near.sky.atmosphereRayleighScaleHeight).toBe(8000);
@@ -21,8 +21,13 @@ it('synchronizes real/display/no-light modes and restores every owned setting', 
   expect(sky.perFragmentAtmosphere).toBe(true); expect(atmosphere.dynamicLighting).toBe(DynamicAtmosphereLightingType.SUNLIGHT);
   globe.dynamicAtmosphereLightingFromSun = false; scene.preRender.raiseEvent(); expect(atmosphere.dynamicLighting).toBe(DynamicAtmosphereLightingType.SCENE_LIGHT);
   globe.enableLighting = false; scene.preRender.raiseEvent(); expect(atmosphere.dynamicLighting).toBe(DynamicAtmosphereLightingType.NONE);
-  expect(globe.nightFadeOutDistance).toBeLessThan(6356752);
+  // 相机在大气层内（3 km）：保持 Cesium 默认，逐像素地面散射会把几十公里外的地形渲染成纯黑
+  expect(globe.nightFadeOutDistance).toBe(10000000);
+  scene.camera.positionCartographic.height = PER_FRAGMENT_MIN_HEIGHT - 1; scene.preRender.raiseEvent(); expect(globe.nightFadeOutDistance).toBe(10000000);
+  // 大气层之上：强制逐像素散射（nightFadeOutDistance 小于地球半径），避免整球视角的楔形色块
+  scene.camera.positionCartographic.height = PER_FRAGMENT_MIN_HEIGHT; scene.preRender.raiseEvent(); expect(globe.nightFadeOutDistance).toBeLessThan(6356752);
   scene.camera.positionCartographic.height = 4000000; scene.preRender.raiseEvent(); expect(globe.nightFadeOutDistance).toBeLessThan(6356752);
+  scene.camera.positionCartographic.height = 1500; scene.preRender.raiseEvent(); expect(globe.nightFadeOutDistance).toBe(10000000);
   expect(scene.fog.renderable).toBe(false);
   for (const h of [710000, 799999, 800001, 1052000]) {
     scene.camera.positionCartographic.height = h; scene.preRender.raiseEvent();

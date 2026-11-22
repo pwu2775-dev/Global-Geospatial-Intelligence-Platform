@@ -60,7 +60,9 @@
 .cesium-navigation {
   position: absolute;
   top: 64px;
-  right: 16px;
+  /* 右侧栏（位置检查器 / 详情）打开时左移避让，与 MapLibre 的右上控件同一套 --right-panel-w */
+  right: calc(var(--right-panel-w, 0px) + 16px);
+  transition: right 0.18s ease;
   z-index: 20;
   display: flex;
   gap: 4px;

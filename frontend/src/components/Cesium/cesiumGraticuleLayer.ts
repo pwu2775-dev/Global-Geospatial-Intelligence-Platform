@@ -7,6 +7,7 @@ import {
   HorizontalOrigin, LabelStyle, PolylineColorAppearance, VerticalOrigin, type Viewer,
 } from "cesium";
 import { graticuleLines, labelFacesCamera } from "../SolarSystem/solarGraticule";
+import { ui } from "../../utils/fonts";
 
 function tag(deg: number, pos: string, neg: string): string {
   if (Math.abs(deg) < 1e-6) return "0°";
@@ -36,12 +37,22 @@ export function installCesiumGraticule(viewer: Viewer, stepDeg: number): () => v
     }),
     attributes: { color },
   }));
-  const primitive = viewer.scene.groundPrimitives.add(new GroundPolylinePrimitive({
-    geometryInstances: instances,
-    appearance: new PolylineColorAppearance({ translucent: true }),
-    // 贴地线几何在异步队列里可能长期 not ready（SwiftShader/后台标签页）；35 条线同步建足够快
-    asynchronous: false,
-  })) as GroundPolylinePrimitive;
+  // 同步（asynchronous: false）的 GroundPolylinePrimitive 要求 Cesium 的地形高度表已初始化，否则渲染循环直接抛
+  // "you must call GroundPolylinePrimitive.initializeTerrainHeights() and wait for the returned promise"，整个地球视图停绘。
+  // 启动时经纬网开关已是打开状态时，这里会早于初始化完成；所以等 promise 再建图元（已初始化时是下一个微任务，几乎无延迟）。
+  let primitive: GroundPolylinePrimitive | null = null;
+  let disposed = false;
+  void GroundPolylinePrimitive.initializeTerrainHeights().then(() => {
+    if (disposed || viewer.isDestroyed()) return;
+    primitive = viewer.scene.groundPrimitives.add(new GroundPolylinePrimitive({
+      geometryInstances: instances,
+      appearance: new PolylineColorAppearance({ translucent: true }),
+      // 贴地线几何在异步队列里可能长期 not ready（SwiftShader/后台标签页）；35 条线同步建足够快
+      asynchronous: false,
+    })) as GroundPolylinePrimitive;
+    viewer.scene.requestRender();
+    requestAnimationFrame(() => { if (!viewer.isDestroyed()) viewer.scene.requestRender(); });
+  }).catch(() => { /* 高度表加载失败时不画经纬网线，标签仍显示 */ });
 
   const ids: string[] = [];
   const labelStep = stepDeg >= 10 ? stepDeg : 30;
@@ -57,7 +68,7 @@ export function installCesiumGraticule(viewer: Viewer, stepDeg: number): () => v
       position: anchor,
       label: {
         text: line.kind === "parallel" ? tag(line.value, "N", "S") : tag(line.value, "E", "W"),
-        font: "11px sans-serif",
+        font: ui("11px"),
         fillColor: Color.WHITE,
         outlineColor: Color.BLACK,
         outlineWidth: 2,
@@ -75,8 +86,9 @@ export function installCesiumGraticule(viewer: Viewer, stepDeg: number): () => v
   render();
   requestAnimationFrame(render);
   return () => {
+    disposed = true;
     if (viewer.isDestroyed()) return;
-    viewer.scene.groundPrimitives.remove(primitive);
+    if (primitive) viewer.scene.groundPrimitives.remove(primitive);
     for (const id of ids) {
       const entity = viewer.entities.getById(id);
       if (entity) viewer.entities.remove(entity);
