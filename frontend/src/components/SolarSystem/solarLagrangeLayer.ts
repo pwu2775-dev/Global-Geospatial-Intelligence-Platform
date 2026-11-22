@@ -14,6 +14,7 @@ import {
 } from "cesium";
 import { SYSTEMS, hillRadius, massRatio, placePoints, type Vec3 } from "./lagrangeMath";
 import { pixelSizeAt } from "./solarFollow";
+import { ui } from "../../utils/fonts";
 
 const OBL = 23.4392911 * Math.PI / 180;
 const NAMES = ["L1", "L2", "L3", "L4", "L5"];
@@ -46,7 +47,7 @@ export function installLagrangeLayer(viewer: Viewer, opt: LagrangeLayerOptions):
       def: s, em, base, mu: massRatio(s.gm1, s.gm2), circle, last: null, sel: null,
       pts: NAMES.map(() => points.add({ position: Cartesian3.ZERO, pixelSize: 4, color: base.withAlpha(0.75), outlineColor: Color.BLACK, outlineWidth: 1, show: false })),
       lbs: NAMES.map((n) => labels.add({
-        position: Cartesian3.ZERO, text: `${s.label} ${n}`, font: "11px sans-serif", fillColor: Color.fromCssColorString("#fde68a"),
+        position: Cartesian3.ZERO, text: `${s.label} ${n}`, font: ui("11px"), fillColor: Color.fromCssColorString("#fde68a"),
         outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, verticalOrigin: VerticalOrigin.BOTTOM,
         pixelOffset: new Cartesian2(6, -6), scaleByDistance: new NearFarScalar(1e3, 1, 1e9, 0.75), show: false,
       })),

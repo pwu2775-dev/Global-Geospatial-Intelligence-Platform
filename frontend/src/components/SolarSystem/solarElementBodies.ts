@@ -11,6 +11,7 @@ import {
 import { follow, newFollow, type FollowState } from "./solarFollow";
 import { elementOrbitAu, elementOrbitLocalAu, elementPositionAu, jdFromMs, meanMotionRadPerDay, type OrbitElements } from "./solarKepler";
 import type { CatalogEntry } from "./solarTypes";
+import { ui } from "../../utils/fonts";
 
 export const SCENE_SCALE = 100_000_000;
 export type ElementKind = "moon" | "dwarf" | "asteroid" | "comet";
@@ -178,7 +179,7 @@ export function installElementBodies(viewer: Viewer, bodies: ElementBody[], opti
       } : undefined,
       point: dot ? undefined : { pixelSize: 4, color },
       label: {
-        text: body.name, font: "11px sans-serif", fillColor: Color.fromCssColorString("#cfd9e6"),
+        text: body.name, font: ui("11px"), fillColor: Color.fromCssColorString("#cfd9e6"),
         outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE,
         pixelOffset: new Cartesian2(10, -9), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,

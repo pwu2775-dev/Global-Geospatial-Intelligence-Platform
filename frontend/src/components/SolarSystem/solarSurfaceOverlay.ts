@@ -9,6 +9,7 @@ import {
 import { SITE_KIND_COLOR, type LandingSite, type SiteBody, type SiteKind } from "./solarLandingSites";
 import { orbiterAt, type OrbiterTrack } from "./solarOrbiters";
 import { axisNorthLabel, axisSouthLabel, type AxisInfo } from "./solarAxis";
+import { ui } from "../../utils/fonts";
 
 export type NameKind = "m" | "c" | "r" | "v" | "t";
 export const NAME_KIND_LABEL: Record<NameKind, string> = { m: "海 · 平原 · 盆地", c: "撞击坑", r: "山脉 · 山峰", v: "峡谷 · 谷地 · 沟槽", t: "高地 · 台地" };
@@ -143,7 +144,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
         id: nameId(i), name: f.name,
         position: Cartesian3.fromDegrees(f.lon, f.lat, 0, ellipsoid),
         label: {
-          text: f.zh || f.name, font: big ? "600 14px sans-serif" : f.zh ? "12px sans-serif" : "italic 11px sans-serif",
+          text: f.zh || f.name, font: big ? ui("600 14px") : f.zh ? ui("12px") : ui("italic 11px"),
           fillColor: Color.fromCssColorString(NAME_KIND_COLOR[f.kind]).withAlpha(big ? 0.95 : 0.88), outlineColor: Color.fromAlpha(Color.BLACK, 0.85), outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
           horizontalOrigin: HorizontalOrigin.CENTER, verticalOrigin: VerticalOrigin.CENTER,
           heightReference: HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -170,7 +171,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
           verticalOrigin: VerticalOrigin.CENTER,
         },
         label: {
-          text: s.zh, font: "600 12px sans-serif", fillColor: Color.fromCssColorString(SITE_KIND_COLOR[s.kind]), outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3,
+          text: s.zh, font: ui("600 12px"), fillColor: Color.fromCssColorString(SITE_KIND_COLOR[s.kind]), outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3,
           style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(16, 0), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER,
           heightReference: HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY,
           distanceDisplayCondition: new DistanceDisplayCondition(0, flagship ? 9e6 : 3.2e6),
@@ -198,7 +199,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
         position: new CallbackPositionProperty(() => update(), false),
         billboard: { image: orbiterIcon(), width: 26, height: 26, disableDepthTestDistance: Number.POSITIVE_INFINITY, verticalOrigin: VerticalOrigin.CENTER },
         label: {
-          text: o.name, font: "600 12px sans-serif", fillColor: Color.fromCssColorString("#ffb454"), outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3,
+          text: o.name, font: ui("600 12px"), fillColor: Color.fromCssColorString("#ffb454"), outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3,
           style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(18, 0), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER,
           disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new DistanceDisplayCondition(0, 2.2e7),
         },
@@ -236,7 +237,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
         id, name: text.split("\n")[0], position: at,
         point: { pixelSize: 7, color, outlineColor: Color.fromAlpha(Color.BLACK, 0.85), outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
         label: {
-          text, font: "600 12px sans-serif", fillColor: color, outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
+          text, font: ui("600 12px"), fillColor: color, outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new Cartesian2(12, up), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER, disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       });

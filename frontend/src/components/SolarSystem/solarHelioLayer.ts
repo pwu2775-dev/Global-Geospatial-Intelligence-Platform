@@ -18,6 +18,7 @@ import { DEFAULT_WIND, dbmDistanceKm, dbmSpeed } from "./helioDbm";
 import { parkerLine } from "./helioParker";
 import { follow, newFollow } from "./solarFollow";
 import type { HelioEvent } from "../../store/spaceWeatherStore";
+import { ui } from "../../utils/fonts";
 
 /** CME 显示到前沿越过 2 AU（覆盖水星到火星；更远处 DBM 的一维近似也越不可靠，且几十个慢 CME 会叠成一团）。 */
 export const MAX_AU = 2;
@@ -139,7 +140,7 @@ export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): Helio
       position: new CallbackProperty(() => { const f = front(); return toScene([d[0] * (f?.au ?? 0), d[1] * (f?.au ?? 0), d[2] * (f?.au ?? 0)]); }, false) as never,
       label: {
         text: new CallbackProperty(() => { const f = front(); return f ? `CME · ${Math.round(f.speed)} km/s` : ""; }, false) as never,
-        font: "11px sans-serif", fillColor: color, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE,
+        font: ui("11px"), fillColor: color, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE,
         pixelOffset: new Cartesian2(0, -14), horizontalOrigin: HorizontalOrigin.CENTER, verticalOrigin: VerticalOrigin.BOTTOM,
         scaleByDistance: new NearFarScalar(S * 0.5, 1, S * 60, 0.6),
       },
@@ -163,7 +164,7 @@ export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): Helio
       polyline: { arcType: ArcType.NONE, positions: [Cartesian3.ZERO, tip], width: strong ? 3 : 2, material: color },
       point: { pixelSize: strong ? 8 : 6, color },
       label: {
-        text: `${e.class ?? "耀斑"} ${e.source_location ?? ""}`, font: "11px sans-serif", fillColor: color, outlineColor: Color.BLACK,
+        text: `${e.class ?? "耀斑"} ${e.source_location ?? ""}`, font: ui("11px"), fillColor: color, outlineColor: Color.BLACK,
         outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, 0), horizontalOrigin: HorizontalOrigin.LEFT,
         scaleByDistance: new NearFarScalar(S * 0.5, 1, S * 60, 0.6),
       },

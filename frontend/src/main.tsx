@@ -5,6 +5,8 @@ import { applySolarShareLink } from "./utils/solarShare";
 // 中文 UI 字体：本地打包的 Noto Sans SC（可变字体，按 unicode-range 分片、用到才加载）。
 // 系统自带的微软雅黑（含 UI 版）在 12–15px 的粗体下有 GDI 式点阵 hinting，笔画被吸附到像素格，看起来方正、有锯齿。
 import "@fontsource-variable/noto-sans-sc";
+// 外观设置里的「衬线」字体：只有选了才会下载对应分片
+import "@fontsource-variable/noto-serif-sc";
 import "./styles/index.css";
 
 // 分享链接带 engine=solar-system 时，启动时直接进入太阳系工作区（view 与 engine 都不持久化）。

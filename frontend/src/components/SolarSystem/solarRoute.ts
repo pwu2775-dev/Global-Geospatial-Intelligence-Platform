@@ -5,6 +5,7 @@
  * 直接用世界坐标会按 float32 取整，贴近时线会偏离航天器。
  */
 import { Cartesian2, Cartesian3, Color, HorizontalOrigin, LabelStyle, Material, Matrix4, PolylineCollection, VerticalOrigin, type Viewer } from "cesium";
+import { ui } from "../../utils/fonts";
 
 export interface MissionRoute { id: number; t0_ms: number; step_ms: number; launch: string; points_au: number[][] }
 
@@ -45,11 +46,11 @@ export function drawMissionRoute(viewer: Viewer, route: MissionRoute, options: R
   // 发射点与预测终点标注
   const launch = viewer.entities.add({
     id: "route-launch", position: pts[0], point: { pixelSize: 6, color: Color.fromCssColorString("#ffd166"), outlineColor: Color.BLACK, outlineWidth: 1 },
-    label: { text: `发射 ${route.launch}`, font: "12px sans-serif", fillColor: Color.fromCssColorString("#ffd166"), outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(10, -10), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER },
+    label: { text: `发射 ${route.launch}`, font: ui("12px"), fillColor: Color.fromCssColorString("#ffd166"), outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(10, -10), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER },
   });
   const end = viewer.entities.add({
     id: "route-end", position: pts[pts.length - 1], point: { pixelSize: 5, color: Color.WHITE.withAlpha(0.8), outlineColor: Color.BLACK, outlineWidth: 1 },
-    label: { text: `预测至 ${endDate}`, font: "12px sans-serif", fillColor: Color.WHITE.withAlpha(0.85), outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(10, 10), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER },
+    label: { text: `预测至 ${endDate}`, font: ui("12px"), fillColor: Color.WHITE.withAlpha(0.85), outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(10, 10), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER },
   });
 
   const onFrame = () => {

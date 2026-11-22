@@ -5,14 +5,21 @@ import { persist } from "zustand/middleware";
 
 export type ThemeMode = "dark" | "light";
 export type FontChoice = "default" | "sans" | "mono" | "serif";
+/** 动效：system = 跟随系统「减少动态效果」；full = 始终开启；reduced = 始终减少。 */
+export type MotionMode = "system" | "full" | "reduced";
 
 export const DEFAULTS = {
   theme: "dark" as ThemeMode,
+  /** 主题跟随系统亮暗（开启后系统切换会自动改 theme）。 */
+  followSystemTheme: false,
   accent: "#44ff88",
   font: "default" as FontChoice,
   zoom: 100,
   modalFx: true,
+  motion: "system" as MotionMode,
 };
+
+export const ZOOM_MIN = 80, ZOOM_MAX = 130, ZOOM_STEP = 5;
 
 export const ACCENT_PRESETS: { name: string; c: string }[] = [
   { name: "磷光绿", c: "#44ff88" },
@@ -23,11 +30,17 @@ export const ACCENT_PRESETS: { name: string; c: string }[] = [
   { name: "紫", c: "#a97bff" },
 ];
 
-export const FONT_LABELS: { id: FontChoice; name: string }[] = [
-  { id: "default", name: "默认" },
-  { id: "sans", name: "无衬线" },
-  { id: "mono", name: "等宽" },
-  { id: "serif", name: "衬线" },
+export const FONT_LABELS: { id: FontChoice; name: string; hint: string }[] = [
+  { id: "default", name: "默认", hint: "Noto Sans SC，圆润无锯齿" },
+  { id: "sans", name: "系统", hint: "西文用系统界面字体，中文仍用 Noto Sans SC" },
+  { id: "mono", name: "等宽", hint: "西文与数字等宽，终端质感" },
+  { id: "serif", name: "衬线", hint: "Noto Serif SC 宋体风格" },
+];
+
+export const MOTION_LABELS: { id: MotionMode; name: string; hint: string }[] = [
+  { id: "system", name: "跟随系统", hint: "系统开了「减少动态效果」时自动减少" },
+  { id: "full", name: "完整", hint: "保留全部过渡与动画" },
+  { id: "reduced", name: "减少", hint: "关闭过渡与动画，只保留必要的状态变化" },
 ];
 
 // 亮色主题：覆盖近黑面板配色为浅色（地图底图仍由用户在「底图」中自选）
@@ -71,12 +84,18 @@ export const LIGHT_VARS: Record<string, string> = {
   "--border-2": "#738093",
 };
 
+// 中文一律先走打包的 Noto 字体：系统的微软雅黑粗体 / 宋体在小字号下有点阵 hinting，笔画方正有锯齿
 export const FONT_VARS: Record<FontChoice, string | null> = {
   default: null,
-  sans: "'PingFang SC','Microsoft YaHei UI','Segoe UI',system-ui,-apple-system,sans-serif",
-  mono: "'Cascadia Code','JetBrains Mono','Consolas','Microsoft YaHei',monospace",
-  serif: "Georgia,'Times New Roman','Songti SC','SimSun',serif",
+  sans: "'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,'Noto Sans SC Variable','PingFang SC','Microsoft YaHei UI',sans-serif",
+  mono: "'Cascadia Code','JetBrains Mono','Consolas','Noto Sans SC Variable','PingFang SC','Microsoft YaHei UI',monospace",
+  serif: "Georgia,'Times New Roman','Noto Serif SC Variable','Songti SC','Source Han Serif SC',serif",
 };
+
+/** 系统当前的亮暗偏好（无 matchMedia 时按暗色）。 */
+export function systemTheme(): ThemeMode {
+  try { return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark"; } catch { return "dark"; }
+}
 
 // 运行时会写入/清除的全部变量（切回默认时统一清空）
 export const MANAGED_VARS = [
@@ -86,11 +105,17 @@ export const MANAGED_VARS = [
 
 interface AppearanceState {
   theme: ThemeMode;
+  followSystemTheme: boolean;
   accent: string;
   font: FontChoice;
   zoom: number;
   modalFx: boolean;
+  motion: MotionMode;
+  /** 手动选亮 / 暗会关闭「跟随系统」。 */
   setTheme: (t: ThemeMode) => void;
+  /** 开启后立即按系统当前亮暗设置 theme；关闭则保持当前 theme。 */
+  setFollowSystemTheme: (v: boolean) => void;
+  setMotion: (m: MotionMode) => void;
   setAccent: (c: string) => void;
   setFont: (f: FontChoice) => void;
   setZoom: (z: number) => void;
@@ -102,7 +127,9 @@ export const useAppearanceStore = create<AppearanceState>()(
   persist(
     (set) => ({
       ...DEFAULTS,
-      setTheme: (theme) => set({ theme }),
+      setTheme: (theme) => set({ theme, followSystemTheme: false }),
+      setFollowSystemTheme: (followSystemTheme) => set(followSystemTheme ? { followSystemTheme, theme: systemTheme() } : { followSystemTheme }),
+      setMotion: (motion) => set({ motion }),
       setAccent: (accent) => set({ accent }),
       setFont: (font) => set({ font }),
       setZoom: (zoom) => set({ zoom }),
@@ -112,3 +139,62 @@ export const useAppearanceStore = create<AppearanceState>()(
     { name: "ggip-appearance" },
   ),
 );
+
+// ── 外观配置的导出 / 导入（JSON，带版本号；导入时逐项校验，非法项丢弃并报告） ─────────────
+
+export interface ExtraAppearanceFlags {
+  globeAtmosphere: boolean; globeStarfield: boolean; globeAdvancedFx: boolean;
+  mapillaryProgressiveDetail: boolean; solarBloom: boolean;
+}
+/** 三维视效 / 街景 / 太阳系泛光的出厂值（与 mapStore、streetviewStore、solarPrefs 的默认一致）。 */
+export const EXTRA_DEFAULTS: ExtraAppearanceFlags = {
+  globeAtmosphere: true, globeStarfield: true, globeAdvancedFx: false, mapillaryProgressiveDetail: true, solarBloom: true,
+};
+
+export interface AppearanceConfig {
+  version: 1;
+  theme: ThemeMode; followSystemTheme: boolean; accent: string; font: FontChoice; zoom: number; modalFx: boolean; motion: MotionMode;
+  extra: ExtraAppearanceFlags;
+}
+
+export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "followSystemTheme" | "accent" | "font" | "zoom" | "modalFx" | "motion">, extra: ExtraAppearanceFlags): AppearanceConfig {
+  return { version: 1, theme: s.theme, followSystemTheme: s.followSystemTheme, accent: s.accent.toLowerCase(), font: s.font, zoom: s.zoom, modalFx: s.modalFx, motion: s.motion, extra };
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+export function parseAppearanceConfig(text: string): { ok: true; config: AppearanceConfig; ignored: string[] } | { ok: false; error: string } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return { ok: false, error: "不是有效的 JSON" }; }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "配置应为 JSON 对象" };
+  const o = raw as Record<string, unknown>;
+  if (o.version !== 1) return { ok: false, error: "不支持的配置版本（应为 version: 1）" };
+  const ignored: string[] = [];
+  const pick = <T,>(key: string, ok: (v: unknown) => boolean, fallback: T): T => {
+    if (o[key] === undefined) return fallback;
+    if (ok(o[key])) return o[key] as T;
+    ignored.push(key); return fallback;
+  };
+  const bool = (v: unknown) => typeof v === "boolean";
+  const extraIn = (o.extra && typeof o.extra === "object" ? o.extra : {}) as Record<string, unknown>;
+  const extra = { ...EXTRA_DEFAULTS };
+  for (const k of Object.keys(EXTRA_DEFAULTS) as (keyof ExtraAppearanceFlags)[]) {
+    if (extraIn[k] === undefined) continue;
+    if (bool(extraIn[k])) extra[k] = extraIn[k] as boolean; else ignored.push(`extra.${k}`);
+  }
+  const zoomRaw = pick<number>("zoom", (v) => typeof v === "number" && Number.isFinite(v), DEFAULTS.zoom);
+  const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(zoomRaw / ZOOM_STEP) * ZOOM_STEP));
+  return {
+    ok: true, ignored,
+    config: {
+      version: 1,
+      theme: pick<ThemeMode>("theme", (v) => v === "dark" || v === "light", DEFAULTS.theme),
+      followSystemTheme: pick<boolean>("followSystemTheme", bool, DEFAULTS.followSystemTheme),
+      accent: pick<string>("accent", (v) => typeof v === "string" && HEX.test(v), DEFAULTS.accent).toLowerCase(),
+      font: pick<FontChoice>("font", (v) => FONT_LABELS.some((f) => f.id === v), DEFAULTS.font),
+      zoom,
+      modalFx: pick<boolean>("modalFx", bool, DEFAULTS.modalFx),
+      motion: pick<MotionMode>("motion", (v) => MOTION_LABELS.some((m) => m.id === v), DEFAULTS.motion),
+      extra,
+    },
+  };
+}

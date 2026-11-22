@@ -13,6 +13,7 @@ import { AU_KM } from "./solarKepler";
 import { hermiteState, inclinationDeg, parseTle, rangeOf, speedOf, tleState, type InertialSample, type StateVector, type TleBody, type Vec3 } from "./solarOrbitalMath";
 import { CRAFT_MODELS, earthSatId, planetOrbiterId, registerEyesModel } from "./solarTextures";
 import { bodyPole } from "./solarRotation";
+import { ui } from "../../utils/fonts";
 
 const UNIT_KM = AU_KM / 100_000_000; // 一个场景单位 = 1.496 km
 export const SAT_KIND_COLOR: Record<string, string> = {
@@ -147,7 +148,7 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
       billboard: dot ? { image: dot, width: sat.kind === "station" ? 12 : 9, height: sat.kind === "station" ? 12 : 9, color, distanceDisplayCondition: new DistanceDisplayCondition(0, reach) } : undefined,
       point: dot ? undefined : { pixelSize: 4, color },
       label: {
-        text: sat.name.replace(/\s*[（(].*$/, ""), font: "11px sans-serif", fillColor: Color.fromCssColorString("#cfd9e6"), outlineColor: Color.BLACK, outlineWidth: 2,
+        text: sat.name.replace(/\s*[（(].*$/, ""), font: ui("11px"), fillColor: Color.fromCssColorString("#cfd9e6"), outlineColor: Color.BLACK, outlineWidth: 2,
         style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(9, -8), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER,
         distanceDisplayCondition: new DistanceDisplayCondition(0, reach * 0.3),
       },
@@ -164,7 +165,7 @@ export function installOrbitalSats(viewer: Viewer, sats: OrbitalSat[], options: 
   const labelCol = viewer.scene.primitives.add(new LabelCollection({ scene: viewer.scene })) as LabelCollection;
   const mark = markCol.add({ position: Cartesian3.ZERO, image: options.selectedMarker, width: 30, height: 30, show: false, disableDepthTestDistance: Number.POSITIVE_INFINITY });
   const markLabel = labelCol.add({
-    position: Cartesian3.ZERO, text: "", font: "600 12px sans-serif", fillColor: Color.WHITE, outlineColor: Color.BLACK, outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
+    position: Cartesian3.ZERO, text: "", font: ui("600 12px"), fillColor: Color.WHITE, outlineColor: Color.BLACK, outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
     pixelOffset: new Cartesian2(20, -10), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER, show: false, disableDepthTestDistance: Number.POSITIVE_INFINITY,
   });
 

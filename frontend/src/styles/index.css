@@ -270,6 +270,13 @@ html, body, #root {
 
 /* Native controls and portal content inherit the same theme as the workspace. */
 button, input, select, textarea { font-family: inherit; }
+
+/* 外观设置里的「减少动效」：统一关闭过渡与动画（时长压到 0.01ms 而不是 none，
+   这样依赖 transitionend / animationend 的收尾逻辑仍会触发）。持续旋转的加载指示保留静态形状。 */
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
 input, select, textarea { accent-color: var(--accent-hi); }
 input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
 :focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }

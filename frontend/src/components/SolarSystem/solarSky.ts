@@ -7,6 +7,7 @@ import {
   Cartesian3, Color, EllipsoidGeometry, GeometryInstance, HorizontalOrigin, LabelCollection, LabelStyle,
   Material, MaterialAppearance, Matrix4, PolylineCollection, Primitive, VerticalOrigin, type Viewer,
 } from "cesium";
+import { ui } from "../../utils/fonts";
 
 export const CONSTELLATION_URL = "/stars/constellations.json?v=1";
 export interface ConstellationData {
@@ -147,7 +148,7 @@ export function installSolarSky(viewer: Viewer, cameraDistance: () => number): S
         }
         const [x, y, z] = raDecToUnit(item.label[0], item.label[1]);
         labels.add({
-          position: new Cartesian3(x * 0.98, y * 0.98, z * 0.98), text: item.zh, font: "500 12px sans-serif",
+          position: new Cartesian3(x * 0.98, y * 0.98, z * 0.98), text: item.zh, font: ui("500 12px"),
           fillColor: labelColor, outlineColor: Color.BLACK.withAlpha(0.6), outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE,
           horizontalOrigin: HorizontalOrigin.CENTER, verticalOrigin: VerticalOrigin.CENTER,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,

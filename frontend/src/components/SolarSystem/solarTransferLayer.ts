@@ -1,5 +1,6 @@
 /** 选中的转移轨道：一条折线 + 出发/到达端点标注（ICRF，AU → 场景单位）。 */
 import { Cartesian2, Cartesian3, Color, LabelStyle, Material, PolylineCollection, type Entity, type Viewer } from "cesium";
+import { ui } from "../../utils/fonts";
 
 export interface TransferControl { set: (t: { points_au: number[][]; label: string } | null) => void; destroy: () => void }
 
@@ -15,7 +16,7 @@ export function installTransferLayer(viewer: Viewer, scale: number): TransferCon
         lines.add({ positions: pts, width: 2, material: Material.fromType("PolylineDash", { color: Color.fromCssColorString("#5dff9a"), dashLength: 14 }) });
         const mk = (p: Cartesian3, text: string) => viewer.entities.add({
           position: p, point: { pixelSize: 7, color: Color.fromCssColorString("#5dff9a") },
-          label: { text, font: "11px sans-serif", fillColor: Color.fromCssColorString("#5dff9a"), outlineColor: Color.BLACK, outlineWidth: 2,
+          label: { text, font: ui("11px"), fillColor: Color.fromCssColorString("#5dff9a"), outlineColor: Color.BLACK, outlineWidth: 2,
             style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(10, -10) },
         });
         ends = [mk(pts[0], `出发 · ${t.label}`), mk(pts[pts.length - 1], "到达")];

@@ -43,6 +43,7 @@ import AtmosphereQA from './AtmosphereQA';
 import { useMapStore } from "../../store/mapStore";
 import { cesiumImageryFor, nearImageryAlpha } from "../../utils/cesium/imagery";
 import { lightDirection } from "../../utils/cesium/look";
+import { installCjkFontSync } from "../../utils/fonts";
 import { cesiumToMaplibre, cesiumViewport, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
 
 declare global {
@@ -169,7 +170,9 @@ export default function CesiumWorkspace() {
 
     window.__ggipCesium = v;
     setViewer(v);
+    const stopFontSync = installCjkFontSync(v);   // 标签中文字形与网页字体一致（utils/fonts.ts）
     return () => {
+      stopFontSync();
       setViewer(null); // Provider 先置 null，图层组件先卸载资源
       setNavigation(null);
       removeChanged();

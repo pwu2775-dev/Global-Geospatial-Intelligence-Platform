@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { themeAccent } from "../utils/themeContrast";
 import {
-  useAppearanceStore, LIGHT_VARS, FONT_VARS, MANAGED_VARS,
+  useAppearanceStore, LIGHT_VARS, FONT_VARS, MANAGED_VARS, systemTheme,
 } from "../store/appearanceStore";
 
 function hexToRgba(hex: string, a: number): string {
@@ -19,6 +19,34 @@ export function useApplyAppearance() {
   const accent = useAppearanceStore((s) => s.accent);
   const font = useAppearanceStore((s) => s.font);
   const zoom = useAppearanceStore((s) => s.zoom);
+  const follow = useAppearanceStore((s) => s.followSystemTheme);
+  const motion = useAppearanceStore((s) => s.motion);
+
+  // 主题跟随系统：开启时立即对齐一次，之后系统亮暗变化自动同步（直接 setState，不走 setTheme，免得把「跟随」关掉）
+  useEffect(() => {
+    if (!follow) return;
+    const sync = () => {
+      const t = systemTheme();
+      if (useAppearanceStore.getState().theme !== t) useAppearanceStore.setState({ theme: t });
+    };
+    sync();
+    const mq = window.matchMedia?.("(prefers-color-scheme: light)");
+    mq?.addEventListener?.("change", sync);
+    return () => mq?.removeEventListener?.("change", sync);
+  }, [follow]);
+
+  // 动效：data-motion="reduced" 时由 index.css 统一关掉过渡与动画
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const apply = () => {
+      const reduced = motion === "reduced" || (motion === "system" && !!mq?.matches);
+      document.documentElement.dataset.motion = reduced ? "reduced" : "full";
+    };
+    apply();
+    if (motion !== "system") return;
+    mq?.addEventListener?.("change", apply);
+    return () => mq?.removeEventListener?.("change", apply);
+  }, [motion]);
 
   useEffect(() => {
     const st = document.documentElement.style;

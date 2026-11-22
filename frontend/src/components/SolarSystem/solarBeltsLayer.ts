@@ -16,6 +16,7 @@ import { installHaze } from "./solarBeltHaze";
 import { raDecToUnit } from "./solarSky";
 import { elementOrbitAu, elementPositionAu, type OrbitElements } from "./solarKepler";
 import { HALLEY_EVENTS, tailVector } from "./halleyMath";
+import { ui } from "../../utils/fonts";
 
 export interface BeltsData { asteroids: Float32Array; tnos: Float32Array }
 export interface BeltsVisibility { asteroids: boolean; kuiper: boolean; oort: boolean; halley: boolean }
@@ -61,7 +62,7 @@ export function installBeltsLayer(viewer: Viewer, opt: { scale: number; jd: () =
     }) });
     entities.push({ group, e: viewer.entities.add({
       position: new Cartesian3(0, -au * S * ECL_Y[1], -au * S * ECL_Y[2]),
-      label: { text: label, font: "11px sans-serif", fillColor: color, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE,
+      label: { text: label, font: ui("11px"), fillColor: color, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE,
         verticalOrigin: VerticalOrigin.TOP, pixelOffset: new Cartesian2(0, 4),
         // 拉远后小圆的标注会全部挤到太阳上：相机离标注超过圆半径约 60 倍就不画
         distanceDisplayCondition: new DistanceDisplayCondition(0, au * S * 60) },
@@ -78,7 +79,7 @@ export function installBeltsLayer(viewer: Viewer, opt: { scale: number; jd: () =
   entities.push({ group: "oort", e: viewer.entities.add({
     position: new Cartesian3(px[0] * OORT.proxima * S, px[1] * OORT.proxima * S, px[2] * OORT.proxima * S),
     point: { pixelSize: 6, color: Color.fromCssColorString("#fca5a5") },
-    label: { text: "比邻星 4.25 光年（26.9 万 AU）", font: "11px sans-serif", fillColor: Color.fromCssColorString("#fca5a5"), outlineColor: Color.BLACK,
+    label: { text: "比邻星 4.25 光年（26.9 万 AU）", font: ui("11px"), fillColor: Color.fromCssColorString("#fca5a5"), outlineColor: Color.BLACK,
       outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, -8) },
   }) });
 
@@ -93,7 +94,7 @@ export function installBeltsLayer(viewer: Viewer, opt: { scale: number; jd: () =
   const hLabels = viewer.scene.primitives.add(new LabelCollection()) as LabelCollection;
   const hLines = viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection;
   const hDot = hPoints.add({ position: Cartesian3.ZERO, pixelSize: 6, color: hc, outlineColor: Color.WHITE, outlineWidth: 1, show: false });
-  const hText = hLabels.add({ position: Cartesian3.ZERO, text: "", font: "12px sans-serif", fillColor: hc, outlineColor: Color.BLACK, outlineWidth: 2,
+  const hText = hLabels.add({ position: Cartesian3.ZERO, text: "", font: ui("12px"), fillColor: hc, outlineColor: Color.BLACK, outlineWidth: 2,
     style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(10, -10), distanceDisplayCondition: new DistanceDisplayCondition(0, 2500 * S), show: false });
   const hTail = hLines.add({ positions: [Cartesian3.ZERO, Cartesian3.UNIT_X], width: 3, show: false,
     material: Material.fromType("Color", { color: Color.fromCssColorString("#e0f2fe").withAlpha(0.6) }) });
@@ -114,9 +115,9 @@ export function installBeltsLayer(viewer: Viewer, opt: { scale: number; jd: () =
     hTail.show = !!t;
     if (t) hTail.positions = [pos, new Cartesian3((p[0] + t[0]) * S, (p[1] + t[1]) * S, (p[2] + t[2]) * S)];
   };
-  const hPeri = viewer.entities.add({ label: { text: `近日点 0.57 AU（${fmtD(HALLEY_EVENTS.lastPerihelion)} · 下次 ${fmtD(HALLEY_EVENTS.nextPerihelion)}）`, font: "11px sans-serif",
+  const hPeri = viewer.entities.add({ label: { text: `近日点 0.57 AU（${fmtD(HALLEY_EVENTS.lastPerihelion)} · 下次 ${fmtD(HALLEY_EVENTS.nextPerihelion)}）`, font: ui("11px"),
     fillColor: hc, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, 10), distanceDisplayCondition: new DistanceDisplayCondition(0, 2500 * S) }, point: { pixelSize: 4, color: hc } });
-  const hAph = viewer.entities.add({ label: { text: `远日点 35 AU（${fmtD(HALLEY_EVENTS.aphelion)} 已过，正在返回）`, font: "11px sans-serif",
+  const hAph = viewer.entities.add({ label: { text: `远日点 35 AU（${fmtD(HALLEY_EVENTS.aphelion)} 已过，正在返回）`, font: ui("11px"),
     fillColor: hc, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, 10), distanceDisplayCondition: new DistanceDisplayCondition(0, 2500 * S) }, point: { pixelSize: 4, color: hc } });
   hEntities.push(hOrbit, hPeri, hAph);
   const setHalley = (el: OrbitElements | null) => {

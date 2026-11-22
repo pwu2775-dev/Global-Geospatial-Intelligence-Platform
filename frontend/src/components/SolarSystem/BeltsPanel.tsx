@@ -10,6 +10,7 @@ import type { BeltsDecoded } from "./useBelts";
 import type { BeltsVisibility } from "./solarBeltsLayer";
 import { APPARITIONS, HALLEY_EVENTS, meteorDates } from "./halleyMath";
 import { elementPositionAu, jdFromMs, type OrbitElements } from "./solarKepler";
+import { ui, useFontsVersion } from "../../utils/fonts";
 
 type Tab = "asteroids" | "kuiper" | "oort" | "halley";
 const W = 268, H = 170;
@@ -17,14 +18,15 @@ const nf = (v: number) => v.toLocaleString("zh-CN");
 
 function useCanvas(draw: (ctx: CanvasRenderingContext2D) => void, deps: unknown[], h = H) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const fontsVersion = useFontsVersion();   // 网页字体分片加载完成后重画（canvas 字形画一次就固化）
   useEffect(() => {
     const cv = ref.current; if (!cv) return;
     const dpr = window.devicePixelRatio || 1;
     cv.width = W * dpr; cv.height = h * dpr;
     const ctx = cv.getContext("2d")!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, h); ctx.font = "9px sans-serif";
+    ctx.clearRect(0, 0, W, h); ctx.font = ui("9px");
     draw(ctx);
-  }, deps);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...deps, fontsVersion]);   // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={ref} style={{ width: W, height: h, display: "block", margin: "4px auto" }} />;
 }
 

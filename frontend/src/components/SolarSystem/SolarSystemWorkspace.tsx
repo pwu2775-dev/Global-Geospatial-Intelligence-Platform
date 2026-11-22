@@ -67,6 +67,7 @@ import { DEFAULT_LAYERS, SolarLayersPanel, SolarMeasure, SolarSearch, type Solar
 import { programmaticRockTexture } from "./solarTextures";
 import { AU_KM, type OrbitElements } from "./solarKepler";
 import { ConstantProperty, DirectionalLight, DistanceDisplayCondition } from "cesium";
+import { ui, installCjkFontSync } from "../../utils/fonts";
 
 const SURFACE_CLEARANCE_M = 30;
 const SCALE = 100_000_000;
@@ -361,6 +362,8 @@ useEffect(() => {
    bloomCtl.current = installSolarBloom(v, mode === "space" && bloomRef.current);
    // 仅开发环境：给浏览器里的性能测量留个句柄
    if (import.meta.env.DEV) (window as unknown as { __solarViewer?: unknown }).__solarViewer = v;
+   // Cesium 标签的中文字形：网页字体分片就绪后重绘一次（见 utils/fonts.ts）
+   const stopFontSync = installCjkFontSync(v);
    let nav: ReturnType<typeof installSolarNavigation> | null = null;
    let surfaceDispose: (() => void) | null = null;
    if (mode === "space") {
@@ -470,7 +473,7 @@ useEffect(() => {
        setSurfaceView(null);
      };
    }
-   return () => {removeRenderError();window.removeEventListener("resize",updateResolution);surfaceDispose?.();skyCtl.current?.dispose();skyCtl.current=null;nav?.dispose();navigation.current=null;bloomCtl.current?.dispose();bloomCtl.current=null;removeStars();view.current=null;if(!v.isDestroyed())v.destroy();};
+   return () => {stopFontSync();removeRenderError();window.removeEventListener("resize",updateResolution);surfaceDispose?.();skyCtl.current?.dispose();skyCtl.current=null;nav?.dispose();navigation.current=null;bloomCtl.current?.dispose();bloomCtl.current=null;removeStars();view.current=null;if(!v.isDestroyed())v.destroy();};
  }, [mode]);
  useEffect(() => {
    const v = view.current;
@@ -552,7 +555,7 @@ useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || v.entities.getById("sun"))return;
   const glow = sunGlowUrl();
   if (glow) v.entities.add({id:"sun-halo",position:Cartesian3.ZERO,billboard:{image:glow,width:120,height:120,color:Color.WHITE,disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:LABEL_DEPTH}});
-  v.entities.add({id:"sun",name:"太阳",position:Cartesian3.ZERO,point:{pixelSize:13,color:Color.fromCssColorString("#fff4d2"),scaleByDistance:LABEL_DEPTH},label:{text:"太阳",fillColor:Color.WHITE,outlineColor:Color.BLACK,outlineWidth:2,style:LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cartesian2(0,-40),horizontalOrigin:HorizontalOrigin.CENTER,font:"12px sans-serif",scaleByDistance:LABEL_DEPTH,translucencyByDistance:LABEL_FADE}});
+  v.entities.add({id:"sun",name:"太阳",position:Cartesian3.ZERO,point:{pixelSize:13,color:Color.fromCssColorString("#fff4d2"),scaleByDistance:LABEL_DEPTH},label:{text:"太阳",fillColor:Color.WHITE,outlineColor:Color.BLACK,outlineWidth:2,style:LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cartesian2(0,-40),horizontalOrigin:HorizontalOrigin.CENTER,font:ui("12px"),scaleByDistance:LABEL_DEPTH,translucencyByDistance:LABEL_FADE}});
  }, [mode]);
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;
@@ -714,7 +717,7 @@ useEffect(() => {
    if (existing) {
      if (existing.billboard) {(existing.billboard.image as ConstantProperty).setValue(marker);(existing.billboard.width as ConstantProperty).setValue(size);(existing.billboard.height as ConstantProperty).setValue(size);}
      (existing.label?.fillColor as ConstantProperty)?.setValue(Color.fromCssColorString(active ? "#ffffff" : "#e7eef6"));
-     (existing.label?.font as ConstantProperty)?.setValue(active ? "600 13px sans-serif" : "12px sans-serif");
+     (existing.label?.font as ConstantProperty)?.setValue(active ? ui("600 13px") : ui("12px"));
      continue;
    }
    // 内太阳系的航天器（帕克、韦布、贝皮可伦坡…）在全景里会和内行星叠成一团：拉近到约 14 AU 内才显示。
@@ -739,7 +742,7 @@ useEffect(() => {
       const sunWin = SceneTransforms.worldToWindowCoordinates(v.scene, Cartesian3.ZERO, scratchSun);
       const place = bodyWin && sunWin ? solarLabelOffset(b.id, bodyWin.x, bodyWin.y, sunWin.x, sunWin.y) : {x:16,y:-8};
       return new Cartesian2(place.x, place.y);
-    }, false),font: active ? "600 13px sans-serif" : "12px sans-serif",horizontalOrigin:HorizontalOrigin.CENTER,verticalOrigin:VerticalOrigin.CENTER,scaleByDistance:LABEL_DEPTH,translucencyByDistance:LABEL_FADE,disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:markerRange}});
+    }, false),font: active ? ui("600 13px") : ui("12px"),horizontalOrigin:HorizontalOrigin.CENTER,verticalOrigin:VerticalOrigin.CENTER,scaleByDistance:LABEL_DEPTH,translucencyByDistance:LABEL_FADE,disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:markerRange}});
   }
  }, [snapshot,craft,smallBody,mode,selected]);
  useEffect(()=>{

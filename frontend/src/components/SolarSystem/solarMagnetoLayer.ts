@@ -14,6 +14,7 @@ import {
   GEO_RE, RE_KM, bowShockR, dipoleAxisIcrf, dipoleFieldLine, shueR, type MagnetoState,
 } from "../../utils/magnetosphere";
 import { AU_KM } from "./helioCoords";
+import { ui } from "../../utils/fonts";
 
 const D2R = Math.PI / 180;
 const ECL_POLE: [number, number, number] = [0, -Math.sin(23.4392911 * D2R), Math.cos(23.4392911 * D2R)];
@@ -63,7 +64,7 @@ export function installMagnetoLayer(viewer: Viewer, opt: MagnetoLayerOptions): M
     show: new CallbackProperty(() => visible && !!state?.r0, false) as never,
     label: {
       text: new CallbackProperty(() => (state?.r0 ? `磁层顶 ${state.r0.toFixed(1)} Re${state.geoExposed ? " · 已压入 GEO" : ""}` : ""), false) as never,
-      font: "11px sans-serif", fillColor: Color.fromCssColorString("#67e8f9"), outlineColor: Color.BLACK, outlineWidth: 2,
+      font: ui("11px"), fillColor: Color.fromCssColorString("#67e8f9"), outlineColor: Color.BLACK, outlineWidth: 2,
       style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, -8), distanceDisplayCondition: far,
       scaleByDistance: new NearFarScalar(reScene * 20, 1, reScene * 600, 0.6),
     },

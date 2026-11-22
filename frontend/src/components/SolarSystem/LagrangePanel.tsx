@@ -8,6 +8,7 @@ import { contourSegments } from "./dynamicsMath";
 import {
   ROUTH_MU, SYSTEMS, collinearPoints, jacobi, jacobiGrid, lagrangePoints, massRatio, placePoints, systemStats, type Vec3,
 } from "./lagrangeMath";
+import { ui, useFontsVersion } from "../../utils/fonts";
 
 const AU_KM = 149_597_870.7;
 /** 场景里驻留在日地 L1 / L2 的航天器（Horizons 编号）。 */
@@ -22,6 +23,7 @@ const sci = (v: number) => { const e = Math.floor(Math.log10(v)); return `${(v /
 
 function ZeroVelocityChart({ mu, near }: { mu: number; near: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const fontsVersion = useFontsVersion();
   const W = 260;
   useEffect(() => {
     const cv = ref.current; if (!cv) return;
@@ -47,12 +49,12 @@ function ZeroVelocityChart({ mu, near }: { mu: number; near: boolean }) {
     const toPx = (x: number, y: number): [number, number] => [((x - cx + half) / (2 * half)) * W, W - ((y + half) / (2 * half)) * W];
     const dot = (x: number, y: number, r: number, c: string) => { const [a, b] = toPx(x, y); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill(); };
     dot(-mu, 0, 4, "#fbbf24"); dot(1 - mu, 0, 3, "#60a5fa");
-    ctx.font = "10px sans-serif";
+    ctx.font = ui("10px");
     pts.forEach(([x, y], i) => {
       const [a, b] = toPx(x, y); if (a < -5 || a > W + 5 || b < -5 || b > W + 5) return;
       ctx.fillStyle = "#f8fafc"; ctx.fillRect(a - 2, b - 2, 4, 4); ctx.fillText(`L${i + 1}`, a + 4, b - 4);
     });
-  }, [mu, near]);
+  }, [mu, near, fontsVersion]);
   return <canvas ref={ref} style={{ width: W, height: W, display: "block", margin: "4px auto", borderRadius: 4 }} aria-label="零速度曲线" />;
 }
 

@@ -4,6 +4,7 @@
  * 数字只画在朝向相机的那一面，避免背面标记透出球体。
  */
 import { ArcType, CallbackProperty, Cartesian2, Cartesian3, Color, Ellipsoid, HeightReference, HorizontalOrigin, LabelStyle, VerticalOrigin, type Viewer } from "cesium";
+import { ui } from "../../utils/fonts";
 
 export const GRATICULE_STEPS = [30, 15, 10, 5, 1] as const;
 
@@ -75,7 +76,7 @@ export function installSurfaceGraticule(viewer: Viewer, stepDeg: number, idPrefi
       },
       label: labeled && anchor ? {
         text: line.kind === "parallel" ? tag(line.value, "N", "S") : tag(line.value, "E", "W"),
-        font: "11px sans-serif",
+        font: ui("11px"),
         fillColor: Color.WHITE,
         outlineColor: Color.BLACK,
         outlineWidth: 2,

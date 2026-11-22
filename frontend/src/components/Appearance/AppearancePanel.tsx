@@ -1,33 +1,84 @@
-/** 外观设置面板：主题 / 强调色 / 字体 / 界面缩放，并可一键恢复默认。 */
+/**
+ * 外观设置面板：主题（含跟随系统）/ 强调色（含可读性提示）/ 字体（带实际预览）/ 界面缩放 / 动效 / 三维视效 /
+ * 街景 / 太阳系泛光，以及配置的导出导入与一键恢复默认。
+ */
 
-import { useEffect, useRef, useState } from "react";
-import { useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, DEFAULTS, type ThemeMode } from "../../store/appearanceStore";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, MOTION_LABELS, DEFAULTS, EXTRA_DEFAULTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
+  buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MotionMode,
+} from "../../store/appearanceStore";
 import { useMapStore } from "../../store/mapStore";
 import { useStreetviewStore } from "../../store/streetviewStore";
+import { accentAdjusted, themeAccent } from "../../utils/themeContrast";
 
-function FxRow({ label, desc, on, onChange }: { label: string; desc: string; on: boolean; onChange: (v: boolean) => void }) {
+const SOLAR_BLOOM_KEY = "ggip-solar-bloom";
+const readSolarBloom = (): boolean => {
+  try { const v = window.localStorage.getItem(SOLAR_BLOOM_KEY); return v === null ? EXTRA_DEFAULTS.solarBloom : JSON.parse(v) === true; } catch { return EXTRA_DEFAULTS.solarBloom; }
+};
+const writeSolarBloom = (v: boolean) => { try { window.localStorage.setItem(SOLAR_BLOOM_KEY, JSON.stringify(v)); } catch { /* 隐私模式等 */ } };
+
+const hint: React.CSSProperties = { fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 };
+
+/** 开关：无障碍语义（role=switch），颜色跟随强调色。 */
+function Switch({ label, desc, on, onChange }: { label: string; desc?: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
-      <div>
-        <div style={{ fontSize: 11, color: "var(--text-1)" }}>{label}</div>
-        <div style={{ fontSize: 9, color: "var(--text-3)" }}>{desc}</div>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 9 }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 12, color: "var(--text-1)", fontWeight: 600 }}>{label}</div>
+        {desc && <div style={hint}>{desc}</div>}
       </div>
-      <button onClick={() => onChange(!on)} title={on ? "点击关闭" : "点击开启"} style={{
-        flexShrink: 0, width: 34, height: 18, borderRadius: 9, cursor: "pointer", position: "relative",
-        border: `1px solid ${on ? "var(--live)" : "var(--border-2)"}`,
-        background: on ? "rgba(40,200,120,0.25)" : "var(--bg-2)",
+      <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} title={on ? "点击关闭" : "点击开启"} style={{
+        flexShrink: 0, width: 36, height: 20, borderRadius: 10, cursor: "pointer", position: "relative",
+        border: `1px solid ${on ? "var(--accent-hi)" : "var(--border-2)"}`,
+        background: on ? "var(--accent-dim)" : "var(--bg-2)",
       }}>
         <span style={{
-          position: "absolute", top: 1.5, left: on ? 17 : 2, width: 13, height: 13,
-          borderRadius: "50%", background: on ? "var(--live)" : "var(--text-3)", transition: "left 0.12s",
+          position: "absolute", top: 2, left: on ? 18 : 2, width: 14, height: 14,
+          borderRadius: "50%", background: on ? "var(--accent-hi)" : "var(--text-3)", transition: "left 0.12s",
         }} />
       </button>
     </div>
   );
 }
 
+/** 单选按钮组（分段）。 */
+function Segmented<T extends string>({ label, value, options, onChange, columns }: {
+  label: string; value: T | null; columns?: number;
+  options: { id: T; name: string; sub?: string; style?: React.CSSProperties }[]; onChange: (id: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} style={{ display: "grid", gridTemplateColumns: `repeat(${columns ?? options.length}, 1fr)`, gap: 1 }}>
+      {options.map((o) => {
+        const active = value === o.id;
+        return (
+          <button key={o.id} role="radio" aria-checked={active} onClick={() => onChange(o.id)} style={{
+            padding: o.sub ? "8px 6px" : "7px 4px", cursor: "pointer", fontSize: 12,
+            border: `1px solid ${active ? "var(--accent-hi)" : "var(--border-2)"}`,
+            background: active ? "var(--accent-dim)" : "transparent",
+            color: active ? "var(--accent-hi)" : "var(--text-2)", fontWeight: active ? 700 : 400,
+            display: "flex", flexDirection: "column", alignItems: "center", gap: 2, ...o.style,
+          }}>
+            <span>{o.name}</span>
+            {o.sub && <span style={{ fontSize: 9, fontWeight: 400, color: active ? "var(--accent-hi)" : "var(--text-3)" }}>{o.sub}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// 字体预览用的实际字体栈（与 FONT_VARS 一致；默认项用 CSS 变量，随全局 --font-cn 变化）
+const FONT_PREVIEW: Record<string, string> = {
+  default: "var(--font-cn), sans-serif",
+  sans: "'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,'Noto Sans SC Variable','PingFang SC','Microsoft YaHei UI',sans-serif",
+  mono: "'Cascadia Code','JetBrains Mono','Consolas','Noto Sans SC Variable','PingFang SC','Microsoft YaHei UI',monospace",
+  serif: "Georgia,'Times New Roman','Noto Serif SC Variable','Songti SC','Source Han Serif SC',serif",
+};
+
 export default function AppearancePanel() {
-  const { theme, accent, font, zoom, modalFx, setTheme, setAccent, setFont, setZoom, setModalFx, reset } = useAppearanceStore();
+  const { theme, followSystemTheme, accent, font, zoom, modalFx, motion,
+    setTheme, setFollowSystemTheme, setAccent, setFont, setZoom, setModalFx, setMotion } = useAppearanceStore();
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
   const advancedFx = useMapStore((s) => s.globeAdvancedFx);
@@ -36,50 +87,63 @@ export default function AppearancePanel() {
   const setGlobeAdvancedFx = useMapStore((s) => s.setGlobeAdvancedFx);
   const mapillaryProgressiveDetail = useStreetviewStore((s) => s.progressiveDetail);
   const setMapillaryProgressiveDetail = useStreetviewStore((s) => s.setProgressiveDetail);
+  const [solarBloom, setSolarBloomState] = useState(readSolarBloom);
+  const setSolarBloom = (v: boolean) => { setSolarBloomState(v); writeSolarBloom(v); };
   const [showPicker, setShowPicker] = useState(false);
+  const [showBackup, setShowBackup] = useState(false);
 
-  const isDefault = theme === DEFAULTS.theme && accent.toLowerCase() === DEFAULTS.accent
-    && font === DEFAULTS.font && zoom === DEFAULTS.zoom && modalFx === DEFAULTS.modalFx;
+  const extra: ExtraAppearanceFlags = {
+    globeAtmosphere: atmosphere, globeStarfield: starfield, globeAdvancedFx: advancedFx,
+    mapillaryProgressiveDetail, solarBloom,
+  };
+  const applyExtra = (e: ExtraAppearanceFlags) => {
+    setGlobeAtmosphere(e.globeAtmosphere); setGlobeStarfield(e.globeStarfield); setGlobeAdvancedFx(e.globeAdvancedFx);
+    setMapillaryProgressiveDetail(e.mapillaryProgressiveDetail); setSolarBloom(e.solarBloom);
+  };
+  const applyConfig = (c: AppearanceConfig) => {
+    // 先设主题再设「跟随系统」：setTheme 会把跟随关掉，所以顺序不能反
+    setTheme(c.theme); if (c.followSystemTheme) setFollowSystemTheme(true);
+    setAccent(c.accent); setFont(c.font); setZoom(c.zoom); setModalFx(c.modalFx); setMotion(c.motion);
+    applyExtra(c.extra);
+  };
+
+  const isDefault = theme === DEFAULTS.theme && followSystemTheme === DEFAULTS.followSystemTheme
+    && accent.toLowerCase() === DEFAULTS.accent && font === DEFAULTS.font && zoom === DEFAULTS.zoom
+    && modalFx === DEFAULTS.modalFx && motion === DEFAULTS.motion
+    && (Object.keys(EXTRA_DEFAULTS) as (keyof ExtraAppearanceFlags)[]).every((k) => extra[k] === EXTRA_DEFAULTS[k]);
+  const resetAll = () => {
+    setTheme(DEFAULTS.theme); setAccent(DEFAULTS.accent); setFont(DEFAULTS.font); setZoom(DEFAULTS.zoom);
+    setModalFx(DEFAULTS.modalFx); setMotion(DEFAULTS.motion); applyExtra(EXTRA_DEFAULTS);
+  };
+
+  const shownAccent = themeAccent(accent, theme);
+  const adjusted = accentAdjusted(accent, theme);
+  const fontHint = FONT_LABELS.find((f) => f.id === font)?.hint ?? "";
 
   return (
     <div style={{ fontSize: 12 }}>
-      {/* 三维视效（球面投影） */}
-      <div className="section-label">三维视效（三维地球）</div>
-      <FxRow label="大气辉光" desc="球缘蓝色渐晕与近地平线雾" on={atmosphere} onChange={setGlobeAtmosphere} />
-      <FxRow label="星空" desc="随视角旋转的天球星点" on={starfield} onChange={setGlobeStarfield} />
-      <FxRow label="高级视觉效果" desc="更密星空+银河带+闪烁、更细腻大气渐变、晨昏线暮光渐变带" on={advancedFx} onChange={setGlobeAdvancedFx} />
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
-        高级视觉效果依赖大气辉光/星空/晨昏线三项开关分别生效；晨昏线（夜半球变暗）
-        请在 图层 → 环境天象 → 晨昏线 中开关。星点更密、持续闪烁重绘对低配设备有一定开销。
-      </div>
-
       {/* 主题 */}
       <div className="section-label">主题</div>
-      <div style={{ display: "flex", gap: 1, marginBottom: 16 }}>
-        {([["dark", "暗色", "近黑·情报终端"], ["light", "亮色", "浅色·日间"]] as [ThemeMode, string, string][]).map(([id, name, desc]) => {
-          const active = theme === id;
-          return (
-            <button key={id} onClick={() => setTheme(id)} style={{
-              flex: 1, padding: "8px 8px", cursor: "pointer",
-              border: `1px solid ${active ? "var(--accent-hi)" : "var(--border-2)"}`,
-              background: active ? "var(--accent-dim)" : "transparent",
-              color: active ? "var(--accent-hi)" : "var(--text-2)", fontWeight: active ? 700 : 400,
-              display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
-            }}>
-              <span>{name}</span>
-              <span style={{ fontSize: 8, color: active ? "var(--accent-hi)" : "var(--text-3)" }}>{desc}</span>
-            </button>
-          );
-        })}
+      <div style={{ marginBottom: 6 }}>
+        <Segmented label="主题" value={followSystemTheme ? "system" : theme} columns={3}
+          options={[
+            { id: "dark", name: "暗色", sub: "近黑·情报终端" },
+            { id: "light", name: "亮色", sub: "浅色·日间" },
+            { id: "system", name: "跟随系统", sub: "随系统亮暗自动切换" },
+          ]}
+          onChange={(id) => (id === "system" ? setFollowSystemTheme(true) : setTheme(id))} />
+      </div>
+      <div style={{ ...hint, marginBottom: 16 }}>
+        {followSystemTheme ? "已开启跟随：系统在亮色 / 暗色之间切换时，界面会自动同步。" : "地图底图仍由「底图」单独选择，不随主题变化。"}
       </div>
 
       {/* 强调色 */}
       <div className="section-label">强调色</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }} role="radiogroup" aria-label="强调色">
         {ACCENT_PRESETS.map((p) => {
           const active = accent.toLowerCase() === p.c.toLowerCase();
           return (
-            <button key={p.c} onClick={() => setAccent(p.c)} title={p.name} style={{
+            <button key={p.c} role="radio" aria-checked={active} aria-label={p.name} onClick={() => setAccent(p.c)} title={p.name} style={{
               width: 26, height: 26, cursor: "pointer", borderRadius: "50%",
               background: p.c, border: `2px solid ${active ? "var(--text-1)" : "transparent"}`,
               boxShadow: active ? `0 0 0 2px ${p.c}` : "none",
@@ -87,7 +151,7 @@ export default function AppearancePanel() {
           );
         })}
         {/* 自定义颜色（页面内置色盘） */}
-        <button onClick={() => setShowPicker((o) => !o)} title="自定义颜色" style={{
+        <button onClick={() => setShowPicker((o) => !o)} title="自定义颜色" aria-label="自定义颜色" aria-expanded={showPicker} style={{
           width: 26, height: 26, cursor: "pointer", borderRadius: "50%",
           border: `1px dashed ${showPicker ? "var(--accent-hi)" : "var(--border-strong)"}`,
           background: "transparent", display: "flex", alignItems: "center", justifyContent: "center",
@@ -95,26 +159,25 @@ export default function AppearancePanel() {
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke={showPicker ? "var(--accent-hi)" : "var(--text-2)"} strokeWidth="1.4"><path d="M8 3 V13 M3 8 H13" /></svg>
         </button>
       </div>
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: showPicker ? 8 : 16 }}>
+      <div style={{ ...hint, marginBottom: showPicker ? 8 : 16 }}>
         当前 <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{accent.toUpperCase()}</span>
+        {adjusted && (
+          <span> · 在{theme === "dark" ? "暗色" : "亮色"}背景上对比度偏低，界面中显示为
+            <span style={{ fontFamily: "var(--font-mono)", color: shownAccent }}> {shownAccent.toUpperCase()}</span>（已自动{theme === "dark" ? "提亮" : "压暗"}，保存的仍是你选的颜色）</span>
+        )}
       </div>
       {showPicker && <ColorPicker value={accent} onChange={setAccent} onClose={() => setShowPicker(false)} />}
 
       {/* 字体 */}
       <div className="section-label">字体</div>
-      <div style={{ display: "flex", gap: 1, marginBottom: 16 }}>
-        {FONT_LABELS.map((f) => {
-          const active = font === f.id;
-          return (
-            <button key={f.id} onClick={() => setFont(f.id)} style={{
-              flex: 1, padding: "6px 4px", cursor: "pointer", fontSize: 11,
-              border: `1px solid ${active ? "var(--accent-hi)" : "var(--border-2)"}`,
-              background: active ? "var(--accent-dim)" : "transparent",
-              color: active ? "var(--accent-hi)" : "var(--text-2)", fontWeight: active ? 700 : 400,
-            }}>{f.name}</button>
-          );
-        })}
-      </div>
+      <Segmented label="字体" value={font} columns={2}
+        options={FONT_LABELS.map((f) => ({
+          id: f.id, name: f.name,
+          sub: "Aa 12.5 字体",
+          style: { fontFamily: FONT_PREVIEW[f.id] },
+        }))}
+        onChange={setFont} />
+      <div style={{ ...hint, margin: "6px 0 16px" }}>{fontHint}。所选字体只作用于界面文字；数值读数仍用等宽字体，地图与 Cesium 标签用统一的中文字体栈。</div>
 
       {/* 界面缩放 */}
       <div className="section-label" style={{ display: "flex", justifyContent: "space-between" }}>
@@ -122,33 +185,64 @@ export default function AppearancePanel() {
         <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{zoom}%</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-        <button onClick={() => setZoom(Math.max(80, zoom - 5))} style={stepBtn}>−</button>
-        <input type="range" min={80} max={130} step={5} value={zoom}
+        <button onClick={() => setZoom(Math.max(ZOOM_MIN, zoom - ZOOM_STEP))} style={stepBtn} aria-label="缩小界面">−</button>
+        <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={ZOOM_STEP} value={zoom} aria-label="界面缩放"
           onChange={(e) => setZoom(Number(e.target.value))}
           style={{ flex: 1, accentColor: "var(--accent-hi)", height: 3 }} />
-        <button onClick={() => setZoom(Math.min(130, zoom + 5))} style={stepBtn}>+</button>
+        <button onClick={() => setZoom(Math.min(ZOOM_MAX, zoom + ZOOM_STEP))} style={stepBtn} aria-label="放大界面">+</button>
       </div>
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 18 }}>
-        缩放整个平台界面（80%–130%）。
+      <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+        {[80, 90, 100, 110, 120, 130].map((z) => (
+          <button key={z} onClick={() => setZoom(z)} aria-pressed={zoom === z} style={{
+            flex: 1, padding: "3px 0", fontSize: 10, cursor: "pointer", fontFamily: "var(--font-mono)",
+            border: `1px solid ${zoom === z ? "var(--accent-hi)" : "var(--border-2)"}`, background: zoom === z ? "var(--accent-dim)" : "transparent",
+            color: zoom === z ? "var(--accent-hi)" : "var(--text-3)",
+          }}>{z}%</button>
+        ))}
+      </div>
+      <div style={{ ...hint, marginBottom: 18 }}>缩放整个平台界面（{ZOOM_MIN}%–{ZOOM_MAX}%）。高分屏上嫌字小可以调到 110%–120%。</div>
+
+      {/* 动效 */}
+      <div className="section-label">界面动效</div>
+      <Segmented<MotionMode> label="动效" value={motion} columns={3}
+        options={MOTION_LABELS.map((m) => ({ id: m.id, name: m.name }))} onChange={setMotion} />
+      <div style={{ ...hint, margin: "6px 0 10px" }}>{MOTION_LABELS.find((m) => m.id === motion)?.hint}。</div>
+      <Switch label="弹窗淡入淡出" desc="「关于」等居中弹窗展开 / 关闭时的过渡动画；关闭后立即显示 / 消失" on={modalFx} onChange={setModalFx} />
+      <div style={{ marginBottom: 16 }} />
+
+      {/* 三维视效（球面投影） */}
+      <div className="section-label">三维视效（三维地球）</div>
+      <Switch label="大气辉光" desc="球缘蓝色渐晕与近地平线雾" on={atmosphere} onChange={setGlobeAtmosphere} />
+      <Switch label="星空" desc="随视角旋转的天球星点" on={starfield} onChange={setGlobeStarfield} />
+      <Switch label="高级视觉效果" desc="更密星空 + 银河带 + 闪烁、更细腻大气渐变、晨昏线暮光渐变带" on={advancedFx} onChange={setGlobeAdvancedFx} />
+      <div style={{ ...hint, marginBottom: 16 }}>
+        高级视觉效果依赖大气辉光 / 星空 / 晨昏线三项开关分别生效；晨昏线（夜半球变暗）请在 图层 → 环境天象 → 晨昏线 中开关。
+        星点更密、持续闪烁重绘对低配设备有一定开销。
       </div>
 
-      {/* 弹窗动效 */}
-      <div className="section-label">界面动效</div>
-      <FxRow label="弹窗淡入淡出" desc="「关于」等居中弹窗展开/关闭时的过渡动画" on={modalFx} onChange={setModalFx} />
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
-        关闭后弹窗改为立即显示/消失，无过渡延迟。
-      </div>
+      {/* 太阳系工作区 */}
+      <div className="section-label">太阳系工作区</div>
+      <Switch label="恒星泛光" desc="太阳与亮星的辉光（后处理）；低配设备或需要更高帧率时可关闭，下次进入太阳系工作区生效" on={solarBloom} onChange={setSolarBloom} />
+      <div style={{ marginBottom: 16 }} />
 
       {/* 街景覆盖显示方式 */}
       <div className="section-label">街景覆盖（Mapillary）</div>
-      <FxRow label="低缩放合并显示" desc="仿 Google Earth：低缩放级别把密集影像点合并为聚合点/序列线，放大后细分为逐张精确点位"
+      <Switch label="低缩放合并显示" desc="仿 Google Earth：低缩放级别把密集影像点合并为聚合点 / 序列线，放大后细分为逐张精确点位"
         on={mapillaryProgressiveDetail} onChange={setMapillaryProgressiveDetail} />
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 16 }}>
+      <div style={{ ...hint, marginBottom: 16 }}>
         关闭后全程只显示精确点位图层，需放大到能看清具体位置的缩放级别才会出现覆盖标记。
       </div>
 
+      {/* 配置备份 */}
+      <div className="section-label">配置备份</div>
+      <button onClick={() => setShowBackup((o) => !o)} aria-expanded={showBackup} style={{
+        width: "100%", padding: "7px 10px", cursor: "pointer", textAlign: "left", fontSize: 11,
+        border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", marginBottom: showBackup ? 8 : 16,
+      }}>{showBackup ? "▾" : "▸"} 导出 / 导入外观配置（换电脑或浏览器时一键带走）</button>
+      {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion }, extra)} onApply={applyConfig} />}
+
       {/* 恢复默认 */}
-      <button onClick={reset} disabled={isDefault} style={{
+      <button onClick={resetAll} disabled={isDefault} style={{
         width: "100%", padding: "9px 10px", cursor: isDefault ? "default" : "pointer",
         border: `1px solid ${isDefault ? "var(--border-2)" : "var(--border-strong)"}`,
         background: "transparent", color: isDefault ? "var(--text-3)" : "var(--text-1)",
@@ -159,12 +253,51 @@ export default function AppearancePanel() {
         </svg>
         恢复默认外观
       </button>
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        默认即当前的暗色·磷光绿·情报终端外观。设置会自动保存并在下次打开时生效。
+      <div style={{ ...hint, marginTop: 8 }}>
+        默认即暗色·磷光绿·情报终端外观，恢复时包含本页的三维视效、太阳系泛光与街景开关。设置会自动保存并在下次打开时生效。
       </div>
     </div>
   );
 }
+
+/** 配置备份：文本框里是当前配置 JSON，可复制；粘贴别处的配置后点「应用」。逐项校验，非法项丢弃并提示。 */
+function BackupBox({ config, onApply }: { config: AppearanceConfig; onApply: (c: AppearanceConfig) => void }) {
+  const current = useMemo(() => JSON.stringify(config, null, 2), [config]);
+  const [text, setText] = useState(current);
+  const [dirty, setDirty] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { if (!dirty) setText(current); }, [current, dirty]);
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(current); setMsg({ ok: true, text: "已复制当前配置到剪贴板" }); }
+    catch { setMsg({ ok: false, text: "浏览器拒绝访问剪贴板，请在文本框里全选后手动复制" }); }
+  };
+  const apply = () => {
+    const r = parseAppearanceConfig(text);
+    if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
+    onApply(r.config); setDirty(false);
+    setMsg({ ok: true, text: r.ignored.length ? `已应用；忽略了无效项：${r.ignored.join("、")}` : "已应用" });
+  };
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <textarea value={text} onChange={(e) => { setText(e.target.value); setDirty(true); setMsg(null); }} spellCheck={false}
+        aria-label="外观配置 JSON" rows={9} style={{
+          width: "100%", boxSizing: "border-box", resize: "vertical", padding: 7, fontSize: 10.5, lineHeight: 1.5,
+          fontFamily: "var(--font-mono)", background: "var(--surface)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
+        }} />
+      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+        <button onClick={copy} style={miniBtn}>复制当前配置</button>
+        <button onClick={apply} disabled={!dirty} style={{ ...miniBtn, ...(dirty ? { borderColor: "var(--accent-hi)", color: "var(--accent-hi)" } : { opacity: 0.5, cursor: "default" }) }}>应用粘贴的配置</button>
+        {dirty && <button onClick={() => { setText(current); setDirty(false); setMsg(null); }} style={miniBtn}>还原</button>}
+      </div>
+      {msg && <div role="status" style={{ ...hint, marginTop: 6, color: msg.ok ? "var(--accent-hi)" : "var(--critical)" }}>{msg.text}</div>}
+    </div>
+  );
+}
+
+const miniBtn: React.CSSProperties = {
+  padding: "5px 9px", fontSize: 11, cursor: "pointer", background: "transparent", border: "1px solid var(--border-2)", color: "var(--text-2)",
+};
 
 const stepBtn: React.CSSProperties = {
   width: 24, height: 22, flexShrink: 0, cursor: "pointer", fontSize: 14, lineHeight: 1,
