@@ -56,8 +56,11 @@
   --on-accent:     #0a0a0a;
 
   /* 字体（等宽主导，战术终端质感） */
-  --font-mono: 'Cascadia Code', 'JetBrains Mono', 'SF Mono', 'Consolas', 'DejaVu Sans Mono', monospace;
-  --font-cn:   'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC';
+  /* 中文：先用打包的 Noto Sans SC（无 hinting，粗体圆润），系统字体只在它加载前 / 失败时兜底 */
+  --font-cn:   'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei';
+  /* 等宽：拉丁与数字用等宽字体；中文必须在 monospace 之前列出 CJK，否则汉字会落到系统默认等宽 CJK 字体
+     （中文 Windows 上是新宋体，点阵方块字）。 */
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', 'SF Mono', 'Consolas', 'DejaVu Sans Mono', var(--font-cn), monospace;
   --font-body: var(--font-cn), var(--font-mono), system-ui, sans-serif;
 
   /* 布局尺寸 */

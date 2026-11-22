@@ -525,7 +525,7 @@
 .solar-system-root {
   --solar-glass: color-mix(in srgb, var(--bg-1) 72%, transparent);
   --solar-hair: color-mix(in srgb, var(--text-1) 13%, transparent);
-  --solar-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --solar-mono: "JetBrains Mono", "Cascadia Code", Consolas, var(--font-cn), monospace;
 }
 .solar-system-header {
   min-height: 56px; padding: 0 18px; border-bottom: 0;

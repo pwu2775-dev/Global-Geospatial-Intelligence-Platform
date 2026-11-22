@@ -20,7 +20,7 @@ export const MARS_CHART_THEME_CSS = `
   --ut-band: rgba(233,161,59,0.18); --ut-dustseason: rgba(233,128,58,0.07);
   font-family: var(--font-body); color-scheme: inherit;
 }
-.solar-dust-chart svg text { font-family: var(--solar-mono, ui-monospace, monospace); }
+.solar-dust-chart svg text { font-family: var(--solar-mono, ui-monospace, var(--font-cn), monospace); }
 `;
 
 export interface DustTarget { lat: number; lon: number; label: string }
