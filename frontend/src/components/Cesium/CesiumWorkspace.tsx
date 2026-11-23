@@ -1,5 +1,6 @@
 import SolarHost from "../Space/SolarHost";
-import EnterSolarSystemButton from "../Space/EnterSolarSystemButton";
+import { enterSolarSystem } from "../Space/EnterSolarSystemButton";
+import LocalReceiversWindow from "../Receivers/LocalReceiversWindow";
 import LaunchAnalyticsHost from "../Space/LaunchAnalyticsHost";
 import AstroHost from "../Space/AstroHost";
 /** Cesium 三维工作区（原型）：与 MapWorkspace 互斥，由 App 按 engineStore 懒加载。 */
@@ -25,7 +26,6 @@ import CesiumGraticule from "./CesiumGraticule";
 import CesiumBordersLayer from "./CesiumBordersLayer";
 import CesiumPointLayers from "./CesiumPointLayers";
 import CesiumShipsLayer from "./CesiumShipsLayer";
-import { UI_TEXT } from "./cesiumUi";
 import { staleBaseLayers, type BaseStackRecord } from "../../utils/cesium/baseStack";
 import CesiumTiles3DLayer from "./CesiumTiles3DLayer";
 import CesiumAircraftLayer from "./CesiumAircraftLayer";
@@ -85,6 +85,10 @@ function backToMaplibre(viewer: Viewer | null) {
 export default function CesiumWorkspace() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [navigation, setNavigation] = useState<CameraNavigation | null>(null);
+  // 左侧「图层与底图」面板由右上工具条开合，记住上次状态；本地接收机设置窗口也从工具条打开
+  const [layersOpen, setLayersOpenState] = useState(() => { try { return localStorage.getItem("ggip-cesium-layers") !== "closed"; } catch { return true; } });
+  const setLayersOpen = (v: boolean) => { setLayersOpenState(v); try { localStorage.setItem("ggip-cesium-layers", v ? "open" : "closed"); } catch { /* 隐私模式 */ } };
+  const [receiversOpen, setReceiversOpen] = useState(false);
   /** 当前底图图层栈（主底图 + 叠加层）及其所属 viewer，切换底图时整套替换（viewer 重建后旧栈作废，见 baseStack） */
   const stackRef = useRef<BaseStackRecord<ImageryLayer> | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -299,22 +303,17 @@ export default function CesiumWorkspace() {
           </>
         </ErrorBoundary>
 
-        {/* 左上角切换条：位置、尺寸与太阳系工作区的「太阳系 / 月球表面 / 火星表面」切换条一致（left 16, top 68） */}
-        <div className="cesium-mode-switch">
-          <button
-            onClick={() => backToMaplibre(viewer)}
-            style={{
-              padding: "7px 12px", cursor: "pointer",
-              color: "var(--accent-hi)", background: "var(--accent-dim)", border: "1px solid var(--accent)",
-              ...UI_TEXT, fontSize: 12, fontWeight: 600, letterSpacing: "0.02em",
-            }}
-          >返回二维（MapLibre）</button>
+        {/* 左上角工作区切换条：位置、尺寸与太阳系工作区的「太阳系 / 月球表面 / 火星表面」切换条一致（left 16, top 68） */}
+        <div className="cesium-mode-switch" role="group" aria-label="工作区">
+          <button type="button" onClick={() => backToMaplibre(viewer)} title="返回二维地图（MapLibre）">二维地图</button>
+          <button type="button" aria-pressed="true" className="is-on">三维地球</button>
           {/* 从地球视角拉远到太阳系：进入后直接聚焦地球 */}
-          <EnterSolarSystemButton variant="overlay" target={399} />
+          <button type="button" onClick={() => enterSolarSystem(399)} title="切换到太阳系三维工作区，进入后聚焦地球">太阳系</button>
         </div>
-        <CesiumControls />
-        <CesiumNavigation navigation={navigation} />
-        <FlightSimulator navigation={navigation} />
+        {layersOpen && <CesiumControls onClose={() => setLayersOpen(false)} />}
+        <CesiumNavigation navigation={navigation} layersOpen={layersOpen} onLayers={() => setLayersOpen(!layersOpen)} onReceivers={() => setReceiversOpen(true)} />
+        {receiversOpen && <LocalReceiversWindow onClose={() => setReceiversOpen(false)} />}
+        <FlightSimulator navigation={navigation} showEntry={false} />
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('atmosphereQA') && <AtmosphereQA />}
         <MapContextMenu />
         <DetailPanel />

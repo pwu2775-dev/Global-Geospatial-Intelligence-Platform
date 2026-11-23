@@ -42,6 +42,13 @@
   border: 1px solid var(--border-2);
   box-shadow: var(--shadow-sm);
 }
+/* 与太阳系的 .solar-mode-switch 按钮同款：透明底、当前项强调色描边 */
+.cesium-mode-switch button {
+  padding: 7px 12px; font: inherit; font-size: 12px; cursor: pointer;
+  color: var(--text-2); background: transparent; border: 1px solid transparent;
+}
+.cesium-mode-switch button:hover { color: var(--text-1); border-color: var(--border-2); }
+.cesium-mode-switch button.is-on { color: var(--accent-hi); border-color: var(--accent); background: var(--accent-dim); cursor: default; }
 .cesium-controls {
   position: absolute;
   top: 120px;
@@ -59,15 +66,25 @@
   border-radius: 0;
   box-shadow: var(--shadow);
 }
-.cesium-controls > summary {
+.cesium-controls-head {
   position: sticky;
   top: 0;
-  padding: 12px;
   z-index: 1;
-  background: var(--bg-0);
-  color: var(--accent-hi);
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 8px;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--border-2);
+  font-size: 11px;
+  letter-spacing: .12em;
+  color: var(--text-2);
 }
+.cesium-controls-head button {
+  width: 20px; height: 20px; padding: 0; background: transparent; color: var(--text-2);
+  border: 1px solid var(--border-2); cursor: pointer; font-size: 12px; line-height: 1;
+}
+.cesium-controls-head button:hover { color: var(--text-1); border-color: var(--accent); }
 .cesium-controls-body { padding: 0 12px 12px; }
 .cesium-control-group { border-top: 1px solid var(--border-2); margin-top: 10px; padding-top: 8px; }
 .cesium-control-group > summary { cursor: pointer; color: var(--text-3); font-size: 12px; }
@@ -100,6 +117,7 @@
   cursor: pointer;
 }
 .cesium-navigation button:hover { color: var(--text-1); border-color: var(--border-2); background: var(--bg-2); }
+.cesium-navigation button[aria-pressed="true"] { color: var(--accent-hi); border-color: var(--accent); background: var(--accent-dim); }
 .cesium-rail-sep { width: 22px; height: 1px; background: var(--border-2); margin: 3px 0; }
 .cesium-navigation button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cesium-navigation button:disabled { opacity: .4; cursor: default; }

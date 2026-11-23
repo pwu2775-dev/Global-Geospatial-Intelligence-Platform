@@ -14,7 +14,8 @@ import apiClient from '../../../api/client';
 import { closeContextMenu } from '../../../utils/contextMenuBus';
 const geom = makePanelGeom(520, 650, 85);
 interface Airport { id: string; name: string; lon: number; lat: number }
-export default function FlightSimulator({ navigation }: { navigation: CameraNavigation | null }) {
+/** showEntry=false 时不渲染右上角的「模拟飞行」浮动按钮，由工作区工具条调用 requestFlightSetup() 打开。 */
+export default function FlightSimulator({ navigation, showEntry = true }: { navigation: CameraNavigation | null; showEntry?: boolean }) {
   const viewer = useCesium(), state = useFlightStore(), terrainOn = useMapStore(s => s.activeLayerIds.has('terrain-3d'));
   const session = useRef<FlightSession | null>(null);
   const [origin, setOrigin] = useState({ lon: 0, lat: 0 }), [source, setSource] = useState('current'), [error, setError] = useState('');
@@ -42,8 +43,18 @@ export default function FlightSimulator({ navigation }: { navigation: CameraNavi
     }).catch(() => { if (!c.signal.aborted) setRunwayNote('跑道数据暂不可用，仍可选择机场附近空中出发。'); }).finally(() => { if (!c.signal.aborted) setRunwayBusy(false); });
     return () => c.abort();
   }, [airport, source, state.setup]);
+  // 外部入口请求（工具条按钮）：计数变化时打开设置；挂载时的初值不触发
+  const entryRequest = useFlightStore(st => st.entryRequest);
+  const seenRequest = useRef(entryRequest);
+  useEffect(() => {
+    if (entryRequest === seenRequest.current) return;
+    seenRequest.current = entryRequest;
+    if (!active) open();
+  }, [entryRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   function open() {
     if (!viewer || viewer.isDestroyed()) return;
+    // 首次打开时把设置浮窗放在右上竖排工具条左侧（工具条 right 16 + 宽 42 + 间距 10），之后沿用用户拖到的位置
+    if (geom.x == null) geom.x = Math.max(0, window.innerWidth - geom.w - 68);
     const canvas = viewer.scene.canvas, point = new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2), ray = viewer.camera.getPickRay(point);
     const hit = ray ? viewer.scene.globe.pick(ray, viewer.scene) : undefined;
     if (hit) { const p = Cartographic.fromCartesian(hit); setOrigin({ lon: CMath.toDegrees(p.longitude), lat: CMath.toDegrees(p.latitude) }); setConfirmed(true); setError(''); }
@@ -67,7 +78,7 @@ export default function FlightSimulator({ navigation }: { navigation: CameraNavi
   }
   const update = (patch: Partial<typeof state.config>) => useFlightStore.setState({ config: { ...state.config, ...patch } });
   return <>
-    {!active && <button className="flight-entry" aria-label="打开模拟飞行" onClick={open} disabled={!viewer || !navigation?.setSuspended} style={{ position: 'absolute', top: 235, right: 'calc(var(--right-panel-w, 0px) + 16px)', transition: 'right 0.18s ease', zIndex: 25, padding: '8px 10px', border: '1px solid var(--border-2)', background: 'var(--bg-1)', color: 'var(--accent-hi)', cursor: 'pointer', display: 'flex', gap: 6, alignItems: 'center' }}><Plane size={16} />模拟飞行</button>}
+    {!active && showEntry && <button className="flight-entry" aria-label="打开模拟飞行" onClick={open} disabled={!viewer || !navigation?.setSuspended} style={{ position: 'absolute', top: 235, right: 'calc(var(--right-panel-w, 0px) + 16px)', transition: 'right 0.18s ease', zIndex: 25, padding: '8px 10px', border: '1px solid var(--border-2)', background: 'var(--bg-1)', color: 'var(--accent-hi)', cursor: 'pointer', display: 'flex', gap: 6, alignItems: 'center' }}><Plane size={16} />模拟飞行</button>}
     {state.setup && !active && <FloatingPanel title="Cesium 模拟飞行 · 空中 / 跑道出发" ariaLabel="模拟飞行设置" geom={geom} minW={330} onClose={() => useFlightStore.setState({ setup: false })}>{() => <div className="flight-setup">
       <label>模拟预设 <select value={state.config.preset} onChange={e => update({ preset: e.target.value as AircraftPreset })}>{Object.entries(PRESETS).map(([key, p]) => <option value={key} key={key}>{p.name}</option>)}</select></label>
       <p>两种简化固定翼预设，支持空中出发及所选跑道滑跑、起飞、接地；非真实机型性能复刻。</p>

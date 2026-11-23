@@ -59,3 +59,17 @@ it('reuses the runway API and starts aligned on a validated runway with temporar
   fireEvent.click(screen.getByRole('button', { name: '确认设置并准备飞行' }));
   expect(createFlightSession).toHaveBeenCalledWith(fixture.viewer, navigation, expect.objectContaining({ startMode: 'runway', trueScale: true, heading: 0, runway: expect.objectContaining({ label: 'TEST 36' }) }), expect.objectContaining({ lon: 0, lat: 0 }));
 });
+it('hides its own floating entry in the workspace and opens setup when the tool rail requests it', async () => {
+  const { act } = await import('@testing-library/react');
+  const { requestFlightSetup } = await import('../../../store/flightStore');
+  const { default: CesiumNavigation } = await import('../CesiumNavigation');
+  render(<><FlightSimulator navigation={navigation} showEntry={false} /><CesiumNavigation navigation={navigation} layersOpen onLayers={() => {}} onReceivers={() => {}} /></>);
+  // 工具条上的入口与浮动入口同名；隐藏浮动入口后只剩工具条这一个
+  expect(screen.getAllByRole('button', { name: '打开模拟飞行' })).toHaveLength(1);
+  expect(screen.queryByRole('dialog', { name: '模拟飞行设置' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '打开模拟飞行' }));
+  expect(screen.getByRole('dialog', { name: '模拟飞行设置' })).toBeTruthy();
+  act(() => useFlightStore.setState({ setup: false }));
+  act(() => requestFlightSetup());
+  expect(screen.getByRole('dialog', { name: '模拟飞行设置' })).toBeTruthy();
+});

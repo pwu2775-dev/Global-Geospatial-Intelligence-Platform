@@ -1,7 +1,4 @@
-import SolarOpenButton from "../Space/SolarOpenButton";
 import { useMapStore } from "../../store/mapStore";
-import { useState } from "react";
-import LocalReceiversWindow from "../Receivers/LocalReceiversWindow";
 import { cesiumImageryFor } from "../../utils/cesium/imagery";
 import { UI_TEXT } from "./cesiumUi";
 import { GRATICULE_STEPS } from "../SolarSystem/solarGraticule";
@@ -18,9 +15,12 @@ const BASEMAPS = [
   ["esri-satellite", "EOX Sentinel-2 cloudless 2024 + Esri World Imagery"], ["osm-standard", "OpenStreetMap Standard"],
 ] as const;
 
-/** 图层开关共用，底图独立保存；不挂载二维图层。 */
-export default function CesiumControls() {
-  const [receiversOpen, setReceiversOpen] = useState(false);
+/**
+ * 图层开关共用，底图独立保存；不挂载二维图层。
+ * 面板位置与太阳系工作区左侧「导览」面板一致（left 16, top 120, 宽 252）；由右上工具条的「图层与底图」开合，
+ * 标题栏的「−」也可收起。本地接收机设置与太阳空间天气入口在工具条上。
+ */
+export default function CesiumControls({ onClose }: { onClose?: () => void }) {
   const layers = useMapStore((s) => s.activeLayerIds);
   const basemap = useMapStore((s) => s.cesiumBasemapId ?? s.activeBasemapId);
   const stems = useMapStore((s) => s.acShowStems);
@@ -34,13 +34,13 @@ export default function CesiumControls() {
   const graticuleStep = useMapStore((s) => s.cesiumGraticuleStep);
   const spec = cesiumImageryFor(basemap);
   return (
-    <details open className="cesium-controls" style={{ ...UI_TEXT, fontSize: 13, lineHeight: 1.5 }}>
-      <summary>三维图层与底图</summary>
+    <aside className="cesium-controls" aria-label="图层与底图" style={{ ...UI_TEXT, fontSize: 13, lineHeight: 1.5 }}>
+      <div className="cesium-controls-head">
+        <span>图层与底图</span>
+        {onClose && <button type="button" onClick={onClose} aria-label="收起图层与底图" title="收起（右上工具条可再打开）">−</button>}
+      </div>
       <div className="cesium-controls-body">
-      <p style={{ color: "var(--text-3)", fontSize: 11, margin: "4px 0" }}>实验性工作区 · 仅支持下列图层</p>
-      <button onClick={() => setReceiversOpen(true)} style={{ padding: "6px 8px", marginTop: 8, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border)" }}>本地 ADS-B / AIS 连接设置</button>
-      <SolarOpenButton />
-      {receiversOpen && <LocalReceiversWindow onClose={() => setReceiversOpen(false)} />}
+      <p style={{ color: "var(--text-3)", fontSize: 11, margin: "8px 0 4px" }}>实验性工作区 · 仅支持下列图层</p>
       <label style={{ display: "block", margin: "12px 0" }}>三维底图
         <select aria-label="三维底图" value={["maptiler-satellite", "satellite-global-hd"].includes(spec.id) ? "esri-satellite" : spec.id}
           onChange={(e) => useMapStore.getState().setCesiumBasemap(e.target.value)}
@@ -97,6 +97,6 @@ export default function CesiumControls() {
         左键拖动地球 · 滚轮缩放<br />中键拖动旋转 / 倾斜 · 右键点击菜单
       </p>
       </div>
-    </details>
+    </aside>
   );
 }
