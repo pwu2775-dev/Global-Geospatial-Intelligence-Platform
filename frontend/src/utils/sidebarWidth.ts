@@ -16,6 +16,14 @@ export function parseStoredPanelW(raw: string | null): number | null {
   return Number.isFinite(v) && v >= PANEL_MIN && v <= PANEL_MAX && v !== PANEL_W_CLASSIC ? v : null;
 }
 
+/**
+ * 左侧图标条宽度：经典 44px；新风格 60px。标签 11px 时「本地数据」四个字宽约 44px，
+ * HUD 当前项的圆角底色还要左右各缩进 3px，60px 才能让最长的标签两侧都留出至少 4px，不贴边。
+ */
+export function railWidth(uiStyle: UiStyle): number {
+  return uiStyle === "classic" ? 44 : 60;
+}
+
 export function defaultPanelW(uiStyle: UiStyle): number {
   return uiStyle === "classic" ? PANEL_W_CLASSIC : PANEL_W_MODERN;
 }

@@ -48,6 +48,7 @@
   --shadow-sm: 0 2px 10px rgba(0, 0, 0, .45);
 }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) {
+  --sidebar-w: 60px;   /* 与 Sidebar.tsx 的 railWidth() 一致 */
   --header-h: 40px;
   --status-h: 26px;
   --ui-r: 2px;
@@ -64,8 +65,8 @@
 /* 顶栏 */
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-header { background: var(--panel-bg) !important; border-bottom-color: var(--border) !important; }
 
-/* 左侧图标条：标签 10px（44px 宽放得下四个字），当前项左侧绿条 */
-:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn > span { font-size: 10px !important; letter-spacing: 0 !important; }
+/* 左侧图标条：新风格加宽到 60px，标签 11px（四个字约 44px，两侧各留 4px 以上），当前项左侧绿条 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn > span { font-size: 11px !important; letter-spacing: 0 !important; white-space: nowrap; }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn { border-bottom-color: transparent !important; color: var(--text-muted) !important; }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn:hover { color: var(--text) !important; background: var(--surface-hover) !important; }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn[data-active] { color: var(--text) !important; background: var(--bg-active) !important; }
@@ -261,7 +262,7 @@
   left: var(--ui-gap) !important; right: var(--ui-gap) !important; bottom: var(--ui-gap) !important;
   padding-left: 14px !important; border: 1px solid var(--border) !important; border-radius: var(--ui-r);
 }
-:root[data-ui-style="hud"] .ggip-rail-btn[data-active] { margin: 0 4px; width: 36px !important; border-radius: 5px; border-left-color: transparent !important; }
+:root[data-ui-style="hud"] .ggip-rail-btn[data-active] { margin: 0 3px; width: calc(100% - 6px) !important; border-radius: 5px; border-left-width: 0 !important; }
 
 /* 背景模糊：Firefox 上「毛玻璃叠持续重绘的 WebGL 画布」会闪烁（见 Sidebar.tsx 注释），侧栏与详情只在非 Firefox 上模糊 */
 @supports not (-moz-appearance: none) {

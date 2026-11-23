@@ -42,7 +42,7 @@ import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import { useMacroStore } from "../../store/macroStore";
 import { useAppearanceStore } from "../../store/appearanceStore";
 import { BasemapSummary, LayersSubTabs, readLayersView, writeLayersView, type LayersView } from "./LayersTabViews";
-import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW } from "../../utils/sidebarWidth";
+import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW, railWidth } from "../../utils/sidebarWidth";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
@@ -420,7 +420,6 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
 
 // ── 组件 ────────────────────────────────────────────────────────────────────
 
-const STRIP_W = 44;
 
 // 新风格下导航栏按用途分组（组间加分隔线）；经典风格沿用 TABS 原顺序
 const RAIL_GROUPS: Tab[][] = [
@@ -436,6 +435,8 @@ export default function Sidebar() {
   const [collapsed,  setCollapsed]  = useState(false);
   // 图层标签的子视图（只在战术终端 / HUD 浮层风格下出现；经典风格保持原单页布局）
   const uiStyle = useAppearanceStore((s) => s.uiStyle);
+  // 图标条宽度随界面风格（新风格加宽，CSS 里的 --sidebar-w 同步改为 56px）
+  const STRIP_W = railWidth(uiStyle);
   const [layersView, setLayersViewState] = useState<LayersView>(readLayersView);
   const setLayersView = (v: LayersView) => { setLayersViewState(v); writeLayersView(v); };
   const [activeTab,  setActiveTab]  = useState<Tab>("layers");
