@@ -453,6 +453,11 @@ export default function Sidebar() {
   // 宽度：用户拖过才记住；没拖过（或记住的正是旧默认 252）就按当前风格的默认值。双击拖拽手柄恢复默认
   const [userPanelW, setUserPanelW] = useState<number | null>(() => parseStoredPanelW(localStorage.getItem("ggip-sidebar-w")));
   const panelW = userPanelW ?? defaultPanelW(uiStyle);
+  // 发布左侧内容面板占用的宽度（收起时为 0；HUD 下含面板与图标条之间的间距），新风格的图例据此让开面板
+  useEffect(() => {
+    document.documentElement.style.setProperty("--left-panel-w", collapsed ? "0px" : `calc(${panelW}px + var(--ui-gap, 0px))`);
+  }, [collapsed, panelW]);
+  useEffect(() => () => { document.documentElement.style.removeProperty("--left-panel-w"); }, []);
   const [resizing, setResizing] = useState(false);
   useEffect(() => {
     if (userPanelW != null) localStorage.setItem("ggip-sidebar-w", String(userPanelW));

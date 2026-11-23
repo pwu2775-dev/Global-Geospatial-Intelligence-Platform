@@ -17,11 +17,11 @@ export function parseStoredPanelW(raw: string | null): number | null {
 }
 
 /**
- * 左侧图标条宽度：经典 44px；新风格 60px。标签 11px 时「本地数据」四个字宽约 44px，
- * HUD 当前项的圆角底色还要左右各缩进 3px，60px 才能让最长的标签两侧都留出至少 4px，不贴边。
+ * 左侧图标条宽度：经典 44px；新风格 52px。图标下的标签用 10px，「本地数据」四个字宽约 40px，
+ * 52px 时两侧各留约 5px（HUD 当前项圆角底色内约 4px），不贴边；60px 试过，整条显得臃肿。
  */
 export function railWidth(uiStyle: UiStyle): number {
-  return uiStyle === "classic" ? 44 : 60;
+  return uiStyle === "classic" ? 44 : 52;
 }
 
 export function defaultPanelW(uiStyle: UiStyle): number {
