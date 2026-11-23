@@ -28,7 +28,7 @@ const STYLES: Record<EnterSolarVariant, React.CSSProperties> = {
   sidebar: { display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 6, width: "100%", padding: "7px 8px", cursor: "pointer", fontSize: 11, border: "1px dashed var(--accent)", background: "transparent", color: "var(--accent-hi)", letterSpacing: "0.02em" },
   panel: { display: "flex", alignItems: "center", gap: 7, width: "100%", padding: "9px 8px", marginBottom: 10, border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--accent-hi)", cursor: "pointer", borderRadius: 0, fontSize: 12 },
   toolbar: { display: "inline-flex", alignItems: "center", gap: 5 },
-  overlay: { display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 14px", cursor: "pointer", color: "var(--text-1)", background: "color-mix(in srgb, var(--bg-1) 82%, transparent)", border: "1px solid var(--border-2)", fontSize: 13, fontWeight: 600, letterSpacing: "0.02em", backdropFilter: "blur(8px)" },
+  overlay: { display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 12px", cursor: "pointer", color: "var(--text-1)", background: "color-mix(in srgb, var(--bg-1) 82%, transparent)", border: "1px solid var(--border-2)", fontSize: 12, fontWeight: 600, letterSpacing: "0.02em", backdropFilter: "blur(8px)" },
 };
 
 export default function EnterSolarSystemButton({ variant = "sidebar", label, target }: { variant?: EnterSolarVariant; label?: string; target?: number }) {

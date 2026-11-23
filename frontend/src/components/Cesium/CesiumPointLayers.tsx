@@ -103,7 +103,7 @@ export default function CesiumPointLayers() {
       {POINT_LAYERS.map((d) => <PointLayer key={d.id} def={d} onPick={setPicked} />)}
       {picked && info && (
         <div role="dialog" aria-label="要素信息" style={{
-          position: "absolute", right: "calc(var(--right-panel-w, 0px) + 16px)", top: 84, zIndex: 20, width: 250, padding: "10px 12px",
+          position: "absolute", right: "calc(var(--right-panel-w, 0px) + 68px)", top: 68, zIndex: 20, width: 250, padding: "10px 12px",
           background: "var(--bg-0)", border: "1px solid var(--border-2)", color: "var(--text-2)", ...UI_TEXT, fontSize: 13,
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>

@@ -299,13 +299,14 @@ export default function CesiumWorkspace() {
           </>
         </ErrorBoundary>
 
-        <div style={{ position: "absolute", top: 64, left: 16, zIndex: 20, display: "flex", gap: 8 }}>
+        {/* 左上角切换条：位置、尺寸与太阳系工作区的「太阳系 / 月球表面 / 火星表面」切换条一致（left 16, top 68） */}
+        <div className="cesium-mode-switch">
           <button
             onClick={() => backToMaplibre(viewer)}
             style={{
-              padding: "9px 16px", cursor: "pointer",
+              padding: "7px 12px", cursor: "pointer",
               color: "var(--accent-hi)", background: "var(--accent-dim)", border: "1px solid var(--accent)",
-              ...UI_TEXT, fontSize: 13, fontWeight: 600, letterSpacing: "0.02em",
+              ...UI_TEXT, fontSize: 12, fontWeight: 600, letterSpacing: "0.02em",
             }}
           >返回二维（MapLibre）</button>
           {/* 从地球视角拉远到太阳系：进入后直接聚焦地球 */}

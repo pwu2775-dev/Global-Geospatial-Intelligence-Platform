@@ -29,20 +29,34 @@
 .cesium-orbit-pivot::before { width: 20px; height: 20px; left: -11px; top: -11px; }
 .cesium-orbit-pivot::after { width: 26px; height: 26px; left: -14px; top: -14px; border-color: rgba(255,255,255,.35); }
 
-.cesium-controls {
+/* 控件位置与太阳系工作区对齐：左上切换条 (16, 68)，左侧面板 top 120、宽 252，右上竖排工具条 (right 16, top 68) */
+.cesium-mode-switch {
   position: absolute;
-  top: 112px;
+  top: 68px;
   left: 16px;
   z-index: 20;
-  width: 270px;
-  max-height: calc(100dvh - 112px - var(--status-h) - 18px);
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--bg-1);
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-sm);
+}
+.cesium-controls {
+  position: absolute;
+  top: 120px;
+  left: 16px;
+  z-index: 20;
+  width: 252px;
+  max-height: calc(100dvh - 120px - var(--status-h) - 18px);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   background: var(--bg-1);
   border: 1px solid var(--border-2);
   color: var(--text-2);
-  border-radius: 6px;
+  /* 与太阳系工作区面板一致：直角 */
+  border-radius: 0;
   box-shadow: var(--shadow);
 }
 .cesium-controls > summary {
@@ -59,28 +73,33 @@
 .cesium-control-group > summary { cursor: pointer; color: var(--text-3); font-size: 12px; }
 .cesium-navigation {
   position: absolute;
-  top: 64px;
+  top: 68px;
   /* 右侧栏（位置检查器 / 详情）打开时左移避让，与 MapLibre 的右上控件同一套 --right-panel-w */
   right: calc(var(--right-panel-w, 0px) + 16px);
   transition: right 0.18s ease;
   z-index: 20;
-  display: flex;
-  gap: 4px;
-  padding: 5px;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 3px;
   border: 1px solid var(--border-2);
-  border-radius: 6px;
   background: var(--bg-1);
+  box-shadow: var(--shadow-sm);
 }
 .cesium-navigation button {
-  min-width: 34px;
+  width: 34px;
   height: 34px;
-  border: 1px solid var(--border-2);
-  border-radius: 3px;
-  background: var(--bg-1);
-  color: var(--text-1);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
   font: inherit;
+  font-size: 11px;
   cursor: pointer;
 }
-.cesium-navigation button:hover { background: var(--accent-dim); color: var(--accent-hi); }
+.cesium-navigation button:hover { color: var(--text-1); border-color: var(--border-2); background: var(--bg-2); }
+.cesium-rail-sep { width: 22px; height: 1px; background: var(--border-2); margin: 3px 0; }
 .cesium-navigation button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cesium-navigation button:disabled { opacity: .4; cursor: default; }
