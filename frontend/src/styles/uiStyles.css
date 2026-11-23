@@ -1,0 +1,228 @@
+/* ── 界面风格（外观 → 界面风格）─────────────────────────────────────────────
+   classic  = 现有外观：本文件除 .ggip-preset-cov 的隐藏外没有任何规则生效。
+   tactical = 战术终端收敛版：冷调中性色、中文最小 11px、磷光绿只表示「开启 / 当前」、统一开关与列表行，布局不变。
+   hud      = 在 tactical 基础上，顶栏 / 侧栏 / 详情 / 状态栏悬浮为半透明圆角面板，地图铺满。
+   组件大多是内联样式，所以这里通过组件上的 ggip-* 类名与 [style*=…] 选择器覆盖，覆盖处必须带 !important。
+   设计稿与问题清单：docs/ui-audit/。
+   ──────────────────────────────────────────────────────────────────────── */
+
+.ggip-preset-cov { display: none; }
+
+/* ═══ 1. 两种新风格共用 ═══ */
+
+/* 暗色令牌：只在暗色主题下替换（亮色主题沿用 LIGHT_VARS） */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]):not([data-theme="light"]) {
+  --bg: #0b0d10;
+  --bg-secondary: #0f1216;
+  --surface: #141820;
+  --surface-hover: #1d222a;
+  --surface-active: #1a2333;
+  --border: #262c35;
+  --border-strong: #3a424e;
+  --border-subtle: #1c2129;
+  --text: #e6e9ee;
+  --text-secondary: #c3c9d2;
+  --text-dim: #a6aeb9;
+  --text-muted: #868e99;
+  --text-faint: #6b737e;
+  /* 白色强调改为跟随强调色：一个颜色只表示「开启 / 当前 / 主操作」 */
+  --accent: var(--accent-hi);
+  --info: #5aa9ff;
+  --accent-cyan: #5aa9ff;
+  --normal: #3ddc84;
+  --elevated: #ffb020;
+  --amber: #ffb020;
+  --yellow: #ffb020;
+  --high: #ff8a3d;
+  --critical: #ff5a5a;
+  --red: #ff5a5a;
+  --panel-bg: #111419;
+  --bg-1: rgba(17, 20, 25, .97);
+  --bg-2: #171b21;
+  --bg-active: rgba(255, 255, 255, .05);
+  --status-bg: #0f1216;
+  --control-track: #2a3039;
+  --scrollbar: #343c48;
+  --scrollbar-hover: #4c5563;
+  --shadow: 0 10px 32px rgba(0, 0, 0, .55);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, .45);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) {
+  --header-h: 40px;
+  --status-h: 26px;
+  --ui-r: 2px;
+}
+
+/* 字号下限：中文最小 11px（现状 8–10.5px 的内联字号约 1400 处，统一抬到 11px） */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) :is(
+  [style*="font-size: 8px"], [style*="font-size: 8.5px"], [style*="font-size: 9px"], [style*="font-size: 9.5px"],
+  [style*="font-size: 10px"], [style*="font-size: 10.5px"]
+) { font-size: 11px !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) [style*="font-size: 11.5px"] { font-size: 12px !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .section-label { font-size: 11px; letter-spacing: .08em; color: var(--text-muted); }
+
+/* 顶栏 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-header { background: var(--panel-bg) !important; border-bottom-color: var(--border) !important; }
+
+/* 左侧图标条：标签 10px（44px 宽放得下四个字），当前项左侧绿条 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn > span { font-size: 10px !important; letter-spacing: 0 !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn { border-bottom-color: transparent !important; color: var(--text-muted) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn:hover { color: var(--text) !important; background: var(--surface-hover) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn[data-active] { color: var(--text) !important; background: var(--bg-active) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn[data-active] > svg { color: var(--accent-hi); }
+
+/* 侧栏面板标题：15px 正常大小写 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-side-title { padding: 11px 16px 10px !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-side-title > span {
+  font-size: 15px !important; font-weight: 600 !important; letter-spacing: .02em !important; text-transform: none !important; color: var(--text) !important;
+}
+
+/* 图层分组标题 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-group { padding: 12px 0 6px !important; border-bottom-color: var(--border) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-group > span:first-of-type {
+  font-family: var(--font-mono) !important; letter-spacing: .08em !important; color: var(--text-muted) !important;
+}
+
+/* 图层行：开启的行左侧 2px 绿条 + 渐隐底色；说明最多两行，悬停看全文 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-row {
+  position: relative; padding: 8px 8px 8px 10px !important; border-bottom-color: var(--border-subtle) !important; border-radius: var(--ui-r);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-row:hover { background: var(--surface-hover); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-row[data-on] { background: linear-gradient(90deg, var(--accent-dim), transparent 85%); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-row[data-on]::before {
+  content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; background: var(--accent-hi);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-row label > div:first-child > div:first-child { font-size: 13px !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-layer-desc {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px !important; line-height: 1.5;
+}
+
+/* 开关：32×18，开启态整条强调色 + 深色滑块 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .toggle-switch { width: 32px; height: 18px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .toggle-slider { background: var(--control-track); border: 0; border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .toggle-slider::before { width: 12px; height: 12px; left: 3px; top: 3px; background: #8a929d; border-radius: 1px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .toggle-switch input:checked + .toggle-slider { background: var(--accent-hi); border: 0; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .toggle-switch input:checked + .toggle-slider::before { transform: translateX(14px); background: #062b14; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+
+/* 顶栏图层组合（原「预设」）：三态。全开 = 强调色 + 满格底线；部分开启 = 正文色 + 按比例底线；未开 = 灰字 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset {
+  position: relative; border-color: transparent !important; background: transparent !important; color: var(--text-muted) !important;
+  padding: 4px 8px 6px !important; font-size: 12px !important; border-radius: var(--ui-r);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset:hover { color: var(--text) !important; background: var(--surface-hover) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset:is([data-state="part"], [data-state="full"])::after {
+  content: ""; position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; border-radius: 1px;
+  background: linear-gradient(90deg, var(--info) calc(var(--cov) * 100%), var(--border-strong) 0);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset[data-state="part"] { color: var(--text) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset[data-state="full"] { color: var(--accent-hi) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset[data-state="full"]::after { background: var(--accent-hi); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-pop { padding: 10px 12px !important; min-width: 240px !important; border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-cov { display: inline; float: right; margin-left: 14px; font: 500 11px var(--font-mono); color: var(--info); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item { font-size: 12px !important; padding: 2px 0 !important; color: var(--text) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item:not([data-on]) { color: var(--text-muted) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item > span { width: 6px !important; height: 6px !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item:not([data-on]) > span { background: var(--text-faint) !important; }
+
+/* 城市栏：去掉方框，时间用正文色（不再染强调色），展开项带底线 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-chip { border-color: transparent; font-size: 12px; height: 28px; padding: 0 9px; border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-chip time { color: var(--text); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-chip:hover { background: var(--surface-hover); border-color: transparent; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-chip.is-open { background: var(--surface-hover); border-color: transparent; box-shadow: inset 0 -2px 0 var(--accent-hi); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-chip + .city-watch-chip { position: relative; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-manage { border-style: dashed; border-color: var(--border-strong); border-radius: var(--ui-r); height: 28px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-warning,
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-muted { font-size: 11px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-popup { border-radius: var(--ui-r); border-color: var(--border-strong); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-time { font-size: 28px; font-weight: 600; letter-spacing: 0; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-metrics { gap: 0; border: 1px solid var(--border); border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-metrics > div { padding: 6px 10px; border-top: 1px solid var(--border); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-metrics > div:nth-child(-n+2) { border-top: 0; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-metrics > div:nth-child(even) { border-left: 1px solid var(--border); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-metrics dt { font-size: 11px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-metrics dd { font-size: 13px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) :is(.city-watch-freshness, .city-watch-freshness button, .city-watch-source, .city-watch-photo-credit, .city-watch-zone, .city-watch-note) { font-size: 11px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-freshness button { color: var(--info); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-actions button { border-radius: var(--ui-r); font-size: 12px; padding: 7px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-actions button:first-child { background: var(--accent-hi); color: #062b14; border-color: var(--accent-hi); font-weight: 600; }
+
+/* 右键菜单 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-surface { background: var(--panel-bg); border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-heading { font-size: 11px; color: var(--text-muted); font-weight: 400; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-coordinates { margin-top: 5px; font-size: 12px; font-weight: 500; color: var(--text); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-row { font-size: 13px; min-height: 30px; padding: 4px 8px; gap: 10px; border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-row:hover .ggip-context-icon { color: var(--text); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-divider { margin: 4px 0; }
+
+/* 地图要素弹窗 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .maplibregl-popup-content { border-radius: var(--ui-r) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-popup-inner { font-size: 12px; padding: 10px 14px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-popup-inner .popup-title { font-size: 13px; letter-spacing: .02em; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-popup-inner .label { font-size: 11px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-popup-inner .val { font-size: 12px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-popup-inner .popup-btn { font-size: 11px; }
+
+/* 地图控件与归属信息：去掉 MapLibre 默认的白底圆角条 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .maplibregl-ctrl-group { border-radius: var(--ui-r) !important; overflow: hidden; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]):not([data-theme="light"]) .maplibregl-ctrl-attrib {
+  background: rgba(11, 13, 16, .72) !important; color: var(--text-muted) !important; border-radius: var(--ui-r);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]):not([data-theme="light"]) .maplibregl-ctrl-attrib a { color: var(--text-muted) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]):not([data-theme="light"]) .maplibregl-ctrl-attrib-button { filter: invert(1) opacity(.65); background-color: transparent; }
+
+/* 状态栏 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-statusbar { background: var(--status-bg) !important; border-top-color: var(--border) !important; }
+
+/* 滚动条 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) ::-webkit-scrollbar-thumb { border-radius: 4px; }
+
+/* ═══ 2. HUD 浮层 ═══ */
+
+:root[data-ui-style="hud"] { --ui-gap: 10px; --ui-r: 8px; }
+:root[data-ui-style="hud"]:not([data-theme="light"]) {
+  --panel-bg: rgba(15, 18, 23, .86);
+  --status-bg: rgba(15, 18, 23, .86);
+  --bg-1: rgba(15, 18, 23, .92);
+}
+/* 亮色主题的面板色由 JS 内联写入，这里要 !important 才能改成半透明 */
+:root[data-ui-style="hud"][data-theme="light"] {
+  --panel-bg: rgba(250, 251, 253, .88) !important;
+  --status-bg: rgba(250, 251, 253, .9) !important;
+}
+
+:root[data-ui-style="hud"] .ggip-header {
+  top: var(--ui-gap) !important; left: var(--ui-gap) !important; right: var(--ui-gap) !important;
+  border: 1px solid var(--border) !important; border-radius: var(--ui-r); box-shadow: var(--shadow);
+}
+:root[data-ui-style="hud"] .ggip-sidebar {
+  top: calc(var(--header-h) + var(--ui-gap) * 2) !important; left: var(--ui-gap) !important; bottom: calc(var(--status-h) + var(--ui-gap) * 2) !important;
+  border: 1px solid var(--border); border-radius: var(--ui-r); box-shadow: var(--shadow);
+}
+:root[data-ui-style="hud"] .ggip-detail {
+  top: calc(var(--header-h) + var(--ui-gap) * 2) !important; right: var(--ui-gap) !important; bottom: calc(var(--status-h) + var(--ui-gap) * 2) !important;
+  border: 1px solid var(--border) !important; border-radius: var(--ui-r); box-shadow: var(--shadow); overflow: hidden;
+}
+:root[data-ui-style="hud"] .ggip-statusbar {
+  left: var(--ui-gap) !important; right: var(--ui-gap) !important; bottom: var(--ui-gap) !important;
+  padding-left: 14px !important; border: 1px solid var(--border) !important; border-radius: var(--ui-r);
+}
+:root[data-ui-style="hud"] .ggip-rail-btn[data-active] { margin: 0 4px; width: 36px !important; border-radius: 5px; border-left-color: transparent !important; }
+
+/* 背景模糊：Firefox 上「毛玻璃叠持续重绘的 WebGL 画布」会闪烁（见 Sidebar.tsx 注释），侧栏与详情只在非 Firefox 上模糊 */
+@supports not (-moz-appearance: none) {
+  :root[data-ui-style="hud"] :is(.ggip-sidebar, .ggip-detail) { backdrop-filter: blur(14px) saturate(1.2); }
+}
+
+/* 开关与菜单在 HUD 下用圆角 */
+:root[data-ui-style="hud"] .toggle-slider { border-radius: 9px; }
+:root[data-ui-style="hud"] .toggle-slider::before { border-radius: 50%; }
+:root[data-ui-style="hud"] .ggip-context-row { border-radius: 5px; }
+
+/* MapLibre 控件随浮层边距避让 */
+/* --right-panel-w 在 HUD 下已含面板外侧的 --ui-gap（DetailPanel 发布）；底部只多让一个间距，免得撞上比例尺 */
+:root[data-ui-style="hud"] .maplibregl-ctrl-top-right { margin-top: calc(var(--header-h) + var(--ui-gap) * 2 + 4px); margin-right: calc(var(--right-panel-w, 0px) + var(--ui-gap) + 2px); }
+:root[data-ui-style="hud"] .maplibregl-ctrl-bottom-right { margin-bottom: calc(var(--status-h) + var(--ui-gap) + 4px); margin-right: calc(var(--right-panel-w, 0px) + var(--ui-gap) + 2px); }
+:root[data-ui-style="hud"] .maplibregl-ctrl-top-left { margin-top: calc(var(--header-h) + var(--ui-gap) * 2 + 4px); }
+:root[data-ui-style="hud"] .ggip-scalebar { bottom: calc(var(--status-h) + var(--ui-gap) + 42px) !important; border-radius: 5px !important; }
+:root[data-ui-style="hud"] .maplibregl-ctrl-bottom-left { margin-bottom: calc(var(--status-h) + var(--ui-gap) + 4px); }

@@ -8,6 +8,7 @@ import "@fontsource-variable/noto-sans-sc";
 // 外观设置里的「衬线」字体：只有选了才会下载对应分片
 import "@fontsource-variable/noto-serif-sc";
 import "./styles/index.css";
+import "./styles/uiStyles.css";
 
 // 分享链接带 engine=solar-system 时，启动时直接进入太阳系工作区（view 与 engine 都不持久化）。
 applySolarShareLink();

@@ -96,6 +96,8 @@ export default function PresetSwitcher() {
 
   // 判断某预设是否正是当前激活组合（其全部图层都开启）
   const isActive = (p: Preset) => p.layers.every((l) => activeLayerIds.has(l));
+  // 组内已开启的比例（经典外观只用「全开」高亮；新外观据此画部分开启的进度底线）
+  const coverage = (p: Preset) => p.layers.filter((l) => activeLayerIds.has(l)).length / p.layers.length;
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
@@ -107,11 +109,14 @@ export default function PresetSwitcher() {
       )}
       {PRESETS.map((p) => {
         const active = isActive(p);
+        const cov = coverage(p);
         return (
           <div key={p.id} style={{ position: "relative" }}
             onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover(null)}>
             <button
               onClick={(e) => { triggerRef.current = e.currentTarget; setPending(p); }}
+              className="ggip-preset"
+              data-state={active ? "full" : cov > 0 ? "part" : "off"}
               aria-haspopup="dialog"
               aria-expanded={pending?.id === p.id}
               style={{
@@ -121,13 +126,14 @@ export default function PresetSwitcher() {
                 color: active ? "var(--accent-hi)" : "var(--text-2)",
                 whiteSpace: "nowrap", lineHeight: 1.4,
                 transition: "all 0.12s",
+                ["--cov" as string]: String(cov),
               }}
             >
               {p.label}
             </button>
 
             {hover === p.id && (
-              <div style={{
+              <div className="ggip-preset-pop" style={{
                 position: "absolute", top: "calc(100% + 5px)", left: 0, zIndex: 40,
                 minWidth: 180, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
                 boxShadow: "var(--shadow)", backdropFilter: "blur(20px)", padding: "8px 10px",
@@ -135,10 +141,11 @@ export default function PresetSwitcher() {
               }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: "var(--accent-hi)", marginBottom: 2 }}>
                   {p.label}预设
+                  <span className="ggip-preset-cov">{p.layers.filter((l) => activeLayerIds.has(l)).length} / {p.layers.length} 已开</span>
                 </div>
                 <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 6 }}>{p.desc}</div>
-                {p.items.map((it) => (
-                  <div key={it} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", padding: "1px 0" }}>
+                {p.items.map((it, i) => (
+                  <div key={it} className="ggip-preset-item" data-on={activeLayerIds.has(p.layers[i]) || undefined} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", padding: "1px 0" }}>
                     <span style={{ width: 4, height: 4, borderRadius: "50%", background: "var(--live)", flexShrink: 0 }} />
                     {it}
                   </div>

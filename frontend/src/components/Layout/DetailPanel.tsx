@@ -1331,9 +1331,10 @@ export default function DetailPanel() {
     window.addEventListener("mouseup", up);
   };
 
-  // 发布面板宽度给右侧工具栏/地图控件,使其打开时左移避让
+  // 发布面板宽度给右侧工具栏/地图控件,使其打开时左移避让。
+  // HUD 界面风格下面板离屏幕右缘还有 --ui-gap 的间距，一并计入（其他风格未定义该变量，按 0 处理）
   useEffect(() => {
-    document.documentElement.style.setProperty("--right-panel-w", `${panelWidth}px`);
+    document.documentElement.style.setProperty("--right-panel-w", panelWidth ? `calc(${panelWidth}px + var(--ui-gap, 0px))` : "0px");
     return () => { document.documentElement.style.setProperty("--right-panel-w", "0px"); };
   }, [panelWidth]);
 
@@ -1351,7 +1352,7 @@ export default function DetailPanel() {
     selected.kind === "location" ? "位置检查器" : "气象详情";
 
   return (
-    <div style={{
+    <div className="ggip-detail" style={{
       position: "absolute",
       top: "var(--header-h)", right: 0, bottom: "var(--status-h)",
       width: panelWidth, zIndex: 16,

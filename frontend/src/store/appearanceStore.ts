@@ -7,6 +7,8 @@ export type ThemeMode = "dark" | "light";
 export type FontChoice = "default" | "sans" | "mono" | "serif";
 /** 动效：system = 跟随系统「减少动态效果」；full = 始终开启；reduced = 始终减少。 */
 export type MotionMode = "system" | "full" | "reduced";
+/** 界面风格：classic = 现有外观；tactical = 战术终端收敛版；hud = HUD 玻璃浮层版。只换视觉，不改功能。 */
+export type UiStyle = "classic" | "tactical" | "hud";
 
 export const DEFAULTS = {
   theme: "dark" as ThemeMode,
@@ -17,6 +19,7 @@ export const DEFAULTS = {
   zoom: 100,
   modalFx: true,
   motion: "system" as MotionMode,
+  uiStyle: "classic" as UiStyle,
 };
 
 export const ZOOM_MIN = 80, ZOOM_MAX = 130, ZOOM_STEP = 5;
@@ -41,6 +44,12 @@ export const MOTION_LABELS: { id: MotionMode; name: string; hint: string }[] = [
   { id: "system", name: "跟随系统", hint: "系统开了「减少动态效果」时自动减少" },
   { id: "full", name: "完整", hint: "保留全部过渡与动画" },
   { id: "reduced", name: "减少", hint: "关闭过渡与动画，只保留必要的状态变化" },
+];
+
+export const UI_STYLE_LABELS: { id: UiStyle; name: string; hint: string }[] = [
+  { id: "classic", name: "经典", hint: "现有外观：纯黑面板、等宽小字、直角贴边" },
+  { id: "tactical", name: "战术终端", hint: "收敛版：冷调中性色、中文最小 11px、统一开关与分隔，布局不变" },
+  { id: "hud", name: "HUD 浮层", hint: "地图铺满，顶栏、侧栏、详情和状态栏悬浮为半透明圆角面板" },
 ];
 
 // 亮色主题：覆盖近黑面板配色为浅色（地图底图仍由用户在「底图」中自选）
@@ -111,11 +120,13 @@ interface AppearanceState {
   zoom: number;
   modalFx: boolean;
   motion: MotionMode;
+  uiStyle: UiStyle;
   /** 手动选亮 / 暗会关闭「跟随系统」。 */
   setTheme: (t: ThemeMode) => void;
   /** 开启后立即按系统当前亮暗设置 theme；关闭则保持当前 theme。 */
   setFollowSystemTheme: (v: boolean) => void;
   setMotion: (m: MotionMode) => void;
+  setUiStyle: (u: UiStyle) => void;
   setAccent: (c: string) => void;
   setFont: (f: FontChoice) => void;
   setZoom: (z: number) => void;
@@ -130,6 +141,7 @@ export const useAppearanceStore = create<AppearanceState>()(
       setTheme: (theme) => set({ theme, followSystemTheme: false }),
       setFollowSystemTheme: (followSystemTheme) => set(followSystemTheme ? { followSystemTheme, theme: systemTheme() } : { followSystemTheme }),
       setMotion: (motion) => set({ motion }),
+      setUiStyle: (uiStyle) => set({ uiStyle }),
       setAccent: (accent) => set({ accent }),
       setFont: (font) => set({ font }),
       setZoom: (zoom) => set({ zoom }),
@@ -154,11 +166,13 @@ export const EXTRA_DEFAULTS: ExtraAppearanceFlags = {
 export interface AppearanceConfig {
   version: 1;
   theme: ThemeMode; followSystemTheme: boolean; accent: string; font: FontChoice; zoom: number; modalFx: boolean; motion: MotionMode;
+  /** 界面风格（后加字段：旧配置没有它时按经典处理）。 */
+  uiStyle: UiStyle;
   extra: ExtraAppearanceFlags;
 }
 
-export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "followSystemTheme" | "accent" | "font" | "zoom" | "modalFx" | "motion">, extra: ExtraAppearanceFlags): AppearanceConfig {
-  return { version: 1, theme: s.theme, followSystemTheme: s.followSystemTheme, accent: s.accent.toLowerCase(), font: s.font, zoom: s.zoom, modalFx: s.modalFx, motion: s.motion, extra };
+export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "followSystemTheme" | "accent" | "font" | "zoom" | "modalFx" | "motion" | "uiStyle">, extra: ExtraAppearanceFlags): AppearanceConfig {
+  return { version: 1, theme: s.theme, followSystemTheme: s.followSystemTheme, accent: s.accent.toLowerCase(), font: s.font, zoom: s.zoom, modalFx: s.modalFx, motion: s.motion, uiStyle: s.uiStyle, extra };
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -194,6 +208,7 @@ export function parseAppearanceConfig(text: string): { ok: true; config: Appeara
       zoom,
       modalFx: pick<boolean>("modalFx", bool, DEFAULTS.modalFx),
       motion: pick<MotionMode>("motion", (v) => MOTION_LABELS.some((m) => m.id === v), DEFAULTS.motion),
+      uiStyle: pick<UiStyle>("uiStyle", (v) => UI_STYLE_LABELS.some((u) => u.id === v), DEFAULTS.uiStyle),
       extra,
     },
   };

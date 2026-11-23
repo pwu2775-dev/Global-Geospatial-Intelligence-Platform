@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GGIP 组件对照</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+<style>
+:root {
+  --bg:#0b0d10; --surface:#111419; --raised:#171b21; --hover:#1d222a; --line:#232931; --line-2:#323a45;
+  --text:#e6e9ee; --text-2:#a6aeb9; --text-3:#78808b; --text-4:#59616c;
+  --accent:#44ff88; --accent-ink:#062b14; --accent-bg:rgba(68,255,136,.08); --accent-line:rgba(68,255,136,.38);
+  --info:#5aa9ff; --ok:#3ddc84; --warn:#ffb020; --bad:#ff5a5a; --idle:#6b7380;
+  --fs-cap:11px; --fs-sm:12px; --fs-md:13px; --fs-lg:15px; --fs-xl:20px; --fs-2xl:28px;
+  --font-cn:"Noto Sans SC","Noto Sans SC Variable","PingFang SC","Microsoft YaHei UI",sans-serif;
+  --font-mono:"JetBrains Mono","Cascadia Code",Consolas,var(--font-cn),monospace;
+  --r:2px;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:#07090b; color:var(--text); font:14px/1.6 var(--font-cn); -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+.mono { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
+svg.lucide { width:16px; height:16px; stroke-width:1.75; flex-shrink:0; }
+.wrap { max-width:1760px; margin:0 auto; padding:40px 48px 80px; }
+h1 { font-size:26px; font-weight:600; letter-spacing:.02em; }
+.lead { color:var(--text-2); margin-top:6px; max-width:900px; }
+.nav { display:flex; gap:16px; margin-top:14px; font-size:13px; }
+.nav a { color:var(--info); text-decoration:none; }
+section { margin-top:48px; }
+section > h2 { font-size:18px; font-weight:600; display:flex; align-items:baseline; gap:12px; padding-bottom:10px; border-bottom:1px solid var(--line); }
+section > h2 small { font-size:12px; color:var(--text-3); font-weight:400; }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:32px; margin-top:20px; align-items:start; }
+.col h3 { font:600 11px var(--font-mono); letter-spacing:.1em; color:var(--text-3); margin-bottom:10px; display:flex; gap:8px; align-items:center; }
+.col h3 .pill { padding:1px 7px; border-radius:2px; letter-spacing:.04em; }
+.before .pill { background:rgba(255,90,90,.12); color:var(--bad); }
+.after .pill { background:var(--accent-bg); color:var(--accent); }
+.shot { display:block; border:1px solid var(--line); image-rendering:auto; max-width:100%; }
+.notes { margin-top:12px; font-size:13px; color:var(--text-2); }
+.notes li { margin:4px 0 4px 18px; }
+.notes b { color:var(--text); font-weight:500; }
+
+/* 字号阶梯 */
+.hist { display:flex; align-items:flex-end; gap:6px; height:180px; padding-top:10px; }
+.hist div { width:34px; background:#3a2a2a; position:relative; }
+.hist div.bad { background:#6b2b2b; }
+.hist div span { position:absolute; bottom:-20px; left:0; right:0; text-align:center; font:10px var(--font-mono); color:var(--text-3); }
+.hist div em { position:absolute; top:-18px; left:0; right:0; text-align:center; font:normal 10px var(--font-mono); color:var(--text-2); }
+.scale-row { display:grid; grid-template-columns:120px 70px 1fr; gap:14px; align-items:baseline; padding:9px 0; border-bottom:1px solid var(--line); }
+.scale-row code { font:11px var(--font-mono); color:var(--text-3); }
+.scale-row .px { font:12px var(--font-mono); color:var(--accent); }
+
+/* 色板 */
+.swatches { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+.sw { width:128px; }
+.sw i { display:block; height:44px; border:1px solid var(--line-2); }
+.sw b { display:block; font:500 12px var(--font-mono); margin-top:6px; }
+.sw span { font-size:11px; color:var(--text-3); }
+
+/* 面板外壳 */
+.panel { width:320px; background:var(--surface); border:1px solid var(--line); }
+.p-head { height:44px; display:flex; align-items:center; gap:8px; padding:0 12px 0 16px; border-bottom:1px solid var(--line); }
+.p-head h4 { font-size:var(--fs-lg); font-weight:600; }
+.p-head .meta { font-size:var(--fs-cap); color:var(--text-3); }
+.p-head .tools { margin-left:auto; display:flex; }
+.icon-btn { width:28px; height:28px; display:grid; place-items:center; color:var(--text-3); }
+.pad { padding:12px 16px; }
+
+/* 分段控件：超出部分收进「更多」，不再两行折字 */
+.seg { display:flex; padding:3px; gap:2px; background:var(--raised); border:1px solid var(--line); border-radius:var(--r); }
+.seg button { flex:1; height:28px; font-size:var(--fs-sm); color:var(--text-2); white-space:nowrap; border-radius:1px; display:flex; align-items:center; justify-content:center; gap:4px; }
+.seg button.on { background:var(--hover); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+.seg button.more { flex:0 0 auto; padding:0 8px; }
+.stats { display:grid; grid-template-columns:repeat(3,1fr); margin-top:12px; border:1px solid var(--line); }
+.stats div { padding:8px 10px; }
+.stats div + div { border-left:1px solid var(--line); }
+.stats dt { font-size:var(--fs-cap); color:var(--text-3); white-space:nowrap; }
+.stats dd { font:600 var(--fs-xl) var(--font-mono); margin-top:2px; }
+.stats dd small { font:400 var(--fs-cap) var(--font-cn); color:var(--text-3); margin-left:2px; }
+.input { height:34px; display:flex; align-items:center; gap:8px; padding:0 10px; background:var(--raised); border:1px solid var(--line); color:var(--text-3); font-size:var(--fs-sm); margin-top:12px; }
+.empty { margin-top:12px; padding:18px 14px; border:1px dashed var(--line-2); text-align:center; color:var(--text-2); font-size:var(--fs-sm); }
+.empty svg { color:var(--text-4); width:22px; height:22px; margin-bottom:6px; }
+.empty .act { margin-top:10px; display:flex; justify-content:center; gap:6px; }
+.btn { height:28px; padding:0 10px; display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-sm); border:1px solid var(--line-2); border-radius:var(--r); }
+.sub { display:flex; align-items:center; gap:8px; margin-top:16px; font:600 var(--fs-cap) var(--font-mono); letter-spacing:.08em; color:var(--text-3); }
+.sub .r { margin-left:auto; font-weight:500; }
+.atc { display:grid; grid-template-columns:1fr auto auto; gap:0 10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+.atc b { font:600 var(--fs-md) var(--font-mono); }
+.atc .k { font-size:var(--fs-cap); color:var(--text-3); margin-left:6px; font-family:var(--font-cn); font-weight:400; }
+.atc .who { grid-column:1; font-size:var(--fs-cap); color:var(--text-3); }
+.atc .f { grid-row:1/span 2; grid-column:2; font:600 var(--fs-md) var(--font-mono); color:var(--info); }
+.atc .play { grid-row:1/span 2; grid-column:3; width:28px; height:28px; display:grid; place-items:center; border:1px solid var(--line-2); border-radius:50%; color:var(--text-2); }
+
+/* 信源状态 */
+.sum { display:grid; grid-template-columns:repeat(4,1fr); gap:0; border:1px solid var(--line); }
+.sum div { padding:8px 10px; }
+.sum div + div { border-left:1px solid var(--line); }
+.sum dt { display:flex; align-items:center; gap:6px; font-size:var(--fs-cap); color:var(--text-3); }
+.sum dd { font:600 var(--fs-xl) var(--font-mono); margin-top:2px; }
+.dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex-shrink:0; }
+.dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); } .dot.idle { background:var(--idle); }
+.svc { display:grid; grid-template-columns:auto 1fr auto; gap:0 10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+.svc .n { font-size:var(--fs-md); min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.svc .c { grid-column:2; font-size:var(--fs-cap); color:var(--text-3); }
+.svc .dot { grid-row:1/span 2; }
+.svc .lat { grid-row:1/span 2; grid-column:3; text-align:right; }
+.svc .lat b { display:block; font:500 var(--fs-sm) var(--font-mono); color:var(--text-2); }
+.svc .lat span { font-size:var(--fs-cap); color:var(--text-3); }
+.svc .lat .bad { color:var(--bad); }
+.bar { height:3px; width:64px; background:var(--line); margin:3px 0 0 auto; position:relative; }
+.bar i { position:absolute; left:0; top:0; bottom:0; }
+.grp-h { display:flex; align-items:center; gap:6px; margin-top:14px; padding-bottom:4px; font:600 var(--fs-cap) var(--font-mono); letter-spacing:.08em; color:var(--text-3); }
+.grp-h .r { margin-left:auto; font-weight:500; }
+
+/* 顶栏连接状态 */
+.hdr { display:flex; align-items:center; gap:10px; height:40px; padding:0 12px; background:var(--surface); border:1px solid var(--line); font-size:var(--fs-sm); color:var(--text-2); }
+.state-list { margin-top:12px; display:grid; gap:8px; max-width:640px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>GGIP 组件对照</h1>
+  <p class="lead">注意：左侧现状截图是在面板默认宽度 252px 下拍的，日常拖宽后的效果见整屏 Demo 的宽度切换。左侧为当前实际界面（有头 Chrome，1920×1080 截图原尺寸裁切），右侧为按「方案 A · 战术终端收敛」重做的同一组件。所有右侧组件只用一套令牌：6 级字号、冷中性灰阶、磷光绿只表示开启 / 在线 / 当前。</p>
+  <div class="nav"><a href="demo.html">← 整屏 Demo（方案 A / B）</a><a href="#type">字号</a><a href="#color">颜色</a><a href="#layers">图层面板</a><a href="#ctx">右键菜单</a><a href="#air">领域面板</a><a href="#status">信源状态</a><a href="#bars">顶栏与状态栏</a></div>
+
+  <section id="type">
+    <h2>01 字号阶梯 <small>现状统计自 404 个 .tsx 的内联 fontSize</small></h2>
+    <div class="pair">
+      <div class="col before">
+        <h3><span class="pill">现状</span>19 种字号，最常用的是 9px</h3>
+        <div class="hist" style="margin-bottom:28px">
+          <div class="bad" style="height:18px"><em>47</em><span>8</span></div>
+          <div class="bad" style="height:16px"><em>42</em><span>8.5</span></div>
+          <div class="bad" style="height:170px"><em>474</em><span>9</span></div>
+          <div class="bad" style="height:68px"><em>190</em><span>9.5</span></div>
+          <div style="height:162px"><em>451</em><span>10</span></div>
+          <div style="height:69px"><em>192</em><span>10.5</span></div>
+          <div style="height:108px"><em>302</em><span>11</span></div>
+          <div style="height:12px"><em>29</em><span>11.5</span></div>
+          <div style="height:35px"><em>97</em><span>12</span></div>
+          <div style="height:4px"><em>5</em><span>12.5</span></div>
+          <div style="height:8px"><em>19</em><span>13</span></div>
+          <div style="height:7px"><em>16</em><span>14</span></div>
+          <div style="height:5px"><em>11</em><span>15</span></div>
+          <div style="height:3px"><em>6</em><span>16</span></div>
+          <div style="height:3px"><em>6</em><span>18</span></div>
+          <div style="height:2px"><em>…</em><span>22+</span></div>
+        </div>
+        <ul class="notes">
+          <li><b>约 750 处中文落在 9.5px 及以下。</b>Noto Sans SC 在 9px 时笔画粘连，「航空」「气候」这类导航标签只剩轮廓。</li>
+          <li><b>相邻字号只差 0.5px</b>（9 / 9.5 / 10 / 10.5），肉眼分不出层级，却让同类文字在不同面板里大小不一。</li>
+          <li>标题与正文差距太小（面板标题 11px，正文 10px），层级要靠颜色和粗细硬撑。</li>
+        </ul>
+      </div>
+      <div class="col after">
+        <h3><span class="pill">建议</span>6 级，中文最小 11px</h3>
+        <div class="scale-row"><code>--fs-2xl</code><span class="px">28</span><span class="mono" style="font-size:28px;font-weight:600">10,668 <small style="font-size:13px;color:var(--text-3)">m</small></span></div>
+        <div class="scale-row"><code>--fs-xl</code><span class="px">20</span><span class="mono" style="font-size:20px;font-weight:600">912 km/h · 047°</span></div>
+        <div class="scale-row"><code>--fs-lg</code><span class="px">15</span><span style="font-size:15px;font-weight:600">面板标题 · 空中交通管制</span></div>
+        <div class="scale-row"><code>--fs-md</code><span class="px">13</span><span style="font-size:13px">正文与列表标题：港口在港船舶</span></div>
+        <div class="scale-row"><code>--fs-sm</code><span class="px">12</span><span style="font-size:12px;color:var(--text-2)">按钮、次要正文、输入框</span></div>
+        <div class="scale-row"><code>--fs-cap</code><span class="px">11</span><span style="font-size:11px;color:var(--text-3)">说明、单位、表头 —— PortWatch 卫星 AIS · 全球 2000+ 港</span></div>
+        <ul class="notes">
+          <li>等宽数字（坐标、频率、延迟）可以到 10px，中文不低于 11px。</li>
+          <li>迁移办法：先在 index.css 定义 6 个变量，再用脚本把 8–9.5 映射到 cap、10–10.5 映射到 sm……一次性替换内联 fontSize。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="color">
+    <h2>02 颜色语义 <small>现状：内联十六进制色 1,494 处，四套并行令牌（全局 / 宏观 --ink / 城市热环境 --ut-* / 太阳系 --solar-*）</small></h2>
+    <div class="pair">
+      <div class="col before">
+        <h3><span class="pill">现状</span>同一个绿色承担了四种含义</h3>
+        <ul class="notes">
+          <li><b>#44ff88 同时表示</b>：开关开启、选中标签、数值高亮（ATC 频率、延迟 1102ms）、在线状态。看到绿色无法判断是「我选了它」还是「它正常」。</li>
+          <li><b>状态页延迟着色混入健康判断</b>：889ms 与 1102ms 都是绿色，1088ms 因为 HTTP 403 变红 —— 读者会以为 1088ms 太慢。</li>
+          <li><b>主 CTA「谷歌地球模式」用了三种强调</b>：白色描边 + 深蓝底 + 绿色字，和其它按钮都不像。</li>
+          <li><b>中性色纯黑 #0a0a0a</b>，底图是蓝灰 #1b2a3a：面板和地图之间像两张贴纸，交界处很硬。</li>
+          <li>归属信息条是 MapLibre 默认白底圆角，全屏唯一一块亮色，抢视线。</li>
+          <li>宏观工作台、外汇面板里仍写死了 "Microsoft YaHei" 与 Consolas，字体统一后这里会掉回雅黑。</li>
+        </ul>
+      </div>
+      <div class="col after">
+        <h3><span class="pill">建议</span>一个颜色只表达一件事</h3>
+        <div class="swatches">
+          <div class="sw"><i style="background:#0b0d10"></i><b>#0b0d10</b><span>bg · 微冷底</span></div>
+          <div class="sw"><i style="background:#111419"></i><b>#111419</b><span>surface · 面板</span></div>
+          <div class="sw"><i style="background:#171b21"></i><b>#171b21</b><span>raised · 输入 / 卡片</span></div>
+          <div class="sw"><i style="background:#232931"></i><b>#232931</b><span>line · 分隔</span></div>
+        </div>
+        <div class="swatches">
+          <div class="sw"><i style="background:var(--accent)"></i><b>accent</b><span>开启 · 当前 · 主操作</span></div>
+          <div class="sw"><i style="background:var(--info)"></i><b>info</b><span>数据值链接 · 进度</span></div>
+          <div class="sw"><i style="background:var(--ok)"></i><b>ok</b><span>只用于状态点</span></div>
+          <div class="sw"><i style="background:var(--warn)"></i><b>warn</b><span>需密钥 · 降级</span></div>
+          <div class="sw"><i style="background:var(--bad)"></i><b>bad</b><span>中断 · 报错</span></div>
+        </div>
+        <ul class="notes">
+          <li>数值本身用正文色；需要强调趋势时才用 info / warn，不再把数字统一染绿。</li>
+          <li>四套局部令牌改为全局令牌的别名（宏观 macro.css 第 14 行已经这样做了一半），新面板禁止新增局部色板。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="layers">
+    <h2>03 图层面板 <small>使用频率最高的面板</small></h2>
+    <div class="pair">
+      <div class="col before"><h3><span class="pill">现状</span></h3><img class="shot" src="assets/before-layers.png" alt="现状图层面板">
+        <ul class="notes">
+          <li>说明文字 10px、提示行 9px 且两到三行换行，每行高度不一，扫读困难。</li>
+          <li>「需服务端配置 TOMTOM_API_KEY，未配置时为空」整句写在列表里，而开关仍可点。</li>
+          <li>开启的图层只靠一个 28×15 的小开关区分，整行没有任何变化；「航班」旁的橙点含义不明。</li>
+          <li>面板标题栏只有「图层」两个字，没有已开数量、收起、筛选。</li>
+          <li>底部出现白色滚动条角块（x≈290, y≈1052）。</li>
+        </ul>
+      </div>
+      <div class="col after"><h3><span class="pill">建议</span>见整屏 Demo 左侧</h3>
+        <ul class="notes">
+          <li>标题栏显示「3 / 128 已开」，带「只看已开启」与收起按钮。</li>
+          <li>搜索框带 <code>/</code> 快捷键提示；新增筛选片：全部 / 已开启 / 实时 / 需密钥。</li>
+          <li>行高统一：标题 13px + 一行 11px 说明（超出省略，悬停看全文）。</li>
+          <li>不可用原因压缩成标签（<span style="color:var(--warn)">需密钥</span> / 未配置 / z14+），开关置灰且不可点。</li>
+          <li>开启的行：左侧 2px 绿条 + 渐隐底色；实时图层显示 LIVE 与当前要素数。</li>
+          <li>「谷歌地球模式」改为一张预设卡，只用一种强调色。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="ctx">
+    <h2>04 右键菜单</h2>
+    <div class="pair">
+      <div class="col before"><h3><span class="pill">现状</span></h3><img class="shot" src="assets/before-ctx.png" alt="现状右键菜单">
+        <ul class="notes">
+          <li>坐标 9px、六位小数、没有复制按钮（复制藏在子菜单里）。</li>
+          <li>标题「选中位置」和「添加图钉」用了同一个图钉图标。</li>
+          <li>9 项平铺，只有一条分隔线，查询类和标注类混在一起；没有快捷键提示。</li>
+        </ul>
+      </div>
+      <div class="col after"><h3><span class="pill">建议</span>见整屏 Demo 中部</h3>
+        <ul class="notes">
+          <li>标题区：12px 等宽坐标（4 位小数 ≈ 11 m）+ 行内复制 + 反查地名 / 海拔 / 时区一行。</li>
+          <li>按「查询 / 标注 / 跳转」分三组，组名用 10px 等宽小标题。</li>
+          <li>右侧对齐快捷键（W 气象、I 详情、P 图钉、M 测距）或参数（5 km、GBIF）。</li>
+          <li>子菜单与父项顶端对齐，右列标出坐标系（WGS84 / GCJ-02 / BD-09）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="air">
+    <h2>05 领域面板（以航空为例）</h2>
+    <div class="pair">
+      <div class="col before"><h3><span class="pill">现状</span></h3><img class="shot" src="assets/before-air.png" alt="现状航空面板">
+        <ul class="notes">
+          <li>（仅默认宽度 252px）7 个子标签挤在 230px 内，「本地 SDR」「通行量」「导航设施」被折成两行；拖宽后不存在，问题在默认宽度和缺少窄宽度退化形态。</li>
+          <li>（仅默认宽度）统计卡标签「视野内航班」折行；任何宽度下单位「架」「m」都只有 8px。</li>
+          <li>空状态只是一段灰字，没有引导动作。</li>
+          <li>ATC 频率用绿色 —— 和「开启」撞色。</li>
+        </ul>
+      </div>
+      <div class="col after"><h3><span class="pill">建议</span></h3>
+        <div class="panel">
+          <div class="p-head"><h4>航空</h4><span class="meta">ADS-B · adsb.lol</span><div class="tools"><button class="icon-btn"><i data-lucide="refresh-cw"></i></button></div></div>
+          <div class="pad">
+            <div class="seg"><button class="on">实时</button><button>机场</button><button>气象</button><button>事故</button><button class="more">更多<i data-lucide="chevron-down" style="width:13px;height:13px"></i></button></div>
+            <dl class="stats"><div><dt>视野内</dt><dd>0<small>架</small></dd></div><div><dt>平均高度</dt><dd>—<small>m</small></dd></div><div><dt>最高</dt><dd>—<small>m</small></dd></div></dl>
+            <div class="input"><i data-lucide="search"></i>按呼号 / ICAO24 过滤</div>
+            <div class="empty"><i data-lucide="plane"></i><div>当前视野内没有航班</div><div style="font-size:11px;color:var(--text-3)">ADS-B 只覆盖有地面接收站的区域</div><div class="act"><button class="btn"><i data-lucide="zoom-out"></i>缩小视野</button><button class="btn"><i data-lucide="map-pin"></i>跳到繁忙空域</button></div></div>
+            <div class="sub"><i data-lucide="headphones" style="width:14px;height:14px"></i>空中交通管制 · VATSIM<span class="r mono">235</span></div>
+            <div class="atc"><b>ADR_E_CTR<span class="k">区域</span></b><span class="who">Andrei Tzenov</span><span class="f">130.550</span><button class="play"><i data-lucide="play" style="width:13px;height:13px"></i></button></div>
+            <div class="atc"><b>BGGH_ATIS<span class="k">ATIS</span></b><span class="who">Simon Bjerre</span><span class="f">123.000</span><button class="play"><i data-lucide="play" style="width:13px;height:13px"></i></button></div>
+            <div class="atc" style="border-bottom:0"><b>CYVR_APP<span class="k">进近</span></b><span class="who">Dave Rose</span><span class="f">128.600</span><button class="play"><i data-lucide="play" style="width:13px;height:13px"></i></button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="status">
+    <h2>06 信源状态列表</h2>
+    <div class="pair">
+      <div class="col before"><h3><span class="pill">现状</span></h3><img class="shot" src="assets/before-status.png" alt="现状状态面板">
+        <ul class="notes">
+          <li>汇总卡只有色条和「正常 / 缓慢 / 中断 / 未检测」，没有数字。</li>
+          <li>服务名被截断（OpenWeath…、MapTiler 地…），右列却留给了三行灰字「未配置（前端独立密钥不在此探测范围）」。</li>
+          <li>延迟数字的颜色反映的是健康状态，不是延迟本身。</li>
+        </ul>
+      </div>
+      <div class="col after"><h3><span class="pill">建议</span></h3>
+        <div class="panel">
+          <div class="p-head"><h4>信源状态</h4><span class="meta mono">23 秒前检测</span><div class="tools"><button class="icon-btn"><i data-lucide="refresh-cw"></i></button></div></div>
+          <div class="pad">
+            <dl class="sum"><div><dt><span class="dot ok"></span>正常</dt><dd>41</dd></div><div><dt><span class="dot warn"></span>缓慢</dt><dd>3</dd></div><div><dt><span class="dot bad"></span>中断</dt><dd style="color:var(--bad)">1</dd></div><div><dt><span class="dot idle"></span>未配置</dt><dd>6</dd></div></dl>
+            <div class="grp-h">需要处理<span class="r">1</span></div>
+            <div class="svc"><span class="dot bad"></span><span class="n">airplanes.live 全量 ADS-B</span><span class="lat"><b class="bad">HTTP 403</b><span class="mono">1088 ms</span></span><span class="c">航空 · 被拒绝访问，已回退 adsb.lol</span></div>
+            <div class="grp-h">正常<span class="r">41</span></div>
+            <div class="svc"><span class="dot ok"></span><span class="n">天地图行政边界</span><span class="lat"><b>889 ms</b><div class="bar"><i style="width:45%;background:var(--text-3)"></i></div></span><span class="c">地质</span></div>
+            <div class="svc"><span class="dot ok"></span><span class="n">DeepStateMap 战线</span><span class="lat"><b>1102 ms</b><div class="bar"><i style="width:56%;background:var(--text-3)"></i></div></span><span class="c">人道 / 冲突</span></div>
+            <div class="svc"><span class="dot ok"></span><span class="n">NOAA SWPC 太阳活动周期</span><span class="lat"><b>1111 ms</b><div class="bar"><i style="width:57%;background:var(--text-3)"></i></div></span><span class="c">航天</span></div>
+            <div class="grp-h">未配置<span class="r">6</span></div>
+            <div class="svc" style="border-bottom:0"><span class="dot idle"></span><span class="n">OpenWeatherMap 气象瓦片</span><span class="lat"><button class="btn" style="height:24px;font-size:11px">去配置</button></span><span class="c">气象 · 前端密钥</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="bars">
+    <h2>07 顶栏与状态栏</h2>
+    <div class="col before" style="margin-top:20px"><h3><span class="pill">现状</span></h3><img class="shot" src="assets/before-header.png" alt="现状顶栏"><img class="shot" src="assets/before-statusbar.png" alt="现状状态栏" style="margin-top:8px">
+      <ul class="notes">
+        <li>地图中心坐标在顶栏（9px）和状态栏各显示一次；光标坐标只在顶栏，9px。</li><li>顶栏这两处写的是 <code>fontFamily: "monospace"</code>（Header.tsx 第 14、69 行），没有走 --font-mono，「中心」「光标」两个汉字落到了新宋体。</li>
+        <li>「通道已连接 · 尚无成功数据」一绿一灰，绿色说没问题、文字说有问题。</li>
+        <li>11 个场景预设是 11 个独立方框，没有当前态。</li>
+        <li>状态栏「信源异常 1」只有浏览器原生 title 悬停提示，不能点击，也看不到排版过的详情。</li>
+      </ul>
+    </div>
+    <div class="col after" style="margin-top:24px"><h3><span class="pill">建议</span></h3>
+      <div class="state-list">
+        <div class="hdr"><span class="dot ok"></span>实时通道 · 正常 <span class="mono" style="color:var(--text-3)">3 秒前</span></div>
+        <div class="hdr"><span class="dot warn"></span>通道已连接 · 等待首批数据</div>
+        <div class="hdr"><span class="dot bad"></span>实时通道中断 · <span style="color:var(--text)">12 秒后重连</span><button class="btn" style="margin-left:6px;height:24px">立即重连</button></div>
+      </div>
+      <ul class="notes">
+        <li>顶栏去掉坐标，腾出位置给全局搜索（Ctrl K）；坐标只放状态栏，显示光标位置而不是地图中心。</li>
+        <li>场景预设改为一个分段控件，有当前态（底部绿条）。</li>
+        <li>连接状态三态（正常 / 等待 / 中断）用点 + 文字一致表达。</li>
+        <li>状态栏「1 个信源异常」可点击，直接弹出异常列表。</li>
+      </ul>
+    </div>
+  </section>
+</div>
+<script>lucide.createIcons();</script>
+</body>
+</html>

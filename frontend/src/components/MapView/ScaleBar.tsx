@@ -86,6 +86,7 @@ export default function ScaleBar() {
   return (
     <div
       aria-hidden
+      className="ggip-scalebar"
       style={{
         position: "absolute",
         // 抬到右下角 MapLibre 归属/信息控件之上，并随右侧面板开合左移避让

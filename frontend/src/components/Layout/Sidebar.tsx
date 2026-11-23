@@ -261,7 +261,7 @@ function AircraftPanel() {
             {Object.entries(byCountry).sort(([, a], [, b]) => b - a).slice(0, 8).map(([country, count]) => (
               <div key={country} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px solid var(--border-2)", fontSize: 11 }}>
                 <span style={{ color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{country}</span>
-                <span style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--text-1)" }}>{count}</span>
+                <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, color: "var(--text-1)" }}>{count}</span>
               </div>
             ))}
           </div>
@@ -515,9 +515,9 @@ export default function Sidebar() {
   });
 
   return (
-    <div style={sidebarStyle}>
+    <div className="ggip-sidebar" style={sidebarStyle}>
       {/* 图标条 */}
-      <div style={{
+      <div className="ggip-rail" style={{
         width: STRIP_W,
         flexShrink: 0,
         display: "flex",
@@ -532,6 +532,8 @@ export default function Sidebar() {
           <button
             key={tab.id}
             title={tab.label}
+            className="ggip-rail-btn"
+            data-active={(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id) || undefined}
             onClick={() => handleTabClick(tab.id)}
             style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}
           >
@@ -598,7 +600,7 @@ export default function Sidebar() {
 
       {/* 内容面板 */}
       {!collapsed && (
-        <div style={{
+        <div className="ggip-side-panel" style={{
           width: panelW,
           flexShrink: 0,
           position: "relative",
@@ -609,7 +611,7 @@ export default function Sidebar() {
           overflow: "hidden",
         }}>
           {/* 面板标题 */}
-          <div style={{
+          <div className="ggip-side-title" style={{
             padding: "8px 14px 7px",
             borderBottom: "1px solid var(--border)",
             flexShrink: 0,
@@ -696,13 +698,13 @@ export default function Sidebar() {
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 14 }}>
                       <div style={{ border: "1px solid var(--border)", padding: "8px 10px", background: "var(--bg-2)" }}>
                         <div className="section-label" style={{ marginBottom: 4 }}>在线船舶</div>
-                        <div style={{ fontFamily: "monospace", fontSize: 16, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
+                        <div style={{ fontFamily: "var(--font-mono)", fontSize: 16, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
                           {shipStats.total.toLocaleString()}<span style={{ fontSize: 9, color: "var(--text-3)", fontWeight: 400, marginLeft: 2 }}>艘</span>
                         </div>
                       </div>
                       <div style={{ border: "1px solid var(--border)", padding: "8px 10px", background: "var(--bg-2)" }}>
                         <div className="section-label" style={{ marginBottom: 4 }}>AIS 连接</div>
-                        <div style={{ fontFamily: "monospace", fontSize: 14, fontWeight: 700, color: shipStats.connected ? "var(--live)" : "var(--red)", lineHeight: 1.1 }}>
+                        <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: shipStats.connected ? "var(--live)" : "var(--red)", lineHeight: 1.1 }}>
                           {shipStats.connected ? "● 在线" : "○ 离线"}
                         </div>
                       </div>
@@ -727,7 +729,7 @@ export default function Sidebar() {
                       .map(([type, count]) => (
                         <div key={type} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: "1px solid var(--border-2)", fontSize: 11 }}>
                           <span style={{ color: "var(--text-2)" }}>{type}</span>
-                          <span style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--text-1)" }}>{String(count)}</span>
+                          <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, color: "var(--text-1)" }}>{String(count)}</span>
                         </div>
                       ))}
                     <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, textAlign: "right" }}>

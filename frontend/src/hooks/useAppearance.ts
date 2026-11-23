@@ -21,6 +21,10 @@ export function useApplyAppearance() {
   const zoom = useAppearanceStore((s) => s.zoom);
   const follow = useAppearanceStore((s) => s.followSystemTheme);
   const motion = useAppearanceStore((s) => s.motion);
+  const uiStyle = useAppearanceStore((s) => s.uiStyle);
+
+  // 界面风格：styles/uiStyles.css 按 data-ui-style 叠加整套视觉；classic 时那份样式完全不生效
+  useEffect(() => { document.documentElement.dataset.uiStyle = uiStyle; }, [uiStyle]);
 
   // 主题跟随系统：开启时立即对齐一次，之后系统亮暗变化自动同步（直接 setState，不走 setTheme，免得把「跟随」关掉）
   useEffect(() => {

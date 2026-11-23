@@ -1,12 +1,12 @@
 /**
- * 外观设置面板：主题（含跟随系统）/ 强调色（含可读性提示）/ 字体（带实际预览）/ 界面缩放 / 动效 / 三维视效 /
+ * 外观设置面板：界面风格（经典 / 战术终端 / HUD 浮层）、主题（含跟随系统）/ 强调色（含可读性提示）/ 字体（带实际预览）/ 界面缩放 / 动效 / 三维视效 /
  * 街景 / 太阳系泛光，以及配置的导出导入与一键恢复默认。
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, MOTION_LABELS, DEFAULTS, EXTRA_DEFAULTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
-  buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MotionMode,
+  useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, MOTION_LABELS, UI_STYLE_LABELS, DEFAULTS, EXTRA_DEFAULTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
+  buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MotionMode, type UiStyle,
 } from "../../store/appearanceStore";
 import { useMapStore } from "../../store/mapStore";
 import { useStreetviewStore } from "../../store/streetviewStore";
@@ -68,6 +68,48 @@ function Segmented<T extends string>({ label, value, options, onChange, columns 
   );
 }
 
+/** 界面风格缩略图：用色块示意顶栏、侧栏、地图与面板的关系（不依赖当前主题，固定暗色示意）。 */
+function StylePreview({ id }: { id: UiStyle }) {
+  const map = "linear-gradient(135deg, #1b2a3a 0%, #24384d 55%, #16222f 100%)";
+  const box = (s: React.CSSProperties): React.CSSProperties => ({ position: "absolute", ...s });
+  if (id === "classic") {
+    return (
+      <span aria-hidden style={{ position: "relative", display: "block", height: 54, background: map, overflow: "hidden" }}>
+        <span style={box({ left: 0, right: 0, top: 0, height: 7, background: "#0c0c0c", borderBottom: "1px solid #2a2a2a" })} />
+        <span style={box({ left: 0, top: 7, bottom: 5, width: 30, background: "#0c0c0c", borderRight: "1px solid #2a2a2a" })} />
+        <span style={box({ left: 4, top: 12, width: 22, height: 2, background: "#888" })} />
+        <span style={box({ left: 4, top: 17, width: 16, height: 2, background: "#555" })} />
+        <span style={box({ left: 21, top: 22, width: 6, height: 3, background: "#44ff88" })} />
+        <span style={box({ left: 0, right: 0, bottom: 0, height: 5, background: "#050a14" })} />
+      </span>
+    );
+  }
+  if (id === "tactical") {
+    return (
+      <span aria-hidden style={{ position: "relative", display: "block", height: 54, background: map, overflow: "hidden" }}>
+        <span style={box({ left: 0, right: 0, top: 0, height: 7, background: "#111419", borderBottom: "1px solid #262c35" })} />
+        <span style={box({ left: 0, top: 7, bottom: 5, width: 32, background: "#111419", borderRight: "1px solid #262c35" })} />
+        <span style={box({ left: 0, top: 11, width: 32, height: 6, background: "linear-gradient(90deg, rgba(68,255,136,.18), transparent)" })} />
+        <span style={box({ left: 0, top: 11, width: 1.5, height: 6, background: "#44ff88" })} />
+        <span style={box({ left: 4, top: 13, width: 16, height: 2, background: "#e6e9ee" })} />
+        <span style={box({ left: 4, top: 21, width: 18, height: 2, background: "#868e99" })} />
+        <span style={box({ left: 24, top: 12, width: 6, height: 4, borderRadius: 1, background: "#44ff88" })} />
+        <span style={box({ left: 0, right: 0, bottom: 0, height: 5, background: "#0f1216" })} />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden style={{ position: "relative", display: "block", height: 54, background: map, overflow: "hidden" }}>
+      <span style={box({ left: 3, right: 3, top: 3, height: 6, borderRadius: 2, background: "rgba(15,18,23,.82)", border: "1px solid rgba(255,255,255,.1)" })} />
+      <span style={box({ left: 3, top: 12, bottom: 10, width: 28, borderRadius: 2, background: "rgba(15,18,23,.82)", border: "1px solid rgba(255,255,255,.1)" })} />
+      <span style={box({ left: 7, top: 16, width: 16, height: 2, background: "#e6e9ee" })} />
+      <span style={box({ left: 7, top: 22, width: 12, height: 2, background: "#868e99" })} />
+      <span style={box({ right: 3, top: 12, bottom: 10, width: 20, borderRadius: 2, background: "rgba(15,18,23,.82)", border: "1px solid rgba(255,255,255,.1)" })} />
+      <span style={box({ left: 3, right: 3, bottom: 3, height: 4, borderRadius: 2, background: "rgba(15,18,23,.82)" })} />
+    </span>
+  );
+}
+
 // 字体预览用的实际字体栈（与 FONT_VARS 一致；默认项用 CSS 变量，随全局 --font-cn 变化）
 const FONT_PREVIEW: Record<string, string> = {
   default: "var(--font-cn), sans-serif",
@@ -77,8 +119,8 @@ const FONT_PREVIEW: Record<string, string> = {
 };
 
 export default function AppearancePanel() {
-  const { theme, followSystemTheme, accent, font, zoom, modalFx, motion,
-    setTheme, setFollowSystemTheme, setAccent, setFont, setZoom, setModalFx, setMotion } = useAppearanceStore();
+  const { theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle,
+    setTheme, setFollowSystemTheme, setAccent, setFont, setZoom, setModalFx, setMotion, setUiStyle } = useAppearanceStore();
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
   const advancedFx = useMapStore((s) => s.globeAdvancedFx);
@@ -103,17 +145,17 @@ export default function AppearancePanel() {
   const applyConfig = (c: AppearanceConfig) => {
     // 先设主题再设「跟随系统」：setTheme 会把跟随关掉，所以顺序不能反
     setTheme(c.theme); if (c.followSystemTheme) setFollowSystemTheme(true);
-    setAccent(c.accent); setFont(c.font); setZoom(c.zoom); setModalFx(c.modalFx); setMotion(c.motion);
+    setAccent(c.accent); setFont(c.font); setZoom(c.zoom); setModalFx(c.modalFx); setMotion(c.motion); setUiStyle(c.uiStyle);
     applyExtra(c.extra);
   };
 
   const isDefault = theme === DEFAULTS.theme && followSystemTheme === DEFAULTS.followSystemTheme
     && accent.toLowerCase() === DEFAULTS.accent && font === DEFAULTS.font && zoom === DEFAULTS.zoom
-    && modalFx === DEFAULTS.modalFx && motion === DEFAULTS.motion
+    && modalFx === DEFAULTS.modalFx && motion === DEFAULTS.motion && uiStyle === DEFAULTS.uiStyle
     && (Object.keys(EXTRA_DEFAULTS) as (keyof ExtraAppearanceFlags)[]).every((k) => extra[k] === EXTRA_DEFAULTS[k]);
   const resetAll = () => {
     setTheme(DEFAULTS.theme); setAccent(DEFAULTS.accent); setFont(DEFAULTS.font); setZoom(DEFAULTS.zoom);
-    setModalFx(DEFAULTS.modalFx); setMotion(DEFAULTS.motion); applyExtra(EXTRA_DEFAULTS);
+    setModalFx(DEFAULTS.modalFx); setMotion(DEFAULTS.motion); setUiStyle(DEFAULTS.uiStyle); applyExtra(EXTRA_DEFAULTS);
   };
 
   const shownAccent = themeAccent(accent, theme);
@@ -122,6 +164,27 @@ export default function AppearancePanel() {
 
   return (
     <div style={{ fontSize: 12 }}>
+      {/* 界面风格 */}
+      <div className="section-label">界面风格</div>
+      <div role="radiogroup" aria-label="界面风格" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 6, marginBottom: 6 }}>
+        {UI_STYLE_LABELS.map((u) => {
+          const active = uiStyle === u.id;
+          return (
+            <button key={u.id} role="radio" aria-checked={active} onClick={() => setUiStyle(u.id)} title={u.hint} style={{
+              padding: 6, cursor: "pointer", textAlign: "left", background: active ? "var(--accent-dim)" : "transparent",
+              border: `1px solid ${active ? "var(--accent-hi)" : "var(--border-2)"}`, color: active ? "var(--accent-hi)" : "var(--text-2)",
+              display: "flex", flexDirection: "column", gap: 6,
+            }}>
+              <StylePreview id={u.id} />
+              <span style={{ fontSize: 12, fontWeight: active ? 700 : 400 }}>{u.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ ...hint, marginBottom: 16 }}>
+        {UI_STYLE_LABELS.find((u) => u.id === uiStyle)?.hint}。只改视觉，不改功能和数据；主题、强调色、字体在三种风格下都可用。
+      </div>
+
       {/* 主题 */}
       <div className="section-label">主题</div>
       <div style={{ marginBottom: 6 }}>
@@ -239,7 +302,7 @@ export default function AppearancePanel() {
         width: "100%", padding: "7px 10px", cursor: "pointer", textAlign: "left", fontSize: 11,
         border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", marginBottom: showBackup ? 8 : 16,
       }}>{showBackup ? "▾" : "▸"} 导出 / 导入外观配置（换电脑或浏览器时一键带走）</button>
-      {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion }, extra)} onApply={applyConfig} />}
+      {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle }, extra)} onApply={applyConfig} />}
 
       {/* 恢复默认 */}
       <button onClick={resetAll} disabled={isDefault} style={{
@@ -254,7 +317,7 @@ export default function AppearancePanel() {
         恢复默认外观
       </button>
       <div style={{ ...hint, marginTop: 8 }}>
-        默认即暗色·磷光绿·情报终端外观，恢复时包含本页的三维视效、太阳系泛光与街景开关。设置会自动保存并在下次打开时生效。
+        默认即经典风格·暗色·磷光绿，恢复时包含本页的三维视效、太阳系泛光与街景开关。设置会自动保存并在下次打开时生效。
       </div>
     </div>
   );

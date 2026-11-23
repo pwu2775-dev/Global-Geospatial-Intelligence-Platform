@@ -426,6 +426,7 @@ export default function LayerPanel() {
           {/* 分组标题（可折叠；搜索时强制展开，点击不生效——避免"点了却没反应"的困惑） */}
           <button
             type="button"
+            className="ggip-layer-group"
             onClick={() => { if (!q) setCollapsedGroups((c) => ({ ...c, [group]: !collapsed })); }}
             aria-expanded={!collapsed}
             aria-controls={`layergroup-${group.replace(/\s+/g, "-")}`}
@@ -490,7 +491,7 @@ export default function LayerPanel() {
               || (layer.id === "terrain-rainpath" && on);
 
             return (
-              <div key={layer.id} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
+              <div key={layer.id} className="ggip-layer-row" data-on={on || undefined} style={{ borderBottom: "1px solid var(--border-2)", padding: "6px 0", gridColumn: spanFull ? "1 / -1" : undefined }}>
                 <label style={{
                   display: "flex", alignItems: "center", justifyContent: "space-between",
                   cursor: "pointer", gap: 10,
@@ -508,7 +509,7 @@ export default function LayerPanel() {
                       {st && <StatusDot st={st} />}
                     </div>
                     {desc && (
-                      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, letterSpacing: "0.02em" }}>
+                      <div className="ggip-layer-desc" title={desc} style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, letterSpacing: "0.02em" }}>
                         {desc}
                       </div>
                     )}

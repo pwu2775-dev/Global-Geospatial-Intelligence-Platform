@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GGIP 界面 Demo</title>
+<style>
+  :root { --bg:#0b0d10; --line:#232931; --text:#e6e9ee; --text-3:#78808b; --accent:#44ff88; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text); font:14px/1.6 "Noto Sans SC","Microsoft YaHei UI",sans-serif; }
+  main { width:min(560px, calc(100vw - 32px)); }
+  h1 { font-size:20px; font-weight:600; margin:0 0 4px; }
+  p { color:var(--text-3); margin:0 0 20px; }
+  a { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; margin-bottom:8px; border:1px solid var(--line); color:var(--text); text-decoration:none; }
+  a:hover { border-color:var(--accent); }
+  a span { color:var(--text-3); font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GGIP 界面改进 Demo</h1>
+  <p>建议在 1920×1080 下全屏查看（F11），页面会按窗口等比缩放。</p>
+  <a href="demo.html?v=a">方案 A · 战术终端收敛 <span>直角贴边，收敛字号与颜色</span></a>
+  <a href="demo.html?v=b">方案 B · HUD 玻璃浮层 <span>地图铺满，面板悬浮半透明</span></a>
+  <a href="components.html">组件对照 <span>现状截图与重做组件并排</span></a>
+  <a href="README.md">问题清单 <span>README.md</span></a>
+</main>
+</body>
+</html>

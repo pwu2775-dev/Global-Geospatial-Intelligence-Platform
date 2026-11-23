@@ -28,7 +28,7 @@ export default function StatusBar() {
     m >= 1000 ? `${(m / 1000).toFixed(m >= 100000 ? 0 : 1)} km` : `${Math.round(m)} m`;
 
   return (
-    <div style={{
+    <div className="ggip-statusbar" style={{
       position: "absolute",
       bottom: 0,
       // 从屏幕最左边开始：左侧图标条在 status-h 处结束，状态栏若从 sidebar-w 才开始，

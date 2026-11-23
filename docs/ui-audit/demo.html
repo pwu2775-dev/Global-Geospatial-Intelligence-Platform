@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="zh-CN" data-variant="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GGIP 界面改进 Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+<style>
+/* ═══════════ 设计令牌（两套方案共用语义名，只换取值） ═══════════ */
+:root {
+  --bg:#0b0d10; --surface:#111419; --raised:#171b21; --hover:#1d222a; --line:#232931; --line-2:#323a45;
+  --text:#e6e9ee; --text-2:#a6aeb9; --text-3:#78808b; --text-4:#59616c;
+  /* 磷光绿只表示「开启 / 当前 / 主操作」；数据值用信息蓝；状态色只给状态点和告警文字 */
+  --accent:#44ff88; --accent-ink:#062b14; --accent-bg:rgba(68,255,136,.08); --accent-line:rgba(68,255,136,.38);
+  --info:#5aa9ff; --ok:#3ddc84; --warn:#ffb020; --bad:#ff5a5a; --idle:#6b7380;
+  /* 6 级字号（现状 19 种，最常用 9px） */
+  --fs-cap:11px; --fs-sm:12px; --fs-md:13px; --fs-lg:15px; --fs-xl:20px; --fs-2xl:28px;
+  --font-cn:"Noto Sans SC","Noto Sans SC Variable","PingFang SC","Microsoft YaHei UI",sans-serif;
+  --font-mono:"JetBrains Mono","Cascadia Code",Consolas,var(--font-cn),monospace;
+  --r-panel:0px; --r-ctl:2px; --panel-bg:var(--surface); --panel-blur:none; --gap:0px;
+  --shadow:0 8px 28px rgba(0,0,0,.55);
+  --header-h:40px; --rail-w:56px; --status-h:26px;
+  /* 两侧面板宽度由 JS 写入（可拖拽，范围与现有实现一致：左 220–680，右 300–640） */
+  --panel-w:540px; --detail-w:360px;
+}
+:root[data-variant="b"] {
+  --panel-bg:rgba(14,17,22,.8); --panel-blur:blur(16px) saturate(1.3);
+  --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.13); --raised:rgba(255,255,255,.045); --hover:rgba(255,255,255,.075);
+  --r-panel:8px; --r-ctl:5px; --gap:10px; --shadow:0 12px 40px rgba(0,0,0,.45);
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+html, body { height:100%; background:#05070a; color:var(--text); font-family:var(--font-cn); -webkit-font-smoothing:antialiased; }
+body { overflow:hidden; }
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+.mono { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
+svg.lucide { width:16px; height:16px; stroke-width:1.75; flex-shrink:0; }
+.kbd { font:500 10px var(--font-mono); color:var(--text-3); border:1px solid var(--line-2); border-bottom-width:2px; padding:1px 5px; border-radius:3px; white-space:nowrap; }
+.dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex-shrink:0; }
+.dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); } .dot.idle { background:var(--idle); }
+.icon-btn { width:28px; height:28px; display:grid; place-items:center; color:var(--text-3); border-radius:var(--r-ctl); }
+.icon-btn:hover { color:var(--text); background:var(--hover); }
+.btn { height:30px; padding:0 12px; display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-sm); border:1px solid var(--line-2); border-radius:var(--r-ctl); color:var(--text); white-space:nowrap; }
+.btn:hover { background:var(--hover); }
+.btn.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:600; }
+.tag { font-size:10px; line-height:16px; padding:0 5px; border-radius:2px; border:1px solid; white-space:nowrap; font-weight:500; }
+.tag.warn { color:var(--warn); border-color:rgba(255,176,32,.35); background:rgba(255,176,32,.06); }
+.tag.live { color:var(--accent); border-color:var(--accent-line); }
+.tag.dim { color:var(--text-3); border-color:var(--line-2); }
+.switch { display:block; width:32px; height:18px; border-radius:9px; background:#2a3039; position:relative; transition:background .15s; flex-shrink:0; }
+[data-variant="a"] .switch { border-radius:2px; }
+.switch::after { content:""; position:absolute; top:3px; left:3px; width:12px; height:12px; border-radius:50%; background:#8a929d; transition:transform .15s, background .15s; }
+[data-variant="a"] .switch::after { border-radius:1px; }
+.switch.on { background:var(--accent); }
+.switch.on::after { transform:translateX(14px); background:var(--accent-ink); }
+.switch.dis { opacity:.4; }
+.seg { display:flex; padding:3px; gap:2px; background:var(--raised); border:1px solid var(--line); border-radius:var(--r-ctl); }
+.seg button { flex:1; height:28px; font-size:var(--fs-sm); color:var(--text-2); white-space:nowrap; border-radius:calc(var(--r-ctl) - 1px); display:flex; align-items:center; justify-content:center; gap:6px; }
+.seg button:hover { color:var(--text); }
+.seg button.on { background:var(--hover); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+
+#stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; overflow:hidden; background:var(--bg); }
+.panel { position:absolute; background:var(--panel-bg); backdrop-filter:var(--panel-blur); border:1px solid var(--line); border-radius:var(--r-panel); }
+
+/* ── 地图：A 夹在两侧面板之间；B 铺满 ── */
+.map { position:absolute; left:calc(var(--rail-w) + var(--panel-w)); right:var(--detail-w); top:var(--header-h); bottom:var(--status-h); background:#142030 url(assets/map.jpg) center/cover no-repeat; }
+[data-variant="b"] .map { left:0; right:0; top:0; bottom:0; }
+
+/* ── 顶栏 ── */
+.header { position:absolute; left:0; right:0; top:0; height:var(--header-h); display:flex; align-items:center; gap:12px; padding-right:12px; background:var(--panel-bg); backdrop-filter:var(--panel-blur); border-bottom:1px solid var(--line); z-index:40; }
+[data-variant="b"] .header { left:var(--gap); right:var(--gap); top:var(--gap); border:1px solid var(--line); border-radius:var(--r-panel); box-shadow:var(--shadow); }
+.brand { flex-shrink:0; display:flex; align-items:center; gap:10px; padding:0 16px; height:100%; border-right:1px solid var(--line); }
+.brand-mark { color:var(--accent); display:grid; place-items:center; }
+.brand b { font:600 14px var(--font-mono); letter-spacing:.14em; }
+.brand span { font-size:var(--fs-cap); color:var(--text-3); }
+
+/* 城市栏：放不下时横向滚动，右缘渐隐提示还有更多 */
+.cities-wrap { flex:1; min-width:0; display:flex; align-items:center; gap:4px; }
+.cities { flex:1; min-width:0; display:flex; align-items:center; gap:2px; overflow-x:auto; scrollbar-width:none; mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent); }
+.cities::-webkit-scrollbar { display:none; }
+.city { flex-shrink:0; height:28px; display:inline-flex; align-items:center; gap:7px; padding:0 9px; border-radius:var(--r-ctl); color:var(--text-2); font-size:var(--fs-sm); white-space:nowrap; position:relative; }
+.city:hover { background:var(--hover); color:var(--text); }
+.city.open { background:var(--hover); box-shadow:inset 0 -2px 0 var(--accent); }
+.city .nm { color:var(--text); }
+.city time { font:500 var(--fs-sm) var(--font-mono); font-variant-numeric:tabular-nums; color:var(--text); }
+.city.night time { color:var(--text-2); }
+.city .wx { display:inline-flex; align-items:center; gap:3px; color:var(--text-3); font:var(--fs-cap) var(--font-mono); }
+.city .wx svg { width:13px; height:13px; }
+.city + .city::before { content:""; position:absolute; left:-1px; top:8px; bottom:8px; width:1px; background:var(--line); }
+.city.open::before, .city.open + .city::before, .city:hover::before, .city:hover + .city::before { display:none; }
+.add-city { flex-shrink:0; width:28px; height:28px; display:grid; place-items:center; color:var(--text-3); border:1px dashed var(--line-2); border-radius:var(--r-ctl); }
+.add-city:hover { color:var(--text); border-color:var(--text-3); }
+
+/* 图层组合（原「预设」）：不是单选场景，每个按钮独立显示「这一组开了多少」 */
+.bundles { flex-shrink:0; display:flex; align-items:center; gap:1px; padding:2px; border:1px solid var(--line); border-radius:var(--r-ctl); background:var(--raised); }
+.bundle { position:relative; height:28px; padding:0 8px; font-size:var(--fs-sm); color:var(--text-3); border-radius:calc(var(--r-ctl) - 1px); white-space:nowrap; }
+.bundle:hover, .bundle.pop { color:var(--text); background:var(--hover); }
+.bundle .m { position:absolute; left:8px; right:8px; bottom:3px; height:2px; background:var(--line-2); border-radius:1px; overflow:hidden; display:none; }
+.bundle .m i { position:absolute; left:0; top:0; bottom:0; background:var(--info); }
+.bundle.part { color:var(--text); }
+.bundle.part .m { display:block; }
+.bundle.full { color:var(--accent); }
+.bundle.full .m { display:block; }
+.bundle.full .m i { background:var(--accent); width:100% !important; }
+.hsearch { flex-shrink:0; height:28px; display:inline-flex; align-items:center; gap:8px; padding:0 8px 0 10px; color:var(--text-3); border:1px solid var(--line); border-radius:var(--r-ctl); }
+.hsearch:hover { color:var(--text); border-color:var(--line-2); }
+.conn { flex-shrink:0; display:flex; align-items:center; gap:7px; font-size:var(--fs-sm); color:var(--text-2); padding-left:12px; border-left:1px solid var(--line); height:22px; }
+
+/* 组合悬停 / 点击弹层 */
+.bundle-pop { width:300px; z-index:45; box-shadow:var(--shadow); }
+.bp-head { padding:10px 12px 8px; border-bottom:1px solid var(--line); }
+.bp-head b { font-size:var(--fs-md); font-weight:600; }
+.bp-head .frac { float:right; font:500 var(--fs-sm) var(--font-mono); color:var(--info); }
+.bp-head p { font-size:var(--fs-cap); color:var(--text-3); margin-top:2px; }
+.bp-list { padding:6px 12px; }
+.bp-list div { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:var(--fs-sm); color:var(--text-2); }
+.bp-list div.on { color:var(--text); }
+.bp-list .st { margin-left:auto; font-size:var(--fs-cap); color:var(--text-4); }
+.bp-list div.on .st { color:var(--accent); }
+.bp-act { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:8px 12px 12px; border-top:1px solid var(--line); }
+.bp-act .btn { justify-content:center; padding:0 8px; }
+.bp-act .wide { grid-column:1 / -1; }
+.bp-note { padding:0 12px 10px; font-size:var(--fs-cap); color:var(--text-3); }
+
+/* ── 左侧导航 ── */
+.rail { position:absolute; left:0; top:var(--header-h); bottom:var(--status-h); width:var(--rail-w); background:var(--bg); border-right:1px solid var(--line); display:flex; flex-direction:column; padding:6px 0; z-index:30; overflow:hidden; }
+[data-variant="b"] .rail { left:var(--gap); top:calc(var(--header-h) + var(--gap) * 2); bottom:calc(var(--status-h) + var(--gap) * 2); background:var(--panel-bg); backdrop-filter:var(--panel-blur); border:1px solid var(--line); border-radius:var(--r-panel); box-shadow:var(--shadow); }
+.rail-group { display:flex; flex-direction:column; }
+.rail-group + .rail-group { border-top:1px solid var(--line); margin-top:4px; padding-top:4px; }
+.rail-btn { position:relative; height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:var(--text-3); font-size:var(--fs-cap); line-height:1; }
+.rail-btn:hover { color:var(--text); background:var(--hover); }
+.rail-btn.on { color:var(--text); }
+.rail-btn.on svg { color:var(--accent); }
+.rail-btn.on::before { content:""; position:absolute; left:0; top:8px; bottom:8px; width:2px; background:var(--accent); }
+[data-variant="b"] .rail-btn.on { background:var(--hover); margin:0 5px; border-radius:var(--r-ctl); }
+[data-variant="b"] .rail-btn.on::before { left:-5px; }
+.rail-bottom { margin-top:auto; }
+.badge-dot { position:absolute; top:7px; right:14px; width:6px; height:6px; border-radius:50%; background:var(--warn); border:1.5px solid var(--bg); }
+
+/* ── 左侧面板（可拖宽） ── */
+.left { left:var(--rail-w); top:var(--header-h); bottom:var(--status-h); width:var(--panel-w); display:flex; flex-direction:column; border-width:0 1px 0 0; z-index:25; container-type:inline-size; container-name:left; }
+[data-variant="b"] .left { left:calc(var(--rail-w) + var(--gap) * 2); top:calc(var(--header-h) + var(--gap) * 2); bottom:calc(var(--status-h) + var(--gap) * 2); border-width:1px; box-shadow:var(--shadow); }
+.resizer { position:absolute; top:0; bottom:0; width:8px; cursor:col-resize; z-index:5; }
+.resizer::after { content:""; position:absolute; top:50%; height:36px; margin-top:-18px; left:3px; width:2px; border-radius:1px; background:var(--line-2); opacity:0; transition:opacity .15s; }
+.resizer:hover::after, .resizer.drag::after { opacity:1; background:var(--accent); }
+.left > .resizer { right:-4px; }
+.width-badge { position:absolute; top:50%; transform:translateY(-50%); padding:3px 7px; font:500 var(--fs-cap) var(--font-mono); background:#000; color:var(--accent); border:1px solid var(--accent-line); border-radius:var(--r-ctl); pointer-events:none; display:none; z-index:6; white-space:nowrap; }
+.resizer.drag + .width-badge { display:block; }
+.left .width-badge { right:12px; }
+
+.p-head { height:44px; display:flex; align-items:center; gap:8px; padding:0 10px 0 16px; border-bottom:1px solid var(--line); flex-shrink:0; }
+.p-head h2 { font-size:var(--fs-lg); font-weight:600; }
+.p-head .meta { font-size:var(--fs-cap); color:var(--text-3); }
+.p-head .tools { margin-left:auto; display:flex; gap:2px; }
+.subtabs { display:flex; gap:20px; padding:0 16px; border-bottom:1px solid var(--line); flex-shrink:0; }
+.subtabs button { height:36px; font-size:var(--fs-md); color:var(--text-3); position:relative; display:flex; align-items:center; gap:6px; }
+.subtabs button:hover { color:var(--text); }
+.subtabs button.on { color:var(--text); }
+.subtabs button.on::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--accent); }
+.subtabs .n { font:var(--fs-cap) var(--font-mono); color:var(--text-3); }
+.view { flex:1; min-height:0; overflow-y:auto; scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:var(--line-2) transparent; }
+.view[hidden] { display:none; }
+
+/* 图层视图 */
+.basebar { display:flex; align-items:center; gap:10px; margin:12px 16px 0; padding:8px 10px; border:1px solid var(--line); border-radius:var(--r-ctl); background:var(--raised); }
+.basebar .thumb { width:40px; height:28px; border-radius:2px; background:url(assets/map.jpg) 40% 30%/400% auto; border:1px solid var(--line-2); flex-shrink:0; }
+.basebar .t { font-size:var(--fs-md); }
+.basebar .d { font-size:var(--fs-cap); color:var(--text-3); }
+.basebar .go { margin-left:auto; display:flex; gap:6px; }
+.basebar .btn { height:26px; padding:0 9px; font-size:var(--fs-cap); }
+.basebar .btn.ge { color:var(--accent); border-color:var(--accent-line); }
+.basebar > div:not(.go) { min-width:0; }
+.basebar .t, .basebar .d { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.view { overflow-x:hidden; }
+/* 窄面板（≤ 380px）：次要入口收成图标，说明文字隐藏，不出现横向滚动 */
+@container left (max-width: 380px) {
+  .basebar .go .btn[data-goto] { display:none; }
+  .basebar .ge .lbl { display:none; }
+  .basebar .ge { width:28px; padding:0; justify-content:center; }
+  .p-foot .hint { display:none; }
+  .subtabs { gap:14px; }
+  .row-detail .ctrls > span:last-child { display:none; }
+}
+.searchrow { display:flex; gap:8px; margin:10px 16px 0; }
+.search { flex:1; height:34px; display:flex; align-items:center; gap:8px; padding:0 10px; background:var(--raised); border:1px solid var(--line); border-radius:var(--r-ctl); color:var(--text-3); font-size:var(--fs-sm); min-width:0; }
+.search span.ph { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.search .kbd { margin-left:auto; }
+.chips { display:flex; gap:6px; padding:10px 16px 2px; flex-wrap:wrap; }
+.chip { height:24px; padding:0 9px; display:inline-flex; align-items:center; gap:5px; font-size:var(--fs-cap); color:var(--text-2); border:1px solid var(--line); border-radius:12px; }
+[data-variant="a"] .chip { border-radius:var(--r-ctl); }
+.chip.on { color:var(--accent); border-color:var(--accent-line); background:var(--accent-bg); }
+.chip .n { font-family:var(--font-mono); opacity:.8; }
+.grp { display:flex; align-items:center; gap:6px; padding:14px 16px 6px; font:600 var(--fs-cap) var(--font-mono); letter-spacing:.08em; color:var(--text-3); cursor:pointer; position:sticky; top:0; background:var(--panel-bg); z-index:1; }
+[data-variant="b"] .grp { background:rgba(14,17,22,.96); }
+.grp svg { width:14px; height:14px; }
+.grp .cnt { margin-left:auto; font-weight:500; color:var(--accent); }
+.grp .cnt.zero { color:var(--text-4); }
+.grp .err { font-weight:500; color:var(--bad); border:1px solid rgba(255,90,90,.4); padding:0 4px; border-radius:2px; }
+/* 宽面板自动两列（与现有 auto-fill minmax(230px) 一致），并在列间加分隔 */
+.rows { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); padding:0 8px 4px; column-gap:0; }
+.row { position:relative; display:grid; grid-template-columns:1fr auto; gap:2px 12px; align-items:center; padding:8px 8px 8px 10px; margin:0 0 1px; cursor:pointer; border-radius:var(--r-ctl); min-width:0; }
+.row:hover { background:var(--hover); }
+.row.on { background:linear-gradient(90deg, var(--accent-bg), transparent 85%); }
+.row.on::before { content:""; position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent); }
+.row .t { font-size:var(--fs-md); color:var(--text); display:flex; align-items:center; gap:6px; min-width:0; white-space:nowrap; }
+.row .t .nm { overflow:hidden; text-overflow:ellipsis; }
+.row .d { grid-column:1; font-size:var(--fs-cap); color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.row .sw { grid-row:1 / span 2; grid-column:2; }
+.row .live-n { font:500 var(--fs-cap) var(--font-mono); color:var(--info); }
+/* 展开的图层设置（如台海周边军事活动）占满整行 */
+.row-detail { grid-column:1 / -1; margin:2px 8px 8px 10px; padding:10px 12px; border:1px solid var(--line); border-left:2px solid var(--accent); border-radius:var(--r-ctl); background:var(--raised); font-size:var(--fs-sm); }
+.row-detail .ctrls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.row-detail .ctrls .seg { width:120px; }
+.row-detail .ctrls .seg button { height:24px; }
+.row-detail .date { height:30px; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:var(--r-ctl); padding:0 2px; font:500 var(--fs-sm) var(--font-mono); }
+.row-detail .date .icon-btn { width:24px; height:24px; }
+.row-detail .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(90px, 1fr)); margin-top:10px; border:1px solid var(--line); border-radius:var(--r-ctl); }
+.row-detail .stats div { padding:6px 10px; border-left:1px solid var(--line); }
+.row-detail .stats div:first-child { border-left:0; }
+.row-detail .stats dt { font-size:var(--fs-cap); color:var(--text-3); white-space:nowrap; }
+.row-detail .stats dd { font:600 18px var(--font-mono); }
+.row-detail .src { margin-top:8px; font-size:var(--fs-cap); color:var(--text-3); line-height:1.6; }
+.row-detail .src a { color:var(--info); text-decoration:none; }
+.opacity { display:flex; align-items:center; gap:10px; margin-top:10px; font-size:var(--fs-cap); color:var(--text-3); }
+.opacity input { flex:1; accent-color:var(--accent); }
+.opacity b { font:500 var(--fs-cap) var(--font-mono); color:var(--text-2); width:34px; text-align:right; }
+.p-foot { border-top:1px solid var(--line); padding:8px 16px; display:flex; align-items:center; gap:10px; font-size:var(--fs-cap); color:var(--text-3); flex-shrink:0; }
+.p-foot button { color:var(--text-2); font-size:var(--fs-cap); }
+.p-foot button:hover { color:var(--text); }
+
+/* 底图与视图 */
+.sec { padding:14px 16px 4px; }
+.sec h3 { font:600 var(--fs-cap) var(--font-mono); letter-spacing:.08em; color:var(--text-3); margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+.sec h3 small { font:400 var(--fs-cap) var(--font-cn); letter-spacing:0; color:var(--text-4); margin-left:auto; }
+.ws { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.ws button { display:flex; align-items:center; gap:10px; padding:10px; text-align:left; border:1px solid var(--line); border-radius:var(--r-ctl); }
+.ws button:hover { border-color:var(--line-2); background:var(--hover); }
+.ws b { display:block; font-size:var(--fs-md); font-weight:500; }
+.ws small { display:block; font-size:var(--fs-cap); color:var(--text-3); }
+.ge-card { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--accent-line); border-radius:var(--r-ctl); background:linear-gradient(90deg, var(--accent-bg), transparent 70%); }
+.ge-card b { font-size:var(--fs-md); font-weight:500; }
+.ge-card small { display:block; font-size:var(--fs-cap); color:var(--text-3); }
+.ge-card .switch { margin-left:auto; }
+.bm-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:6px; }
+.bm { display:grid; grid-template-columns:48px 1fr auto; gap:2px 10px; align-items:center; padding:8px; border:1px solid var(--line); border-radius:var(--r-ctl); text-align:left; min-width:0; }
+.bm:hover { border-color:var(--line-2); background:var(--hover); }
+.bm .th { grid-row:1 / span 2; width:48px; height:34px; border-radius:2px; border:1px solid var(--line-2); }
+.bm .n { font-size:var(--fs-sm); color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.bm .nt { grid-column:2; font-size:var(--fs-cap); color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.bm .r { grid-row:1 / span 2; grid-column:3; display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+.bm.base { border-color:var(--accent-line); background:var(--accent-bg); }
+.bm .lbl { font-size:10px; color:var(--accent); white-space:nowrap; }
+.ov { font-size:10px; padding:1px 6px; border:1px solid var(--line-2); border-radius:var(--r-ctl); color:var(--text-3); white-space:nowrap; }
+.ov:hover { color:var(--text); }
+.ov.on { color:var(--info); border-color:rgba(90,169,255,.45); background:rgba(90,169,255,.08); }
+.bm .op { grid-column:1 / -1; }
+.bm.overlaid { border-color:rgba(90,169,255,.35); }
+.stack { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; padding:8px 10px; border:1px dashed var(--line-2); border-radius:var(--r-ctl); font-size:var(--fs-cap); color:var(--text-3); }
+.stack div { display:flex; align-items:center; gap:8px; }
+.stack b { color:var(--text-2); font-weight:500; font-size:var(--fs-sm); }
+.stack .k { font-family:var(--font-mono); width:30px; }
+.disp-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+.disp-row:last-child { border-bottom:0; }
+.disp-row b { font-size:var(--fs-md); font-weight:400; }
+.disp-row small { display:block; font-size:var(--fs-cap); color:var(--text-3); }
+.disp-row .switch { margin-left:auto; }
+
+/* ── 右侧详情面板（可拖宽；A 停靠，B 悬浮） ── */
+.right { right:0; top:var(--header-h); bottom:var(--status-h); width:var(--detail-w); display:flex; flex-direction:column; border-width:0 0 0 1px; z-index:25; container-type:inline-size; container-name:right; }
+[data-variant="b"] .right { right:var(--gap); top:calc(var(--header-h) + var(--gap) * 2); bottom:calc(var(--status-h) + var(--gap) * 2); border-width:1px; box-shadow:var(--shadow); }
+.right > .resizer { left:-4px; }
+.right .width-badge { left:12px; }
+.d-scroll { flex:1; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line-2) transparent; }
+.d-type { display:flex; align-items:center; gap:8px; padding:12px 12px 0 16px; font-size:var(--fs-cap); color:var(--text-3); }
+.d-title { padding:4px 16px 0; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.d-title b { font:600 22px var(--font-mono); letter-spacing:.02em; }
+.d-title span { font-size:var(--fs-md); color:var(--text-2); }
+.d-route { margin:14px 16px 0; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; }
+.d-route .ap b { display:block; font:600 var(--fs-lg) var(--font-mono); }
+.d-route .ap span { font-size:var(--fs-cap); color:var(--text-3); }
+.d-route .ap.r { text-align:right; }
+.d-bar { height:3px; background:var(--line-2); position:relative; border-radius:2px; }
+.d-bar i { position:absolute; left:0; top:0; bottom:0; width:62%; background:var(--info); border-radius:2px; }
+.d-bar svg { position:absolute; left:62%; top:50%; transform:translate(-50%,-50%) rotate(90deg); color:var(--info); width:14px; height:14px; }
+.d-main { display:grid; grid-template-columns:1fr; gap:0 16px; }
+@container right (min-width: 520px) { .d-main { grid-template-columns:1fr 1fr; } }
+.kv { margin:14px 16px 0; display:grid; grid-template-columns:repeat(3, 1fr); border:1px solid var(--line); border-radius:var(--r-ctl); }
+@container right (min-width: 520px) { .kv { margin-right:0; } }
+.kv div { padding:8px 10px; min-width:0; }
+.kv div + div { border-left:1px solid var(--line); }
+.kv dt { font-size:var(--fs-cap); color:var(--text-3); white-space:nowrap; }
+.kv dd { margin-top:3px; font:600 var(--fs-xl) var(--font-mono); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.kv dd small { font:400 var(--fs-cap) var(--font-cn); color:var(--text-3); margin-left:2px; }
+@container right (max-width: 330px) { .kv dd { font-size:17px; } }
+.props { margin:12px 16px 0; }
+@container right (min-width: 520px) { .props { margin-left:0; margin-top:14px; } }
+.props div { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px dashed var(--line); font-size:var(--fs-sm); }
+.props div:last-child { border-bottom:0; }
+.props dt { color:var(--text-3); white-space:nowrap; }
+.props dd { font-family:var(--font-mono); color:var(--text); text-align:right; }
+.d-sec { margin:16px 16px 0; }
+.d-sec h4 { font:600 var(--fs-cap) var(--font-mono); letter-spacing:.08em; color:var(--text-3); margin-bottom:8px; }
+.alt-chart { height:72px; border:1px solid var(--line); border-radius:var(--r-ctl); position:relative; overflow:hidden; }
+.alt-chart svg { position:absolute; inset:0; width:100%; height:100%; }
+.d-actions { display:flex; gap:6px; padding:16px; flex-wrap:wrap; }
+.d-foot { padding:8px 16px; border-top:1px solid var(--line); display:flex; gap:8px; align-items:center; font-size:var(--fs-cap); color:var(--text-3); flex-shrink:0; }
+
+/* ── 地图控件：随右侧面板宽度避让 ── */
+.tools-col { position:absolute; right:calc(var(--detail-w) + 12px); top:calc(var(--header-h) + 12px); display:flex; flex-direction:column; gap:8px; z-index:20; }
+[data-variant="b"] .tools-col { right:calc(var(--detail-w) + var(--gap) * 2 + 2px); top:calc(var(--header-h) + var(--gap) * 2 + 2px); }
+.tgroup { display:flex; flex-direction:column; background:var(--panel-bg); backdrop-filter:var(--panel-blur); border:1px solid var(--line); border-radius:var(--r-panel); box-shadow:0 4px 14px rgba(0,0,0,.35); }
+.tgroup button { position:relative; width:34px; height:34px; display:grid; place-items:center; color:var(--text-2); }
+.tgroup button + button { border-top:1px solid var(--line); }
+.tgroup button:hover { color:var(--text); background:var(--hover); }
+.tgroup button.on { color:var(--accent); }
+.tip { position:absolute; right:calc(100% + 10px); top:50%; transform:translateY(-50%); white-space:nowrap; display:none; align-items:center; gap:10px; padding:6px 10px; font-size:var(--fs-sm); color:var(--text); background:#1b2028; border:1px solid var(--line-2); border-radius:var(--r-ctl); box-shadow:var(--shadow); pointer-events:none; }
+.tgroup button:hover .tip { display:flex; }
+.map-ctl { position:absolute; right:calc(var(--detail-w) + 12px); bottom:calc(var(--status-h) + 10px); z-index:20; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+[data-variant="b"] .map-ctl { right:calc(var(--detail-w) + var(--gap) * 2 + 2px); bottom:calc(var(--status-h) + var(--gap) * 2 + 4px); }
+.map-ctl .rowc { display:flex; gap:8px; align-items:flex-end; }
+.scale { padding:6px 10px; font:500 var(--fs-cap) var(--font-mono); color:var(--text-2); background:var(--panel-bg); backdrop-filter:var(--panel-blur); border:1px solid var(--line); border-radius:var(--r-ctl); }
+.scale .bar { width:120px; height:5px; margin-top:4px; border:1px solid var(--text-2); border-top:0; }
+.attrib { font-size:10px; color:var(--text-3); background:rgba(11,13,16,.72); padding:3px 8px; border-radius:var(--r-ctl); }
+.map-ctl .btn { background:var(--panel-bg); backdrop-filter:var(--panel-blur); }
+
+/* ── 浮层：城市卡片 / 右键菜单 ── */
+.city-card { top:calc(var(--header-h) + 6px); width:340px; z-index:45; overflow:hidden; box-shadow:var(--shadow); }
+[data-variant="b"] .city-card { top:calc(var(--header-h) + var(--gap) + 6px); }
+.cc-hero { position:relative; height:176px; background:#1a2230 url(assets/beijing.jpg) center 30%/cover; }
+.cc-hero::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(8,10,14,.55) 0%, rgba(8,10,14,.15) 40%, rgba(17,20,25,.96) 100%); }
+.cc-hero > * { position:relative; z-index:1; }
+.cc-top { display:flex; align-items:flex-start; gap:8px; padding:12px 12px 0 14px; }
+.cc-top strong { font-size:var(--fs-lg); font-weight:600; text-shadow:0 1px 3px rgba(0,0,0,.6); }
+.cc-top small { display:block; font-size:var(--fs-cap); color:rgba(230,233,238,.8); text-shadow:0 1px 3px rgba(0,0,0,.6); }
+.cc-top .icon-btn { margin-left:auto; color:rgba(230,233,238,.85); }
+.cc-hero .cc-clock { position:absolute; left:14px; right:14px; bottom:10px; display:flex; align-items:flex-end; gap:10px; }
+.cc-clock time { font:600 var(--fs-2xl) var(--font-mono); font-variant-numeric:tabular-nums; line-height:1; }
+.cc-clock time span { color:var(--text-3); font-size:18px; }
+.cc-clock .dt { font-size:var(--fs-cap); color:var(--text-2); line-height:1.4; }
+.cc-clock .tz { margin-left:auto; text-align:right; font:var(--fs-cap) var(--font-mono); color:var(--text-2); line-height:1.4; }
+.cc-cond { display:flex; align-items:center; gap:10px; padding:12px 14px 4px; }
+.cc-cond .ic { width:34px; height:34px; display:grid; place-items:center; border:1px solid var(--line); border-radius:var(--r-ctl); color:#ffcf5a; }
+.cc-cond .lb { font-size:var(--fs-md); }
+.cc-cond .lb small { display:block; font-size:var(--fs-cap); color:var(--text-3); }
+.cc-cond b { margin-left:auto; font:600 var(--fs-2xl) var(--font-mono); }
+.cc-cond b small { font-size:var(--fs-md); color:var(--text-3); font-weight:400; }
+.cc-hours { display:grid; grid-template-columns:repeat(8, 1fr); gap:2px; margin:8px 14px 0; height:58px; }
+.cc-hours div { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:3px; font:10px var(--font-mono); color:var(--text-3); }
+.cc-hours i { display:block; width:100%; max-width:18px; background:linear-gradient(180deg, var(--info), rgba(90,169,255,.2)); border-radius:2px 2px 0 0; }
+.cc-hours div:first-child i { background:linear-gradient(180deg, var(--accent), rgba(68,255,136,.2)); }
+.cc-hours em { font-style:normal; color:var(--text-2); }
+.cc-metrics { display:grid; grid-template-columns:1fr 1fr; margin:10px 14px 0; border:1px solid var(--line); border-radius:var(--r-ctl); }
+.cc-metrics div { display:flex; justify-content:space-between; align-items:baseline; padding:6px 10px; font-size:var(--fs-cap); color:var(--text-3); }
+.cc-metrics div:nth-child(even) { border-left:1px solid var(--line); }
+.cc-metrics div:nth-child(n+3) { border-top:1px solid var(--line); }
+.cc-metrics b { font:500 var(--fs-md) var(--font-mono); color:var(--text); }
+.cc-metrics b small { font-size:10px; color:var(--text-3); font-weight:400; margin-left:1px; }
+.cc-actions { display:flex; gap:6px; padding:12px 14px; }
+.cc-actions .btn { flex:1; justify-content:center; }
+.cc-foot { display:flex; align-items:center; gap:6px; padding:8px 14px; border-top:1px solid var(--line); font-size:var(--fs-cap); color:var(--text-3); }
+.cc-foot .link { color:var(--info); margin-left:auto; font-size:var(--fs-cap); }
+
+.ctx { width:272px; z-index:45; box-shadow:var(--shadow); }
+.ctx-head { padding:10px 12px 9px; border-bottom:1px solid var(--line); }
+.ctx-head .k { display:flex; align-items:center; gap:6px; font-size:var(--fs-cap); color:var(--text-3); }
+.ctx-head .coord { display:flex; align-items:center; gap:8px; margin-top:5px; font:500 var(--fs-sm) var(--font-mono); }
+.ctx-head .coord .icon-btn { width:22px; height:22px; margin-left:auto; }
+.ctx-head .sub { margin-top:3px; font-size:var(--fs-cap); color:var(--text-3); }
+.ctx-sec { padding:4px; }
+.ctx-sec + .ctx-sec { border-top:1px solid var(--line); }
+.ctx-label { padding:6px 8px 3px; font:600 10px var(--font-mono); letter-spacing:.08em; color:var(--text-4); }
+.mi { width:100%; height:30px; display:flex; align-items:center; gap:10px; padding:0 8px; font-size:var(--fs-md); border-radius:var(--r-ctl); text-align:left; }
+.mi svg { color:var(--text-3); }
+.mi:hover, .mi.hl { background:var(--hover); }
+.mi .r { margin-left:auto; display:flex; align-items:center; gap:6px; font:var(--fs-cap) var(--font-mono); color:var(--text-4); }
+.sub-menu { left:calc(100% + 4px); width:210px; padding:4px; }
+
+/* ── 状态栏 ── */
+.status { position:absolute; left:0; right:0; bottom:0; height:var(--status-h); display:flex; align-items:center; padding:0 12px; font-size:var(--fs-cap); color:var(--text-3); background:var(--panel-bg); backdrop-filter:var(--panel-blur); border-top:1px solid var(--line); z-index:40; }
+[data-variant="b"] .status { left:var(--gap); right:var(--gap); bottom:var(--gap); border:1px solid var(--line); border-radius:var(--r-panel); }
+.status .seg2 { display:flex; align-items:center; gap:6px; padding:0 12px; height:14px; border-right:1px solid var(--line); white-space:nowrap; }
+.status .seg2:first-child { padding-left:4px; }
+.status .seg2 b { color:var(--text-2); font-weight:500; font-family:var(--font-mono); }
+.status .sp { margin-left:auto; }
+.status .seg2:last-child { border-right:0; }
+.status .click { cursor:pointer; }
+.status .click:hover { color:var(--text); }
+
+/* ── 演示控制条（不属于设计） ── */
+.demo-bar { position:fixed; left:50%; bottom:40px; transform:translateX(-50%); z-index:100; display:flex; align-items:center; gap:4px; padding:4px; background:#fff; border-radius:8px; box-shadow:0 6px 24px rgba(0,0,0,.5); font:500 13px var(--font-cn); color:#333; }
+.demo-bar button { padding:7px 12px; border-radius:6px; color:#333; }
+.demo-bar button.on { background:#111; color:#fff; }
+.demo-bar .sep { width:1px; align-self:stretch; background:#ddd; margin:4px 2px; }
+.demo-bar select { font:inherit; padding:5px 6px; border:1px solid #ccc; border-radius:6px; background:#fff; color:#333; }
+.demo-bar a { padding:7px 10px; color:#333; text-decoration:none; }
+.demo-bar .hint { color:#888; font-size:12px; padding:0 8px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="map" aria-hidden="true"></div>
+
+  <!-- ═══ 顶栏 ═══ -->
+  <header class="header">
+    <div class="brand"><span class="brand-mark"><i data-lucide="globe-2"></i></span><div><b>GGIP</b> <span>全球地理情报平台</span></div></div>
+    <div class="cities-wrap">
+      <div class="cities" aria-label="关注城市">
+        <button class="city" data-tz="Asia/Shanghai" data-card="1"><span class="nm">北京</span><time>--:--</time><span class="wx"><i data-lucide="sun"></i>1°</span></button>
+        <button class="city" data-tz="Asia/Hong_Kong"><span class="nm">香港</span><time>--:--</time><span class="wx"><i data-lucide="cloud"></i>22°</span></button>
+        <button class="city" data-tz="Asia/Singapore"><span class="nm">新加坡</span><time>--:--</time><span class="wx"><i data-lucide="cloud"></i>26°</span></button>
+        <button class="city" data-tz="Europe/Moscow"><span class="nm">莫斯科</span><time>--:--</time><span class="wx"><i data-lucide="cloud-snow"></i>1°</span></button>
+        <button class="city" data-tz="Europe/London"><span class="nm">伦敦</span><time>--:--</time><span class="wx"><i data-lucide="cloud"></i>9°</span></button>
+        <button class="city" data-tz="America/Los_Angeles"><span class="nm">洛杉矶</span><time>--:--</time><span class="wx"><i data-lucide="moon"></i>9°</span></button>
+        <button class="city" data-tz="America/New_York"><span class="nm">纽约</span><time>--:--</time><span class="wx"><i data-lucide="cloud"></i>14°</span></button>
+        <button class="city" data-tz="Australia/Sydney"><span class="nm">悉尼</span><time>--:--</time><span class="wx"><i data-lucide="cloud"></i>24°</span></button>
+      </div>
+      <button class="add-city" title="添加城市 / 设置城市栏"><i data-lucide="plus" style="width:14px;height:14px"></i></button>
+    </div>
+    <nav class="bundles" aria-label="图层组合">
+      <button class="bundle part" data-b="aviation">航空<span class="m"><i style="width:33%"></i></span></button>
+      <button class="bundle full" data-b="maritime">航海<span class="m"><i></i></span></button>
+      <button class="bundle" data-b="weather">气象<span class="m"><i></i></span></button>
+      <button class="bundle" data-b="climate">气候<span class="m"><i></i></span></button>
+      <button class="bundle full" data-b="space">航天<span class="m"><i></i></span></button>
+      <button class="bundle" data-b="infra">基础设施<span class="m"><i></i></span></button>
+      <button class="bundle part" data-b="military">军事<span class="m"><i style="width:33%"></i></span></button>
+      <button class="bundle part" data-b="hazard">灾害<span class="m"><i style="width:50%"></i></span></button>
+      <button class="bundle" data-b="energy">能源<span class="m"><i></i></span></button>
+      <button class="bundle" data-b="surveillance">监控<span class="m"><i></i></span></button>
+      <button class="bundle" data-b="research">科研<span class="m"><i></i></span></button>
+    </nav>
+    <button class="hsearch" title="搜索地点、图层、命令"><i data-lucide="search"></i><span class="kbd">Ctrl K</span></button>
+    <div class="conn" title="实时通道已连接，尚未收到第一批数据"><span class="dot warn"></span>等待首批数据</div>
+  </header>
+
+  <!-- ═══ 左侧导航 ═══ -->
+  <nav class="rail" aria-label="功能">
+    <div class="rail-group"><button class="rail-btn on"><i data-lucide="layers"></i>图层</button><button class="rail-btn"><i data-lucide="search"></i>搜索</button><button class="rail-btn"><i data-lucide="map"></i>OSM</button></div>
+    <div class="rail-group"><button class="rail-btn"><i data-lucide="plane"></i>航空</button><button class="rail-btn"><i data-lucide="ship"></i>海事</button><button class="rail-btn"><i data-lucide="truck"></i>陆运</button><button class="rail-btn"><i data-lucide="cloud-sun"></i>气候</button><button class="rail-btn"><i data-lucide="rocket"></i>航天</button><button class="rail-btn"><i data-lucide="zap"></i>能源</button><button class="rail-btn"><i data-lucide="cctv"></i>监控</button></div>
+    <div class="rail-group"><button class="rail-btn"><i data-lucide="radar"></i>情报</button><button class="rail-btn"><i data-lucide="flask-conical"></i>分析</button><button class="rail-btn"><i data-lucide="activity"></i>模拟</button><button class="rail-btn"><i data-lucide="trending-up"></i>宏观</button></div>
+    <div class="rail-group"><button class="rail-btn"><i data-lucide="layout-grid"></i>更多</button></div>
+    <div class="rail-group rail-bottom"><button class="rail-btn"><i data-lucide="gauge"></i>状态<span class="badge-dot"></span></button><button class="rail-btn"><i data-lucide="settings-2"></i>设置</button></div>
+  </nav>
+
+  <!-- ═══ 左侧面板 ═══ -->
+  <aside class="panel left" aria-label="图层">
+    <div class="p-head"><h2>图层</h2><span class="meta mono" id="active-count">9 / 128 已开</span>
+      <div class="tools"><button class="icon-btn" title="全部折叠"><i data-lucide="chevrons-down-up"></i></button><button class="icon-btn" title="收起面板"><i data-lucide="panel-left-close"></i></button></div></div>
+    <div class="subtabs" role="tablist">
+      <button class="on" data-view="v-layers" role="tab">数据图层 <span class="n">128</span></button>
+      <button data-view="v-base" role="tab">底图与视图</button>
+    </div>
+
+    <!-- 数据图层 -->
+    <div class="view" id="v-layers">
+      <div class="basebar">
+        <span class="thumb"></span>
+        <div><div class="t">MapTiler 暗色</div><div class="d">平面地图 · 叠加 1 层</div></div>
+        <div class="go"><button class="btn ge" title="谷歌地球模式"><i data-lucide="globe" style="width:14px;height:14px"></i><span class="lbl">谷歌地球模式</span></button><button class="btn" data-goto="v-base">底图与视图</button></div>
+      </div>
+      <div class="searchrow"><label class="search"><i data-lucide="search"></i><span class="ph">搜索图层（名称 / 说明 / 分组）</span><span class="kbd">/</span></label></div>
+      <div class="chips"><span class="chip on">全部 <span class="n">128</span></span><span class="chip">已开启 <span class="n">9</span></span><span class="chip">实时 <span class="n">14</span></span><span class="chip">需密钥 <span class="n">6</span></span><span class="chip">异常 <span class="n">1</span></span></div>
+
+      <div class="grp"><i data-lucide="chevron-down"></i>实时数据<span class="cnt">1</span></div>
+      <div class="rows">
+        <div class="row"><div class="t"><span class="nm">本地 AIS 接收机</span> <span class="tag dim">未配置</span></div><div class="d">局域网 AIS · 在 海事 → 本地 AIS 中设置</div><span class="sw"><span class="switch dis"></span></span></div>
+        <div class="row"><div class="t"><span class="nm">本地 SDR ADS-B</span> <span class="tag dim">未配置</span></div><div class="d">局域网接收机 · 在 航空 → 本地 SDR 中设置</div><span class="sw"><span class="switch dis"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">航班</span> <span class="tag live">LIVE</span><span class="live-n">1,284</span></div><div class="d">ADS-B 实时位置 · 平面投影下为 2D 位置</div><span class="sw"><span class="switch on"></span></span></div>
+        <div class="row"><div class="t"><span class="nm">船舶</span></div><div class="d">AIS 实时船位</div><span class="sw"><span class="switch"></span></span></div>
+        <div class="row"><div class="t"><span class="nm">太阳直射点</span></div><div class="d">含未来 24 小时日下点轨迹 · 每 30 秒更新</div><span class="sw"><span class="switch"></span></span></div>
+        <div class="row"><div class="t"><span class="nm">港口在港船舶</span></div><div class="d">PortWatch 卫星 AIS · 全球 2000+ 港 · 日级估算</div><span class="sw"><span class="switch"></span></span></div>
+      </div>
+
+      <div class="grp"><i data-lucide="chevron-down"></i>冲突态势<span class="cnt">3</span></div>
+      <div class="rows">
+        <div class="row on"><div class="t"><span class="nm">乌克兰战线</span></div><div class="d">DeepStateMap 实时占领区</div><span class="sw"><span class="switch on"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">冲突区</span> <span class="tag dim">静态</span></div><div class="d">全球冲突 / 紧张区 · 公开 OSINT 汇编</div><span class="sw"><span class="switch on"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">武装冲突事件</span> <span class="tag warn">需凭据</span></div><div class="d">ACLED 战斗 / 爆炸 / 抗议 · 未配置时为空</div><span class="sw"><span class="switch on"></span></span></div>
+      </div>
+
+      <div class="grp"><i data-lucide="chevron-down"></i>OSINT 信源<span class="err">1</span><span class="cnt">5</span></div>
+      <div class="rows">
+        <div class="row"><div class="t"><span class="nm">卫星影像（MODIS）</span></div><div class="d">NASA GIBS 真彩</div><span class="sw"><span class="switch"></span></span></div>
+        <div class="row"><div class="t"><span class="nm">活动火点</span></div><div class="d">VIIRS 热异常</div><span class="sw"><span class="switch"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">全球新闻热点</span></div><div class="d">GDELT 地理新闻事件（24h）</div><span class="sw"><span class="switch on"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">空气质量</span></div><div class="d">PM2.5 / US AQI · 主要城市（Open-Meteo）</div><span class="sw"><span class="switch on"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">台海周边军事活动</span> <span class="tag dim">示意</span></div><div class="d">国防部每日通报 · 解放军机 / 气球活动区域</div><span class="sw"><span class="switch on"></span></span></div>
+        <div class="row-detail">
+          <div class="ctrls">
+            <div class="seg"><button class="on">单日</button><button>区间</button></div>
+            <span class="date"><button class="icon-btn"><i data-lucide="chevron-left"></i></button>2026-11-01<button class="icon-btn"><i data-lucide="chevron-right"></i></button></span>
+            <span style="margin-left:auto;font-size:11px;color:var(--text-3)">共 1 个活动日 · 0 天有越线</span>
+          </div>
+          <dl class="stats"><div><dt>军机架次</dt><dd>19</dd></div><div><dt>进入识别区</dt><dd>4</dd></div><div><dt>越过中线</dt><dd>0</dd></div><div><dt>军舰</dt><dd>7</dd></div><div><dt>公务船</dt><dd>6</dd></div></dl>
+          <div class="opacity">透明度<input type="range" value="40"><b>40%</b></div>
+          <div class="src">示意图，非实测航迹（位置不确定度约 60 km）。数据：<a href="#">中华民国国防部</a> 每日通报；图形整理：<a href="#">Median Monitor</a>。</div>
+        </div>
+        <div class="row"><div class="t"><span class="nm">网络干预测量</span></div><div class="d">OONI 国家级异常与已确认测量聚合</div><span class="sw"><span class="switch"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">监控画面</span></div><div class="d">交通局快照 + 全球核实公开直播摄像头</div><span class="sw"><span class="switch on"></span></span></div>
+        <div class="row on"><div class="t"><span class="nm">互联网中断</span> <span class="tag warn">异常</span></div><div class="d">IODA 断网事件（24h）· 最近一次请求失败</div><span class="sw"><span class="switch on"></span></span></div>
+      </div>
+      <div class="grp"><i data-lucide="chevron-right"></i>道路交通<span class="cnt zero">0</span></div>
+      <div class="grp"><i data-lucide="chevron-right"></i>军事情报<span class="cnt zero">0</span></div>
+      <div class="grp"><i data-lucide="chevron-right"></i>航天<span class="cnt zero">0</span></div>
+    </div>
+
+    <!-- 底图与视图（现状：这些设置排在 128 个图层之后，要滚到底才看得到） -->
+    <div class="view" id="v-base" hidden>
+      <div class="sec">
+        <h3>视图模式</h3>
+        <div class="seg"><button class="on"><i data-lucide="map" style="width:14px;height:14px"></i>平面地图</button><button><i data-lucide="globe" style="width:14px;height:14px"></i>三维地球</button></div>
+        <div class="ws">
+          <button><i data-lucide="mountain-snow" style="color:var(--info)"></i><div><b>Cesium 三维工作区</b><small>真实地形 · 飞行模拟</small></div></button>
+          <button><i data-lucide="orbit" style="color:var(--info)"></i><div><b>太阳系工作区</b><small>行星 · 航天器 · 空间天气</small></div></button>
+        </div>
+      </div>
+      <div class="sec">
+        <h3>快捷模式</h3>
+        <div class="ge-card"><i data-lucide="globe" style="color:var(--accent)"></i><div><b>谷歌地球模式</b><small>三维地球 + 卫星影像 + 三维地形 + 大气、星空与晨昏线</small></div><span class="switch"></span></div>
+      </div>
+      <div class="sec">
+        <h3>底图 <small>点卡片设为底层；栅格底图可「叠加」多张，自下而上</small></h3>
+        <div class="stack">
+          <div><span class="k">叠 1</span><b>CARTO Voyager 路网</b><span style="margin-left:auto">不透明 60%</span></div>
+          <div><span class="k">底层</span><b>MapTiler 暗色</b><span style="margin-left:auto">100%</span></div>
+        </div>
+        <div class="bm-grid">
+          <button class="bm base"><span class="th" style="background:linear-gradient(135deg,#1b2a3a,#2a3c50 60%,#132030)"></span><span class="n">MapTiler 暗色</span><span class="nt">矢量 · 中文标注 · 默认</span><span class="r"><span class="lbl">底层</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#1a1d22,#2b3038)"></span><span class="n">Protomaps Dark · 兜底</span><span class="nt">PMTiles 矢量 · 零密钥</span><span class="r"></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#2f4a2c,#6b6a4a 50%,#20384f)"></span><span class="n">全球高清卫星 · EOX + Esri</span><span class="nt">远景 10m 无云 · 近景高清镶嵌</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#3b4a2a,#7a6b50 50%,#25405a)"></span><span class="n">Esri World Imagery</span><span class="nt">部分区域亚米级 · 日期随地区</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#3a5a3a,#8a8a6a 60%,#2a4a6a)"></span><span class="n">EOX Sentinel-2 2025</span><span class="nt">年度无云合成 · 约 10m · 非商用</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#334,#556 40%,#ddd 41%,#99a)"></span><span class="n">NASA GIBS VIIRS 真彩</span><span class="nt">约 T-1 日 · 含云 · 最细 z9</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#3b4a2a,#6a5a40)"></span><span class="n">Esri Wayback 历史影像</span><span class="nt">发布批次 · 不等于拍摄日期</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#2a3a2a,#5a6a4a)"></span><span class="n">天地图影像</span><span class="nt">中国境内 GCJ-02 偏移</span><span class="r"><span class="tag warn">需密钥</span></span></button>
+          <button class="bm overlaid"><span class="th" style="background:linear-gradient(135deg,#f3efe6,#d7d2c4 50%,#a9c7dc)"></span><span class="n">CARTO Voyager 路网</span><span class="nt">路网 + 地名 · 栅格叠加</span><span class="r"><span class="ov on">叠 1 ×</span></span>
+            <span class="op opacity" style="margin-top:6px">不透明<input type="range" value="60"><b>60%</b></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#111,#333)"></span><span class="n">CARTO Dark 路网</span><span class="nt">暗色路网 · 栅格叠加</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#e8e4da,#c9d6c0)"></span><span class="n">GSI 日本 · 淡色地図</span><span class="nt">日本区域</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+          <button class="bm"><span class="th" style="background:linear-gradient(135deg,#e6e2d6,#cfe0e8)"></span><span class="n">OpenStreetMap Standard</span><span class="nt">社区标准样式</span><span class="r"><span class="ov">+ 叠加</span></span></button>
+        </div>
+      </div>
+      <div class="sec" style="padding-bottom:16px">
+        <h3>显示</h3>
+        <div class="disp-row"><div><b>比例尺</b><small>右下角专业比例尺</small></div><span class="switch on"></span></div>
+        <div class="disp-row"><div><b>图例</b><small>左下角显示已开图层的图例</small></div><span class="switch on"></span></div>
+      </div>
+    </div>
+
+    <div class="p-foot"><button>全部关闭</button><span>·</span><button>保存为我的组合</button><span style="margin-left:auto" class="hint">拖动右缘调整宽度</span></div>
+    <div class="resizer" data-var="--panel-w" data-min="220" data-max="680" data-dir="1" title="拖动调整宽度，双击恢复"></div><span class="width-badge"></span>
+  </aside>
+
+  <!-- ═══ 右侧详情面板 ═══ -->
+  <aside class="panel right" aria-label="要素详情">
+    <div class="resizer" data-var="--detail-w" data-min="300" data-max="640" data-dir="-1" title="拖动调整宽度，双击恢复"></div><span class="width-badge"></span>
+    <div class="d-scroll">
+      <div class="d-type"><i data-lucide="plane" style="width:14px;height:14px"></i>航班 · ADS-B<span style="margin-left:auto" class="mono">ICAO24 780A3F</span><button class="icon-btn" style="width:24px;height:24px"><i data-lucide="x"></i></button></div>
+      <div class="d-title"><b>CCA981</b><span>中国国际航空 · B77W</span></div>
+      <div class="d-route"><div class="ap"><b>PEK</b><span>北京首都</span></div><div class="d-bar"><i></i><i data-lucide="plane"></i></div><div class="ap r"><b>JFK</b><span>纽约肯尼迪</span></div></div>
+      <div class="d-main">
+        <dl class="kv"><div><dt>气压高度</dt><dd>10,668<small>m</small></dd></div><div><dt>地速</dt><dd>912<small>km/h</small></dd></div><div><dt>航向</dt><dd>047<small>°</small></dd></div></dl>
+        <dl class="props"><div><dt>垂直速率</dt><dd>+0 m/min</dd></div><div><dt>应答机</dt><dd>4721</dd></div><div><dt>位置</dt><dd>N 41.2034° E 128.5521°</dd></div></dl>
+      </div>
+      <div class="d-sec"><h4>高度剖面 · 近 2 小时</h4>
+        <div class="alt-chart"><svg viewBox="0 0 300 72" preserveAspectRatio="none"><path d="M0 70 L30 60 L60 30 L90 14 L300 12" fill="none" stroke="#5aa9ff" stroke-width="1.5" vector-effect="non-scaling-stroke"/><path d="M0 70 L30 60 L60 30 L90 14 L300 12 L300 72 L0 72Z" fill="rgba(90,169,255,.08)"/></svg></div>
+      </div>
+      <div class="d-actions"><button class="btn primary"><i data-lucide="crosshair"></i>跟随</button><button class="btn"><i data-lucide="route"></i>历史航迹</button><button class="btn"><i data-lucide="copy"></i>复制</button></div>
+    </div>
+    <div class="d-foot"><span class="dot ok"></span>adsb.lol<span>·</span><span class="mono">5 秒前</span><span style="margin-left:auto">拖动左缘调整宽度</span></div>
+  </aside>
+
+  <!-- ═══ 地图控件（随右侧面板避让） ═══ -->
+  <div class="tools-col">
+    <div class="tgroup"><button><i data-lucide="plus"></i></button><button><i data-lucide="minus"></i></button><button><i data-lucide="compass"></i></button></div>
+    <div class="tgroup"><button><i data-lucide="ruler"></i><span class="tip">测距<span class="kbd">M</span></span></button><button><i data-lucide="pentagon"></i><span class="tip">测面积<span class="kbd">A</span></span></button><button><i data-lucide="spline"></i><span class="tip">路径剖面</span></button><button><i data-lucide="mountain"></i><span class="tip">视域分析</span></button></div>
+    <div class="tgroup"><button><i data-lucide="box-select"></i><span class="tip">框选区域</span></button><button><i data-lucide="circle-dashed"></i><span class="tip">圆形区域</span></button><button><i data-lucide="scan-eye"></i><span class="tip">区域画像</span></button></div>
+    <div class="tgroup"><button class="on"><i data-lucide="grid-3x3"></i><span class="tip">经纬网 · 已开启<span class="kbd">G</span></span></button><button><i data-lucide="image-down"></i><span class="tip">导出地图截图</span></button></div>
+  </div>
+  <div class="map-ctl">
+    <div class="rowc"><button class="btn"><i data-lucide="history"></i>历史回放</button><div class="scale">0 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 250 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 500 km<div class="bar"></div></div></div>
+    <div class="attrib">© MapTiler © OpenStreetMap · AWS Terrain Tiles</div>
+  </div>
+
+  <!-- ═══ 浮层：城市卡片 ═══ -->
+  <section class="panel city-card ov-city" aria-label="北京当地情况">
+    <div class="cc-hero">
+      <div class="cc-top"><div><strong>北京</strong><small>Beijing · 中国</small></div><button class="icon-btn" data-close="city"><i data-lucide="x"></i></button></div>
+      <div class="cc-clock"><time id="cc-time">--:--<span>:--</span></time><div class="dt" id="cc-date">—</div><div class="tz">UTC+8<br>Asia/Shanghai</div></div>
+    </div>
+    <div class="cc-cond"><span class="ic"><i data-lucide="sun"></i></span><div class="lb">大致晴朗<small>体感 −3.2°C · 今日 −4° / 6°</small></div><b>1<small>°C</small></b></div>
+    <div class="cc-hours" aria-label="未来 8 小时气温">
+      <div><em>1°</em><i style="height:40%"></i>现在</div><div><em>0°</em><i style="height:34%"></i>00</div><div><em>0°</em><i style="height:34%"></i>01</div><div><em>−1°</em><i style="height:28%"></i>02</div>
+      <div><em>−2°</em><i style="height:22%"></i>03</div><div><em>−2°</em><i style="height:22%"></i>04</div><div><em>−3°</em><i style="height:16%"></i>05</div><div><em>−3°</em><i style="height:16%"></i>06</div>
+    </div>
+    <dl class="cc-metrics"><div>风 <b>6.6<small>km/h</small> 347°</b></div><div>阵风 <b>13.3<small>km/h</small></b></div><div>湿度 <b>54<small>%</small></b></div><div>云量 <b>36<small>%</small></b></div><div>气压 <b>1022<small>hPa</small></b></div><div>降水 <b>0.0<small>mm</small></b></div></dl>
+    <div class="cc-actions"><button class="btn primary"><i data-lucide="map-pin"></i>定位城市</button><button class="btn"><i data-lucide="star-off"></i>取消关注</button></div>
+    <div class="cc-foot"><span class="dot ok"></span>Open-Meteo · 3 分钟前<button class="link">刷新</button></div>
+    <div class="cc-foot" style="padding-top:0;border-top:0">照片：天坛祈年殿 · xiquinhosilva · CC BY 2.0</div>
+  </section>
+
+  <!-- ═══ 浮层：图层组合弹层（以「灾害」为例，部分开启） ═══ -->
+  <section class="panel bundle-pop ov-bundle" aria-label="灾害图层组合">
+    <div class="bp-head"><span class="frac">3 / 6 已开</span><b>灾害</b><p>地震、火山、台风、活动火点、自然事件、气象预警</p></div>
+    <div class="bp-list">
+      <div class="on"><span class="dot ok"></span>地震（USGS）<span class="st">已开</span></div>
+      <div><span class="dot idle"></span>火山<span class="st">未开</span></div>
+      <div class="on"><span class="dot ok"></span>台风 / 飓风路径<span class="st">已开</span></div>
+      <div><span class="dot idle"></span>活动火点<span class="st">未开</span></div>
+      <div class="on"><span class="dot ok"></span>自然事件（NASA EONET）<span class="st">已开</span></div>
+      <div><span class="dot idle"></span>官方气象预警（美国）<span class="st">未开</span></div>
+    </div>
+    <div class="bp-act">
+      <button class="btn primary wide"><i data-lucide="plus"></i>补齐这组（再开 3 个）</button>
+      <button class="btn">只保留这组</button>
+      <button class="btn">关闭这组</button>
+    </div>
+    <div class="bp-note">「只保留这组」会关闭其他图层，可在状态栏撤销。</div>
+  </section>
+
+  <!-- ═══ 浮层：右键菜单 ═══ -->
+  <div class="panel ctx ov-ctx" role="menu" aria-label="地图右键菜单">
+    <div class="ctx-head">
+      <div class="k"><i data-lucide="map-pin" style="width:13px;height:13px"></i>选中位置</div>
+      <div class="coord">24.2089° N, 116.1523° E<button class="icon-btn" title="复制坐标"><i data-lucide="copy" style="width:14px;height:14px"></i></button></div>
+      <div class="sub">广东 梅州 · 海拔 182 m · UTC+8</div>
+    </div>
+    <div class="ctx-sec"><div class="ctx-label">查询</div>
+      <button class="mi"><i data-lucide="cloud-sun"></i>此处气象<span class="r"><span class="kbd">W</span></span></button>
+      <button class="mi"><i data-lucide="info"></i>位置详情<span class="r"><span class="kbd">I</span></span></button>
+      <button class="mi"><i data-lucide="scan-search"></i>附近要素<span class="r">5 km</span></button>
+      <button class="mi"><i data-lucide="bird"></i>附近物种<span class="r">GBIF</span></button>
+      <button class="mi"><i data-lucide="droplets"></i>雨滴流向</button></div>
+    <div class="ctx-sec"><div class="ctx-label">标注</div>
+      <button class="mi"><i data-lucide="pin"></i>添加图钉<span class="r"><span class="kbd">P</span></span></button>
+      <button class="mi"><i data-lucide="ruler"></i>从这里测距<span class="r"><span class="kbd">M</span></span></button></div>
+    <div class="ctx-sec">
+      <button class="mi"><i data-lucide="search"></i>搜索该位置<span class="r"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span></button>
+      <button class="mi hl"><i data-lucide="external-link"></i>在其他地图中打开<span class="r"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span></button>
+      <button class="mi"><i data-lucide="copy"></i>复制坐标为<span class="r"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span></button></div>
+    <div class="panel sub-menu" role="menu" style="top:402px">
+      <button class="mi">Google 地图<span class="r">WGS84</span></button><button class="mi">高德地图<span class="r">GCJ-02</span></button>
+      <button class="mi">百度地图<span class="r">BD-09</span></button><button class="mi">OpenStreetMap<span class="r">WGS84</span></button></div>
+  </div>
+
+  <!-- ═══ 状态栏 ═══ -->
+  <footer class="status">
+    <span class="seg2">光标 <b>N 31.2304°  E 121.4737°</b></span>
+    <span class="seg2">缩放 <b>4.0</b></span>
+    <span class="seg2">视距 <b>14,365 km</b></span>
+    <span class="sp"></span>
+    <span class="seg2 click">图层 <b>9 / 128</b></span>
+    <span class="seg2 click" style="color:var(--warn)"><span class="dot warn"></span>1 个信源异常</span>
+    <span class="seg2"><span class="dot ok"></span>在线</span>
+    <span class="seg2 mono" id="utc">--:--:-- UTC+8</span>
+  </footer>
+</div>
+
+<div class="demo-bar">
+  <button data-v="a" class="on">方案 A · 战术终端收敛</button>
+  <button data-v="b">方案 B · HUD 玻璃浮层</button>
+  <span class="sep"></span>
+  <select id="ov" aria-label="展开的浮层">
+    <option value="city">展开：城市卡片</option>
+    <option value="bundle">展开：图层组合（灾害）</option>
+    <option value="ctx">展开：右键菜单</option>
+    <option value="none">不展开浮层</option>
+  </select>
+  <span class="sep"></span>
+  <button id="w-default">面板宽度：540 / 360</button>
+  <button id="w-narrow">默认最窄：252 / 300</button>
+  <span class="hint">也可直接拖两侧面板边缘</span>
+  <span class="sep"></span>
+  <a href="components.html">组件对照 →</a>
+</div>
+
+<script>
+  lucide.createIcons();
+  const root = document.documentElement, stage = document.getElementById("stage");
+  const q = new URLSearchParams(location.search);
+  let scale = 1;
+  const fit = () => { scale = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `translate(${(innerWidth - 1920 * scale) / 2}px, ${(innerHeight - 1080 * scale) / 2}px) scale(${scale})`; };
+  addEventListener("resize", fit); fit();
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+  /* 方案切换 */
+  const setVariant = (v) => { root.dataset.variant = v; document.querySelectorAll(".demo-bar [data-v]").forEach((x) => x.classList.toggle("on", x.dataset.v === v)); placeOverlays(); };
+  document.querySelectorAll(".demo-bar [data-v]").forEach((b) => b.onclick = () => setVariant(b.dataset.v));
+
+  /* 两侧面板宽度：拖拽 + 记忆 */
+  const setW = (v, px) => { root.style.setProperty(v, px + "px"); store.set("demo" + v, String(px)); placeOverlays(); };
+  for (const v of ["--panel-w", "--detail-w"]) { const s = Number(store.get("demo" + v)); if (s) root.style.setProperty(v, s + "px"); }
+  if (q.get("pw")) root.style.setProperty("--panel-w", q.get("pw") + "px");
+  if (q.get("dw")) root.style.setProperty("--detail-w", q.get("dw") + "px");
+  document.querySelectorAll(".resizer").forEach((r) => {
+    const v = r.dataset.var, min = +r.dataset.min, max = +r.dataset.max, dir = +r.dataset.dir, badge = r.nextElementSibling;
+    r.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); r.setPointerCapture(e.pointerId); r.classList.add("drag");
+      const x0 = e.clientX, w0 = parseFloat(getComputedStyle(root).getPropertyValue(v));
+      const move = (ev) => { const w = Math.round(Math.min(max, Math.max(min, w0 + dir * (ev.clientX - x0) / scale))); setW(v, w); badge.textContent = w + " px"; };
+      const up = () => { r.classList.remove("drag"); r.removeEventListener("pointermove", move); r.removeEventListener("pointerup", up); };
+      r.addEventListener("pointermove", move); r.addEventListener("pointerup", up);
+    });
+    r.addEventListener("dblclick", () => setW(v, v === "--panel-w" ? 540 : 360));
+  });
+  document.getElementById("w-default").onclick = () => { setW("--panel-w", 540); setW("--detail-w", 360); };
+  document.getElementById("w-narrow").onclick = () => { setW("--panel-w", 252); setW("--detail-w", 300); };
+
+  /* 面板内子标签 */
+  const showView = (id) => { document.querySelectorAll(".subtabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === id)); document.querySelectorAll(".view").forEach((x) => x.hidden = x.id !== id); };
+  document.querySelectorAll(".subtabs button").forEach((b) => b.onclick = () => showView(b.dataset.view));
+  document.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => showView(b.dataset.goto));
+  if (q.get("view")) showView(q.get("view"));
+
+  /* 开关 */
+  document.querySelectorAll(".row .switch:not(.dis)").forEach((s) => s.closest(".row").addEventListener("click", () => { s.classList.toggle("on"); s.closest(".row").classList.toggle("on"); }));
+  document.querySelectorAll(".ge-card .switch, .disp-row .switch").forEach((s) => s.parentElement.addEventListener("click", () => s.classList.toggle("on")));
+
+  /* 城市时钟 */
+  const fmt = (tz, o) => new Intl.DateTimeFormat("zh-CN", { timeZone: tz, hour12: false, ...o });
+  const tick = () => {
+    const now = new Date();
+    document.querySelectorAll(".city[data-tz]").forEach((c) => { const hm = fmt(c.dataset.tz, { hour: "2-digit", minute: "2-digit" }).format(now); c.querySelector("time").textContent = hm; const h = +hm.slice(0, 2); c.classList.toggle("night", h < 6 || h >= 19); });
+    const hms = fmt("Asia/Shanghai", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(now);
+    document.getElementById("cc-time").innerHTML = hms.slice(0, 5) + "<span>" + hms.slice(5) + "</span>";
+    document.getElementById("cc-date").innerHTML = fmt("Asia/Shanghai", { month: "long", day: "numeric" }).format(now) + " " + fmt("Asia/Shanghai", { weekday: "short" }).format(now) + "<br>" + fmt("Asia/Shanghai", { year: "numeric" }).format(now);
+    document.getElementById("utc").textContent = hms + " UTC+8";
+  };
+  tick(); setInterval(tick, 1000);
+
+  /* 浮层：同一时间只展开一个，位置跟随锚点 */
+  const ovSel = document.getElementById("ov");
+  const cityCard = document.querySelector(".ov-city"), bundlePop = document.querySelector(".ov-bundle"), ctx = document.querySelector(".ov-ctx");
+  const rel = (el) => { const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect(); return { x: (r.left - s.left) / scale, y: (r.top - s.top) / scale, w: r.width / scale, h: r.height / scale }; };
+  function placeOverlays() {
+    const mode = ovSel.value;
+    cityCard.style.display = mode === "city" ? "" : "none";
+    bundlePop.style.display = mode === "bundle" ? "" : "none";
+    ctx.style.display = mode === "ctx" ? "" : "none";
+    document.querySelectorAll(".city").forEach((c) => c.classList.toggle("open", mode === "city" && !!c.dataset.card));
+    document.querySelectorAll(".bundle").forEach((b) => b.classList.toggle("pop", mode === "bundle" && b.dataset.b === "hazard"));
+    requestAnimationFrame(() => {
+      const bj = rel(document.querySelector(".city[data-card]")); cityCard.style.left = Math.max(8, bj.x) + "px";
+      const hz = rel(document.querySelector('.bundle[data-b="hazard"]')); bundlePop.style.left = Math.min(1920 - 310, hz.x + hz.w / 2 - 150) + "px"; bundlePop.style.top = (hz.y + hz.h + 8) + "px";
+      const m = rel(document.querySelector(".map")); ctx.style.left = (m.x + m.w * 0.42) + "px"; ctx.style.top = (m.y + 300) + "px";
+    });
+  }
+  ovSel.onchange = () => { store.set("demo-ov", ovSel.value); placeOverlays(); };
+  ovSel.value = q.get("ov") || store.get("demo-ov") || "city";
+  document.querySelectorAll(".city").forEach((c) => c.onclick = () => { ovSel.value = (c.dataset.card && ovSel.value !== "city") ? "city" : "none"; placeOverlays(); });
+  document.querySelectorAll(".bundle").forEach((b) => b.onclick = () => { ovSel.value = (b.dataset.b === "hazard" && ovSel.value !== "bundle") ? "bundle" : "none"; placeOverlays(); });
+  document.querySelector('[data-close="city"]').onclick = () => { ovSel.value = "none"; placeOverlays(); };
+  setVariant(q.get("v") || "a");
+  document.fonts?.ready.then(placeOverlays);
+  if (q.has("clean")) document.querySelector(".demo-bar").style.display = "none";
+</script>
+</body>
+</html>

@@ -22,6 +22,16 @@ describe("外观配置导出 / 导入", () => {
     expect(r.ignored).toEqual(expect.arrayContaining(["theme", "accent", "font", "modalFx", "extra.globeStarfield"]));
     expect(r.ignored).not.toContain("zoom");
   });
+  it("界面风格随配置导出导入；旧配置没有该字段时按经典，非法值丢弃并报告", () => {
+    const cfg = buildAppearanceConfig({ ...DEFAULTS, uiStyle: "hud" }, EXTRA_DEFAULTS);
+    const r = parseAppearanceConfig(JSON.stringify(cfg));
+    expect(r.ok && r.config.uiStyle).toBe("hud");
+    const old = parseAppearanceConfig(JSON.stringify({ version: 1, theme: "dark" }));
+    expect(old.ok && old.config.uiStyle).toBe("classic");
+    const bad = parseAppearanceConfig(JSON.stringify({ version: 1, uiStyle: "neon" }));
+    expect(bad.ok && bad.config.uiStyle).toBe("classic");
+    expect(bad.ok && bad.ignored).toEqual(["uiStyle"]);
+  });
   it("拒绝非 JSON、非对象与未知版本", () => {
     for (const bad of ["{oops", "[]", "42", JSON.stringify({ version: 2 }), JSON.stringify({})]) expect(parseAppearanceConfig(bad).ok, bad).toBe(false);
   });
