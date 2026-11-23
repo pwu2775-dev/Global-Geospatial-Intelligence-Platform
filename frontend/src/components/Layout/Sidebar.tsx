@@ -40,6 +40,8 @@ import { useEngineStore } from "../../store/engineStore";
 import { useUIStore } from "../../store/uiStore";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import { useMacroStore } from "../../store/macroStore";
+import { useAppearanceStore } from "../../store/appearanceStore";
+import { BasemapSummary, LayersSubTabs, readLayersView, writeLayersView, type LayersView } from "./LayersTabViews";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
@@ -425,6 +427,10 @@ const STRIP_W = 44;
 export default function Sidebar() {
   const macroOpen = useMacroStore(s => s.open);
   const [collapsed,  setCollapsed]  = useState(false);
+  // 图层标签的子视图（只在战术终端 / HUD 浮层风格下出现；经典风格保持原单页布局）
+  const uiStyle = useAppearanceStore((s) => s.uiStyle);
+  const [layersView, setLayersViewState] = useState<LayersView>(readLayersView);
+  const setLayersView = (v: LayersView) => { setLayersViewState(v); writeLayersView(v); };
   const [activeTab,  setActiveTab]  = useState<Tab>("layers");
   const [aboutOpen,  setAboutOpen]  = useState(false);
 
@@ -482,6 +488,60 @@ export default function Sidebar() {
     else if (activeTab === id) setCollapsed(true);
     else setActiveTab(id);
   };
+
+  // 图层标签里的几块设置：经典风格按原顺序排在图层列表后；新风格放进「底图与视图」子标签
+  const googleEarthBlock = (
+    <div style={{ marginBottom: 14 }}>
+      <GoogleEarthButton />
+    </div>
+  );
+  const viewModeBlock = (
+    <div style={{ marginTop: 16 }}>
+      <div className="section-label">视图模式</div>
+      <ProjectionToggle />
+      <EnterCesiumButton />
+      <EnterSolarSystemButton />
+    </div>
+  );
+  const basemapBlock = (
+    <div style={{ marginTop: 16 }}>
+      <div className="section-label">底图</div>
+      <BaseMapSwitcher />
+    </div>
+  );
+  const displayBlock = (
+    <div style={{ marginTop: 16 }}>
+      <div className="section-label">显示</div>
+      <label style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        cursor: "pointer", gap: 10, padding: "6px 0",
+      }}>
+        <div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>比例尺</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>右下角专业比例尺</div>
+        </div>
+        <div className="toggle-switch" style={{ flexShrink: 0 }}>
+          <input type="checkbox" checked={showScaleBar} onChange={() => setShowScaleBar(!showScaleBar)} />
+          <span className="toggle-slider" />
+        </div>
+      </label>
+      <label style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        cursor: "pointer", gap: 10, padding: "6px 0",
+      }}>
+        <div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>启用更大缩放等级</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>
+            超出瓦片真实分辨率后继续放大（清晰度会下降）
+          </div>
+        </div>
+        <div className="toggle-switch" style={{ flexShrink: 0 }}>
+          <input type="checkbox" checked={maxZoomExtended} onChange={() => setMaxZoomExtended(!maxZoomExtended)} />
+          <span className="toggle-slider" />
+        </div>
+      </label>
+    </div>
+  );
 
   const sidebarStyle: React.CSSProperties = {
     position: "absolute",
@@ -634,53 +694,35 @@ export default function Sidebar() {
               出现/消失会改变可用宽度引发回流跳动（Firefox 上尤为明显），固定预留槽位。 */}
           <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px", scrollbarGutter: "stable" }}>
 
-            {activeTab === "layers" && (
+            {activeTab === "layers" && uiStyle === "classic" && (
               <>
-                <div style={{ marginBottom: 14 }}>
-                  <GoogleEarthButton />
-                </div>
+                {googleEarthBlock}
                 <LayerPanel />
-                <div style={{ marginTop: 16 }}>
-                  <div className="section-label">视图模式</div>
-                  <ProjectionToggle />
-                  <EnterCesiumButton />
-                  <EnterSolarSystemButton />
-                </div>
-                <div style={{ marginTop: 16 }}>
-                  <div className="section-label">底图</div>
-                  <BaseMapSwitcher />
-                </div>
-                <div style={{ marginTop: 16 }}>
-                  <div className="section-label">显示</div>
-                  <label style={{
-                    display: "flex", alignItems: "center", justifyContent: "space-between",
-                    cursor: "pointer", gap: 10, padding: "6px 0",
-                  }}>
-                    <div>
-                      <div style={{ fontSize: 12, color: "var(--text-1)" }}>比例尺</div>
-                      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>右下角专业比例尺</div>
+                {viewModeBlock}
+                {basemapBlock}
+                {displayBlock}
+              </>
+            )}
+            {activeTab === "layers" && uiStyle !== "classic" && (
+              <>
+                <LayersSubTabs value={layersView} onChange={setLayersView} />
+                {layersView === "layers" ? (
+                  <>
+                    {googleEarthBlock}
+                    <BasemapSummary onOpen={() => setLayersView("base")} />
+                    <LayerPanel />
+                  </>
+                ) : (
+                  <div style={{ marginTop: -4 }}>
+                    {viewModeBlock}
+                    <div style={{ marginTop: 16 }}>
+                      <div className="section-label">快捷模式</div>
+                      <GoogleEarthButton />
                     </div>
-                    <div className="toggle-switch" style={{ flexShrink: 0 }}>
-                      <input type="checkbox" checked={showScaleBar} onChange={() => setShowScaleBar(!showScaleBar)} />
-                      <span className="toggle-slider" />
-                    </div>
-                  </label>
-                  <label style={{
-                    display: "flex", alignItems: "center", justifyContent: "space-between",
-                    cursor: "pointer", gap: 10, padding: "6px 0",
-                  }}>
-                    <div>
-                      <div style={{ fontSize: 12, color: "var(--text-1)" }}>启用更大缩放等级</div>
-                      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>
-                        超出瓦片真实分辨率后继续放大（清晰度会下降）
-                      </div>
-                    </div>
-                    <div className="toggle-switch" style={{ flexShrink: 0 }}>
-                      <input type="checkbox" checked={maxZoomExtended} onChange={() => setMaxZoomExtended(!maxZoomExtended)} />
-                      <span className="toggle-slider" />
-                    </div>
-                  </label>
-                </div>
+                    {basemapBlock}
+                    {displayBlock}
+                  </div>
+                )}
               </>
             )}
 

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
+import { useAppearanceStore } from "../../store/appearanceStore";
+import { applyPresetAction, presetOnCount, type PresetAction } from "./presetActions";
 
 const BASE = ["terrain-hillshade"]; // 始终保留的底层（地形阴影）
 
@@ -10,7 +12,7 @@ interface Preset {
   layers: string[]; items: string[];
 }
 
-const PRESETS: Preset[] = [
+export const PRESETS: Preset[] = [
   { id: "aviation", label: "航空", desc: "实时航班、全球航线网、机场",
     layers: ["aircraft", "routes-air", "infrastructure-airports"],
     items: ["实时航班 (ADS-B)", "全球航空航线网", "主要机场"] },
@@ -58,6 +60,9 @@ export default function PresetSwitcher() {
   // 弹层内首个按钮 + 触发它的预设按钮，用于开合时的焦点交接
   const firstDialogBtnRef = useRef<HTMLButtonElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  // 战术终端 / HUD 浮层风格：点击弹出组内图层状态 + 补齐 / 只保留 / 关闭三个操作；经典风格保持原「叠加 / 替换」对话框
+  const modern = useAppearanceStore((s) => s.uiStyle) !== "classic";
+  const popRef = useRef<HTMLDivElement | null>(null);
 
   const closePending = useCallback(() => {
     setPending(null);
@@ -76,17 +81,23 @@ export default function PresetSwitcher() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [pending, closePending]);
+    // 新风格的弹层挂在按钮下方，点弹层和按钮以外的地方关闭
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (popRef.current?.contains(t) || triggerRef.current?.contains(t)) return;
+      setPending(null);
+    };
+    if (modern) document.addEventListener("mousedown", onDown);
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onDown); };
+  }, [pending, closePending, modern]);
 
-  const applyPreset = (preset: Preset, mode: "replace" | "merge") => {
+  const runAction = (preset: Preset, action: PresetAction) => {
     previousRef.current = Array.from(activeLayerIds);
-    const next = mode === "replace"
-      ? [...BASE, ...preset.layers]
-      : [...activeLayerIds, ...BASE, ...preset.layers];
-    setActiveLayers(Array.from(new Set(next)));
+    setActiveLayers(applyPresetAction(action, activeLayerIds, preset.layers, BASE));
     closePending();
   };
+  // 经典风格的两个选项：叠加 = 补齐，替换 = 只保留
+  const applyPreset = (preset: Preset, mode: "replace" | "merge") => runAction(preset, mode === "replace" ? "only" : "fill");
 
   const undo = () => {
     if (!previousRef.current) return;
@@ -107,9 +118,11 @@ export default function PresetSwitcher() {
           background: "transparent", color: "var(--text-3)",
         }}>撤销</button>
       )}
-      {PRESETS.map((p) => {
+      {PRESETS.map((p, idx) => {
         const active = isActive(p);
         const cov = coverage(p);
+        const onCount = presetOnCount(activeLayerIds, p.layers);
+        const popOpen = modern && pending?.id === p.id;
         return (
           <div key={p.id} style={{ position: "relative" }}
             onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover(null)}>
@@ -132,7 +145,7 @@ export default function PresetSwitcher() {
               {p.label}
             </button>
 
-            {hover === p.id && (
+            {hover === p.id && !popOpen && (
               <div className="ggip-preset-pop" style={{
                 position: "absolute", top: "calc(100% + 5px)", left: 0, zIndex: 40,
                 minWidth: 180, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
@@ -150,13 +163,54 @@ export default function PresetSwitcher() {
                     {it}
                   </div>
                 ))}
-                <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>点击切换到该组合</div>
+                <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>{modern ? "点击查看操作" : "点击切换到该组合"}</div>
+              </div>
+            )}
+
+            {popOpen && (
+              <div ref={popRef} role="dialog" aria-label={`${p.label}图层组合`} className="ggip-preset-actions" style={{
+                position: "absolute", top: "calc(100% + 6px)", zIndex: 80, width: 290,
+                ...(idx >= PRESETS.length - 4 ? { right: 0 } : { left: 0 }),
+                background: "var(--bg-1)", border: "1px solid var(--border-strong)", boxShadow: "var(--shadow)",
+              }}>
+                <div style={{ padding: "10px 12px 8px", borderBottom: "1px solid var(--border)" }}>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                    <strong style={{ fontSize: 13, color: "var(--text-1)" }}>{p.label}</strong>
+                    <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: onCount === p.layers.length ? "var(--accent-hi)" : "var(--info)" }}>
+                      {onCount} / {p.layers.length} 已开
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 2 }}>{p.desc}</div>
+                </div>
+                <div style={{ padding: "6px 12px" }}>
+                  {p.items.map((it, i) => {
+                    const on = activeLayerIds.has(p.layers[i]);
+                    return (
+                      <div key={it} style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 0", fontSize: 12, color: on ? "var(--text-1)" : "var(--text-3)" }}>
+                        <span style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: on ? "var(--accent-hi)" : "var(--text-faint)" }} />
+                        {it}
+                        <span style={{ marginLeft: "auto", fontSize: 11, color: on ? "var(--accent-hi)" : "var(--text-faint)" }}>{on ? "已开" : "未开"}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, padding: "8px 12px", borderTop: "1px solid var(--border)" }}>
+                  <button ref={firstDialogBtnRef} onClick={() => runAction(p, "fill")} disabled={onCount === p.layers.length}
+                    className="ggip-preset-act ggip-preset-act--primary" style={{ gridColumn: "1 / -1", ...actBtn(true, onCount === p.layers.length) }}>
+                    {onCount === p.layers.length ? "这组已全部开启" : onCount === 0 ? `打开这组（${p.layers.length} 个）` : `补齐这组（再开 ${p.layers.length - onCount} 个）`}
+                  </button>
+                  <button onClick={() => runAction(p, "only")} className="ggip-preset-act" style={actBtn(false, false)}>只保留这组</button>
+                  <button onClick={() => runAction(p, "close")} disabled={onCount === 0} className="ggip-preset-act" style={actBtn(false, onCount === 0)}>关闭这组</button>
+                </div>
+                <div style={{ padding: "0 12px 10px", fontSize: 11, color: "var(--text-3)", lineHeight: 1.6 }}>
+                  「只保留这组」会关闭其他所有图层；与其他组共用的图层（如台风路径）关闭这组时也会关掉。操作后可点顶栏的「撤销」恢复。
+                </div>
               </div>
             )}
           </div>
         );
       })}
-      {pending && (
+      {pending && !modern && (
         <div role="dialog" aria-modal="true" aria-label="选择预设应用方式" style={{
           position: "absolute", top: 38, right: 12, zIndex: 80, padding: 10,
           background: "var(--bg-1)", border: "1px solid var(--border-strong)", boxShadow: "var(--shadow)",
@@ -171,4 +225,15 @@ export default function PresetSwitcher() {
       )}
     </div>
   );
+}
+
+/** 新风格弹层里的操作按钮：主按钮为强调色实底，禁用时变灰。 */
+function actBtn(primary: boolean, disabled: boolean): React.CSSProperties {
+  return {
+    height: 30, padding: "0 10px", fontSize: 12, cursor: disabled ? "default" : "pointer", whiteSpace: "nowrap",
+    border: `1px solid ${primary && !disabled ? "var(--accent-hi)" : "var(--border-strong)"}`,
+    background: primary && !disabled ? "var(--accent-hi)" : "transparent",
+    color: disabled ? "var(--text-faint)" : primary ? "var(--on-accent, #062b14)" : "var(--text-1)",
+    fontWeight: primary ? 600 : 400, opacity: disabled ? 0.7 : 1,
+  };
 }

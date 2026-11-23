@@ -147,6 +147,18 @@
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-actions button { border-radius: var(--ui-r); font-size: 12px; padding: 7px; }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-actions button:first-child { background: var(--accent-hi); color: #062b14; border-color: var(--accent-hi); font-weight: 600; }
 
+/* 图层标签的子标签「数据图层 / 底图与视图」与底图摘要（只在新风格下渲染） */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-subtab:hover { color: var(--text) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-subtab[data-active]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent-hi);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-basemap-summary { border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-basemap-summary:hover { border-color: var(--border-strong) !important; background: var(--surface-hover) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-actions { border-radius: var(--ui-r); overflow: hidden; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-act { border-radius: var(--ui-r); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-act:not(:disabled):not(.ggip-preset-act--primary):hover { background: var(--surface-hover) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-act--primary:not(:disabled):hover { filter: brightness(1.08); }
+
 /* 右键菜单 */
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-surface { background: var(--panel-bg); border-radius: var(--ui-r); }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-heading { font-size: 11px; color: var(--text-muted); font-weight: 400; }
@@ -224,5 +236,7 @@
 :root[data-ui-style="hud"] .maplibregl-ctrl-top-right { margin-top: calc(var(--header-h) + var(--ui-gap) * 2 + 4px); margin-right: calc(var(--right-panel-w, 0px) + var(--ui-gap) + 2px); }
 :root[data-ui-style="hud"] .maplibregl-ctrl-bottom-right { margin-bottom: calc(var(--status-h) + var(--ui-gap) + 4px); margin-right: calc(var(--right-panel-w, 0px) + var(--ui-gap) + 2px); }
 :root[data-ui-style="hud"] .maplibregl-ctrl-top-left { margin-top: calc(var(--header-h) + var(--ui-gap) * 2 + 4px); }
+:root[data-ui-style="hud"]:not([data-theme="light"]) .ggip-preset-actions { background: rgba(15, 18, 23, .97) !important; }
+:root[data-ui-style="hud"][data-theme="light"] .ggip-preset-actions { background: rgba(250, 251, 253, .98) !important; }
 :root[data-ui-style="hud"] .ggip-scalebar { bottom: calc(var(--status-h) + var(--ui-gap) + 42px) !important; border-radius: 5px !important; }
 :root[data-ui-style="hud"] .maplibregl-ctrl-bottom-left { margin-bottom: calc(var(--status-h) + var(--ui-gap) + 4px); }
