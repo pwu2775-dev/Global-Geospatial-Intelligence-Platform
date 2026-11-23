@@ -167,6 +167,32 @@
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-row:hover .ggip-context-icon { color: var(--text); }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-divider { margin: 4px 0; }
 
+/* 右键菜单分组、行内复制与菜单内快捷键（只在新风格下渲染） */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-group {
+  padding: 6px 8px 2px; font: 600 10px var(--font-mono); letter-spacing: .08em; color: var(--text-faint);
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-coordinates--row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-copybtn {
+  margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; flex-shrink: 0;
+  background: transparent; border: 1px solid transparent; border-radius: var(--ui-r); color: var(--text-muted); cursor: pointer;
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-copybtn:hover { color: var(--text); border-color: var(--border-strong); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-copied { margin-top: 3px; font-size: 11px; color: var(--accent-hi); }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-kbd {
+  margin-left: auto; min-width: 18px; padding: 0 5px; text-align: center; flex-shrink: 0;
+  font: 500 10px/16px var(--font-mono); color: var(--text-muted);
+  border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 3px; background: transparent;
+}
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-kbd--sub + .ggip-context-arrow,
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-arrow ~ .ggip-context-kbd { margin-left: 6px; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-context-row:hover .ggip-context-kbd { color: var(--text); }
+
+/* 导航栏分组：组间细分隔线；按钮略矮，25 个入口在 1080p 下基本放得下，放不下时可滚动 */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail { overflow-y: auto; scrollbar-width: none; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail::-webkit-scrollbar { display: none; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-btn { height: 40px !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-rail-group + .ggip-rail-group { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 3px; }
+
 /* 地图要素弹窗 */
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .maplibregl-popup-content { border-radius: var(--ui-r) !important; }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-popup-inner { font-size: 12px; padding: 10px 14px; }

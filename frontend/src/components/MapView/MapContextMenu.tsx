@@ -9,11 +9,15 @@
  * 定位用 position:fixed + 地图容器的 getBoundingClientRect()，不依赖菜单在
  * DOM 里具体挂在哪一层的相对定位链——地图容器本身在页面里的偏移（顶部
  * Header、可能的侧栏）都不用关心。
+ *
+ * 战术终端 / HUD 浮层风格：菜单按「查询 / 标注 / 外部」分组，坐标行内可复制，
+ * 每项右侧标出菜单内快捷键（菜单打开时直接按字母键触发，不注册全局快捷键，免得和地图键盘操作冲突）。
+ * 经典风格保持原来的平铺菜单。
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { Pin, CloudSun, Info, ScanSearch, Droplets, Search, Map as MapIcon, Copy, ChevronDown, ChevronRight, ChevronLeft, Bird, type LucideIcon } from "lucide-react";
+import { Pin, MapPin, CloudSun, Info, ScanSearch, Droplets, Search, Map as MapIcon, Copy, Check, ChevronDown, ChevronRight, ChevronLeft, Bird, type LucideIcon } from "lucide-react";
 import "./MapContextMenu.css";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
@@ -33,15 +37,18 @@ import { useRainPathStore } from "../../store/rainPathStore";
 import CoordCopyList from "./CoordCopyList";
 import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
 import { subscribeContextMenu } from "../../utils/contextMenuBus";
+import { useAppearanceStore } from "../../store/appearanceStore";
 
 interface MenuState { screenX: number; screenY: number; lon: number; lat: number; engine: "maplibre" | "cesium" }
 
 const MENU_W = 200;
+const MENU_W_MODERN = 264;
 const SUBMENU_W = 190;
 
-function MenuAction({ icon: Icon, children, onClick, title }: { icon: LucideIcon; children: React.ReactNode; onClick: () => void; title?: string }) {
-  return <button type="button" className="ggip-context-row" onClick={onClick} title={title}>
+function MenuAction({ icon: Icon, children, onClick, title, kbd }: { icon: LucideIcon; children: React.ReactNode; onClick: () => void; title?: string; kbd?: string }) {
+  return <button type="button" className="ggip-context-row" onClick={onClick} title={title} aria-keyshortcuts={kbd}>
     <Icon className="ggip-context-icon" size={16} strokeWidth={1.6} aria-hidden="true" />{children}
+    {kbd && <kbd className="ggip-context-kbd" aria-hidden="true">{kbd}</kbd>}
   </button>;
 }
 
@@ -86,10 +93,10 @@ function ServiceIcon({ file }: { file: string }) {
 }
 
 function SubmenuRow({
-  label, icon: Icon, open, opensLeft, onEnter, onLeave, children,
+  label, icon: Icon, open, opensLeft, onEnter, onLeave, children, kbd,
 }: {
   label: string; icon: LucideIcon; open: boolean; opensLeft: boolean;
-  onEnter: () => void; onLeave: () => void; children: React.ReactNode;
+  onEnter: () => void; onLeave: () => void; children: React.ReactNode; kbd?: string;
 }) {
   const submenuRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(-4);
@@ -104,9 +111,10 @@ function SubmenuRow({
   }, [open, children]);
   return (
     <div className={`ggip-context-branch${opensLeft ? " opens-left" : ""}`} onMouseEnter={onEnter} onMouseLeave={onLeave}>
-      <button type="button" className="ggip-context-row" aria-expanded={open} onClick={open ? onLeave : onEnter}>
+      <button type="button" className="ggip-context-row" aria-expanded={open} onClick={open ? onLeave : onEnter} aria-keyshortcuts={kbd}>
         <Icon className="ggip-context-icon" size={16} strokeWidth={1.6} aria-hidden="true" />
         <span>{label}</span>
+        {kbd && <kbd className="ggip-context-kbd ggip-context-kbd--sub" aria-hidden="true">{kbd}</kbd>}
         {opensLeft ? <ChevronLeft className="ggip-context-arrow" size={13} aria-hidden="true" /> : <ChevronRight className="ggip-context-arrow" size={13} aria-hidden="true" />}
       </button>
       {open && (
@@ -128,6 +136,10 @@ export default function MapContextMenu() {
   const [showCoords, setShowCoords] = useState(false);
   const [hoverSub, setHoverSub] = useState<"search" | "openin" | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const modern = useAppearanceStore((s) => s.uiStyle) !== "classic";
+  const [copied, setCopied] = useState(false);
+  // 菜单内快捷键：每次渲染更新「字母 → 动作」表，监听器只在菜单打开时挂一次
+  const shortcutsRef = useRef<Record<string, () => void>>({});
   const [position, setPosition] = useState({ left: 8, top: 8 });
   useLayoutEffect(() => {
     if (!menu || !menuRef.current) return;
@@ -171,6 +183,7 @@ export default function MapContextMenu() {
       setMenu({ screenX: rect.left + e.point.x, screenY: rect.top + e.point.y, lon: e.lngLat.lng, lat: e.lngLat.lat, engine: "maplibre" });
       setShowCoords(false);
       setHoverSub(null);
+      setCopied(false);
     };
     map.on("contextmenu", onCtx);
     return () => { map.off("contextmenu", onCtx); };
@@ -183,17 +196,25 @@ export default function MapContextMenu() {
       setMenu({ screenX: r.screenX, screenY: r.screenY, lon: r.lon, lat: r.lat, engine: r.engine });
       setShowCoords(false);
       setHoverSub(null);
+      setCopied(false);
     },
     () => setMenu(null),
   ), []);
 
-  // Esc 关闭（二维三维通用）
+  // Esc 关闭（二维三维通用）；新风格下字母键触发对应菜单项（输入框内或带修饰键时不拦截）
   useEffect(() => {
     if (!menu) return;
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") setMenu(null); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menu]);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") { setMenu(null); return; }
+      if (!modern || ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+      const t = ev.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const fn = shortcutsRef.current[ev.key.toUpperCase()];
+      if (fn) { ev.preventDefault(); ev.stopPropagation(); fn(); }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [menu, modern]);
 
   // 地图移动/缩放/普通左键点击/Esc → 关闭菜单
   useEffect(() => {
@@ -221,8 +242,90 @@ export default function MapContextMenu() {
   const vw = window.innerWidth;
   const { left, top } = position;
   // 子菜单默认向右展开，靠近右边缘时改为向左展开，避免飞出视口
-  const opensLeft = left + MENU_W + SUBMENU_W > vw - 8;
+  const opensLeft = left + (modern ? MENU_W_MODERN : MENU_W) + SUBMENU_W > vw - 8;
   const searchQuery = encodeURIComponent(`${lat.toFixed(6)},${lon.toFixed(6)}`);
+
+  if (modern) {
+    const is2d = menu.engine === "maplibre";
+    const copyDecimal = () => {
+      const text = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+      void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setShowCoords(true));
+    };
+    // 同一张表同时驱动快捷键与显示（三维 Cesium 下没有的项不显示、快捷键也不生效）
+    const query: { key: string; icon: LucideIcon; label: string; title?: string; show: boolean; run: () => void }[] = [
+      { key: "W", icon: CloudSun, label: "此处气象", show: true, run: () => act(() => setSelected({ kind: "weather", lat, lon })) },
+      { key: "I", icon: Info, label: "位置详情", title: "查看当地时间、广播电视与位置详情", show: true, run: () => act(() => setSelected({ kind: "location", lat, lon })) },
+      { key: "N", icon: ScanSearch, label: "附近要素 · 5 km", show: is2d, run: () => act(() => setPointQueryRequest({ lon, lat })) },
+      { key: "B", icon: Bird, label: "附近物种 · GBIF", title: "查询该点半径 50 km 内的 GBIF 出现记录（聚合库，受采样偏差影响）", show: is2d, run: () => act(() => useBioStore.getState().requestNearby(lat, lon, 50)) },
+      { key: "R", icon: Droplets, label: "雨滴流向", title: "沿地形追踪雨滴流向", show: is2d, run: () => act(() => { void useRainPathStore.getState().request(lon, lat); }) },
+    ];
+    const mark = [
+      { key: "P", icon: Pin, label: "添加图钉", show: is2d, run: () => act(() => addPin(lon, lat)) },
+    ];
+    const keys: Record<string, () => void> = {};
+    for (const it of [...query, ...mark]) if (it.show) keys[it.key] = it.run;
+    keys.S = () => setHoverSub((h) => (h === "search" ? null : "search"));
+    keys.O = () => setHoverSub((h) => (h === "openin" ? null : "openin"));
+    keys.C = () => setShowCoords((v) => !v);
+    shortcutsRef.current = keys;
+    const label = (t: string) => <div className="ggip-context-group" aria-hidden="true">{t}</div>;
+    return (
+      <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label="地图位置操作" role="menu"
+        onContextMenu={(e) => e.preventDefault()}
+        style={{ position: "fixed", left, top, width: MENU_W_MODERN, zIndex: 60, maxWidth: "calc(100vw - 16px)" }}
+      >
+        <div className="ggip-context-header">
+          <div className="ggip-context-heading"><MapPin size={13} strokeWidth={1.6} aria-hidden="true" />选中位置</div>
+          <div className="ggip-context-coordinates ggip-context-coordinates--row">
+            <span>{Math.abs(lat).toFixed(5)}° {lat >= 0 ? "N" : "S"}, {Math.abs(lon).toFixed(5)}° {lon >= 0 ? "E" : "W"}</span>
+            <button type="button" className="ggip-context-copybtn" onClick={copyDecimal} title="复制十进制坐标" aria-label={copied ? "已复制坐标" : "复制坐标"}>
+              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            </button>
+          </div>
+          {copied && <div className="ggip-context-copied" role="status">已复制 {lat.toFixed(6)}, {lon.toFixed(6)}</div>}
+        </div>
+        <div className="ggip-context-actions">
+          {label("查询")}
+          {query.filter((it) => it.show).map((it) => (
+            <MenuAction key={it.key} icon={it.icon} title={it.title} kbd={it.key} onClick={it.run}>{it.label}</MenuAction>
+          ))}
+          {is2d && <>
+            <div className="ggip-context-divider" />
+            {label("标注")}
+            {mark.map((it) => <MenuAction key={it.key} icon={it.icon} kbd={it.key} onClick={it.run}>{it.label}</MenuAction>)}
+          </>}
+          <div className="ggip-context-divider" />
+          {label("外部")}
+          <SubmenuRow label="搜索该位置" icon={Search} kbd="S" open={hoverSub === "search"} opensLeft={opensLeft}
+            onEnter={() => setHoverSub("search")} onLeave={() => setHoverSub(null)}>
+            {SEARCH_ENGINES.map((eng) => (
+              <button type="button" key={eng.name} className="ggip-context-row"
+                onClick={() => act(() => window.open(eng.url(searchQuery), "_blank", "noopener,noreferrer"))}>
+                <ServiceIcon file={eng.icon} /><span>{eng.name}搜索</span>
+              </button>
+            ))}
+          </SubmenuRow>
+          <SubmenuRow label="在其他地图中打开" icon={MapIcon} kbd="O" open={hoverSub === "openin"} opensLeft={opensLeft}
+            onEnter={() => setHoverSub("openin")} onLeave={() => setHoverSub(null)}>
+            {EXTERNAL_MAPS.map((m) => (
+              <button type="button" key={m.name} className="ggip-context-row"
+                onClick={() => act(() => window.open(m.url(lon, lat), "_blank", "noopener,noreferrer"))}>
+                <ServiceIcon file={m.icon} /><span>{m.name}</span>
+              </button>
+            ))}
+          </SubmenuRow>
+          <MenuAction icon={Copy} kbd="C" onClick={() => setShowCoords((v) => !v)}>
+            {showCoords ? "收起坐标格式" : "复制为其他格式"}<ChevronDown className={`ggip-context-arrow${showCoords ? " expanded" : ""}`} size={13} aria-hidden="true" />
+          </MenuAction>
+          {showCoords && (
+            <div className="ggip-context-copy">
+              <CoordCopyList lat={lat} lon={lon} />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label="地图位置操作"

@@ -42,6 +42,7 @@ import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import { useMacroStore } from "../../store/macroStore";
 import { useAppearanceStore } from "../../store/appearanceStore";
 import { BasemapSummary, LayersSubTabs, readLayersView, writeLayersView, type LayersView } from "./LayersTabViews";
+import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW } from "../../utils/sidebarWidth";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
@@ -419,10 +420,16 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
 
 // ── 组件 ────────────────────────────────────────────────────────────────────
 
-const PANEL_W = 252;
-const PANEL_MIN = 220;
-const PANEL_MAX = 680;
 const STRIP_W = 44;
+
+// 新风格下导航栏按用途分组（组间加分隔线）；经典风格沿用 TABS 原顺序
+const RAIL_GROUPS: Tab[][] = [
+  ["layers", "search", "osm"],
+  ["aircraft", "ships", "transport", "weather", "bio", "space", "power", "broadcast", "cctv"],
+  ["macro", "economy", "production", "sanctions"],
+  ["recon", "feed", "analysis", "simulation"],
+  ["status", "localdata", "keys", "agent", "appearance"],
+];
 
 export default function Sidebar() {
   const macroOpen = useMacroStore(s => s.open);
@@ -442,12 +449,14 @@ export default function Sidebar() {
     setActiveTab(externalTab as Tab);
     useUIStore.setState({ sidebarTab: null });
   }, [externalTab]);
-  const [panelW, setPanelW] = useState<number>(() => {
-    const v = Number(localStorage.getItem("ggip-sidebar-w"));
-    return v >= PANEL_MIN && v <= PANEL_MAX ? v : PANEL_W;
-  });
+  // 宽度：用户拖过才记住；没拖过（或记住的正是旧默认 252）就按当前风格的默认值。双击拖拽手柄恢复默认
+  const [userPanelW, setUserPanelW] = useState<number | null>(() => parseStoredPanelW(localStorage.getItem("ggip-sidebar-w")));
+  const panelW = userPanelW ?? defaultPanelW(uiStyle);
   const [resizing, setResizing] = useState(false);
-  useEffect(() => { localStorage.setItem("ggip-sidebar-w", String(panelW)); }, [panelW]);
+  useEffect(() => {
+    if (userPanelW != null) localStorage.setItem("ggip-sidebar-w", String(userPanelW));
+    else localStorage.removeItem("ggip-sidebar-w");
+  }, [userPanelW]);
 
   // 拖拽面板右边缘横向拉伸（不含图标条）
   const startResize = (e: React.MouseEvent) => {
@@ -458,7 +467,7 @@ export default function Sidebar() {
     document.body.style.cursor = "ew-resize";
     const move = (ev: MouseEvent) => {
       const maxW = Math.min(PANEL_MAX, window.innerWidth - STRIP_W - 120);
-      setPanelW(Math.max(PANEL_MIN, Math.min(maxW, ow + ev.clientX - sx)));
+      setUserPanelW(Math.max(PANEL_MIN, Math.min(maxW, ow + ev.clientX - sx)));
     };
     const up = () => {
       setResizing(false);
@@ -543,6 +552,20 @@ export default function Sidebar() {
     </div>
   );
 
+  const renderTab = (tab: (typeof TABS)[number]) => (
+    <button
+      key={tab.id}
+      title={tab.label}
+      className="ggip-rail-btn"
+      data-active={(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id) || undefined}
+      onClick={() => handleTabClick(tab.id)}
+      style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}
+    >
+      <tab.icon size={15} strokeWidth={1.5} absoluteStrokeWidth />
+      <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{tab.label}</span>
+    </button>
+  );
+
   const sidebarStyle: React.CSSProperties = {
     position: "absolute",
     top: "var(--header-h)",
@@ -588,19 +611,13 @@ export default function Sidebar() {
         background: "var(--panel-bg)",
         borderRight: "1px solid var(--border)",
       }}>
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            title={tab.label}
-            className="ggip-rail-btn"
-            data-active={(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id) || undefined}
-            onClick={() => handleTabClick(tab.id)}
-            style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}
-          >
-            <tab.icon size={15} strokeWidth={1.5} absoluteStrokeWidth />
-            <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{tab.label}</span>
-          </button>
-        ))}
+        {uiStyle === "classic"
+          ? TABS.map(renderTab)
+          : RAIL_GROUPS.map((ids, gi) => (
+            <div key={gi} className="ggip-rail-group" style={{ display: "flex", flexDirection: "column" }}>
+              {ids.map((id) => TABS.find((t) => t.id === id)).filter((t): t is (typeof TABS)[number] => !!t).map(renderTab)}
+            </div>
+          ))}
 
         <div style={{ flex: 1 }} />
 
@@ -823,7 +840,8 @@ export default function Sidebar() {
           {/* 右边缘拖拽手柄（横向拉伸面板宽度） */}
           <div
             onMouseDown={startResize}
-            title="拖动调整面板宽度"
+            onDoubleClick={() => setUserPanelW(null)}
+            title="拖动调整面板宽度，双击恢复默认宽度"
             style={{
               position: "absolute", top: 0, right: 0, bottom: 0, width: 6,
               cursor: "ew-resize", zIndex: 5,
