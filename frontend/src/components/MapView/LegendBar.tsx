@@ -560,7 +560,7 @@ export default function LegendBar() {
   if (sections.length === 0) return null;
 
   return (
-    <div style={{
+    <div className="ggip-legend" style={{
       position: "absolute", bottom: 28, left: 52, zIndex: 15,
       background: "var(--bg-1)", color: "var(--text-1)",
       border: "1px solid var(--border)", backdropFilter: "blur(12px)",

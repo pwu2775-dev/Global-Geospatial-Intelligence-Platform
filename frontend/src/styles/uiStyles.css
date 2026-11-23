@@ -209,6 +209,11 @@
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]):not([data-theme="light"]) .maplibregl-ctrl-attrib a { color: var(--text-muted) !important; }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]):not([data-theme="light"]) .maplibregl-ctrl-attrib-button { filter: invert(1) opacity(.65); background-color: transparent; }
 
+/* 图例：离图标条与状态栏各留 8px（经典风格写死 left 52 / bottom 28，新风格状态栏更高会贴上） */
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-legend {
+  left: calc(var(--sidebar-w) + 8px) !important; bottom: calc(var(--status-h) + 8px) !important; border-radius: var(--ui-r);
+}
+
 /* 状态栏 */
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-statusbar { background: var(--status-bg) !important; border-top-color: var(--border) !important; }
 
@@ -235,7 +240,18 @@
 }
 :root[data-ui-style="hud"] .ggip-sidebar {
   top: calc(var(--header-h) + var(--ui-gap) * 2) !important; left: var(--ui-gap) !important; bottom: calc(var(--status-h) + var(--ui-gap) * 2) !important;
-  border: 1px solid var(--border); border-radius: var(--ui-r); box-shadow: var(--shadow);
+  /* 容器本身不画框：图标条与内容面板各自是一张浮动卡片，中间隔一个 --ui-gap。面板用 margin 让开，所以容器不能裁切 */
+  overflow: visible !important;
+}
+:root[data-ui-style="hud"] .ggip-rail {
+  border: 1px solid var(--border) !important; border-radius: var(--ui-r); box-shadow: var(--shadow);
+}
+:root[data-ui-style="hud"] .ggip-side-panel {
+  margin-left: var(--ui-gap); border: 1px solid var(--border) !important; border-radius: var(--ui-r); box-shadow: var(--shadow);
+}
+/* HUD 图例：图标条右缘再隔一个间距，状态栏上方再隔一个间距 */
+:root[data-ui-style="hud"] .ggip-legend {
+  left: calc(var(--ui-gap) * 2 + var(--sidebar-w)) !important; bottom: calc(var(--status-h) + var(--ui-gap) * 2) !important;
 }
 :root[data-ui-style="hud"] .ggip-detail {
   top: calc(var(--header-h) + var(--ui-gap) * 2) !important; right: var(--ui-gap) !important; bottom: calc(var(--status-h) + var(--ui-gap) * 2) !important;
@@ -249,7 +265,7 @@
 
 /* 背景模糊：Firefox 上「毛玻璃叠持续重绘的 WebGL 画布」会闪烁（见 Sidebar.tsx 注释），侧栏与详情只在非 Firefox 上模糊 */
 @supports not (-moz-appearance: none) {
-  :root[data-ui-style="hud"] :is(.ggip-sidebar, .ggip-detail) { backdrop-filter: blur(14px) saturate(1.2); }
+  :root[data-ui-style="hud"] :is(.ggip-rail, .ggip-side-panel, .ggip-detail) { backdrop-filter: blur(14px) saturate(1.2); }
 }
 
 /* 开关与菜单在 HUD 下用圆角 */
