@@ -35,6 +35,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - 无登录功能的态势简报式首页；「数据源与覆盖」子页面按领域分类列出本项目实际接入的
   全部公开数据源及其覆盖范围/授权要求/已知限制（内容与本文档「数据源」一节保持一致，
   不重复编写），品牌标沿用项目现有官方图标（`public/ggip-favicon.svg`）
+- 首页统计带实时显示「追踪中航班 / 追踪中船舶 / 在轨航天器 / 可用图层 / 外部上游数据源」：最后一项为状态探测里当前可达的外部信源数 / 总数（排除内部 AIS 流与本地接收机，「未知」不计入，每分钟刷新）；某项接口不可达时显示「—」而不是编造数字
 
 **底图与地图交互**
 - 列表显示实际产品名称、提供方与来源链接；有 MapTiler 密钥时矢量项对应 MapTiler Streets / Voyager，无密钥时对应 CARTO。Esri World Imagery 始终可选。
@@ -48,7 +49,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   **天地图影像（卫星）**（国家基础地理信息中心，需 `TIANDITU_API_KEY`，后端代理且密钥不下发浏览器；
   **中国境内为 GCJ-02 加偏，与 WGS-84 底图存在约 300–500 米系统性偏移，境外通常无偏**，界面已明确标注，不做瓦片级纠偏）
 - **历史卫星影像**（Esri Wayback，约 195+ 历史发布批次，可逐格标注真实拍摄日期）
-- **OpenHistoricalMap 历史底图**：在 MapLibre 的底图列表选择后，输入并应用公元年份（默认 1900）。年份随底图偏好保存，历史要素覆盖随地区和年代而异。
+- **OpenHistoricalMap 历史底图**：在底图列表选择后，用年份控件调整公元年份（默认 1900）：滑块（越靠右刻度越细，近现代可精调）、可直接输入的年份框、−100/−10/−1/+1/+10/+100 步进与常用年代（500/1000/1500/1800/1900/2000），拖动或点击即时生效，无需「应用」。启用该底图时地图下方还会浮出**时间轴**（刻度、±1/±10 步进、年份输入），与侧栏共用同一个年份。年份随底图偏好保存，历史要素覆盖随地区和年代而异。搜索框可切到「OpenHistoricalMap（历史）」检索源做**历史空间检索**（结果显示要素存续年代，选中后自动切到该底图并跳到存续期起点年份），右键菜单「外部地图」也可在 OpenHistoricalMap 官网打开当前位置与年份。
 - **多底图叠加**：栅格类底图可任意张同时叠加显示（卡片「+叠」芯片，叠1/叠2… 即层序），
   每张单独调 0–100% 不透明度，栅格底层亦有底层不透明度；矢量样式底图仅作底层
   （MapLibre 单样式约束，UI 明示）；配置持久化，切底层后叠加层自动恢复。
@@ -117,6 +118,7 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   （中立参考·经典九段线，标注声索方而非官方边界认定，暂缺 2023 年新增台湾以东段）；
   天地图官方边界注记（国家基础地理信息中心现行口径，非中立参考，需服务端配置密钥）；
   海上边界（专属经济区 EEZ 边界线，Marine Regions/VLIZ，CC BY 4.0，免密钥）
+- **Cesium 工作区控件布局**（与太阳系工作区一致）：左上「二维地图 / 三维地球 / 太阳系」切换条；右上竖排工具条集中「图层与底图」「本地 ADS-B / AIS 连接设置」「太阳与空间天气」「模拟飞行」与放大 / 缩小 / 朝北 / 俯视；左侧图层面板可收起并记住状态；模拟飞行设置浮窗默认让开工具条。
 - **Cesium 交互反馈**：悬停地球显示抓手，拖动显示握紧抓手；中键按住时显示地表旋转支点圆环，松开消失。右上角提供放大、缩小、朝北与俯视；图层面板可滚动并按组折叠。滚轮、键盘和导航按钮共用可取消动画，鼠标按下立即接管，反向滚动不再先消耗旧方向余量；近地缩放采用本次操作开始时的可见地表高度作为稳定参考。
 - **宏观工作区**：左侧「宏观」默认打开全球概览与适中的独立窗口（上限 1120×740），可手动放大、全屏、拖动和缩放，内部字体自适应。总览/地区/对比/趋势/关注/组织/风险/民生/实时九页使用真实 WDI 全球与国家指标，保留单位和报告期；支持显式「全球概况」、共同年份比较、历史趋势、收藏与 CSV 导出。图表复用城市热环境和气候菜单的 ChartFrame/Tip/刻度与主题，支持悬停精确读数、固定报告期联动、拖拽刷选、键盘导航、图表/数据表切换和国家下钻，地区目录扩展为 World Bank 官方 217 个国家和经济体及全球入口；完整 SVG 国旗来自 flag-icons。趋势支持最多五地区同指标曲线、共享悬停与数据表、共同年份基期及原始值导出；组织页支持欧盟、北约、APEC、金砖国家、东盟、上合组织、G7、海湾合作委员会八个组织与合作机制，带真实旗帜/标徽、成员和同年经济人口统计；G7 欧盟参与信息单列，避免重复汇总，部分覆盖显示小计。已做部分实际页面检查；用户要求停止后，后续调整仅做代码检查。新增人均 GDP、粗出生/死亡率、同年出生/死亡人数估算，以及国家铁路客货运周转量与线路长度；按经济、人口与可折叠运输分组。经济菜单同步扩展，分析交通页支持年度运输按需查询与导出。见 [实现与验证记录](docs/macro-workspace-2026-10-13.md)、[人口与运输扩展及信源调查](docs/macro-population-transport-extension-2026-10-13.md) 和 [完整目录、多地区趋势及组织](docs/macro-global-trends-organizations-2026-10-13.md)、[组织扩展说明](docs/macro-organizations-expansion-2026-10-13.md)。民生与权利指数的候选信源、方法和许可见 [调研说明](docs/livelihood-civil-human-rights-sources-2026-10-13.md)，政治体制研究分类已接入用于国家筛选，其他指数按具体适配器说明。
 - **宏观新增医疗 / 科技 / 教育三个域子页**（指标卡 + 迷你趋势 + 地图联动）：医疗 10 项（医生/护理/床位密度、卫生支出占 GDP 与人均、自付占比、UHC 指数、百白破/麻疹接种率、五岁以下儿童死亡率）、科技 8 项（互联网渗透、移动/宽带签约、研发 %GDP、居民专利申请、高科技出口、ICT 进出口占比）、教育 9 项（政府教育支出 %GDP、成人识字率、小学/中学/高等教育毛入学率、小学师生比、校外儿童占比、小学/初中完成率）；全部为 World Bank WDI 官方序列（UIS/ITU/WHO/专利机构口径转发，免密钥），每卡带各自报告期与口径备注（缺失不写 0、方向性指标标注"越低越好"、专利为受理非授权）。**地图联动**：任一指标一键上色国家专题地图（choropleth 年份取该指标自身报告期，点击国家选中、Shift＋对比、填色/圆点两模式），教育无对等事件层故仅专题联动；医疗/科技子页附对应事件图层一键开关（WHO 暴发通报 / ReliefWeb；OONI / IODA 断网 / 僵尸网络 C2），指标与事件口径独立并读。卡片迷你趋势为该指标 2010 年至今的年度序列（缺失年份断线），与实时页同视觉。见 [规划文档](docs/health-tech-expansion-plan-2026-10-26.md)。
@@ -197,7 +199,8 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **OSM 即时查询**（侧栏「OSM」面板，对标 overpass-turbo）：选预设（40+ 个分类预设：医院/学校/加油站/充电桩/公交站/餐厅/超市/公园/湖泊/电力塔/通信塔等，覆盖医疗应急、交通出行、警务安全、教育文化、生活商业、自然户外、能源设施、公共设施、运动休闲、建筑轮廓）或自行编辑 Overpass QL，在当前视野内即时查任意 OSM 要素，结果落图（`{{bbox}}` 自动替换为当前视野）；命中要素**可缩放定位到结果包围盒**、导出 **GeoJSON / KML** 双格式（截断如实标注）；**多镜像并行提速**（任一镜像先返回即秒回，慢/超时镜像标「未等待」而非等待，诚实披露每个镜像状态）；**查询历史**（本机 localStorage，可一键重跑/删除/清空）
 - 地名搜索与逆地理编码（Nominatim 代理）
 - **多源地名聚合搜索**：并发查询 Nominatim (OSM) + Photon (OSM) + GeoNames + OpenCage，结果去重、按相关性排序、各源状态透明化；支持「自动」聚合与单源切换；结果行显示来源徽标
-- 右键外部服务菜单：支持 Google / Bing / 百度 / Yandex / DuckDuckGo 搜索，以及 Google 地图、腾讯地图、百度地图、Apple 地图、Google Earth、OpenStreetMap 和 Yandex 地图定位；文字左侧使用对应服务原始图标，腾讯与百度跳转保留坐标转换，图标来源记录于 `frontend/public/media/services/`。
+- **历史空间检索**：搜索框来源下拉选「OpenHistoricalMap（历史）」时查询 OpenHistoricalMap 自己部署的 Nominatim（后端 `/places/search-historical`），返回历史地名、政权与行政区，并附要素有效期（如君士坦丁堡 `0330 – 1929`）；不并入默认的「自动」聚合，避免历史地名混进日常检索。
+- 右键外部服务菜单：支持 Google / Bing / 百度 / Yandex / DuckDuckGo 搜索，以及 Google 地图、腾讯地图、百度地图、Apple 地图、Google Earth、OpenStreetMap、OpenHistoricalMap（带当前历史年份）和 Yandex 地图定位；文字左侧使用对应服务原始图标，腾讯与百度跳转保留坐标转换，图标来源记录于 `frontend/public/media/services/`。
 - **历史轨迹回放**：底部时间轴，回放航班（约 45 分钟滚动窗口）与船舶（约 1 小时）的
   历史位置——服务端内存录制，无需数据库；播放/暂停、1×/2×/8× 倍速、拖拽游标；
   两个信源各自的可回放范围取并集，回放期间实时轮询自动让位，退出后立即恢复
@@ -1014,7 +1017,7 @@ Copy-Item .env.example .env
 | 本地数据 | `/api/v1/localdata` | `/datasets`（固定清单 + 区域数据集汇总；每条带 `kind`=file/online 与 `group`，含 `space` 组的全球历史发射档案与 JPL DE440 行星星历——后者 119MB 静态归档，删除前自动释放 skyfield 星历句柄，下载后行星天象分区立即生效）、`/datasets/{id}/download`（区域数据集即「重新生成」）、`/progress` `/check`（对比上游 ETag，强弱 ETag 归一化后比较；派生数据拿不到上游版本时返回 null 并给出原因）、`DELETE /datasets/{id}`、`POST /regions`（按 `data_type`=admin/roads/elevation + `bbox`（+可选 `polygon`、`place`）创建区域数据集，跨度上限 3°）。在线底图资源（`kind=online`）的下载/检查/删除一律返回 400 并说明原因 |
 | 气象 | `/api/v1/weather` | 当前/预报（`timezone=auto`，48 小时气象图小时轴为该经纬度真实本地时间）、海洋网格、海冰、潮汐、`/location-detail`（气象+水文+地质聚合）、`/light-pollution`、`/point-history`（该点逐年同日历史对比：15 年基线 + 当年实测续 16 天预报，Open-Meteo Archive/Forecast API，按经纬度缓存）、`/sounding`（模式探空 Skew-T：地面 + 19 个标准等压面的温度/露点/风速风向剖面，Open-Meteo Forecast API，按经纬度缓存 30 分钟）、`/sources/compare?lat=&lon=`（**多源实况校验**：并发返回 Open-Meteo、MET Norway / Yr（免密钥）、OpenWeatherMap One Call 3.0、和风天气 QWeather 四家归一化读数与温度偏差；单源失败/未配密钥不影响其余源，端点始终 200；缓存 10 分钟，MET Norway 另遵守上游 `Expires` 不提前重取）。另提供 `/alerts?lat=&lon=`（**官方气象预警**：Open-Meteo 明确不提供预警，此端点并发聚合 OpenWeatherMap One Call `alerts` 与和风「实时天气预警 v1」；旧版 v7 预警 2026-10-01 已停服，新接口需 JWT + 专属 API Host；端点始终 200，无预警/未配密钥/单源失败均返回空列表）与 `/astronomy?lat=&lon=&date=&offset=`（**官方日月事件**：MET Norway Sunrise 3.0 免密钥，月出月落与方位角、月亮中天高度、JPL 星历月相角、太阳中天/子夜，补本地近似历算之缺；CC BY 4.0 / NLOD，按官方要求缓存 3 小时）。Open-Meteo 整体不可用时 `/current` 按 OWM → 和风 → MET Norway 顺序兜底（MET Norway 免密钥，零配置也能顶上），`source` 字段标明真实来源 |
 | 地图 | `/api/v1/map` | 图层元数据、底图样式、`/tile/traffic-flow`（TomTom 拥堵瓦片代理）、`/traffic-incidents`（TomTom 事故检索）、`/tile/tianditu-boundary/{z}/{x}/{y}.png`（天地图官方边界注记）、`/tile/tianditu-satellite/{z}/{x}/{y}.jpg`（天地图卫星影像，国内 GCJ-02 加偏） |
-| 地点 | `/api/v1/places` | 地名搜索（`/search` 单源 Nominatim / `/search-all` 多源聚合：Nominatim+Photon+GeoNames+OpenCage）、逆地理编码、附近 POI、`/navaids`（OurAirports 导航设施检索，VOR/DME/NDB/TACAN）、`/navaids.geojson`（全球约 1.1 万导航台/信标 GeoJSON 地图图层）、`/waypoints.geojson`（美国航路航点约 3.2 万，FAA CIFP，需先在「本地数据」下载） |
+| 地点 | `/api/v1/places` | 地名搜索（`/search` 单源 Nominatim / `/search-all` 多源聚合：Nominatim+Photon+GeoNames+OpenCage / `/search-historical` OpenHistoricalMap 历史检索，带要素有效期 `period`）、逆地理编码、附近 POI、`/navaids`（OurAirports 导航设施检索，VOR/DME/NDB/TACAN）、`/navaids.geojson`（全球约 1.1 万导航台/信标 GeoJSON 地图图层）、`/waypoints.geojson`（美国航路航点约 3.2 万，FAA CIFP，需先在「本地数据」下载） |
 | 船舶 | `/api/v1/ships` | 实时 AIS 位置与详情；`/finland`（芬兰经济区实测船位，Digitraffic/Fintraffic，免密钥） |
 | 航路 | `/api/v1/routes` | 航空/海运航线、咽喉要道 |
 | 情报 | `/api/v1/osint` | 火点/地震/火山/建筑/电网/GDELT/冲突/OONI/制裁检索/区域高程网格导出/受限 Overpass 查询/`/population-nearby?bbox=`（圈区 OSM 聚落人口参考，含估算标记，供人群估算工具）等；监控画面另有 `/cctv`（快照+直播合并）、`/cctv/live`（纯本地直播清单，秒开）、`/cctv/snapshot`（图片代理，附 `download=1` 直接落盘，并「查看即留档」）、`/cctv/history`（列出本平台存档帧 + 该源是否支持上游原生历史）、`/cctv/history/frame`（取存档帧）、`/cctv/history/upstream`（按时刻向上游回溯，目前仅新加坡 LTA）、`DELETE /cctv/history`（清空某相机存档）。图片代理有严格主机白名单（实测种子 + 实时相机清单自我维护），并禁止重定向到白名单外主机 |

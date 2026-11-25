@@ -8,15 +8,17 @@ import { X } from "lucide-react";
 import FadeModal from "../common/FadeModal";
 
 const SOURCE_GROUPS: { title: string; items: string[] }[] = [
-  { title: "地图与地理基础", items: ["MapTiler", "Esri", "CARTO", "NASA GIBS", "EOX Sentinel-2", "Esri Wayback 历史影像", "OpenStreetMap / Overpass", "Natural Earth", "Nominatim", "天地图", "Bing Maps", "Mapterhorn / AWS 地形", "PROJ EGM96（三维高程基准）", "CesiumJS"] },
+  { title: "地图与地理基础", items: ["MapTiler", "Esri", "CARTO", "NASA GIBS", "EOX Sentinel-2", "Esri Wayback 历史影像", "OpenHistoricalMap 历史地图", "OpenStreetMap / Overpass", "Natural Earth", "Nominatim", "天地图", "Bing Maps", "Mapterhorn / AWS 地形", "PROJ EGM96（三维高程基准）", "CesiumJS"] },
   { title: "航空", items: ["OpenSky Network", "adsb.lol", "airplanes.live", "VATSIM", "LiveATC", "adsbdb"] },
   { title: "海事", items: ["AISStream.io", "IMF PortWatch", "海图航标 (seamarks)"] },
-  { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GOES / Himawari 静止卫星 (NASA GIBS)", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "USGS 地震", "Smithsonian 火山"] },
+  { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GOES / Himawari 静止卫星 (NASA GIBS)", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "Blitzortung 闪电", "USGS 地震", "Smithsonian 火山"] },
   { title: "人道 / 冲突 / 情报", items: ["ACLED", "ReliefWeb", "WHO", "GDELT", "DeepStateMap", "台湾国防部通报 (Median Monitor)", "OONI", "NVD", "CISA KEV", "abuse.ch", "OFAC 制裁清单"] },
   { title: "新闻 RSS", items: ["UN News", "半岛电视台", "Hacker News", "GDELT 主题筛选"] },
   { title: "交通与能源", items: ["Digitraffic", "CityBikes", "OSRM 路由", "OSIRIS / OpenInfraMap 电网"] },
-  { title: "经济", items: ["FRED", "EIA", "美国财政部", "World Bank", "UN Comtrade"] },
-  { title: "航天与广电", items: ["CelesTrak", "The Space Devs", "Radio-Browser", "iptv-org", "Shoutcast"] },
+  { title: "经济", items: ["FRED", "EIA", "美国财政部", "World Bank", "UN Comtrade", "Frankfurter 汇率"] },
+  { title: "航天与科研", items: ["CelesTrak", "The Space Devs", "JPL Horizons / SBDB / CNEOS", "NASA DE440 星历", "NASA DONKI / OMNI", "NOAA SWPC", "NASA PDS 重力场"] },
+  { title: "生物多样性", items: ["GBIF", "OBIS", "iNaturalist"] },
+  { title: "广播电视", items: ["Radio-Browser", "iptv-org", "Shoutcast", "KiwiSDR"] },
 ];
 
 export default function AboutModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -53,7 +55,7 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
           </p>
           <p style={{ margin: 0 }}>
             平面地图与三维地球提供不同的观察视角：浏览卫星影像与历史底图，
-            探索地形和城市建筑，追踪飞机、船舶与在轨航天器。
+            探索地形和城市建筑，追踪飞机、船舶与在轨航天器，也可以进入太阳系工作区看行星、小天体带与空间天气。
             你也可以关注城市的当地时间与天气、收听广播，
             或连接自己的 ADS-B / AIS 接收机，将本地观测融入地图。
           </p>
