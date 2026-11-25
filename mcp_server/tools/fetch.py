@@ -61,12 +61,19 @@ def _is_empty_payload(data: Any) -> bool:
     if isinstance(data, list):
         return not data
     if isinstance(data, dict):
-        features = data.get("features")
-        if isinstance(features, list):
-            return not features
+        for field in ("features", "points"):
+            items = data.get(field)
+            if isinstance(items, list):
+                return not items
         # 除去元信息/错误说明后没有任何实际字段，视为空。
         return not any(key not in ("error", "meta", "enabled", "type") for key in data)
     return False
+
+
+def _empty_payload_error(data: Any) -> str | None:
+    """只在上游报错并且没有实际数据时判为失败。"""
+    upstream_error = _body_error(data)
+    return upstream_error if upstream_error and _is_empty_payload(data) else None
 
 
 def _parse_bbox(value: Any) -> list[float]:
@@ -345,8 +352,8 @@ async def _execute(
             warnings=_warnings(layer),
         )
 
-    upstream_error = _body_error(response.data)
-    if upstream_error and _is_empty_payload(response.data):
+    upstream_error = _empty_payload_error(response.data)
+    if upstream_error:
         # 后端 200 + error 且一条数据都没有 = 取数失败，不是"该区域没有此类要素"。
         # 报成功会让 Agent 把失败读成"确认无目标"，这是最危险的一类误导，
         # 所以这里必须翻成错误信封（可重试：上游多为限流或临时不可达）。

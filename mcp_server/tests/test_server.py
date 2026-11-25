@@ -14,7 +14,6 @@ from mcp_server.backend_client import BackendError
 from mcp_server.config import MCPSettings
 from mcp_server.server import create_server, main
 from test_discovery import _context
-from mcp_server.tokens import TokenRecord
 
 
 async def _call(server, name: str, arguments: dict | None = None) -> dict:
@@ -53,15 +52,7 @@ async def test_only_granted_tool_groups_are_registered(tmp_path: Path) -> None:
     发现层时也能通过，等取数层接上来就会漏掉真正要防的东西——曾经正是这样让
     六个取数工具绕过了组授权与调用配额。"""
     ctx = _context(tmp_path)
-    ctx.token = TokenRecord(
-        id="token-1",
-        name="仅取数",
-        groups=("fetch",),
-        created_at=0.0,
-        last_used_at=None,
-        revoked=False,
-        preview="ggip_mcp_x••••yz",
-    )
+    _, ctx.token = ctx.tokens.mint("仅取数", ("fetch",))
 
     names = {tool.name for tool in await create_server(ctx).list_tools()}
 

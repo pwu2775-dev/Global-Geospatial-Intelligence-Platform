@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 from app.api.v1 import rainpath as api
 
@@ -59,3 +60,31 @@ def test_hydrology_skips_sst_inland(monkeypatch):
     monkeypatch.setattr(api.httpx, "AsyncClient", C)
     asyncio.run(api._hydrology(COORDS, CUM, False))
     assert not any("marine" in u for u in called)
+
+
+async def test_context_cache_distinguishes_paths_with_the_same_endpoints(monkeypatch):
+    async def overpass(_query):
+        return {"elements": []}
+
+    async def admin(_client, _lon, _lat):
+        return None
+
+    async def hydrology(coords, _cumulative, _sea):
+        return {"discharge": [{"lat": coords[1][1]}]}
+
+    async def no_sleep(_seconds):
+        pass
+
+    monkeypatch.setattr(api, "_overpass", overpass)
+    monkeypatch.setattr(api, "_admin_at", admin)
+    monkeypatch.setattr(api, "_hydrology", hydrology)
+    monkeypatch.setattr(api, "asyncio", SimpleNamespace(gather=asyncio.gather, sleep=no_sleep))
+    monkeypatch.setattr(api, "_CTX_CACHE", type(api._CTX_CACHE)())
+
+    north_path = api.CtxBody(coords=[[113.0, 22.0], [113.1, 22.1], [113.2, 22.0]])
+    south_path = api.CtxBody(coords=[[113.0, 22.0], [113.1, 21.9], [113.2, 22.0]])
+    north = await api.rain_path_context(north_path)
+    south = await api.rain_path_context(south_path)
+
+    assert north["hydrology"]["discharge"][0]["lat"] == 22.1
+    assert south["hydrology"]["discharge"][0]["lat"] == 21.9

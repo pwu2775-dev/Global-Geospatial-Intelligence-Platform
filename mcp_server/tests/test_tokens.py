@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -88,6 +90,45 @@ def test_atomic_persistence_remains_valid_json_and_survives_reloading(tmp_path: 
     assert second_verified.id == second_record.id
     assert reloaded_store.allows(second_record, "fetch") is True
     assert reloaded_store.allows(second_record, "recon") is False
+
+
+def test_independent_token_stores_keep_all_minted_records(tmp_path: Path) -> None:
+    path = tmp_path / "mcp_tokens.json"
+    first_store = TokenStore(path)
+    second_store = TokenStore(path)
+
+    _, first = first_store.mint("First agent")
+    _, second = second_store.mint("Second agent")
+
+    assert [record.id for record in first_store.list_tokens()] == [first.id, second.id]
+    assert [record.id for record in second_store.list_tokens()] == [first.id, second.id]
+
+
+def test_concurrent_token_writes_keep_both_records(tmp_path: Path) -> None:
+    path = tmp_path / "mcp_tokens.json"
+    start = Barrier(2)
+
+    def mint(name: str) -> str:
+        store = TokenStore(path)
+        start.wait(timeout=5)
+        return store.mint(name)[1].id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        expected_ids = set(pool.map(mint, ("First agent", "Second agent")))
+
+    assert {record.id for record in TokenStore(path).list_tokens()} == expected_ids
+
+
+def test_authorized_call_updates_the_shared_audit_time(tmp_path: Path) -> None:
+    path = tmp_path / "mcp_tokens.json"
+    clock = FakeClock()
+    admin_store = TokenStore(path, clock=clock)
+    _, record = admin_store.mint("Agent", ("fetch",))
+    session_store = TokenStore(path, clock=clock)
+    clock.advance(1)
+
+    assert session_store.authorize_call(record.id, "fetch") is True
+    assert admin_store.list_tokens()[0].last_used_at == 1
 
 
 def test_verify_debounces_audit_writes_and_flush_persists_the_latest_use(

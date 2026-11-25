@@ -171,7 +171,7 @@ def _serialize_call(body: CallLogBody) -> dict[str, Any]:
 
 
 @router.get("/tokens")
-async def list_tokens() -> dict[str, Any]:
+def list_tokens() -> dict[str, Any]:
     """返回脱敏令牌与可授权范围；明文从未进入此响应路径。"""
     store = _require_token_store()
     return {
@@ -182,7 +182,7 @@ async def list_tokens() -> dict[str, Any]:
 
 
 @router.post("/tokens")
-async def create_token(body: CreateTokenBody) -> dict[str, Any]:
+def create_token(body: CreateTokenBody) -> dict[str, Any]:
     """签发时仅此一次交付令牌明文，后续操作只使用预览和令牌 ID。"""
     store = _require_token_store()
     try:
@@ -200,7 +200,7 @@ async def create_token(body: CreateTokenBody) -> dict[str, Any]:
 
 
 @router.delete("/tokens/{token_id}")
-async def revoke_token(token_id: str) -> dict[str, Any]:
+def revoke_token(token_id: str) -> dict[str, Any]:
     """保留已吊销记录供审计，而非删除后让历史调用失去归属。"""
     store = _require_token_store()
     if not store.revoke(token_id):

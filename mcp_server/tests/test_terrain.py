@@ -18,7 +18,7 @@ from mcp_server.backend_client import BackendClient
 from mcp_server.config import MCPSettings
 from mcp_server.context import CatalogCache, ToolContext
 from mcp_server.quota import QuotaConfig, QuotaGuard
-from mcp_server.tokens import TokenRecord, TokenStore
+from mcp_server.tokens import TokenStore
 from mcp_server.tools.terrain import register
 
 
@@ -125,15 +125,7 @@ def _context(
         tokens=TokenStore(settings.token_store_path),
     )
     if token_groups is not None:
-        context.token = TokenRecord(
-            id="terrain-test-token",
-            name="地形测试",
-            groups=token_groups,
-            created_at=0.0,
-            last_used_at=None,
-            revoked=False,
-            preview="ggip_mcp_x••••yz",
-        )
+        _, context.token = context.tokens.mint("地形测试", token_groups)
     return context
 
 

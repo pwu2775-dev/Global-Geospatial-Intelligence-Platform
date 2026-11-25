@@ -85,8 +85,28 @@ async def test_get_time_bounds_spans_earliest_first_point_to_latest_last_point(m
     await recorder._sample()
 
     lo, hi = recorder.get_time_bounds()
-    assert lo == pytest.approx(base.timestamp())
-    assert hi == pytest.approx(later.timestamp())
+    assert lo == base.timestamp()
+    assert hi == later.timestamp()
+
+
+@pytest.mark.asyncio
+async def test_stationary_aircraft_remains_in_replay_with_bounded_history(monkeypatch):
+    newest = datetime.now(timezone.utc)
+    oldest = newest - timedelta(seconds=180 * 15)
+    rows = [
+        _row(observed=oldest + timedelta(seconds=15 * i), altitude=i)
+        for i in range(181)
+    ]
+    monkeypatch.setattr(module, "async_session_factory", lambda: Session(rows, []))
+    recorder = module.AircraftTrackRecorder()
+
+    await recorder._sample()
+
+    snapshot = recorder.snapshot_at(newest.timestamp(), tolerance=1)
+    assert [(aircraft["icao24"], aircraft["altitude"]) for aircraft in snapshot] == [("abc123", 180)]
+    track = recorder.get_track("abc123")
+    assert len(track) == 180
+    assert track[0][3] == (oldest + timedelta(seconds=15)).timestamp()
 
 
 @pytest.mark.asyncio

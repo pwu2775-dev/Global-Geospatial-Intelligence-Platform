@@ -31,10 +31,12 @@ import struct
 import time
 import zipfile
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 
 from app.api.v1._errors import client_error, upstream_error
 from app.api.v1.places import _download_with_retry
@@ -77,8 +79,14 @@ _TRANSIT_FEEDS_CACHE_SECONDS = 900
 _TRANSIT_NETWORK_CACHE_SECONDS = 7 * 86400
 _TRANSIT_VEHICLES_CACHE_SECONDS = 60
 _MAX_GTFS_ZIP_BYTES = 80 * 1024 * 1024
+_MAX_GTFS_EXPANDED_BYTES = 256 * 1024 * 1024
 _MAX_STOPS = 20000
 _TRANSIT_NETWORK_CACHE_DIR = Path(__file__).resolve().parents[3] / "data" / "transit_networks"
+_transit_network_inflight: dict[str, asyncio.Task[dict | JSONResponse]] = {}
+
+
+class _GtfsArchiveTooLarge(ValueError):
+    pass
 
 _ROUTE_TYPE_COLORS = {
     0: "#7ec8e3", 1: "#2255aa", 2: "#8855cc", 3: "#4caf50", 4: "#26c6da",
@@ -245,9 +253,12 @@ def _sample_stops(rows: list[dict], limit: int) -> tuple[list[dict], bool]:
     return sampled, True
 
 
-def _build_network_geojson(feed_id: str, zip_bytes: bytes) -> dict:
-    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
+def _build_network_geojson(feed_id: str, archive_buffer: io.BytesIO) -> dict:
+    with zipfile.ZipFile(archive_buffer) as archive:
         names = set(archive.namelist())
+        tables = names.intersection(("routes.txt", "trips.txt", "shapes.txt", "stops.txt"))
+        if sum(archive.getinfo(table).file_size for table in tables) > _MAX_GTFS_EXPANDED_BYTES:
+            raise _GtfsArchiveTooLarge("该城市路网数据解压后超过 256MB 上限")
         routes_meta = (
             _parse_routes_csv(archive.read("routes.txt").decode("utf-8", errors="replace"))
             if "routes.txt" in names else {}
@@ -574,6 +585,30 @@ async def transit_feeds(
     return result
 
 
+def _read_transit_network_cache(cache_path: Path) -> dict | None:
+    try:
+        if time.time() - cache_path.stat().st_mtime < _TRANSIT_NETWORK_CACHE_SECONDS:
+            return json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _build_and_cache_transit_network(feed_id: str, archive: io.BytesIO, cache_path: Path) -> dict:
+    result = _build_network_geojson(feed_id, archive)
+    temporary = None
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=cache_path.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+            json.dump(result, handle)
+        temporary.replace(cache_path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return result
+
+
 @router.get("/transit/network")
 async def transit_network(feed_id: str = Query(..., min_length=1, max_length=200)):
     """下载指定 feed 的 GTFS 静态数据，并以代表性线形产出路网 GeoJSON。"""
@@ -586,23 +621,46 @@ async def transit_network(feed_id: str = Query(..., min_length=1, max_length=200
             "meta": {"feed_id": feed_id, "configured": False},
         }
 
-    _TRANSIT_NETWORK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    task = _transit_network_inflight.get(feed_id)
+    if task is None:
+        task = asyncio.create_task(_load_transit_network(feed_id))
+        _transit_network_inflight[feed_id] = task
+
+        def finish(done: asyncio.Task[dict | JSONResponse]) -> None:
+            if _transit_network_inflight.get(feed_id) is done:
+                del _transit_network_inflight[feed_id]
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(finish)
+    return await asyncio.shield(task)
+
+
+async def _load_transit_network(feed_id: str) -> dict | JSONResponse:
     cache_path = _TRANSIT_NETWORK_CACHE_DIR / f"{feed_id}.json"
-    if (
-        cache_path.exists()
-        and time.time() - cache_path.stat().st_mtime < _TRANSIT_NETWORK_CACHE_SECONDS
-    ):
-        try:
-            return json.loads(cache_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
+    cached = await asyncio.to_thread(_read_transit_network_cache, cache_path)
+    if cached is not None:
+        return cached
+
+    archive = io.BytesIO()
 
     async def _call(api_key: str) -> httpx.Response:
         async with httpx.AsyncClient(timeout=90, headers=_UA, follow_redirects=True) as client:
-            return await client.get(
+            async with client.stream(
+                "GET",
                 f"{_TRANSITLAND_BASE}/feeds/{feed_id}/download_latest_feed_version",
                 params={"apikey": api_key},
-            )
+                headers={"Accept-Encoding": "identity"},
+            ) as response:
+                if response.is_success:
+                    content_length = response.headers.get("content-length")
+                    if content_length and int(content_length) > _MAX_GTFS_ZIP_BYTES:
+                        raise _GtfsArchiveTooLarge("该城市路网数据超过 80MB 下载上限")
+                    async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                        if archive.tell() + len(chunk) > _MAX_GTFS_ZIP_BYTES:
+                            raise _GtfsArchiveTooLarge("该城市路网数据超过 80MB 下载上限")
+                        archive.write(chunk)
+                return response
 
     try:
         response = await request_with_rotation("transitland", _call)
@@ -612,16 +670,13 @@ async def transit_network(feed_id: str = Query(..., min_length=1, max_length=200
                 "stops": {"type": "FeatureCollection", "features": []},
                 "meta": {"feed_id": feed_id, "configured": False},
             }
-        response.raise_for_status()
-        content_length = int(response.headers.get("content-length") or len(response.content))
-        if content_length > _MAX_GTFS_ZIP_BYTES or len(response.content) > _MAX_GTFS_ZIP_BYTES:
-            return upstream_error({"error": "该城市路网数据过大，暂不支持（超过 80MB 上限）"}, status=502)
-        result = _build_network_geojson(feed_id, response.content)
+        if not response.is_success:
+            return upstream_error({"error": f"路网数据获取或解析失败：HTTP {response.status_code}"})
+        return await asyncio.to_thread(_build_and_cache_transit_network, feed_id, archive, cache_path)
+    except _GtfsArchiveTooLarge as exc:
+        return upstream_error({"error": str(exc)}, status=502)
     except (httpx.HTTPError, ValueError, zipfile.BadZipFile) as exc:
         return upstream_error({"error": f"路网数据获取或解析失败：{exc}"})
-
-    cache_path.write_text(json.dumps(result), encoding="utf-8")
-    return result
 
 
 @router.get("/transit/feed-vehicles")
@@ -1010,7 +1065,7 @@ async def bikeshare_stations(network: str = Query(..., min_length=1, max_length=
     if future is None:
         future = asyncio.ensure_future(_load_bikeshare_stations(key, network))
         _bikeshare_inflight[key] = future
-        future.add_done_callback(lambda _key=key: _bikeshare_inflight.pop(_key, None))
+        future.add_done_callback(lambda _done: _bikeshare_inflight.pop(key, None))
     try:
         return await asyncio.shield(future)
     except (httpx.HTTPError, ValueError) as exc:

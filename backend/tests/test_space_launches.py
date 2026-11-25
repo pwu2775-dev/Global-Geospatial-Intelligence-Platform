@@ -94,6 +94,41 @@ async def test_launches_route_reuses_single_upstream_fetch_across_days_values(mo
     assert calls == 1
 
 
+async def test_launches_route_refreshes_expired_cache(monkeypatch):
+    calls = 0
+
+    async def fetch() -> dict:
+        nonlocal calls
+        calls += 1
+        return {"results": [_sample_item(1.0, f"Launch {calls}")]}
+
+    monkeypatch.setattr(space, "_fetch_ll2_upcoming", fetch)
+    first = await launches(days=14, kind="upcoming")
+    monkeypatch.setattr(space, "_LAUNCH_TTL", 0)
+    refreshed = await launches(days=14, kind="upcoming")
+
+    assert first["features"][0]["properties"]["name"] == "Launch 1"
+    assert refreshed["features"][0]["properties"]["name"] == "Launch 2"
+
+
+async def test_launches_route_retries_a_failed_fetch(monkeypatch):
+    calls = 0
+
+    async def fetch() -> dict:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ConnectError("LL2 unavailable")
+        return {"results": [_sample_item(1.0)]}
+
+    monkeypatch.setattr(space, "_fetch_ll2_upcoming", fetch)
+    assert (await launches(days=14, kind="upcoming")).status_code == 502
+    recovered = await launches(days=14, kind="upcoming")
+
+    assert isinstance(recovered, dict)
+    assert recovered["meta"]["count"] == 1
+
+
 async def test_launches_route_single_flight_under_concurrency(monkeypatch):
     calls = 0
 

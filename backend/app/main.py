@@ -2,57 +2,47 @@
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import sys
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_v1_router
-from app.api.websocket import start_listeners, ws_router
+from app.api.websocket import start_listeners, stop_listeners, ws_router
 from app.config import settings
 from app.core.database import engine
 from app.core import httpx_tuning
-from app.core.redis import close_redis, redis_client
+from app.core.redis import close_redis
 from app.services.aisstream import ais_service
 from app.services.lightning import lightning_service
+from app.services.openmeteo import openmeteo_client
 from app.services.track_recorder import track_recorder
 
 
-import sys as _sys
-
 # 雨滴流向等纯 Python CPU 循环跑在工作线程里时，默认 5 ms 的 GIL 切换间隔会让事件循环线程每次拿锁都排队，
 # 实测同进程其他接口延迟从 ~30 ms 涨到 ~800 ms；调小到 0.5 ms 让出得更勤。
-_sys.setswitchinterval(0.0005)
+sys.setswitchinterval(0.0005)
 httpx_tuning.install()   # 每个 AsyncClient() 不再各自花 ~1 s 同步加载 CA 包（见模块说明）
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan: startup and shutdown events."""
-    # Startup
-    try:
-        await redis_client.ping()
-        # Start Redis pub/sub listeners for WebSocket broadcasting
+    async with AsyncExitStack() as resources:
+        resources.push_async_callback(engine.dispose)
+        resources.push_async_callback(close_redis)
+        resources.push_async_callback(openmeteo_client.close)
+        resources.push_async_callback(lightning_service.stop)
+
+        # Subscribers retry in the background, including after a Redis outage during startup.
         await start_listeners()
-    except Exception:
-        import logging
-        logging.getLogger(__name__).warning(
-            "Redis is not available — real-time features disabled"
-        )
-
-    # Start AIS ship ingestion if a key is configured (.env 或密钥面板手动填写)
-    ais_service.start()
-
-    # Start server-side aircraft track recorder
-    track_recorder.start()
-
-    yield
-    # Shutdown
-    await track_recorder.stop()
-    await ais_service.stop()
-    await lightning_service.stop()
-    await close_redis()
-    await engine.dispose()
+        resources.push_async_callback(stop_listeners)
+        ais_service.start()
+        resources.push_async_callback(ais_service.stop)
+        track_recorder.start()
+        resources.push_async_callback(track_recorder.stop)
+        yield
 
 
 def create_app() -> FastAPI:

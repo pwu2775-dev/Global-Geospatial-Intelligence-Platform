@@ -390,3 +390,27 @@ async def test_empty_object_payload_does_not_create_a_fake_item(tmp_path: Path) 
     )
 
     assert result["data"]["domains"]["weather"]["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_snapshot_reports_failed_grid_instead_of_weather_data(tmp_path: Path) -> None:
+    catalog = _catalog([_layer("weather.marine_grid", "weather", "/weather/marine-grid")])
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=catalog)
+        return httpx.Response(200, json={
+            "bbox": [0, 0, 1, 1], "cols": 12, "rows": 12,
+            "points": [], "ranges": {"wind_speed": [0, 1]}, "error": "Marine unavailable",
+        })
+
+    result = await _call(
+        _server(_context(tmp_path, httpx.MockTransport(handler))),
+        "ggip_region_snapshot",
+        {"bbox": "0,0,1,1", "domains": ["weather"]},
+    )
+
+    weather = result["data"]["domains"]["weather"]
+    assert weather["status"] == "failed"
+    assert "Marine unavailable" in weather["reason"]
+    assert weather["items"] == []

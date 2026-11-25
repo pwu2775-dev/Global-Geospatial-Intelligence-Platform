@@ -16,7 +16,7 @@ from mcp_server.config import MCPSettings
 from mcp_server.context import CatalogCache, ToolContext
 from mcp_server.quota import QuotaConfig, QuotaGuard
 from mcp_server.server import create_server
-from mcp_server.tokens import TokenRecord, TokenStore
+from mcp_server.tokens import TokenStore
 
 
 def _catalog() -> dict:
@@ -113,15 +113,7 @@ async def _call(server, name: str, arguments: dict | None = None) -> dict:
 @pytest.mark.asyncio
 async def test_capabilities_returns_compact_layers_quota_and_grants(tmp_path: Path) -> None:
     ctx = _context(tmp_path)
-    ctx.token = TokenRecord(
-        id="token-1",
-        name="测试令牌",
-        groups=("discovery", "fetch"),
-        created_at=0.0,
-        last_used_at=None,
-        revoked=False,
-        preview="ggip_mcp_x••••yz",
-    )
+    _, ctx.token = ctx.tokens.mint("测试令牌", ("discovery", "fetch"))
 
     result = await _call(create_server(ctx), "ggip_capabilities")
 

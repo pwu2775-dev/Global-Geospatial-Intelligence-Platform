@@ -478,7 +478,7 @@ async def sentinel2_scenes(
     if future is None:
         future = asyncio.ensure_future(_load_sentinel_scenes(key, payload, bbox))
         _sentinel_inflight[key] = future
-        future.add_done_callback(lambda _key=key: _sentinel_inflight.pop(_key, None))
+        future.add_done_callback(lambda _done, _key=key: _sentinel_inflight.pop(_key, None))
     try:
         return await asyncio.shield(future)
     except (httpx.HTTPError, ValueError) as exc:
@@ -584,7 +584,7 @@ async def cbers4a_scenes(
     if future is None:
         future = asyncio.ensure_future(_load_cbers4a_scenes(key, payload, bbox))
         _cbers4a_inflight[key] = future
-        future.add_done_callback(lambda _key=key: _cbers4a_inflight.pop(_key, None))
+        future.add_done_callback(lambda _done, _key=key: _cbers4a_inflight.pop(_key, None))
     try:
         return await asyncio.shield(future)
     except (httpx.HTTPError, ValueError) as exc:
@@ -1059,7 +1059,7 @@ async def osm_disaster(
             key, _build_disaster_query(south, west, north, east),
             south, west, north, east))
         _disaster_inflight[key] = fut
-        fut.add_done_callback(lambda _key=key: _disaster_inflight.pop(_key, None))
+        fut.add_done_callback(lambda _done, _key=key: _disaster_inflight.pop(_key, None))
     try:
         # shield：即使发起请求的客户端断连，查询也照常完成并入缓存，供后续请求命中
         return await asyncio.shield(fut)

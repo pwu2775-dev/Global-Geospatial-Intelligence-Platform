@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from celery import shared_task
 from sqlalchemy import delete, func
 
+from app.core.celery_app import run_async_task
 from app.models.weather import WeatherPoint
 
 logger = logging.getLogger(__name__)
@@ -19,8 +20,6 @@ logger = logging.getLogger(__name__)
 )
 def cleanup_old_weather(self, max_age_hours: int = 48):
     """Remove weather observations older than max_age_hours."""
-    import asyncio
-
     async def _cleanup():
         from app.core.database import async_session_factory
 
@@ -40,4 +39,4 @@ def cleanup_old_weather(self, max_age_hours: int = 48):
                 )
             return {"deleted": deleted}
 
-    return asyncio.run(_cleanup())
+    return run_async_task(_cleanup)

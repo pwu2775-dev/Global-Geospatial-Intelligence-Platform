@@ -115,6 +115,9 @@ async def test_caches_by_bbox(monkeypatch):
     second = await osm_disaster(south=28.0, west=85.0, north=28.5, east=85.5)
     assert calls["n"] == 1
     assert first == second
+    humanitarian._cache.clear()  # Simulate an expired response without waiting for TTL.
+    assert await osm_disaster(south=28.0, west=85.0, north=28.5, east=85.5) == first
+    assert calls["n"] == 2
 
 
 async def test_concurrent_same_bbox_single_flight(monkeypatch):

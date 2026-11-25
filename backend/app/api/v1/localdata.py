@@ -88,4 +88,7 @@ async def delete(dataset_id: str):
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     _downloadable(dataset_id)
-    return local_data.delete_dataset(dataset_id)
+    try:
+        return local_data.delete_dataset(dataset_id)
+    except local_data.DatasetDownloadInProgress as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

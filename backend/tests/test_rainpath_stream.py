@@ -1,9 +1,11 @@
+import asyncio
 import json
 
 import numpy as np
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
 
 from app.api.v1 import rainpath as api
 from app.services import dem_source
@@ -84,6 +86,61 @@ def test_stream_error_event_on_no_data(monkeypatch):
     app.include_router(api.router)
     ev = _events(TestClient(app).get("/terrain/rain-path/stream", params={"lon": 10, "lat": 10}))
     assert ev[-1]["type"] == "error" and "DEM" in ev[-1]["error"]
+
+
+@pytest.mark.parametrize("phase", ["trace", "context"])
+@pytest.mark.parametrize("asgi_version", ["2.3", "2.4"])
+async def test_stream_disconnect_cancels_active_stage(monkeypatch, phase, asgi_version):
+    cancelled = asyncio.Event()
+    disconnected = asyncio.Event()
+    finished = asyncio.Event()
+    release = asyncio.Event()
+
+    async def wait_for_disconnect(emit):
+        emit({"type": "progress", "stage": "disconnect-test"})
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        finally:
+            finished.set()
+
+    async def trace(_lon, _lat, _z, emit, _dem):
+        if phase == "trace":
+            await wait_for_disconnect(emit)
+        return {"coords": [[0, 0], [0, 0.1]]}
+
+    async def context(_coords, emit, _sea):
+        await wait_for_disconnect(emit)
+        return {}
+
+    async def receive():
+        await disconnected.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if b"disconnect-test" in message.get("body", b""):
+            if asgi_version == "2.4":
+                raise OSError("Client closed the stream")
+            disconnected.set()
+            await asyncio.Future()
+
+    monkeypatch.setattr(api, "_run_trace", trace)
+    monkeypatch.setattr(api, "_run_context", context)
+    response = await api.rain_path_stream(lon=0, lat=0, z=None, dem="aws")
+    scope = {"type": "http", "asgi": {"spec_version": asgi_version}}
+    try:
+        if asgi_version == "2.4":
+            with pytest.raises(ClientDisconnect):
+                await asyncio.wait_for(response(scope, receive, send), timeout=2)
+        else:
+            await asyncio.wait_for(response(scope, receive, send), timeout=2)
+        assert cancelled.is_set()
+    finally:
+        release.set()
+        await asyncio.wait_for(finished.wait(), timeout=2)
+        await response.body_iterator.aclose()
 
 
 def test_plain_endpoint_still_works(monkeypatch):

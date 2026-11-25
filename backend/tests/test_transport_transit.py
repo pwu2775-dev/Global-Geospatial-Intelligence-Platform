@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
+import threading
 import zipfile
 
 import httpx
@@ -20,6 +22,21 @@ def _response(status_code: int, *, content: bytes = b"", json: object | None = N
         headers=headers,
         request=httpx.Request("GET", "https://transit.land/test"),
     )
+
+
+def _mock_network_download(monkeypatch, handler):
+    client_type = httpx.AsyncClient
+    download_transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(transport.key_store, "is_configured", lambda source: source == "transitland")
+    monkeypatch.setattr(transport.httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=download_transport, **kwargs,
+    ))
+
+    async def request_with_rotation(source, call):
+        assert source == "transitland"
+        return await call("test-key")
+
+    monkeypatch.setattr(transport, "request_with_rotation", request_with_rotation)
 
 
 def _gtfs_zip() -> bytes:
@@ -143,14 +160,27 @@ async def test_transit_network_returns_empty_not_configured_result(monkeypatch):
 
 
 async def test_transit_network_builds_representative_shapes_and_filters_stops(monkeypatch):
-    monkeypatch.setattr(transport.key_store, "is_configured", lambda source: source == "transitland")
+    request_count = 0
+    event_loop_thread = threading.get_ident()
+    build_network = transport._build_network_geojson
 
-    async def fake_request_with_rotation(source, call):
-        assert source == "transitland"
+    def download(request):
+        nonlocal request_count
+        request_count += 1
+        assert request.url.params["apikey"] == "test-key"
         return _response(200, content=_gtfs_zip())
 
-    monkeypatch.setattr(transport, "request_with_rotation", fake_request_with_rotation)
-    result = await transport.transit_network(feed_id="f-example")
+    def build(*args):
+        assert threading.get_ident() != event_loop_thread
+        return build_network(*args)
+
+    _mock_network_download(monkeypatch, download)
+    monkeypatch.setattr(transport, "_build_network_geojson", build)
+    result, duplicate = await asyncio.gather(
+        transport.transit_network(feed_id="f-example"),
+        transport.transit_network(feed_id="f-example"),
+    )
+    assert result == duplicate
 
     routes = {feature["properties"]["route_id"]: feature for feature in result["routes"]["features"]}
     assert len(routes) == 2
@@ -160,6 +190,8 @@ async def test_transit_network_builds_representative_shapes_and_filters_stops(mo
     assert routes["metro"]["geometry"]["coordinates"] == [[20.1, 10.1], [20.2, 10.2]]
     assert len(result["stops"]["features"]) == 5
     assert "note" in result["meta"]
+    assert await transport.transit_network(feed_id="f-example") == result
+    assert request_count == 1
 
 
 def test_sample_stops_uniformly_limits_large_lists():
@@ -173,21 +205,43 @@ def test_sample_stops_uniformly_limits_large_lists():
     assert was_original_sampled is False
 
 
-async def test_transit_network_rejects_oversized_download_without_parsing(monkeypatch):
-    monkeypatch.setattr(transport.key_store, "is_configured", lambda source: source == "transitland")
+@pytest.mark.parametrize("announces_size, expected_chunks", [(True, 0), (False, 2)])
+async def test_transit_network_closes_oversized_download_early(monkeypatch, announces_size, expected_chunks):
+    chunk_size = 64 * 1024
+    monkeypatch.setattr(transport, "_MAX_GTFS_ZIP_BYTES", chunk_size + 1)
 
-    async def fake_request_with_rotation(source, call):
-        return _response(
-            200,
-            content=b"not-a-zip",
-            headers={"content-length": str(transport._MAX_GTFS_ZIP_BYTES + 1)},
-        )
+    class ArchiveStream(httpx.AsyncByteStream):
+        chunks_read = 0
+        closed = False
 
-    monkeypatch.setattr(transport, "request_with_rotation", fake_request_with_rotation)
+        async def __aiter__(self):
+            for _ in range(4):
+                self.chunks_read += 1
+                yield b"." * chunk_size
+
+        async def aclose(self):
+            self.closed = True
+
+    stream = ArchiveStream()
+    headers = {"content-length": str(4 * chunk_size)} if announces_size else {}
+    _mock_network_download(monkeypatch, lambda _request: httpx.Response(200, stream=stream, headers=headers))
+
     result = await transport.transit_network(feed_id="f-example")
 
     assert result.status_code == 502
     assert b"80MB" in result.body
+    assert stream.chunks_read == expected_chunks
+    assert stream.closed
+
+
+async def test_transit_network_rejects_archives_over_expanded_budget(monkeypatch):
+    monkeypatch.setattr(transport, "_MAX_GTFS_EXPANDED_BYTES", 1)
+    _mock_network_download(monkeypatch, lambda _request: _response(200, content=_gtfs_zip()))
+
+    result = await transport.transit_network(feed_id="f-example")
+
+    assert result.status_code == 502
+    assert b"256MB" in result.body
 
 
 @pytest.mark.parametrize("feed_id", ["with space", "../x"])

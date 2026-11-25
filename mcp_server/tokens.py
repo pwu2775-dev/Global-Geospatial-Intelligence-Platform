@@ -15,9 +15,11 @@ import secrets
 import tempfile
 import time
 import uuid
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 
@@ -56,26 +58,45 @@ class TokenStore:
         self._path = path
         self._clock = clock
         self._tokens: list[dict[str, Any]] = []
-        self._last_used_flushed_at: dict[str, float] = {}
-        self._dirty_last_used_ids: set[str] = set()
-        self._load()
+        self._dirty_last_used_at: dict[str, float] = {}
+        self._thread_lock = Lock()
+        if self._path.exists():
+            with self._transaction():
+                pass
+
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        # The backend and each stdio process have their own store. Lock a
+        # separate file because an atomic replace changes the data file itself.
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self._path.with_suffix(self._path.suffix + ".lock")
+        with self._thread_lock, lock_path.open("a+b") as lock_file:
+            if os.name == "nt":
+                import msvcrt
+
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            self._load()
+            yield
 
     def _load(self) -> None:
-        if not self._path.exists():
-            return
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
             if not isinstance(data, dict) or not isinstance(data.get("tokens"), list):
                 raise ValueError("根对象缺少 tokens 列表")
             if not all(isinstance(entry, dict) for entry in data["tokens"]):
                 raise ValueError("tokens 列表包含非对象记录")
-            self._tokens = list(data["tokens"])
-            for entry in self._tokens:
-                record = self._record(entry)
+            for entry in data["tokens"]:
+                self._record(entry)
                 if not isinstance(entry.get("sha256"), str):
                     raise ValueError("令牌记录缺少 sha256 摘要")
-                if record.last_used_at is not None:
-                    self._last_used_flushed_at[record.id] = record.last_used_at
+            self._tokens = data["tokens"]
+        except FileNotFoundError:
+            self._tokens = []
         except (json.JSONDecodeError, OSError, TypeError, ValueError, KeyError) as exc:
             raise TokenStoreCorrupted(self._path, exc) from exc
 
@@ -101,21 +122,27 @@ class TokenStore:
             if temporary_path is not None and temporary_path.exists():
                 temporary_path.unlink()
 
-    def _mark_audit_persisted(self) -> None:
-        """只在原子替换成功后更新去抖基线，避免失败写入被错误视为已持久化。"""
-        dirty_ids = self._dirty_last_used_ids.copy()
-        for entry in self._tokens:
-            token_id = entry.get("id")
-            if token_id not in dirty_ids:
-                continue
-            last_used_at = entry.get("last_used_at")
-            if last_used_at is not None:
-                self._last_used_flushed_at[str(token_id)] = float(last_used_at)
-        self._dirty_last_used_ids.clear()
-
     def _persist(self) -> None:
+        """在锁内把待写审计时间合并到当前磁盘快照，保留其他进程的变更。"""
+        for entry in self._tokens:
+            pending = self._dirty_last_used_at.get(str(entry["id"]))
+            if pending is not None:
+                persisted = entry.get("last_used_at")
+                entry["last_used_at"] = pending if persisted is None else max(pending, float(persisted))
         self._save()
-        self._mark_audit_persisted()
+        self._dirty_last_used_at.clear()
+
+    def _mark_used(self, entry: dict[str, Any]) -> float:
+        token_id = str(entry["id"])
+        persisted = entry.get("last_used_at")
+        now = self._clock()
+        latest = max(now, self._dirty_last_used_at.get(token_id, now))
+        if persisted is not None:
+            latest = max(latest, float(persisted))
+        self._dirty_last_used_at[token_id] = latest
+        if persisted is None or latest - float(persisted) >= LAST_USED_FLUSH_INTERVAL_S:
+            self._persist()
+        return latest
 
     @staticmethod
     def _digest(plaintext: str) -> str:
@@ -161,43 +188,47 @@ class TokenStore:
             "preview": self._preview(plaintext),
             "sha256": self._digest(plaintext),
         }
-        self._tokens.append(entry)
-        self._persist()
+        with self._transaction():
+            self._tokens.append(entry)
+            self._persist()
         return plaintext, self._record(entry)
 
     def verify(self, plaintext: str) -> TokenRecord | None:
         digest = self._digest(plaintext)
-        for entry in self._tokens:
-            stored_digest = entry.get("sha256")
-            if not isinstance(stored_digest, str) or not hmac.compare_digest(digest, stored_digest):
-                continue
-            if bool(entry.get("revoked", False)):
-                return None
-            now = self._clock()
-            token_id = str(entry["id"])
-            entry["last_used_at"] = now
-            self._dirty_last_used_ids.add(token_id)
-            last_flushed_at = self._last_used_flushed_at.get(token_id)
-            if last_flushed_at is None or now - last_flushed_at >= LAST_USED_FLUSH_INTERVAL_S:
-                self._persist()
-            return self._record(entry)
+        with self._transaction():
+            for entry in self._tokens:
+                if hmac.compare_digest(digest, entry["sha256"]) and not entry.get("revoked", False):
+                    return replace(self._record(entry), last_used_at=self._mark_used(entry))
         return None
 
     def revoke(self, token_id: str) -> bool:
-        for entry in self._tokens:
-            if entry.get("id") == token_id:
-                entry["revoked"] = True
-                self._persist()
-                return True
+        with self._transaction():
+            for entry in self._tokens:
+                if entry.get("id") == token_id:
+                    entry["revoked"] = True
+                    self._persist()
+                    return True
         return False
 
     def flush(self) -> None:
         """在进程退出前主动写入尚未达到去抖间隔的最后使用时间。"""
-        if self._dirty_last_used_ids:
-            self._persist()
+        if self._dirty_last_used_at:
+            with self._transaction():
+                if self._dirty_last_used_at:
+                    self._persist()
 
     def list_tokens(self) -> list[TokenRecord]:
-        return [self._record(entry) for entry in self._tokens]
+        with self._transaction():
+            return [self._record(entry) for entry in self._tokens]
 
     def allows(self, record: TokenRecord, group: str) -> bool:
         return not record.revoked and group in record.groups
+
+    def authorize_call(self, token_id: str, group: str) -> bool:
+        """每次调用按当前持久化授权判断，允许时更新审计时间。"""
+        with self._transaction():
+            for entry in self._tokens:
+                if entry.get("id") == token_id and self.allows(self._record(entry), group):
+                    self._mark_used(entry)
+                    return True
+        return False

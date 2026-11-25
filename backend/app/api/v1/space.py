@@ -171,12 +171,15 @@ async def _get_cached_launches(cache_key: str, loader) -> dict:
         return hit[1]
     future = _launch_inflight.get(cache_key)
     if future is None:
+        def finish(completed: asyncio.Future[dict]) -> None:
+            _launch_inflight.pop(cache_key, None)
+            if not completed.cancelled() and completed.exception() is None:
+                _cache[cache_key] = (time.time(), completed.result())
+
         future = asyncio.ensure_future(loader())
         _launch_inflight[cache_key] = future
-        future.add_done_callback(lambda _k=cache_key: _launch_inflight.pop(_k, None))
-    res = await asyncio.shield(future)
-    _cache[cache_key] = (time.time(), res)
-    return res
+        future.add_done_callback(finish)
+    return await asyncio.shield(future)
 
 
 @router.get("/launches")

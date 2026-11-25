@@ -506,14 +506,18 @@ async def ensure_dataset(dataset_id: str) -> Path:
     target = local_path(dataset_id)
     if target.exists():
         return target
-    await _download(dataset_id)
+    await asyncio.shield(_active_download(dataset_id) or _schedule_download(dataset_id))
     if not target.exists():
         raise RuntimeError(f"数据集下载失败: {dataset_id}")
     return target
 
 
 _progress: dict[str, dict] = {}
-_tasks: dict[str, asyncio.Task] = {}
+_tasks: dict[str, asyncio.Task[Path]] = {}
+
+
+class DatasetDownloadInProgress(RuntimeError):
+    pass
 
 
 def _now() -> str:
@@ -730,15 +734,32 @@ def require_downloadable(dataset_id: str) -> DatasetSpec:
     return item
 
 
-def start_download(dataset_id: str) -> dict:
-    require_downloadable(dataset_id)
+def _active_download(dataset_id: str) -> asyncio.Task[Path] | None:
     task = _tasks.get(dataset_id)
-    if task and not task.done():
-        return get_dataset_status(dataset_id)
+    return task if task is not None and not task.done() else None
+
+
+def _schedule_download(dataset_id: str) -> asyncio.Task[Path]:
     _progress[dataset_id] = {"id": dataset_id, "state": "downloading", "phase": "download", "bytes_done": 0,
                              "bytes_total": None, "fraction": None, "message": None, "error": None}
     task = asyncio.create_task(_download(dataset_id))
     _tasks[dataset_id] = task
+
+    def finish(done: asyncio.Task[Path]) -> None:
+        if _tasks.get(dataset_id) is done:
+            del _tasks[dataset_id]
+        if not done.cancelled():
+            done.exception()  # Background callers observe failures through the progress endpoint.
+
+    task.add_done_callback(finish)
+    return task
+
+
+def start_download(dataset_id: str) -> dict:
+    require_downloadable(dataset_id)
+    if _active_download(dataset_id) is not None:
+        return get_dataset_status(dataset_id)
+    _schedule_download(dataset_id)
     return {"id": dataset_id, "state": "downloading"}
 
 
@@ -834,6 +855,8 @@ async def check_update(dataset_id: str) -> dict:
 
 def delete_dataset(dataset_id: str) -> dict:
     require_downloadable(dataset_id)
+    if _active_download(dataset_id) is not None:
+        raise DatasetDownloadInProgress("数据集正在下载或构建，请在任务结束后删除")
     before = _dataset(dataset_id)
     _release_file_locks(dataset_id)
     local_path(dataset_id).unlink(missing_ok=True)

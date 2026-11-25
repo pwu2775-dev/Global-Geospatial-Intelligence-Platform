@@ -78,7 +78,7 @@ _TILE_HTTP = _build_tile_http(_resolve_local_proxy())
 _TILE_HTTP_LAST_REBUILD = 0.0
 
 
-def _on_tile_upstream_connect_error() -> None:
+async def _on_tile_upstream_connect_error() -> None:
     """上游连接失败（多半是本地代理端口变了）：限频重扫代理并重建客户端。"""
     global _TILE_HTTP, _TILE_HTTP_LAST_REBUILD
     now = time.time()
@@ -86,7 +86,7 @@ def _on_tile_upstream_connect_error() -> None:
         return
     _TILE_HTTP_LAST_REBUILD = now
     old, old_proxy = _TILE_HTTP, getattr(_TILE_HTTP, "_ggip_proxy", None)
-    proxy = _resolve_local_proxy()
+    proxy = await asyncio.to_thread(_resolve_local_proxy)
     if proxy == old_proxy and not old.is_closed:
         return  # 端口没变，重建无意义
     client = _build_tile_http(proxy)
@@ -95,24 +95,25 @@ def _on_tile_upstream_connect_error() -> None:
         asyncio.get_running_loop().create_task(old.aclose())
 
 
-def _tile_cache_get_stale(key: tuple):
+def _tile_cache_get_stale(key: tuple, max_age: int | None = None):
     """上游失联时的兜底：不做 TTL 检查，只要缓存里还有条目就返回。"""
     ent = _TILE_CACHE.get(key)
     if ent is None:
         return None
+    ts, kind, content, ctype = ent
+    if kind != "ok" or (max_age is not None and time.time() - ts > max_age):
+        return None
     _TILE_CACHE.move_to_end(key)
-    _, kind, content, ctype = ent
     return kind, content, ctype
 
 
-def _tile_cache_get(key: tuple):
+def _tile_cache_get(key: tuple, max_age: int = _TILE_CACHE_TTL_OK):
     ent = _TILE_CACHE.get(key)
     if ent is None:
         return None
     ts, kind, content, ctype = ent
-    ttl = _TILE_CACHE_TTL_OK if kind == "ok" else _TILE_CACHE_TTL_MISS
+    ttl = max_age if kind == "ok" else _TILE_CACHE_TTL_MISS
     if time.time() - ts > ttl:
-        _TILE_CACHE.pop(key, None)
         return None
     _TILE_CACHE.move_to_end(key)
     return kind, content, ctype
@@ -125,11 +126,11 @@ def _tile_cache_put(key: tuple, kind: str, content: bytes, ctype: str) -> None:
         _TILE_CACHE.popitem(last=False)
 
 
-def _tile_response(kind: str, content: bytes, ctype: str) -> Response:
+def _tile_response(kind: str, content: bytes, ctype: str, max_age: int = _TILE_CACHE_TTL_OK) -> Response:
     """瓦片成功响应：带 Cache-Control + 缓存命中调试头（X-GGIP-TileCache）。
     kind: ok=上游新取 / ok-hit=缓存命中 / stale=上游失联时回退过期缓存。"""
     return Response(content=content, media_type=ctype,
-                    headers={"Cache-Control": "public, max-age=86400",
+                    headers={"Cache-Control": f"public, max-age={0 if kind == 'stale' else max_age}",
                              "X-GGIP-TileCache": kind if kind in ("ok-hit", "stale") else "miss"})
 
 
@@ -240,7 +241,7 @@ async def bing_satellite_tile(z: int, x: int, y: int):
     except httpx.HTTPError:
         # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
         # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
-        _on_tile_upstream_connect_error()
+        await _on_tile_upstream_connect_error()
         stale = _tile_cache_get_stale(ck)
         if stale:
             kind, content, ctype = stale
@@ -256,6 +257,7 @@ async def bing_satellite_tile(z: int, x: int, y: int):
 
 _TOMTOM_FLOW_TYPES = {"absolute", "relative", "relative-delay"}
 _TOMTOM_TILE_CACHE_SECONDS = 60
+_TOMTOM_TILE_STALE_SECONDS = 300
 
 
 @router.get("/tile/traffic-flow/{z}/{x}/{y}.pbf")
@@ -271,19 +273,18 @@ async def traffic_flow_tile(z: int, x: int, y: int, type: str = "relative"):  # 
              "note": "未配置 TOMTOM_API_KEY，免费申请：https://developer.tomtom.com/user-guide/how-to-get-an-api-key"},
             status_code=404,
         )
-    ck = f"tomtom:flow:{type}:{z}:{x}:{y}"
-    now = time.time()
-    hit = _cache.get(ck)
-    if hit and now - hit[0] < _TOMTOM_TILE_CACHE_SECONDS:
-        return Response(content=hit[1], media_type="application/x-protobuf",
-                        headers={"Cache-Control": "public, max-age=60"})
+    ck = ("tomtom-flow", type, z, x, y)
+    ctype = "application/x-protobuf"
+    hit = _tile_cache_get(ck, _TOMTOM_TILE_CACHE_SECONDS)
+    if hit:
+        return _tile_response("ok-hit", hit[1], ctype, _TOMTOM_TILE_CACHE_SECONDS)
 
     async def _call(key: str) -> httpx.Response:
-        async with httpx.AsyncClient(timeout=15, headers=_UA, follow_redirects=True) as c:
-            return await c.get(
-                f"https://api.tomtom.com/traffic/map/4/tile/flow/{type}/{z}/{x}/{y}.pbf",
-                params={"key": key},
-            )
+        return await _TILE_HTTP.get(
+            f"https://api.tomtom.com/traffic/map/4/tile/flow/{type}/{z}/{x}/{y}.pbf",
+            params={"key": key},
+            headers=_UA,
+        )
 
     try:
         r = await request_with_rotation("tomtom", _call)
@@ -292,16 +293,15 @@ async def traffic_flow_tile(z: int, x: int, y: int, type: str = "relative"):  # 
     except httpx.HTTPError:
         # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
         # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
-        _on_tile_upstream_connect_error()
-        stale = _tile_cache_get_stale(ck)
+        await _on_tile_upstream_connect_error()
+        stale = _tile_cache_get_stale(ck, _TOMTOM_TILE_STALE_SECONDS)
         if stale:
             kind, content, ctype = stale
             if kind == "ok":
                 return _tile_response("stale", content, ctype)
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
-    _cache[ck] = (now, r.content)
-    return Response(content=r.content, media_type="application/x-protobuf",
-                    headers={"Cache-Control": "public, max-age=60"})
+    _tile_cache_put(ck, "ok", r.content, ctype)
+    return _tile_response("ok", r.content, ctype, _TOMTOM_TILE_CACHE_SECONDS)
 
 
 # ── TomTom 交通事故/施工/封路检索 ─────────────────────────────────────────────
@@ -392,7 +392,7 @@ async def traffic_incidents(
             return result
         future = asyncio.ensure_future(_load())
         _traffic_incidents_inflight[key] = future
-        future.add_done_callback(lambda _k=key: _traffic_incidents_inflight.pop(_k, None))
+        future.add_done_callback(lambda _done, _k=key: _traffic_incidents_inflight.pop(_k, None))
     try:
         return await asyncio.shield(future)
     except httpx.HTTPError as exc:
@@ -462,7 +462,7 @@ async def tianditu_boundary_tile(z: int, x: int, y: int):
     except httpx.HTTPError:
         # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
         # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
-        _on_tile_upstream_connect_error()
+        await _on_tile_upstream_connect_error()
         stale = _tile_cache_get_stale(ck)
         if stale:
             kind, content, ctype = stale
@@ -522,7 +522,7 @@ async def _tianditu_sat_tile(z: int, x: int, y: int):
     except httpx.HTTPError:
         # 上游失联（多半是本地代理端口变了）：限频重扫代理重建客户端；
         # 代理抖动期间用"过期仍可用"的缓存条目兜底，避免地图上整层瓦片消失。
-        _on_tile_upstream_connect_error()
+        await _on_tile_upstream_connect_error()
         stale = _tile_cache_get_stale(ck)
         if stale:
             kind, content, ctype = stale

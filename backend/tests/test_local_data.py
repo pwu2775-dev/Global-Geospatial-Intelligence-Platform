@@ -3,7 +3,9 @@ import json
 
 import httpx
 import pytest
+from fastapi import HTTPException
 
+from app.api.v1 import localdata
 from app.services import local_data
 
 
@@ -77,15 +79,60 @@ async def test_check_update_normalizes_weak_vs_strong_etag(monkeypatch, tmp_path
 
 
 @pytest.mark.asyncio
-async def test_background_download_deduplicates(monkeypatch, tmp_path):
+@pytest.mark.parametrize("explicit_first", [False, True])
+async def test_automatic_and_explicit_downloads_share_one_fetch(monkeypatch, tmp_path, explicit_first):
     monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
-    async def slow(_):
-        await asyncio.sleep(0)
-        return tmp_path / "co2.txt"
-    monkeypatch.setattr(local_data, "ensure_dataset", slow)
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+
+    async def fetch(_dataset_id, target, _progress):
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        target.write_bytes(b"abc")
+        return {"etag": "x", "last_modified": None}
+
+    monkeypatch.setattr(local_data, "_fetch", fetch)
+    if explicit_first:
+        local_data.start_download("co2")
+    first = asyncio.create_task(local_data.ensure_dataset("co2"))
+    await started.wait()
     assert local_data.start_download("co2")["state"] == "downloading"
-    assert local_data.start_download("co2")["state"] == "downloading"
+    background = local_data._tasks["co2"]
+    second = asyncio.create_task(local_data.ensure_dataset("co2"))
     await asyncio.sleep(0)
+    release.set()
+
+    assert await asyncio.gather(first, background, second) == [tmp_path / "co2.txt"] * 3
+    assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_delete_conflicts_during_active_download_then_succeeds(monkeypatch, tmp_path):
+    monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
+    blocked = asyncio.Event()
+
+    async def fetch(_dataset_id, target, _progress):
+        await blocked.wait()
+        target.write_bytes(b"abc")
+        return {"etag": "x", "last_modified": None}
+
+    monkeypatch.setattr(local_data, "_fetch", fetch)
+    local_data.start_download("co2")
+    background = local_data._tasks["co2"]
+    try:
+        with pytest.raises(HTTPException) as raised:
+            await localdata.delete("co2")
+        assert raised.value.status_code == 409
+    finally:
+        blocked.set()
+        path = await background
+
+    assert path.exists()
+    assert (await localdata.delete("co2"))["state"] == "absent"
+    assert not path.exists()
 
 
 _MINI_IBTRACS = (

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import suppress
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -13,6 +14,7 @@ from app.core.redis import redis_client
 logger = logging.getLogger(__name__)
 
 ws_router = APIRouter(prefix="/ws")
+_SEND_TIMEOUT_S = 2.0
 
 
 class ConnectionManager:
@@ -39,18 +41,19 @@ class ConnectionManager:
 
     async def broadcast(self, channel: str, message: str) -> None:
         """Send a message to all connections on a channel."""
-        connections = self._connections.get(channel, set())
-        if not connections:
-            return
+        connections = tuple(self._connections.get(channel, ()))
+        await asyncio.gather(*(self._send_update(channel, ws, message) for ws in connections))
 
-        dead: list[WebSocket] = []
-        for ws in connections:
-            try:
+    async def _send_update(self, channel: str, ws: WebSocket, message: str) -> None:
+        try:
+            async with asyncio.timeout(_SEND_TIMEOUT_S):
                 await ws.send_text(message)
-            except Exception:
-                dead.append(ws)
-
-        for ws in dead:
+        except TimeoutError:
+            self.disconnect(channel, ws)
+            with suppress(RuntimeError, OSError, TimeoutError, WebSocketDisconnect):
+                async with asyncio.timeout(_SEND_TIMEOUT_S):
+                    await ws.close(code=1013)
+        except (RuntimeError, OSError, WebSocketDisconnect):
             self.disconnect(channel, ws)
 
 
@@ -73,31 +76,21 @@ async def redis_listener(channel: str) -> None:
     实测正是这样暴露的：后端启动时 Redis 未运行，之后 Redis 起来了，
     `GET` 拉取一切正常，唯独 WebSocket 增量永远收不到。
     """
+    disconnected = False
     while True:
-        pubsub = None
         try:
-            pubsub = redis_client.pubsub()
-            await pubsub.subscribe(channel)
-            logger.info("Redis 频道 %s 订阅成功", channel)
-            async for message in pubsub.listen():
-                if message["type"] == "message":
-                    await manager.broadcast(channel, message["data"])
-        except asyncio.CancelledError:
-            break
+            async with redis_client.pubsub() as pubsub:
+                await pubsub.subscribe(channel)
+                logger.info("Redis 频道 %s 订阅成功", channel)
+                disconnected = False
+                async for message in pubsub.listen():
+                    if message["type"] == "message":
+                        await manager.broadcast(channel, message["data"])
         except Exception:
-            logger.warning(
-                "Redis 频道 %s 订阅中断，%.0f 秒后重连", channel, _LISTENER_RETRY_S, exc_info=True
-            )
-        finally:
-            if pubsub is not None:
-                try:
-                    await pubsub.unsubscribe(channel)
-                except Exception:
-                    pass
-        try:
-            await asyncio.sleep(_LISTENER_RETRY_S)
-        except asyncio.CancelledError:
-            break
+            if not disconnected:
+                logger.warning("Redis 频道 %s 未连接，每 %.0f 秒重试", channel, _LISTENER_RETRY_S)
+            disconnected = True
+        await asyncio.sleep(_LISTENER_RETRY_S)
 
 
 # Start Redis listeners
@@ -106,6 +99,8 @@ _listener_tasks: list[asyncio.Task] = []
 
 async def start_listeners() -> None:
     """Start Redis pub/sub listeners for WebSocket channels."""
+    if _listener_tasks:
+        return
     # mcp:calls 由 /api/v1/mcp/calls 上报（见 mcp_admin.py），供"智能体"面板
     # 实时滚动显示 Agent 正在调用哪些工具、看的是哪片区域。
     channels = ["aircraft:update", "weather:update", "mcp:calls", "mcp:focus"]
@@ -114,24 +109,31 @@ async def start_listeners() -> None:
         _listener_tasks.append(task)
 
 
+async def stop_listeners() -> None:
+    """Drain the listener tasks before closing the shared Redis pool."""
+    for task in _listener_tasks:
+        task.cancel()
+    await asyncio.gather(*_listener_tasks, return_exceptions=True)
+    _listener_tasks.clear()
+
+
+async def _serve_channel(websocket: WebSocket, channel: str) -> None:
+    await manager.connect(channel, websocket)
+    try:
+        await websocket.send_text(json.dumps({"type": "connected", "channel": channel}))
+        while True:
+            if await websocket.receive_text() == "ping":
+                await websocket.send_text(json.dumps({"type": "pong"}))
+    except (RuntimeError, OSError, WebSocketDisconnect):
+        pass
+    finally:
+        manager.disconnect(channel, websocket)
+
+
 @ws_router.websocket("/aircraft/live")
 async def aircraft_live(websocket: WebSocket) -> None:
     """WebSocket endpoint for live aircraft position updates."""
-    await manager.connect("aircraft:update", websocket)
-    try:
-        # Send initial connection confirmation
-        await websocket.send_text(
-            json.dumps({"type": "connected", "channel": "aircraft:update"})
-        )
-        # Keep connection alive, receiving pings
-        while True:
-            data = await websocket.receive_text()
-            if data == "ping":
-                await websocket.send_text(json.dumps({"type": "pong"}))
-    except WebSocketDisconnect:
-        manager.disconnect("aircraft:update", websocket)
-    except Exception:
-        manager.disconnect("aircraft:update", websocket)
+    await _serve_channel(websocket, "aircraft:update")
 
 
 @ws_router.websocket("/mcp/calls")
@@ -141,48 +143,16 @@ async def mcp_calls(websocket: WebSocket) -> None:
     面板同时会用 GET /api/v1/mcp/calls 拉取历史（Redis 定长列表），本通道只负责
     增量——这样面板刚打开时不会是空白，也不必为了看新日志而轮询。
     """
-    await manager.connect("mcp:calls", websocket)
-    try:
-        await websocket.send_text(json.dumps({"type": "connected", "channel": "mcp:calls"}))
-        while True:
-            data = await websocket.receive_text()
-            if data == "ping":
-                await websocket.send_text(json.dumps({"type": "pong"}))
-    except WebSocketDisconnect:
-        manager.disconnect("mcp:calls", websocket)
-    except Exception:
-        manager.disconnect("mcp:calls", websocket)
+    await _serve_channel(websocket, "mcp:calls")
 
 
 @ws_router.websocket("/mcp/focus")
 async def mcp_focus(websocket: WebSocket) -> None:
     """把 Agent 的最新聚焦状态增量推给地图，避免面板只能依赖轮询。"""
-    await manager.connect("mcp:focus", websocket)
-    try:
-        await websocket.send_text(json.dumps({"type": "connected", "channel": "mcp:focus"}))
-        while True:
-            data = await websocket.receive_text()
-            if data == "ping":
-                await websocket.send_text(json.dumps({"type": "pong"}))
-    except WebSocketDisconnect:
-        manager.disconnect("mcp:focus", websocket)
-    except Exception:
-        manager.disconnect("mcp:focus", websocket)
+    await _serve_channel(websocket, "mcp:focus")
 
 
 @ws_router.websocket("/weather/updates")
 async def weather_updates(websocket: WebSocket) -> None:
     """WebSocket endpoint for weather data updates."""
-    await manager.connect("weather:update", websocket)
-    try:
-        await websocket.send_text(
-            json.dumps({"type": "connected", "channel": "weather:update"})
-        )
-        while True:
-            data = await websocket.receive_text()
-            if data == "ping":
-                await websocket.send_text(json.dumps({"type": "pong"}))
-    except WebSocketDisconnect:
-        manager.disconnect("weather:update", websocket)
-    except Exception:
-        manager.disconnect("weather:update", websocket)
+    await _serve_channel(websocket, "weather:update")

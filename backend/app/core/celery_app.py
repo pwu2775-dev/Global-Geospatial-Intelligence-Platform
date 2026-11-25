@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
+from typing import TypeVar
+
 from celery import Celery
 
 from app.config import settings
@@ -24,3 +29,23 @@ celery_app.conf.update(
     task_acks_late=True,
     worker_prefetch_multiplier=1,
 )
+
+
+_Result = TypeVar("_Result")
+
+
+def run_async_task(
+    operation: Callable[[], Awaitable[_Result]],
+    *close_resources: Callable[[], Awaitable[None]],
+) -> _Result:
+    """Close pooled connections on the same event loop that used them."""
+    from app.core.database import engine
+
+    async def run() -> _Result:
+        async with AsyncExitStack() as stack:
+            stack.push_async_callback(engine.dispose)
+            for close in close_resources:
+                stack.push_async_callback(close)
+            return await operation()
+
+    return asyncio.run(run())

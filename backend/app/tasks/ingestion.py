@@ -8,6 +8,7 @@ Scheduled tasks:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone
@@ -15,12 +16,13 @@ from datetime import datetime, timezone
 from celery import shared_task
 from celery.schedules import crontab
 from geoalchemy2.shape import from_shape
+from redis.exceptions import RedisError
 from shapely.geometry import Point
-from sqlalchemy import delete
+from sqlalchemy import delete, func, insert
 
 from app.config import settings
-from app.core.celery_app import celery_app
-from app.core.redis import redis_client
+from app.core.celery_app import celery_app, run_async_task
+from app.core.redis import close_redis, redis_client
 from app.models.aircraft import AircraftPosition
 from app.models.weather import WeatherPoint
 from app.tasks.cleanup import cleanup_old_weather
@@ -28,6 +30,16 @@ from app.services.openmeteo import DEFAULT_CITIES, openmeteo_client
 from app.services.opensky import opensky_client
 
 logger = logging.getLogger(__name__)
+_AIRCRAFT_BATCH_SIZE = 500
+
+
+async def _publish_update(channel: str, payload: dict) -> None:
+    try:
+        async with asyncio.timeout(2):
+            await redis_client.publish(channel, json.dumps(payload))
+    except (RedisError, TimeoutError) as exc:
+        # PostGIS has committed; retrying the whole task would insert the snapshot twice.
+        logger.warning("Could not publish %s (%s)", channel, type(exc).__name__)
 
 
 @celery_app.on_after_finalize.connect
@@ -68,8 +80,6 @@ def setup_periodic_tasks(sender, **kwargs):
 )
 def fetch_opensky_states(self):
     """Fetch current aircraft states from OpenSky and store in PostGIS."""
-    import asyncio
-
     async def _fetch():
         states = await opensky_client.get_all_states()
         if not states:
@@ -79,6 +89,8 @@ def fetch_opensky_states(self):
         from app.core.database import async_session_factory
 
         inserted = 0
+        statement = insert(AircraftPosition).execution_options(render_nulls=True)
+        batch = []
         async with async_session_factory() as session:
             for state in states:
                 # Skip aircraft without valid position
@@ -92,46 +104,42 @@ def fetch_opensky_states(self):
                     state.last_contact, tz=timezone.utc
                 )
 
-                position = AircraftPosition(
-                    icao24=state.icao24,
-                    callsign=state.callsign,
-                    origin_country=state.origin_country,
-                    location=point,
-                    altitude=state.altitude,
-                    velocity=state.velocity,
-                    heading=state.heading,
-                    vertical_rate=state.vertical_rate,
-                    on_ground=state.on_ground,
-                    squawk=state.squawk,
-                    spi=state.spi,
-                    time_position=state.time_position,
-                    last_contact=last_contact,
-                    source="opensky",
-                )
-                session.add(position)
+                batch.append({
+                    "icao24": state.icao24,
+                    "callsign": state.callsign,
+                    "origin_country": state.origin_country,
+                    "location": point,
+                    "altitude": state.altitude,
+                    "velocity": state.velocity,
+                    "heading": state.heading,
+                    "vertical_rate": state.vertical_rate,
+                    "on_ground": state.on_ground,
+                    "squawk": state.squawk,
+                    "spi": state.spi,
+                    "time_position": state.time_position,
+                    "last_contact": last_contact,
+                    "source": "opensky",
+                })
                 inserted += 1
 
-                # Commit in batches of 500
-                if inserted % 500 == 0:
-                    await session.commit()
+                if len(batch) == _AIRCRAFT_BATCH_SIZE:
+                    await session.execute(statement, batch)
+                    batch = []
 
+            if batch:
+                await session.execute(statement, batch)
             await session.commit()
 
         # Publish count to Redis for WebSocket broadcasting
-        await redis_client.publish(
+        await _publish_update(
             "aircraft:update",
-            json.dumps(
-                {
-                    "count": inserted,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                }
-            ),
+            {"count": inserted, "timestamp": datetime.now(timezone.utc).isoformat()},
         )
 
         logger.info("Ingested %d aircraft positions from OpenSky", inserted)
         return {"count": inserted}
 
-    return asyncio.run(_fetch())
+    return run_async_task(_fetch, opensky_client.close, close_redis)
 
 
 @shared_task(
@@ -147,8 +155,6 @@ def fetch_opensky_states(self):
 )
 def fetch_openmeteo_weather(self):
     """Fetch weather data for all monitored cities and store in PostGIS."""
-    import asyncio
-
     async def _fetch():
         weather_data_list = await openmeteo_client.get_weather_for_cities(
             DEFAULT_CITIES
@@ -189,14 +195,9 @@ def fetch_openmeteo_weather(self):
 
             await session.commit()
 
-        await redis_client.publish(
+        await _publish_update(
             "weather:update",
-            json.dumps(
-                {
-                    "cities": len(weather_data_list),
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                }
-            ),
+            {"cities": len(weather_data_list), "timestamp": datetime.now(timezone.utc).isoformat()},
         )
 
         logger.info(
@@ -204,7 +205,7 @@ def fetch_openmeteo_weather(self):
         )
         return {"count": len(weather_data_list)}
 
-    return asyncio.run(_fetch())
+    return run_async_task(_fetch, openmeteo_client.close, close_redis)
 
 
 @shared_task(
@@ -213,8 +214,6 @@ def fetch_openmeteo_weather(self):
 )
 def cleanup_old_positions(self):
     """Remove aircraft positions older than 1 hour."""
-    import asyncio
-
     async def _cleanup():
         from app.core.database import async_session_factory
 
@@ -233,6 +232,5 @@ def cleanup_old_positions(self):
                 logger.info("Cleaned up %d old aircraft positions", deleted)
             return {"deleted": deleted}
 
-    from sqlalchemy import func
 
-    return asyncio.run(_cleanup())
+    return run_async_task(_cleanup)

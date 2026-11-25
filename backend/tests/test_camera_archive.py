@@ -61,10 +61,16 @@ def test_same_frame_twice_is_not_stored_again():
 
 
 def test_frames_are_newest_first_and_survive_same_second():
-    ca.save_frame(KEY, b"a", "2026-10-04T07:00:00Z")
-    ca.save_frame(KEY, b"b", "2026-10-04T07:00:00Z")   # 同一秒，文件名会撞
+    same_second = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    ca.save_frame(KEY, b"a", same_second)
+    ca.save_frame(KEY, b"b", same_second)
+    ca.save_frame(KEY, b"a", same_second)
+    ca.save_frame(KEY, b"b", same_second)
     files = [f["file"] for f in ca.list_frames(KEY)]
-    assert len(files) == len(set(files)) == 2
+    assert len(files) == len(set(files)) == 4
+    assert [(ca.camera_dir(KEY) / filename).read_bytes() for filename in files] == [
+        b"b", b"a", b"b", b"a",
+    ]
 
 
 def test_list_frames_flags_missing_file_instead_of_crashing():
@@ -136,13 +142,15 @@ def test_global_byte_cap_evicts_oldest_first(monkeypatch):
     monkeypatch.setattr(ca, "MAX_TOTAL_BYTES", 12)
     monkeypatch.setattr(ca, "MAX_FRAMES_PER_CAM", 999)
     ca.save_frame(KEY, b"12345678", _at(days_ago=3))
-    ca.save_frame(KEY, b"12345678", _at(days_ago=2))
-    ca.save_frame(KEY, b"12345678", _at(days_ago=1))
+    ca.save_frame(KEY, b"87654321", _at(days_ago=2))
+    ca.save_frame(KEY, b"abcdefgh", _at(days_ago=1))
 
     ca.enforce_retention()
     frames = ca.list_frames(KEY)
     assert len(frames) == 1, "12 字节上限下只能留下最新的 8 字节那一帧"
-    assert ca.stats()["bytes"] <= 12
+    assert frames[0]["present"] is True
+    assert (ca.camera_dir(KEY) / frames[0]["file"]).read_bytes() == b"abcdefgh"
+    assert ca.stats()["bytes"] == 8
 
 
 def test_clear_camera_removes_frames_and_index():

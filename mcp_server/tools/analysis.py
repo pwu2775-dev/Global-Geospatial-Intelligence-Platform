@@ -18,7 +18,7 @@ from ..envelope import Meta, error_envelope, ok_envelope
 from ..geoutils import bbox_center, bbox_contains, feature_representative_point, haversine_km
 from ..guard import guarded_tool
 from ..quota import QuotaExceeded
-from .fetch import _source_id, _trust
+from .fetch import _empty_payload_error, _source_id, _trust
 
 
 # 同一快照通常会命中十余图层；四路并发既能隐藏上游延迟，又不会瞬间占满平台连接池。
@@ -179,6 +179,9 @@ async def _fetch_layer(
                 response = await ctx.client.post(endpoint, body)
             else:
                 return _LayerResult(layer, "failed", f"图层 method 必须是 GET 或 POST，当前为 {method}")
+        upstream_error = _empty_payload_error(response.data)
+        if upstream_error:
+            return _LayerResult(layer, "failed", upstream_error)
         return _LayerResult(layer, "ok", data=response.data, response=response)
     except BackendError as exc:
         return _LayerResult(layer, "failed", exc.message)

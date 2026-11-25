@@ -136,7 +136,7 @@ async def test_snapshot_still_serves_image_when_archiving_fails(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_history_reports_native_support_only_for_singapore():
-    ca.save_frame(CAM, b"a", "2026-10-04T00:00:00Z")
+    ca.save_frame(CAM, b"a", datetime.now(timezone.utc).isoformat())
 
     lta = await osint_api.cctv_history(cam=CAM, source="LTA 新加坡")
     assert lta["native_history"] is True and "回溯" in lta["native_note"]
@@ -150,7 +150,7 @@ async def test_history_reports_native_support_only_for_singapore():
 
 @pytest.mark.asyncio
 async def test_history_frame_serves_archive_and_refuses_unlisted_file():
-    ca.save_frame(CAM, b"archived", "2026-10-04T00:00:00Z")
+    ca.save_frame(CAM, b"archived", datetime.now(timezone.utc).isoformat())
     name = ca.list_frames(CAM)[0]["file"]
 
     resp = await osint_api.cctv_history_frame(cam=CAM, file=name, download=False)
@@ -232,6 +232,6 @@ async def test_history_upstream_rejects_bad_iso_time():
 
 @pytest.mark.asyncio
 async def test_clear_history_removes_archive():
-    ca.save_frame(CAM, b"a", "2026-10-04T00:00:00Z")
+    ca.save_frame(CAM, b"a", datetime.now(timezone.utc).isoformat())
     assert (await osint_api.cctv_history_clear(cam=CAM))["removed"] == 1
     assert ca.list_frames(CAM) == []

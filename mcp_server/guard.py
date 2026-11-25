@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import math
@@ -66,6 +67,12 @@ def guarded_tool(
 
             try:
                 ctx.quota.check_call(ctx.token_id)
+                if ctx.token is not None and not await asyncio.to_thread(
+                    ctx.tokens.authorize_call, ctx.token.id, group
+                ):
+                    return done(error_envelope(
+                        "not_authorized", "当前会话令牌不可用或未获工具组授权", retryable=False,
+                    ))
                 result = handler(*args, **kwargs)
                 envelope = await result if inspect.isawaitable(result) else result
                 return done(envelope)

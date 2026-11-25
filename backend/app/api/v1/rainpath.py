@@ -8,17 +8,21 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 from dataclasses import replace
 import time
 from collections import OrderedDict
-from typing import Awaitable, Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing
 
 import httpx
+from anyio import CancelScope
 from fastapi import APIRouter, Body, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.types import Send
 
 from app.api.v1._errors import client_error, upstream_error
 from app.services import rainpath as rp
@@ -32,7 +36,8 @@ router = APIRouter(prefix="/terrain", tags=["terrain"])
 
 _TILES: "OrderedDict[tuple[str,int,int,int], object]" = OrderedDict()  # (源, z,x,y) → ndarray | False
 _TILE_CAP = 400
-_CTX_CACHE: dict[str, tuple[float, dict]] = {}
+_CTX_CACHE: OrderedDict[tuple[bool, bytes], tuple[float, dict]] = OrderedDict()
+_CTX_CAP = 128
 CHUNK = 250
 TIME_BUDGET_S = 25
 
@@ -524,13 +529,17 @@ async def _hydrology(coords: list[list[float]], cum: list[float], sea: bool) -> 
 
 async def _run_context(coords: list[list[float]], emit: Emit | None = None, sea: bool = False) -> dict:
     """沿途水体（命名河流/溪/运河 + 命名湖/水库/池塘）与行政区。"""
+    # Cumulative distances use the full horizontal path, including unsampled vertices.
+    route = json.dumps([point[:2] for point in coords], separators=(",", ":"))
+    key = (sea, hashlib.sha256(route.encode()).digest())
+    hit = _CTX_CACHE.get(key)
+    if hit and time.time() - hit[0] < 3600:
+        _CTX_CACHE.move_to_end(key)
+        return hit[1]
+
     n = len(coords)
     idx = sorted({round(i * (n - 1) / 59) for i in range(60)}) if n > 60 else list(range(n))
     samples = [[coords[i][0], coords[i][1]] for i in idx]
-    key = f"{n}:{samples[0]}:{samples[-1]}:{int(sea)}"
-    hit = _CTX_CACHE.get(key)
-    if hit and time.time() - hit[0] < 3600:
-        return hit[1]
     poly = ",".join(f"{s[1]:.5f},{s[0]:.5f}" for s in samples)
     q = ('[out:json][timeout:40];('
          f'way["waterway"~"^(river|stream|canal)$"]["name"](around:150,{poly});'
@@ -593,6 +602,9 @@ async def _run_context(coords: list[list[float]], emit: Emit | None = None, sea:
     result["caveat"] = "水体按 120 m（湖库 60 m）内最近的命名要素推断；OSM 覆盖不全时会缺失或误配；大型湖泊(多边形关系)未纳入"
     if result["rivers"] or result["waters"] or result["admin"] or result["hydrology"]:
         _CTX_CACHE[key] = (time.time(), result)
+        _CTX_CACHE.move_to_end(key)
+        if len(_CTX_CACHE) > _CTX_CAP:
+            _CTX_CACHE.popitem(last=False)
     return result
 
 
@@ -606,6 +618,15 @@ def _line(obj: dict) -> bytes:
     return (json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
 
 
+class _RainPathStreamingResponse(StreamingResponse):
+    body_iterator: AsyncGenerator[bytes, None]
+
+    async def stream_response(self, send: Send) -> None:
+        # A disconnect can interrupt sending a chunk while the generator is suspended.
+        async with aclosing(self.body_iterator):
+            await super().stream_response(send)
+
+
 @router.get("/rain-path/stream")
 async def rain_path_stream(lon: float = Query(..., ge=-180, le=180), lat: float = Query(..., ge=-85, le=85),
                            z: int | None = Query(None, ge=10, le=13),
@@ -615,36 +636,40 @@ async def rain_path_stream(lon: float = Query(..., ge=-180, le=180), lat: float 
         q: asyncio.Queue = asyncio.Queue()
         emit = q.put_nowait
 
-        async def pump(coro: Awaitable[dict], kind: str):
-            """边跑任务边把队列里的进度事件吐出去，最后吐结果；结果以 (event, payload) 形式给出。"""
-            task = asyncio.ensure_future(coro)
+        async def progress(task: asyncio.Task[dict]) -> AsyncGenerator[dict, None]:
             while not task.done() or not q.empty():
                 try:
-                    yield ("event", await asyncio.wait_for(q.get(), timeout=0.2))
+                    yield await asyncio.wait_for(q.get(), timeout=0.2)
                 except asyncio.TimeoutError:
                     continue
-            yield ("done", {"type": kind, **task.result()})
 
         yield _line({"type": "progress", "stage": "dem", "text": "获取 DEM 高程瓦片"})
-        result: dict | None = None
+        task = asyncio.create_task(_run_trace(lon, lat, z, emit, dem))
         try:
-            async for tag, payload in pump(_run_trace(lon, lat, z, emit, dem), "result"):
-                yield _line(payload)
-                if tag == "done":
-                    result = payload
-        except TraceFailure as f:
-            yield _line({"type": "error", "error": str(f)})
-            return
-        except Exception as exc:  # noqa: BLE001
-            yield _line({"type": "error", "error": f"追踪失败: {exc!r}"})
-            return
-        if result:
             try:
-                async for _tag, payload in pump(_run_context(result["coords"], emit, result.get("stop") == "sea"), "context"):
+                async for payload in progress(task):
                     yield _line(payload)
+                result = task.result()
+                yield _line({"type": "result", **result})
+            except TraceFailure as f:
+                yield _line({"type": "error", "error": str(f)})
+                return
+            except Exception as exc:  # noqa: BLE001
+                yield _line({"type": "error", "error": f"追踪失败: {exc!r}"})
+                return
+            try:
+                task = asyncio.create_task(_run_context(result["coords"], emit, result.get("stop") == "sea"))
+                async for payload in progress(task):
+                    yield _line(payload)
+                yield _line({"type": "context", **task.result()})
             except Exception as exc:  # noqa: BLE001
                 yield _line({"type": "context", "rivers": [], "waters": [], "admin": [],
                              "notes": [f"沿途水体/行政区获取失败: {exc!r}"]})
+        finally:
+            if not task.done():
+                task.cancel()
+            with CancelScope(shield=True):
+                await asyncio.gather(task, return_exceptions=True)
 
-    return StreamingResponse(gen(), media_type="application/x-ndjson",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    return _RainPathStreamingResponse(gen(), media_type="application/x-ndjson",
+                                      headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

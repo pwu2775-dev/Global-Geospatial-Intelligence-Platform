@@ -6,6 +6,7 @@ API docs: https://open-meteo.com/en/docs
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -14,6 +15,7 @@ import httpx
 
 
 logger = logging.getLogger(__name__)
+_CITY_REQUEST_CONCURRENCY = 5
 
 # Major cities for global weather coverage
 DEFAULT_CITIES = [
@@ -174,7 +176,7 @@ class OpenMeteoClient:
                 response.raise_for_status()
                 data = response.json()
                 break
-            except httpx.HTTPError as e:
+            except (httpx.HTTPError, ValueError) as e:
                 last_err = e
                 logger.warning("Open-Meteo forecast attempt %d failed: %s", attempt + 1, e)
         if data is None:
@@ -242,13 +244,15 @@ class OpenMeteoClient:
         if cities is None:
             cities = DEFAULT_CITIES
 
-        results: list[WeatherData] = []
-        for name, cc, lat, lon in cities:
-            data = await self.get_forecast(
-                lat=lat, lon=lon, city_name=name, country_code=cc
-            )
-            if data is not None:
-                results.append(data)
+        slots = asyncio.Semaphore(_CITY_REQUEST_CONCURRENCY)
+
+        async def fetch_city(name: str, cc: str, lat: float, lon: float) -> WeatherData | None:
+            async with slots:
+                return await self.get_forecast(lat=lat, lon=lon, city_name=name, country_code=cc)
+
+        async with asyncio.TaskGroup() as group:
+            pending = [group.create_task(fetch_city(*city)) for city in cities]
+        results = [weather for task in pending if (weather := task.result()) is not None]
 
         logger.info(
             "Fetched weather for %d/%d cities", len(results), len(cities)

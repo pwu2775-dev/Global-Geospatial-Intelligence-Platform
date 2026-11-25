@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 _MAXLEN = 180          # points kept per aircraft (~45 min at 15s)
 _STALE = 3600          # drop tracks not seen for 1h
 _MIN_MOVE = 0.0015     # deg; ignore jitter
+_STATIONARY_SAMPLE_INTERVAL = 15  # seconds between replay samples without horizontal movement
 
 
 class AircraftTrackRecorder:
@@ -135,11 +136,15 @@ class AircraftTrackRecorder:
                 self._tracks[key] = dq
             observed_ts = observed.timestamp()
             last = dq[-1] if dq else None
-            if last is not None and observed_ts <= last[3]:
-                continue
-            if last is None or abs(last[0] - lon) + abs(last[1] - lat) > _MIN_MOVE:
-                callsign = (p.callsign or "").strip() or None
-                dq.append([lon, lat, p.altitude or 0, observed_ts, p.heading, callsign, p.velocity])
+            if last is not None:
+                elapsed = observed_ts - last[3]
+                if elapsed <= 0:
+                    continue
+                movement = abs(last[0] - lon) + abs(last[1] - lat)
+                if elapsed < _STATIONARY_SAMPLE_INTERVAL and movement <= _MIN_MOVE:
+                    continue
+            callsign = (p.callsign or "").strip() or None
+            dq.append([lon, lat, p.altitude or 0, observed_ts, p.heading, callsign, p.velocity])
         if newest is not None:
             self._watermark = newest
         # prune stale

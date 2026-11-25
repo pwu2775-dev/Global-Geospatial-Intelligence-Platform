@@ -18,7 +18,7 @@ from mcp_server.backend_client import BackendClient
 from mcp_server.config import MCPSettings
 from mcp_server.context import CatalogCache, ToolContext
 from mcp_server.quota import QuotaConfig, QuotaGuard
-from mcp_server.tokens import TokenRecord, TokenStore
+from mcp_server.tokens import TokenStore
 from mcp_server.tools.presentation import register
 
 
@@ -49,15 +49,7 @@ def _context(
         tokens=TokenStore(settings.token_store_path),
     )
     if token_groups is not None:
-        context.token = TokenRecord(
-            id="presentation-test-token",
-            name="呈现测试",
-            groups=token_groups,
-            created_at=0.0,
-            last_used_at=None,
-            revoked=False,
-            preview="ggip_mcp_x••••yz",
-        )
+        _, context.token = context.tokens.mint("呈现测试", token_groups)
     return context
 
 
@@ -182,6 +174,7 @@ async def test_export_region_writes_elevation_ascii_grid(tmp_path: Path) -> None
     async def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/osint/elevation-grid")
         assert request.url.params["bbox"] == "100,20,101,21"
+        assert request.extensions["timeout"]["read"] == MCPSettings().slow_timeout_s
         return httpx.Response(200, json=_elevation_rows())
 
     result = await _call(
@@ -230,10 +223,13 @@ async def test_export_region_writes_geojson_and_kml_and_uses_overpass_order(
 
 @pytest.mark.asyncio
 async def test_export_region_marks_byte_cap_truncation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """文本直出若超过上限，调用方必须得到明确的不完整事实。"""
+    """达到大小上限时省略装不下的文件，已经返回的文件仍能打开。"""
     import mcp_server.tools.presentation as presentation
 
-    monkeypatch.setattr(presentation, "MAX_EXPORT_BYTES", 32)
+    # The KML fits on its own, while the larger GeoJSON exceeds this budget.
+    kml = presentation.geojson_to_kml(_features(), "路网")
+    budget = len(kml.encode("utf-8"))
+    monkeypatch.setattr(presentation, "MAX_EXPORT_BYTES", budget)
 
     async def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=_features())
@@ -247,7 +243,7 @@ async def test_export_region_marks_byte_cap_truncation(tmp_path: Path, monkeypat
     assert result["ok"] is True
     assert result["meta"]["truncated"] is True
     assert result["meta"]["truncation_reason"] == "byte_cap"
-    assert sum(item["bytes"] for item in result["data"]["files"]) <= 32
+    assert result["data"]["files"] == [{"name": "roads.kml", "content": kml, "bytes": budget}]
 
 
 @pytest.mark.asyncio

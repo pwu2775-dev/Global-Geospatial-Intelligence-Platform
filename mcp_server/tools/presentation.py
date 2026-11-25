@@ -172,24 +172,18 @@ def _response_error(message: str, *, bbox: list[float]) -> dict[str, Any]:
 
 
 def _bounded_files(raw_files: Sequence[tuple[str, str]]) -> tuple[list[dict[str, Any]], bool]:
-    """按 UTF-8 字节限额截断，中文不能按字符数切，否则会超出 MCP 传输预算。"""
+    """按 UTF-8 字节限额保留完整文件，避免生成无法解析的文本附件。"""
     files: list[dict[str, Any]] = []
     used = 0
     truncated = False
     for name, content in raw_files:
         encoded = content.encode("utf-8")
-        remaining = MAX_EXPORT_BYTES - used
-        if remaining <= 0:
+        size = len(encoded)
+        if size > MAX_EXPORT_BYTES - used:
             truncated = True
-            break
-        if len(encoded) > remaining:
-            content = encoded[:remaining].decode("utf-8", errors="ignore")
-            encoded = content.encode("utf-8")
-            truncated = True
-        files.append({"name": name, "content": content, "bytes": len(encoded)})
-        used += len(encoded)
-        if truncated:
-            break
+            continue
+        files.append({"name": name, "content": content, "bytes": size})
+        used += size
     return files, truncated
 
 
@@ -214,6 +208,7 @@ async def _export_region(
                 "cols": dimensions["cols"],
                 "rows": dimensions["rows"],
             },
+            timeout_s=ctx.settings.slow_timeout_s,
         )
         statuses.append(response.status)
         if not isinstance(response.data, Mapping) or not isinstance(response.data.get("rows"), list):
@@ -246,7 +241,7 @@ async def _export_region(
             warnings.append("OSM 行政区划 relation 被后端拍平成散落 LineString，不是闭合面。")
     files, truncated = _bounded_files(raw_files)
     if truncated:
-        warnings.append(f"导出文本超过 {MAX_EXPORT_BYTES} 字节上限，已截断；缺失内容不可视为无数据。")
+        warnings.append(f"导出文本超过 {MAX_EXPORT_BYTES} 字节上限，已省略超出预算的文件。")
     return ok_envelope(
         {"format": "files", "files": files},
         Meta(

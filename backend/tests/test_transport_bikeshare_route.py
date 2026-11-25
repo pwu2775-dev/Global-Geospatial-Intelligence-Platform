@@ -90,3 +90,31 @@ async def test_stations_route_single_flight(monkeypatch):
     ])
     assert calls == 1
     assert all(r["features"] for r in results)
+
+
+@pytest.mark.parametrize("first_request_fails", [False, True])
+async def test_stations_route_refreshes_after_expiry_or_failure(monkeypatch, first_request_fails):
+    calls = 0
+
+    async def fetch(_path):
+        nonlocal calls
+        calls += 1
+        if first_request_fails and calls == 1:
+            raise httpx.ConnectError("CityBikes unavailable")
+        payload = sample_station_detail()
+        payload["network"]["stations"][0]["free_bikes"] = calls
+        return payload
+
+    monkeypatch.setattr(transport, "_fetch_citybikes", fetch)
+    network = "abu-dhabi-careem-bike"
+    first = await bikeshare_stations(network=network)
+    if first_request_fails:
+        assert first.status_code == 502
+    else:
+        assert first["features"][0]["properties"]["free_bikes"] == 1
+        transport._cache[f"tr:bike:stations:{network}"] = (0, first)
+
+    second = await bikeshare_stations(network=network)
+
+    assert calls == 2
+    assert second["features"][0]["properties"]["free_bikes"] == 2

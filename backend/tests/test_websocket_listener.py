@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -23,15 +25,18 @@ class _FailingThenWorkingPubSub:
         self._failures = failures
         self._message = message
         self.subscribe_attempts = 0
-        self.unsubscribed = 0
+        self.closed = 0
 
     async def subscribe(self, channel: str) -> None:
         self.subscribe_attempts += 1
         if self.subscribe_attempts <= self._failures:
             raise ConnectionError("Redis 未连接")
 
-    async def unsubscribe(self, channel: str) -> None:
-        self.unsubscribed += 1
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        self.closed += 1
 
     async def listen(self):
         yield self._message
@@ -66,6 +71,7 @@ async def test_listener_reconnects_after_initial_subscribe_failure(monkeypatch: 
 
     assert pubsub.subscribe_attempts >= 3, "订阅失败后必须重试，而不是任务直接结束"
     assert broadcast == [("mcp:focus", '{"hello":"world"}')]
+    assert pubsub.closed == pubsub.subscribe_attempts
 
 
 async def test_listener_stops_promptly_on_cancel(monkeypatch: pytest.MonkeyPatch):
@@ -84,3 +90,62 @@ async def test_listener_stops_promptly_on_cancel(monkeypatch: pytest.MonkeyPatch
 
     await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=2.0)
     assert task.done()
+
+
+async def test_broadcast_survives_connections_changing_during_send():
+    manager = ws.ConnectionManager()
+    sending = asyncio.Event()
+    release = asyncio.Event()
+    received = asyncio.Event()
+
+    class SlowSocket:
+        async def send_text(self, message):
+            sending.set()
+            await release.wait()
+
+    class FastSocket:
+        async def send_text(self, message):
+            received.set()
+
+    slow, fast = SlowSocket(), FastSocket()
+    manager._connections["test"] = {slow, fast}
+    broadcast = asyncio.create_task(manager.broadcast("test", "update"))
+    try:
+        await asyncio.wait_for(sending.wait(), timeout=1)
+        manager.disconnect("test", slow)
+        await asyncio.wait_for(received.wait(), timeout=0.2)
+    finally:
+        release.set()
+        await broadcast
+    assert manager._connections["test"] == {fast}
+
+
+async def test_lifespan_starts_and_stops_listeners_even_without_redis(monkeypatch):
+    from app import main
+
+    stopped = []
+
+    async def listener(channel):
+        try:
+            await asyncio.Future()
+        finally:
+            stopped.append(channel)
+
+    listen = AsyncMock(side_effect=listener)
+    ping = AsyncMock(side_effect=ConnectionError)
+    monkeypatch.setattr(ws, "redis_listener", listen)
+    monkeypatch.setattr(ws.redis_client, "ping", ping)
+    for service in (main.ais_service, main.track_recorder):
+        monkeypatch.setattr(service, "start", lambda: None)
+        monkeypatch.setattr(service, "stop", AsyncMock())
+    monkeypatch.setattr(main.lightning_service, "stop", AsyncMock())
+    monkeypatch.setattr(main, "close_redis", AsyncMock())
+    monkeypatch.setattr(main, "engine", SimpleNamespace(dispose=AsyncMock()))
+
+    async with main.lifespan(main.app):
+        await asyncio.sleep(0)
+        assert listen.await_count == 4
+
+    assert not ws._listener_tasks
+    assert len(stopped) == 4
+    main.close_redis.assert_awaited_once()

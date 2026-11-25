@@ -141,7 +141,12 @@ def save_frame(cam_key: str, data: bytes, taken_at: str, origin: str = "archive"
     name = _frame_name(taken_at)
     # 同一秒内重复抓取会撞名，加短哈希后缀避免覆盖
     if (directory / name).exists():
-        name = name.replace(".jpg", f"-{digest[:6]}.jpg")
+        stem = f"{name.removesuffix('.jpg')}-{digest[:6]}"
+        name = f"{stem}.jpg"
+        suffix = 2
+        while (directory / name).exists():
+            name = f"{stem}-{suffix}.jpg"
+            suffix += 1
     (directory / name).write_bytes(data)
 
     frame = {"t": taken_at, "file": name, "bytes": len(data), "sha1": digest, "origin": origin}
@@ -201,12 +206,11 @@ def enforce_retention(now: datetime | None = None) -> dict[str, Any]:
         if len(keep) != len(frames):
             _drop_frames(cam_key, frames, keep)
 
-    dropped_bytes = 0
-    if _total_bytes() > MAX_TOTAL_BYTES:
-        dropped_bytes = _enforce_total_bytes()
+    total = _total_bytes()
+    dropped_bytes = _enforce_total_bytes(total) if total > MAX_TOTAL_BYTES else 0
 
     return {"dropped_age": dropped_age, "dropped_count": dropped_count,
-            "dropped_bytes": dropped_bytes, "total_bytes": _total_bytes()}
+            "dropped_bytes": dropped_bytes, "total_bytes": total - dropped_bytes}
 
 
 def _total_bytes() -> int:
@@ -227,29 +231,34 @@ def _total_bytes() -> int:
     return total
 
 
-def _enforce_total_bytes() -> int:
+def _enforce_total_bytes(total: int) -> int:
     """全局超限时按"最旧优先"整体淘汰，直到降回上限以下。"""
-    entries: list[tuple[str, dict[str, Any]]] = []
-    for cam_key in list_cameras():
-        for frame in read_index(cam_key):
-            entries.append((cam_key, frame))
+    frames_by_camera = {cam_key: read_index(cam_key) for cam_key in list_cameras()}
+    entries = [(cam_key, frame) for cam_key, frames in frames_by_camera.items() for frame in frames]
     # ISO 时间字符串可直接按字典序排序；解析不了的排最前（最先被淘汰）
     entries.sort(key=lambda kv: str(kv[1].get("t", "")))
 
-    total = _total_bytes()
     dropped = 0
+    removed_by_camera: dict[str, set[str]] = {}
     for cam_key, frame in entries:
-        if total <= MAX_TOTAL_BYTES:
+        if total - dropped <= MAX_TOTAL_BYTES:
             break
-        size = int(frame.get("bytes") or 0)
+        name = str(frame.get("file"))
+        path = camera_dir(cam_key) / name
         try:
-            (camera_dir(cam_key) / str(frame.get("file"))).unlink(missing_ok=True)
+            size = path.stat().st_size
+            path.unlink()
+        except FileNotFoundError:
+            size = 0
         except OSError:
             continue
-        frames = [f for f in read_index(cam_key) if f is not frame]
-        _write_index(cam_key, frames)
-        total -= size
+        removed_by_camera.setdefault(cam_key, set()).add(name)
         dropped += size
+
+    for cam_key, removed in removed_by_camera.items():
+        _write_index(cam_key, [
+            frame for frame in frames_by_camera[cam_key] if str(frame.get("file")) not in removed
+        ])
     return dropped
 
 
