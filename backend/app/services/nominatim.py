@@ -30,6 +30,8 @@ class GeocodingResult:
     address: dict
     bbox: list[float] | None = None
     hazard_tags: dict[str, str] | None = None
+    # OpenHistoricalMap 要素的有效期（start_date/end_date 原文拼接），仅历史检索返回。
+    period: str | None = None
 
 
 class NominatimClient:
@@ -37,8 +39,10 @@ class NominatimClient:
 
     BASE_URL = "https://nominatim.openstreetmap.org"
 
-    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(self, client: httpx.AsyncClient | None = None, base_url: str | None = None) -> None:
         self._client = client
+        if base_url:
+            self.BASE_URL = base_url
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -131,6 +135,9 @@ class NominatimClient:
                     for key in ("hazard", "damage:event", "damage:type", "damage:date")
                     if isinstance(extra, dict) and extra.get(key) not in (None, "")
                 } or None
+                start = str(extra.get("start_date", "")) if isinstance(extra, dict) else ""
+                end = str(extra.get("end_date", "")) if isinstance(extra, dict) else ""
+                period = f"{start or '?'} – {end or '?'}" if (start or end) else None
                 results.append(
                     GeocodingResult(
                         display_name=item.get("display_name", ""),
@@ -143,6 +150,7 @@ class NominatimClient:
                         address=item.get("address", {}),
                         bbox=bbox,
                         hazard_tags=hazard_tags,
+                        period=period,
                     )
                 )
             return results
@@ -208,3 +216,6 @@ class NominatimClient:
 
 # Module-level singleton
 nominatim_client = NominatimClient()
+
+# OpenHistoricalMap 自己部署的 Nominatim：同一套接口，数据是带有效期的历史要素（城市、行政区、道路等）。
+ohm_nominatim_client = NominatimClient(base_url="https://nominatim.openhistoricalmap.org")

@@ -24,7 +24,7 @@ from app.schemas.geo import (
     ReverseGeocodeResult,
 )
 from app.services.geo_service import GeoService
-from app.services.nominatim import nominatim_client
+from app.services.nominatim import nominatim_client, ohm_nominatim_client
 from app.services import geosearch
 
 router = APIRouter(prefix="/places", tags=["places"])
@@ -460,6 +460,37 @@ async def search_places(
             bbox=r.bbox,
             is_disaster=bool(r.hazard_tags),
             hazard_tags=r.hazard_tags,
+        )
+        for r in results
+    ]
+
+
+@router.get("/search-historical", response_model=list[PlaceSearchResult])
+async def search_historical(
+    q: str = Query(min_length=1, description="历史地名，如 Constantinople、长安"),
+    limit: int = Query(default=10, ge=1, le=30),
+    language: str = Query(default="en", description="Accept-Language 链"),
+    viewbox: str | None = Query(None, description="min_lon,min_lat,max_lon,max_lat"),
+    bounded: bool = Query(False, description="硬限定到 viewbox"),
+):
+    """历史空间检索：查 OpenHistoricalMap 的 Nominatim。结果带有效期 period（start_date – end_date），
+    前端据此把地图年份跳到该要素存在的年代。"""
+    box: tuple[float, float, float, float] | None = None
+    if viewbox:
+        parts = viewbox.split(",")
+        if len(parts) == 4:
+            try:
+                box = tuple(float(p) for p in parts)  # type: ignore[assignment]
+            except ValueError:
+                box = None
+    results = await ohm_nominatim_client.search(
+        q, limit=limit, language=language, viewbox=box, bounded=bounded and box is not None
+    )
+    return [
+        PlaceSearchResult(
+            display_name=r.display_name, lat=r.lat, lon=r.lon,
+            category=f"{r.category}/{r.type}" if r.category and r.type else None,
+            place_type=r.type, importance=r.importance, bbox=r.bbox, period=r.period,
         )
         for r in results
     ]

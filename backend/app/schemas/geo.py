@@ -37,6 +37,8 @@ class PlaceSearchResult(BaseModel):
     bbox: Optional[list[float]] = None
     is_disaster: bool = False
     hazard_tags: Optional[dict[str, str]] = None
+    # 历史检索：要素有效期（如 "1204 – 1261"），其余检索为 None。
+    period: Optional[str] = None
 
 
 class ReverseGeocodeResult(BaseModel):

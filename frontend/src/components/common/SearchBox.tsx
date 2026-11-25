@@ -1,7 +1,7 @@
 /** 地点搜索框——支持坐标直接定位、当前视图内检索、多语言结果、键盘导航。 */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { searchPlaces, searchPlacesAll } from "../../api/map";
+import { searchHistoricalPlaces, searchPlaces, searchPlacesAll } from "../../api/map";
 import type { SearchAllResult } from "../../types";
 import { useMapStore } from "../../store/mapStore";
 import { useMap } from "../MapView/MapView";
@@ -9,6 +9,7 @@ import { parseCoordinateQuery, type ParsedCoordinate } from "../../utils/coordin
 import { preferredSearchLanguages } from "../../utils/searchLanguage";
 import { resultTypeLabel, highlightMatches } from "../../utils/searchResultFormat";
 import type { PlaceSearchResult } from "../../types";
+import { OHM_BASEMAP_ID, yearFromOhmDate } from "../../utils/openHistoricalMap";
 
 /** bbox 跨度小于此值（约 2.2 km）时按 POI 处理，飞过去而不是拉伸镜头去适配它。 */
 const TRIVIAL_BBOX_SPAN_DEG = 0.02;
@@ -19,6 +20,7 @@ const SOURCE_OPTIONS = [
   { id: "photon", label: "Photon (OSM)" },
   { id: "geonames", label: "GeoNames" },
   { id: "opencage", label: "OpenCage" },
+  { id: "ohm", label: "OpenHistoricalMap（历史）" },
 ] as const;
 
 type SourceId = (typeof SOURCE_OPTIONS)[number]["id"];
@@ -109,6 +111,10 @@ export default function SearchBox() {
             hazard_tags: r.hazard_tags,
             source: r.source,
           }));
+        } else if (searchSource === "ohm") {
+          places = (await searchHistoricalPlaces(trimmed, {
+            limit: 8, signal: controller.signal, language: preferredSearchLanguages(), viewbox, bounded: scopeToView,
+          })).map((p) => ({ ...p, source: "ohm" }));
         } else {
           places = await searchPlaces(trimmed, {
             limit: 8,
@@ -182,6 +188,14 @@ export default function SearchBox() {
     // 结果分布在一堆同名的底图城市标签里，飞过去/拉伸镜头之后如果什么都不画，
     // 用户根本认不出真正命中的是哪个点——地图上必须留一个我们自己画的标记。
     setSearchMarker({ lat: place.lat, lon: place.lon, label: place.display_name });
+    // 历史检索结果：切到 OpenHistoricalMap 底图，并把年份跳到该要素存在的年代（取有效期起点，缺失则取终点）。
+    if (place.source === "ohm") {
+      const [start, end] = (place.period ?? "").split("–");
+      const year = yearFromOhmDate(start) ?? yearFromOhmDate(end);
+      const store = useMapStore.getState();
+      if (year) store.setHistoricalMapYear(year);
+      store.setActiveBasemap(OHM_BASEMAP_ID);
+    }
     setQuery(place.display_name);
     setIsOpen(false);
   };
@@ -337,6 +351,7 @@ export default function SearchBox() {
                       {place.source}
                     </span>
                   )}
+                  {place.period && <span style={{ marginLeft: 6, color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>存续 {place.period}</span>}
                   {place.is_disaster && <span style={{ marginLeft: 6, color: "var(--high)", border: "1px solid #9b4b32", padding: "1px 3px" }}>灾害标注</span>}
                 </div>
               </button>

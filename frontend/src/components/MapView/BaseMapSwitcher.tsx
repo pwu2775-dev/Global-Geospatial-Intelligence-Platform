@@ -7,6 +7,7 @@ import { useMapStore } from "../../store/mapStore";
 import { useWaybackReleases } from "../../hooks/useWaybackReleases";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import { OHM_BASEMAP_ID } from "../../utils/openHistoricalMap";
+import HistoricalYearControl from "./HistoricalYearControl";
 
 const HAS_MAPTILER_KEY = hasAnyMaptilerKey();
 
@@ -183,26 +184,10 @@ export default function BaseMapSwitcher() {
             )}
             <a href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>来源：{bm.source}</a>
             {active && bm.id === "esri-wayback" && <WaybackReleasePicker />}
-            {active && bm.id === OHM_BASEMAP_ID && <HistoricalYearPicker />}
+            {active && bm.id === OHM_BASEMAP_ID && <HistoricalYearControl />}
           </div>
         );
       })}
     </div>
-  );
-}
-
-function HistoricalYearPicker() {
-  const year = useMapStore((s) => s.historicalMapYear);
-  return (
-    <form style={{ display: "flex", alignItems: "center", gap: 6, margin: "4px 9px 10px", fontSize: 11 }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        useMapStore.getState().setHistoricalMapYear(Number(data.get("year")));
-      }}>
-      <label>历史年份（公元） <input key={year} name="year" type="number" min={1} max={9999} step={1} required defaultValue={year}
-        style={{ width: 68, background: "var(--bg-1)", color: "var(--text-1)", border: "1px solid var(--border-2)" }} /></label>
-      <button type="submit" className="btn">应用</button>
-    </form>
   );
 }

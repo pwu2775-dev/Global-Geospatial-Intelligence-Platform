@@ -121,3 +121,19 @@ async def test_search_response_keeps_non_disaster_result_compatible(search_clien
     body = (await search_client.get("/api/v1/places/search", params={"q": "beijing"})).json()[0]
     assert body["is_disaster"] is False
     assert body["hazard_tags"] is None
+
+
+@pytest.mark.asyncio
+async def test_search_historical_uses_ohm_client_and_returns_period(search_client, monkeypatch):
+    from app.services.nominatim import ohm_nominatim_client
+
+    async def fake_search(query, limit=10, language="en", viewbox=None, bounded=False):
+        return [GeocodingResult(display_name="Constantinople", lat=41.0, lon=28.98, category="place", type="city",
+                                importance=0.2, osm_id=1, address={}, period="0330 – 1929")]
+
+    monkeypatch.setattr(ohm_nominatim_client, "search", fake_search)
+    resp = await search_client.get("/api/v1/places/search-historical", params={"q": "Constantinople"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body[0]["period"] == "0330 – 1929"
+    assert body[0]["place_type"] == "city"

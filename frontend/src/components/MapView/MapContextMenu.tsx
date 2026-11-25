@@ -35,6 +35,7 @@ import { useUtilityStore } from "../../store/utilityStore";
 import { useAsteroidStore } from "../../store/asteroidStore";
 import { useRainPathStore } from "../../store/rainPathStore";
 import CoordCopyList from "./CoordCopyList";
+import { ohmWebUrl } from "../../utils/openHistoricalMap";
 import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
 import { subscribeContextMenu } from "../../utils/contextMenuBus";
 import { useAppearanceStore } from "../../store/appearanceStore";
@@ -84,6 +85,7 @@ const EXTERNAL_MAPS: { name: string; icon: string; url: (lon: number, lat: numbe
   { name: "Apple 地图", icon: "apple-maps.png", url: (lon, lat) => `https://maps.apple.com/frame?center=${lat},${lon}` },
   { name: "Google Earth", icon: "google-earth.ico", url: (lon, lat) => `https://earth.google.com/web/search/${lat},${lon}` },
   { name: "OpenStreetMap", icon: "openstreetmap.svg", url: (lon, lat) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}` },
+  { name: "OpenHistoricalMap", icon: "openhistoricalmap.svg", url: (lon, lat) => ohmWebUrl(lon, lat, useMapStore.getState().historicalMapYear, 12) },
   { name: "Yandex 地图", icon: "yandex-maps.svg", url: (lon, lat) => `https://yandex.com/maps/?ll=${lon}%2C${lat}&z=16` },
 ];
 

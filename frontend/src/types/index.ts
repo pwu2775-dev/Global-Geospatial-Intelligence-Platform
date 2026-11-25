@@ -307,6 +307,8 @@ export interface PlaceSearchResult {
   hazard_tags: Record<string, string> | null;
   /** 多源聚合搜索结果来源：nominatim / photon / geonames / opencage。仅 search-all 返回。 */
   source?: string;
+  /** 历史检索（OpenHistoricalMap）：要素有效期，如 "0330 – 1929"。 */
+  period?: string | null;
 }
 
 /** 多源聚合搜索里的单条结果（后端 '/places/search-all' 返回的形状）。 */

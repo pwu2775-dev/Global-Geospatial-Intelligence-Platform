@@ -18,6 +18,19 @@ export async function fetchMapStyles(): Promise<MapStylesResponse> {
   return response.data;
 }
 
+/** 历史空间检索（OpenHistoricalMap）：结果带 period 有效期。 */
+export async function searchHistoricalPlaces(
+  query: string,
+  opts: Omit<SearchPlacesOptions, "sources"> = {},
+): Promise<PlaceSearchResult[]> {
+  const { limit = 10, signal, language, viewbox, bounded } = opts;
+  const response = await apiClient.get<PlaceSearchResult[]>("/places/search-historical", {
+    params: { q: query, limit, language, viewbox: viewbox?.join(","), bounded: bounded && viewbox ? true : undefined },
+    signal,
+  });
+  return response.data;
+}
+
 export interface SearchPlacesOptions {
   limit?: number;
   signal?: AbortSignal;
