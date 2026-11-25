@@ -141,6 +141,10 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
     const tSX = new Float32Array(spec.max * L).fill(NaN);
     const tSY = new Float32Array(spec.max * L).fill(NaN);
     const tEpoch = new Uint32Array(spec.max * L);
+    // 缓存对应的是哪一次写入：环形槽位被新轨迹点覆盖后，旧点的屏幕坐标必须作废。
+    // 只比较相机纪元会让「相机没动 + 槽位被新点复用」时，新点沿用旧点的屏幕位置——
+    // 轨迹就会和真实位置接成一条条横穿画面、反复闪烁的长直线。
+    const tVerCached = new Uint32Array(spec.max * L);
     let camEpoch = 1;
     let fullReproject = true;
     const onMove = () => { camEpoch++; };
@@ -191,14 +195,14 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
           const idx = (st.tHead[i] - cnt + k + L * 2) % L;
           let sx: number, sy: number;
           const slot = base + idx;
-          if (tEpoch[slot] === camEpoch && Number.isFinite(tSX[slot])) {
+          if (tEpoch[slot] === camEpoch && tVerCached[slot] === st.tVer[slot] && Number.isFinite(tSX[slot])) {
             sx = tSX[slot]; sy = tSY[slot];      // 相机未变：缓存命中，零成本
           } else if (reprojBudget > 0) {
             reprojBudget--;
             try {
               const p = project(st.tLon[slot], st.tLat[slot]);
               sx = p.x; sy = p.y;
-              tSX[slot] = sx; tSY[slot] = sy; tEpoch[slot] = camEpoch;
+              tSX[slot] = sx; tSY[slot] = sy; tEpoch[slot] = camEpoch; tVerCached[slot] = st.tVer[slot];
             } catch { prevX = NaN; continue; }
           } else {
             // 预算用尽：跳过最旧的淡尾段（alphaOf 下透明度最低，运动中临时缩短最不显眼；

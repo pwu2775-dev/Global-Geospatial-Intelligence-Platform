@@ -55,6 +55,17 @@ describe("createParticleSim", () => {
     let s = 0; for (let i = 0; i < n; i++) s += sim.state.pLon[i]; return s / n;
   };
 
+  it("彗尾槽位每次被新点覆盖都会换新的写入序号（供屏幕坐标缓存判断是否作废）", () => {
+    const sim = createParticleSim(opts({ trailLen: 4 }));
+    sim.setGrid(constGrid(0.0001, 0));
+    const slot = 0;
+    const seen = new Set<number>();
+    for (let i = 0; i < 12; i++) { sim.step(1, 1); seen.add(sim.state.tVer[slot]); }
+    // trailLen=4 的环形缓冲在 12 步里把同一个槽位覆盖了 3 次，每次序号都不同
+    expect(seen.size).toBeGreaterThanOrEqual(3);
+    expect(seen.has(0)).toBe(false);
+  });
+
   it("位移只取决于流逝的总时间，与每次调用切成多少帧无关（60Hz 和 144Hz 速度一致）", () => {
     const g = constGrid(1, 0);
     const a = createParticleSim(opts()); a.setGrid(g);

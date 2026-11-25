@@ -72,7 +72,10 @@ export function createParticleSim(o: SimOptions) {
     age: new Float32Array(max), mag: new Float32Array(max),
     tLon: new Float64Array(max * trailLen), tLat: new Float64Array(max * trailLen),
     tCnt: new Int16Array(max), tHead: new Int16Array(max),
+    /** 每个彗尾槽位的写入序号：槽位被新点覆盖就换一个新号，供外部判断「缓存的屏幕坐标是否还对应这个点」。 */
+    tVer: new Uint32Array(max * trailLen),
   };
+  let writeSeq = 0;
   let grid: FieldGrid | null = null;
   let acc = 0;
 
@@ -103,6 +106,7 @@ export function createParticleSim(o: SimOptions) {
         const base = i * trailLen;
         state.tLon[base + state.tHead[i]] = lon;
         state.tLat[base + state.tHead[i]] = lat;
+        state.tVer[base + state.tHead[i]] = ++writeSeq >>> 0;
         state.tHead[i] = (state.tHead[i] + 1) % trailLen;
         if (state.tCnt[i] < trailLen) state.tCnt[i]++;
       }
