@@ -17,6 +17,7 @@ import { useCyclones } from "../../hooks/useCyclones";
 import { useAircraftReplay } from "../../hooks/useAircraftReplay";
 import { useShipReplay } from "../../hooks/useShipReplay";
 import ReplayTimeline from "./ReplayTimeline";
+import LayerLoadBanner from "./LayerLoadBanner";
 import SolarHost from "../Space/SolarHost";
 import LaunchAnalyticsHost from "../Space/LaunchAnalyticsHost";
 import AstroHost from "../Space/AstroHost";
@@ -282,6 +283,7 @@ export default function MapWorkspace() {
         <ScaleBar />
         <StatusBar />
         <ReplayTimeline />
+        <LayerLoadBanner />
       </div>
     </MapContext.Provider>
   );
