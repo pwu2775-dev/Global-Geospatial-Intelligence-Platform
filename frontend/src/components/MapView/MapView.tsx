@@ -24,6 +24,7 @@ import { installMapDragNavigation } from "../../utils/mapDragNavigation";
 import { GLOBAL_SATELLITE_ID, globalSatelliteStyle } from "../../utils/globalSatellite";
 import { RASTER_TILE_CONFIGS, basemapOverlayParts } from "../../utils/basemapTiles";
 import { installGestureCoalescing } from "../../utils/cameraGesture";
+import HistoricalTimeline from "./HistoricalTimeline";
 import { filterHistoricalStyle, OHM_BASEMAP_ID, OHM_STYLE_URL, OHM_SOURCE_URL, setHistoricalYear } from "../../utils/openHistoricalMap";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
@@ -654,6 +655,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
 
   return <>
     <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+    <HistoricalTimeline />
     {activeBasemapId === OHM_BASEMAP_ID && <a href={OHM_SOURCE_URL} target="_blank" rel="noopener noreferrer"
       style={{ position: "absolute", right: 36, bottom: 5, zIndex: 1, padding: "2px 5px", fontSize: 10, color: "var(--text-2)", background: "var(--bg-1)" }}>
       © OpenHistoricalMap 贡献者
