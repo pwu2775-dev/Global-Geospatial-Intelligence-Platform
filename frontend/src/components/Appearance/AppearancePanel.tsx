@@ -11,6 +11,7 @@ import {
 import { useMapStore } from "../../store/mapStore";
 import { useStreetviewStore } from "../../store/streetviewStore";
 import { accentAdjusted, themeAccent } from "../../utils/themeContrast";
+import SettingsTransfer from "./SettingsTransfer";
 
 const SOLAR_BLOOM_KEY = "ggip-solar-bloom";
 const readSolarBloom = (): boolean => {
@@ -303,6 +304,10 @@ export default function AppearancePanel() {
         border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", marginBottom: showBackup ? 8 : 16,
       }}>{showBackup ? "▾" : "▸"} 导出 / 导入外观配置（换电脑或浏览器时一键带走）</button>
       {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle }, extra)} onApply={applyConfig} />}
+
+      {/* 全部设置迁移 */}
+      <div className="section-label">全部设置导出 / 导入</div>
+      <SettingsTransfer />
 
       {/* 恢复默认 */}
       <button onClick={resetAll} disabled={isDefault} style={{
