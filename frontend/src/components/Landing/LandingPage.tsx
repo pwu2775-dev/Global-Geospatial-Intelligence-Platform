@@ -321,28 +321,6 @@ const FEATURES: { icon: string; title: string; desc: string }[] = [
   { icon: "energy", title: "能源与资源", desc: "电网负荷 · 油气燃料与进口 · 全球能源结构 · WRI 电厂清单 · 太阳能与风能资源评估" },
 ];
 
-/**
- * 影像左缘的渐进模糊层。
- *
- * 关键在于「叠加」而不是「并排」：backdrop-filter 模糊的是它下方**已合成**的
- * 结果，所以这些层从上到下依次加深，有效模糊沿 x 轴连续累积（σ 总 = √Σσᵢ²），
- * 左缘约 30px、到 40% 处归零。
- *
- * 并排切条（无论切多细、是否加透明度羽化）都做不到：每条只对原始画面采样，
- * 边界处是「blur(a) 的画面」与「blur(b) 的画面」在做溶解，高对比处必然留下
- * 重影接缝——这正是之前反复出现竖线的原因。
- *
- * from/to 为占影像宽度的百分比：from 之前保持满强度，到 to 处淡出为零。
- */
-const FILM_BLUR_LAYERS = [
-  { blur: 1, from: 26, to: 40 },
-  { blur: 2, from: 21, to: 34 },
-  { blur: 4, from: 16, to: 28 },
-  { blur: 8, from: 11, to: 22 },
-  { blur: 16, from: 6, to: 15 },
-  { blur: 24, from: 2, to: 9 },
-];
-
 export default function LandingPage() {
   const setView = useUIStore((s) => s.setView);
   const reduceMotion = usePrefersReducedMotion();
@@ -397,7 +375,7 @@ export default function LandingPage() {
         </header>
 
         <main className="ggipl-stage">
-          {/* 右侧无边框循环影像：左缘模糊 + 同色渐变羽化融入背景 */}
+          {/* 右侧无边框循环影像：左缘用整幅 alpha 渐变羽化融入背景（不用并排/叠加的 backdrop-filter 模糊层：它们在深色区会露出竖向条带） */}
           <div className="ggipl-film" aria-hidden>
             {showVideo ? (
               <video
@@ -411,22 +389,6 @@ export default function LandingPage() {
             ) : (
               <div className="ggipl-film-media ggipl-film-poster" />
             )}
-            {FILM_BLUR_LAYERS.map(({ blur, from, to }) => {
-              const mask = `linear-gradient(90deg, #000 0%, #000 ${((from / to) * 100).toFixed(1)}%, transparent 100%)`;
-              return (
-                <div
-                  key={blur}
-                  className="ggipl-film-blur"
-                  style={{
-                    width: `${to}%`,
-                    backdropFilter: `blur(${blur}px)`,
-                    WebkitBackdropFilter: `blur(${blur}px)`,
-                    maskImage: mask,
-                    WebkitMaskImage: mask,
-                  }}
-                />
-              );
-            })}
             <div className="ggipl-film-fade" />
           </div>
 
@@ -535,12 +497,12 @@ const LANDING_CSS = `
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   object-fit: cover; display: block; background: #04060c;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 12%, rgba(0,0,0,.3) 28%, rgba(0,0,0,.62) 46%, rgba(0,0,0,.88) 64%, #000 80%);
+          mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 12%, rgba(0,0,0,.3) 28%, rgba(0,0,0,.62) 46%, rgba(0,0,0,.88) 64%, #000 80%);
 }
 .ggipl-film-poster {
   background: #04060c url("/media/landing-loop.jpg") center / cover no-repeat;
 }
-/* 逐层叠加的渐进模糊，宽度/模糊/遮罩由 FILM_BLUR_LAYERS 逐层注入（见该常量注释）。 */
-.ggipl-film-blur { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; }
 .ggipl-film-fade {
   position: absolute; inset: 0; pointer-events: none;
   background:
@@ -671,7 +633,6 @@ const LANDING_CSS = `
   .ggipl-brief { width: 100%; }
   .ggipl-film { left: 0; opacity: .45; }
   .ggipl-film-fade { background: linear-gradient(180deg, rgba(10,10,10,.7) 0%, rgba(10,10,10,.5) 40%, #0a0a0a 100%); }
-  .ggipl-film-blur { display: none; }
   .ggipl-flights { left: 4%; width: 92%; top: auto; bottom: 190px; height: 150px; }
   .ggipl-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ggipl-cap { border-bottom: 1px solid var(--border-subtle); }
