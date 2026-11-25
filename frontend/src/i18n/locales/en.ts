@@ -19,7 +19,7 @@ const en: DeepPartial<Translation> = {
   },
   landing: {
     eyebrow: "MULTI-SOURCE · OPEN-SOURCE INTELLIGENCE",
-    title: "Global Geospatial",
+    title: "Global Geospatial ",
     titleAccent: "Intelligence Platform",
     subtitle: "No login required",
     lede:

@@ -577,6 +577,8 @@ const LANDING_CSS = `
   font-weight: 800; line-height: 1.04; letter-spacing: -0.015em;
 }
 .ggipl-h1 .ggipl-live { color: var(--live); }
+/* 英文标题比中日文长得多，沿用同一字号会折成 3 行，把统计带挤到下方能力栏后面；英文单独收小到 2 行 */
+:lang(en) .ggipl-h1 { font-size: clamp(26px, min(3.5vw, 5.8vh), 50px); letter-spacing: -0.02em; }
 
 .ggipl-h1sub {
   margin-top: clamp(10px, 1.6vh, 16px); padding-top: clamp(9px, 1.4vh, 14px);
