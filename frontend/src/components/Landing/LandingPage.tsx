@@ -329,6 +329,8 @@ export default function LandingPage() {
   const [stats, setStats] = useState<{ aircraft: number | null; ships: number | null; sats: number | null; layers: number | null }>({
     aircraft: null, ships: null, sats: null, layers: null,
   });
+  // 外部上游数据源：可达数 / 总数（-1 = 接口不可用）。状态接口要并发探测几十个信源，慢，所以与其他统计分开、定时刷新。
+  const [upstream, setUpstream] = useState<{ ok: number; total: number } | -1 | null>(null);
   const [clock, setClock] = useState(new Date());
 
   useEffect(() => {
@@ -346,11 +348,30 @@ export default function LandingPage() {
     apiClient.get("/map/layers").then((r) => setStats((s) => ({ ...s, layers: (r.data?.overlays?.length ?? -1) }))).catch(() => setStats((s) => ({ ...s, layers: -1 })));
   }, []);
 
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      apiClient.get("/status/services").then((r) => {
+        if (!alive) return;
+        // 只算外部上游：排除内部 AIS 流与本地接收机；「未知」（未配置密钥等）既不算可用也不计入总数。
+        const ext = ((r.data?.services ?? []) as { category?: string; status?: string }[])
+          .filter((x) => x.category !== "internal" && x.category !== "receiver" && x.status !== "unknown");
+        setUpstream({ ok: ext.filter((x) => x.status === "up" || x.status === "slow").length, total: ext.length });
+      }).catch(() => { if (alive) setUpstream((u) => u ?? -1); });
+    };
+    load();
+    const id = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+
   const counters = [
     { label: "追踪中航班", value: stats.aircraft, unit: "架", live: true },
     { label: "追踪中船舶", value: stats.ships, unit: "艘", live: true },
     { label: "在轨航天器", value: stats.sats, unit: "个", live: true },
     { label: "可用图层", value: stats.layers, unit: "层", live: false },
+    { label: "外部上游数据源", value: upstream === null ? null : upstream === -1 ? -1 : upstream.ok,
+      unit: upstream && upstream !== -1 ? `/ ${upstream.total} 在线` : "", live: true },
   ];
   const resolvedStats = Object.values(stats).filter((value) => value !== null);
   const healthyStats = resolvedStats.filter((value) => value !== -1).length;
@@ -415,7 +436,7 @@ export default function LandingPage() {
               {counters.map((c) => <Counter key={c.label} {...c} />)}
             </div>
             <p className="ggipl-ct-note ggipl-rise ggipl-d3">
-              以上为本次打开页面时向各统计接口取得的一次快照：航班、船舶来自 ADS-B 与 AIS 公开信源，在轨航天器按选定星组的 TLE 推算，可用图层为当前可加载的叠加图层数；显示「—」表示该接口未启用或暂不可达。
+              以上为本次打开页面时向各统计接口取得的一次快照：航班、船舶来自 ADS-B 与 AIS 公开信源，在轨航天器按选定星组的 TLE 推算，可用图层为当前可加载的叠加图层数；外部上游数据源为状态探测中当前可达的外部信源数/总数（每分钟刷新）；显示「—」表示该接口未启用或暂不可达。
             </p>
           </div>
         </main>
@@ -573,7 +594,7 @@ const LANDING_CSS = `
 .ggipl-btn-g { border-color: var(--border-strong); background: none; color: var(--text-secondary); font-weight: 500; }
 .ggipl-btn-g:hover { border-color: var(--text-dim); color: var(--text); box-shadow: none; }
 
-.ggipl-counters { margin-top: clamp(18px, 3.2vh, 34px); display: flex; flex-wrap: wrap; gap: 0 clamp(18px, 2.6vw, 40px); }
+.ggipl-counters { margin-top: clamp(18px, 3.2vh, 34px); display: flex; flex-wrap: wrap; gap: 0 clamp(16px, 2vw, 32px); width: max-content; max-width: min(calc(100vw - 2 * clamp(20px, 4vw, 80px)), 920px); }
 .ggipl-ct { padding-right: clamp(18px, 2.6vw, 40px); border-right: 1px solid var(--border); }
 .ggipl-ct:last-child { border-right: 0; padding-right: 0; }
 .ggipl-ct-n {
