@@ -7,6 +7,7 @@ import {
   Factory, Truck, type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
+import { useMapLayers } from "../../hooks/useMapLayers";
 import BroadcastPanel from "../Broadcast/BroadcastPanel";
 import CctvPanel from "../Surveillance/CctvPanel";
 import AppearancePanel from "../Appearance/AppearancePanel";
@@ -431,6 +432,8 @@ const RAIL_GROUPS: Tab[][] = [
 ];
 
 export default function Sidebar() {
+  // 图层总表在侧栏挂载时就拉取（状态页「性能」、状态栏图层数都依赖它，不能等到打开图层标签才有）
+  useMapLayers();
   const macroOpen = useMacroStore(s => s.open);
   const [collapsed,  setCollapsed]  = useState(false);
   // 图层标签的子视图（只在战术终端 / HUD 浮层风格下出现；经典风格保持原单页布局）

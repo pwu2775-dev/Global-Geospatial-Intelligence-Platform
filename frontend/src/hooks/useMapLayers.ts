@@ -12,6 +12,8 @@ export function useMapLayers() {
   const setLoading = useMapStore((s) => s.setLoading);
 
   useEffect(() => {
+    // 图层总表是全局状态：侧栏、状态页、状态栏都要用，已经拉到就不再重复请求。
+    if (useMapStore.getState().availableLayers.length > 0) return;
     const load = async () => {
       setLoading(true);
       try {
