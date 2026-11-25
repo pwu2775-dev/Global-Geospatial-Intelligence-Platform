@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { registerMapDisposer } from "../../utils/mapLifecycle";
 import { useMapStore } from "../../store/mapStore";
@@ -11,6 +11,11 @@ const mockState = vi.hoisted(() => ({
 }));
 
 vi.mock("../../utils/maptilerKeys", () => ({ activeMaptilerKey: () => null, advanceMaptilerKey: vi.fn() }));
+vi.mock("../../utils/protomaps", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../utils/protomaps")>(),
+  buildProtomapsStyle: () => ({ version: 8, sources: {}, layers: [], name: "Protomaps fallback" }),
+  showBasemapNotice: vi.fn(),
+}));
 
 vi.mock("maplibre-gl", () => {
   class FakeMap {
@@ -70,6 +75,29 @@ vi.mock("maplibre-gl", () => {
 import MapView from "./MapView";
 
 describe("MapView teardown", () => {
+  it("Cesium 底图切换后重挂载二维，临时备用样式也不会覆盖二维偏好", async () => {
+    const original = useMapStore.getState();
+    useMapStore.setState({ activeBasemapId: "carto-positron", cesiumBasemapId: "carto-dark" });
+    const first = render(<MapView />);
+    first.unmount();
+    useMapStore.getState().setCesiumBasemap("esri-satellite");
+    const returned = render(<MapView />);
+    try {
+      const map = mockState.instances[mockState.instances.length - 1];
+      expect(map.options.style).toContain("positron-gl-style");
+      act(() => map.fire("error", { error: new Error("AJAXError: Forbidden (403): https://basemaps.cartocdn.com/gl/positron-gl-style/style.json") }));
+      expect(map.setStyle).toHaveBeenCalledWith(expect.objectContaining({ name: "Protomaps fallback" }), { diff: false });
+      expect(useMapStore.getState().activeBasemapId).toBe("carto-positron");
+      expect(useMapStore.getState().cesiumBasemapId).toBe("esri-satellite");
+      const saved = JSON.parse(localStorage.getItem("ggip-map-settings")!).state;
+      expect(saved).toMatchObject({ activeBasemapId: "carto-positron", cesiumBasemapId: "esri-satellite" });
+    } finally {
+      returned.unmount();
+      await Promise.resolve();
+      useMapStore.setState({ activeBasemapId: original.activeBasemapId, cesiumBasemapId: original.cesiumBasemapId });
+    }
+  });
+
   it("自定义角度拖动每帧一次相机更新，松手才持久化视角", async () => {
     mockState.instances.length = 0;
     const original = useMapStore.getState().setViewport;

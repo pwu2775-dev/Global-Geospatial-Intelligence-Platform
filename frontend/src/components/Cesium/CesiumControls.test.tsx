@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import CesiumControls from "./CesiumControls";
 import { useMapStore } from "../../store/mapStore";
 
-beforeEach(() => useMapStore.setState({activeBasemapId:"carto-dark",cesiumBasemapId:null,activeLayerIds:new Set(["weather-wind"])}));
+beforeEach(() => useMapStore.setState({activeBasemapId:"carto-dark",cesiumBasemapId:null,basemapOverlays:[],activeLayerIds:new Set(["weather-wind"])}));
 afterEach(cleanup);
 
 describe("三维工作区直接控制", () => {
@@ -77,12 +77,13 @@ describe("三维工作区直接控制", () => {
     fireEvent.click(toggle);
   });
   it("三维切换底图不覆盖二维底图，并保存独立选择", () => {
-    useMapStore.setState({activeBasemapId:"gsi-photo"});
+    useMapStore.setState({activeBasemapId:"carto-voyager",basemapOverlays:["esri-satellite"]});
     render(<CesiumControls />);
     const select = screen.getByRole("combobox", {name:"三维底图"}) as HTMLSelectElement;
     expect(select.value).toBe("carto-dark");
     fireEvent.change(select, {target:{value:"esri-satellite"}});
-    expect(useMapStore.getState().activeBasemapId).toBe("gsi-photo");
+    expect(useMapStore.getState().activeBasemapId).toBe("carto-voyager");
+    expect(useMapStore.getState().basemapOverlays).toEqual(["esri-satellite"]);
     expect(useMapStore.getState().cesiumBasemapId).toBe("esri-satellite");
     expect(useMapStore.getState().activeLayerIds).toEqual(new Set(["weather-wind"]));
     cleanup();

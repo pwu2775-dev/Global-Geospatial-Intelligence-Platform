@@ -1,3 +1,5 @@
+import { OHM_BASEMAP_ID, OHM_SOURCE_URL } from "./openHistoricalMap";
+
 export interface BasemapOption { id: string; name: string; note: string; source: string; sourceUrl: string }
 const esri = "https://services.arcgisonline.com/ArcGIS/rest/services";
 export function basemapCatalog(hasMaptilerKey: boolean): BasemapOption[] {
@@ -18,6 +20,7 @@ export function basemapCatalog(hasMaptilerKey: boolean): BasemapOption[] {
       sourceUrl: hasMaptilerKey ? "https://www.maptiler.com/maps/" : "https://carto.com/basemaps/",
       note: "矢量参考底图 · 路网与地名更新由提供方决定",
     })),
+    { id: OHM_BASEMAP_ID, name: "OpenHistoricalMap · 历史地图", source: "OpenHistoricalMap 贡献者", sourceUrl: OHM_SOURCE_URL, note: "按年份查看历史地名、边界和道路 · 覆盖随地区和年代而异" },
     { id: "protomaps-dark", name: "Protomaps Dark · 兜底矢量", source: "Protomaps · OpenStreetMap", sourceUrl: "https://protomaps.com/", note: "单文件 PMTiles 矢量底图（中文标注）· 零密钥零额度，MapTiler/CARTO 不可用时的自托管兜底 · 远程 daily build 或本地文件" },
     { id: "protomaps-light", name: "Protomaps Light · 兜底矢量", source: "Protomaps · OpenStreetMap", sourceUrl: "https://protomaps.com/", note: "同上，浅色主题 · © OpenStreetMap（ODbL 署名）" },
     { id: "satellite-global-hd", name: "全球高清卫星 · EOX + Esri", source: "EOX / Copernicus Sentinel-2 + Esri World Imagery", sourceUrl: "https://eox.at/2025/03/sentinel-2-cloudless-2024/", note: "远景：2024 无云合成约 10m；近景：Esri 高清镶嵌 · 清晰度/拍摄日期随地区不同 · EOX 非商用" },

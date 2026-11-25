@@ -58,6 +58,7 @@ interface MapState {
 
   // Basemap
   activeBasemapId: string;
+  historicalMapYear: number;
 
   // 多底图叠加：栅格类底图可任意张叠在底层之上（数组序 = 自下而上）；
   // 矢量样式类底图只能作底层。basemapOpacity 按底图 id 记不透明度（底层栅格与叠加层通用）。
@@ -169,6 +170,7 @@ interface MapState {
   setViewport: (viewport: Partial<Pick<MapState, "longitude" | "latitude" | "zoom" | "bearing" | "pitch">>) => void;
   setBasemaps: (basemaps: Basemap[]) => void;
   setActiveBasemap: (id: string) => void;
+  setHistoricalMapYear: (year: number) => void;
   toggleBasemapOverlay: (id: string) => void;
   setBasemapOpacity: (id: string, v: number) => void;
   setCesiumBasemap: (id: string) => void;
@@ -267,6 +269,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   pitch: 0,
 
   activeBasemapId: "carto-dark",
+  historicalMapYear: 1900,
   basemapOverlays: [],
   basemapOpacity: {},
   cesiumBasemapId: null,
@@ -364,6 +367,9 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     // 同一张图不能既当底层又当叠加层
     basemapOverlays: st.basemapOverlays.filter((o) => o !== id),
   })),
+  setHistoricalMapYear: (year) => {
+    if (Number.isInteger(year) && year >= 1 && year <= 9999) set({ historicalMapYear: year });
+  },
 
   toggleBasemapOverlay: (id) => set((st) => {
     if (id === st.activeBasemapId) return st;              // 底层不可叠加自身
@@ -423,6 +429,7 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
     longitude: s.longitude, latitude: s.latitude, zoom: s.zoom,
     bearing: s.bearing, pitch: s.pitch,
     activeBasemapId: s.activeBasemapId,
+    historicalMapYear: s.historicalMapYear,
     basemapOverlays: s.basemapOverlays,
     basemapOpacity: s.basemapOpacity,
     cesiumBasemapId: s.cesiumBasemapId,

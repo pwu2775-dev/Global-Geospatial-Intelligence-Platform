@@ -1,5 +1,5 @@
 import { useMapStore } from "../../store/mapStore";
-import { cesiumImageryFor } from "../../utils/cesium/imagery";
+import { cesiumImageryFor, DEFAULT_CESIUM_BASEMAP } from "../../utils/cesium/imagery";
 import { UI_TEXT } from "./cesiumUi";
 import { GRATICULE_STEPS } from "../SolarSystem/solarGraticule";
 
@@ -22,7 +22,7 @@ const BASEMAPS = [
  */
 export default function CesiumControls({ onClose }: { onClose?: () => void }) {
   const layers = useMapStore((s) => s.activeLayerIds);
-  const basemap = useMapStore((s) => s.cesiumBasemapId ?? s.activeBasemapId);
+  const basemap = useMapStore((s) => s.cesiumBasemapId ?? DEFAULT_CESIUM_BASEMAP);
   const stems = useMapStore((s) => s.acShowStems);
   const clouds = useMapStore((s) => s.cesiumClouds);
   const cloudStatus = useMapStore((s) => s.cesiumCloudStatus);

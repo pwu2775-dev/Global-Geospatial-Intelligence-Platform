@@ -41,7 +41,7 @@ import { flightActive } from '../../store/flightStore';
 import FlightSimulator from './flight/FlightSimulator';
 import AtmosphereQA from './AtmosphereQA';
 import { useMapStore } from "../../store/mapStore";
-import { cesiumImageryFor, nearImageryAlpha } from "../../utils/cesium/imagery";
+import { cesiumImageryFor, DEFAULT_CESIUM_BASEMAP, nearImageryAlpha } from "../../utils/cesium/imagery";
 import { lightDirection } from "../../utils/cesium/look";
 import { installCjkFontSync } from "../../utils/fonts";
 import { cesiumToMaplibre, cesiumViewport, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
@@ -92,7 +92,7 @@ export default function CesiumWorkspace() {
   /** 当前底图图层栈（主底图 + 叠加层）及其所属 viewer，切换底图时整套替换（viewer 重建后旧栈作废，见 baseStack） */
   const stackRef = useRef<BaseStackRecord<ImageryLayer> | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const activeBasemapId = useMapStore((s) => s.cesiumBasemapId ?? s.activeBasemapId);
+  const activeBasemapId = useMapStore((s) => s.cesiumBasemapId ?? DEFAULT_CESIUM_BASEMAP);
   const realisticLighting = useMapStore((s) => s.cesiumRealisticLighting);
   const edgeShadow = useMapStore((s) => s.cesiumEdgeShadow);
 
@@ -100,8 +100,7 @@ export default function CesiumWorkspace() {
   useEffect(() => {
     if (!container) return;
     const ms = useMapStore.getState();
-    const initialBasemap = ms.cesiumBasemapId ?? ms.activeBasemapId;
-    if (ms.cesiumBasemapId === null) ms.setCesiumBasemap(initialBasemap);
+    const initialBasemap = ms.cesiumBasemapId ?? DEFAULT_CESIUM_BASEMAP;
     const view: MapLibreView = useEngineStore.getState().cameraHandoff ?? {
       lon: ms.longitude, lat: ms.latitude, zoom: ms.zoom, bearing: ms.bearing, pitch: ms.pitch,
     };

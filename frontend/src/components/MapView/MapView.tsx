@@ -24,11 +24,16 @@ import { installMapDragNavigation } from "../../utils/mapDragNavigation";
 import { GLOBAL_SATELLITE_ID, globalSatelliteStyle } from "../../utils/globalSatellite";
 import { RASTER_TILE_CONFIGS, basemapOverlayParts } from "../../utils/basemapTiles";
 import { installGestureCoalescing } from "../../utils/cameraGesture";
+import { filterHistoricalStyle, OHM_BASEMAP_ID, OHM_STYLE_URL, OHM_SOURCE_URL, setHistoricalYear } from "../../utils/openHistoricalMap";
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
 
 const DEFAULT_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+const MAPTILER_RASTER_FALLBACK: Record<string, string> = {
+  "maptiler-satellite": "esri-satellite",
+  "maptiler-terrain": "esri-terrain",
+};
 
 /**
  * 每次调用都现算，而不是模块加载时算一次固定死——密钥可能在运行时被
@@ -37,6 +42,7 @@ const DEFAULT_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/sty
 function buildStyleUrls(): Record<string, string> {
   const key = activeMaptilerKey();
   const urls: Record<string, string> = {
+    [OHM_BASEMAP_ID]: OHM_STYLE_URL,
     "carto-dark":    "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
     "carto-positron":"https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
     "carto-voyager": "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
@@ -180,7 +186,14 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const cleanupNavRef = useRef<(() => void) | null>(null);
 
 
-  const activeBasemapId = useMapStore((s) => s.activeBasemapId);
+  const preferredBasemapId = useMapStore((s) => s.activeBasemapId);
+  // 服务故障时只替换当前 MapLibre 实例的底图，保持用户保存的选择。
+  const [fallback, setFallback] = useState<{ preferred: string; shown: string } | null>(null);
+  const rasterFallback = MAPTILER_RASTER_FALLBACK[preferredBasemapId];
+  const activeBasemapId = fallback?.preferred === preferredBasemapId
+    ? fallback.shown
+    : rasterFallback && !activeMaptilerKey() ? rasterFallback : preferredBasemapId;
+  useEffect(() => { setFallback(null); }, [preferredBasemapId]);
   // 首次构造也必须使用持久化的底图；否则加载默认样式后却将它标记为用户底图，
   // 底图切换 effect 会跳过纠正，卫星模式也会留下整套矢量图层与地形渲染开销。
   const currentBM = useRef(activeBasemapId);
@@ -234,6 +247,11 @@ export default function MapView({ onMapReady }: MapViewProps) {
       dragRotate: false,         // 关掉默认“右键旋转”，右键改作缩放
       touchPitch: true,          // 双指上下推 = 俯仰（触屏）
       dragPan: { inertia: true } as any, // 左键拖拽平移 + 惯性滑行
+    });
+    const onHistoricalStyleLoad = () => filterHistoricalStyle(m, useMapStore.getState().historicalMapYear);
+    m.on("style.load", onHistoricalStyleLoad);
+    const unsubscribeHistoricalYear = useMapStore.subscribe((state, previous) => {
+      if (state.historicalMapYear !== previous.historicalMapYear) setHistoricalYear(m, state.historicalMapYear);
     });
     // 初始投影（平面 / 三维地球）
     try { m.setProjection({ type: useMapStore.getState().projection } as any); } catch { /* */ }
@@ -327,17 +345,23 @@ export default function MapView({ onMapReady }: MapViewProps) {
       // 外部矢量底图整体不可用，此时切到本地/远程 PMTiles——零密钥零额度。）
       // 粘性：本会话只自动切一次，之后用户可手动选择；切到 protomaps 自身
       // 出错不再循环触发。
+      const preferred = useMapStore.getState().activeBasemapId;
+      const current = currentBM.current;
+      if (preferred !== current) return; // 底图已切换，或当前正在显示备用底图
       if (!protomapsFallbackDone
         && /basemaps\.cartocdn\.com|tiles\.cartocdn\.com/.test(raw)
         && /\((401|403|429)\)/.test(raw)
-        && !isProtomapsBasemap(currentBM.current)) {
+        && /^carto-(dark|positron|voyager)$/.test(current)) {
         protomapsFallbackDone = true;
-        useMapStore.getState().setActiveBasemap(PROTOMAPS_FALLBACK_ID);
-        showBasemapNotice("CARTO 矢量底图请求被拒（额度/服务异常），已自动切换到 Protomaps 底图（OSM 自托管兜底）。");
+        setFallback({ preferred, shown: PROTOMAPS_FALLBACK_ID });
+        showBasemapNotice("CARTO 矢量底图请求被拒，当前视图暂用 Protomaps，底图选择已保留。");
         return;
       }
       if (!/api\.maptiler\.com/.test(raw)) return;
       if (!/\((401|403)\)/.test(raw)) return;
+      // 只有当前底图样式的失败才能换密钥，避免地形和叠加图层触发底图切换。
+      const styleUrl = buildStyleUrls()[current];
+      if (!styleUrl?.startsWith("https://api.maptiler.com/") || !raw.includes(styleUrl.split("?")[0])) return;
       const failedKey = raw.match(/[?&]key=([^&"\s]+)/)?.[1] ?? null;
       // 底图之外的图层(地形/等高线/机场)也会用同一个密钥打同一个域名，
       // 它们的失败不该重复触发换密钥——用"失败的 key 是否还是当前 key"去重。
@@ -351,12 +375,11 @@ export default function MapView({ onMapReady }: MapViewProps) {
       } else {
         // 密钥已全部耗尽，且当前底图(卫星/地形)只有 MapTiler 一种来源、没有免密钥
         // 的矢量替代——切到对应的免费栅格底图(Esri)，而不是留在一个报废的样式上。
-        const FREE_FALLBACK: Record<string, string> = {
-          "maptiler-satellite": "esri-satellite",
-          "maptiler-terrain": "esri-terrain",
-        };
-        const fallbackId = FREE_FALLBACK[currentBM.current];
-        if (fallbackId) useMapStore.getState().setActiveBasemap(fallbackId);
+        const fallbackId = MAPTILER_RASTER_FALLBACK[current];
+        if (fallbackId) {
+          setFallback({ preferred, shown: fallbackId });
+          showBasemapNotice("MapTiler 底图暂不可用，当前视图暂用 Esri，底图选择已保留。");
+        }
       }
     };
     m.on("error", onMapError);
@@ -375,7 +398,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
     // 解析成功且用户仍停在 protomaps 上则立即应用
     if (isProtomapsBasemap(currentBM.current) && typeof style === "string") {
       void ensureProtomapsSourceUrl().then((url) => {
-        if (!url || !mapRef.current) return;
+        if (!url || mapRef.current !== m) return;
         if (useMapStore.getState().activeBasemapId !== currentBM.current) return;
         const spec = buildProtomapsStyle(currentBM.current);
         if (spec) {
@@ -393,6 +416,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
       cleanupNavRef.current?.();
       cleanupNavRef.current = null;
       m.off("error", onMapError);
+      m.off("style.load", onHistoricalStyleLoad);
+      unsubscribeHistoricalYear();
       m.off("move", onMapMove);
       m.off("moveend", persistViewport);
       m.off("mousemove", onMouseMove);
@@ -428,13 +453,13 @@ export default function MapView({ onMapReady }: MapViewProps) {
         mapRef.current.setStyle(spec, { diff: false });
       } else {
         mapRef.current.setStyle(DEFAULT_STYLE, { diff: false });
+        const map = mapRef.current;
         void ensureProtomapsSourceUrl().then((url) => {
-          if (!url || !mapRef.current) return;
-          if (useMapStore.getState().activeBasemapId !== activeBasemapId) return;
+          if (!url || mapRef.current !== map || currentBM.current !== activeBasemapId) return;
           const s2 = buildProtomapsStyle(activeBasemapId);
           if (s2) {
             (s2 as any).sky = skyForProjection(useMapStore.getState().projection);
-            mapRef.current.setStyle(s2, { diff: false });
+            map.setStyle(s2, { diff: false });
           }
         });
       }
@@ -491,10 +516,11 @@ export default function MapView({ onMapReady }: MapViewProps) {
           const m2 = /^bmov-([a-z0-9-]+?)-\d+$/.exec(l.id);
           if (m2) owners.add(m2[1]);
         }
-        for (const owner of owners) if (!st.basemapOverlays.includes(owner)) removeOverlay(owner);
+        for (const owner of owners) if (owner === currentBM.current || !st.basemapOverlays.includes(owner)) removeOverlay(owner);
       } catch { /* */ }
 
       for (const id of st.basemapOverlays) {
+        if (id === currentBM.current) continue;
         const parts = basemapOverlayParts(id, st.waybackReleaseNum);
         if (!parts) continue;
         const op = st.basemapOpacity[id] ?? 1;
@@ -521,7 +547,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
       }
 
       // 底层栅格的不透明度（rt / 全球卫星两段）
-      const baseId = st.activeBasemapId;
+      const baseId = currentBM.current;
       const baseOp = st.basemapOpacity[baseId];
       const baseLayerIds = baseId === GLOBAL_SATELLITE_ID
         ? ["global-overview", "global-detail"]
@@ -626,5 +652,11 @@ export default function MapView({ onMapReady }: MapViewProps) {
     src.setData(showAircraft ? aircraftToGeoJSON(aircraft) : { type: "FeatureCollection", features: [] });
   }, [mapObj, showAircraft, aircraft]);
 
-  return <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />;
+  return <>
+    <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+    {activeBasemapId === OHM_BASEMAP_ID && <a href={OHM_SOURCE_URL} target="_blank" rel="noopener noreferrer"
+      style={{ position: "absolute", right: 36, bottom: 5, zIndex: 1, padding: "2px 5px", fontSize: 10, color: "var(--text-2)", background: "var(--bg-1)" }}>
+      © OpenHistoricalMap 贡献者
+    </a>}
+  </>;
 }
