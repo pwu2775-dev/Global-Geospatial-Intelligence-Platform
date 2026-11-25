@@ -503,15 +503,20 @@ const LANDING_CSS = `
 .ggipl-film-poster {
   background: #04060c url("/media/landing-loop.jpg") center / cover no-repeat;
 }
+.ggipl-film::after {
+  /* 抖动噪点：深色大面积渐变在 8 位屏幕上会出现一级一级的竖向色带，加极淡的噪点把台阶打散 */
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: .025;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.4 -.2'/></filter><rect width='128' height='128' filter='url(%23n)'/></svg>");
+}
 .ggipl-film-fade {
   position: absolute; inset: 0; pointer-events: none;
   background:
     linear-gradient(90deg,
-      #0a0a0a 0%, rgba(10,10,10,0.93) 10%, rgba(10,10,10,0.62) 22%,
-      rgba(10,10,10,0.28) 34%, rgba(10,10,10,0.06) 46%, rgba(10,10,10,0) 56%),
+      var(--bg) 0%, color-mix(in srgb, var(--bg) 93%, transparent) 10%, color-mix(in srgb, var(--bg) 62%, transparent) 22%,
+      color-mix(in srgb, var(--bg) 28%, transparent) 34%, color-mix(in srgb, var(--bg) 6%, transparent) 46%, transparent 56%),
     linear-gradient(180deg,
-      #0a0a0a 0%, rgba(10,10,10,0.5) 8%, rgba(10,10,10,0) 24%,
-      rgba(10,10,10,0) 76%, rgba(10,10,10,0.45) 94%, rgba(10,10,10,0.82) 100%);
+      var(--bg) 0%, color-mix(in srgb, var(--bg) 50%, transparent) 8%, transparent 24%,
+      transparent 76%, color-mix(in srgb, var(--bg) 45%, transparent) 94%, color-mix(in srgb, var(--bg) 82%, transparent) 100%);
 }
 
 .ggipl-terrain {
@@ -632,7 +637,7 @@ const LANDING_CSS = `
   .ggipl-stage { padding-bottom: 260px; }
   .ggipl-brief { width: 100%; }
   .ggipl-film { left: 0; opacity: .45; }
-  .ggipl-film-fade { background: linear-gradient(180deg, rgba(10,10,10,.7) 0%, rgba(10,10,10,.5) 40%, #0a0a0a 100%); }
+  .ggipl-film-fade { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, transparent) 0%, color-mix(in srgb, var(--bg) 50%, transparent) 40%, var(--bg) 100%); }
   .ggipl-flights { left: 4%; width: 92%; top: auto; bottom: 190px; height: 150px; }
   .ggipl-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ggipl-cap { border-bottom: 1px solid var(--border-subtle); }
