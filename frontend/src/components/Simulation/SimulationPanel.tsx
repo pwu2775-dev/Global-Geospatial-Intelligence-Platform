@@ -9,6 +9,7 @@
 
 import { Radiation, Waves, Flame, Mountain, CloudRain, Wind, LifeBuoy, PlugZap, Orbit } from "lucide-react";
 import { useSimulationStore, type SimKind } from "../../store/simulationStore";
+import { useI18n } from "../../i18n";
 import NuclearPanel from "./NuclearPanel";
 import EarthquakePanel from "./EarthquakePanel";
 import FloodPanel from "./FloodPanel";
@@ -29,40 +30,41 @@ type Entry = {
 
 const ENTRIES: Entry[] = [
   {
-    id: "nuclear", name: "核打击推演", ready: true, icon: Radiation,
-    desc: "火球/冲击波/热辐射/早期核辐射/放射性沉降，结合实时风场与人口设施分布",
+    id: "nuclear", name: "sim.nuclear", ready: true, icon: Radiation,
+    desc: "sim.nuclearDesc",
   },
-  { id: "earthquake", name: "地震烈度推演", ready: true, icon: Mountain,
-    desc: "震源参数 + 地表场地条件推算烈度分布与建筑易损性" },
-  { id: "flood", name: "洪水淹没推演", ready: true, icon: CloudRain,
-    desc: "基于高程网格推算淹没范围与受影响人口/设施" },
-  { id: "tsunami", name: "海啸传播推演", ready: true, icon: Waves,
-    desc: "海底地震激发的波传播时间与沿岸爬高" },
-  { id: "wildfire", name: "野火蔓延推演", ready: true, icon: Flame,
-    desc: "植被含水率 + 实时/历史风场驱动的椭圆火线推进" },
-  { id: "storm", name: "风暴影响推演", ready: true, icon: Wind,
-    desc: "热带气旋路径的风圈、风暴潮与降水影响范围" },
-  { id: "evacuation", name: "人员疏散推演", ready: true, icon: LifeBuoy,
-    desc: "疏散至广场/人防设施/火车站/机场或对外高速的耗时，结合实时/历史气象与人口" },
-  { id: "utility", name: "供水供电异常推演", ready: true, icon: PlugZap,
-    desc: "框选区域内发电站/水厂停运对医院/学校/工业/机场/地铁/铁路/港口/充电站/住宅的影响，结合 OSM 设施与电气化铁路廊道、WRI 电厂清单；可由台风/洪水/海啸等推演联动触发" },
-  { id: "asteroid", name: "小行星撞击推演", ready: true, icon: Orbit,
-    desc: "动能当量 + 空爆判定 + 冲击波/热辐射/成坑/喷出物/海啸/地震，进入轨迹与历史事件参考库，暴露人口与设施毁伤同核推演链路" },
+  { id: "earthquake", name: "sim.earthquake", ready: true, icon: Mountain,
+    desc: "sim.earthquakeDesc" },
+  { id: "flood", name: "sim.flood", ready: true, icon: CloudRain,
+    desc: "sim.floodDesc" },
+  { id: "tsunami", name: "sim.tsunami", ready: true, icon: Waves,
+    desc: "sim.tsunamiDesc" },
+  { id: "wildfire", name: "sim.wildfire", ready: true, icon: Flame,
+    desc: "sim.wildfireDesc" },
+  { id: "storm", name: "sim.storm", ready: true, icon: Wind,
+    desc: "sim.stormDesc" },
+  { id: "evacuation", name: "sim.evacuation", ready: true, icon: LifeBuoy,
+    desc: "sim.evacuationDesc" },
+  { id: "utility", name: "sim.utility", ready: true, icon: PlugZap,
+    desc: "sim.utilityDesc" },
+  { id: "asteroid", name: "sim.asteroid", ready: true, icon: Orbit,
+    desc: "sim.asteroidDesc" },
 ];
 
 const DETAIL: Record<string, { icon: typeof Radiation; name: string; Panel: React.ComponentType }> = {
-  nuclear: { icon: Radiation, name: "核打击推演", Panel: NuclearPanel },
-  earthquake: { icon: Mountain, name: "地震烈度推演", Panel: EarthquakePanel },
-  flood: { icon: CloudRain, name: "洪水淹没推演", Panel: FloodPanel },
-  tsunami: { icon: Waves, name: "海啸传播推演", Panel: TsunamiPanel },
-  wildfire: { icon: Flame, name: "野火蔓延推演", Panel: WildfirePanel },
-  storm: { icon: Wind, name: "风暴影响推演", Panel: StormPanel },
-  evacuation: { icon: LifeBuoy, name: "人员疏散推演", Panel: EvacuationPanel },
-  utility: { icon: PlugZap, name: "供水供电异常推演", Panel: UtilityPanel },
-  asteroid: { icon: Orbit, name: "小行星撞击推演", Panel: AsteroidPanel },
+  nuclear: { icon: Radiation, name: "sim.nuclear", Panel: NuclearPanel },
+  earthquake: { icon: Mountain, name: "sim.earthquake", Panel: EarthquakePanel },
+  flood: { icon: CloudRain, name: "sim.flood", Panel: FloodPanel },
+  tsunami: { icon: Waves, name: "sim.tsunami", Panel: TsunamiPanel },
+  wildfire: { icon: Flame, name: "sim.wildfire", Panel: WildfirePanel },
+  storm: { icon: Wind, name: "sim.storm", Panel: StormPanel },
+  evacuation: { icon: LifeBuoy, name: "sim.evacuation", Panel: EvacuationPanel },
+  utility: { icon: PlugZap, name: "sim.utility", Panel: UtilityPanel },
+  asteroid: { icon: Orbit, name: "sim.asteroid", Panel: AsteroidPanel },
 };
 
 export default function SimulationPanel() {
+  const { t } = useI18n();
   const activeSim = useSimulationStore((s) => s.activeSim);
   const setActiveSim = useSimulationStore((s) => s.setActiveSim);
 
@@ -79,10 +81,10 @@ export default function SimulationPanel() {
             border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)",
           }}
         >
-          <span style={{ fontFamily: "var(--font-mono)" }}>←</span> 返回推演列表
+          <span style={{ fontFamily: "var(--font-mono)" }}>←</span> {t("sim.back")}
         </button>
         <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 8 }}>
-          <Icon size={12} strokeWidth={1.8} />{name}
+          <Icon size={12} strokeWidth={1.8} />{t(name as "sim.nuclear")}
         </div>
         <Panel />
       </div>
@@ -92,8 +94,7 @@ export default function SimulationPanel() {
   return (
     <div>
       <div style={{ fontSize: 10.5, color: "var(--text-3)", lineHeight: 1.75, marginBottom: 12 }}>
-        对假设事件做后果建模：在地图上选取作用点，接入该点的实时/历史气象、地形高程、
-        基础设施与人口分布，按公开的效应模型算出影响范围并落图。
+        {t("sim.intro")}
       </div>
       {ENTRIES.map((e) => (
         <button
@@ -111,14 +112,14 @@ export default function SimulationPanel() {
           <e.icon size={15} strokeWidth={1.6} style={{ flexShrink: 0, marginTop: 1, color: e.ready ? "var(--accent-hi)" : "var(--text-3)" }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12, color: e.ready ? "var(--text-1)" : "var(--text-3)", display: "flex", alignItems: "center", gap: 6 }}>
-              {e.name}
+              {t(e.name as "sim.nuclear")}
               {!e.ready && (
                 <span style={{ fontSize: 8, letterSpacing: "0.06em", color: "var(--text-3)", border: "1px solid var(--border-2)", padding: "0 3px" }}>
-                  规划中
+                  {t("sim.planned")}
                 </span>
               )}
             </div>
-            <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.55, marginTop: 2 }}>{e.desc}</div>
+            <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.55, marginTop: 2 }}>{t(e.desc as "sim.nuclearDesc")}</div>
           </div>
         </button>
       ))}

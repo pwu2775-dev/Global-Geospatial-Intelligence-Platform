@@ -130,6 +130,14 @@ type FlattenKeys<T, P extends string = ""> = {
 
 export type TFunction = ReturnType<typeof makeT>;
 
+/** 宽松版 t：键不限于编译期字典（跨组件传函数、数据驱动键的场景用）。 */
+export type TLoose = (path: string, values?: InterpValues, count?: number) => string;
+
+/** 把严格 t 交给需要宽松签名的回调（数据驱动键的工具栏 / 表格等）。 */
+export function asLoose(t: TFunction): TLoose {
+  return (path, values, count) => t(path as Parameters<TFunction>[0], values, count);
+}
+
 /** 便捷导出：直接读当前语言并翻译（非 React 场景 / 模块顶层可用的最近语言）。 */
 export const useT = () => makeT(useLanguageStore((s) => s.language));
 

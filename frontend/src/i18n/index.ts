@@ -9,8 +9,8 @@
  */
 
 export { I18nProvider, useI18n, useLanguage } from "./createI18n";
-export { makeT, translate } from "./engine";
-export type { TFunction } from "./engine";
+export { makeT, translate, asLoose } from "./engine";
+export type { TFunction, TLoose } from "./engine";
 export { useLanguageStore, currentLanguage } from "./store";
 export { formatNumber, formatDateTime, formatTime, formatRelative, localeTag } from "./format";
 export { detectLanguage, LANGUAGES, LANG_STORAGE_KEY } from "./types";

@@ -7,10 +7,8 @@
  * target 可选：带上则进入后直接聚焦该天体（DE440 / Horizons 数字 id，经分享参数恢复）。
  */
 import { Orbit } from "lucide-react";
+import { useI18n } from "../../i18n";
 import { useEngineStore } from "../../store/engineStore";
-
-const LABEL = "太阳系探索";
-const TITLE = "切换到太阳系三维工作区：DE440 行星、约百个可定位卫星与小天体、16 台深空航天器（需本地 DE440 星历）";
 
 export type EnterSolarVariant = "sidebar" | "panel" | "toolbar" | "overlay";
 
@@ -32,11 +30,12 @@ const STYLES: Record<EnterSolarVariant, React.CSSProperties> = {
 };
 
 export default function EnterSolarSystemButton({ variant = "sidebar", label, target }: { variant?: EnterSolarVariant; label?: string; target?: number }) {
+  const { t } = useI18n();
   const size = variant === "panel" ? 16 : variant === "overlay" ? 15 : 13;
   return (
-    <button type="button" onClick={() => enterSolarSystem(target)} title={TITLE} style={STYLES[variant]}>
+    <button type="button" onClick={() => enterSolarSystem(target)} title={t("workspace.solarTitle")} style={STYLES[variant]}>
       <Orbit size={size} strokeWidth={1.6} aria-hidden />
-      {label ?? (variant === "panel" ? "太阳系探索 · 行星 / 小天体 / 深空航天器" : LABEL)}
+      {label ?? (variant === "panel" ? t("workspace.solarPanelLabel") : t("workspace.solarLabel"))}
     </button>
   );
 }

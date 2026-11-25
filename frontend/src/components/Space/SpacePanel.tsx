@@ -21,6 +21,9 @@ import { useSolarLinkStore } from "../../store/solarLinkStore";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
+import { useI18n, asLoose } from "../../i18n";
+import type { TLoose } from "../../i18n/engine";
+import { formatDateTime } from "../../i18n/format";
 
 interface LaunchProps {
   id: string; name: string; net: string | null;
@@ -36,14 +39,14 @@ interface LaunchResp { type: "FeatureCollection"; features: LaunchFeature[]; met
 type Kind = "upcoming" | "previous" | "archive" | "sites" | "orgs" | "research" | "deep";
 
 const KIND_TABS: { id: Kind; label: string }[] = [
-  { id: "upcoming", label: "即将发射" }, { id: "previous", label: "历史发射" },
-  { id: "archive", label: "历史档案" },
-  { id: "sites", label: "发射场/回收场" }, { id: "orgs", label: "机构" },
-  { id: "research", label: "科研" }, { id: "deep", label: "深空任务" },
+  { id: "upcoming", label: "space.tabUpcoming" }, { id: "previous", label: "space.tabPrevious" },
+  { id: "archive", label: "space.tabArchive" },
+  { id: "sites", label: "space.tabSites" }, { id: "orgs", label: "space.tabOrgs" },
+  { id: "research", label: "space.tabResearch" }, { id: "deep", label: "space.tabDeep" },
 ];
 
 const DAYS_OPTIONS: { id: number; label: string }[] = [
-  { id: 7, label: "7 天" }, { id: 14, label: "14 天" }, { id: 30, label: "30 天" },
+  { id: 7, label: "space.d7" }, { id: 14, label: "space.d14" }, { id: 30, label: "space.d30" },
 ];
 
 // LL2 status_abbrev 常见取值 → 展示色，未识别的落到默认灰
@@ -52,18 +55,20 @@ const STATUS_COLOR: Record<string, string> = {
   "In Flight": "var(--info)", Success: "var(--info)", Failure: "var(--critical)", "Partial Failure": "var(--high)",
 };
 
-function fmtNet(net: string | null, kind: Kind): { abs: string; badge: string } {
-  if (!net) return { abs: "时间待定", badge: "" };
+function fmtNet(net: string | null, kind: Kind, t: TLoose, lang: "zh-CN" | "en" | "ja"): { abs: string; badge: string } {
+  if (!net) return { abs: t("space.timeTbd"), badge: "" };
   const d = new Date(net);
-  if (Number.isNaN(d.getTime())) return { abs: "时间待定", badge: "" };
-  const abs = d.toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }) + "（本地时间）";
+  if (Number.isNaN(d.getTime())) return { abs: t("space.timeTbd"), badge: "" };
+  const abs = formatDateTime(d, lang) + ` ${t("space.localTime")}`;
   const diffH = Math.abs(d.getTime() - Date.now()) / 3_600_000;
-  const unit = diffH < 24 ? `${Math.max(1, Math.round(diffH))} 小时` : `${Math.floor(diffH / 24)} 天`;
-  const badge = kind === "upcoming" ? `T- ${unit}` : `${unit}前`;
+  const unit = diffH < 24 ? t("space.hours", { n: Math.max(1, Math.round(diffH)) }) : t("space.days", { n: Math.floor(diffH / 24) });
+  const badge = kind === "upcoming" ? `T- ${unit}` : t("space.ago", { unit });
   return { abs, badge };
 }
 
 export default function SpacePanel() {
+  const { t, language } = useI18n();
+  const tl = asLoose(t);
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
 
@@ -98,7 +103,7 @@ export default function SpacePanel() {
     setLoading(true); setError("");
     apiClient.get<LaunchResp>("/space/launches", { params: { days, kind } })
       .then((r) => { if (!cancelled) setData(r.data); })
-      .catch(() => { if (!cancelled) setError("发射数据加载失败，Launch Library 2 免费层限流较严，请稍后重试"); })
+      .catch(() => { if (!cancelled) setError(t("space.loadError")); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [days, kind]);
@@ -151,21 +156,20 @@ export default function SpacePanel() {
       <AstroOpenButton />
       {kind !== "archive" && kind !== "deep" && (
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
-        航天发射事件时间线（Launch Library 2），点击列表项定位到发射台并查看任务详情/图片；
-        需要检索更早、按发射场归类的发射记录请切到「历史档案」。
+        {t("space.intro")}
       </div>
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4, marginBottom: 8 }}>
-        {KIND_TABS.map((t) => {
-          const sel = kind === t.id;
+        {KIND_TABS.map((tab) => {
+          const sel = kind === tab.id;
           return (
-            <button key={t.id} onClick={() => setKind(t.id)} style={{
+            <button key={tab.id} onClick={() => setKind(tab.id)} style={{
               padding: "7px 3px", cursor: "pointer", fontSize: 11, fontWeight: sel ? 700 : 400,
               border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
               background: sel ? "var(--accent-dim)" : "transparent",
               color: sel ? "var(--accent-hi)" : "var(--text-3)",
-            }}>{t.label}</button>
+            }}>{t(tab.label as "space.tabUpcoming")}</button>
           );
         })}
       </div>
@@ -189,13 +193,13 @@ export default function SpacePanel() {
       <>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 10 }}>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
-          <div className="section-label" style={{ marginBottom: 4 }}>窗口内发射数</div>
+          <div className="section-label" style={{ marginBottom: 4 }}>{t("space.inWindow")}</div>
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
             {data?.meta.count ?? "—"}
           </div>
         </div>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
-          <div className="section-label" style={{ marginBottom: 4 }}>涉及运营方</div>
+          <div className="section-label" style={{ marginBottom: 4 }}>{t("space.providers")}</div>
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
             {providers.length}
           </div>
@@ -211,7 +215,7 @@ export default function SpacePanel() {
               border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
               background: sel ? "var(--accent-dim)" : "transparent",
               color: sel ? "var(--accent-hi)" : "var(--text-3)",
-            }}>{kind === "upcoming" ? "未来" : "过去"} {d.label}</button>
+            }}>{kind === "upcoming" ? t("space.future") : t("space.past")}{" "}{t(d.label as "space.d7")}</button>
           );
         })}
       </div>
@@ -223,7 +227,7 @@ export default function SpacePanel() {
             border: `1px solid ${provider === "" ? "var(--accent)" : "var(--border-2)"}`,
             background: provider === "" ? "var(--accent-dim)" : "transparent",
             color: provider === "" ? "var(--accent-hi)" : "var(--text-3)",
-          }}>全部运营方</button>
+          }}>{t("space.allProviders")}</button>
           {providers.map(([p, count]) => {
             const sel = provider === p;
             return (
@@ -240,14 +244,14 @@ export default function SpacePanel() {
 
       <input
         value={query} onChange={(e) => setQuery(e.target.value)}
-        placeholder="按任务 / 火箭 / 发射场过滤…"
+        placeholder={t("space.filterPlaceholder")}
         style={{
           width: "100%", boxSizing: "border-box", padding: "6px 8px", marginBottom: 8, fontSize: 11,
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
         }}
       />
 
-      {loading && <div style={{ color: "var(--text-3)", fontSize: 11 }}>加载中…</div>}
+      {loading && <div style={{ color: "var(--text-3)", fontSize: 11 }}>{t("common.loading")}…</div>}
       {error && <div style={{ color: "var(--red)", fontSize: 11 }}>{error}</div>}
       {!loading && !error && data?.meta.error && (
         <div style={{ color: "var(--red)", fontSize: 11 }}>{data.meta.error}</div>
@@ -256,13 +260,13 @@ export default function SpacePanel() {
       {!loading && !error && !data?.meta.error && (
         <>
           <div className="section-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-            <span>结果</span>
+            <span>{t("space.results")}</span>
             <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{filtered.length}</span>
           </div>
 
           {filtered.length === 0 && (
             <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7, padding: "8px 2px" }}>
-              未找到匹配的发射事件。
+              {t("space.noResults")}
             </div>
           )}
 
@@ -271,7 +275,7 @@ export default function SpacePanel() {
               const p = f.properties;
               const id = p.id ?? p.name;
               const isExpanded = expanded === id;
-              const { abs, badge } = fmtNet(p.net, kind);
+              const { abs, badge } = fmtNet(p.net, kind, tl, language);
               const color = (p.status_abbrev && STATUS_COLOR[p.status_abbrev]) ?? "var(--text-3)";
               return (
                 <div key={id} style={{ borderBottom: "1px solid var(--border-2)" }}>
@@ -303,10 +307,10 @@ export default function SpacePanel() {
                         />
                       )}
                       <div style={{ fontSize: 10.5, color: "var(--text-2)", lineHeight: 1.8 }}>
-                        <div>发射窗口：{abs}</div>
-                        {p.mission_name && <div>任务：{p.mission_name}{p.mission_type ? `（${p.mission_type}）` : ""}</div>}
-                        {p.rocket && <div>运载火箭：{p.rocket}</div>}
-                        {p.location && <div>发射场：{p.location}</div>}
+                        <div>{t("space.window")} {abs}</div>
+                        {p.mission_name && <div>{t("space.mission")} {p.mission_name}{p.mission_type ? `（${p.mission_type}）` : ""}</div>}
+                        {p.rocket && <div>{t("space.rocket")} {p.rocket}</div>}
+                        {p.location && <div>{t("space.site")} {p.location}</div>}
                       </div>
                     </div>
                   )}
@@ -321,9 +325,7 @@ export default function SpacePanel() {
 
       {kind !== "archive" && kind !== "deep" && (
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, lineHeight: 1.6 }}>
-        数据源：Launch Library 2（The Space Devs），免费层限流较严，即将发射/历史发射各自缓存 30 分钟；
-        任务图片归属原始信源，非本平台运营。地图上的「图层 → 航天 → 近期发射计划」只展示即将发射一路。
-        历史档案分区改用本地静态快照（1957 年至今），不受此限流约束。
+        {t("space.sourceNote")}
       </div>
       )}
     </div>
