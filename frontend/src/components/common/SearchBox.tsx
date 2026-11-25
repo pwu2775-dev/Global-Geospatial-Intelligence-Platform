@@ -10,17 +10,18 @@ import { preferredSearchLanguages } from "../../utils/searchLanguage";
 import { resultTypeLabel, highlightMatches } from "../../utils/searchResultFormat";
 import type { PlaceSearchResult } from "../../types";
 import { OHM_BASEMAP_ID, yearFromOhmDate } from "../../utils/openHistoricalMap";
+import { useI18n } from "../../i18n";
 
 /** bbox 跨度小于此值（约 2.2 km）时按 POI 处理，飞过去而不是拉伸镜头去适配它。 */
 const TRIVIAL_BBOX_SPAN_DEG = 0.02;
 
 const SOURCE_OPTIONS = [
-  { id: "auto", label: "自动（多源聚合）" },
+  { id: "auto", label: "search.sourceAuto" },
   { id: "nominatim", label: "Nominatim (OSM)" },
   { id: "photon", label: "Photon (OSM)" },
   { id: "geonames", label: "GeoNames" },
   { id: "opencage", label: "OpenCage" },
-  { id: "ohm", label: "OpenHistoricalMap（历史）" },
+  { id: "ohm", label: "search.sourceOhm" },
 ] as const;
 
 type SourceId = (typeof SOURCE_OPTIONS)[number]["id"];
@@ -45,6 +46,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
 }
 
 export default function SearchBox() {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -129,7 +131,7 @@ export default function SearchBox() {
         setResults(places);
       } catch (err: any) {
         if (generation !== generationRef.current || err?.code === "ERR_CANCELED") return;
-        setResults([]); setError("搜索失败，请稍后重试");
+        setResults([]); setError("search.failRetry");
       } finally {
         if (generation === generationRef.current) setLoading(false);
       }
@@ -235,7 +237,7 @@ export default function SearchBox() {
         <input
           type="text"
           role="combobox"
-          aria-label="搜索地点、城市、机场或坐标"
+          aria-label={t("search.ariaLabel")}
           aria-expanded={isOpen}
           aria-controls="place-search-results"
           aria-autocomplete="list"
@@ -244,14 +246,14 @@ export default function SearchBox() {
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => (query.trim().length >= 2 || coordResult) && setIsOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder="搜索地点、坐标（31.2, 121.5）…"
+          placeholder={t("search.placeholder")}
           style={{ width: "100%", padding: "7px 0", border: "none", background: "transparent", color: "var(--text-1)", fontSize: 12, outline: "none", letterSpacing: "0.02em" }}
         />
         {loading && <span style={{ color: "var(--text-3)", fontSize: 11, flexShrink: 0 }}>…</span>}
         <select
           value={searchSource}
           onChange={(e) => setSearchSource(e.target.value as SourceId)}
-          title="选择搜索源（自动=多源聚合；单源需对应密钥已配置）"
+          title={t("search.sourceTitle")}
           style={{
             flexShrink: 0,
             fontSize: 9,
@@ -265,13 +267,13 @@ export default function SearchBox() {
         >
           {SOURCE_OPTIONS.map((opt) => (
             <option key={opt.id} value={opt.id}>
-              {opt.label}
+              {t(opt.label as "search.sourceAuto")}
             </option>
           ))}
         </select>
         <button
           type="button"
-          title="仅在当前地图视图范围内检索"
+          title={t("search.scopeTitle")}
           aria-pressed={scopeToView}
           onClick={() => setScopeToView((v) => !v)}
           style={{
@@ -281,14 +283,14 @@ export default function SearchBox() {
             color: scopeToView ? "var(--accent-hi)" : "var(--text-3)",
           }}
         >
-          当前视图
+          {t("search.scopeView")}
         </button>
       </div>
 
       {isOpen && (
         <div id="place-search-results" role="listbox" ref={listRef} style={{ position: "absolute", top: "calc(100% + 2px)", left: 0, right: 0, background: "var(--bg-1)", border: "1px solid var(--border)", boxShadow: "var(--shadow)", overflow: "auto", maxHeight: 320, zIndex: 60, backdropFilter: "blur(20px)" }}>
-          {error && <div style={{ padding: "8px 10px", color: "var(--red)", fontSize: 11 }}>{error}</div>}
-          {!loading && !error && rows.length === 0 && <div style={{ padding: "8px 10px", color: "var(--text-3)", fontSize: 11 }}>未找到匹配地点</div>}
+          {error && <div style={{ padding: "8px 10px", color: "var(--red)", fontSize: 11 }}>{t(error as "search.failRetry")}</div>}
+          {!loading && !error && rows.length === 0 && <div style={{ padding: "8px 10px", color: "var(--text-3)", fontSize: 11 }}>{t("search.noResults")}</div>}
 
           {rows.map((row, i) => {
             const active = i === activeIndex;
@@ -317,7 +319,7 @@ export default function SearchBox() {
                     </svg>
                     <div style={{ fontWeight: 500, color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{row.data.label}</div>
                   </div>
-                  <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2, letterSpacing: "0.04em" }}>识别为坐标 · 直接定位</div>
+                  <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2, letterSpacing: "0.04em" }}>{t("search.coordDetected")}</div>
                 </button>
               );
             }
@@ -351,8 +353,8 @@ export default function SearchBox() {
                       {place.source}
                     </span>
                   )}
-                  {place.period && <span style={{ marginLeft: 6, color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>存续 {place.period}</span>}
-                  {place.is_disaster && <span style={{ marginLeft: 6, color: "var(--high)", border: "1px solid #9b4b32", padding: "1px 3px" }}>灾害标注</span>}
+                  {place.period && <span style={{ marginLeft: 6, color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{t("search.periodPrefix")} {place.period}</span>}
+                  {place.is_disaster && <span style={{ marginLeft: 6, color: "var(--high)", border: "1px solid #9b4b32", padding: "1px 3px" }}>{t("search.disasterTag")}</span>}
                 </div>
               </button>
             );

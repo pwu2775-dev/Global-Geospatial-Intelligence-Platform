@@ -39,6 +39,7 @@ import { ohmWebUrl } from "../../utils/openHistoricalMap";
 import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
 import { subscribeContextMenu } from "../../utils/contextMenuBus";
 import { useAppearanceStore } from "../../store/appearanceStore";
+import { useI18n } from "../../i18n";
 
 interface MenuState { screenX: number; screenY: number; lon: number; lat: number; engine: "maplibre" | "cesium" }
 
@@ -133,6 +134,8 @@ function SubmenuRow({
 }
 
 export default function MapContextMenu() {
+  // tc：context-menu 专用 t（组件内已有局部变量 t 表示按键），避免命名冲突
+  const { t: tc } = useI18n();
   const map = useMap();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [showCoords, setShowCoords] = useState(false);
@@ -255,14 +258,14 @@ export default function MapContextMenu() {
     };
     // 同一张表同时驱动快捷键与显示（三维 Cesium 下没有的项不显示、快捷键也不生效）
     const query: { key: string; icon: LucideIcon; label: string; title?: string; show: boolean; run: () => void }[] = [
-      { key: "W", icon: CloudSun, label: "此处气象", show: true, run: () => act(() => setSelected({ kind: "weather", lat, lon })) },
-      { key: "I", icon: Info, label: "位置详情", title: "查看当地时间、广播电视与位置详情", show: true, run: () => act(() => setSelected({ kind: "location", lat, lon })) },
-      { key: "N", icon: ScanSearch, label: "附近要素 · 5 km", show: is2d, run: () => act(() => setPointQueryRequest({ lon, lat })) },
-      { key: "B", icon: Bird, label: "附近物种 · GBIF", title: "查询该点半径 50 km 内的 GBIF 出现记录（聚合库，受采样偏差影响）", show: is2d, run: () => act(() => useBioStore.getState().requestNearby(lat, lon, 50)) },
-      { key: "R", icon: Droplets, label: "雨滴流向", title: "沿地形追踪雨滴流向", show: is2d, run: () => act(() => { void useRainPathStore.getState().request(lon, lat); }) },
+      { key: "W", icon: CloudSun, label: tc("ctx.weatherHere"), show: true, run: () => act(() => setSelected({ kind: "weather", lat, lon })) },
+      { key: "I", icon: Info, label: tc("ctx.locationDetail"), title: tc("ctx.locationDetailTitle"), show: true, run: () => act(() => setSelected({ kind: "location", lat, lon })) },
+      { key: "N", icon: ScanSearch, label: tc("ctx.nearbyFeatures"), show: is2d, run: () => act(() => setPointQueryRequest({ lon, lat })) },
+      { key: "B", icon: Bird, label: tc("ctx.nearbySpecies"), title: tc("ctx.nearbySpeciesTitle"), show: is2d, run: () => act(() => useBioStore.getState().requestNearby(lat, lon, 50)) },
+      { key: "R", icon: Droplets, label: tc("ctx.rainPath"), title: tc("ctx.rainPathTitle"), show: is2d, run: () => act(() => { void useRainPathStore.getState().request(lon, lat); }) },
     ];
     const mark = [
-      { key: "P", icon: Pin, label: "添加图钉", show: is2d, run: () => act(() => addPin(lon, lat)) },
+      { key: "P", icon: Pin, label: tc("ctx.addPin"), show: is2d, run: () => act(() => addPin(lon, lat)) },
     ];
     const keys: Record<string, () => void> = {};
     for (const it of [...query, ...mark]) if (it.show) keys[it.key] = it.run;
@@ -272,42 +275,42 @@ export default function MapContextMenu() {
     shortcutsRef.current = keys;
     const label = (t: string) => <div className="ggip-context-group" aria-hidden="true">{t}</div>;
     return (
-      <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label="地图位置操作" role="menu"
+      <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label={tc("ctx.menuAria")} role="menu"
         onContextMenu={(e) => e.preventDefault()}
         style={{ position: "fixed", left, top, width: MENU_W_MODERN, zIndex: 60, maxWidth: "calc(100vw - 16px)" }}
       >
         <div className="ggip-context-header">
-          <div className="ggip-context-heading"><MapPin size={13} strokeWidth={1.6} aria-hidden="true" />选中位置</div>
+          <div className="ggip-context-heading"><MapPin size={13} strokeWidth={1.6} aria-hidden="true" />{tc("ctx.selectedPosition")}</div>
           <div className="ggip-context-coordinates ggip-context-coordinates--row">
             <span>{Math.abs(lat).toFixed(5)}° {lat >= 0 ? "N" : "S"}, {Math.abs(lon).toFixed(5)}° {lon >= 0 ? "E" : "W"}</span>
-            <button type="button" className="ggip-context-copybtn" onClick={copyDecimal} title="复制十进制坐标" aria-label={copied ? "已复制坐标" : "复制坐标"}>
+            <button type="button" className="ggip-context-copybtn" onClick={copyDecimal} title={tc("ctx.copyDecimal")} aria-label={copied ? tc("ctx.copiedCoord") : tc("ctx.copyDecimal")}>
               {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             </button>
           </div>
-          {copied && <div className="ggip-context-copied" role="status">已复制 {lat.toFixed(6)}, {lon.toFixed(6)}</div>}
+          {copied && <div className="ggip-context-copied" role="status">{tc("ctx.copied", { text: `${lat.toFixed(6)}, ${lon.toFixed(6)}` })}</div>}
         </div>
         <div className="ggip-context-actions">
-          {label("查询")}
+          {label(tc("ctx.groupQuery"))}
           {query.filter((it) => it.show).map((it) => (
             <MenuAction key={it.key} icon={it.icon} title={it.title} kbd={it.key} onClick={it.run}>{it.label}</MenuAction>
           ))}
           {is2d && <>
             <div className="ggip-context-divider" />
-            {label("标注")}
+            {label(tc("ctx.groupMark"))}
             {mark.map((it) => <MenuAction key={it.key} icon={it.icon} kbd={it.key} onClick={it.run}>{it.label}</MenuAction>)}
           </>}
           <div className="ggip-context-divider" />
-          {label("外部")}
-          <SubmenuRow label="搜索该位置" icon={Search} kbd="S" open={hoverSub === "search"} opensLeft={opensLeft}
+          {label(tc("ctx.groupExternal"))}
+          <SubmenuRow label={tc("ctx.searchHere")} icon={Search} kbd="S" open={hoverSub === "search"} opensLeft={opensLeft}
             onEnter={() => setHoverSub("search")} onLeave={() => setHoverSub(null)}>
             {SEARCH_ENGINES.map((eng) => (
               <button type="button" key={eng.name} className="ggip-context-row"
                 onClick={() => act(() => window.open(eng.url(searchQuery), "_blank", "noopener,noreferrer"))}>
-                <ServiceIcon file={eng.icon} /><span>{eng.name}搜索</span>
+                <ServiceIcon file={eng.icon} /><span>{eng.name}{tc("ctx.searchSuffix")}</span>
               </button>
             ))}
           </SubmenuRow>
-          <SubmenuRow label="在其他地图中打开" icon={MapIcon} kbd="O" open={hoverSub === "openin"} opensLeft={opensLeft}
+          <SubmenuRow label={tc("ctx.openInMaps")} icon={MapIcon} kbd="O" open={hoverSub === "openin"} opensLeft={opensLeft}
             onEnter={() => setHoverSub("openin")} onLeave={() => setHoverSub(null)}>
             {EXTERNAL_MAPS.map((m) => (
               <button type="button" key={m.name} className="ggip-context-row"
@@ -317,7 +320,7 @@ export default function MapContextMenu() {
             ))}
           </SubmenuRow>
           <MenuAction icon={Copy} kbd="C" onClick={() => setShowCoords((v) => !v)}>
-            {showCoords ? "收起坐标格式" : "复制为其他格式"}<ChevronDown className={`ggip-context-arrow${showCoords ? " expanded" : ""}`} size={13} aria-hidden="true" />
+            {showCoords ? tc("ctx.collapseCoords") : tc("ctx.expandCoords")}<ChevronDown className={`ggip-context-arrow${showCoords ? " expanded" : ""}`} size={13} aria-hidden="true" />
           </MenuAction>
           {showCoords && (
             <div className="ggip-context-copy">
@@ -330,7 +333,7 @@ export default function MapContextMenu() {
   }
 
   return (
-    <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label="地图位置操作"
+    <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label={tc("ctx.menuAria")}
       onContextMenu={(e) => e.preventDefault()}
       style={{
         position: "fixed", left, top, width: MENU_W, zIndex: 60,
@@ -338,39 +341,39 @@ export default function MapContextMenu() {
       }}
     >
       <div className="ggip-context-header">
-        <div className="ggip-context-heading"><Pin size={14} strokeWidth={1.6} aria-hidden="true" />选中位置</div>
+        <div className="ggip-context-heading"><Pin size={14} strokeWidth={1.6} aria-hidden="true" />{tc("ctx.selectedPosition")}</div>
         <div className="ggip-context-coordinates">{Math.abs(lat).toFixed(6)}° {lat >= 0 ? "N" : "S"} · {Math.abs(lon).toFixed(6)}° {lon >= 0 ? "E" : "W"}</div>
       </div>
       <div className="ggip-context-actions">
 
       {/* 图钉/附近要素统计/雨滴流向依赖二维地图图层，三维 Cesium 里没有对应图层，只在二维显示 */}
-      {menu.engine === "maplibre" && <MenuAction icon={Pin} onClick={() => act(() => addPin(lon, lat))}>添加图钉</MenuAction>}
-      <MenuAction icon={CloudSun} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>查询气象</MenuAction>
-      <MenuAction icon={Info} title="查看当地时间、广播电视与位置详情" onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>位置详情</MenuAction>
-      {menu.engine === "maplibre" && <MenuAction icon={ScanSearch} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>附近要素 · 5 km</MenuAction>}
+      {menu.engine === "maplibre" && <MenuAction icon={Pin} onClick={() => act(() => addPin(lon, lat))}>{tc("ctx.addPin")}</MenuAction>}
+      <MenuAction icon={CloudSun} onClick={() => act(() => setSelected({ kind: "weather", lat, lon }))}>{tc("ctx.weatherClassic")}</MenuAction>
+      <MenuAction icon={Info} title={tc("ctx.locationDetailTitle")} onClick={() => act(() => setSelected({ kind: "location", lat, lon }))}>{tc("ctx.locationDetail")}</MenuAction>
+      {menu.engine === "maplibre" && <MenuAction icon={ScanSearch} onClick={() => act(() => setPointQueryRequest({ lon, lat }))}>{tc("ctx.nearbyFeatures")}</MenuAction>}
       {menu.engine === "maplibre" && (
         <MenuAction
           icon={Bird}
-          title="查询该点半径 50 km 内的 GBIF 出现记录（聚合库，受采样偏差影响）"
+          title={tc("ctx.nearbySpeciesTitle")}
           onClick={() => act(() => useBioStore.getState().requestNearby(lat, lon, 50))}
         >
-          查询附近物种 · GBIF
+          {tc("ctx.nearbySpecies")}
         </MenuAction>
       )}
-      {menu.engine === "maplibre" && <MenuAction icon={Droplets} title="沿地形追踪雨滴流向" onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>雨滴流向</MenuAction>}
+      {menu.engine === "maplibre" && <MenuAction icon={Droplets} title={tc("ctx.rainPathTitle")} onClick={() => act(() => { void useRainPathStore.getState().request(lon, lat); })}>{tc("ctx.rainPath")}</MenuAction>}
 
       <div className="ggip-context-divider" />
 
-      <SubmenuRow label="搜索该位置" icon={Search} open={hoverSub === "search"} opensLeft={opensLeft}
+      <SubmenuRow label={tc("ctx.searchHere")} icon={Search} open={hoverSub === "search"} opensLeft={opensLeft}
         onEnter={() => setHoverSub("search")} onLeave={() => setHoverSub(null)}>
         {SEARCH_ENGINES.map((eng) => (
           <button type="button" key={eng.name} className="ggip-context-row"
             onClick={() => act(() => window.open(eng.url(searchQuery), "_blank", "noopener,noreferrer"))}>
-            <ServiceIcon file={eng.icon} /><span>{eng.name}搜索</span>
+            <ServiceIcon file={eng.icon} /><span>{eng.name}{tc("ctx.searchSuffix")}</span>
           </button>
         ))}
       </SubmenuRow>
-      <SubmenuRow label="在其他地图中打开" icon={MapIcon} open={hoverSub === "openin"} opensLeft={opensLeft}
+      <SubmenuRow label={tc("ctx.openInMaps")} icon={MapIcon} open={hoverSub === "openin"} opensLeft={opensLeft}
         onEnter={() => setHoverSub("openin")} onLeave={() => setHoverSub(null)}>
         {EXTERNAL_MAPS.map((m) => (
           <button type="button" key={m.name} className="ggip-context-row"
@@ -382,7 +385,7 @@ export default function MapContextMenu() {
 
       <div className="ggip-context-divider" />
       <MenuAction icon={Copy} onClick={() => setShowCoords((v) => !v)}>
-        {showCoords ? "收起坐标" : "查看并复制坐标"}<ChevronDown className={`ggip-context-arrow${showCoords ? " expanded" : ""}`} size={13} aria-hidden="true" />
+        {showCoords ? tc("ctx.collapseCoordsClassic") : tc("ctx.expandCoordsClassic")}<ChevronDown className={`ggip-context-arrow${showCoords ? " expanded" : ""}`} size={13} aria-hidden="true" />
       </MenuAction>
       {showCoords && (
         <div className="ggip-context-copy">

@@ -27,8 +27,31 @@ export const GROUP_ZH: Record<string, string> = {
   "Annotations":    "标注",
 };
 
-/** 每个分组一个固定色（深色界面上可区分；弹窗里用它标识图层类型）。 */
-export const GROUP_COLOR: Record<string, string> = {
+/** 分组的英 / 日文名（中文继续用上面的 GROUP_ZH；缺条目回退中文）。 */
+const GROUP_EN: Record<string, string> = {
+  "Real-time": "Real-time", Road: "Road traffic", Conflict: "Conflict", Military: "Military",
+  Space: "Space", Weather: "Weather", OSINT: "OSINT sources", Broadcast: "Broadcast",
+  Energy: "Energy", Research: "Research", Strategic: "Strategic", Infrastructure: "Infrastructure",
+  Boundaries: "Boundaries", Routes: "Routes", Terrain: "Terrain", Environment: "Environment",
+  Biology: "Biology", Grid: "Grid reference", Annotations: "Annotations",
+};
+
+const GROUP_JA: Record<string, string> = {
+  "Real-time": "リアルタイム", Road: "道路交通", Conflict: "紛争情勢", Military: "軍事情報",
+  Space: "宇宙", Weather: "気象レイヤー", OSINT: "OSINT ソース", Broadcast: "放送",
+  Energy: "エネルギー施設", Research: "研究施設", Strategic: "戦略施設", Infrastructure: "インフラ",
+  Boundaries: "行政区画", Routes: "航路網", Terrain: "地形", Environment: "環境・天文",
+  Biology: "自然生態", Grid: "座標参照系", Annotations: "注記",
+};
+
+/** 取分组显示名：中文用 GROUP_ZH，英 / 日按界面语言，缺条目回退中文。 */
+export function groupLabel(group: string, lang: "zh-CN" | "en" | "ja"): string {
+  if (lang === "en") return GROUP_EN[group] ?? GROUP_ZH[group] ?? group;
+  if (lang === "ja") return GROUP_JA[group] ?? GROUP_ZH[group] ?? group;
+  return GROUP_ZH[group] ?? group;
+}
+
+/** 每个分组一个固定色（深色界面上可区分；弹窗里用它标识图层类型）。 */export const GROUP_COLOR: Record<string, string> = {
   "Real-time":      "#4fc3f7",
   "Road":           "#ffb74d",
   "Conflict":       "#ef5350",

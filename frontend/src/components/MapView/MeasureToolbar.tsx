@@ -8,6 +8,7 @@
  */
 
 import { useState } from "react";
+import { useI18n } from "../../i18n";
 import { Mountain, Compass, Shovel } from 'lucide-react';
 import { useSiteAnalysisStore, type SiteMode } from '../../store/siteAnalysisStore';
 import { useMapStore, type MeasureMode, type QueryMode } from "../../store/mapStore";
@@ -25,7 +26,7 @@ interface Tool<M extends string> {
 
 const MEASURE_TOOLS: Tool<MeasureMode>[] = [
   {
-    mode: "distance", label: "测距", hint: "单击连续打点测量距离，双击完成",
+    mode: "distance", label: "tools.distance", hint: "tools.distanceHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
         <rect x="1" y="5" width="14" height="6" />
@@ -34,7 +35,7 @@ const MEASURE_TOOLS: Tool<MeasureMode>[] = [
     ),
   },
   {
-    mode: "area", label: "测面积", hint: "单击圈出多边形（≥3 点）测量面积与周长",
+    mode: "area", label: "tools.area", hint: "tools.areaHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
         <path d="M3 5 L8 2 L14 6 L11 13 L4 12 Z" />
@@ -42,7 +43,7 @@ const MEASURE_TOOLS: Tool<MeasureMode>[] = [
     ),
   },
   {
-    mode: "crowd", label: "人群估算", hint: "圈出区域，按密度档位估算聚集人数",
+    mode: "crowd", label: "tools.crowd", hint: "tools.crowdHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
         <circle cx="5" cy="5" r="2" /><circle cx="11" cy="5" r="2" />
@@ -51,7 +52,7 @@ const MEASURE_TOOLS: Tool<MeasureMode>[] = [
     ),
   },
   {
-    mode: "route", label: "路线规划", hint: "点起点/终点（可多点）规划驾车/步行/骑行路线",
+    mode: "route", label: "tools.route", hint: "tools.routeHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
         <circle cx="4" cy="12" r="1.6" /><circle cx="12" cy="4" r="1.6" />
@@ -60,7 +61,7 @@ const MEASURE_TOOLS: Tool<MeasureMode>[] = [
     ),
   },
   {
-    mode: "profile", label: "地形剖面", hint: "画一条路径，采样沿线高程绘制剖面图",
+    mode: "profile", label: "tools.profile", hint: "tools.profileHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
         <path d="M1 13 L5 6 L8 9 L11 3 L15 13 Z" />
@@ -71,7 +72,7 @@ const MEASURE_TOOLS: Tool<MeasureMode>[] = [
 
 const QUERY_TOOLS: Tool<QueryMode>[] = [
   {
-    mode: "rect", label: "矩形框选查询", hint: "按住并拖动框出矩形，统计范围内要素",
+    mode: "rect", label: "tools.rectQuery", hint: "tools.rectQueryHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
         <rect x="2.5" y="3.5" width="11" height="9" />
@@ -79,7 +80,7 @@ const QUERY_TOOLS: Tool<QueryMode>[] = [
     ),
   },
   {
-    mode: "radius", label: "圆形半径查询", hint: "按住圆心拖出半径，统计范围内要素",
+    mode: "radius", label: "tools.radiusQuery", hint: "tools.radiusQueryHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
         <circle cx="8" cy="8" r="5.5" strokeDasharray="2 1.5" />
@@ -89,7 +90,7 @@ const QUERY_TOOLS: Tool<QueryMode>[] = [
     ),
   },
   {
-    mode: "polygon", label: "多边形圈选查询", hint: "单击添加顶点，双击完成（≥3），统计范围内要素",
+    mode: "polygon", label: "tools.polygonQuery", hint: "tools.polygonQueryHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
         <path d="M3 4 L9 2 L14 7 L11 13 L4 11 Z" />
@@ -100,7 +101,7 @@ const QUERY_TOOLS: Tool<QueryMode>[] = [
 
 const MOSAIC_TOOLS: Tool<MosaicDrawMode>[] = [
   {
-    mode: "rect", label: "高分影像·矩形选区", hint: "按住并拖动框出矩形，按信源最大缩放级别拼接导出高分辨率影像",
+    mode: "rect", label: "tools.mosaicRect", hint: "tools.mosaicRectHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
         <rect x="1.5" y="1.5" width="6" height="6" />
@@ -111,7 +112,7 @@ const MOSAIC_TOOLS: Tool<MosaicDrawMode>[] = [
     ),
   },
   {
-    mode: "polygon", label: "高分影像·多边形圈选", hint: "单击添加顶点，双击完成（≥3），按形状裁切拼接导出高分辨率影像",
+    mode: "polygon", label: "tools.mosaicPolygon", hint: "tools.mosaicPolygonHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
         <path d="M3 4 L9 2 L14 7 L11 13 L4 11 Z" />
@@ -122,7 +123,7 @@ const MOSAIC_TOOLS: Tool<MosaicDrawMode>[] = [
 
 const REGION_EXPORT_TOOLS: Tool<RegionExportDrawMode>[] = [
   {
-    mode: "rect", label: "区域数据·矩形选区", hint: "按住并拖动框出矩形，导出该区域的高程数据/路网/行政区划",
+    mode: "rect", label: "tools.regionRect", hint: "tools.regionRectHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
         <rect x="2" y="2" width="12" height="12" />
@@ -131,7 +132,7 @@ const REGION_EXPORT_TOOLS: Tool<RegionExportDrawMode>[] = [
     ),
   },
   {
-    mode: "polygon", label: "区域数据·多边形圈选", hint: "单击添加顶点，双击完成（≥3），导出该区域的高程数据/路网/行政区划",
+    mode: "polygon", label: "tools.regionPolygon", hint: "tools.regionPolygonHint",
     icon: (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5">
         <path d="M3 4 L9 2 L14 7 L11 13 L4 11 Z" />
@@ -142,7 +143,7 @@ const REGION_EXPORT_TOOLS: Tool<RegionExportDrawMode>[] = [
 ];
 
 const PLOT_TOOL: Tool<"plot"> = {
-  mode: "plot", label: "战术标绘", hint: "军标、路径、选区、文字标注，可保存与导出",
+  mode: "plot", label: "tools.plot", hint: "tools.plotHint",
   icon: (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
       <rect x="1.5" y="3" width="7" height="5" />
@@ -153,7 +154,7 @@ const PLOT_TOOL: Tool<"plot"> = {
 };
 
 const IMPORT_TOOL: Tool<"import"> = {
-  mode: "import", label: "导入数据", hint: "导入 GeoJSON / 路网等文件作为可管理图层（调整样式/查看属性）",
+  mode: "import", label: "tools.importData", hint: "tools.importDataHint",
   icon: (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
       <path d="M8 2 V9" />
@@ -166,12 +167,15 @@ const IMPORT_TOOL: Tool<"import"> = {
 function ToolButton<M extends string>({
   tool, active, onClick, roundTop, roundBottom,
 }: { tool: Tool<M>; active: boolean; onClick: () => void; roundTop?: boolean; roundBottom?: boolean }) {
+  const { t: tt } = useI18n();
   const [hover, setHover] = useState(false);
+  const label = tt(tool.label as "tools.distance");
+  const hint = tt(tool.hint as "tools.distanceHint");
   return (
     <div style={{ position: "relative" }}>
       <button
-        title={tool.label}
-        aria-label={`${tool.label}：${tool.hint}`}
+        title={label}
+        aria-label={`${label}：${hint}`}
         aria-pressed={active}
         onClick={onClick}
         onMouseEnter={() => setHover(true)}
@@ -201,8 +205,8 @@ function ToolButton<M extends string>({
           fontFamily: "var(--font-mono)", fontSize: 10.5,
           display: "flex", alignItems: "baseline", gap: 8,
         }}>
-          <span style={{ color: active ? "var(--live)" : "var(--text)", fontWeight: 700 }}>{tool.label}</span>
-          <span style={{ color: "var(--text-3, var(--text-dim))" }}>{tool.hint}</span>
+          <span style={{ color: active ? "var(--live)" : "var(--text)", fontWeight: 700 }}>{label}</span>
+          <span style={{ color: "var(--text-3, var(--text-dim))" }}>{hint}</span>
         </div>
       )}
     </div>
@@ -210,6 +214,7 @@ function ToolButton<M extends string>({
 }
 
 export default function MeasureToolbar() {
+  const { t: tt2 } = useI18n();
   const siteOpen = useSiteAnalysisStore(s => s.open);
   const siteMode = useSiteAnalysisStore(s => s.mode);
   const measureMode   = useMapStore((s) => s.measureMode);
@@ -282,10 +287,10 @@ export default function MeasureToolbar() {
         <ToolButton tool={IMPORT_TOOL} active={importOpen} onClick={toggleImport} roundTop roundBottom />
       </div>
 
-      <div aria-label="场地分析工具" style={{ borderBottom: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-        {([{ mode: 'slope', label: '坡度分析', hint: '复用区域选区，查看坡度及面积分布', icon: <Mountain size={16} /> },
-          { mode: 'aspect', label: '坡向分析', hint: '查看地形下坡朝向与平地分布', icon: <Compass size={16} /> },
-          { mode: 'earthwork', label: '挖填方分析', hint: '设置水平设计高程，估算挖填体积', icon: <Shovel size={16} /> }] as Tool<SiteMode>[]).map(tool =>
+      <div aria-label={tt2("tools.siteGroup")} style={{ borderBottom: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
+        {([{ mode: 'slope', label: 'tools.slope', hint: 'tools.slopeHint', icon: <Mountain size={16} /> },
+          { mode: 'aspect', label: 'tools.aspect', hint: 'tools.aspectHint', icon: <Compass size={16} /> },
+          { mode: 'earthwork', label: 'tools.earthwork', hint: 'tools.earthworkHint', icon: <Shovel size={16} /> }] as Tool<SiteMode>[]).map(tool =>
           <ToolButton key={tool.mode} tool={tool} active={siteOpen && siteMode === tool.mode} onClick={() => {
             const open = !(siteOpen && siteMode === tool.mode);
             setMeasureMode('off'); setQueryMode('off'); setMosaicDrawMode('off'); setRegionExportDrawMode('off');

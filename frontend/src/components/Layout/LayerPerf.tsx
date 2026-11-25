@@ -7,6 +7,8 @@ import { createPortal } from "react-dom";
 import type maplibregl from "maplibre-gl";
 import { useMapStore } from "../../store/mapStore";
 import { LAYER_ZH } from "../MapView/LayerPanel";
+import { useI18n } from "../../i18n";
+import { localizedLayerName } from "../../i18n/layerNames";
 import { GROUP_COLOR, GROUP_ORDER, GROUP_ZH, layerGroupOf } from "../../utils/layerGroups";
 import { UNATTRIBUTED, createCostCollector, installPainterProbe, startRepaintDriver, type CostRow, type CostSnapshot } from "../../utils/layerCost";
 import { ownerOf } from "../../utils/layerOwnership";
@@ -33,11 +35,12 @@ export interface LayerItem { id: string; name: string; group: string; cost: Cost
 
 /** 已开启的图层（界面图层总表 ∩ 开关集合），附带各自的耗时行。 */
 export function useActiveLayerItems(snap: CostSnapshot | null): { items: LayerItem[]; total: number } {
+  const { language } = useI18n();
   const available = useMapStore((s) => s.availableLayers);
   const activeIds = useMapStore((s) => s.activeLayerIds);
   return useMemo(() => {
     const items = available.filter((l) => activeIds.has(l.id)).map((l) => ({
-      id: l.id, name: LAYER_ZH[l.id]?.name ?? l.name, group: layerGroupOf(l.id), cost: snap?.rows.get(l.id),
+      id: l.id, name: localizedLayerName(l.id, language, LAYER_ZH[l.id]?.name, l.name), group: layerGroupOf(l.id), cost: snap?.rows.get(l.id),
     }));
     return { items, total: available.length };
   }, [available, activeIds, snap]);

@@ -13,6 +13,8 @@ const HAS_MAPTILER_KEY = hasAnyMaptilerKey();
 
 const BASEMAPS = basemapCatalog(HAS_MAPTILER_KEY);
 
+import { useI18n } from "../../i18n";
+import { localizedBasemapName } from "../../i18n/basemapNames";
 /** Wayback 批次选择——发布批次列表 + 上一批/下一批步进，出现在"历史影像·Wayback"下方。 */
 function WaybackReleasePicker() {
   const { releases, loading, error } = useWaybackReleases();
@@ -26,14 +28,15 @@ function WaybackReleasePicker() {
     if (releaseNum == null && releases.length > 0) setReleaseNum(releases[0].releaseNum);
   }, [releases, releaseNum, setReleaseNum]);
 
+  const { t: tWb } = useI18n();
   const idx = releases.findIndex((r) => r.releaseNum === releaseNum);
   const current = idx >= 0 ? releases[idx] : null;
 
   if (loading) {
-    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 2px" }}>加载历史批次列表…</div>;
+    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 2px" }}>{tWb("basemap.wbLoading")}</div>;
   }
   if (error || releases.length === 0) {
-    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 2px" }}>历史批次列表拉取失败，暂显示最新影像。</div>;
+    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 2px" }}>{tWb("basemap.wbError")}</div>;
   }
 
   // 拖拽方向要符合直觉：左=更早，右=更近。releases 本身是新→旧排好序的（idx 0 最新），
@@ -69,7 +72,7 @@ function WaybackReleasePicker() {
             opacity: idx < 0 || idx >= releases.length - 1 ? 0.4 : 1,
           }}
         >
-          ← 更早
+          {tWb("basemap.wbOlder")}
         </button>
         <button
           disabled={idx <= 0}
@@ -80,12 +83,12 @@ function WaybackReleasePicker() {
             opacity: idx <= 0 ? 0.4 : 1,
           }}
         >
-          更近 →
+          {tWb("basemap.wbNewer")}
         </button>
       </div>
       {current && (
         <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.02em" }}>
-          第 {releases.length - idx} / {releases.length} 批 · 部分区域影像可到亚米级，具体分辨率随地区而异
+          {tWb("basemap.wbBatch", { i: releases.length - idx, total: releases.length })}
         </div>
       )}
       <label style={{
@@ -93,13 +96,14 @@ function WaybackReleasePicker() {
         fontSize: 10, color: "var(--text-2)",
       }}>
         <input type="checkbox" checked={showDates} onChange={(e) => setShowDates(e.target.checked)} />
-        显示各处实际拍摄日期（发布日期≠拍摄日期，同批次内不同区域可能差好几年）
+        {tWb("basemap.wbDates")}
       </label>
     </div>
   );
 }
 
 export default function BaseMapSwitcher() {
+  const { t: tBm, language } = useI18n();
   // 精确选择器：避免随 mapStore 瞬时字段（cursor 等）每次鼠标移动都重渲染整个底图列表
   const activeBasemapId = useMapStore((s) => s.activeBasemapId);
   const setActiveBasemap = useMapStore((s) => s.setActiveBasemap);
@@ -111,7 +115,7 @@ export default function BaseMapSwitcher() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <div style={{ fontSize: 9, color: "var(--text-3)", padding: "2px 0 4px", lineHeight: 1.5 }}>
-        点卡片切换底层；「+叠」把栅格底图叠加显示（可多张、自下而上），矢量样式仅作底层。
+        {tBm("basemap.hint")}
       </div>
       {BASEMAPS.map((bm) => {
         const active = activeBasemapId === bm.id;
@@ -140,7 +144,7 @@ export default function BaseMapSwitcher() {
               }}
             >
             <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-              <span>{bm.name}</span>
+              <span>{localizedBasemapName(bm.id, language, bm.name)}</span>
               <span style={{
                 fontSize: 9, lineHeight: 1.4, fontWeight: 400,
                 color: active ? "var(--text-2)" : "var(--text-3)",
@@ -151,11 +155,11 @@ export default function BaseMapSwitcher() {
             </span>
             <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, marginLeft: 8 }}>
               {active && (
-                <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em", whiteSpace: "nowrap" }}>底层</span>
+                <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em", whiteSpace: "nowrap" }}>{tBm("basemap.baseLayer")}</span>
               )}
               {isOverlayableBasemap(bm.id) && !active && (
                 <button
-                  title={overlaid ? "取消叠加" : "叠加到底层之上显示"}
+                  title={overlaid ? tBm("basemap.unOverlay") : tBm("basemap.overlay")}
                   onClick={(e) => { e.stopPropagation(); toggleOverlay(bm.id); }}
                   style={{
                     fontSize: 9, padding: "1px 6px", cursor: "pointer", whiteSpace: "nowrap",
@@ -163,14 +167,14 @@ export default function BaseMapSwitcher() {
                     background: overlaid ? "var(--accent-dim)" : "transparent",
                     color: overlaid ? "var(--accent-hi)" : "var(--text-3)",
                   }}
-                >{overlaid ? `叠${ovIdx + 1} ×` : "+ 叠"}</button>
+                >{overlaid ? tBm("basemap.overlayOn", { n: ovIdx + 1 }) : tBm("basemap.overlayOff")}</button>
               )}
             </span>
             </button>
             {(overlaid || (active && isOverlayableBasemap(bm.id))) && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "4px 9px 6px" }}>
                 <span style={{ fontSize: 9, color: "var(--text-3)", flexShrink: 0, width: 52 }}>
-                  {overlaid ? `叠${ovIdx + 1} 不透明` : "底层不透明"}
+                  {overlaid ? tBm("basemap.opacityOverlay", { n: ovIdx + 1 }) : tBm("basemap.opacityBase")}
                 </span>
                 <input
                   type="range" min={0} max={1} step={0.01} value={op}
@@ -182,7 +186,7 @@ export default function BaseMapSwitcher() {
                 </span>
               </div>
             )}
-            <a href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>来源：{bm.source}</a>
+            <a href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>{tBm("basemap.source", { source: bm.source })}</a>
             {active && bm.id === "esri-wayback" && <WaybackReleasePicker />}
             {active && bm.id === OHM_BASEMAP_ID && <HistoricalYearControl />}
           </div>

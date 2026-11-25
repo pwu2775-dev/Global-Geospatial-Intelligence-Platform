@@ -12,7 +12,9 @@ import GridStylePanel from "./GridStylePanel";
 import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusStore";
 import { freshnessOf } from "../../utils/layerFreshness";
 import { layerMatchesQuery } from "../../utils/layerSearch";
-import { GROUP_ORDER, GROUP_ZH, layerGroupOf } from "../../utils/layerGroups";
+import { GROUP_ORDER, groupLabel, layerGroupOf } from "../../utils/layerGroups";
+import { useI18n } from "../../i18n";
+import { localizedLayerName } from "../../i18n/layerNames";
 import { requirementDisplayZoom, requirementNotices, requirementZoomBucket } from "../../utils/layerRequirements";
 
 // 分组显示顺序
@@ -220,16 +222,17 @@ function StatusDot({ st }: { st: LayerStatus }) {
 
 /** 静态资料徽标：与图层名并排，一眼区分"实时观测"与"人工汇编的固定清单"。 */
 function StaticBadge() {
+  const { t } = useI18n();
   return (
     <span
-      title="静态资料：人工汇编的固定清单，非实时观测，位置/状态未必反映当前实况"
+      title={t("layers.staticBadgeTitle")}
       style={{
         fontSize: 8, fontWeight: 700, letterSpacing: "0.03em", lineHeight: 1.5,
         color: "var(--elevated)", border: "1px solid var(--elevated)",
         padding: "0 4px", flexShrink: 0,
       }}
     >
-      静态
+      {t("layers.staticBadge")}
     </span>
   );
 }
@@ -336,6 +339,7 @@ export default function LayerPanel() {
   void zoomBucket;
   const projection = useMapStore((s) => s.projection);
   const isGlobe = projection === "globe";
+  const { t, language } = useI18n();
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(loadCollapsedGroups);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
@@ -356,7 +360,7 @@ export default function LayerPanel() {
   }
 
   if (availableLayers.length === 0) {
-    return <div style={{ color: "var(--text-3)", fontSize: 11, paddingTop: 4 }}>正在加载图层…</div>;
+    return <div style={{ color: "var(--text-3)", fontSize: 11, paddingTop: 4 }}>{t("layers.loading")}</div>;
   }
 
   const orderedGroups = [
@@ -370,7 +374,13 @@ export default function LayerPanel() {
       group,
       all: groups[group],
       filtered: q
-        ? groups[group].filter((l) => layerMatchesQuery(l, LAYER_ZH[l.id]?.name, LAYER_ZH[l.id]?.desc, GROUP_ZH[group], q))
+        ? groups[group].filter((l) => layerMatchesQuery(
+            l,
+            localizedLayerName(l.id, language, LAYER_ZH[l.id]?.name, l.name),
+            LAYER_ZH[l.id]?.desc,
+            groupLabel(group, language),
+            q,
+          ))
         : groups[group],
     }))
     .filter((g) => g.filtered.length > 0);
@@ -382,7 +392,7 @@ export default function LayerPanel() {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索图层…（名称/说明/分组）"
+          placeholder={t("layers.searchPlaceholder")}
           style={{
             width: "100%", boxSizing: "border-box", padding: "6px 26px 6px 8px",
             fontSize: 11, background: "var(--bg-2)", color: "var(--text-1)",
@@ -392,7 +402,7 @@ export default function LayerPanel() {
         {query && (
           <button
             onClick={() => setQuery("")}
-            title="清空搜索"
+            title={t("layers.clearSearch")}
             style={{
               position: "absolute", right: 4, top: "50%", transform: "translateY(-50%)",
               width: 18, height: 18, padding: 0, border: "none", background: "transparent",
@@ -406,7 +416,7 @@ export default function LayerPanel() {
 
       {q && visibleGroups.length === 0 && (
         <div style={{ color: "var(--text-3)", fontSize: 11, padding: "8px 0" }}>
-          未找到匹配"{query}"的图层
+          {t("layers.noMatch", { query })}
         </div>
       )}
 
@@ -444,11 +454,11 @@ export default function LayerPanel() {
               <path d="M2,3.5 L5,6.5 L8,3.5" />
             </svg>
             <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-2)", flex: 1 }}>
-              {GROUP_ZH[group] ?? group}
+              {groupLabel(group, language)}
             </span>
             {errCount > 0 && (
               <span
-                title={`${errCount} 个图层的数据源异常`}
+                title={t("layers.groupErrors", { n: errCount })}
                 style={{
                   fontSize: 9, color: "var(--critical)", fontFamily: "var(--font-mono)",
                   border: "1px solid var(--critical)", padding: "0 4px", lineHeight: 1.5,
@@ -458,7 +468,7 @@ export default function LayerPanel() {
               </span>
             )}
             {activeCount > 0 && (
-              <span title="该组内已开启的图层数" style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{activeCount}</span>
+              <span title={t("layers.groupActive")} style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{activeCount}</span>
             )}
           </button>
 
@@ -472,7 +482,8 @@ export default function LayerPanel() {
           {layers.map((layer) => {
             const on  = activeLayerIds.has(layer.id);
             const zh  = LAYER_ZH[layer.id];
-            const name = zh?.name ?? layer.name;
+            const name = localizedLayerName(layer.id, language, zh?.name, layer.name);
+            // 说明暂只保留中文基准（英/日回退中文），见 README「已知未翻译范围」
             const desc = zh?.desc ?? layer.description;
 
             const showOpacity = on && OPACITY_LAYERS.has(layer.id);
