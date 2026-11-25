@@ -492,13 +492,14 @@ const LANDING_CSS = `
   padding: clamp(18px, 6vh, 70px) clamp(20px, 4vw, 80px) 0;
 }
 
-.ggipl-film { position: absolute; top: 0; right: 0; bottom: 0; left: 42%; z-index: 1; }
+.ggipl-film { position: absolute; top: 0; right: 0; bottom: 0; left: 42%; z-index: 1;
+  /* 遮罩放在整个影像容器上：左缘内的一切（视频、底色、噪点、渐变）在边界处都是全透明，不会留下一条与页面底色不同的竖线 */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 12%, rgba(0,0,0,.3) 28%, rgba(0,0,0,.62) 46%, rgba(0,0,0,.88) 64%, #000 80%);
+          mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 12%, rgba(0,0,0,.3) 28%, rgba(0,0,0,.62) 46%, rgba(0,0,0,.88) 64%, #000 80%); }
 .ggipl-film-media {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   object-fit: cover; display: block; background: #04060c;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 12%, rgba(0,0,0,.3) 28%, rgba(0,0,0,.62) 46%, rgba(0,0,0,.88) 64%, #000 80%);
-          mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 12%, rgba(0,0,0,.3) 28%, rgba(0,0,0,.62) 46%, rgba(0,0,0,.88) 64%, #000 80%);
 }
 .ggipl-film-poster {
   background: #04060c url("/media/landing-loop.jpg") center / cover no-repeat;
