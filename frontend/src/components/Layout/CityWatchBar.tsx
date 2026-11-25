@@ -160,7 +160,7 @@ function CityWatchBar() {
         return <button key={city.id} aria-pressed={selected} aria-label={`${selected ? "取消关注" : "关注"}${city.name}`} disabled={!selected && selectedIds.length >= MAX_WATCH_CITIES}
           onClick={() => useCityWatchStore.getState().toggleCity(city.id)}><span><b>{city.name}</b><small>{city.english} · {city.region}</small></span>{selected ? <Check size={14} aria-hidden /> : <Plus size={12} aria-hidden />}</button>;
       }) : <p>没有匹配的城市，试试中文或英文名称。</p>}</div>
-      <div className="city-watch-note">选择会保存在本机。点击标签定位，悬停查看详情。<br />最多关注 8 个城市；标签较多时可横向滚动。</div>
+      <div className="city-watch-note">选择会保存在本机。点击标签定位，悬停查看详情。<br />最多关注 6 个城市（再多会被挤出顶栏）。</div>
     </section>, document.body)}
   </div>;
 }

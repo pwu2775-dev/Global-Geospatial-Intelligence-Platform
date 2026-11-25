@@ -1,5 +1,5 @@
 export interface WatchCity { id: string; name: string; english: string; region: string; lat: number; lon: number; timeZone: string }
-export const MAX_WATCH_CITIES = 8;
+export const MAX_WATCH_CITIES = 6;
 // City-centre coordinates; IANA zones deliberately preserve DST and fractional offsets.
 const rows: [string, string, string, string, number, number, string][] = [
   ["beijing", "北京", "Beijing", "中国", 39.9042, 116.4074, "Asia/Shanghai"],

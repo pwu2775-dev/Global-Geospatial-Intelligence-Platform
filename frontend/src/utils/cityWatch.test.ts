@@ -21,7 +21,7 @@ describe("city watch", () => {
   it("恢复持久化配置时过滤未知 ID、去重并限制请求数量", () => {
     expect(normalizeCityIds(["shenzhen", "bad", "shenzhen", "london"])).toEqual(["shenzhen", "london"]);
     expect(normalizeCityIds(null)).toEqual([]);
-    expect(normalizeCityIds(CITY_CATALOG.map(c => c.id))).toHaveLength(8);
+    expect(normalizeCityIds(CITY_CATALOG.map(c => c.id))).toHaveLength(6);
   });
   it("晴天的 0 代码与缺失天气分开，零值不能当成缺失", () => {
     expect(weatherLabel(0)).toBe("晴");
