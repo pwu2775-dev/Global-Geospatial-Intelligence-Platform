@@ -62,6 +62,8 @@
      （中文 Windows 上是新宋体，点阵方块字）。 */
   --font-mono: 'Cascadia Code', 'JetBrains Mono', 'SF Mono', 'Consolas', 'DejaVu Sans Mono', var(--font-cn), monospace;
   --font-body: var(--font-cn), var(--font-mono), system-ui, sans-serif;
+  /* 日文：界面语言为 ja 时，:lang(ja) 覆盖字体系，让日文汉字用日文字形（Noto Sans JP），避免落到简体字形。 */
+  --font-ja:   'Noto Sans JP Variable', 'Noto Sans SC Variable', 'Hiragino Sans', 'Yu Gothic', 'Meiryo', sans-serif;
 
   /* 布局尺寸 */
   --header-h:   38px;
@@ -79,6 +81,12 @@ html, body, #root {
   -moz-osx-font-smoothing: grayscale;
   background: var(--bg);
   color: var(--text);
+}
+
+/* 日文界面：:lang(ja) 让 body 及下文的 CJK 使用日文字形；
+   覆盖顺序排在通用规则之后，确保日文汉字不被简体 Noto Sans SC / 系统字体抢先匹配。 */
+:lang(ja), :lang(ja) body, :lang(ja) #root {
+  font-family: var(--font-ja);
 }
 
 /* ── MapLibre 样式覆盖 ─── */

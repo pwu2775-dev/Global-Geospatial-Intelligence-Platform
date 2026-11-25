@@ -8,6 +8,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import apiClient from "../../api/client";
 import { useUIStore } from "../../store/uiStore";
+import { LanguageSelect } from "../common/LanguageSwitcher";
+import { useI18n } from "../../i18n";
+import { formatNumber } from "../../i18n/format";
 
 // 数字滚动动画
 function useCountUp(target: number | null, dur = 1200): number {
@@ -306,23 +309,25 @@ export const ICON: Record<string, string> = {
   energy: "M13 2 L4 14 H11 L10 22 L20 9 H13 Z",
 };
 
-const FEATURES: { icon: string; title: string; desc: string }[] = [
-  { icon: "track", title: "准实时目标追踪", desc: "航班 ADS-B · 船舶 AIS / 芬兰官方 AIS · 在轨航天器 SGP4 · 深空探测器星历(JPL Horizons) · 全球公交/地铁车辆 · 航空导航台/航点" },
-  { icon: "infra", title: "基础设施图层", desc: "电网(含实时负荷) · 油气 · 海底光缆 · 数据中心 · 核设施 · 道路拥堵/信号灯 · 三维建筑(日本/中欧) · 立体路网(车道线/人行横道)" },
-  { icon: "conflict", title: "冲突与安全", desc: "战线态势 · 冲突区 · 台海周边军事活动(国防部通报) · 军事设施 · 僵尸网络 C2" },
-  { icon: "weather", title: "气象与环境", desc: "风场/海流/海浪粒子 · 降水 · 实时闪电 · 静止卫星云图 · 台风与历史检索 · 模式探空 · 机场实测 / SIGMET · NDBC 浮标 · 全球气候 · 空气质量 · 生物多样性 · 多源天气聚合与官方预警" },
-  { icon: "osint", title: "OSINT 信源", desc: "GDELT · Telegram 地理情报 · 制裁检索 · 监控画面(交通摄像头+公开直播) · 街景影像 · 众包三维模型 · 实时情报流(新闻/科技/灾害/健康/自然/地震/断网/漏洞)" },
-  { icon: "sim", title: "灾害与事件推演", desc: "核打击 · 地震 · 洪水 · 海啸 · 野火 · 风暴 · 供水供电异常 · 小行星撞击 · 推演间联动与交通/船舶毁伤评估" },
-  { icon: "tools", title: "专业测量与分析", desc: "战术标绘(军标/路径/选区) · 测距测面 · 密度/覆盖/视域分析 · 城市热环境估算 · 地形剖面 · 分层设色地形 · 雨滴流向分析 · 太阳直射点 · OSM 查询 · 航天发射统计 · 天文观测与行星天象" },
-  { icon: "recon", title: "网络情报 RECON", desc: "DNS/IP 情报 · WHOIS/SSL · CVE 检索 · 加密钱包追踪" },
-  { icon: "economy", title: "经济与金融", desc: "财政部债务 · 世界银行 · 大宗贸易流 · 宏观利率/能源" },
-  { icon: "broadcast", title: "广播电视与短波", desc: "全球电台 · 网络电视 · KiwiSDR 短波接收站" },
-  { icon: "globe", title: "三维地球", desc: "Cesium / MapLibre 三维视角 · 全球地形与卫星影像 · 城市建筑 · 飞机、船舶与航天器 · 太阳系探索(约百个可定位天体 · 星座 · 航天器模型 · 小行星带/柯伊伯带/奥尔特云 · 拉格朗日点 · 日球层空间天气) · 月球与火星表面(含重力场) · 小行星入射轨迹 · 历史地图(OpenHistoricalMap 年份时间轴 · Esri Wayback)" },
-  { icon: "energy", title: "能源与资源", desc: "电网负荷 · 油气燃料与进口 · 全球能源结构 · WRI 电厂清单 · 太阳能与风能资源评估" },
+// 能力卡：图标名 = i18n 键的末段（landing.features.<icon>.title / .desc）
+const FEATURES: { icon: string }[] = [
+  { icon: "track" },
+  { icon: "infra" },
+  { icon: "conflict" },
+  { icon: "weather" },
+  { icon: "osint" },
+  { icon: "sim" },
+  { icon: "tools" },
+  { icon: "recon" },
+  { icon: "economy" },
+  { icon: "broadcast" },
+  { icon: "globe" },
+  { icon: "energy" },
 ];
 
 export default function LandingPage() {
   const setView = useUIStore((s) => s.setView);
+  const { t } = useI18n();
   const reduceMotion = usePrefersReducedMotion();
   const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
   const showVideo = !reduceMotion && !saveData;
@@ -366,22 +371,22 @@ export default function LandingPage() {
   }, []);
 
   const counters = [
-    { label: "追踪中航班", value: stats.aircraft, unit: "架", live: true },
-    { label: "追踪中船舶", value: stats.ships, unit: "艘", live: true },
-    { label: "在轨航天器", value: stats.sats, unit: "个", live: true },
-    { label: "可用图层", value: stats.layers, unit: "层", live: false },
-    { label: "外部上游数据源", value: upstream === null ? null : upstream === -1 ? -1 : upstream.ok,
-      unit: upstream && upstream !== -1 ? `/ ${upstream.total} 在线` : "", live: true },
+    { label: t("landing.counterAircraft"), value: stats.aircraft, unit: t("landing.unitAircraft"), live: true },
+    { label: t("landing.counterShips"), value: stats.ships, unit: t("landing.unitShips"), live: true },
+    { label: t("landing.counterSats"), value: stats.sats, unit: t("landing.unitSats"), live: true },
+    { label: t("landing.counterLayers"), value: stats.layers, unit: t("landing.unitLayers"), live: false },
+    { label: t("landing.counterUpstream"), value: upstream === null ? null : upstream === -1 ? -1 : upstream.ok,
+      unit: upstream && upstream !== -1 ? `/ ${upstream.total} ${t("landing.counterUpstreamOnline")}` : "", live: true },
   ];
   const resolvedStats = Object.values(stats).filter((value) => value !== null);
   const healthyStats = resolvedStats.filter((value) => value !== -1).length;
   const systemState = resolvedStats.length === 0
-    ? { label: "SYSTEM CHECKING", color: "var(--text-faint)" }
+    ? { label: t("landing.systemChecking"), color: "var(--text-faint)" }
     : healthyStats === 0
-      ? { label: "SYSTEM OFFLINE", color: "var(--red)" }
+      ? { label: t("landing.systemOffline"), color: "var(--red)" }
       : healthyStats < resolvedStats.length
-        ? { label: "SYSTEM DEGRADED", color: "var(--accent-warm, #d8a840)" }
-        : { label: "SYSTEM ONLINE", color: "var(--live)" };
+        ? { label: t("landing.systemDegraded"), color: "var(--accent-warm, #d8a840)" }
+        : { label: t("landing.systemOnline"), color: "var(--live)" };
 
   return (
     <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-body)" }}>
@@ -390,6 +395,7 @@ export default function LandingPage() {
         <header className="ggipl-hud">
           <span>GGIP <b>//</b> GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM</span>
           <span className="ggipl-hud-r">
+            <LanguageSelect style={{ color: "var(--text-dim)", borderColor: "var(--border)", fontSize: 9 }} />
             <span style={{ color: systemState.color }}><span className="ggipl-led" style={{ background: systemState.color, boxShadow: `0 0 7px ${systemState.color}` }} /> {systemState.label}</span>
             <span>{clock.toISOString().slice(11, 19)} UTC</span>
           </span>
@@ -417,26 +423,26 @@ export default function LandingPage() {
           <FlightTracks />
 
           <div className="ggipl-brief">
-            <div className="ggipl-eyebrow ggipl-rise">多 源 汇 聚 · 公 开 情 报</div>
-            <h1 className="ggipl-h1 ggipl-rise ggipl-d1">全球地理空间<span className="ggipl-live">情报平台</span></h1>
-            <div className="ggipl-h1sub ggipl-rise ggipl-d1">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · 无需登录</div>
+            <div className="ggipl-eyebrow ggipl-rise">{t("landing.eyebrow")}</div>
+            <h1 className="ggipl-h1 ggipl-rise ggipl-d1">{t("landing.title")}<span className="ggipl-live">{t("landing.titleAccent")}</span></h1>
+            <div className="ggipl-h1sub ggipl-rise ggipl-d1">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · {t("landing.subtitle")}</div>
             <p className="ggipl-lede ggipl-rise ggipl-d2">
-              汇聚航空、海事、航天、能源、气象、冲突与开源情报，在一张可交互的全球地图上呈现世界的联系与变化。追踪飞机、船舶、在轨卫星与深空探测器，在平面地图、三维地球与太阳系之间切换尺度——从街区地形一路拉远到行星轨道。结合测量、标绘、历史回放与情景推演，从全球态势深入到每个地点的细节，也能在一屏内俯瞰跨领域的实时脉搏。
+              {t("landing.lede")}
             </p>
             <div className="ggipl-actions ggipl-rise ggipl-d2">
               <button className="ggipl-btn" onClick={() => setView("map")}>
-                进入地图
+                {t("common.enterMap")}
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 8 H12 M8 4 L12 8 L8 12" /></svg>
               </button>
               <button className="ggipl-btn ggipl-btn-g" onClick={() => setView("sources")}>
-                数据源与覆盖
+                {t("landing.dataSources")}
               </button>
             </div>
             <div className="ggipl-counters ggipl-rise ggipl-d3">
               {counters.map((c) => <Counter key={c.label} {...c} />)}
             </div>
             <p className="ggipl-ct-note ggipl-rise ggipl-d3">
-              以上为本次打开页面时向各统计接口取得的一次快照：航班、船舶来自 ADS-B 与 AIS 公开信源，在轨航天器按选定星组的 TLE 推算，可用图层为当前可加载的叠加图层数；外部上游数据源为状态探测中当前可达的外部信源数/总数（每分钟刷新）；显示「—」表示该接口未启用或暂不可达。
+              {t("landing.countersHint")}
             </p>
           </div>
         </main>
@@ -444,18 +450,18 @@ export default function LandingPage() {
         <div className="ggipl-rail">
           <div className="ggipl-caps">
             {FEATURES.map((f) => (
-              <button key={f.title} type="button" className="ggipl-cap" onClick={() => setView("map")}>
+              <button key={f.icon} type="button" className="ggipl-cap" onClick={() => setView("map")}>
                 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5" aria-hidden><path d={ICON[f.icon]} /></svg>
                 <span className="ggipl-cap-body">
-                  <span className="ggipl-cap-t">{f.title}</span>
-                  <span className="ggipl-cap-d">{f.desc}</span>
+                  <span className="ggipl-cap-t">{t(`landing.features.${f.icon}.title` as "landing.features.track.title")}</span>
+                  <span className="ggipl-cap-d">{t(`landing.features.${f.icon}.desc` as "landing.features.track.desc")}</span>
                 </span>
               </button>
             ))}
           </div>
           <div className="ggipl-foot">
-            <span>数据来源 OpenStreetMap · OpenInfraMap · Open-Meteo · USGS · NASA · NOAA SWPC · OpenSky · OurAirports · NGA · GDELT · abuse.ch · OpenSanctions · DeepStateMap · Macrostrat · OSRM · OpenHistoricalMap</span>
-            <span>GGIP · 仅供研究与态势感知展示 · 公开开源数据</span>
+            <span>{t("landing.footSources")}</span>
+            <span>GGIP · {t("landing.footLegal")}</span>
           </div>
         </div>
       </div>
@@ -464,15 +470,16 @@ export default function LandingPage() {
 }
 
 function Counter({ label, value, unit, live }: { label: string; value: number | null; unit: string; live: boolean }) {
+  const { language } = useI18n();
   const n = useCountUp(value != null && value >= 0 ? value : 0);
   const unavailable = value != null && value < 0;
   return (
     <div className="ggipl-ct">
       <div className="ggipl-ct-n">
         <span style={{ color: value == null || unavailable ? "var(--text-faint)" : "var(--live)" }}>
-          {value == null ? "····" : unavailable ? "—" : n.toLocaleString()}
+          {value == null ? "····" : unavailable ? "—" : formatNumber(n, language)}
         </span>
-        {!unavailable && <span className="ggipl-ct-u">{unit}</span>}
+        {!unavailable && unit && <span className="ggipl-ct-u">{unit}</span>}
       </div>
       <div className="ggipl-ct-l">
         {live && <i />}

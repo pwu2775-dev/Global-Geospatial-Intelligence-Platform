@@ -13,6 +13,8 @@
 import { useState } from "react";
 import { useUIStore } from "../../store/uiStore";
 import { ICON } from "./LandingPage";
+import { useI18n } from "../../i18n";
+import { LanguageSelect } from "../common/LanguageSwitcher";
 
 // 补充登录页 ICON 字典里没有的几个领域图标，风格保持一致：24×24、line-art、无填充。
 const EXTRA_ICON: Record<string, string> = {
@@ -46,11 +48,11 @@ function NoteText({ text }: { text: string }) {
 }
 
 
-interface SourceCategory { icon: string; title: string; items: SourceItem[] }
+interface SourceCategory { icon: string; titleKey: string; items: SourceItem[] }
 
 const CATEGORIES: SourceCategory[] = [
   {
-    icon: "basemap", title: "底图与影像",
+    icon: "basemap", titleKey: "basemap",
     items: [
       { name: "CARTO / ESRI / OSM", note: "暗色·Positron·卫星影像·地形·标准底图，免密钥" },
       { name: "Protomaps（PMTiles 矢量底图）", note: "零密钥零额度的自托管 OSM 矢量瓦片：底图目录可直接切换 **Protomaps Dark / Light**；当 MapTiler 密钥额度耗尽或 CARTO 矢量底图返回 401/403/429 时**自动无感兜底**切换到它。数据 © OpenStreetMap 贡献者" },
@@ -74,7 +76,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "aviation", title: "航空",
+    icon: "aviation", titleKey: "aviation",
     items: [
       { name: "OpenSky Network", note: "实时 ADS-B 位置与全球通行量汇总（覆盖不均，非全球真实航班总数）；机场到/离港列表需免费 OAuth2 注册" },
       { name: "Aviation Weather Center（NOAA/NWS AWC）", note: "免密钥的实测航空气象：全球约 5,200 个 METAR 报站的实测飞行类别（VFR/MVFR/IFR/LIFR）与在效 SIGMET 危险区多边形（火山灰/雷暴/颠簸/积冰/热带气旋）。METAR 约每小时更新一次，页面显示的是各站观测时刻而非请求时刻；SIGMET 由各 FIR 气象当局签发，AWC 只是聚合方。上游未给出飞行类别的站不绘制，也不按能见度/云底自行推算；覆盖不到的位置如实留空" },
@@ -89,7 +91,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "maritime", title: "海事",
+    icon: "maritime", titleKey: "maritime",
     items: [
       { name: "AISStream", note: "实时 AIS 船舶位置，需密钥" },
       { name: "Digitraffic 芬兰 AIS", note: "芬兰经济区实时船位**实测**（约 850 艘，含航速/航向/航行状态），免密钥；**仅芬兰经济区、不是全球**，约每分钟更新" },
@@ -100,7 +102,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "track", title: "陆路交通实时",
+    icon: "track", titleKey: "road",
     items: [
       { name: "OVapi（GTFS-RT）", note: "荷兰全国列车/地铁/有轨电车/公交实时位置" },
       { name: "Digitraffic / Fintraffic", note: "芬兰铁路实时列车位置 + 公路 TMS 交通传感器" },
@@ -112,7 +114,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "weather", title: "气象与海洋",
+    icon: "weather", titleKey: "weather",
     items: [
       { name: "Open-Meteo", note: "当前/预报/历史归档/海洋网格/空气质量/GloFAS 洪水/探空等压面，免密钥；逐小时云量与沙尘另供天文观测工作台做观星天气修正（暗窗夜间均云量、透明度参考）" },
       { name: "MET Norway / Yr", note: "**Locationforecast 2.0**：全球约 9 天逐小时数值预报，CC BY 4.0 / NLOD **免密钥、可用于商用**；多源实况校验与「一个密钥都没配」时的自动兜底源。读数来自数值模式的当前时刻值、**非站点实测**，北欧精度最佳；按上游条款带识别 User-Agent、坐标截断到 4 位小数，并遵守 `Expires` 不提前重取。另用 **Sunrise 3.0** 为分析面板提供官方日月事件：月出月落与方位角、月亮中天高度、JPL 星历月相角、太阳中天/子夜——本地近似历算无法提供，免密钥" },
@@ -136,7 +138,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "climate", title: "全球气候",
+    icon: "climate", titleKey: "climate",
     items: [
       { name: "NOAA GML", note: "CO₂ / CH₄ / N₂O 温室气体本底观测" },
       { name: "NASA GISTEMP", note: "全球气温距平" },
@@ -146,7 +148,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "power", title: "能源与电力",
+    icon: "power", titleKey: "power",
     items: [
       { name: "OpenInfraMap", note: "全球输电网（按电压着色）、变电站、电厂、油气管道；设施**位置**，不是运行数据" },
       { name: "EIA（美国能源信息署）Open Data", note: "需免费密钥。四条口径：① 电力——美国精选 40 个平衡区域逐小时负荷与分燃料发电；② 油气与燃料——美国天然气库存（周，BCF）、原油产量（月）、煤炭产量（年，short tons）、原油进口来源国；③ 电力零售、可运行发电机组、逐电厂发电；④ 国际能源统计——全球各国**年度**一次能源的生产/消费与五类构成（煤/气/油/核/可再生）。**口径陷阱：一次能源构成的五类合计单位是 quadrillion Btu，而总量单位是 MTOE（上游对同一序列还会额外返回 TJ 变体），三者不可互相换算**" },
@@ -161,7 +163,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "osint", title: "OSINT 信源",
+    icon: "osint", titleKey: "osint",
     items: [
       { name: "NASA FIRMS", note: "VIIRS 近实时活动火点" },
       { name: "USGS", note: "24 小时地震目录" },
@@ -182,14 +184,14 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "camera", title: "监控画面",
+    icon: "camera", titleKey: "camera",
     items: [
       { name: "多国交通局静态快照", note: "约 14 个信源，含港澳/加州/NSW/安大略 511/不列颠哥伦比亚 DriveBC/卡尔加里等" },
       { name: "公开直播摄像头", note: "人工核实，YouTube 官方 iframe 嵌入播放" },
     ],
   },
   {
-    icon: "economy", title: "经济与金融",
+    icon: "economy", titleKey: "economy",
     items: [
       { name: "U.S. Treasury FiscalData", note: "联邦债务总额与各期限国债平均利率，免密钥" },
       { name: "World Bank", note: "主要经济体 GDP / 通胀 / 失业率 / 军费占比，免密钥" },
@@ -200,7 +202,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "recon", title: "网络情报 RECON",
+    icon: "recon", titleKey: "recon",
     items: [
       { name: "NVD", note: "CVE 漏洞检索（关键字） + 最近 N 天新发布 CVE（按日期窗口）" },
       { name: "CISA KEV", note: "CISA 已知被利用漏洞目录（免密钥）：官方认定「已在实际攻击中被利用」的漏洞清单，含勒索关联/法证/修复截止标记。**KEV 不等于全部漏洞，dueDate 是联邦机构修复截止非通用 deadline**" },
@@ -210,7 +212,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "conflict", title: "人道主义与冲突",
+    icon: "conflict", titleKey: "conflict",
     items: [
       { name: "ACLED", note: "武装冲突/爆炸/抗议事件，含伤亡，需免费凭据" },
       { name: "UCDP（乌普萨拉冲突数据计划）", note: "武装冲突地理事件库 GED v24.1，免密钥（本地数据集）：约 35 万条暴力事件（1989–2023）。**仅收录达死亡阈值的冲突（≥25 死亡/年），低于阈值不收录；死亡数是 UCDP 估计、可能修订；坐标随精度递减，不是精确点位**" },
@@ -221,7 +223,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "space", title: "太空与科研",
+    icon: "space", titleKey: "space",
     items: [
       { name: "CelesTrak", note: "TLE 轨道根数，客户端 SGP4 实时推算" },
       { name: "The Space Devs（Launch Library 2）", note: "近期发射计划的实时链路，免费层严格限流（匿名 15 次/小时），只用于即将发射/近期发射；1957 年以来的全量历史发射不走它（见下条档案快照）" },
@@ -246,13 +248,13 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "sim", title: "灾害与事件推演",
+    icon: "sim", titleKey: "sim",
     items: [
       { name: "核打击 / 地震 / 洪水 / 海啸 / 野火 / 风暴", note: "基于公开发表的效应标度律自行计算，外部数据源均为增强项而非前置条件" },
     ],
   },
   {
-    icon: "broadcast", title: "广播电视与短波",
+    icon: "broadcast", titleKey: "broadcast",
     items: [
       { name: "Radio-Browser", note: "全球电台点，多镜像容错（de2/de1/fr1/nl1/at1）" },
       { name: "iptv-org / Free-TV", note: "网络电视频道目录" },
@@ -261,7 +263,7 @@ const CATEGORIES: SourceCategory[] = [
     ],
   },
   {
-    icon: "admin", title: "行政区划 / 地名 / 地质",
+    icon: "admin", titleKey: "admin",
     items: [
       { name: "Natural Earth", note: "国家边界、省/州界" },
       { name: "GADM", note: "全球行政区划边界（国/省/市/县四级，GeoJSON），免密钥。**边界系第三方整理，不构成官方领土主张，仅作参考图层**；各国可用层级不同" },
@@ -294,6 +296,7 @@ function GgipMark() {
 
 export default function DataSourcesPage() {
   const setView = useUIStore((s) => s.setView);
+  const { t } = useI18n();
   // 说明文字是高度主因：默认只列信源名称，需要时再展开覆盖/授权/限制说明
   const [showNotes, setShowNotes] = useState(false);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
@@ -307,30 +310,27 @@ export default function DataSourcesPage() {
         <header className="ggipsrc-hud">
           <button type="button" className="ggipsrc-back" onClick={() => setView("landing")}>
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M10 3 L5 8 L10 13" /></svg>
-            返回首页
+            {t("sources.backHome")}
           </button>
-          <span className="ggipsrc-hud-t">GGIP <b>//</b> 数据源与覆盖</span>
-          <button type="button" className="ggipsrc-enter" onClick={() => setView("map")}>进入地图</button>
+          <span className="ggipsrc-hud-t">GGIP <b>//</b> {t("sources.title")}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <LanguageSelect style={{ color: "var(--text-dim)", borderColor: "var(--border-strong)", fontSize: 9 }} />
+            <button type="button" className="ggipsrc-enter" onClick={() => setView("map")}>{t("sources.enterMap")}</button>
+          </span>
         </header>
 
         <main className="ggipsrc-main">
           <div className="ggipsrc-hero">
             <div className="ggipsrc-hero-text">
-              <div className="ggipsrc-eyebrow">DATA SOURCES &amp; COVERAGE</div>
-              <h1 className="ggipsrc-h1">数据源与覆盖</h1>
-              <p className="ggipsrc-lede">
-                本平台聚合数十个公开数据源，按领域分类列于下方；每项均标注其覆盖范围、授权要求与已知限制，
-                不做覆盖范围之外的夸大表述。多数信源免密钥即可使用，部分标注"需密钥"的信源需自行在
-                「密钥」侧栏面板配置免费 API Key 才会启用，未配置时相关图层/面板会明确提示而非静默显示为空。
-                灾害推演模块（核打击/地震/洪水/海啸/野火/风暴）基于公开发表的效应标度律自行计算，
-                外部数据源均为增强项，不是前置依赖。各数据源遵循其自身许可条款，二次使用前请自行核实。
-              </p>
+              <div className="ggipsrc-eyebrow">{t("sources.eyebrow")}</div>
+              <h1 className="ggipsrc-h1">{t("sources.title")}</h1>
+              <p className="ggipsrc-lede">{t("sources.lede")}</p>
               <button
                 className="ggipsrc-toggle"
                 onClick={() => setShowNotes((v) => !v)}
                 aria-pressed={showNotes}
               >
-                {showNotes ? "隐藏来源说明" : "显示来源说明"}
+                {showNotes ? t("sources.hideNotes") : t("sources.showNotes")}
               </button>
             </div>
             <GgipMark />
@@ -338,13 +338,13 @@ export default function DataSourcesPage() {
 
           <div className="ggipsrc-grid">
             {CATEGORIES.map((cat) => (
-              <div key={cat.title} className={`ggipsrc-cell${cat.icon === "basemap" ? " ggipsrc-wide" : ""}`}>
+              <div key={cat.icon} className={`ggipsrc-cell${cat.icon === "basemap" ? " ggipsrc-wide" : ""}`}>
                 <section className="ggipsrc-cat">
                   <div className="ggipsrc-cat-head">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="1.5" aria-hidden>
                       <path d={ICON[cat.icon] ?? EXTRA_ICON[cat.icon]} />
                     </svg>
-                    <h2>{cat.title}</h2>
+                    <h2>{t(`sources.categories.${cat.titleKey}` as "sources.categories.basemap")}</h2>
                   </div>
                   <ul className="ggipsrc-list">
                     {cat.items.map((it) => {
@@ -384,16 +384,13 @@ export default function DataSourcesPage() {
           </div>
 
           <div className="ggipsrc-footnote">
-            <p>
-              以上分类为便于浏览按领域整理，同一数据源可能服务多个功能模块（如 Macrostrat 同时用于
-              地质图层与「气象与海洋」右栏位置详情的地层柱）。完整端点与实现细节见项目 README。
-            </p>
+            <p>{t("sources.footnote")}</p>
             <div className="ggipsrc-actions">
               <button className="ggipsrc-cta" onClick={() => setView("map")}>
-                进入地图
+                {t("sources.enterMap")}
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 8 H12 M8 4 L12 8 L8 12" /></svg>
               </button>
-              <button className="ggipsrc-cta ggipsrc-cta-g" onClick={() => setView("landing")}>返回首页</button>
+              <button className="ggipsrc-cta ggipsrc-cta-g" onClick={() => setView("landing")}>{t("sources.backHome")}</button>
             </div>
           </div>
         </main>

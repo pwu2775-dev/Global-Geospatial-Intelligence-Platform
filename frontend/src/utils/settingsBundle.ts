@@ -21,8 +21,8 @@ export interface GroupDef {
 }
 
 export const SETTINGS_GROUPS: GroupDef[] = [
-  { id: "appearance", label: "外观", hint: "界面风格、主题、强调色、字体、缩放、动效与三维视效开关",
-    exact: ["ggip-appearance", "ggip-solar-bloom"], prefixes: [] },
+  { id: "appearance", label: "外观", hint: "界面风格、主题、强调色、字体、界面语言、缩放、动效与三维视效开关",
+    exact: ["ggip-appearance", "ggip-solar-bloom", "ggip-locale"], prefixes: [] },
   { id: "map", label: "地图与图层", hint: "底图与历史年份、开启的图层、图层分组折叠、分层设色、云图、闪电窗口、街景与推演设置",
     exact: ["ggip-map-settings", "ggip-layers-view", "ggip-layerpanel-collapsed", "ggip-hypso", "ggip-taiwan-adiz",
       "ggip-lightning-window", "ggip-streetview", "ggip-simulation-settings", "ggip-geosat"], prefixes: ["ggip-geosat-"] },

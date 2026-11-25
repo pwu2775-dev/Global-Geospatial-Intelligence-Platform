@@ -21,6 +21,15 @@ describe("设置白名单与清洗", () => {
       expect(groupOfKey(k)).toBeNull();
     }
   });
+  it("界面语言键 ggip-locale 已登记进外观分组，导出不含任何密钥", () => {
+    expect(groupOfKey("ggip-locale")?.id).toBe("appearance");
+    const b = collectSettings(fakeStorage({ "ggip-locale": JSON.stringify({ state: { language: "ja" }, version: 0 }) }), { now: new Date("2026-11-26T00:00:00Z") });
+    expect(b.entries.some((e) => e.key === "ggip-locale")).toBe(true);
+    const text = JSON.stringify(b);
+    expect(text).toContain("ggip-locale");
+    // 语言值只可能是 zh-CN/en/ja，绝不应出现任何密钥形态的字段
+    expect(text).not.toMatch(/(api[-_ ]?key|token|secret|password|credential|authorization)/i);
+  });
   it("递归丢弃疑似密钥的属性并去掉 URL 里的 key= 参数", () => {
     const stats = { redacted: 0 };
     const out = scrubValue({

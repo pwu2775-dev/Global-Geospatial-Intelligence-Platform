@@ -6,8 +6,11 @@ import { useLayerStatusStore } from "../../store/layerStatusStore";
 import { LAYER_ZH } from "../MapView/LayerPanel";
 import { freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
 import { LayerCountBadge } from "./LayerPerf";
+import { useI18n } from "../../i18n";
+import { formatTime } from "../../i18n/format";
 
 export default function StatusBar() {
+  const { t, language } = useI18n();
   // 精确选择器：状态栏整库订阅 mapStore 时会随 cursor（每次鼠标移动）60Hz 重渲染
   const wsConnected = useDataStore((s) => s.wsConnected);
   const lastAircraftUpdate = useDataStore((s) => s.lastAircraftUpdate);
@@ -22,7 +25,7 @@ export default function StatusBar() {
   const failing = Object.entries(layerStatusMap).filter(([, s]) => s.state === "error");
 
   const fmtTime = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
+    iso ? formatTime(new Date(iso), language) : "—";
 
   const fmtAlt = (m: number) =>
     m >= 1000 ? `${(m / 1000).toFixed(m >= 100000 ? 0 : 1)} km` : `${Math.round(m)} m`;
@@ -57,10 +60,10 @@ export default function StatusBar() {
           {longitude >= 0 ? "E" : "W"}&nbsp;{Math.abs(longitude).toFixed(4)}&deg;
         </span>
         <span style={{ color: "var(--border)" }}>|</span>
-        <span>缩放 {zoom.toFixed(1)}</span>
-        {cameraAltitude > 0 && <span>视高 {fmtAlt(cameraAltitude)}</span>}
-        {bearing !== 0 && <span>方位 {Math.round(bearing)}&deg;</span>}
-        {pitch   !== 0 && <span>俯仰 {Math.round(pitch)}&deg;</span>}
+        <span>{t("status.zoom")} {zoom.toFixed(1)}</span>
+        {cameraAltitude > 0 && <span>{t("status.cameraAltitude")} {fmtAlt(cameraAltitude)}</span>}
+        {bearing !== 0 && <span>{t("status.bearing")} {Math.round(bearing)}&deg;</span>}
+        {pitch   !== 0 && <span>{t("status.pitch")} {Math.round(pitch)}&deg;</span>}
       </div>
 
       {/* 数据时间戳 */}
@@ -72,27 +75,27 @@ export default function StatusBar() {
         {failing.length > 0 && (
           <>
             <span
-              title={`数据源异常：\n${failing.map(([id, s]) => `· ${LAYER_ZH[id]?.name ?? id}：${s.message ?? "加载失败"}`).join("\n")}`}
+              title={`${t("status.sourceError")}：\n${failing.map(([id, s]) => `· ${LAYER_ZH[id]?.name ?? id}：${s.message ?? t("common.loading")}`).join("\n")}`}
               style={{
                 display: "flex", alignItems: "center", gap: 5, cursor: "help",
                 color: "var(--critical)", fontWeight: 600, letterSpacing: "0.04em",
               }}
             >
               <span style={{ width: 5, height: 5, background: "var(--critical)", borderRadius: "50%" }} />
-              信源异常 {failing.length}
+              {t("status.sourceError")} {failing.length}
             </span>
             <span style={{ color: "var(--border)" }}>|</span>
           </>
         )}
         {lastAircraftUpdate && (
-          <span title="按数据新鲜度着色：绿=5分钟内 · 琥珀=30分钟内 · 红=更旧">
-            <span style={{ color: "var(--text-3)" }}>航班 </span>
+          <span title={t("status.freshnessLegend")}>
+            <span style={{ color: "var(--text-3)" }}>{t("status.flight")} </span>
             <span style={{ color: FRESHNESS_COLOR[freshness(lastAircraftUpdate)] }}>{fmtTime(lastAircraftUpdate)}</span>
           </span>
         )}
         {lastWeatherUpdate && (
-          <span title="按数据新鲜度着色：绿=5分钟内 · 琥珀=30分钟内 · 红=更旧">
-            <span style={{ color: "var(--text-3)" }}>气象 </span>
+          <span title={t("status.freshnessLegend")}>
+            <span style={{ color: "var(--text-3)" }}>{t("status.weather")} </span>
             <span style={{ color: FRESHNESS_COLOR[freshness(lastWeatherUpdate)] }}>{fmtTime(lastWeatherUpdate)}</span>
           </span>
         )}
@@ -102,7 +105,7 @@ export default function StatusBar() {
           fontWeight: 600,
           letterSpacing: "0.06em",
         }}>
-          {wsConnected ? "● 在线" : "○ 离线"}
+          {wsConnected ? `● ${t("status.airborne")}` : `○ ${t("status.offline")}`}
         </span>
       </div>
     </div>

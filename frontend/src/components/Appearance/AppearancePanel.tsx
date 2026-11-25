@@ -6,8 +6,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, MOTION_LABELS, UI_STYLE_LABELS, DEFAULTS, EXTRA_DEFAULTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
-  buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MotionMode, type UiStyle,
+  buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MotionMode, type UiStyle, type UiLanguage,
 } from "../../store/appearanceStore";
+import { useLanguageStore, LANGUAGES } from "../../i18n";
+import { useI18n } from "../../i18n";
 import { useMapStore } from "../../store/mapStore";
 import { useStreetviewStore } from "../../store/streetviewStore";
 import { accentAdjusted, themeAccent } from "../../utils/themeContrast";
@@ -122,6 +124,9 @@ const FONT_PREVIEW: Record<string, string> = {
 export default function AppearancePanel() {
   const { theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle,
     setTheme, setFollowSystemTheme, setAccent, setFont, setZoom, setModalFx, setMotion, setUiStyle } = useAppearanceStore();
+  const language = useLanguageStore((s) => s.language);
+  const setLanguage = useLanguageStore((s) => s.setLanguage);
+  const { t } = useI18n();
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
   const advancedFx = useMapStore((s) => s.globeAdvancedFx);
@@ -147,67 +152,88 @@ export default function AppearancePanel() {
     // 先设主题再设「跟随系统」：setTheme 会把跟随关掉，所以顺序不能反
     setTheme(c.theme); if (c.followSystemTheme) setFollowSystemTheme(true);
     setAccent(c.accent); setFont(c.font); setZoom(c.zoom); setModalFx(c.modalFx); setMotion(c.motion); setUiStyle(c.uiStyle);
+    if (c.language) setLanguage(c.language as UiLanguage);
     applyExtra(c.extra);
   };
 
   const isDefault = theme === DEFAULTS.theme && followSystemTheme === DEFAULTS.followSystemTheme
     && accent.toLowerCase() === DEFAULTS.accent && font === DEFAULTS.font && zoom === DEFAULTS.zoom
     && modalFx === DEFAULTS.modalFx && motion === DEFAULTS.motion && uiStyle === DEFAULTS.uiStyle
+    && language === "zh-CN"
     && (Object.keys(EXTRA_DEFAULTS) as (keyof ExtraAppearanceFlags)[]).every((k) => extra[k] === EXTRA_DEFAULTS[k]);
   const resetAll = () => {
     setTheme(DEFAULTS.theme); setAccent(DEFAULTS.accent); setFont(DEFAULTS.font); setZoom(DEFAULTS.zoom);
-    setModalFx(DEFAULTS.modalFx); setMotion(DEFAULTS.motion); setUiStyle(DEFAULTS.uiStyle); applyExtra(EXTRA_DEFAULTS);
+    setModalFx(DEFAULTS.modalFx); setMotion(DEFAULTS.motion); setUiStyle(DEFAULTS.uiStyle); setLanguage("zh-CN"); applyExtra(EXTRA_DEFAULTS);
   };
 
   const shownAccent = themeAccent(accent, theme);
   const adjusted = accentAdjusted(accent, theme);
-  const fontHint = FONT_LABELS.find((f) => f.id === font)?.hint ?? "";
 
   return (
     <div style={{ fontSize: 12 }}>
       {/* 界面风格 */}
-      <div className="section-label">界面风格</div>
-      <div role="radiogroup" aria-label="界面风格" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 6, marginBottom: 6 }}>
+      <div className="section-label">{t("appearance.uiStyle")}</div>
+      <div role="radiogroup" aria-label={t("appearance.uiStyle")} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 6, marginBottom: 6 }}>
         {UI_STYLE_LABELS.map((u) => {
           const active = uiStyle === u.id;
           return (
-            <button key={u.id} role="radio" aria-checked={active} onClick={() => setUiStyle(u.id)} title={u.hint} style={{
+            <button key={u.id} role="radio" aria-checked={active} onClick={() => setUiStyle(u.id)} title={t(`appearance.options.uiStyle.${u.id}.hint` as "appearance.options.uiStyle.classic.hint")} style={{
               padding: 6, cursor: "pointer", textAlign: "left", background: active ? "var(--accent-dim)" : "transparent",
               border: `1px solid ${active ? "var(--accent-hi)" : "var(--border-2)"}`, color: active ? "var(--accent-hi)" : "var(--text-2)",
               display: "flex", flexDirection: "column", gap: 6,
             }}>
               <StylePreview id={u.id} />
-              <span style={{ fontSize: 12, fontWeight: active ? 700 : 400 }}>{u.name}</span>
+              <span style={{ fontSize: 12, fontWeight: active ? 700 : 400 }}>{t(`appearance.options.uiStyle.${u.id}.name` as "appearance.options.uiStyle.classic.name")}</span>
             </button>
           );
         })}
       </div>
       <div style={{ ...hint, marginBottom: 16 }}>
-        {UI_STYLE_LABELS.find((u) => u.id === uiStyle)?.hint}。只改视觉，不改功能和数据；主题、强调色、字体在三种风格下都可用。
+        {t(`appearance.options.uiStyle.${uiStyle}.hint` as "appearance.options.uiStyle.classic.hint")} {t("appearance.uiStyleNote")}
       </div>
 
+      {/* 界面语言 */}
+      <div className="section-label">{t("appearance.language")}</div>
+      <div role="radiogroup" aria-label={t("appearance.language")} style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1, marginBottom: 6 }}>
+        {LANGUAGES.map((l) => {
+          const active = language === l.id;
+          return (
+            <button key={l.id} role="radio" aria-checked={active} onClick={() => setLanguage(l.id)}
+              title={l.label} style={{
+                padding: "7px 4px", cursor: "pointer", fontSize: 12,
+                border: `1px solid ${active ? "var(--accent-hi)" : "var(--border-2)"}`,
+                background: active ? "var(--accent-dim)" : "transparent",
+                color: active ? "var(--accent-hi)" : "var(--text-2)", fontWeight: active ? 700 : 400,
+              }}>
+              {l.label}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ ...hint, marginBottom: 16 }}>{t("appearance.languageHint")}</div>
+
       {/* 主题 */}
-      <div className="section-label">主题</div>
+      <div className="section-label">{t("appearance.theme")}</div>
       <div style={{ marginBottom: 6 }}>
-        <Segmented label="主题" value={followSystemTheme ? "system" : theme} columns={3}
+        <Segmented label={t("appearance.theme")} value={followSystemTheme ? "system" : theme} columns={3}
           options={[
-            { id: "dark", name: "暗色", sub: "近黑·情报终端" },
-            { id: "light", name: "亮色", sub: "浅色·日间" },
-            { id: "system", name: "跟随系统", sub: "随系统亮暗自动切换" },
+            { id: "dark", name: t("appearance.options.theme.dark.name"), sub: t("appearance.options.theme.dark.sub") },
+            { id: "light", name: t("appearance.options.theme.light.name"), sub: t("appearance.options.theme.light.sub") },
+            { id: "system", name: t("appearance.options.theme.system.name"), sub: t("appearance.options.theme.system.sub") },
           ]}
           onChange={(id) => (id === "system" ? setFollowSystemTheme(true) : setTheme(id))} />
       </div>
       <div style={{ ...hint, marginBottom: 16 }}>
-        {followSystemTheme ? "已开启跟随：系统在亮色 / 暗色之间切换时，界面会自动同步。" : "地图底图仍由「底图」单独选择，不随主题变化。"}
+        {followSystemTheme ? t("appearance.themeFollowOn") : t("appearance.themeFollowOff")}
       </div>
 
       {/* 强调色 */}
-      <div className="section-label">强调色</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }} role="radiogroup" aria-label="强调色">
+      <div className="section-label">{t("appearance.accent")}</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }} role="radiogroup" aria-label={t("appearance.accent")}>
         {ACCENT_PRESETS.map((p) => {
           const active = accent.toLowerCase() === p.c.toLowerCase();
           return (
-            <button key={p.c} role="radio" aria-checked={active} aria-label={p.name} onClick={() => setAccent(p.c)} title={p.name} style={{
+            <button key={p.c} role="radio" aria-checked={active} aria-label={p.name} onClick={() => setAccent(p.c)} title={t(`appearance.options.accent.${p.key}` as "appearance.options.accent.green")} style={{
               width: 26, height: 26, cursor: "pointer", borderRadius: "50%",
               background: p.c, border: `2px solid ${active ? "var(--text-1)" : "transparent"}`,
               boxShadow: active ? `0 0 0 2px ${p.c}` : "none",
@@ -215,7 +241,7 @@ export default function AppearancePanel() {
           );
         })}
         {/* 自定义颜色（页面内置色盘） */}
-        <button onClick={() => setShowPicker((o) => !o)} title="自定义颜色" aria-label="自定义颜色" aria-expanded={showPicker} style={{
+        <button onClick={() => setShowPicker((o) => !o)} title={t("appearance.customColor")} aria-label={t("appearance.customColor")} aria-expanded={showPicker} style={{
           width: 26, height: 26, cursor: "pointer", borderRadius: "50%",
           border: `1px dashed ${showPicker ? "var(--accent-hi)" : "var(--border-strong)"}`,
           background: "transparent", display: "flex", alignItems: "center", justifyContent: "center",
@@ -224,36 +250,35 @@ export default function AppearancePanel() {
         </button>
       </div>
       <div style={{ ...hint, marginBottom: showPicker ? 8 : 16 }}>
-        当前 <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{accent.toUpperCase()}</span>
+        <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{accent.toUpperCase()}</span>
         {adjusted && (
-          <span> · 在{theme === "dark" ? "暗色" : "亮色"}背景上对比度偏低，界面中显示为
-            <span style={{ fontFamily: "var(--font-mono)", color: shownAccent }}> {shownAccent.toUpperCase()}</span>（已自动{theme === "dark" ? "提亮" : "压暗"}，保存的仍是你选的颜色）</span>
+          <span> · {t("appearance.accentContrastLow", { theme: theme === "dark" ? t("appearance.darkWord") : t("appearance.lightWord"), shown: shownAccent.toUpperCase(), action: theme === "dark" ? t("appearance.brighten") : t("appearance.darken") })}</span>
         )}
       </div>
       {showPicker && <ColorPicker value={accent} onChange={setAccent} onClose={() => setShowPicker(false)} />}
 
       {/* 字体 */}
-      <div className="section-label">字体</div>
-      <Segmented label="字体" value={font} columns={2}
+      <div className="section-label">{t("appearance.font")}</div>
+      <Segmented label={t("appearance.font")} value={font} columns={2}
         options={FONT_LABELS.map((f) => ({
-          id: f.id, name: f.name,
-          sub: "Aa 12.5 字体",
+          id: f.id, name: t(`appearance.options.font.${f.id}.name` as "appearance.options.font.default.name"),
+          sub: "Aa 12.5",
           style: { fontFamily: FONT_PREVIEW[f.id] },
         }))}
         onChange={setFont} />
-      <div style={{ ...hint, margin: "6px 0 16px" }}>{fontHint}。所选字体只作用于界面文字；数值读数仍用等宽字体，地图与 Cesium 标签用统一的中文字体栈。</div>
+      <div style={{ ...hint, margin: "6px 0 16px" }}>{t(`appearance.options.font.${font}.hint` as "appearance.options.font.default.hint")}。{t("appearance.fontNote")}</div>
 
       {/* 界面缩放 */}
       <div className="section-label" style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>界面缩放</span>
+        <span>{t("appearance.zoom")}</span>
         <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{zoom}%</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-        <button onClick={() => setZoom(Math.max(ZOOM_MIN, zoom - ZOOM_STEP))} style={stepBtn} aria-label="缩小界面">−</button>
-        <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={ZOOM_STEP} value={zoom} aria-label="界面缩放"
+        <button onClick={() => setZoom(Math.max(ZOOM_MIN, zoom - ZOOM_STEP))} style={stepBtn} aria-label={`${t("appearance.zoom")} -`}>−</button>
+        <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={ZOOM_STEP} value={zoom} aria-label={t("appearance.zoom")}
           onChange={(e) => setZoom(Number(e.target.value))}
           style={{ flex: 1, accentColor: "var(--accent-hi)", height: 3 }} />
-        <button onClick={() => setZoom(Math.min(ZOOM_MAX, zoom + ZOOM_STEP))} style={stepBtn} aria-label="放大界面">+</button>
+        <button onClick={() => setZoom(Math.min(ZOOM_MAX, zoom + ZOOM_STEP))} style={stepBtn} aria-label={`${t("appearance.zoom")} +`}>+</button>
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
         {[80, 90, 100, 110, 120, 130].map((z) => (
@@ -264,49 +289,44 @@ export default function AppearancePanel() {
           }}>{z}%</button>
         ))}
       </div>
-      <div style={{ ...hint, marginBottom: 18 }}>缩放整个平台界面（{ZOOM_MIN}%–{ZOOM_MAX}%）。高分屏上嫌字小可以调到 110%–120%。</div>
+      <div style={{ ...hint, marginBottom: 18 }}>{t("appearance.zoomHint", { min: ZOOM_MIN, max: ZOOM_MAX })}</div>
 
       {/* 动效 */}
-      <div className="section-label">界面动效</div>
-      <Segmented<MotionMode> label="动效" value={motion} columns={3}
-        options={MOTION_LABELS.map((m) => ({ id: m.id, name: m.name }))} onChange={setMotion} />
-      <div style={{ ...hint, margin: "6px 0 10px" }}>{MOTION_LABELS.find((m) => m.id === motion)?.hint}。</div>
-      <Switch label="弹窗淡入淡出" desc="「关于」等居中弹窗展开 / 关闭时的过渡动画；关闭后立即显示 / 消失" on={modalFx} onChange={setModalFx} />
+      <div className="section-label">{t("appearance.motion")}</div>
+      <Segmented<MotionMode> label={t("appearance.motion")} value={motion} columns={3}
+        options={MOTION_LABELS.map((m) => ({ id: m.id, name: t(`appearance.options.motion.${m.id}.name` as "appearance.options.motion.system.name") }))} onChange={setMotion} />
+      <div style={{ ...hint, margin: "6px 0 10px" }}>{t(`appearance.options.motion.${motion}.hint` as "appearance.options.motion.system.hint")}</div>
+      <Switch label={t("appearance.modalFx")} desc={t("appearance.modalFxDesc")} on={modalFx} onChange={setModalFx} />
       <div style={{ marginBottom: 16 }} />
 
       {/* 三维视效（球面投影） */}
-      <div className="section-label">三维视效（三维地球）</div>
-      <Switch label="大气辉光" desc="球缘蓝色渐晕与近地平线雾" on={atmosphere} onChange={setGlobeAtmosphere} />
-      <Switch label="星空" desc="随视角旋转的天球星点" on={starfield} onChange={setGlobeStarfield} />
-      <Switch label="高级视觉效果" desc="更密星空 + 银河带 + 闪烁、更细腻大气渐变、晨昏线暮光渐变带" on={advancedFx} onChange={setGlobeAdvancedFx} />
-      <div style={{ ...hint, marginBottom: 16 }}>
-        高级视觉效果依赖大气辉光 / 星空 / 晨昏线三项开关分别生效；晨昏线（夜半球变暗）请在 图层 → 环境天象 → 晨昏线 中开关。
-        星点更密、持续闪烁重绘对低配设备有一定开销。
-      </div>
+      <div className="section-label">{t("appearance.section3d")}</div>
+      <Switch label={t("appearance.atmosphere")} desc={t("appearance.atmosphereDesc")} on={atmosphere} onChange={setGlobeAtmosphere} />
+      <Switch label={t("appearance.starfield")} desc={t("appearance.starfieldDesc")} on={starfield} onChange={setGlobeStarfield} />
+      <Switch label={t("appearance.advancedFx")} desc={t("appearance.advancedFxDesc")} on={advancedFx} onChange={setGlobeAdvancedFx} />
+      <div style={{ ...hint, marginBottom: 16 }}>{t("appearance.advancedFxNote")}</div>
 
       {/* 太阳系工作区 */}
-      <div className="section-label">太阳系工作区</div>
-      <Switch label="恒星泛光" desc="太阳与亮星的辉光（后处理）；低配设备或需要更高帧率时可关闭，下次进入太阳系工作区生效" on={solarBloom} onChange={setSolarBloom} />
+      <div className="section-label">{t("appearance.solarSection")}</div>
+      <Switch label={t("appearance.solarBloom")} desc={t("appearance.solarBloomDesc")} on={solarBloom} onChange={setSolarBloom} />
       <div style={{ marginBottom: 16 }} />
 
       {/* 街景覆盖显示方式 */}
-      <div className="section-label">街景覆盖（Mapillary）</div>
-      <Switch label="低缩放合并显示" desc="仿 Google Earth：低缩放级别把密集影像点合并为聚合点 / 序列线，放大后细分为逐张精确点位"
+      <div className="section-label">{t("appearance.streetviewSection")}</div>
+      <Switch label={t("appearance.streetviewMerge")} desc={t("appearance.streetviewMergeDesc")}
         on={mapillaryProgressiveDetail} onChange={setMapillaryProgressiveDetail} />
-      <div style={{ ...hint, marginBottom: 16 }}>
-        关闭后全程只显示精确点位图层，需放大到能看清具体位置的缩放级别才会出现覆盖标记。
-      </div>
+      <div style={{ ...hint, marginBottom: 16 }}>{t("appearance.streetviewNote")}</div>
 
       {/* 配置备份 */}
-      <div className="section-label">配置备份</div>
+      <div className="section-label">{t("appearance.backupSection")}</div>
       <button onClick={() => setShowBackup((o) => !o)} aria-expanded={showBackup} style={{
         width: "100%", padding: "7px 10px", cursor: "pointer", textAlign: "left", fontSize: 11,
         border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", marginBottom: showBackup ? 8 : 16,
-      }}>{showBackup ? "▾" : "▸"} 导出 / 导入外观配置（换电脑或浏览器时一键带走）</button>
-      {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle }, extra)} onApply={applyConfig} />}
+      }}>{showBackup ? "▾" : "▸"} {t("appearance.backupToggle")}</button>
+      {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle }, extra, language)} onApply={applyConfig} />}
 
       {/* 全部设置迁移 */}
-      <div className="section-label">全部设置导出 / 导入</div>
+      <div className="section-label">{t("appearance.allSettingsSection")}</div>
       <SettingsTransfer />
 
       {/* 恢复默认 */}
@@ -319,11 +339,9 @@ export default function AppearancePanel() {
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
           <path d="M3 8 a5 5 0 1 0 1.6 -3.7 M3 2.5 V5 H5.5" />
         </svg>
-        恢复默认外观
+        {t("appearance.resetAppearance")}
       </button>
-      <div style={{ ...hint, marginTop: 8 }}>
-        默认即经典风格·暗色·磷光绿，恢复时包含本页的三维视效、太阳系泛光与街景开关。设置会自动保存并在下次打开时生效。
-      </div>
+      <div style={{ ...hint, marginTop: 8 }}>{t("appearance.resetHint")}</div>
     </div>
   );
 }

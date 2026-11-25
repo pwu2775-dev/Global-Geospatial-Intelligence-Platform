@@ -42,6 +42,7 @@ import { useUIStore } from "../../store/uiStore";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import { useMacroStore } from "../../store/macroStore";
 import { useAppearanceStore } from "../../store/appearanceStore";
+import { useI18n } from "../../i18n";
 import { BasemapSummary, LayersSubTabs, readLayersView, writeLayersView, type LayersView } from "./LayersTabViews";
 import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW, railWidth } from "../../utils/sidebarWidth";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
@@ -434,6 +435,7 @@ const RAIL_GROUPS: Tab[][] = [
 export default function Sidebar() {
   // 图层总表在侧栏挂载时就拉取（状态页「性能」、状态栏图层数都依赖它，不能等到打开图层标签才有）
   useMapLayers();
+  const { t } = useI18n();
   const macroOpen = useMacroStore(s => s.open);
   const [collapsed,  setCollapsed]  = useState(false);
   // 图层标签的子视图（只在战术终端 / HUD 浮层风格下出现；经典风格保持原单页布局）
@@ -564,14 +566,14 @@ export default function Sidebar() {
   const renderTab = (tab: (typeof TABS)[number]) => (
     <button
       key={tab.id}
-      title={tab.label}
+      title={t(`sidebar.tabs.${tab.id}`)}
       className="ggip-rail-btn"
       data-active={(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id) || undefined}
       onClick={() => handleTabClick(tab.id)}
       style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}
     >
       <tab.icon size={15} strokeWidth={1.5} absoluteStrokeWidth />
-      <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{tab.label}</span>
+      <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{t(`sidebar.tabs.${tab.id}`)}</span>
     </button>
   );
 
@@ -633,7 +635,7 @@ export default function Sidebar() {
         {/* 关于 */}
         <button
           onClick={() => setAboutOpen(true)}
-          title="关于本项目"
+          title={t("sidebar.about")}
           style={{
             width: "100%", height: 40, border: "none", background: "transparent", cursor: "pointer",
             color: "var(--text-3)", borderTop: "1px solid var(--border)",
@@ -643,13 +645,13 @@ export default function Sidebar() {
           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-3)"; }}
         >
           <Info size={14} strokeWidth={1.5} absoluteStrokeWidth />
-          <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>关于</span>
+          <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{t("sidebar.about")}</span>
         </button>
 
         {/* 返回登录页 */}
         <button
           onClick={() => setView("landing")}
-          title="返回登录页"
+          title={t("sidebar.home")}
           style={{
             width: "100%", height: 40, border: "none", background: "transparent", cursor: "pointer",
             color: "var(--text-3)", borderTop: "1px solid var(--border)",
@@ -659,13 +661,13 @@ export default function Sidebar() {
           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-3)"; }}
         >
           <Home size={14} strokeWidth={1.5} absoluteStrokeWidth />
-          <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>首页</span>
+          <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{t("sidebar.home")}</span>
         </button>
 
         {/* 折叠按钮 */}
         <button
           onClick={() => setCollapsed((c) => !c)}
-          title={collapsed ? "展开面板" : "收起面板"}
+          title={collapsed ? t("sidebar.expandPanel") : t("sidebar.collapsePanel")}
           style={{
             width: "100%", height: 36, border: "none",
             background: "transparent", cursor: "pointer",
@@ -712,7 +714,7 @@ export default function Sidebar() {
               letterSpacing: "0.10em",
               textTransform: "uppercase",
             }}>
-              {TABS.find((t) => t.id === activeTab)?.label}
+              {TABS.find((tab) => tab.id === activeTab) ? t(`sidebar.tabs.${activeTab}`) : ""}
             </span>
           </div>
 

@@ -10,6 +10,9 @@ export type MotionMode = "system" | "full" | "reduced";
 /** 界面风格：classic = 现有外观；tactical = 战术终端收敛版；hud = HUD 玻璃浮层版。只换视觉，不改功能。 */
 export type UiStyle = "classic" | "tactical" | "hud";
 
+/** 界面语言（与 i18n 的 Language 一致；这里单独声明避免 store 间循环依赖）。 */
+export type UiLanguage = "zh-CN" | "en" | "ja";
+
 export const DEFAULTS = {
   theme: "dark" as ThemeMode,
   /** 主题跟随系统亮暗（开启后系统切换会自动改 theme）。 */
@@ -24,13 +27,13 @@ export const DEFAULTS = {
 
 export const ZOOM_MIN = 80, ZOOM_MAX = 130, ZOOM_STEP = 5;
 
-export const ACCENT_PRESETS: { name: string; c: string }[] = [
-  { name: "磷光绿", c: "#44ff88" },
-  { name: "青蓝", c: "#3b82f6" },
-  { name: "琥珀", c: "#ffb020" },
-  { name: "品红", c: "#ff4d8d" },
-  { name: "青绿", c: "#22d3d3" },
-  { name: "紫", c: "#a97bff" },
+export const ACCENT_PRESETS: { key: "green" | "blue" | "amber" | "magenta" | "teal" | "purple"; name: string; c: string }[] = [
+  { key: "green", name: "磷光绿", c: "#44ff88" },
+  { key: "blue", name: "青蓝", c: "#3b82f6" },
+  { key: "amber", name: "琥珀", c: "#ffb020" },
+  { key: "magenta", name: "品红", c: "#ff4d8d" },
+  { key: "teal", name: "青绿", c: "#22d3d3" },
+  { key: "purple", name: "紫", c: "#a97bff" },
 ];
 
 export const FONT_LABELS: { id: FontChoice; name: string; hint: string }[] = [
@@ -168,11 +171,13 @@ export interface AppearanceConfig {
   theme: ThemeMode; followSystemTheme: boolean; accent: string; font: FontChoice; zoom: number; modalFx: boolean; motion: MotionMode;
   /** 界面风格（后加字段：旧配置没有它时按经典处理）。 */
   uiStyle: UiStyle;
+  /** 界面语言（后加字段：旧配置没有它时按 zh-CN 处理）。 */
+  language: UiLanguage;
   extra: ExtraAppearanceFlags;
 }
 
-export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "followSystemTheme" | "accent" | "font" | "zoom" | "modalFx" | "motion" | "uiStyle">, extra: ExtraAppearanceFlags): AppearanceConfig {
-  return { version: 1, theme: s.theme, followSystemTheme: s.followSystemTheme, accent: s.accent.toLowerCase(), font: s.font, zoom: s.zoom, modalFx: s.modalFx, motion: s.motion, uiStyle: s.uiStyle, extra };
+export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "followSystemTheme" | "accent" | "font" | "zoom" | "modalFx" | "motion" | "uiStyle">, extra: ExtraAppearanceFlags, language: UiLanguage = "zh-CN"): AppearanceConfig {
+  return { version: 1, theme: s.theme, followSystemTheme: s.followSystemTheme, accent: s.accent.toLowerCase(), font: s.font, zoom: s.zoom, modalFx: s.modalFx, motion: s.motion, uiStyle: s.uiStyle, language, extra };
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -209,6 +214,7 @@ export function parseAppearanceConfig(text: string): { ok: true; config: Appeara
       modalFx: pick<boolean>("modalFx", bool, DEFAULTS.modalFx),
       motion: pick<MotionMode>("motion", (v) => MOTION_LABELS.some((m) => m.id === v), DEFAULTS.motion),
       uiStyle: pick<UiStyle>("uiStyle", (v) => UI_STYLE_LABELS.some((u) => u.id === v), DEFAULTS.uiStyle),
+      language: pick<UiLanguage>("language", (v) => v === "zh-CN" || v === "en" || v === "ja", "zh-CN"),
       extra,
     },
   };

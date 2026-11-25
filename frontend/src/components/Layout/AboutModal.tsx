@@ -6,6 +6,8 @@
 
 import { X } from "lucide-react";
 import FadeModal from "../common/FadeModal";
+import { LanguageSelect } from "../common/LanguageSwitcher";
+import { useI18n } from "../../i18n";
 
 const SOURCE_GROUPS: { title: string; items: string[] }[] = [
   { title: "地图与地理基础", items: ["MapTiler", "Esri", "CARTO", "NASA GIBS", "EOX Sentinel-2", "Esri Wayback 历史影像", "OpenHistoricalMap 历史地图", "OpenStreetMap / Overpass", "Natural Earth", "Nominatim", "天地图", "Bing Maps", "Mapterhorn / AWS 地形", "PROJ EGM96（三维高程基准）", "CesiumJS"] },
@@ -22,6 +24,7 @@ const SOURCE_GROUPS: { title: string; items: string[] }[] = [
 ];
 
 export default function AboutModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useI18n();
   return (
     <FadeModal open={open} onClose={onClose} maxWidth={560}>
       <div style={{
@@ -37,6 +40,7 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
             Global Geospatial Intelligence Platform
           </div>
         </div>
+        <LanguageSelect style={{ color: "var(--text-2)", borderColor: "var(--border-2)", fontSize: 10 }} />
         <button onClick={onClose} title="关闭" style={{
           flexShrink: 0, border: "none", background: "transparent", color: "var(--text-3)", cursor: "pointer",
           padding: 4, display: "flex",
@@ -47,21 +51,11 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
 
       <div style={{ padding: "16px 22px" }}>
         <div style={{ fontSize: 11.5, lineHeight: 1.85, color: "var(--text-2)", marginBottom: 18 }}>
-          <p style={{ margin: "0 0 10px" }}>
-            GGIP 将来自世界各地的公开数据汇集到一张可交互的地图中，让你从地理位置出发，
-            探索航空与海运动态、天气与海洋变化、灾害事件、基础设施、经济与开源情报。
-            从全球概览到一个地点的细节，可以按需组合图层、查看时间变化，
-            并使用测量、标绘与空间分析工具开展研究。
-          </p>
-          <p style={{ margin: 0 }}>
-            平面地图与三维地球提供不同的观察视角：浏览卫星影像与历史底图，
-            探索地形和城市建筑，追踪飞机、船舶与在轨航天器，也可以进入太阳系工作区看行星、小天体带与空间天气。
-            你也可以关注城市的当地时间与天气、收听广播，
-            或连接自己的 ADS-B / AIS 接收机，将本地观测融入地图。
-          </p>
+          <p style={{ margin: "0 0 10px" }}>{t("about.intro1")}</p>
+          <p style={{ margin: 0 }}>{t("about.intro2")}</p>
         </div>
 
-        <div className="section-label" style={{ marginBottom: 8 }}>主要数据信源</div>
+        <div className="section-label" style={{ marginBottom: 8 }}>{t("about.sourcesLabel")}</div>
         {SOURCE_GROUPS.map((g) => (
             <div key={g.title} style={{ marginBottom: 9 }}>
               <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 3 }}>{g.title}</div>
@@ -75,9 +69,7 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
             fontSize: 9.5, lineHeight: 1.7, color: "var(--text-3)",
             marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border-2)",
           }}>
-            感谢开放数据提供方与社区的持续贡献。完整信源及连接状态可在「状态」面板查看，
-            数据来源与分析方法随各项功能展示。地图数据 © OpenStreetMap 贡献者；
-            其他数据与影像署名见对应图层。
+            {t("about.thanks")}
           </div>
         </div>
     </FadeModal>

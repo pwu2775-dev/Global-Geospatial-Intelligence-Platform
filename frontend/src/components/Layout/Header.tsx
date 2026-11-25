@@ -3,16 +3,18 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import PresetSwitcher from "./PresetSwitcher";
 import { ageText, freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
+import { useI18n } from "../../i18n";
 
-function formatAge(iso: string | null, now: number): string {
-  return iso ? `更新于 ${ageText(iso, now)}` : "尚无成功数据";
+function formatAge(iso: string | null, now: number, t: ReturnType<typeof useI18n>["t"]): string {
+  return iso ? t("header.updatedAt", { rel: ageText(iso, now) }) : t("header.noData");
 }
 
 function CursorReadout() {
   const cursor = useMapStore((s) => s.cursor);
+  const { t } = useI18n();
   return (
     <div className="header-cursor" style={{ fontSize: 9, letterSpacing: "0.06em", fontFamily: "var(--font-mono)", color: cursor ? "var(--accent-hi)" : "var(--text-faint)", flexShrink: 0, whiteSpace: "nowrap" }}>
-      <span style={{ color: "var(--text-faint)" }}>光标 </span>
+      <span style={{ color: "var(--text-faint)" }}>{t("header.cursor")} </span>
       {/* 固定宽度：光标移出地图时读数变成「— —」，不能让这一段变窄把右边的城市时钟列表挤得跳位 */}
       <span style={{ display: "inline-block", width: "23ch", fontVariantNumeric: "tabular-nums" }}>{cursor
         ? <>{cursor[1] >= 0 ? "N" : "S"}&nbsp;{Math.abs(cursor[1]).toFixed(4)}&deg;&nbsp;{cursor[0] >= 0 ? "E" : "W"}&nbsp;{Math.abs(cursor[0]).toFixed(4)}&deg;</>
@@ -24,6 +26,7 @@ function CursorReadout() {
 function DataChannelStatus() {
   const wsConnected = useDataStore((s) => s.wsConnected);
   const lastAircraftUpdate = useDataStore((s) => s.lastAircraftUpdate);
+  const { t } = useI18n();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 5000);
@@ -33,15 +36,15 @@ function DataChannelStatus() {
   // （可能连上了但上游一直没推送新数据），因此分开配色，不共用一个颜色。
   const fresh = freshness(lastAircraftUpdate, now);
   return (
-    <div title={wsConnected ? "WebSocket 传输通道已连接；数据仍以最近成功更新时间为准" : "WebSocket 未连接；HTTP 轮询仍可能可用"}
+    <div title={wsConnected ? t("header.freshConnected") : t("header.freshDisconnected")}
       style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10 }}>
       <span style={{ display: "inline-block", width: 5, height: 5, background: wsConnected ? "var(--green)" : "var(--red)" }}/>
       <span style={{ color: wsConnected ? "var(--green)" : "var(--text-3)", letterSpacing: "0.04em" }}>
-        {wsConnected ? "通道已连接" : "通道未连接"}
+        {wsConnected ? t("header.channelConnected") : t("header.channelDisconnected")}
       </span>
       <span style={{ color: "var(--text-faint)" }}>·</span>
       <span style={{ color: FRESHNESS_COLOR[fresh], letterSpacing: "0.04em" }}>
-        {formatAge(lastAircraftUpdate, now)}
+        {formatAge(lastAircraftUpdate, now, t)}
       </span>
     </div>
   );
@@ -52,6 +55,7 @@ export default function Header({ children }: { children?: ReactNode }) {
   const shipStats = useDataStore((s) => s.shipStats);
   const longitude = useMapStore((s) => s.longitude);
   const latitude = useMapStore((s) => s.latitude);
+  const { t } = useI18n();
 
   return (
     <header className={`ggip-header${children ? " ggip-header--cities" : ""}`} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, height: "var(--header-h)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 14px", background: "var(--bg-1)", borderBottom: "1px solid var(--border)", backdropFilter: "blur(20px)" }}>
@@ -64,11 +68,11 @@ export default function Header({ children }: { children?: ReactNode }) {
         </svg>
         <div>
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--accent-hi)", letterSpacing: "0.08em", lineHeight: 1 }}>GGIP</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.12em", marginTop: 1 }}>全球地理情报平台</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.12em", marginTop: 1 }}>{t("common.appSubtitle")}</div>
         </div>
         <div style={{ width: 1, height: 24, background: "var(--border)", margin: "0 6px" }} />
         <div className="header-center" style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.06em", fontFamily: "var(--font-mono)" }}>
-          <span style={{ color: "var(--text-faint)" }}>中心 </span>
+          <span style={{ color: "var(--text-faint)" }}>{t("header.center")} </span>
           {latitude >= 0 ? "N" : "S"}&nbsp;{Math.abs(latitude).toFixed(3)}&deg;&nbsp;
           {longitude >= 0 ? "E" : "W"}&nbsp;{Math.abs(longitude).toFixed(3)}&deg;
         </div>
@@ -80,8 +84,8 @@ export default function Header({ children }: { children?: ReactNode }) {
       <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 11 }}>
         <PresetSwitcher />
         <div style={{ width: 1, height: 20, background: "var(--border)" }} />
-        {aircraftStats && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{aircraftStats.total_online.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>架 · 最近 1 小时有信号</span></div>}
-        {shipStats && shipStats.total > 0 && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{shipStats.total.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>艘 · 当前快照</span></div>}
+        {aircraftStats && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{aircraftStats.total_online.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>{t("header.aircraftCount")}</span></div>}
+        {shipStats && shipStats.total > 0 && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{shipStats.total.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>{t("header.shipCount")}</span></div>}
         <div style={{ width: 1, height: 20, background: "var(--border)" }} />
         <DataChannelStatus />
       </div>
