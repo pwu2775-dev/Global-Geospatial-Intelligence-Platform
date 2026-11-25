@@ -11,11 +11,12 @@ function formatAge(iso: string | null, now: number): string {
 function CursorReadout() {
   const cursor = useMapStore((s) => s.cursor);
   return (
-    <div className="header-cursor" style={{ fontSize: 9, letterSpacing: "0.06em", fontFamily: "var(--font-mono)", color: cursor ? "var(--accent-hi)" : "var(--text-faint)" }}>
+    <div className="header-cursor" style={{ fontSize: 9, letterSpacing: "0.06em", fontFamily: "var(--font-mono)", color: cursor ? "var(--accent-hi)" : "var(--text-faint)", flexShrink: 0, whiteSpace: "nowrap" }}>
       <span style={{ color: "var(--text-faint)" }}>光标 </span>
-      {cursor
+      {/* 固定宽度：光标移出地图时读数变成「— —」，不能让这一段变窄把右边的城市时钟列表挤得跳位 */}
+      <span style={{ display: "inline-block", width: "23ch", fontVariantNumeric: "tabular-nums" }}>{cursor
         ? <>{cursor[1] >= 0 ? "N" : "S"}&nbsp;{Math.abs(cursor[1]).toFixed(4)}&deg;&nbsp;{cursor[0] >= 0 ? "E" : "W"}&nbsp;{Math.abs(cursor[0]).toFixed(4)}&deg;</>
-        : "— —"}
+        : "— —"}</span>
     </div>
   );
 }
