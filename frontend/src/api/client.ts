@@ -3,6 +3,7 @@
 import axios from "axios";
 import { layerStatus } from "../store/layerStatusStore";
 import { endpointToLayerIds } from "../utils/layerRegistry";
+import type { MapDiagnosticId } from "../i18n/catalogs/mapDiagnostics";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
@@ -14,18 +15,18 @@ const apiClient = axios.create({
   },
 });
 
-/** 把 HTTP 失败整理成一句可直接展示给用户的中文说明。 */
-function describe(error: any): string {
+/** 区分有稳定含义的 HTTP 失败与原始错误。 */
+function describe(error: any): { code?: MapDiagnosticId; detail?: string } {
   const status = error?.response?.status;
-  if (status === 502 || status === 503 || status === 504) return "上游数据源不可用（信源故障或网络受限）";
-  if (status === 429) return "请求过于频繁，已被数据源限流";
-  if (status === 404) return "接口不存在（404）";
-  if (status === 401 || status === 403) return "数据源拒绝访问（可能缺少 API 密钥）";
-  if (status === 400) return "请求参数不被接受";
-  if (status >= 500) return `后端错误（${status}）`;
-  if (error?.code === "ECONNABORTED") return "请求超时";
-  if (error?.request) return "网络不可达（后端未启动或被拦截）";
-  return error?.message || "未知错误";
+  if (status === 502 || status === 503 || status === 504) return { code: "upstream" };
+  if (status === 429) return { code: "rateLimited" };
+  if (status === 404) return { code: "endpointMissing" };
+  if (status === 401 || status === 403) return { code: "denied" };
+  if (status === 400) return { code: "invalidParameters" };
+  if (status >= 500) return { code: "backendError", detail: String(status) };
+  if (error?.code === "ECONNABORTED") return { code: "timeout" };
+  if (error?.request) return { code: "network" };
+  return error?.message ? { detail: error.message } : { code: "unknown" };
 }
 
 // 请求成功 → 若该端点对应某个图层，清掉它此前的失败态
@@ -36,10 +37,13 @@ apiClient.interceptors.response.use(
   },
   (error) => {
     const url = error?.config?.url;
-    const msg = describe(error);
+    const { code, detail } = describe(error);
 
     // 归属到具体图层 → 图层面板上标红；归属不到的（面板专用端点）仅记录日志
-    for (const id of endpointToLayerIds(url)) layerStatus.error(id, msg);
+    for (const id of endpointToLayerIds(url)) {
+      if (code) layerStatus.diagnostic(id, code, detail);
+      else if (detail) layerStatus.error(id, detail);
+    }
 
     if (error.response) {
       console.error(`API Error ${error.response.status}: ${url}`, error.response.data);

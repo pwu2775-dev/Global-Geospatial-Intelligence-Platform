@@ -9,6 +9,7 @@ import { LayerCountBadge } from "./LayerPerf";
 import { useI18n } from "../../i18n";
 import { localizedLayerName } from "../../i18n/layerNames";
 import { formatTime } from "../../i18n/format";
+import { layerDiagnosticMessage } from "../../i18n/catalogs/mapDiagnostics";
 
 export default function StatusBar() {
   const { t, language } = useI18n();
@@ -76,7 +77,7 @@ export default function StatusBar() {
         {failing.length > 0 && (
           <>
             <span
-              title={`${t("status.sourceError")}：\n${failing.map(([id, s]) => `· ${localizedLayerName(id, language, LAYER_ZH[id]?.name, id)}：${s.message ?? t("common.loading")}`).join("\n")}`}
+              title={`${t("status.sourceError")}：\n${failing.map(([id, s]) => `· ${localizedLayerName(id, language, LAYER_ZH[id]?.name, id)}：${layerDiagnosticMessage(s, language) ?? t("common.loading")}`).join("\n")}`}
               style={{
                 display: "flex", alignItems: "center", gap: 5, cursor: "help",
                 color: "var(--critical)", fontWeight: 600, letterSpacing: "0.04em",

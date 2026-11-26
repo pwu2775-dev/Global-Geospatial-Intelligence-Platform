@@ -10,6 +10,7 @@ const puppeteer = require("puppeteer-core");
 const firefox = process.argv.includes("--firefox");
 const matrix = process.argv.includes("--matrix");
 const settings = process.argv.includes("--settings");
+const localeFilter = process.env.GGIP_I18N_LANGUAGE;
 const output = resolve(process.env.GGIP_I18N_OUTPUT ?? "../output/perf/i18n-phase5");
 const base = process.env.GGIP_I18N_URL ?? "http://localhost:5173/";
 const han = /\p{Script=Han}/u;
@@ -51,25 +52,31 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 const runs = [];
-const locales = firefox || matrix ? ["zh-CN", "en", "ja"] : ["en", "ja"];
+const locales = (firefox || matrix ? ["zh-CN", "en", "ja"] : ["en", "ja"]).filter((language) => !localeFilter || language === localeFilter);
+assert(locales.length || settings, "No matching audit language");
 const styles = matrix && !firefox ? ["classic", "tactical", "hud"] : ["classic"];
 const themes = matrix && !firefox ? ["dark", "light"] : ["dark"];
 const delay = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function fresh(language, uiStyle, theme, map) {
-  await page.goto(base, { waitUntil: "domcontentloaded" });
-  await page.evaluate(({ language, uiStyle, theme }) => {
+  if (page.url() !== base) await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.evaluate(({ language, uiStyle, theme, matrix }) => {
     localStorage.setItem("ggip-locale", JSON.stringify({ state: { language, manual: true }, version: 0 }));
     localStorage.setItem("ggip-ui-settings", JSON.stringify({ state: { view: "landing" }, version: 1 }));
     localStorage.setItem("ggip-appearance", JSON.stringify({ state: { theme, followSystemTheme: false, uiStyle, motion: "reduced" }, version: 0 }));
     localStorage.removeItem("ggip-layers-view");
-  }, { language, uiStyle, theme });
+    if (matrix) {
+      localStorage.setItem("ggip-city-watch", JSON.stringify({ state: {
+        selectedIds: ["beijing", "tokyo", "newyork", "sanfrancisco", "buenosaires", "kualalumpur"], enabled: true,
+      }, version: 1 }));
+    }
+  }, { language, uiStyle, theme, matrix });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector(".ggipl-btn", { visible: true });
   if (!map) return;
-  await page.click(".ggipl-btn");
+  await page.$eval(".ggipl-btn", (button) => button.click());
   await page.waitForSelector(".ggip-rail-btn", { visible: true, timeout: 60000 });
-  await delay(300);
+  await delay(700);
 }
 
 async function capture(language, uiStyle, theme, view, screenshot = false) {
@@ -97,7 +104,7 @@ async function capture(language, uiStyle, theme, view, screenshot = false) {
         for (const token of el.value.matchAll(/<[^<>\n]+>/g)) add("placeholder", token[0]);
       }
     }
-    for (const el of document.querySelectorAll("button, table, .ggip-rail-btn > span, .header-city-slot, .ggip-statusbar *, .ggip-context-row *, .ggip-legend *, .ggip-side-panel *")) {
+    for (const el of document.querySelectorAll("button, table, .ggip-rail-btn > span, .header-city-slot, .city-watch-strip, .ggip-statusbar *, .ggip-map-context *, .ggip-legend *, .ggip-side-panel *")) {
       if (!(el instanceof HTMLElement) || !el.clientWidth || !visible(el)) continue;
       const bounds = el.getBoundingClientRect();
       const clipped = el.scrollWidth - el.clientWidth;
@@ -114,7 +121,7 @@ async function capture(language, uiStyle, theme, view, screenshot = false) {
       text, overflow, htmlLang: document.documentElement.lang, style: document.documentElement.dataset.uiStyle,
       themeApplied: document.documentElement.dataset.theme ?? "dark",
       viewport: [innerWidth, innerHeight],
-      citySlots: document.querySelectorAll(".header-city-slot").length,
+      watchedCities: document.querySelectorAll(".city-watch-chip").length,
       railWidth: document.querySelector(".ggip-rail-btn")?.getBoundingClientRect().width,
       contextWidth: document.querySelector(".ggip-map-context")?.getBoundingClientRect().width,
       basemapSources: [...document.querySelectorAll("[data-basemap-source]")].filter(visible).map((el) => ({ id: el.closest("[data-basemap-id]").dataset.basemapId, label: el.textContent.trim() })),
@@ -139,7 +146,8 @@ async function capture(language, uiStyle, theme, view, screenshot = false) {
   assert.equal(row.style ?? "classic", uiStyle);
   runs.push(row);
   console.log(`${language}/${uiStyle}/${theme} ${view}: exact=${exact.length} simplified=${suspect.length} Han=${englishHan.length} overflow=${row.overflow.length}`);
-  writeFileSync(resolve(output, firefox ? "firefox.json" : matrix ? "chrome-matrix.json" : "chrome-tabs.json"), JSON.stringify({ chineseCatalogSize: chinese.size, runs }, null, 2));
+  const mode = firefox ? "firefox" : matrix ? "chrome-matrix" : "chrome-tabs";
+  writeFileSync(resolve(output, `${mode}${localeFilter ? "-" + localeFilter : ""}.json`), JSON.stringify({ chineseCatalogSize: chinese.size, runs }, null, 2));
 }
 
 async function clickText(page, selector, label) {
@@ -194,7 +202,7 @@ async function verifySettings() {
     await clean.evaluate(() => localStorage.setItem("ggip-locale", JSON.stringify({ state: { language: "en", manual: true }, version: 0 })));
     await clean.reload({ waitUntil: "domcontentloaded" });
     await clean.waitForSelector(".ggipl-btn", { visible: true });
-    await clean.click(".ggipl-btn");
+    await clean.$eval(".ggipl-btn", (button) => button.click());
     await openAppearance(clean, "Appearance");
     const input = await clean.waitForSelector('input[type="file"][aria-label="Choose a settings file"]');
     await input.uploadFile(resolve(downloads, file));
@@ -215,6 +223,12 @@ try {
   for (const language of locales) for (const uiStyle of styles) for (const theme of themes) {
     await fresh(language, uiStyle, theme, false);
     await capture(language, uiStyle, theme, "landing", true);
+    if (!matrix && !firefox) {
+      await page.$eval(".ggipl-btn-g", (button) => button.click());
+      await page.waitForFunction(() => !document.querySelector(".ggipl-btn"));
+      await delay(700);
+      await capture(language, uiStyle, theme, "sources", true);
+    }
     await fresh(language, uiStyle, theme, true);
     await capture(language, uiStyle, theme, "map", true);
     const labels = await page.$$eval(".ggip-rail-btn", (buttons) => buttons.map((button) => button.title));

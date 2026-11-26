@@ -114,10 +114,10 @@ export const layerStatus = {
   ok: (id: string) => useLayerStatusStore.getState().markOk(id),
   empty: (id: string, msg?: string) => useLayerStatusStore.getState().markEmpty(id, msg),
   error: (id: string, msg: string) => useLayerStatusStore.getState().markError(id, msg),
-  diagnostic: (id: string, diagnosticId: MapDiagnosticId) => {
+  diagnostic: (id: string, diagnosticId: MapDiagnosticId, detail?: string) => {
     const store = useLayerStatusStore.getState();
     if (diagnosticId === "emptyView") store.markEmpty(id, undefined, diagnosticId);
-    else store.markError(id, undefined, diagnosticId);
+    else store.markError(id, detail, diagnosticId);
   },
   clear: (id: string) => useLayerStatusStore.getState().clear(id),
 };

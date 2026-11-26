@@ -17,15 +17,13 @@ import { currentLanguage, useLanguageStore } from "../i18n/store";
 
 /** 简体界面的汉字栈。 */
 export const CJK_SANS = '"Noto Sans SC Variable","PingFang SC","Microsoft YaHei UI","Microsoft YaHei"';
+const JAPANESE_SANS = '"Noto Sans JP Variable","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans SC Variable","PingFang SC","Microsoft YaHei UI"';
 /**
  * 日文界面把 Noto Sans JP 放在最前，避免汉字落到简体字形（Han 统一）。
  * 调用时读当前语言，canvas / Cesium 重绘才会换栈。
  */
 export function cjkStack(): string {
-  if (currentLanguage() === "ja") {
-    return '"Noto Sans JP Variable","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans SC Variable","PingFang SC","Microsoft YaHei UI"';
-  }
-  return CJK_SANS;
+  return currentLanguage() === "ja" ? JAPANESE_SANS : CJK_SANS;
 }
 
 export const UI_SANS = `${CJK_SANS},sans-serif`;
@@ -39,7 +37,11 @@ let epoch = 0;
 /** ui("600 12px") → 当前语言的字体栈。日文为 Noto Sans JP 优先。 */
 export const ui = (spec: string): string => `${spec} ${cjkStack()},sans-serif${epoch % 2 ? " " : ""}`;
 
-const toggled = (font: string): string => (font.endsWith(" ") ? font.trimEnd() : `${font} `);
+export function refreshLabelFont(font: string): string {
+  const oldStack = font.includes(JAPANESE_SANS) ? JAPANESE_SANS : CJK_SANS;
+  const updated = font.replace(oldStack, cjkStack());
+  return updated.endsWith(" ") ? updated.trimEnd() : `${updated} `;
+}
 
 /** 网页字体分片加载完成的次数；canvas 图表把它放进 effect 依赖里，字体到位后重画。 */
 export function useFontsVersion(): number {
@@ -68,14 +70,14 @@ function collectLabels(viewer: Viewer): LabelRef[] {
     const text = l.text?.getValue(now);
     const f = l.font as unknown as { getValue?: (t: JulianDate) => unknown; setValue?: (v: string) => void } | undefined;
     if (typeof text === "string" && f?.setValue && typeof f.getValue?.(now) === "string") {
-      out.push({ text, refont: () => f.setValue!(toggled(f.getValue!(now) as string)) });
+      out.push({ text, refont: () => f.setValue!(refreshLabelFont(f.getValue!(now) as string)) });
     }
   }
   const walk = (c: PrimitiveCollection | LabelCollection) => {
     if (c instanceof LabelCollection) {
       for (let i = 0; i < c.length; i++) {
         const lb = c.get(i);
-        if (lb.font && lb.text) out.push({ text: lb.text, refont: () => { lb.font = toggled(lb.font); } });
+        if (lb.font && lb.text) out.push({ text: lb.text, refont: () => { lb.font = refreshLabelFont(lb.font); } });
       }
     } else {
       for (let i = 0; i < c.length; i++) {
@@ -102,7 +104,8 @@ export function installCjkFontSync(viewer: Viewer): () => void {
   const run = async () => {
     if (busy || disposed || viewer.isDestroyed() || !document.fonts?.load) return;
     const labels = collectLabels(viewer);
-    const sig = `${labels.length}:${labels.reduce((a, l) => a + l.text.length, 0)}`;
+    const language = currentLanguage();
+    const sig = labels.map((label) => label.text).join("\0");
     if (sig === lastSig) return;
     const fresh = [...new Set(labels.map((l) => l.text).filter((t) => !attempted.has(t)))];
     if (!fresh.length) { lastSig = sig; return; }
@@ -115,11 +118,11 @@ export function installCjkFontSync(viewer: Viewer): () => void {
       if (!document.fonts.check(`400 12px ${face}`, joined)) {
         await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 12px ${face}`, joined).catch(() => [])));
       }
-      if (disposed || viewer.isDestroyed()) return;
+      if (disposed || viewer.isDestroyed() || currentLanguage() !== language) return;
       epoch++;
       for (const l of collectLabels(viewer)) l.refont();
       viewer.scene.requestRender();
-      lastSig = `${labels.length}:${labels.reduce((a, l) => a + l.text.length, 0)}`;
+      lastSig = sig;
     } finally { busy = false; }
   };
 
@@ -128,6 +131,7 @@ export function installCjkFontSync(viewer: Viewer): () => void {
   const unsub = useLanguageStore.subscribe((state, prev) => {
     if (state.language === prev.language) return;
     epoch++;
+    attempted.clear();
     lastSig = "";
     void run();
   });

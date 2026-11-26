@@ -1,4 +1,6 @@
-import type { Trio } from "../catalog";
+import { fill, textOf, type Trio } from "../catalog";
+import type { Language } from "../types";
+import type { LayerStatus } from "../../store/layerStatusStore";
 
 const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja });
 
@@ -12,6 +14,15 @@ export const MAP_DIAGNOSTICS = {
   network: r("网络不可达（后端未启动或被拦截）", "Network unreachable (backend may be stopped or blocked)", "ネットワークに接続できません（バックエンドが停止または遮断されている可能性があります）"),
   invalid: r("数据源返回了无法解析的内容", "Source returned unreadable data", "データソースからの応答を解析できません"),
   emptyView: r("数据源正常，当前视野内无要素", "Source is available. No features in the current view.", "データソースは正常です。表示範囲にフィーチャがありません。"),
+  timeout: r("请求超时", "Request timed out", "リクエストがタイムアウトしました"),
+  endpointMissing: r("接口不存在（404）", "Endpoint not found (404)", "エンドポイントが見つかりません（404）"),
+  invalidParameters: r("请求参数不被接受", "Request parameters rejected", "リクエストのパラメーターが拒否されました"),
+  backendError: r("后端错误（{{status}}）", "Backend error ({{status}})", "バックエンドエラー（{{status}}）"),
 } satisfies Record<string, Trio>;
 
 export type MapDiagnosticId = keyof typeof MAP_DIAGNOSTICS;
+
+export function layerDiagnosticMessage(status: LayerStatus, language: Language): string | undefined {
+  const id = status.diagnosticId;
+  return id ? fill(textOf(language, MAP_DIAGNOSTICS[id], "mapDiagnostics", id), { status: status.message ?? "" }) : status.message;
+}
