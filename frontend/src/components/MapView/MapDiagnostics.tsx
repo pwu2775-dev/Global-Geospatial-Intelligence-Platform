@@ -15,20 +15,22 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { layerStatus, useLayerStatusStore } from "../../store/layerStatusStore";
 import { layerIdForSource } from "../../utils/layerRegistry";
+import type { MapDiagnosticId } from "../../i18n/catalogs/mapDiagnostics";
 
-/** 把 MapLibre/浏览器的原始错误整理成一句中文说明。 */
-function describe(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err ?? "未知错误");
+/** 识别已知错误，保留无法分类的原始诊断信息。 */
+function describe(err: unknown): { code: MapDiagnosticId } | { raw: string } {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  if (!raw) return { code: "unknown" };
   const status = raw.match(/\((\d{3})\)/)?.[1];
-  if (status === "502" || status === "503" || status === "504") return "上游数据源不可用（信源故障或网络受限）";
-  if (status === "429") return "请求过于频繁，已被数据源限流";
-  if (status === "404") return "数据源地址不存在（404）";
-  if (status === "401" || status === "403") return "数据源拒绝访问（可能缺少 API 密钥）";
-  if (status === "400") return "请求参数不被数据源接受";
-  if (/Failed to fetch|NetworkError|net::/i.test(raw)) return "网络不可达（后端未启动或被拦截）";
-  if (/JSON|Unexpected token/i.test(raw)) return "数据源返回了无法解析的内容";
+  if (status === "502" || status === "503" || status === "504") return { code: "upstream" };
+  if (status === "429") return { code: "rateLimited" };
+  if (status === "404") return { code: "notFound" };
+  if (status === "401" || status === "403") return { code: "denied" };
+  if (status === "400") return { code: "badRequest" };
+  if (/Failed to fetch|NetworkError|net::/i.test(raw)) return { code: "network" };
+  if (/JSON|Unexpected token/i.test(raw)) return { code: "invalid" };
   // 截断冗长的 AJAXError 原文，保留可读部分
-  return raw.length > 120 ? raw.slice(0, 117) + "…" : raw;
+  return { raw: raw.length > 120 ? raw.slice(0, 117) + "…" : raw };
 }
 
 export default function MapDiagnostics() {
@@ -46,7 +48,9 @@ export default function MapDiagnostics() {
         console.warn("[MapDiagnostics] 未归属的地图错误", e?.sourceId ?? "", e?.error);
         return;
       }
-      layerStatus.error(id, describe(e?.error));
+      const error = describe(e?.error);
+      if ("code" in error) layerStatus.diagnostic(id, error.code);
+      else layerStatus.error(id, error.raw);
     };
 
     const onDataLoading = (e: any) => {
@@ -69,7 +73,7 @@ export default function MapDiagnostics() {
       // 区分"信源正常但此处没有要素"与"信源挂了" —— 前者不该标红
       let count = -1;
       try { count = map.querySourceFeatures(e.sourceId).length; } catch { /* 栅格源不支持，忽略 */ }
-      if (count === 0) layerStatus.empty(id, "数据源正常，当前视野内无要素");
+      if (count === 0) layerStatus.diagnostic(id, "emptyView");
       else layerStatus.ok(id);
     };
 

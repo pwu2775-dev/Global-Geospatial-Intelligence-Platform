@@ -267,7 +267,7 @@ export default function MeasureToolbar() {
   };
 
   return (
-    <div style={{
+    <div data-map-tools style={{
       position: "absolute",
       // 原生 NavigationControl（缩放+/- 与 visualizePitch 罗盘，共 3 颗按钮）
       // 挂在 .maplibregl-ctrl-top-right，margin-top: 44px + 3×29px 按钮高度，

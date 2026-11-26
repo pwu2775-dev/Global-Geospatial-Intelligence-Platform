@@ -349,35 +349,40 @@ export default function AppearancePanel() {
 
 /** 配置备份：文本框里是当前配置 JSON，可复制；粘贴别处的配置后点「应用」。逐项校验，非法项丢弃并提示。 */
 function BackupBox({ config, onApply }: { config: AppearanceConfig; onApply: (c: AppearanceConfig) => void }) {
+  const { language, t } = useI18n();
   const current = useMemo(() => JSON.stringify(config, null, 2), [config]);
   const [text, setText] = useState(current);
   const [dirty, setDirty] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{
+    ok: boolean;
+    id: "backupCopied" | "backupCopyFailed" | "backupApplied" | "backupIgnored" | "backupInvalidJson" | "backupInvalidObject" | "backupInvalidVersion";
+    ignored?: string[];
+  } | null>(null);
   useEffect(() => { if (!dirty) setText(current); }, [current, dirty]);
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(current); setMsg({ ok: true, text: "已复制当前配置到剪贴板" }); }
-    catch { setMsg({ ok: false, text: "浏览器拒绝访问剪贴板，请在文本框里全选后手动复制" }); }
+    try { await navigator.clipboard.writeText(current); setMsg({ ok: true, id: "backupCopied" }); }
+    catch { setMsg({ ok: false, id: "backupCopyFailed" }); }
   };
   const apply = () => {
     const r = parseAppearanceConfig(text);
-    if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
+    if (!r.ok) { setMsg({ ok: false, id: r.error }); return; }
     onApply(r.config); setDirty(false);
-    setMsg({ ok: true, text: r.ignored.length ? `已应用；忽略了无效项：${r.ignored.join("、")}` : "已应用" });
+    setMsg({ ok: true, id: r.ignored.length ? "backupIgnored" : "backupApplied", ignored: r.ignored });
   };
   return (
     <div style={{ marginBottom: 16 }}>
       <textarea value={text} onChange={(e) => { setText(e.target.value); setDirty(true); setMsg(null); }} spellCheck={false}
-        aria-label="外观配置 JSON" rows={9} style={{
+        aria-label={t("appearance.backupJson")} rows={9} style={{
           width: "100%", boxSizing: "border-box", resize: "vertical", padding: 7, fontSize: 10.5, lineHeight: 1.5,
           fontFamily: "var(--font-mono)", background: "var(--surface)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
         }} />
-      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-        <button onClick={copy} style={miniBtn}>复制当前配置</button>
-        <button onClick={apply} disabled={!dirty} style={{ ...miniBtn, ...(dirty ? { borderColor: "var(--accent-hi)", color: "var(--accent-hi)" } : { opacity: 0.5, cursor: "default" }) }}>应用粘贴的配置</button>
-        {dirty && <button onClick={() => { setText(current); setDirty(false); setMsg(null); }} style={miniBtn}>还原</button>}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+        <button onClick={copy} style={miniBtn}>{t("appearance.backupCopy")}</button>
+        <button onClick={apply} disabled={!dirty} style={{ ...miniBtn, ...(dirty ? { borderColor: "var(--accent-hi)", color: "var(--accent-hi)" } : { opacity: 0.5, cursor: "default" }) }}>{t("appearance.backupApply")}</button>
+        {dirty && <button onClick={() => { setText(current); setDirty(false); setMsg(null); }} style={miniBtn}>{t("appearance.backupRestore")}</button>}
       </div>
-      {msg && <div role="status" style={{ ...hint, marginTop: 6, color: msg.ok ? "var(--accent-hi)" : "var(--critical)" }}>{msg.text}</div>}
+      {msg && <div role="status" style={{ ...hint, marginTop: 6, color: msg.ok ? "var(--accent-hi)" : "var(--critical)" }}>{t(`appearance.${msg.id}`, { fields: msg.ignored?.join(language === "en" ? ", " : "、") ?? "" })}</div>}
     </div>
   );
 }
@@ -424,6 +429,7 @@ function hsvToHex(h: number, s: number, v: number) {
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 function ColorPicker({ value, onChange, onClose }: { value: string; onChange: (c: string) => void; onClose: () => void }) {
+  const { t } = useI18n();
   const { h, s, v } = hexToHsv(value);
   const svRef = useRef<HTMLDivElement>(null);
   const [hexBuf, setHexBuf] = useState(value);
@@ -453,8 +459,8 @@ function ColorPicker({ value, onChange, onClose }: { value: string; onChange: (c
     <div style={{ marginBottom: 16, border: "1px solid var(--border-2)", padding: 8, background: "var(--bg-2)" }}>
       {/* 头部：标题 + 关闭 */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-        <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.1em", color: "var(--text-3)" }}>自定义颜色</span>
-        <button onClick={onClose} title="关闭色盘 (Esc)" style={{
+        <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.1em", color: "var(--text-3)" }}>{t("appearance.customColor")}</span>
+        <button onClick={onClose} title={t("appearance.colorClose")} aria-label={t("appearance.colorClose")} style={{
           width: 20, height: 20, cursor: "pointer", background: "transparent",
           border: "1px solid var(--border-2)", color: "var(--text-2)",
           display: "flex", alignItems: "center", justifyContent: "center",
@@ -499,7 +505,7 @@ function ColorPicker({ value, onChange, onClose }: { value: string; onChange: (c
       <button onClick={onClose} style={{
         width: "100%", marginTop: 10, padding: "6px 0", cursor: "pointer", fontSize: 11,
         border: "1px solid var(--accent-hi)", background: "var(--accent-dim)", color: "var(--accent-hi)", fontWeight: 700,
-      }}>完成</button>
+      }}>{t("appearance.colorDone")}</button>
     </div>
   );
 }

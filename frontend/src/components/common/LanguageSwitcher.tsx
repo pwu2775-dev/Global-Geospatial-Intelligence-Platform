@@ -19,10 +19,10 @@ const NATIVE_LABEL: Record<Language, string> = {
 
 /** 紧凑下拉：一个当前语言缩写 + 原生语言名的选择框，鹤立不占宽度。 */
 export function LanguageSelect({ style }: { style?: React.CSSProperties }) {
-  const { language, setLanguage } = useI18n();
+  const { language, setLanguage, t } = useI18n();
   return (
     <select
-      aria-label="界面语言 / Interface language / インターフェース言語"
+      aria-label={t("appearance.language")}
       value={language}
       onChange={(e) => setLanguage(e.target.value as Language)}
       style={{
@@ -54,9 +54,9 @@ export function LanguageSelect({ style }: { style?: React.CSSProperties }) {
 
 /** 分段单选（外观面板用，与「主题」Segmented 视觉一致）。 */
 export function LanguageSegmented() {
-  const { language, setLanguage } = useI18n();
+  const { language, setLanguage, t } = useI18n();
   return (
-    <div role="radiogroup" aria-label="界面语言 / Interface language" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1 }}>
+    <div role="radiogroup" aria-label={t("appearance.language")} style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1 }}>
       {LANGUAGES.map((l) => {
         const active = language === l.id;
         return (

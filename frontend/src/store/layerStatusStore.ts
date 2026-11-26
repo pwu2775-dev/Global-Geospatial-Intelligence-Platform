@@ -13,6 +13,7 @@
  */
 
 import { create } from "zustand";
+import type { MapDiagnosticId } from "../i18n/catalogs/mapDiagnostics";
 
 export type LayerState = "loading" | "ok" | "empty" | "error";
 
@@ -20,6 +21,7 @@ export interface LayerStatus {
   state: LayerState;
   /** 失败原因或补充说明，直接展示给用户 */
   message?: string;
+  diagnosticId?: MapDiagnosticId;
   /** 最近一次状态变更时间戳（ms） */
   at: number;
 }
@@ -28,8 +30,8 @@ interface LayerStatusStore {
   status: Record<string, LayerStatus>;
   markLoading: (layerId: string) => void;
   markOk: (layerId: string) => void;
-  markEmpty: (layerId: string, message?: string) => void;
-  markError: (layerId: string, message: string) => void;
+  markEmpty: (layerId: string, message?: string, diagnosticId?: MapDiagnosticId) => void;
+  markError: (layerId: string, message?: string, diagnosticId?: MapDiagnosticId) => void;
   /** 图层关闭时清除，避免面板上残留已失效的旧状态 */
   clear: (layerId: string) => void;
 }
@@ -42,7 +44,7 @@ function put(
 ) {
   set((s) => {
     const prev = s.status[layerId];
-    if (prev && prev.state === next.state && prev.message === next.message) return {};
+    if (prev && prev.state === next.state && prev.message === next.message && prev.diagnosticId === next.diagnosticId) return {};
     return { status: { ...s.status, [layerId]: { ...next, at: Date.now() } } };
   });
 }
@@ -85,14 +87,14 @@ export const useLayerStatusStore = create<LayerStatusStore>((set, get) => ({
     if (inNoteStickyWindow(id)) return;
     put(set, id, { state: "ok" });
   },
-  markEmpty: (id, message) => {
+  markEmpty: (id, message, diagnosticId) => {
     if (lastErrorAt.has(id) && Date.now() - (lastErrorAt.get(id) as number) < ERROR_STICKY_MS) return;
     lastEmptyAt.set(id, Date.now());
-    put(set, id, { state: "empty", message });
+    put(set, id, { state: "empty", message, ...(diagnosticId && { diagnosticId }) });
   },
-  markError: (id, message) => {
+  markError: (id, message, diagnosticId) => {
     lastErrorAt.set(id, Date.now());
-    put(set, id, { state: "error", message });
+    put(set, id, { state: "error", message, ...(diagnosticId && { diagnosticId }) });
   },
   clear: (id) => {
     lastErrorAt.delete(id);
@@ -112,5 +114,10 @@ export const layerStatus = {
   ok: (id: string) => useLayerStatusStore.getState().markOk(id),
   empty: (id: string, msg?: string) => useLayerStatusStore.getState().markEmpty(id, msg),
   error: (id: string, msg: string) => useLayerStatusStore.getState().markError(id, msg),
+  diagnostic: (id: string, diagnosticId: MapDiagnosticId) => {
+    const store = useLayerStatusStore.getState();
+    if (diagnosticId === "emptyView") store.markEmpty(id, undefined, diagnosticId);
+    else store.markError(id, undefined, diagnosticId);
+  },
   clear: (id: string) => useLayerStatusStore.getState().clear(id),
 };

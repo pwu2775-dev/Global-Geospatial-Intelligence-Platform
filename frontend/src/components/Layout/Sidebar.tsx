@@ -580,7 +580,7 @@ export default function Sidebar() {
       style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}
     >
       <tab.icon size={15} strokeWidth={1.5} absoluteStrokeWidth />
-      <span style={{ fontSize: 8, letterSpacing: "0.04em", lineHeight: 1.15, textAlign: "center", maxWidth: "100%", ...sideWrap }}>{t(`sidebar.tabs.${tab.id}`)}</span>
+      <span style={{ fontSize: 8, letterSpacing: "0.04em", lineHeight: 1.15, textAlign: "center", maxWidth: "100%", overflowWrap: "anywhere", ...sideWrap }}>{t(`sidebar.tabs.${tab.id}`)}</span>
     </button>
   );
 

@@ -641,7 +641,7 @@ const LANDING_CSS = `
 /* 描边用 inset 阴影而不是 border，避免 hover 时挤动网格 */
 .ggipl-cap:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--live); }
 .ggipl-cap svg { flex: 0 0 auto; margin-top: 1px; }
-.ggipl-cap-body { display: block; }
+.ggipl-cap-body { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ggipl-cap-t { display: block; margin: 0 0 3px; font-size: 12.5px; font-weight: 700; color: var(--text); line-height: 1.3; }
 .ggipl-cap-d { display: block; margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--text-muted); }
 

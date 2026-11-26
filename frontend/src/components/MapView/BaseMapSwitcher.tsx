@@ -123,7 +123,7 @@ export default function BaseMapSwitcher() {
         const overlaid = ovIdx >= 0;
         const op = opacity[bm.id] ?? 1;
         return (
-          <div key={bm.id}>
+          <div key={bm.id} data-basemap-id={bm.id}>
             <button
               onClick={() => setActiveBasemap(bm.id)}
               style={{
@@ -187,7 +187,7 @@ export default function BaseMapSwitcher() {
                 </span>
               </div>
             )}
-            <a href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>{tBm("basemap.source", { source: localizedBasemapSource(bm.id, language, bm.source) })}</a>
+            <a data-basemap-source href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>{tBm("basemap.source", { source: localizedBasemapSource(bm.id, language, bm.source) })}</a>
             {active && bm.id === "esri-wayback" && <WaybackReleasePicker />}
             {active && bm.id === OHM_BASEMAP_ID && <HistoricalYearControl />}
           </div>

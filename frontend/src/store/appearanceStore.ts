@@ -181,12 +181,12 @@ export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "follow
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
-export function parseAppearanceConfig(text: string): { ok: true; config: AppearanceConfig; ignored: string[] } | { ok: false; error: string } {
+export function parseAppearanceConfig(text: string): { ok: true; config: AppearanceConfig; ignored: string[] } | { ok: false; error: "backupInvalidJson" | "backupInvalidObject" | "backupInvalidVersion" } {
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { return { ok: false, error: "不是有效的 JSON" }; }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "配置应为 JSON 对象" };
+  try { raw = JSON.parse(text); } catch { return { ok: false, error: "backupInvalidJson" }; }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "backupInvalidObject" };
   const o = raw as Record<string, unknown>;
-  if (o.version !== 1) return { ok: false, error: "不支持的配置版本（应为 version: 1）" };
+  if (o.version !== 1) return { ok: false, error: "backupInvalidVersion" };
   const ignored: string[] = [];
   const pick = <T,>(key: string, ok: (v: unknown) => boolean, fallback: T): T => {
     if (o[key] === undefined) return fallback;

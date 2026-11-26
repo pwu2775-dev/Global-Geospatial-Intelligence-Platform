@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import ts from "typescript";
@@ -8,6 +9,7 @@ const require = createRequire(new URL("../../output/perf/i18n5.mjs", import.meta
 const puppeteer = require("puppeteer-core");
 const firefox = process.argv.includes("--firefox");
 const matrix = process.argv.includes("--matrix");
+const settings = process.argv.includes("--settings");
 const output = resolve(process.env.GGIP_I18N_OUTPUT ?? "../output/perf/i18n-phase5");
 const base = process.env.GGIP_I18N_URL ?? "http://localhost:5173/";
 const han = /\p{Script=Han}/u;
@@ -58,8 +60,9 @@ async function fresh(language, uiStyle, theme, map) {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.evaluate(({ language, uiStyle, theme }) => {
     localStorage.setItem("ggip-locale", JSON.stringify({ state: { language, manual: true }, version: 0 }));
-    localStorage.setItem("ggip-ui-settings", JSON.stringify({ state: { view: "landing" }, version: 0 }));
-    localStorage.setItem("ggip-appearance", JSON.stringify({ state: { theme, followSystemTheme: false, uiStyle, motion: "reduced" }, version: 1 }));
+    localStorage.setItem("ggip-ui-settings", JSON.stringify({ state: { view: "landing" }, version: 1 }));
+    localStorage.setItem("ggip-appearance", JSON.stringify({ state: { theme, followSystemTheme: false, uiStyle, motion: "reduced" }, version: 0 }));
+    localStorage.removeItem("ggip-layers-view");
   }, { language, uiStyle, theme });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector(".ggipl-btn", { visible: true });
@@ -109,10 +112,15 @@ async function capture(language, uiStyle, theme, view, screenshot = false) {
     }
     return {
       text, overflow, htmlLang: document.documentElement.lang, style: document.documentElement.dataset.uiStyle,
+      themeApplied: document.documentElement.dataset.theme ?? "dark",
       viewport: [innerWidth, innerHeight],
       citySlots: document.querySelectorAll(".header-city-slot").length,
       railWidth: document.querySelector(".ggip-rail-btn")?.getBoundingClientRect().width,
       contextWidth: document.querySelector(".ggip-map-context")?.getBoundingClientRect().width,
+      basemapSources: [...document.querySelectorAll("[data-basemap-source]")].filter(visible).map((el) => ({ id: el.closest("[data-basemap-id]").dataset.basemapId, label: el.textContent.trim() })),
+      toolButtons: [...document.querySelectorAll("[data-map-tools] button, .maplibregl-ctrl-top-right button")].filter(visible).map((el) => ({
+        title: el.getAttribute("title"), ariaLabel: el.getAttribute("aria-label"),
+      })),
     };
   });
   const { text, ...layout } = sample;
@@ -125,13 +133,85 @@ async function capture(language, uiStyle, theme, view, screenshot = false) {
   if (file) await page.screenshot({ path: file });
   const row = { language, uiStyle, theme, view, ...layout, exact, suspect, englishHan, screenshot: file };
   if (view === "map") row.mapAttributes = unique.filter(({ kind }) => kind === "title" || kind === "aria-label");
-  if (row.htmlLang !== language || row.viewport.join("x") !== "1920x1080") throw new Error(JSON.stringify({ language, view, htmlLang: row.htmlLang, viewport: row.viewport }));
+  assert.equal(row.htmlLang, language);
+  assert.equal(row.viewport.join("x"), "1920x1080");
+  assert.equal(row.themeApplied, theme);
+  assert.equal(row.style ?? "classic", uiStyle);
   runs.push(row);
   console.log(`${language}/${uiStyle}/${theme} ${view}: exact=${exact.length} simplified=${suspect.length} Han=${englishHan.length} overflow=${row.overflow.length}`);
   writeFileSync(resolve(output, firefox ? "firefox.json" : matrix ? "chrome-matrix.json" : "chrome-tabs.json"), JSON.stringify({ chineseCatalogSize: chinese.size, runs }, null, 2));
 }
 
+async function clickText(page, selector, label) {
+  await page.waitForFunction((sel, text) => [...document.querySelectorAll(sel)].some((el) => el.textContent.trim() === text), {}, selector, label);
+  await page.evaluate((sel, text) => [...document.querySelectorAll(sel)].find((el) => el.textContent.trim() === text).click(), selector, label);
+}
+
+async function openAppearance(page, title) {
+  await page.waitForSelector(".ggip-rail-btn", { visible: true, timeout: 60000 });
+  await page.evaluate((name) => [...document.querySelectorAll(".ggip-rail-btn")].find((el) => el.title === name).click(), title);
+}
+
+async function verifySettings() {
+  assert(!firefox, "The settings download check requires Chrome");
+  await fresh("en", "classic", "dark", true);
+  await openAppearance(page, "Appearance");
+  await clickText(page, 'button[role="radio"]', "日本語");
+  await page.waitForFunction(() => document.documentElement.lang === "ja");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.documentElement.lang === "ja");
+  await openAppearance(page, "外観");
+  const downloads = resolve(output, "settings-download");
+  mkdirSync(downloads, { recursive: true });
+  const before = new Set(readdirSync(downloads));
+  const cdp = await page.createCDPSession();
+  await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+  await page.evaluate(() => {
+    localStorage.setItem("ggip-api-token", "i18n-audit-excluded-fixture");
+    const locale = JSON.parse(localStorage.getItem("ggip-locale"));
+    locale.state.token = "i18n-audit-redacted-fixture";
+    localStorage.setItem("ggip-locale", JSON.stringify(locale));
+  });
+  await clickText(page, "button", "すべての設定を書き出す");
+  let file;
+  for (let i = 0; i < 80 && !file; i++) {
+    await delay(150);
+    file = readdirSync(downloads).find((name) => name.endsWith(".json") && !before.has(name));
+  }
+  assert(file, "Settings download did not finish");
+  const raw = readFileSync(resolve(downloads, file), "utf8");
+  assert(!raw.includes("i18n-audit-excluded-fixture") && !raw.includes("i18n-audit-redacted-fixture"));
+  const bundle = JSON.parse(raw);
+  const locale = bundle.entries.find((entry) => entry.key === "ggip-locale");
+  assert.equal(locale?.value.state.language, "ja");
+  assert(!bundle.entries.some((entry) => /(^|[-_])(key|token|secret|password|cookie)s?([-_]|$)/i.test(entry.key)));
+
+  const context = await browser.createBrowserContext();
+  try {
+    const clean = await context.newPage();
+    await clean.goto(base, { waitUntil: "domcontentloaded" });
+    assert.equal(await clean.evaluate(() => localStorage.getItem("ggip-locale")), null);
+    await clean.evaluate(() => localStorage.setItem("ggip-locale", JSON.stringify({ state: { language: "en", manual: true }, version: 0 })));
+    await clean.reload({ waitUntil: "domcontentloaded" });
+    await clean.waitForSelector(".ggipl-btn", { visible: true });
+    await clean.click(".ggipl-btn");
+    await openAppearance(clean, "Appearance");
+    const input = await clean.waitForSelector('input[type="file"][aria-label="Choose a settings file"]');
+    await input.uploadFile(resolve(downloads, file));
+    const reload = clean.waitForNavigation({ waitUntil: "domcontentloaded" });
+    await clickText(clean, "button", "Apply and reload");
+    await reload;
+    await clean.waitForFunction(() => document.documentElement.lang === "ja");
+    await clean.screenshot({ path: resolve(output, "chrome-settings-import-ja.png") });
+  } finally {
+    await context.close();
+  }
+  writeFileSync(resolve(output, "settings-verified.json"), JSON.stringify({ switchedImmediately: true, persistedAfterReload: true, exportedLanguage: "ja", excludedFixture: true, scrubbedFixture: true, importedLanguage: "ja", file }, null, 2));
+}
+
 try {
+  if (settings) await verifySettings();
+  else {
   for (const language of locales) for (const uiStyle of styles) for (const theme of themes) {
     await fresh(language, uiStyle, theme, false);
     await capture(language, uiStyle, theme, "landing", true);
@@ -142,17 +222,27 @@ try {
     const appearance = { "zh-CN": "外观", en: "Appearance", ja: "外観" }[language];
     if (!labels.includes(appearance)) throw new Error(`Appearance tab missing for ${language}`);
     for (const [index, label] of labels.entries()) {
-      if (firefox && label !== appearance) continue;
+      if ((firefox || matrix) && label !== appearance && (!matrix || ![0, 16, 20, 21, 22].includes(index))) continue;
       await fresh(language, uiStyle, theme, true);
       const tabs = await page.$$(".ggip-rail-btn");
       if ((await tabs[index].evaluate((button) => button.title)) !== label) throw new Error(`Sidebar order changed at ${index}`);
       const active = await tabs[index].evaluate((button) => button.hasAttribute("data-active"));
       if (!active) {
-        await tabs[index].evaluate((button) => button.scrollIntoView({ block: "nearest" }));
-        await tabs[index].click();
+        await tabs[index].evaluate((button) => {
+          button.scrollIntoView({ block: "nearest" });
+          button.click();
+        });
       }
+      await page.waitForFunction((index) => document.querySelectorAll(".ggip-rail-btn")[index]?.hasAttribute("data-active"), {}, index);
       await delay(Number(process.env.GGIP_I18N_SETTLE ?? 1200));
       await capture(language, uiStyle, theme, `rail-${index}-${label}`, label === appearance);
+    }
+    if (!firefox) {
+      await fresh(language, uiStyle, theme, true);
+      if (uiStyle !== "classic") await clickText(page, 'button[role="tab"]', { "zh-CN": "底图与视图", en: "Basemap & view", ja: "ベースマップとビュー" }[language]);
+      const source = await page.waitForSelector("[data-basemap-source]");
+      await source.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await capture(language, uiStyle, theme, "basemaps", true);
     }
     if (matrix) {
       await fresh(language, uiStyle, theme, true);
@@ -160,6 +250,7 @@ try {
       await page.waitForSelector(".ggip-map-context", { visible: true });
       await capture(language, uiStyle, theme, "context", true);
     }
+  }
   }
 } finally {
   await browser.close();

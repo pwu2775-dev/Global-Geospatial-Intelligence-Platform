@@ -15,6 +15,7 @@ import { layerMatchesQuery } from "../../utils/layerSearch";
 import { GROUP_ORDER, groupLabel, layerGroupOf } from "../../utils/layerGroups";
 import { useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
+import { MAP_DIAGNOSTICS } from "../../i18n/catalogs/mapDiagnostics";
 import { localizedLayerName } from "../../i18n/layerNames";
 import { LAYER_PANEL_UI, localizedLayerDesc } from "../../i18n/catalogs/layerDesc";
 import { LAYER_ZH } from "../../i18n/catalogs/layerZh";
@@ -68,11 +69,12 @@ const STATE_COLOR: Record<LayerStatus["state"], string> = {
 
 function StatusDot({ st }: { st: LayerStatus }) {
   const uiText = useCatalog(LAYER_PANEL_UI, "layerPanel");
+  const diagnostic = useCatalog(MAP_DIAGNOSTICS, "mapDiagnostics");
   const color = STATE_COLOR[st.state];
   const label = uiText(`status.${st.state}`);
   return (
     <span
-      title={st.message || label}
+      title={st.diagnosticId ? diagnostic(st.diagnosticId) : st.message || label}
       style={{
         width: 5, height: 5, flexShrink: 0, borderRadius: "50%",
         // error 与 empty 颜色相近（红/琥珀），色弱用户不易区分——error 额外加一圈
@@ -107,6 +109,7 @@ function StatusNote({ st }: { st: LayerStatus }) {
   // 最常见的翻转态（视野里有目标↔没目标），内联会让整列上下跳动；
   // 其信息保留在状态点的悬停提示里（StatusDot title）。
   const uiText = useCatalog(LAYER_PANEL_UI, "layerPanel");
+  const diagnostic = useCatalog(MAP_DIAGNOSTICS, "mapDiagnostics");
   if (st.state !== "error") return null;
   const color = STATE_COLOR[st.state];
   return (
@@ -115,7 +118,7 @@ function StatusNote({ st }: { st: LayerStatus }) {
       fontSize: 9, lineHeight: 1.5, color,
       borderLeft: `2px solid ${color}`, paddingLeft: 6, ...wrap,
     }}>
-      <span>{st.message || uiText(`status.${st.state}`)}</span>
+      <span>{st.diagnosticId ? diagnostic(st.diagnosticId) : st.message || uiText(`status.${st.state}`)}</span>
     </div>
   );
 }
