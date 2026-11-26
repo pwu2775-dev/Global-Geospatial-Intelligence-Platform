@@ -1,5 +1,7 @@
 /** 局地环流：上图环流风速（m/s）、下图最大上升速度（cm/s），共享横轴（不做双 Y 轴）。 */
 
+import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
+import { CIRCULATION_CHART_TEXT } from "../../../../i18n/catalogs/circulationChartUi";
 import { useState } from "react";
 import { finiteExtent, formatHour, formatNumber, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
 import { HOURS, type ThermalResult } from "../../../../utils/urbanThermal/types";
@@ -12,6 +14,7 @@ const PH = 72; // 每个子图绘图高度
 const GAP = 16;
 
 export default function CirculationChart({ result, hour, onHour }: Props) {
+  const tx = usePanelCatalog(CIRCULATION_CHART_TEXT, "circulationChartUi");
   const [hover, setHover] = useState<{ h: number; y: number } | null>(null);
   const speed = result.circulation.meanSpeed;
   const up = result.circulation.maxUpdraft;
@@ -24,7 +27,7 @@ export default function CirculationChart({ result, hour, onHour }: Props) {
     rows: Array.from({ length: HOURS }, (_, h) => [formatHour(h), formatNumber(speed[h], 2), formatNumber(up[h], 1)]),
   };
   return (
-    <ChartFrame title="局地环流" subtitle="上：环流强度；下：域内最大上升速度（两量纲各用独立纵轴）"
+    <ChartFrame title={tx("localCirculation")} subtitle="上：环流强度；下：域内最大上升速度（两量纲各用独立纵轴）"
       legend={legend} table={table}
       footnote="环流为温度梯度风 + 海陆风 + 坡风的诊断结果，不含环境风；上升速度为诊断推断。">
       {(width) => {
@@ -49,7 +52,7 @@ export default function CirculationChart({ result, hour, onHour }: Props) {
         };
         return (
           <div style={{ position: "relative" }}>
-            <svg width={W} height={H} role="img" aria-label="逐小时局地环流风速与最大上升速度" style={{ display: "block", touchAction: "none" }}>
+            <svg width={W} height={H} role="img" aria-label={tx("hourlyLocalCirculationWindSpeedAndMaxRiseSpeed")} style={{ display: "block", touchAction: "none" }}>
               {panels.map((p) => (
                 <g key={p.name}>
                   {p.ticks.map((t) => (
@@ -77,8 +80,8 @@ export default function CirculationChart({ result, hour, onHour }: Props) {
             {hover && (
               <Tip x={x(hover.h)} y={hover.y} width={W}>
                 <div style={{ fontWeight: 700 }}>{formatHour(hover.h)}</div>
-                <div>环流风速 {formatNumber(speed[hover.h], 2)} m/s</div>
-                <div>最大上升 {formatNumber(up[hover.h], 1)} cm/s</div>
+                <div>{tx("circulationWindSpeed") + " "} {formatNumber(speed[hover.h], 2)} m/s</div>
+                <div>{tx("maxRise") + " "} {formatNumber(up[hover.h], 1)} cm/s</div>
               </Tip>
             )}
           </div>

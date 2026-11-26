@@ -13,6 +13,8 @@
  *   · SIGMET 取数失败时**不得**把危险区显示成 0——那会被读成"当前没有危险区"。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { AVIATION_WEATHER_SECTION_TEXT } from "../../i18n/catalogs/aviationWeatherSectionUi";
 import { useCallback, useState } from "react";
 import { Plane } from "lucide-react";
 import { fetchAviationSummary, type AviationSummary } from "../../api/aviation";
@@ -72,6 +74,7 @@ function BarRow({ label, value, max, color }: { label: string; value: number; ma
 export default function AviationWeatherSection(
   { variant = "section" }: { variant?: "section" | "view" },
 ) {
+  const tx = usePanelCatalog(AVIATION_WEATHER_SECTION_TEXT, "aviationWeatherSectionUi");
   const flyTo = useMapStore((s) => s.flyTo);
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const metarLayerOn = useMapStore((s) => s.activeLayerIds.has("weather-aviation-metar"));
@@ -159,15 +162,15 @@ export default function AviationWeatherSection(
         <>
           <div style={{ display: "flex", border: "1px solid var(--border-2)", marginTop: 6 }}>
             <Kpi value={data.total_stations.toLocaleString()} label="METAR 报站" />
-            <Kpi value={categorized.toLocaleString()} label="已给出类别" />
-            <Kpi value={(data.uncategorized ?? 0).toLocaleString()} label="未给类别" />
+            <Kpi value={categorized.toLocaleString()} label={tx("messageGivenCategory")} />
+            <Kpi value={(data.uncategorized ?? 0).toLocaleString()} label={tx("messageNoCategoryGiven")} />
             <Kpi
               value={data.sigmets_error ? "—" : (data.sigmets?.count ?? 0).toLocaleString()}
-              label="在效 SIGMET"
+              label={tx("messageActiveSigmet")}
             />
           </div>
 
-          <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>飞行类别分布（实测）</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>{tx("messageFlightCategoryDistributionObserved")}</div>
           {categoryRows.map(({ c, n }) => (
             <BarRow
               key={c}
@@ -179,15 +182,15 @@ export default function AviationWeatherSection(
           ))}
           {(data.uncategorized ?? 0) > 0 && (
             <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.5, marginTop: 3 }}>
-              另有 {data.uncategorized.toLocaleString()} 个报站上游未给出飞行类别，既不计入 VFR，也不由本平台按能见度/云底推算。
+              {tx("messageAlso") + " "} {data.uncategorized.toLocaleString()} 个报站上游未给出飞行类别，既不计入 VFR，也不由本平台按能见度/云底推算。
             </div>
           )}
 
-          <div style={{ fontSize: 9, color: "var(--text-3)", margin: "10px 0 3px" }}>SIGMET 危险区类型分布</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", margin: "10px 0 3px" }}>{tx("messageSigmetDangerAreaTypeDistribution")}</div>
           {data.sigmets_error ? (
             <Hint text={`${data.sigmets_error} 危险区计数暂不可用，而不是 0；不要把这里读成「当前没有危险区」。`} />
           ) : hazards.length === 0 ? (
-            <div style={{ fontSize: 9, color: "var(--text-3)" }}>上游当前未返回在效 SIGMET。</div>
+            <div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("messageUpstreamIsCurrentlyNotReturningActive")}</div>
           ) : (
             hazards.map((h) => (
               <BarRow key={h.hazard} label={`${h.hazard_zh} ${h.hazard}`} value={h.count} max={maxHazard} color={hazardColor(h.hazard)} />
@@ -195,17 +198,17 @@ export default function AviationWeatherSection(
           )}
 
           <div style={{ fontSize: 9, color: "var(--text-3)", margin: "10px 0 3px" }}>
-            IFR / LIFR 机场（按能见度与云底判据，共 {lowVis.length.toLocaleString()} 座
-            {fterm ? `，匹配 ${matched.length.toLocaleString()} 座` : ""}）
+            {tx("messageIfrLifrAirportsBasedOnVisibility") + " "} {lowVis.length.toLocaleString()} {" " + tx("messageAirports")}
+            {fterm ? tx("messageMatchingAirports", { v1: String(matched.length.toLocaleString()) }) : ""}）
           </div>
           {lowVis.length === 0 ? (
-            <div style={{ fontSize: 9, color: "var(--text-3)" }}>当前没有 IFR / LIFR 报站。</div>
+            <div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("messageThereAreNoIfrLifrReports")}</div>
           ) : (
             <>
               <input
                 value={filter} onChange={(e) => setFilter(e.target.value)}
-                placeholder="筛选报站（ICAO 代码或类别，如 CY、LIFR）…"
-                aria-label="筛选 IFR/LIFR 报站"
+                placeholder={tx("filterReportingStationsIcaoOrCategory")}
+                aria-label={tx("filterIfrLifrReportingStations")}
                 style={{
                   width: "100%", boxSizing: "border-box", padding: "4px 6px", marginBottom: 4,
                   fontSize: 10, background: "var(--bg-2)", color: "var(--text-1)",
@@ -213,14 +216,14 @@ export default function AviationWeatherSection(
                 }}
               />
               {shownAirports.length === 0 ? (
-                <div style={{ fontSize: 9, color: "var(--text-3)" }}>没有匹配「{filter}」的报站。</div>
+                <div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("noMatchingStationsFound")}{filter}{tx("message")}</div>
               ) : (
                 <div style={{ border: "1px solid var(--border-2)", maxHeight: 180, overflowY: "auto" }}>
                   {shownAirports.map((a) => (
                     <button
                       key={a.station}
                       onClick={() => flyTo(a.lat, a.lon, 9)}
-                      title="在地图上定位"
+                      title={tx("locateOnMap")}
                       style={{
                         display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left",
                         padding: "4px 6px", font: "inherit", fontSize: 9, cursor: "pointer",
@@ -239,9 +242,9 @@ export default function AviationWeatherSection(
                       {/* 能见度与云底都要给：类别由两者任一触发，只给能见度时
                           「IFR 且能见度 15 英里」看起来像 bug（实测有 57 座如此，云底才是原因） */}
                       <span style={{ color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {a.visibility != null ? `能见度 ${a.visibility} 英里` : "能见度未报"}
+                        {a.visibility != null ? tx("visibility", { v1: String(a.visibility) }) : tx("visibilityNotReported")}
                         {" · "}
-                        {a.ceiling_ft != null ? `云底 ${a.ceiling_ft} ft` : "云底未报"}
+                        {a.ceiling_ft != null ? tx("cloudBase", { v1: String(a.ceiling_ft) }) : tx("cloudBaseNotReported")}
                       </span>
                     </button>
                   ))}
@@ -258,21 +261,20 @@ export default function AviationWeatherSection(
                 border: "1px solid var(--border-2)",
               }}
             >
-              {showAll ? `只显示前 ${VISIBLE_AIRPORTS} 座` : `展开其余 ${(lowVis.length - VISIBLE_AIRPORTS).toLocaleString()} 座`}
+              {showAll ? tx("showFirst", { v1: String(VISIBLE_AIRPORTS) }) : tx("showRest", { v1: String((lowVis.length - VISIBLE_AIRPORTS).toLocaleString()) })}
             </button>
           )}
           {fterm && matched.length > MAX_FILTERED && (
             <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-              匹配较多，只列出前 {MAX_FILTERED} 座，请再补充筛选条件。
+              {tx("tooManyMatches") + " "} {MAX_FILTERED} {" " + tx("tooManyMatchesEnd")}
             </div>
           )}
 
           <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
-            飞行类别为各站 METAR 实测，不是模式预报；逐站观测时刻见机场详情。
-            SIGMET 由各 FIR 气象当局签发，此处经 NOAA/NWS AWC 聚合，AWC 不是原始签发方。
+            {tx("flightCategoryExplanation")}
             <div style={{ marginTop: 4 }}>
               <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>
-                数据：NOAA/NWS Aviation Weather Center（美国联邦政府作品，公有领域）
+                {tx("dataSource")}
               </a>
             </div>
           </div>

@@ -6,6 +6,8 @@
  * `NL_NAME_{level}` → `GID_{level}`）；都没有时显示占位，不臆造。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { GADM_SECTION_TEXT } from "../../i18n/catalogs/gadmSectionUi";
 import { useEffect, useState } from "react";
 import { Map } from "lucide-react";
 import {
@@ -56,6 +58,7 @@ function firstCoord(geometry: GeoJSON.Geometry | null): [number, number] | null 
 }
 
 export default function GadmSection() {
+  const tx = usePanelCatalog(GADM_SECTION_TEXT, "gadmSectionUi");
   const [countries, setCountries] = useState<GadmCountriesResponse | null>(null);
   const [countriesError, setCountriesError] = useState<string | null>(null);
   const [iso3, setIso3] = useState("");
@@ -94,19 +97,19 @@ export default function GadmSection() {
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Map size={12} strokeWidth={1.8} />全球行政区划（GADM）
+        <Map size={12} strokeWidth={1.8} />{tx("globalAdministrativeBoundaries")}
       </div>
 
       {region?.note && <Hint text={region.note} />}
 
       <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
         <select
-          aria-label="GADM 国家"
+          aria-label={tx("gadmCountry")}
           value={iso3}
           onChange={(e) => chooseCountry(e.target.value)}
           style={{ flex: 1, minWidth: 120, fontSize: 10.5, padding: "3px 5px" }}
         >
-          <option value="">选择国家…</option>
+          <option value="">{tx("selectCountry")}</option>
           {(countries?.countries ?? []).map((c) => (
             <option key={c.iso3} value={c.iso3}>{c.name_zh}（{c.iso3}）</option>
           ))}
@@ -135,16 +138,16 @@ export default function GadmSection() {
 
       {countriesError && <Hint text={countriesError} />}
       {error && <Hint text={error} />}
-      {loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>正在加载边界（原始 GeoJSON 可能较大）…</div>}
+      {loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("loadingBoundary")}</div>}
 
       {!loading && region && (
         <>
           <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>
-            {region.iso3} · level {region.level}：共 {region.count} 个边界。点击名称在地图上定位。
+            {region.iso3} · level {region.level}{tx("totalBoundaries") + " "} {region.count} {" " + tx("messageBoundariesClickTheNameToLocate")}
           </div>
           <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, border: "1px solid var(--border-2)" }}>
             {region.features.length === 0 && (
-              <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>该层级未返回边界。</div>
+              <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>{tx("noBoundariesReturned")}</div>
             )}
             {region.features.map((feature, i) => {
               const name = featureName(feature.properties as Record<string, unknown> | null, region.level) ?? `边界 ${i + 1}`;
@@ -153,7 +156,7 @@ export default function GadmSection() {
                 <button
                   key={`${(feature.properties as Record<string, unknown> | null)?.GID_0 ?? "g"}-${i}`}
                   type="button"
-                  title={coord ? "在地图上定位" : "无坐标"}
+                  title={coord ? tx("locateOnMap") : tx("noCoordinates")}
                   onClick={() => { if (coord) useMapStore.getState().flyTo(coord[1], coord[0], 6); }}
                   style={{
                     display: "flex", alignItems: "baseline", width: "100%", textAlign: "left",
@@ -164,14 +167,14 @@ export default function GadmSection() {
                 >
                   <span style={{ flex: 1, minWidth: 0, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
                   <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)" }}>
-                    {coord ? `${coord[0].toFixed(2)}, ${coord[1].toFixed(2)}` : "无坐标"}
+                    {coord ? `${coord[0].toFixed(2)}, ${coord[1].toFixed(2)}` : tx("noCoordinates")}
                   </span>
                 </button>
               );
             })}
           </div>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 7, lineHeight: 1.6 }}>
-            {region.attribution ?? "GADM（全球行政区划数据库）· v4.1"}
+            {region.attribution ?? tx("messageGadmGlobalAdministrativeAreasDatabaseV4")}
           </div>
         </>
       )}

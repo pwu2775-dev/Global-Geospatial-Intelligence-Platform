@@ -11,6 +11,8 @@
  *     整理）明确区分。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { POPULATION_SECTION_TEXT } from "../../i18n/catalogs/populationSectionUi";
 import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
 import {
@@ -51,6 +53,7 @@ const rowBtnStyle: React.CSSProperties = {
 };
 
 export default function PopulationSection() {
+  const tx = usePanelCatalog(POPULATION_SECTION_TEXT, "populationSectionUi");
   // ── US Census ──────────────────────────────────────────────────────────────
   const [census, setCensus] = useState<CensusStatesResponse | null>(null);
   const [censusError, setCensusError] = useState<string | null>(null);
@@ -113,7 +116,7 @@ export default function PopulationSection() {
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Users size={12} strokeWidth={1.8} />人口数据（官方统计 vs 全球建模）。
+        <Users size={12} strokeWidth={1.8} />{tx("populationDataOfficialVsGlobalModel")}
       </div>
 
       <Hint text={"本项目已有人口数据：osint-population 图层为 NASA SEDAC GPW 全球人口栅格、主要城市人口为人工整理。本区块新增两类：US Census = 美国官方十年普查（权威矢量统计，需免费 key，仅美国）；WorldPop = 全球 100m 高分辨率栅格（模型估算，非普查）。"} />
@@ -199,7 +202,7 @@ export default function PopulationSection() {
           </select>
           <button type="button" onClick={queryCatalog} disabled={catalogLoading}
             style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-            {catalogLoading ? "查询中…" : "查询目录"}
+            {catalogLoading ? tx("querying") : "查询目录"}
           </button>
         </div>
 
@@ -208,9 +211,9 @@ export default function PopulationSection() {
 
         {catalog && (
           <>
-            <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>命中 {catalog.count} 个数据集。</div>
+            <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {catalog.count} 个数据集。</div>
             {catalog.count === 0 && (
-              <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>该国该子类没有数据集（是「确实没有」，与上游失败不同）。</div>
+              <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>{tx("noDatasetForSubclass")}</div>
             )}
             <div style={{ maxHeight: 240, overflowY: "auto", marginTop: 6, border: "1px solid var(--border-2)" }}>
               {catalog.datasets.map((d, i) => {

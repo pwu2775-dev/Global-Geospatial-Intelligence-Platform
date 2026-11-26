@@ -12,6 +12,8 @@
  *     响应更结构化（confidence/components/annotations）。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { OPEN_CAGE_SECTION_TEXT } from "../../i18n/catalogs/openCageSectionUi";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
 import {
@@ -57,6 +59,7 @@ const segBtn = (active: boolean): React.CSSProperties => ({
 });
 
 export default function OpenCageSection() {
+  const tx = usePanelCatalog(OPEN_CAGE_SECTION_TEXT, "openCageSectionUi");
   const map = useMap();
   const [mode, setMode] = useState<"forward" | "reverse">("forward");
 
@@ -139,7 +142,7 @@ export default function OpenCageSection() {
             />
             <button type="button" onClick={runForward} disabled={fwdLoading}
               style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-              {fwdLoading ? "查询中…" : "查询"}
+              {fwdLoading ? tx("querying") : "查询"}
             </button>
           </div>
           {fwdError && <Hint text={fwdError} />}
@@ -157,11 +160,11 @@ export default function OpenCageSection() {
               placeholder="经度" style={{ width: 90, fontSize: 10, padding: "3px 5px" }}
             />
             <button type="button" onClick={useMapCenterForReverse} style={{ fontSize: 9.5, padding: "3px 6px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}>
-              取地图中心
+              {tx("getMapCenter")}
             </button>
             <button type="button" onClick={runReverse} disabled={revLoading}
               style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-              {revLoading ? "查询中…" : "查询"}
+              {revLoading ? tx("querying") : "查询"}
             </button>
           </div>
           {revError && <Hint text={revError} />}
@@ -174,11 +177,12 @@ export default function OpenCageSection() {
 }
 
 function ResultList({ res, onLocate }: { res: OpenCageResponse; onLocate: (r: OpenCageResult) => void }) {
+  const tx = usePanelCatalog(OPEN_CAGE_SECTION_TEXT, "openCageSectionUi");
   if (!res.enabled) return null;
   return (
     <div style={{ marginTop: 8 }}>
       <div style={{ fontSize: 10, color: "var(--text-2)" }}>
-        命中 {res.count} 条{res.total_results != null ? `（上游 total_results=${res.total_results}）` : ""}。
+        {tx("message") + " "} {res.count} {" " + tx("entries")}{res.total_results != null ? `（上游 total_results=${res.total_results}）` : ""}。
       </div>
       {res.count === 0 && (
         <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>没有查到该地点（是「确实没有」，与上游失败不同）。</div>
@@ -193,7 +197,7 @@ function ResultList({ res, onLocate }: { res: OpenCageResponse; onLocate: (r: Op
                   {r.formatted ?? "—"}
                 </span>
                 <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)" }}>
-                  {locatable ? `${fmtCoord(r.latitude)}, ${fmtCoord(r.longitude)}` : "无坐标"}
+                  {locatable ? `${fmtCoord(r.latitude)}, ${fmtCoord(r.longitude)}` : tx("noCoordinates")}
                 </span>
                 <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)" }}>置信 {fmtConf(r.confidence)}</span>
               </button>

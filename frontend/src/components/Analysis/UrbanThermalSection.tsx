@@ -4,6 +4,8 @@
  * 性质：诊断降尺度估算，非实测地表温度——该标注常驻。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { URBAN_THERMAL_SECTION_TEXT } from "../../i18n/catalogs/urbanThermalSectionUi";
 import { useEffect, useMemo } from "react";
 import { Thermometer } from "lucide-react";
 import { useMap } from "../MapView/MapView";
@@ -67,6 +69,7 @@ function isoDay(offset: number): string {
 }
 
 export default function UrbanThermalSection() {
+  const tx = usePanelCatalog(URBAN_THERMAL_SECTION_TEXT, "urbanThermalSectionUi");
   const map = useMap();
   const viewLng = useMapStore((s) => s.longitude);
   const viewLat = useMapStore((s) => s.latitude);
@@ -147,18 +150,18 @@ export default function UrbanThermalSection() {
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Thermometer size={12} strokeWidth={1.8} />城市热环境分析
+        <Thermometer size={12} strokeWidth={1.8} />{tx("messageUrbanHeatIslandAnalysis")}
       </div>
       <div style={{ fontSize: 10, color: "var(--elevated)", border: "1px solid var(--elevated)", padding: "3px 6px", marginTop: 5, marginBottom: 6, lineHeight: 1.5 }}>
-        诊断降尺度估算，非实测地表温度
+        {tx("messageDiagnosticDownscalingEstimationNotActualSurface")}
       </div>
       <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 6 }}>
-        区域平均温度取自 Open-Meteo 气象，模型只分配城区内部的空间差异；系数为经验取值，未经校准。
+        {tx("messageRegionalAverageTemperatureIsTakenFrom")}
       </div>
 
       <div style={box}>
-        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>分析范围</div>
-        <div style={{ display: "flex", gap: 0, marginBottom: 8 }} role="group" aria-label="分析范围类型">
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>{tx("messageAnalysisRange")}</div>
+        <div style={{ display: "flex", gap: 0, marginBottom: 8 }} role="group" aria-label={tx("messageAnalysisRangeType")}>
           {AREA_MODES.map((m) => (
             <button
               key={m.key}
@@ -173,27 +176,27 @@ export default function UrbanThermalSection() {
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
               {!drawingArea && (
                 <button style={btn()} onClick={() => st().setDrawingArea(areaMode)}>
-                  {hasArea ? "重画范围" : "框选范围"}
+                  {hasArea ? tx("messageRedrawRange") : tx("messageBoxSelectRange")}
                 </button>
               )}
-              {hasArea && !drawingArea && <button style={btn()} onClick={() => st().setDrawnArea(null)}>清除</button>}
+              {hasArea && !drawingArea && <button style={btn()} onClick={() => st().setDrawnArea(null)}>{tx("clear")}</button>}
               {drawingArea === "polygon" && (
                 <>
-                  <button style={btn(false, draftRing.length < 3)} disabled={draftRing.length < 3} onClick={() => finishPolygonDraft()}>完成</button>
-                  <button style={btn(false, draftRing.length === 0)} disabled={draftRing.length === 0} onClick={() => undoDraftVertex()}>撤销上一点</button>
-                  <button style={btn()} onClick={() => cancelAreaDraw()}>取消</button>
+                  <button style={btn(false, draftRing.length < 3)} disabled={draftRing.length < 3} onClick={() => finishPolygonDraft()}>{tx("messageComplete")}</button>
+                  <button style={btn(false, draftRing.length === 0)} disabled={draftRing.length === 0} onClick={() => undoDraftVertex()}>{tx("messageUndoLastPoint")}</button>
+                  <button style={btn()} onClick={() => cancelAreaDraw()}>{tx("cancel")}</button>
                 </>
               )}
-              {drawingArea === "rect" && <button style={btn()} onClick={() => cancelAreaDraw()}>取消</button>}
+              {drawingArea === "rect" && <button style={btn()} onClick={() => cancelAreaDraw()}>{tx("cancel")}</button>}
             </div>
             {drawingArea === "rect" && (
               <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-                {draftRing.length === 0 ? "在地图上点击矩形的第一个角点（Esc 取消）" : "再点击对角点完成框选（Esc 取消）"}
+                {draftRing.length === 0 ? tx("messageClickTheFirstCornerOfThe") : tx("messageClickTheOppositeCornerToComplete")}
               </div>
             )}
             {drawingArea === "polygon" && (
               <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-                已选 {draftRing.length} 个顶点；逐点点击地图，双击或点“完成”闭合（至少 3 个，Esc 取消）
+                {tx("messageSelected") + " "} {draftRing.length} 个顶点；逐点点击地图，双击或点“完成”闭合（至少 3 个，Esc 取消）
               </div>
             )}
             {!drawingArea && hasArea && areaInfo && (
@@ -222,7 +225,7 @@ export default function UrbanThermalSection() {
           <button style={btn()} onClick={() => st().setCenter({ lat: viewLat, lon: viewLng })}>使用当前视野中心</button>
         </div>
 
-        <div style={rowLabel}>分析半径</div>
+        <div style={rowLabel}>{tx("analysisRadius")}</div>
         <div style={{ display: "flex", gap: 4 }}>
           {RADII.map((r) => (
             <button key={r} style={btn(radiusKm === r)} onClick={() => st().setRadiusKm(r)}>{r} km</button>
@@ -239,22 +242,22 @@ export default function UrbanThermalSection() {
           />
           <button style={btn(date == null)} onClick={() => st().setDate(null)}>今天（预报）</button>
         </div>
-        {date && date < todayISO && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>过去日期使用再分析数据</div>}
+        {date && date < todayISO && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{tx("pastDateUseReanalysisData")}</div>}
 
         <button
           style={{ ...btn(false, !canStart), width: "100%", marginTop: 9, padding: "6px 8px", color: "var(--accent)", borderColor: "var(--accent)" }}
           disabled={!canStart}
           onClick={() => { void st().load(); }}
         >
-          {loading ? "正在拼装土地利用/气象/地形数据…" : "开始分析"}
+          {loading ? tx("assemblingLandUseWeatherTerrainData") : tx("startAnalysis")}
         </button>
         {(ready || loading) && (
           <button
             style={{ ...btn(), width: "100%", marginTop: 6 }}
             onClick={() => st().clear()}
-            title="清除格网、选区边框与结果，取消进行中的加载并退出分析（半径、日期与情景设置保留）"
+            title={tx("clearGridSelectionBoundariesAndResultsExitAnalysis")}
           >
-            退出分析（清除格网）
+            {tx("exitAnalysisClearGrid")}
           </button>
         )}
         {status === "error" && <Hint tone="error" text={error || "分析失败"} />}
@@ -267,10 +270,10 @@ export default function UrbanThermalSection() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", background: "var(--bg-2)", margin: "8px 0" }}>
             <Kpi
               value={summary.s.uhiPeak != null ? `${signed(summary.s.uhiPeak)} °C` : "—"}
-              label={summary.s.uhiPeak != null && summary.s.uhiPeakHour != null ? `热岛峰值 · ${hh(summary.s.uhiPeakHour)}` : "热岛强度（无对照）"}
+              label={summary.s.uhiPeak != null && summary.s.uhiPeakHour != null ? tx("heatIslandPeakV1", { v1: String(hh(summary.s.uhiPeakHour)) }) : tx("heatIslandIntensityNoControl")}
             />
-            <Kpi value={deg(summary.s.taRange)} label="区域均值日较差" />
-            <Kpi value={hh(summary.s.circulationPeakHour)} label="环流峰值时刻" />
+            <Kpi value={deg(summary.s.taRange)} label={tx("areaAverageDiurnalRange")} />
+            <Kpi value={hh(summary.s.circulationPeakHour)} label={tx("circulationPeakTime")} />
           </div>
           <div style={box}>
             <Row k="最热格" v={`${deg(summary.s.hottest.temp)} · ${hh(summary.s.hottest.hour)}`} sub={summary.cell(summary.s.hottest.cell)} />
@@ -279,48 +282,48 @@ export default function UrbanThermalSection() {
             {summary.s.uhiPeak == null && <Hint text="域内缺少高硬化或低硬化地表，无法给出热岛强度（无对照）。" />}
           </div>
 
-          <div style={rowLabel}>时间轴 · {hh(hour)}（当地时间）</div>
+          <div style={rowLabel}>{tx("timeline") + " "} {hh(hour)}{tx("localTime")}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <button style={{ ...btn(playing), minWidth: 42 }} onClick={() => st().setPlaying(!playing)}>{playing ? "暂停" : "播放"}</button>
+            <button style={{ ...btn(playing), minWidth: 42 }} onClick={() => st().setPlaying(!playing)}>{playing ? tx("pause") : tx("play")}</button>
             <input
               type="range" min={0} max={HOURS - 1} step={1} value={hour}
               onChange={(e) => st().setHour(Number(e.target.value))}
-              style={{ flex: 1 }} aria-label="小时"
+              style={{ flex: 1 }} aria-label={tx("hour")}
             />
           </div>
           {ok(result.ta[hour]) && (
-            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>区域平均气温 {deg(result.ta[hour])}（气象实值）</div>
+            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{tx("areaAverageTemperature") + " "} {deg(result.ta[hour])}{tx("weatherActualValues")}</div>
           )}
 
-          <div style={rowLabel}>显示</div>
+          <div style={rowLabel}>{tx("show")}</div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-            <button style={btn(colorMode === "relative")} onClick={() => st().setColorMode("relative")}>相对温度</button>
-            <button style={btn(colorMode === "absolute")} onClick={() => st().setColorMode("absolute")}>绝对温度</button>
-            <button style={btn(showWind)} onClick={() => st().setShowWind(!showWind)}>风矢量</button>
-            <button style={btn(showUpdraft)} onClick={() => st().setShowUpdraft(!showUpdraft)}>上升气流</button>
+            <button style={btn(colorMode === "relative")} onClick={() => st().setColorMode("relative")}>{tx("relativeHumidity")}</button>
+            <button style={btn(colorMode === "absolute")} onClick={() => st().setColorMode("absolute")}>{tx("absoluteTemperature")}</button>
+            <button style={btn(showWind)} onClick={() => st().setShowWind(!showWind)}>{tx("windVector")}</button>
+            <button style={btn(showUpdraft)} onClick={() => st().setShowUpdraft(!showUpdraft)}>{tx("updraft")}</button>
           </div>
           <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 3, lineHeight: 1.5 }}>
-            {colorMode === "relative" ? "相对区域均值：蓝冷红热，量程取全天最大偏差，动画各帧可比。" : "绝对温度：量程取全天最低到最高气温。"}
+            {colorMode === "relative" ? tx("relativeAreaAverageColdBlueHotRed") : tx("absoluteTemperatureRange")}
           </div>
 
-          <div style={rowLabel}>剖面与看板</div>
+          <div style={rowLabel}>{tx("profileAndDashboard")}</div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             <button style={btn(drawingTransect)} onClick={() => st().setDrawingTransect(!drawingTransect)}>
-              {drawingTransect ? "取消绘制（点击两点）" : "绘制剖面线"}
+              {drawingTransect ? tx("cancelDrawing") : tx("drawProfileLine")}
             </button>
-            {transect && <button style={btn()} onClick={() => st().setTransect(null)}>清除剖面线</button>}
+            {transect && <button style={btn()} onClick={() => st().setTransect(null)}>{tx("clearProfileLine")}</button>}
             <button
               style={btn()}
               onClick={() => { try { map?.fitBounds(inputs.grid.bbox, { padding: 60, duration: 800, maxZoom: 13 }); } catch { /* 忽略 */ } }}
-            >定位到分析范围</button>
+            >{tx("locateToAnalysisRange")}</button>
             <button style={btn(dashboardOpen)} onClick={() => st().setDashboardOpen(!dashboardOpen)}>
-              {dashboardOpen ? "关闭分析看板" : "打开分析看板"}
+              {dashboardOpen ? tx("closeAnalysisBoard") : tx("openAnalysisBoard")}
             </button>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "10px 0 2px" }}>
-            <div style={{ fontSize: 9, color: "var(--text-3)" }}>假设情景（即时重算，不重新请求数据）</div>
-            <button style={btn()} onClick={() => st().resetScenario()}>重置</button>
+            <div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("assumptionScenarioInstantRecalculation")}</div>
+            <button style={btn()} onClick={() => st().resetScenario()}>{tx("reset")}</button>
           </div>
           {SLIDERS.map((sl) => (
             <div key={sl.key} style={{ marginTop: 5 }}>
@@ -336,7 +339,7 @@ export default function UrbanThermalSection() {
             </div>
           ))}
 
-          <div style={rowLabel}>数据源状态</div>
+          <div style={rowLabel}>{tx("dataSourceStatus")}</div>
           <div style={box}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px" }}>
               {(Object.keys(SOURCE_LABEL) as SourceKey[]).map((k) => {
@@ -344,7 +347,7 @@ export default function UrbanThermalSection() {
                 return (
                   <span key={k} style={{ fontSize: 10, color: good ? "var(--text-2)" : "var(--elevated)" }}>
                     <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", marginRight: 4, background: good ? "var(--accent)" : "var(--text-faint)" }} />
-                    {SOURCE_LABEL[k]}{good ? "" : "（不可用）"}
+                    {SOURCE_LABEL[k]}{good ? "" : tx("unavailable")}
                   </span>
                 );
               })}

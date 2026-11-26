@@ -12,6 +12,7 @@ const matrix = process.argv.includes("--matrix");
 const settings = process.argv.includes("--settings");
 const localeFilter = process.env.GGIP_I18N_LANGUAGE;
 const selectedViews = process.env.GGIP_I18N_TABS?.split(",").map(Number);
+const softwareRenderer = process.argv.includes("--software-renderer");
 const output = resolve(process.env.GGIP_I18N_OUTPUT ?? "../output/perf/i18n-phase5");
 const base = process.env.GGIP_I18N_URL ?? "http://localhost:5173/";
 const han = /\p{Script=Han}/u;
@@ -49,9 +50,12 @@ const browser = await puppeteer.launch({
   executablePath: process.env.GGIP_BROWSER_EXE ?? (firefox ? "C:/Program Files/Mozilla Firefox/firefox.exe" : "C:/Program Files/Google/Chrome/Application/chrome.exe"),
   headless: false,
   defaultViewport: { width: 1920, height: 1080 },
-  args: firefox ? ["--width=1920", "--height=1080"] : ["--window-size=1940,1180"],
+  args: firefox ? ["--width=1920", "--height=1080"] : [
+    "--window-size=1940,1180", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+    ...(softwareRenderer ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []),
+  ],
 });
-const page = await browser.newPage();
+let page = await browser.newPage();
 const runs = [];
 const locales = (firefox || matrix ? ["zh-CN", "en", "ja"] : ["en", "ja"]).filter((language) => !localeFilter || language === localeFilter);
 assert(locales.length || settings, "No matching audit language");
@@ -86,6 +90,11 @@ async function fresh(language, uiStyle, theme, map) {
       await page.evaluate(() => localStorage.setItem("ggip-ui-settings", JSON.stringify({ state: { view: "landing" }, version: 1 })));
     }
   }
+}
+
+async function resetPage() {
+  await page.close();
+  page = await browser.newPage();
 }
 
 async function capture(language, uiStyle, theme, view, screenshot = false) {
@@ -231,6 +240,7 @@ try {
   if (settings) await verifySettings();
   else {
   for (const language of locales) for (const uiStyle of styles) for (const theme of themes) {
+    await resetPage();
     await fresh(language, uiStyle, theme, false);
     await capture(language, uiStyle, theme, "landing", true);
     if (!matrix && !firefox) {
@@ -248,6 +258,8 @@ try {
     for (const [index, { title: label, id } ] of labels.entries()) {
       if (selectedViews && !selectedViews.includes(index)) continue;
       if ((firefox || matrix) && label !== appearance && (!matrix || !["production", "status", "localdata"].includes(id))) continue;
+      // Give the previous map's WebGL context a chance to be released before creating another.
+      await resetPage();
       await fresh(language, uiStyle, theme, true);
       const tabs = await page.$$(".ggip-rail-btn");
       if ((await tabs[index].evaluate((button) => button.title)) !== label) throw new Error(`Sidebar order changed at ${index}`);

@@ -10,6 +10,8 @@
  * 检索失败是「暂不可用」，与「命中 0 条」是两回事，绝不用空列表冒充「没有冲突数据」。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { UCDP_SECTION_TEXT } from "../../i18n/catalogs/ucdpSectionUi";
 import { useEffect, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import {
@@ -59,6 +61,7 @@ const rowBtnStyle: React.CSSProperties = {
 };
 
 export default function UcdpSection() {
+  const tx = usePanelCatalog(UCDP_SECTION_TEXT, "ucdpSectionUi");
   const [summary, setSummary] = useState<UcdpSummaryResponse | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [facets, setFacets] = useState<UcdpFacetsResponse | null>(null);
@@ -128,7 +131,7 @@ export default function UcdpSection() {
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <TriangleAlert size={12} strokeWidth={1.8} />武装冲突事件（UCDP）
+        <TriangleAlert size={12} strokeWidth={1.8} />{tx("armedConflictEvents")}
       </div>
 
       {summary?.note && <Hint text={summary.note} />}
@@ -160,9 +163,9 @@ export default function UcdpSection() {
             {byType.map((bucket) => (
               <div key={bucket.type} style={{ marginTop: 5 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-2)" }}>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bucket.label || `类型 ${bucket.type}`}</span>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bucket.label || tx("typeV1", { v1: String(bucket.type) })}</span>
                   <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", color: "var(--text-3)" }}>
-                    {bucket.events.toLocaleString("en-US")} 事件 · {fmtDeaths(bucket.deaths)} 死亡
+                    {bucket.events.toLocaleString("en-US")} {" " + tx("eventBullet") + " "} {fmtDeaths(bucket.deaths)} {" " + tx("deaths")}
                   </span>
                 </div>
                 <div style={{ height: 6, background: "var(--bg-3, #0b0f14)", marginTop: 2 }}>
@@ -175,10 +178,10 @@ export default function UcdpSection() {
       )}
 
       {/* ── 检索 ─────────────────────────────────────────────────────────── */}
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, marginBottom: 3 }}>检索事件（按 best 死亡降序）</div>
+      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, marginBottom: 3 }}>{tx("searchEventsDescending")}</div>
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
         <select
-          aria-label="UCDP 国家"
+          aria-label={tx("ucdpCountry")}
           value={country}
           onChange={(e) => setCountry(e.target.value)}
           style={{ flex: 1, minWidth: 110, fontSize: 10, padding: "3px 4px" }}
@@ -189,14 +192,14 @@ export default function UcdpSection() {
           ))}
         </select>
         <input
-          aria-label="UCDP 年份"
+          aria-label={tx("ucdpYear")}
           value={year}
           onChange={(e) => setYear(e.target.value)}
-          placeholder="年份，如 2023"
+          placeholder={tx("yearExample")}
           style={{ width: 92, fontSize: 10, padding: "3px 5px" }}
         />
         <select
-          aria-label="UCDP 冲突类型"
+          aria-label={tx("ucdpConflictType")}
           value={type}
           onChange={(e) => setType(e.target.value)}
           style={{ flex: 1, minWidth: 130, fontSize: 10, padding: "3px 4px" }}
@@ -209,7 +212,7 @@ export default function UcdpSection() {
           disabled={loading}
           style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}
         >
-          {loading ? "检索中…" : "查询"}
+          {loading ? tx("searching") : "查询"}
         </button>
       </div>
 
@@ -217,7 +220,7 @@ export default function UcdpSection() {
 
       {!error && searched && total !== null && (
         <div style={{ fontSize: 10, color: "var(--text-2)", margin: "8px 0 4px" }}>
-          命中 {total.toLocaleString("en-US")} 条{items.length < total ? `，已展示前 ${items.length} 条` : ""}。
+          {tx("message") + " "} {total.toLocaleString("en-US")} {" " + tx("entries")}{items.length < total ? tx("showingFirstV1", { v1: String(items.length) }) : ""}。
         </div>
       )}
 
@@ -241,17 +244,17 @@ export default function UcdpSection() {
                 >
                   <span style={{ width: 12, flexShrink: 0, color: "var(--text-3)" }}>{isOpen ? "▾" : "▸"}</span>
                   <span style={{ flex: 1, minWidth: 0, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {`${dateText} · ${event.country || "—"} · ${fmtDeaths(event.best)} 死亡 · ${event.type_label || "—"}`}
+                    {tx("eventDetails", { v1: String(dateText), v2: String(event.country || "—"), v3: String(fmtDeaths(event.best)), v4: String(event.type_label || "—") })}
                   </span>
-                  {!locatable && <span style={{ flexShrink: 0, color: "var(--text-3)", fontSize: 9 }}>无坐标</span>}
+                  {!locatable && <span style={{ flexShrink: 0, color: "var(--text-3)", fontSize: 9 }}>{tx("noCoordinates")}</span>}
                 </button>
                 {isOpen && (
                   <div style={{ padding: "5px 8px 7px", background: "var(--bg-2)", borderBottom: "1px solid var(--border-2)", fontSize: 9.5, color: "var(--text-2)", lineHeight: 1.7 }}>
                     <div>{(event.side_a || "—")} ↔ {(event.side_b || "—")}</div>
-                    <div>冲突：{event.conflict_name || "—"}</div>
-                    <div>死亡估计：best {fmtDeaths(event.best)} · high {fmtDeaths(event.high)} · low {fmtDeaths(event.low)}</div>
+                    <div>{tx("conflictLabel")}{event.conflict_name || "—"}</div>
+                    <div>{tx("deathsEstimateBest") + " "} {fmtDeaths(event.best)} · high {fmtDeaths(event.high)} · low {fmtDeaths(event.low)}</div>
                     <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>
-                      坐标精度 {event.where_prec === null ? "—" : event.where_prec}（1 最精确，数字越大越粗）
+                      {tx("coordinatePrecision") + " "} {event.where_prec === null ? "—" : event.where_prec}{tx("coordinatePrecisionExplanation")}
                     </div>
                   </div>
                 )}
@@ -262,7 +265,7 @@ export default function UcdpSection() {
       )}
 
       {!error && searched && total === 0 && (
-        <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>该条件下没有收录事件（是「确实没有」，与上游失败不同）。</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>{tx("noEventsFound")}</div>
       )}
 
       {canLoadMore && (
@@ -272,12 +275,12 @@ export default function UcdpSection() {
           disabled={loading}
           style={{ width: "100%", marginTop: 6, padding: "5px 4px", fontSize: 10.5, cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}
         >
-          {loading ? "加载中…" : "显示更多"}
+          {loading ? tx("loading") : tx("showMore")}
         </button>
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        {attribution || "UCDP GED v24.1（乌普萨拉冲突数据计划）· 免费开放，引用 UCDP/UPPDP"}
+        {attribution || tx("ucdpGedVersion")}
       </div>
     </div>
   );

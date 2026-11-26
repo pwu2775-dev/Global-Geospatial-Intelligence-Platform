@@ -3,6 +3,8 @@
  * 由 MapWorkspace 挂载，读 useUrbanThermalStore；dashboardOpen 控制显隐。
  */
 
+import { useCatalog as usePanelCatalog } from "../../../i18n/catalog";
+import { DASHBOARD_TEXT } from "../../../i18n/catalogs/dashboardUi";
 import { useEffect, useState } from "react";
 import { useUrbanThermalStore } from "../../../store/urbanThermalStore";
 import type { SourceKey } from "../../../utils/urbanThermal/types";
@@ -51,6 +53,7 @@ const SOURCE_LABEL: Record<SourceKey, string> = {
 const geom = { x: null as number | null, y: 64, w: 760, h: 620 };
 
 export default function UrbanThermalDashboard() {
+  const tx = usePanelCatalog(DASHBOARD_TEXT, "dashboardUi");
   const open = useUrbanThermalStore((s) => s.dashboardOpen);
   const setOpen = useUrbanThermalStore((s) => s.setDashboardOpen);
   const result = useUrbanThermalStore((s) => s.result);
@@ -117,7 +120,7 @@ export default function UrbanThermalDashboard() {
   const badSources = sources ? (Object.keys(sources) as SourceKey[]).filter((k) => sources[k] !== "ok") : [];
 
   return (
-    <div className="ut-dash" role="dialog" aria-label="城市热环境分析看板" style={{
+    <div className="ut-dash" role="dialog" aria-label={tx("urbanHeatEnvironmentAnalysis")} style={{
       position: "fixed", left: fullscreen ? 0 : x, top: fullscreen ? 0 : y,
       width: fullscreen ? "100%" : w, height: fullscreen ? "100%" : h, zIndex: fullscreen ? 90 : 24,
       display: "flex", flexDirection: "column",
@@ -128,20 +131,20 @@ export default function UrbanThermalDashboard() {
       <div onMouseDown={startDrag}
         style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 10px", borderBottom: "1px solid var(--border)",
           cursor: fullscreen ? "default" : "move", userSelect: "none" }}>
-        <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: "var(--text-1)" }}>城市热环境分析看板</span>
-        <button type="button" aria-label={fullscreen ? "退出全屏" : "全屏查看"} title={fullscreen ? "退出全屏（Esc）" : "全屏查看"}
+        <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: "var(--text-1)" }}>{tx("urbanHeatEnvironmentAnalysis")}</span>
+        <button type="button" aria-label={fullscreen ? "退出全屏" : tx("fullScreenView")} title={fullscreen ? tx("exitFullScreen") : tx("fullScreenView")}
           onMouseDown={(e) => e.stopPropagation()} onClick={() => setFullscreen((f) => !f)} style={headerBtn}>
           {fullscreen
             ? <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 2 V6 H2 M10 2 V6 H14 M6 14 V10 H2 M10 14 V10 H14" /></svg>
             : <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M2 6 V2 H6 M10 2 H14 V6 M14 10 V14 H10 M6 14 H2 V10" /></svg>}
         </button>
-        <button type="button" aria-label="关闭看板" onMouseDown={(e) => e.stopPropagation()} onClick={() => setOpen(false)}
+        <button type="button" aria-label={tx("closeDashboard")} onMouseDown={(e) => e.stopPropagation()} onClick={() => setOpen(false)}
           style={{ padding: 0, border: 0, background: "transparent", color: "var(--text-dim)", fontSize: 18, lineHeight: 1, cursor: "pointer" }}>×</button>
       </div>
 
       {/* 常驻：性质声明 + 数据源状态 */}
       <div style={{ padding: "6px 10px", borderBottom: "1px solid var(--border)", fontSize: 10.5, color: "var(--text-2)", lineHeight: 1.6 }}>
-        <div style={{ fontWeight: 700, color: "var(--text-1)" }}>诊断降尺度估算，非实测地表温度</div>
+        <div style={{ fontWeight: 700, color: "var(--text-1)" }}>{tx("messageDiagnosticDownscalingEstimationNotActualSurface")}</div>
         {sources ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px", marginTop: 2 }}>
             {(Object.keys(SOURCE_LABEL) as SourceKey[]).map((k) => {
@@ -152,7 +155,7 @@ export default function UrbanThermalDashboard() {
                     {ok ? <circle cx="4.5" cy="4.5" r="3.5" fill="var(--live, #44ff88)" />
                       : <path d="M4.5 1 L8.5 8 H0.5 Z" fill="none" stroke="var(--ut-s4, #c98500)" strokeWidth="1.3" />}
                   </svg>
-                  {SOURCE_LABEL[k]}{ok ? "" : "：不可用"}
+                  {SOURCE_LABEL[k]}{ok ? "" : tx("unavailable")}
                 </span>
               );
             })}
@@ -163,9 +166,9 @@ export default function UrbanThermalDashboard() {
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 10 }}>
         {!result || !inputs ? (
           <div style={{ padding: "40px 16px", textAlign: "center", fontSize: 12, color: "var(--text-2)", lineHeight: 1.8 }}>
-            {status === "loading" ? "正在加载并计算，请稍候…"
-              : status === "error" ? (error || "分析失败，请稍后重试。")
-                : <>尚无分析结果。<br />在侧栏「城市热环境」中选取中心点并点击运行，结果将在此以图表展示。</>}
+            {status === "loading" ? tx("loadingAndCalculating")
+              : status === "error" ? (error || tx("analysisFailed"))
+                : <>{tx("noAnalysisResults")}<br />{tx("selectCenterPoint")}</>}
           </div>
         ) : (
           <>
@@ -180,7 +183,7 @@ export default function UrbanThermalDashboard() {
             </div>
             {(badSources.length > 0 || inputs.notes.length > 0) && (
               <div style={{ marginTop: 10, fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 }}>
-                {badSources.length > 0 && <div>数据源不可用：{badSources.map((k) => SOURCE_LABEL[k]).join("、")}——对应影响项已置零，结果相应偏差。</div>}
+                {badSources.length > 0 && <div>{tx("dataSourceUnavailable")}{badSources.map((k) => SOURCE_LABEL[k]).join("、")}{tx("impactItemsSetToZero")}</div>}
                 {inputs.notes.map((n, i) => <div key={i}>{n}</div>)}
               </div>
             )}
@@ -189,7 +192,7 @@ export default function UrbanThermalDashboard() {
       </div>
 
       {!fullscreen && (
-        <div onMouseDown={startResize} title="拖动改变大小"
+        <div onMouseDown={startResize} title={tx("resizeByDragging")}
           style={{ flexShrink: 0, height: 13, display: "flex", alignItems: "center", justifyContent: "flex-end",
             padding: "0 3px", borderTop: "1px solid var(--border)", cursor: "nwse-resize" }}>
           <svg width="13" height="13" viewBox="0 0 13 13" style={{ opacity: 0.6 }}>

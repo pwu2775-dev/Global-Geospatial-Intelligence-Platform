@@ -4,6 +4,9 @@
  * 这里只是控制它们的参数并把计算结果如实、完整地念出来。
  */
 
+import { formatDecimal, formatNumber, useLanguage } from "../../i18n";
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { ANALYSIS_PANEL_TEXT } from "../../i18n/catalogs/analysisPanelUi";
 import { useState } from "react";
 import { LayoutGrid, Radar, Network, Satellite, TriangleAlert, Eye, TrainFront } from "lucide-react";
 import {
@@ -94,6 +97,7 @@ function geometryBounds(geometry: GeoJSON.Geometry): [[number, number], [number,
 }
 
 function Sentinel2Section() {
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const map = useMap();
   const scenes = useSentinel2Store((s) => s.scenes);
   const setScenes = useSentinel2Store((s) => s.setScenes);
@@ -108,7 +112,7 @@ function Sentinel2Section() {
   const [afterId, setAfterId] = useState<string | null>(null);
 
   const search = async () => {
-    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    if (!map) { setError("mapUnavailable"); return; }
     const bounds = map.getBounds();
     setLoading(true); setError("");
     try {
@@ -119,7 +123,7 @@ function Sentinel2Section() {
       if (!active) toggleLayer("osint-sentinel2-scenes");
     } catch (err: any) {
       setScenes([]);
-      setError(err?.response?.status >= 500 ? "Sentinel-2 场景目录暂不可达，未将空结果当作无影像。" : "检索参数无效，请检查日期范围与当前视口。");
+      setError(err?.response?.status >= 500 ? "sentinelUnavailable" : "searchInvalidWithDates");
     } finally { setLoading(false); }
   };
   const selected = (id: string | null) => scenes.find((scene) => scene.id === id) ?? null;
@@ -130,18 +134,18 @@ function Sentinel2Section() {
     else setBeforeId(scene.id);
   };
   return <div style={{ marginTop: 20 }}>
-    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />灾后 Sentinel-2 场景</div>
-    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>按真实采集时刻与场景云量检索；不是年度无云合成或 Wayback 发布批次。</div>
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}><label style={{ fontSize: 9, color: "var(--text-3)" }}>开始<input aria-label="Sentinel-2 开始日期" type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label><label style={{ fontSize: 9, color: "var(--text-3)" }}>结束<input aria-label="Sentinel-2 结束日期" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label></div>
-    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginTop: 7 }}><span>最大云量</span><span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{maxCloud}%</span></div>
-    <input aria-label="Sentinel-2 最大云量" type="range" min={0} max={100} step={5} value={maxCloud} onChange={(e) => setMaxCloud(Number(e.target.value))} style={{ width: "100%", accentColor: "var(--accent-hi)" }} />
-    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? "正在检索逐场景目录…" : "检索当前视口场景"}</button>
-    {error && <Hint text={error} />}
-    {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；若近期没有低云场景，结果会在此明确显示为零。</div>}
-    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>命中 {scenes.length} 景。点击卡片依次选取灾前、灾后对照；足迹已在地图中显示。</div>}
-    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => choose(scene)}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={`${scene.id} 缩略图`} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>无缩略图</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "var(--info)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>云量 {scene.cloud_cover == null ? "未知" : `${scene.cloud_cover.toFixed(1)}%`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={(e) => { e.stopPropagation(); const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>定位</button></div>)}</div>}
-    {(before || after) && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 5 }}>灾前 / 灾后缩略图对照</div><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>{([["灾前", before], ["灾后", after]] as const).map(([label, scene]) => <div key={label} style={{ border: "1px solid var(--border-2)", padding: 5, minWidth: 0 }}><div style={{ fontSize: 9, color: "var(--text-3)" }}>{label}</div>{scene ? <><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 9, margin: "3px 0" }}>{new Date(scene.captured_at).toLocaleDateString()} · 云量 {scene.cloud_cover == null ? "未知" : `${scene.cloud_cover.toFixed(1)}%`}</div>{scene.thumbnail_url && <img src={safeUrl(scene.thumbnail_url)} alt={`${label}场景缩略图`} style={{ width: "100%", height: 70, objectFit: "cover" }} />}</> : <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>点击场景卡片选择</div>}</div>)}</div></div>}
-    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "场景足迹图层已开启。" : "检索后自动显示场景足迹。"} Copernicus Sentinel 数据（经 Element 84 Earth Search）。</div>
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />{tx("postDisasterSentinel2Scene")}</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>{tx("searchByAcquisition")}</div>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}><label style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("start")}<input aria-label={tx("sentinel2StartDate")} type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label><label style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("end")}<input aria-label={tx("sentinel2EndDate")} type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label></div>
+    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginTop: 7 }}><span>{tx("maximumCloudCover")}</span><span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{maxCloud}%</span></div>
+    <input aria-label={tx("sentinel2MaximumCloudCover")} type="range" min={0} max={100} step={5} value={maxCloud} onChange={(e) => setMaxCloud(Number(e.target.value))} style={{ width: "100%", accentColor: "var(--accent-hi)" }} />
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? tx("searchingSceneCatalog") : tx("searchViewportScenes")}</button>
+    {error && <Hint text={tx(error)} />}
+    {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("noSearchYet")}</div>}
+    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {scenes.length} {" " + tx("messageViewClickTheCardToSelect")}</div>}
+    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => choose(scene)}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={tx("thumbnail", { v1: String(scene.id) })} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>{tx("noThumbnail")}</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "var(--info)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>{tx("cloudCover") + " "} {scene.cloud_cover == null ? tx("unknown") : `${scene.cloud_cover.toFixed(1)}%`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={(e) => { e.stopPropagation(); const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>{tx("location")}</button></div>)}</div>}
+    {(before || after) && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 5 }}>{tx("prePostDisasterThumbnailComparison")}</div><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>{([["preEvent", before], ["postEvent", after]] as const).map(([label, scene]) => <div key={label} style={{ border: "1px solid var(--border-2)", padding: 5, minWidth: 0 }}><div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx(label)}</div>{scene ? <><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 9, margin: "3px 0" }}>{new Date(scene.captured_at).toLocaleDateString()} {" " + tx("cloudCoverage") + " "} {scene.cloud_cover == null ? tx("unknown") : `${scene.cloud_cover.toFixed(1)}%`}</div>{scene.thumbnail_url && <img src={safeUrl(scene.thumbnail_url)} alt={tx("sceneThumbnail", { v1: tx(label) })} style={{ width: "100%", height: 70, objectFit: "cover" }} />}</> : <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>{tx("selectSceneCard")}</div>}</div>)}</div></div>}
+    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? tx("sceneFootprintLayerEnabled") : tx("autoDisplaySceneFootprint")} {" " + tx("copernicusSentinelData")}</div>
   </div>;
 }
 
@@ -151,14 +155,15 @@ function Sentinel2Section() {
  * "暂不可达" 会误导用户以为后端挂了，参照 [[evacuation-under-hazard]] 里
  * 同类超时误报的修法，这里同样把两者分开说。
  */
-function vantorErrorMessage(err: any, subject: string): string {
+function vantorErrorId(err: any, subject: "vantorEvents" | "vantorAcquisitions"): string {
   const timedOut = err?.code === "ECONNABORTED" || /timeout/i.test(err?.message ?? "");
-  if (timedOut) return `${subject}检索超时：首次抓取需现查全部条目，耗时可达一分钟左右，服务端可能仍在计算，稍后重试通常会更快（已缓存）。`;
-  if (err?.response?.status >= 500) return `${subject}暂不可达，未将空结果当作无数据。`;
-  return "检索参数无效，请检查当前视口。";
+  if (timedOut) return `${subject}.timeout`;
+  if (err?.response?.status >= 500) return `${subject}.unavailable`;
+  return "searchInvalidViewport";
 }
 
 function Cbers4aSection() {
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const map = useMap();
   const scenes = useCbers4aStore((s) => s.scenes);
   const setScenes = useCbers4aStore((s) => s.setScenes);
@@ -170,7 +175,7 @@ function Cbers4aSection() {
   const [error, setError] = useState("");
 
   const search = async () => {
-    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    if (!map) { setError("mapUnavailable"); return; }
     const bounds = map.getBounds();
     setLoading(true); setError("");
     try {
@@ -181,24 +186,25 @@ function Cbers4aSection() {
       if (!active) toggleLayer("osint-cbers4a-scenes");
     } catch (err: any) {
       setScenes([]);
-      setError(err?.response?.status >= 500 ? "CBERS-4A/WPM 场景目录暂不可达，未将空结果当作无影像。" : "检索参数无效，请检查日期范围与当前视口。");
+      setError(err?.response?.status >= 500 ? "cbersUnavailable" : "searchInvalidWithDates");
     } finally { setLoading(false); }
   };
 
   return <div style={{ marginTop: 20 }}>
-    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />CBERS-4A/WPM 场景</div>
-    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>CBERS-4A/WPM 逐场景目录 · 2m 分辨率 · 覆盖南美洲（非全球）</div>
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}><label style={{ fontSize: 9, color: "var(--text-3)" }}>开始<input aria-label="CBERS-4A 开始日期" type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label><label style={{ fontSize: 9, color: "var(--text-3)" }}>结束<input aria-label="CBERS-4A 结束日期" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label></div>
-    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? "正在检索逐场景目录…" : "检索当前视口场景"}</button>
-    {error && <Hint text={error} />}
-    {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；当前视口或日期范围内没有场景时，会在此明确显示为零。</div>}
-    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>命中 {scenes.length} 景；足迹已在地图中显示。</div>}
-    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)" }}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={`${scene.id} 缩略图`} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>无缩略图</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "var(--normal)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>云量 {scene.cloud_cover == null ? "—" : `${scene.cloud_cover.toFixed(1)}%`} · GSD {scene.gsd_m == null ? "—" : `${scene.gsd_m}m`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={() => { const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>定位</button></div>)}</div>}
-    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "场景足迹图层已开启。" : "检索后自动显示场景足迹。"} CBERS-4A/WPM 数据由巴西国家空间研究院（INPE）Brazil Data Cube 提供。</div>
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />{tx("cbers4aWpmScene")}</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>{tx("cbers4aWpmSceneCatalog")}</div>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}><label style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("start")}<input aria-label={tx("cbers4aStartDate")} type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label><label style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("end")}<input aria-label={tx("cbers4aEndDate")} type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label></div>
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? tx("searchingSceneCatalog") : tx("searchViewportScenes")}</button>
+    {error && <Hint text={tx(error)} />}
+    {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("noSearchResults")}</div>}
+    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {scenes.length} {" " + tx("sceneFootprint")}</div>}
+    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)" }}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={tx("thumbnail", { v1: String(scene.id) })} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>{tx("noThumbnail")}</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "var(--normal)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>{tx("cloudCover") + " "} {scene.cloud_cover == null ? "—" : `${scene.cloud_cover.toFixed(1)}%`} · GSD {scene.gsd_m == null ? "—" : `${scene.gsd_m}m`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={() => { const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>{tx("location")}</button></div>)}</div>}
+    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? tx("sceneFootprintLayerEnabled") : tx("autoDisplaySceneFootprint")} {" " + tx("cbers4aWpmData")}</div>
   </div>;
 }
 
 function VantorSection() {
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const map = useMap();
   const events = useVantorStore((s) => s.events);
   const setEvents = useVantorStore((s) => s.setEvents);
@@ -215,7 +221,7 @@ function VantorSection() {
   const selectedEvent = events.find((event) => event.id === selectedEventId) ?? null;
 
   const search = async () => {
-    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    if (!map) { setError("mapUnavailable"); return; }
     const bounds = map.getBounds();
     setLoading(true); setError("");
     try {
@@ -236,7 +242,7 @@ function VantorSection() {
       setSelectedEventId(null);
       setAcquisitions([]);
       setAcquisitionsFailedCount(null);
-      setError(vantorErrorMessage(err, "Vantor 灾害事件目录"));
+      setError(vantorErrorId(err, "vantorEvents"));
     } finally { setLoading(false); }
   };
 
@@ -255,23 +261,24 @@ function VantorSection() {
     } catch (err: any) {
       setAcquisitions([]);
       setAcquisitionsFailedCount(null);
-      setError(vantorErrorMessage(err, "该 Vantor 事件的采集目录"));
+      setError(vantorErrorId(err, "vantorAcquisitions"));
     } finally { setLoading(false); }
   };
 
   return <div style={{ marginTop: 20 }}>
-    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />Vantor Open Data</div>
-    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>Vantor Open Data Program（原 Maxar Open Data）· 策展式灾害事件目录，非任意范围检索 · CC BY-NC 4.0 非商业授权 · 分辨率 0.3~0.8m，仅覆盖以下已知事件的过境范围</div>
-    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%" }}>{loading && !selectedEventId ? "正在检索事件目录…" : "检索当前视口事件"}</button>
-    {error && <Hint text={error} />}
-    {!loading && !error && !selectedEventId && events.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；当前视口没有收录事件时，会在此明确显示为零。</div>}
-    {!selectedEventId && events.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{events.map((event) => <button key={event.id} onClick={() => selectEvent(event)} disabled={loading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: loading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{event.title}</div><div style={{ color: "var(--high)", fontFamily: "var(--font-mono)", fontSize: 9, marginTop: 3 }}>{event.date_start} ~ {event.date_end} · {event.acquisition_count} 次采集</div>{event.description && <div style={{ color: "var(--text-3)", fontSize: 9, lineHeight: 1.45, marginTop: 3 }}>{event.description}</div>}</button>)}</div>}
-    {selectedEvent && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><button onClick={() => { setSelectedEventId(null); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>返回事件列表</button><div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedEvent.title}：该事件共 {selectedEvent.acquisition_count} 次采集。</div>{loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>正在读取采集目录…</div>}{!loading && !error && !!acquisitionsFailedCount && <Hint text={`${acquisitionsFailedCount} 次采集读取失败，已跳过（未计入下列列表，非该事件真实采集数变少）`} />}{!loading && !error && <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 6 }}>{acquisitions.map((acquisition) => <div key={acquisition.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 9 }}><div><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{acquisition.captured_at}</div><div style={{ color: "var(--text-3)", marginTop: 2 }}>GSD {acquisition.gsd_m ?? "—"}{acquisition.gsd_m == null ? "" : "m"}</div></div><a href={acquisition.stac_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--high)", alignSelf: "center" }}>在 STAC 中查看</a></div>)}</div>}</div>}
-    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? "事件/采集足迹图层已开启。" : "检索后自动显示事件足迹。"}</div>
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />{tx("vantorOpenData")}</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>{tx("vantorOpenDataProgram")}</div>
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%" }}>{loading && !selectedEventId ? tx("searchingEventCatalog") : tx("searchViewportEvents")}</button>
+    {error && <Hint text={tx(error)} />}
+    {!loading && !error && !selectedEventId && events.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("noViewportEvents")}</div>}
+    {!selectedEventId && events.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{events.map((event) => <button key={event.id} onClick={() => selectEvent(event)} disabled={loading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: loading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{event.title}</div><div style={{ color: "var(--high)", fontFamily: "var(--font-mono)", fontSize: 9, marginTop: 3 }}>{event.date_start} ~ {event.date_end} · {event.acquisition_count} {" " + tx("acquisition")}</div>{event.description && <div style={{ color: "var(--text-3)", fontSize: 9, lineHeight: 1.45, marginTop: 3 }}>{event.description}</div>}</button>)}</div>}
+    {selectedEvent && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><button onClick={() => { setSelectedEventId(null); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>{tx("returnToList")}</button><div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedEvent.title}{tx("eventCount") + " "} {selectedEvent.acquisition_count} {" " + tx("nextCollection")}</div>{loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{tx("readingCollectionDirectory")}</div>}{!loading && !error && !!acquisitionsFailedCount && <Hint text={tx("failedAcquisitions", { n: acquisitionsFailedCount })} />}{!loading && !error && <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 6 }}>{acquisitions.map((acquisition) => <div key={acquisition.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 9 }}><div><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{acquisition.captured_at}</div><div style={{ color: "var(--text-3)", marginTop: 2 }}>GSD {acquisition.gsd_m ?? "—"}{acquisition.gsd_m == null ? "" : "m"}</div></div><a href={acquisition.stac_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--high)", alignSelf: "center" }}>{tx("viewInStac")}</a></div>)}</div>}</div>}
+    <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? tx("eventCollectionLayerEnabled") : tx("showEventFootprintsAfterSearch")}</div>
   </div>;
 }
 
 export function TransitSection() {
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const map = useMap();
   const feeds = useTransitStore((s) => s.feeds);
   const setFeeds = useTransitStore((s) => s.setFeeds);
@@ -293,7 +300,7 @@ export function TransitSection() {
   const selectedFeed = feeds.find((feed) => feed.id === selectedFeedId) ?? null;
 
   const search = async () => {
-    if (!map) { setError("地图尚未就绪，无法读取当前视口"); return; }
+    if (!map) { setError("mapUnavailable"); return; }
     const bounds = map.getBounds();
     setLoading(true); setError("");
     try {
@@ -303,14 +310,14 @@ export function TransitSection() {
       );
       if (data.meta?.configured === false) {
         setFeeds([]);
-        setError("未配置 TRANSITLAND_API_KEY，请先在「密钥」面板填写（免费申请）。");
+        setError("keyTransitland");
       } else {
         setFeeds(data.feeds || []);
       }
       setSelectedFeedId(null); setNetwork(null); setStops(null); setNetworkNote(null); setVehicles(null); setHasRealtime(false);
     } catch (err: any) {
       setFeeds([]);
-      setError(err?.response?.status >= 500 ? "Transitland 检索暂不可达。" : "检索参数无效，请检查当前视口。");
+      setError(err?.response?.status >= 500 ? "transitUnavailable" : "searchInvalidViewport");
     } finally { setLoading(false); }
   };
 
@@ -320,7 +327,7 @@ export function TransitSection() {
     try {
       const { data } = await apiClient.get("/transport/transit/network", { params: { feed_id: feed.id }, timeout: 60000 });
       if (data.meta?.configured === false) {
-        setError("未配置 TRANSITLAND_API_KEY。");
+        setError("keyTransitlandShort");
       } else {
         setNetwork(data.routes); setStops(data.stops); setNetworkNote(data.meta?.note ?? null);
         if (!activeNetwork) toggleLayer("transit-network");
@@ -330,27 +337,29 @@ export function TransitSection() {
         if (realtime) { setVehicles(vr.data); if (!activeVehicles) toggleLayer("transit-vehicles"); }
       }
     } catch (err: any) {
-      setError(err?.response?.status >= 500 ? "该信源的路网数据暂不可达（可能是数据过大或上游故障）。" : "无法读取该信源的路网数据。");
+      setError(err?.response?.status >= 500 ? "networkUnavailable" : "networkFailed");
     } finally { setNetworkLoading(false); }
   };
 
   return <div style={{ marginTop: 20 }}>
-    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TrainFront size={12} strokeWidth={1.8} />全球公交/地铁网络</div>
-    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>Transitland 聚合 GTFS 数据 · 能否查到取决于当地是否发布公开数据，不保证覆盖任意城市 · 需 TRANSITLAND_API_KEY</div>
-    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%" }}>{loading ? "正在检索信源…" : "检索当前视口信源"}</button>
-    {error && <Hint text={error} />}
-    {!loading && !error && !selectedFeedId && feeds.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>尚未检索；当前视口没有收录信源时，会在此明确显示为零。</div>}
+    <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TrainFront size={12} strokeWidth={1.8} />{tx("globalPublicTransitNetwork")}</div>
+    <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>{tx("transitlandAggregatedGtfsData")}</div>
+    <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%" }}>{loading ? tx("fetchingSources") : tx("fetchCurrentViewportSources")}</button>
+    {error && <Hint text={tx(error)} />}
+    {!loading && !error && !selectedFeedId && feeds.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("noSourcesFetched")}</div>}
     {!selectedFeedId && feeds.length > 0 && <div style={{ maxHeight: 200, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{feeds.map((feed) => <button key={feed.id} onClick={() => selectFeed(feed)} disabled={networkLoading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: networkLoading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{feed.name ?? feed.id}</div><div style={{ color: "var(--text-3)", fontSize: 9, marginTop: 2 }}>{feed.country ?? "—"} · {feed.id}</div></button>)}</div>}
     {selectedFeed && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}>
-      <button onClick={() => { setSelectedFeedId(null); setNetwork(null); setStops(null); setNetworkNote(null); setVehicles(null); setHasRealtime(false); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>返回信源列表</button>
-      {networkLoading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>正在加载路网数据（大城市可能耗时较久）…</div>}
-      {!networkLoading && !error && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedFeed.name ?? selectedFeed.id}：{hasRealtime ? "含实时车辆位置" : "该信源未发布实时车辆位置，仅显示静态路网"}</div>}
+      <button onClick={() => { setSelectedFeedId(null); setNetwork(null); setStops(null); setNetworkNote(null); setVehicles(null); setHasRealtime(false); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>{tx("returnToSourceList")}</button>
+      {networkLoading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{tx("loadingNetworkData")}</div>}
+      {!networkLoading && !error && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedFeed.name ?? selectedFeed.id}：{hasRealtime ? tx("includesRealTimeVehiclePositions") : tx("sourceDoesNotPublishRealTimeVehiclePositions")}</div>}
       {networkNote && <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 4 }}>{networkNote}</div>}
     </div>}
   </div>;
 }
 
 function DensitySection() {
+  const language = useLanguage();
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const enabled = useAnalysisStore((s) => s.densityEnabled);
   const source = useAnalysisStore((s) => s.densitySource);
   const cellKm = useAnalysisStore((s) => s.densityCellKm);
@@ -361,19 +370,19 @@ function DensitySection() {
 
   return (
     <div>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><LayoutGrid size={12} strokeWidth={1.8} />密度分析</div>
-      <Toggle label="显示密度网格" sub="按真实公里数切网格，统计当前视野内的目标密度" checked={enabled} onChange={setEnabled} />
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><LayoutGrid size={12} strokeWidth={1.8} />{tx("densityAnalysis")}</div>
+      <Toggle label={tx("showDensityGrid")} sub={tx("densitySub")} checked={enabled} onChange={setEnabled} />
 
       {enabled && (
         <>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>数据源</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>{tx("dataSource")}</div>
           <div style={{ display: "flex", gap: 1, marginBottom: 8 }}>
-            {([["ships", "船舶"], ["aircraft", "航班"], ["both", "两者"]] as [DensitySource, string][]).map(([id, name]) => (
-              <button key={id} onClick={() => setSource(id)} style={segBtn(source === id)}>{name}</button>
+            {(["ships", "aircraft", "both"] as DensitySource[]).map((id) => (
+              <button key={id} onClick={() => setSource(id)} style={segBtn(source === id)}>{tx(id)}</button>
             ))}
           </div>
 
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>格子边长</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>{tx("gridCellLength")}</div>
           <div style={{ display: "flex", gap: 1, marginBottom: 10 }}>
             {[5, 10, 20, 50].map((km) => (
               <button key={km} onClick={() => setCellKm(km)} style={segBtn(cellKm === km)}>{km}km</button>
@@ -382,16 +391,16 @@ function DensitySection() {
 
           <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" }}>
             {!stats ? (
-              <div style={{ fontSize: 10, color: "var(--text-3)" }}>统计中…</div>
+              <div style={{ fontSize: 10, color: "var(--text-3)" }}>{tx("calculating")}</div>
             ) : stats.overflow ? (
-              <Hint text={`当前视野在 ${stats.cellKm}km 格子下需要 ${stats.totalCells} 格，超出可渲染上限——放大地图或调大格子边长再看`} />
+              <Hint text={tx("densityLimit", { km: formatNumber(stats.cellKm, language), n: formatNumber(stats.totalCells, language) })} />
             ) : (
               <>
-                <StatRow label="视野内目标总数" value={`${stats.totalPoints} 个`} />
-                <StatRow label="有目标的格子" value={`${stats.cellsWithData} / ${stats.totalCells} 格`} />
-                <StatRow label="最高密度格子" value={`${stats.maxCount} 个/格`} />
-                <StatRow label="平均密度（有目标的格子）" value={`${stats.avgCount.toFixed(1)} 个/格`} />
-                <StatRow label="格子边长" value={`${stats.cellKm} km`} />
+                <StatRow label={tx("totalTargetsInView")} value={tx("countObjects", { n: formatNumber(stats.totalPoints, language) })} />
+                <StatRow label={tx("cellsWithTargets")} value={tx("countCells", { a: formatNumber(stats.cellsWithData, language), b: formatNumber(stats.totalCells, language) })} />
+                <StatRow label={tx("highestDensityCell")} value={tx("perCell", { n: formatNumber(stats.maxCount, language) })} />
+                <StatRow label={tx("averageDensityCells")} value={tx("perCell", { n: formatDecimal(stats.avgCount, language, 1) })} />
+                <StatRow label={tx("gridCellLength")} value={`${stats.cellKm} km`} />
               </>
             )}
           </div>
@@ -401,11 +410,13 @@ function DensitySection() {
   );
 }
 
-const FACILITY_LABEL: Record<CoverageFacility, string> = { substations: "变电站", telecom: "通信数据中心" };
-const FACILITY_TOGGLE_LABEL: Record<CoverageFacility, string> = { substations: "「输电线网」分组下的「变电站」", telecom: "「基础设施」分组下的「通信网络」" };
+
+
 const FACILITY_DEFAULT_RADIUS: Record<CoverageFacility, number> = { substations: 5, telecom: 15 };
 
 function CoverageSection() {
+  const language = useLanguage();
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const enabled = useAnalysisStore((s) => s.coverageEnabled);
   const facility = useAnalysisStore((s) => s.coverageFacility);
   const radiusKm = useAnalysisStore((s) => s.coverageRadiusKm);
@@ -416,22 +427,22 @@ function CoverageSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Radar size={12} strokeWidth={1.8} />设施覆盖分析</div>
-      <Toggle label="显示服务半径缓冲区" sub="示意性几何缓冲，非官方公布的真实服务范围" checked={enabled} onChange={setEnabled} />
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Radar size={12} strokeWidth={1.8} />{tx("facilityCoverageAnalysis")}</div>
+      <Toggle label={tx("displayServiceRadiusBuffer")} sub={tx("coverageSub")} checked={enabled} onChange={setEnabled} />
 
       {enabled && (
         <>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>设施类型</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>{tx("facilityType")}</div>
           <div style={{ display: "flex", gap: 1, marginBottom: 8 }}>
             {(["substations", "telecom"] as CoverageFacility[]).map((id) => (
               <button key={id} onClick={() => { setFacility(id); setRadiusKm(FACILITY_DEFAULT_RADIUS[id]); }} style={segBtn(facility === id)}>
-                {FACILITY_LABEL[id]}
+                {tx(`fac.${id}`)}
               </button>
             ))}
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-            <span>服务半径</span>
+            <span>{tx("serviceRadius")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{radiusKm} km</span>
           </div>
           <input type="range" min={1} max={30} step={1} value={radiusKm}
@@ -440,15 +451,15 @@ function CoverageSection() {
 
           <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" }}>
             {!stats ? (
-              <div style={{ fontSize: 10, color: "var(--text-3)" }}>统计中…</div>
+              <div style={{ fontSize: 10, color: "var(--text-3)" }}>{tx("calculating")}</div>
             ) : !stats.layerActive ? (
-              <Hint text={`请先在「图层」面板开启${FACILITY_TOGGLE_LABEL[facility]}图层，否则查不到设施位置`} />
+              <Hint text={tx("coverageLayerHelp", { name: tx(`facHelp.${facility}`) })} />
             ) : (
               <>
-                <StatRow label="视野内设施数量" value={`${stats.facilityCount} 处`} />
-                <StatRow label="服务半径" value={`${stats.radiusKm} km`} />
-                <StatRow label="缓冲区总面积" value={`${stats.totalAreaKm2.toLocaleString(undefined, { maximumFractionDigits: 0 })} km²`} />
-                {stats.facilityCount > 1 && <Hint text="总面积为各设施缓冲区面积之和，重叠部分未去重，实际覆盖面积会更小" />}
+                <StatRow label={tx("facilitiesInViewCount")} value={tx("countFacilities", { n: formatNumber(stats.facilityCount, language) })} />
+                <StatRow label={tx("serviceRadius")} value={`${stats.radiusKm} km`} />
+                <StatRow label={tx("bufferTotalArea")} value={`${stats.totalAreaKm2.toLocaleString(undefined, { maximumFractionDigits: 0 })} km²`} />
+                {stats.facilityCount > 1 && <Hint text={tx("coverageOverlap")} />}
               </>
             )}
           </div>
@@ -461,6 +472,8 @@ function CoverageSection() {
 const CONFLICT_DOMAIN_DEFAULT_CPA_KM: Record<ConflictDomain, number> = { aircraft: 9.3, ships: 1.85 };
 
 function ConflictSection() {
+  const language = useLanguage();
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const map = useMap();
   const enabled = useAnalysisStore((s) => s.conflictEnabled);
   const domain = useAnalysisStore((s) => s.conflictDomain);
@@ -474,20 +487,20 @@ function ConflictSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TriangleAlert size={12} strokeWidth={1.8} />会遇冲突预警</div>
-      <Toggle label="显示 CPA/TCPA 预警" sub="按当前航向/航速线性外推，找出正在收敛的同域目标对" checked={enabled} onChange={setEnabled} />
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TriangleAlert size={12} strokeWidth={1.8} />{tx("conflictWarning")}</div>
+      <Toggle label={tx("displayCpaTcPaWarning")} sub={tx("cpaSub")} checked={enabled} onChange={setEnabled} />
 
       {enabled && (
         <>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>比对对象</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>{tx("comparisonObject")}</div>
           <div style={{ display: "flex", gap: 1, marginBottom: 8 }}>
-            {([["aircraft", "航班"], ["ships", "船舶"]] as [ConflictDomain, string][]).map(([id, name]) => (
-              <button key={id} onClick={() => { setDomain(id); setMaxCpaKm(CONFLICT_DOMAIN_DEFAULT_CPA_KM[id]); }} style={segBtn(domain === id)}>{name}</button>
+            {(["aircraft", "ships"] as ConflictDomain[]).map((id) => (
+              <button key={id} onClick={() => { setDomain(id); setMaxCpaKm(CONFLICT_DOMAIN_DEFAULT_CPA_KM[id]); }} style={segBtn(domain === id)}>{tx(id)}</button>
             ))}
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-            <span>最近会遇距离阈值</span>
+            <span>{tx("closestPointOfApproachThreshold")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{maxCpaKm.toFixed(1)} km</span>
           </div>
           <input type="range" min={0.5} max={30} step={0.5} value={maxCpaKm}
@@ -495,8 +508,8 @@ function ConflictSection() {
             style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-            <span>预警时间窗口</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{maxTcpaMin} 分钟</span>
+            <span>{tx("warningTimeWindow")}</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{maxTcpaMin} {" " + tx("minutes")}</span>
           </div>
           <input type="range" min={1} max={60} step={1} value={maxTcpaMin}
             onChange={(e) => setMaxTcpaMin(Number(e.target.value))}
@@ -504,30 +517,30 @@ function ConflictSection() {
 
           <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" }}>
             {!stats ? (
-              <div style={{ fontSize: 10, color: "var(--text-3)" }}>统计中…</div>
+              <div style={{ fontSize: 10, color: "var(--text-3)" }}>{tx("calculating")}</div>
             ) : stats.overflow ? (
-              <Hint text={`当前视野内 ${stats.scannedCount} 个目标，超出两两比对上限——缩小视野或切换比对对象后再看`} />
+              <Hint text={tx("pairLimit", { n: formatNumber(stats.scannedCount, language) })} />
             ) : (
               <>
-                <StatRow label="参与比对目标数" value={`${stats.scannedCount} 个`} />
-                <StatRow label="预警目标对" value={`${stats.pairs.length} 组`} />
-                {stats.pairs.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>当前阈值内没有正在收敛的目标对</div>}
+                <StatRow label={tx("comparisonTargetsCount")} value={tx("countObjects", { n: formatNumber(stats.scannedCount, language) })} />
+                <StatRow label={tx("warningTargetPairs")} value={tx("countPairs", { n: formatNumber(stats.pairs.length, language) })} />
+                {stats.pairs.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>{tx("noConvergingPairsWithinThreshold")}</div>}
                 {stats.pairs.map((pair) => (
                   <div key={`${pair.aId}-${pair.bId}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 10, padding: "4px 0", borderTop: "1px solid var(--border-2)" }}>
                     <div style={{ minWidth: 0, overflow: "hidden" }}>
                       <div style={{ color: "var(--text-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pair.aLabel} ↔ {pair.bLabel}</div>
                       <div style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)", marginTop: 1 }}>
-                        {fmtCpa(pair.cpaMeters)} · {Math.round(pair.tcpaSeconds / 60)} 分钟后
+                        {fmtCpa(pair.cpaMeters)} · {Math.round(pair.tcpaSeconds / 60)} {" " + tx("minutesAfter")}
                       </div>
                     </div>
                     <button onClick={() => map?.flyTo({ center: pair.midpoint, zoom: Math.max(map.getZoom(), 8), duration: 800 })}
-                      style={{ ...segBtn(false), flex: "none", padding: "3px 6px" }}>定位</button>
+                      style={{ ...segBtn(false), flex: "none", padding: "3px 6px" }}>{tx("location")}</button>
                   </div>
                 ))}
               </>
             )}
           </div>
-          <Hint text="基于当前航向/航速线性外推，不代表真实避让意图或未来机动；仅供态势参考，不构成飞行/航行安全建议。" />
+          <Hint text={tx("cpaNote")} />
         </>
       )}
     </div>
@@ -538,13 +551,15 @@ function fmtCpa(meters: number): string {
   return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters.toFixed(0)} m`;
 }
 
-const VIEWSHED_PRECISION: Record<ViewshedPrecision, { label: string; rays: number; samples: number }> = {
-  low: { label: "低", rays: 36, samples: 16 },
-  medium: { label: "中", rays: 72, samples: 24 },
-  high: { label: "高", rays: 108, samples: 26 },
+const VIEWSHED_PRECISION: Record<ViewshedPrecision, { rays: number; samples: number }> = {
+  low: { rays: 36, samples: 16 },
+  medium: { rays: 72, samples: 24 },
+  high: { rays: 108, samples: 26 },
 };
 
 function ViewshedSection() {
+  const language = useLanguage();
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const map = useMap();
   const enabled = useAnalysisStore((s) => s.viewshedEnabled);
   const precision = useAnalysisStore((s) => s.viewshedPrecision);
@@ -564,7 +579,7 @@ function ViewshedSection() {
   const setError = useAnalysisStore((s) => s.setViewshedError);
 
   const run = async () => {
-    if (!map) { setError("地图尚未就绪"); return; }
+    if (!map) { setError("mapNotReady"); return; }
     const { lng, lat } = map.getCenter();
     const { rays, samples } = VIEWSHED_PRECISION[precision];
     setLoading(true); setError("");
@@ -579,7 +594,7 @@ function ViewshedSection() {
       setResult(data);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status >= 500 ? "高程信源暂不可达，未把空结果当作无视线遮挡。" : "参数无效或采样密度过高，请调低精度或半径。");
+      setError(err?.response?.status >= 500 ? "terrainUnavailable" : "terrainInvalid");
     } finally { setLoading(false); }
   };
 
@@ -587,20 +602,20 @@ function ViewshedSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Eye size={12} strokeWidth={1.8} />通视/视域分析</div>
-      <Toggle label="显示视域分析图层" sub="以当前地图中心为观察点，判定周边地形通视范围" checked={enabled} onChange={setEnabled} />
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Eye size={12} strokeWidth={1.8} />{tx("lineOfSightAnalysis")}</div>
+      <Toggle label={tx("displayLineOfSightAnalysisLayer")} sub={tx("terrainSub")} checked={enabled} onChange={setEnabled} />
 
       {enabled && (
         <>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>采样精度</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, marginBottom: 3 }}>{tx("samplingPrecision")}</div>
           <div style={{ display: "flex", gap: 1, marginBottom: 8 }}>
             {(Object.keys(VIEWSHED_PRECISION) as ViewshedPrecision[]).map((id) => (
-              <button key={id} onClick={() => setPrecision(id)} style={segBtn(precision === id)}>{VIEWSHED_PRECISION[id].label}</button>
+              <button key={id} onClick={() => setPrecision(id)} style={segBtn(precision === id)}>{tx(id)}</button>
             ))}
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-            <span>分析半径</span>
+            <span>{tx("analysisRadius")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{radiusKm} km</span>
           </div>
           <input type="range" min={1} max={50} step={1} value={radiusKm}
@@ -608,7 +623,7 @@ function ViewshedSection() {
             style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-            <span>观察者高度（地面以上）</span>
+            <span>{tx("observerHeightAboveGround")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{observerHeightM} m</span>
           </div>
           <input type="range" min={0} max={100} step={0.1} value={observerHeightM}
@@ -616,7 +631,7 @@ function ViewshedSection() {
             style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-            <span>目标高度（地面以上）</span>
+            <span>{tx("targetHeightAboveGround")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{targetHeightM} m</span>
           </div>
           <input type="range" min={0} max={100} step={0.1} value={targetHeightM}
@@ -624,20 +639,20 @@ function ViewshedSection() {
             style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
 
           <button onClick={run} disabled={loading} style={{ ...segBtn(false), width: "100%", marginBottom: 5 }}>
-            {loading ? "正在计算通视范围…" : "以地图中心为观察点运行分析"}
+            {loading ? tx("calculatingLineOfSightRange") : tx("analyzeUsingMapCenterAsObserver")}
           </button>
-          {error && <Hint text={error} />}
+          {error && <Hint text={tx(error)} />}
 
           {result && (
             <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 5 }}>
-              <StatRow label="观察点地面高程" value={result.meta.observer.ground_elevation != null ? `${result.meta.observer.ground_elevation.toFixed(0)} m` : "—"} />
-              <StatRow label="观察点视点高程" value={`${result.meta.observer.eye_elevation.toFixed(1)} m`} />
-              <StatRow label="采样点总数" value={`${result.meta.count} 个`} />
-              <StatRow label="可见采样点" value={`${visibleCount} 个（${result.meta.count ? Math.round((visibleCount / result.meta.count) * 100) : 0}%）`} />
-              <StatRow label="分析半径" value={`${result.meta.radius_km} km`} />
+              <StatRow label={tx("observerGroundElevation")} value={result.meta.observer.ground_elevation != null ? `${result.meta.observer.ground_elevation.toFixed(0)} m` : "—"} />
+              <StatRow label={tx("observationPointViewpointElevation")} value={`${result.meta.observer.eye_elevation.toFixed(1)} m`} />
+              <StatRow label={tx("samplePointTotal")} value={tx("countObjects", { n: formatNumber(result.meta.count, language) })} />
+              <StatRow label={tx("visibleSamplePoints")} value={tx("visibleCount", { n: formatNumber(visibleCount, language), pct: result.meta.count ? Math.round((visibleCount / result.meta.count) * 100) : 0 })} />
+              <StatRow label={tx("analysisRadius")} value={`${result.meta.radius_km} km`} />
             </div>
           )}
-          <Hint text="纯地形几何视线判定(含地球曲率/大气折射修正)，不考虑建筑物、植被或大气能见度遮挡；仅显示逐点可见判定结果，不是封闭轮廓——翻过近处山脊后更远处重新可见的地形会单独标出。" />
+          <Hint text={tx("terrainNote")} />
         </>
       )}
     </div>
@@ -645,13 +660,15 @@ function ViewshedSection() {
 }
 
 function OoniKpis({ counts, countryCount, asnCount }: { counts: OoniCounts; countryCount?: number; asnCount?: number }) {
-  const rate = counts.anomaly_rate == null ? "—" : `${(counts.anomaly_rate * 100).toFixed(1)}%`;
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
+  const language = useLanguage();
+  const rate = counts.anomaly_rate == null ? "—" : `${formatDecimal(counts.anomaly_rate * 100, language, 1)}%`;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", background: "var(--bg-2)", marginTop: 8 }}>
       {[
-        [countryCount != null ? countryCount.toLocaleString() : counts.valid_count.toLocaleString(), countryCount != null ? "有数据国家" : "有效测量"],
-        [asnCount != null ? asnCount.toLocaleString() : (counts.anomaly_count + counts.confirmed_count).toLocaleString(), asnCount != null ? "覆盖 ASN" : "异常测量"],
-        [rate, "异常率"],
+        [countryCount != null ? formatNumber(countryCount, language) : formatNumber(counts.valid_count, language), countryCount != null ? tx("countriesWithData") : tx("validMeasurements")],
+        [asnCount != null ? formatNumber(asnCount, language) : formatNumber(counts.anomaly_count + counts.confirmed_count, language), asnCount != null ? tx("coveredAsn") : tx("anomalousMeasurements")],
+        [rate, tx("anomalyRate")],
       ].map(([value, label], index) => (
         <div key={label} style={{ padding: "7px 6px", borderRight: index < 2 ? "1px solid var(--border-2)" : "none", minWidth: 0 }}>
           <div style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", fontSize: 14, fontWeight: 700 }}>{value}</div>
@@ -662,15 +679,16 @@ function OoniKpis({ counts, countryCount, asnCount }: { counts: OoniCounts; coun
   );
 }
 
-const OONI_CATEGORY: [OoniCategory, string][] = [["web", "网站"], ["im", "即时通信"], ["circumvention", "规避工具"]];
-const OONI_WINDOW: [OoniWindow, string][] = [["24h", "24小时"], ["7d", "7天"], ["30d", "30天"]];
-const OONI_TABS: [OoniDetailTab, string][] = [["asn", "ASN"], ["tests", "测试类型"], ["domains", "受影响域名"]];
+const OONI_CATEGORY: OoniCategory[] = ["web", "im", "circumvention"];
+const OONI_WINDOW: OoniWindow[] = ["24h", "7d", "30d"];
+const OONI_TABS: OoniDetailTab[] = ["asn", "tests", "domains"];
 
 function rankRows<T extends OoniCounts>(rows: T[]) {
   return [...rows].sort((a, b) => (b.anomaly_rate ?? -1) - (a.anomaly_rate ?? -1) || b.valid_count - a.valid_count);
 }
 
 function OoniSection() {
+  const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
   const active = useMapStore((s) => s.activeLayerIds.has("osint-ooni"));
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const window = useAnalysisStore((s) => s.ooniWindow);
@@ -693,44 +711,44 @@ function OoniSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Network size={12} strokeWidth={1.8} />网络干预分析</div>
-      <Toggle label="显示 OONI 国家聚合" sub="国家级公开测量；异常不等于已确认封锁" checked={active} onChange={() => toggleLayer("osint-ooni")} />
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Network size={12} strokeWidth={1.8} />{tx("networkInterventionAnalysis")}</div>
+      <Toggle label={tx("showOoniCountryAggregation")} sub={tx("ooniSub")} checked={active} onChange={() => toggleLayer("osint-ooni")} />
       {active && <>
         <div style={{ display: "flex", gap: 1, marginTop: 8 }}>
-          {OONI_WINDOW.map(([id, label]) => <button key={id} onClick={() => setWindow(id)} style={segBtn(window === id)}>{label}</button>)}
+          {OONI_WINDOW.map((id) => <button key={id} onClick={() => setWindow(id)} style={segBtn(window === id)}>{tx(`ooni.${id}`)}</button>)}
         </div>
         <div style={{ display: "flex", gap: 1, marginTop: 6 }}>
-          {OONI_CATEGORY.map(([id, label]) => <button key={id} onClick={() => setCategory(id)} style={segBtn(category === id)}>{label}</button>)}
+          {OONI_CATEGORY.map((id) => <button key={id} onClick={() => setCategory(id)} style={segBtn(category === id)}>{tx(`ooni.${id}`)}</button>)}
         </div>
 
-        {loading && !overview ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>正在聚合 OONI 测量…</div> : null}
+        {loading && !overview ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>{tx("aggregatingOoniMeasurements")}</div> : null}
         {error ? <Hint text={error} /> : null}
         {overview ? <>
-          {overview.meta.stale && <Hint text="OONI 上游暂不可用，当前展示最近一次缓存数据" />}
+          {overview.meta.stale && <Hint text={tx("ooniStale")} />}
           {!selected && <>
             <OoniKpis counts={overview.totals} countryCount={overview.totals.country_count} />
             <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginTop: 7 }}>
-              点击地图国家面查看 ASN、测试类型与趋势。{overview.totals.low_sample_country_count} 个国家样本不足，不参与风险着色。
+              {tx("clickMapCountryFaceViewAsnTestTypeAndTrends")}{overview.totals.low_sample_country_count} {" " + tx("messageCountriesDoNotHaveSufficientSamples")}
             </div>
           </>}
         </> : null}
 
         {selected && <div style={{ marginTop: 9 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>{selected} · 国家下钻</span>
-            <button onClick={() => setSelected(null)} style={{ border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 9, padding: "3px 6px" }}>返回全球</button>
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>{selected} {" " + tx("countryDrillDown")}</span>
+            <button onClick={() => setSelected(null)} style={{ border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 9, padding: "3px 6px" }}>{tx("returnToGlobal")}</button>
           </div>
-          {detailLoading && !detail ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>正在加载国家详情…</div> : null}
+          {detailLoading && !detail ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>{tx("loadingCountryDetails")}</div> : null}
           {detailError ? <Hint text={detailError} /> : null}
           {detail ? <>
             <OoniKpis counts={detail.totals} asnCount={detail.asns.length} />
             <OoniTrendChart rows={detail.daily} />
             <div style={{ display: "flex", gap: 1, marginTop: 8 }}>
-              {OONI_TABS.map(([id, label]) => <button key={id} onClick={() => setTab(id)} style={segBtn(tab === id)}>{label}</button>)}
+              {OONI_TABS.map((id) => <button key={id} onClick={() => setTab(id)} style={segBtn(tab === id)}>{tx(`ooni.${id}`)}</button>)}
             </div>
-            {tab === "domains" && !detail.domains.available ? <Hint text={detail.domains.reason || "当前没有可用的域名聚合"} /> :
-              <div style={{ border: "1px solid var(--border-2)", marginTop: 6, maxHeight: 160, overflowY: "auto" }} role="table" aria-label={`OONI ${OONI_TABS.find(([id]) => id === tab)?.[1]}排名`}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 58px 48px", gap: 5, padding: "5px 6px", fontSize: 8, color: "var(--text-3)", borderBottom: "1px solid var(--border-2)" }}><span>项目</span><span>有效</span><span>异常率</span></div>
+            {tab === "domains" && !detail.domains.available ? <Hint text={detail.domains.reason || tx("ooniNoDomains")} /> :
+              <div style={{ border: "1px solid var(--border-2)", marginTop: 6, maxHeight: 160, overflowY: "auto" }} role="table" aria-label={tx("ooniRanking", { v1: tx(`ooni.${tab}`) })}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 58px 48px", gap: 5, padding: "5px 6px", fontSize: 8, color: "var(--text-3)", borderBottom: "1px solid var(--border-2)" }}><span>{tx("project")}</span><span>{tx("valid")}</span><span>{tx("anomalyRate")}</span></div>
                 {tableRows.slice(0, 20).map((row: any) => <div key={rowName(row)} style={{ display: "grid", gridTemplateColumns: "1fr 58px 48px", gap: 5, padding: "5px 6px", fontSize: 9, borderBottom: "1px solid var(--border)" }}>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }} title={rowName(row)}>{rowName(row)}</span>
                   <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-3)" }}>{row.valid_count.toLocaleString()}</span>
@@ -741,8 +759,8 @@ function OoniSection() {
         </div>}
 
         <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
-          异常可能由网络故障、探针环境或测量误差造成；“已确认”仅采用 OONI 数据状态，GGIP 不自行归因。
-          <div style={{ marginTop: 4 }}><a href="https://ooni.org/data/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>数据：OONI</a> · <a href="https://github.com/ooni/license/tree/master/data" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>CC BY-NC-SA 4.0</a></div>
+          {tx("anomalyCauses")}
+          <div style={{ marginTop: 4 }}><a href="https://ooni.org/data/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{tx("dataOoni")}</a> · <a href="https://github.com/ooni/license/tree/master/data" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{tx("ccByNcSa40")}</a></div>
         </div>
       </>}
     </div>

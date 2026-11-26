@@ -1,5 +1,7 @@
 /** 土地利用 × 小时矩阵：色 = 该类地表相对区域均值的温度异常（发散色阶），null（域内无该类）用斜线纹理。 */
 
+import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
+import { LAND_USE_HOUR_MATRIX_TEXT } from "../../../../i18n/catalogs/landUseHourMatrixUi";
 import { useId, useMemo, useState } from "react";
 import { divergingColor, finiteExtent, formatHour, formatNumber, formatSigned } from "../../../../utils/urbanThermal/chartScales";
 import { CLASS_KEYS, HOURS, type ClassKey, type ThermalResult } from "../../../../utils/urbanThermal/types";
@@ -19,6 +21,7 @@ const M = { l: 66, r: 6, t: 14, b: 18 };
 const ROW_H = 24;
 
 export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
+  const tx = usePanelCatalog(LAND_USE_HOUR_MATRIX_TEXT, "landUseHourMatrixUi");
   const patId = useId().replace(/:/g, "");
   const [hover, setHover] = useState<{ k: ClassKey; h: number; x: number; y: number } | null>(null);
 
@@ -37,7 +40,7 @@ export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
   };
 
   return (
-    <ChartFrame title="土地利用 × 小时" subtitle="各地表类的温度异常（相对区域均值，°C）；点击列设置地图时刻"
+    <ChartFrame title={tx("landUseHour")} subtitle="各地表类的温度异常（相对区域均值，°C）；点击列设置地图时刻"
       table={table}
       footnote={missing.length
         ? `斜线纹理：${missing.map((k) => CLASS_LABEL[k]).join("、")}——该类在域内不存在，无数据（不是 0）。`
@@ -51,7 +54,7 @@ export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
         const lw = Math.min(180, W - M.l - M.r - 60);
         return (
           <div style={{ position: "relative" }}>
-            <svg width={W} height={H} role="img" aria-label="各地表类逐小时温度异常热力矩阵" style={{ display: "block" }}>
+            <svg width={W} height={H} role="img" aria-label={tx("surfaceTypeHourlyTemperatureAnomalyHeatMatrix")} style={{ display: "block" }}>
               <defs>
                 <pattern id={patId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="6" height="6" fill="var(--ut-surface)" />
@@ -103,8 +106,8 @@ export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
               <Tip x={hover.x} y={hover.y + 10} width={W}>
                 <div style={{ fontWeight: 700 }}>{CLASS_LABEL[hover.k]} · {formatHour(hover.h)}</div>
                 {result.classMean[hover.k][hover.h] == null
-                  ? <div style={{ color: "var(--ut-ink2)" }}>该类在域内不存在</div>
-                  : <div>相对区域均值 {formatSigned(result.classMean[hover.k][hover.h], 2)} °C
+                  ? <div style={{ color: "var(--ut-ink2)" }}>{tx("classDoesNotExistInDomain")}</div>
+                  : <div>{tx("relativeRegionalAverage") + " "} {formatSigned(result.classMean[hover.k][hover.h], 2)} °C
                     <span style={{ color: "var(--ut-ink2)" }}>（区域均值 {formatNumber(result.ta[hover.h])} °C）</span></div>}
               </Tip>
             )}

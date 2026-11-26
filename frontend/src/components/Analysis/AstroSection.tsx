@@ -6,6 +6,8 @@
  * 这些是本地近似历算无法提供的。视野移动（moveend 节流防抖）后自动重算。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { ASTRO_SECTION_TEXT } from "../../i18n/catalogs/astroSectionUi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MoonStar } from "lucide-react";
 import apiClient from "../../api/client";
@@ -67,6 +69,7 @@ function stargazingText(bortle: number): string {
 }
 
 export default function AstroSection() {
+  const tx = usePanelCatalog(ASTRO_SECTION_TEXT, "astroSectionUi");
   const longitude = useMapStore((s) => s.longitude);
   const latitude = useMapStore((s) => s.latitude);
   const flyTo = useMapStore((s) => s.flyTo);
@@ -154,15 +157,15 @@ export default function AstroSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><MoonStar size={12} strokeWidth={1.8} />天文与光污染分析</div>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><MoonStar size={12} strokeWidth={1.8} />{tx("astronomyAndLightPollutionAnalysis")}</div>
       <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginTop: 4, marginBottom: 6 }}>
-        分析对象 = 当前视野中心。移动地图后自动重算。
+        {tx("analysisTarget")}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", background: "var(--bg-2)", marginBottom: 8 }}>
-        <Kpi value={moon.phase} label={`月相 · 照亮 ${moon.illumination}%`} />
-        <Kpi value={lp?.available ? `${lp.luminance}` : "—"} label={`光污染亮度${lp?.available ? "" : "（不可用）"}`} />
-        <Kpi value={score != null ? `${score} / 5` : "—"} label="观星指数" />
+        <Kpi value={moon.phase} label={tx("moonPhase", { v1: String(moon.illumination) })} />
+        <Kpi value={lp?.available ? `${lp.luminance}` : "—"} label={tx("lightPollutionBrightness", { v1: String(lp?.available ? "" : "（不可用）") })} />
+        <Kpi value={score != null ? `${score} / 5` : "—"} label={tx("starGazingIndex")} />
       </div>
 
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" }}>
@@ -170,11 +173,11 @@ export default function AstroSection() {
         {lp?.available && (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
-              <span style={{ color: "var(--text-3)" }}>光污染等级</span>
+              <span style={{ color: "var(--text-3)" }}>{tx("lightPollutionLevel")}</span>
               <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{lp["class"]}（{lp.bortle}）</span>
             </div>
             <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.5 }}>
-              Black Marble 2016 夜光估算（调色口径，非现场测量）——区域分布可开启「夜光/光污染」叠加层查看
+              {tx("blackMarble2016")}
             </div>
           </>
         )}
@@ -182,15 +185,15 @@ export default function AstroSection() {
         {tw && (
           <div style={{ marginTop: lp?.available ? 8 : 0, paddingTop: lp?.available ? 7 : 0, borderTop: "1px solid var(--border-2)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
-              <span style={{ color: "var(--text-3)" }}>今晚暗窗（天文晨昏之间）</span>
+              <span style={{ color: "var(--text-3)" }}>{tx("astronomicalTwilight")}</span>
               <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>
-                {darkWindow ? `${darkWindow.hours} h` : "无"}
+                {darkWindow ? `${darkWindow.hours} h` : tx("none")}
               </span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, padding: "2px 0" }}>
-              <span style={{ color: "var(--text-3)" }}>天文晨影始 / 昏影终</span>
+              <span style={{ color: "var(--text-3)" }}>{tx("astronomicalTwilightStartEnd")}</span>
               <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>
-                {tw.noAstronomicalDark ? "无（高纬夏季）" : `${tw.astroDawn} / ${tw.astroDusk}`}
+                {tw.noAstronomicalDark ? tx("noAstronomicalTwilight") : `${tw.astroDawn} / ${tw.astroDusk}`}
               </span>
             </div>
           </div>
@@ -200,60 +203,60 @@ export default function AstroSection() {
       {astro?.moon && (
         <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-3)", marginBottom: 5 }}>
-            <span>官方日月事件（MET Norway · JPL 星历）</span>
+            <span>{tx("officialLunarSolarEvent")}</span>
             <span style={{ fontFamily: "var(--font-mono)" }}>{astro.date}</span>
           </div>
-          <AstroRow label="月出 / 月落" value={moonRiseSet} />
+          <AstroRow label={tx("moonriseMoonset")} value={moonRiseSet} />
           <AstroRow
-            label="月出 / 月落方位"
+            label={tx("moonriseMoonsetAzimuth")}
             value={[deg(astro.moon.moonrise?.azimuth), deg(astro.moon.moonset?.azimuth)].filter(Boolean).join(" / ") || null}
           />
           <AstroRow
-            label="官方月相"
+            label={tx("officialLunarPhase")}
             value={astro.moon.phase_deg != null
               ? `${astro.moon.phase_name || "—"} · ${Math.round(astro.moon.phase_deg)}°`
               : null}
           />
           <AstroRow
-            label="月亮中天"
+            label={tx("moonTransit")}
             value={astro.moon.high_moon
               ? `${evtTime(astro.moon.high_moon)}${astro.moon.high_moon.elevation != null ? ` · 高度 ${Math.round(astro.moon.high_moon.elevation)}°` : ""}${astro.moon.high_moon.visible === false ? " · 不可见" : ""}`
               : null}
           />
           <AstroRow
-            label="太阳中天"
+            label={tx("sunTransit")}
             value={astro.sun?.solarnoon
               ? `${evtTime(astro.sun.solarnoon)}${astro.sun.solarnoon.elevation != null ? ` · 高度 ${Math.round(astro.sun.solarnoon.elevation)}°` : ""}${astro.sun.solarnoon.visible === false ? " · 不可见" : ""}`
               : null}
           />
           <AstroRow
-            label="日出 / 日落方位"
+            label={tx("sunriseSunsetAzimuth")}
             value={[deg(astro.sun?.sunrise?.azimuth), deg(astro.sun?.sunset?.azimuth)].filter(Boolean).join(" / ") || null}
           />
           {!moonRiseSet && <Hint text="今日无月出或月落（高纬地区或月球周期所致），属正常现象" />}
           <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.5, marginTop: 5, borderTop: "1px solid var(--border-2)", paddingTop: 5 }}>
-            {astro.attribution}；时间按 {astro.offset} 显示，与上方本地近似历算口径不同，数值差异属正常
+            {astro.attribution}{tx("timeFormat") + " "} {astro.offset} {" " + tx("displayApproximation")}
             {astro.status === "partial" ? `；${astro.note}` : ""}
           </div>
         </div>
       )}
 
-      <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>未来 30 天月照曲线（%)</div>
+      <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>{tx("future30DaysMoonIlluminationCurve")}</div>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 1, height: 34, border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "2px" }}>
         {series.map((p, i) => (
           <div
             key={i}
-            title={`${p.date.toLocaleDateString("zh-CN")}：照亮 ${p.illumination}%`}
+            title={tx("moonIlluminationPercentage", { v1: String(p.date.toLocaleDateString("zh-CN")), v2: String(p.illumination) })}
             style={{ flex: 1, height: `${Math.max(3, p.illumination)}%`, background: p.illumination <= 25 ? "var(--accent)" : "var(--text-faint)", opacity: 0.8 }}
           />
         ))}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: "var(--text-faint)", marginTop: 2 }}>
-        <span>今天</span><span>+{series.length - 1} 天</span>
+        <span>{tx("today")}</span><span>+{series.length - 1} {" " + tx("messageDays")}</span>
       </div>
       {series[0].illumination <= 25 && <Hint text="当前处于新月窗口（绿条）——月光干扰最小的观星期" />}
 
-      <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>未来主相位（点击定位视野中心时刻）</div>
+      <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>{tx("futureMajorPhases")}</div>
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
         {phases.map((p) => (
           <button
@@ -270,7 +273,7 @@ export default function AstroSection() {
       </div>
 
       <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
-        月相与晨昏蒙影为本地天文历算（±2 分钟级）；官方日月事件来自 MET Norway Sunrise 3.0（CC BY 4.0 / NLOD）；光污染为 Black Marble 2016 夜光估算。
+        {tx("lunarPhaseTwilight")}
         {bortleNum != null && <div style={{ marginTop: 4 }}>{stargazingText(bortleNum)}</div>}
       </div>
     </div>

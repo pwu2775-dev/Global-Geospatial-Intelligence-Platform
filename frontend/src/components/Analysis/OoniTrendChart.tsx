@@ -1,5 +1,7 @@
 /** Compact OONI daily result trend. */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { OONI_TREND_CHART_TEXT } from "../../i18n/catalogs/ooniTrendChartUi";
 import { useMemo, useState } from "react";
 import type { OoniDaily } from "../../api/ooni";
 
@@ -23,9 +25,10 @@ function path(rows: OoniDaily[], key: keyof ReturnType<typeof values>, max: numb
 }
 
 export default function OoniTrendChart({ rows }: { rows: OoniDaily[] }) {
+  const tx = usePanelCatalog(OONI_TREND_CHART_TEXT, "ooniTrendChartUi");
   const [active, setActive] = useState<number | null>(null);
   const max = useMemo(() => Math.max(1, ...rows.flatMap((row) => Object.values(values(row)))), [rows]);
-  if (!rows.length) return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>当前时段没有趋势数据</div>;
+  if (!rows.length) return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>{tx("noTrendData")}</div>;
   const index = active == null ? rows.length - 1 : active;
   const row = rows[index];
   const x = rows.length === 1 ? 50 : (index / (rows.length - 1)) * 100;
@@ -33,13 +36,13 @@ export default function OoniTrendChart({ rows }: { rows: OoniDaily[] }) {
   return (
     <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: 8, marginTop: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-        <span style={{ fontSize: 9, color: "var(--text-3)" }}>每日测量结果</span>
+        <span style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("dailyMeasurements")}</span>
         <span style={{ fontSize: 8, fontFamily: "var(--font-mono)", color: "var(--text-3)" }}>
           {new Date(row.measurement_start_day).toLocaleDateString()}
         </span>
       </div>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ display: "block", width: "100%", height: 78 }}
-        role="img" aria-label="OONI 每日正常、异常和失败测量趋势"
+        role="img" aria-label={tx("ooniDailyTrends")}
         onMouseLeave={() => setActive(null)}
         onMouseMove={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();

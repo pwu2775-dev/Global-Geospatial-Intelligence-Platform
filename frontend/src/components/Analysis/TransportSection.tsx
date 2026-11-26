@@ -4,6 +4,8 @@
  * 即使地图图层没开，这里也能给出统计读数。地图图层开关只控制落图。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { TRANSPORT_SECTION_TEXT } from "../../i18n/catalogs/transportSectionUi";
 import { useCallback, useEffect, useState } from "react";
 import { TrainFront } from "lucide-react";
 import AnnualTransportStatistics from "../common/AnnualTransportStatistics";
@@ -56,6 +58,7 @@ type Tab = "ports" | "nl" | "fi";
 const TABS: [Tab, string][] = [["ports", "港口通行"], ["nl", "荷兰公交"], ["fi", "芬兰列车"]];
 
 export default function TransportSection() {
+  const tx = usePanelCatalog(TRANSPORT_SECTION_TEXT, "transportSectionUi");
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const portsLayerOn = useMapStore((s) => s.activeLayerIds.has("transport-ports"));
   const nlLayerOn = useMapStore((s) => s.activeLayerIds.has("transit-nl"));
@@ -101,7 +104,7 @@ export default function TransportSection() {
 
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TrainFront size={12} strokeWidth={1.8} />交通实时</div>
+      <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><TrainFront size={12} strokeWidth={1.8} />{tx("liveTransport")}</div>
 
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0" }}>
         <div>
@@ -146,25 +149,25 @@ export default function TransportSection() {
         <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 8 }}>
           {!ports ? (
             <div style={{ fontSize: 10, color: "var(--text-3)" }}>
-              {error ? "不可用" : "正在拉取全球港口数据（全量分页约 1 分钟）…"}
+              {error ? tx("unavailable") : tx("pullingGlobalPortData")}
             </div>
           ) : (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", marginBottom: 8 }}>
-                <Kpi value={ports.totalVessels.toLocaleString()} label="在港船舶总数" />
-                <Kpi value={ports.portCount.toLocaleString()} label="覆盖港口" />
-                <Kpi value={`${ports.totalVessels ? ((ports.containerVessels / ports.totalVessels) * 100).toFixed(0) : 0}%`} label="集装箱船占比" />
+                <Kpi value={ports.totalVessels.toLocaleString()} label={tx("totalVesselsInPort")} />
+                <Kpi value={ports.portCount.toLocaleString()} label={tx("coveredPorts")} />
+                <Kpi value={`${ports.totalVessels ? ((ports.containerVessels / ports.totalVessels) * 100).toFixed(0) : 0}%`} label={tx("percentageContainerShips")} />
               </div>
-              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px" }}>在港船舶数分档</div>
+              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px" }}>{tx("vesselsInPortBuckets")}</div>
               {ports.buckets.map((b) => (
                 <BarRow key={b.label} label={b.label} value={b.count} max={ports.portCount} />
               ))}
-              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>Top 10 港口（点击定位）</div>
+              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>{tx("top10Ports")}</div>
               {ports.top.map((p) => (
                 <button
                   key={p.name}
                   onClick={() => flyTo(p.lat, p.lon, 9)}
-                  title={`${p.name} · ${p.country} · ${p.vessels.toLocaleString()} 艘在港`}
+                  title={tx("vesselsInPortFormat", { v1: String(p.name), v2: String(p.country), v3: String(p.vessels.toLocaleString()) })}
                   style={{
                     display: "flex", alignItems: "center", gap: 6, width: "100%", padding: "3px 0",
                     fontSize: 9, cursor: "pointer", background: "transparent", border: "none",
@@ -187,7 +190,7 @@ export default function TransportSection() {
       {tab === "nl" && (
         <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 8 }}>
           {!operators ? (
-            <div style={{ fontSize: 10, color: "var(--text-3)" }}>{error ? "不可用" : "正在拉取…"}</div>
+            <div style={{ fontSize: 10, color: "var(--text-3)" }}>{error ? tx("unavailable") : tx("pullingData")}</div>
           ) : (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", marginBottom: 8 }}>
@@ -208,15 +211,15 @@ export default function TransportSection() {
       {tab === "fi" && (
         <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 8 }}>
           {!trains ? (
-            <div style={{ fontSize: 10, color: "var(--text-3)" }}>{error ? "不可用" : "正在拉取…"}</div>
+            <div style={{ fontSize: 10, color: "var(--text-3)" }}>{error ? tx("unavailable") : tx("pullingData")}</div>
           ) : (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", marginBottom: 8 }}>
                 <Kpi value={trains.total.toLocaleString()} label="在途列车" />
-                <Kpi value={trains.moving.toLocaleString()} label="行驶中" />
-                <Kpi value={`${trains.avgSpeed.toFixed(0)} km/h`} label="平均速度" />
+                <Kpi value={trains.moving.toLocaleString()} label={tx("inTransit")} />
+                <Kpi value={`${trains.avgSpeed.toFixed(0)} km/h`} label={tx("averageSpeed")} />
               </div>
-              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px" }}>速度分布</div>
+              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px" }}>{tx("speedDistribution")}</div>
               {trains.buckets.map((b) => (
                 <BarRow key={b.label} label={b.label} value={b.count} max={trains.total} />
               ))}
@@ -229,10 +232,10 @@ export default function TransportSection() {
       <AnnualTransportStatistics />
       <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border)" }}>
         <div>
-          数据：<a href="https://portwatch.imf.org/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>PortWatch (IMF)</a>
+          {tx("data")}<a href="https://portwatch.imf.org/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>PortWatch (IMF)</a>
            · <a href="https://gtfs.ovapi.nl/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>OVapi</a>
            · <a href="https://www.digitraffic.fi/en/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>Digitraffic</a>
-          {updatedAt ? <span style={{ color: "var(--text-faint)" }}> · 更新于 {new Date(updatedAt).toLocaleTimeString("zh-CN", { hour12: false })}</span> : null}
+          {updatedAt ? <span style={{ color: "var(--text-faint)" }}> {" " + tx("updatedOn") + " "} {new Date(updatedAt).toLocaleTimeString("zh-CN", { hour12: false })}</span> : null}
         </div>
       </div>
     </div>

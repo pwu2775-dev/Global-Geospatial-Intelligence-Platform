@@ -1,5 +1,7 @@
 /** 选中格因子贡献分解：surface / water / anthro / terrain 四项发散条（正右暖、负左冷）+ 合计。 */
 
+import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
+import { FACTOR_BREAKDOWN_TEXT } from "../../../../i18n/catalogs/factorBreakdownUi";
 import { useState } from "react";
 import { divergingColor, formatHour, formatNumber, formatSigned, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
 import type { ThermalResult } from "../../../../utils/urbanThermal/types";
@@ -18,15 +20,16 @@ const ROW_H = 28;
 const M = { l: 52, r: 44, t: 6, b: 22 };
 
 export default function FactorBreakdown({ result, hour, selectedCell }: Props) {
+  const tx = usePanelCatalog(FACTOR_BREAKDOWN_TEXT, "factorBreakdownUi");
   const [hover, setHover] = useState<number | null>(null);
   const valid = selectedCell != null && selectedCell >= 0 && selectedCell < result.nCells;
 
   if (!valid) {
     return (
-      <ChartFrame title="因子贡献分解" table={{ head: ["项目"], rows: [["请先在地图上点选一个格子"]] }}>
+      <ChartFrame title={tx("factorContributionDecomposition")} table={{ head: ["项目"], rows: [["请先在地图上点选一个格子"]] }}>
         {() => (
           <div style={{ padding: "26px 8px", textAlign: "center", fontSize: 11, color: "var(--ut-ink2)", lineHeight: 1.7 }}>
-            在地图上点击一个格子，这里会说明「这一格为什么比区域均值热/凉」。
+            {tx("factorContributionExplanation")}
           </div>
         )}
       </ChartFrame>
@@ -42,7 +45,7 @@ export default function FactorBreakdown({ result, hour, selectedCell }: Props) {
     rows: [...rows.map((r) => [r.label, formatSigned(r.v, 2)]), ["绝对温度", `${formatNumber(result.temp[hour][cell], 1)}`]],
   };
   return (
-    <ChartFrame title={`因子贡献分解 · 格 #${cell} · ${formatHour(hour)}`}
+    <ChartFrame title={tx("factorContributionDecompositionCell", { v1: String(cell), v2: String(formatHour(hour)) })}
       subtitle="相对区域均值的温度贡献（°C）：右侧暖、左侧冷" table={table}
       footnote={`绝对温度 ${formatNumber(result.temp[hour][cell], 1)} °C = 区域均值 ${formatNumber(result.ta[hour], 1)} ${formatSigned(total, 2)}。各分量均已减去域内均值。`}>
       {(width) => {
@@ -54,7 +57,7 @@ export default function FactorBreakdown({ result, hour, selectedCell }: Props) {
         const H = M.t + rows.length * ROW_H + M.b;
         return (
           <div style={{ position: "relative" }}>
-            <svg width={W} height={H} role="img" aria-label="选中格各因子对温度异常的贡献" style={{ display: "block" }}>
+            <svg width={W} height={H} role="img" aria-label={tx("factorContributionToTemperatureAnomaly")} style={{ display: "block" }}>
               {[...ticks.filter((t) => t > 0).map((t) => -t), ...ticks].map((t) => (
                 <g key={t}>
                   <line x1={x(t)} x2={x(t)} y1={M.t} y2={M.t + rows.length * ROW_H} stroke={t === 0 ? "var(--ut-axis)" : "var(--ut-grid)"} />

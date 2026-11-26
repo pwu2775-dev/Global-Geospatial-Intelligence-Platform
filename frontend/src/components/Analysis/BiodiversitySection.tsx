@@ -7,6 +7,8 @@
  * 无坐标的记录标「无坐标」且点击不飞（**不回落 (0,0)**）。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { BIODIVERSITY_SECTION_TEXT } from "../../i18n/catalogs/biodiversitySectionUi";
 import { useState } from "react";
 import { Leaf } from "lucide-react";
 import {
@@ -34,6 +36,7 @@ function errText(e: unknown, fallback: string): string {
 }
 
 export default function BiodiversitySection() {
+  const tx = usePanelCatalog(BIODIVERSITY_SECTION_TEXT, "biodiversitySectionUi");
   const [name, setName] = useState("");
   const [match, setMatch] = useState<GbifSpeciesMatch | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -127,7 +130,7 @@ export default function BiodiversitySection() {
           国家
           <select aria-label="国家筛选" value={country} onChange={(e) => setCountry(e.target.value)}
             style={{ marginLeft: 4, fontSize: 10, padding: "2px 4px" }}>
-            <option value="">全部</option>
+            <option value="">{tx("all")}</option>
             {COUNTRIES.map(([v, label]) => <option key={v} value={v}>{label}（{v}）</option>)}
           </select>
         </label>
@@ -137,7 +140,7 @@ export default function BiodiversitySection() {
         </label>
         <button type="button" onClick={search} disabled={loading}
           style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-          {loading ? "检索中…" : "检索出现记录"}
+          {loading ? tx("searching") : "检索出现记录"}
         </button>
       </div>
 
@@ -170,7 +173,7 @@ export default function BiodiversitySection() {
                     </span>
                     <span style={{ flexShrink: 0, color: "var(--text-3)" }}>{o.country ?? "—"}</span>
                     <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9.5, color: "var(--text-2)" }}>
-                      {locatable ? `(${fmt(o.lat)}, ${fmt(o.lon)})` : "无坐标"}
+                      {locatable ? `(${fmt(o.lat)}, ${fmt(o.lon)})` : tx("noCoordinates")}
                     </span>
                   </button>
                   {isOpen && (

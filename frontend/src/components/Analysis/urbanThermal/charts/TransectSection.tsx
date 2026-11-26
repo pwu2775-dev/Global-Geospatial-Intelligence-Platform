@@ -1,5 +1,7 @@
 /** 剖面：上图沿程温度，下图水平风矢（沿剖面方向分量）与上升/下沉箭头。垂直结构为诊断推断。 */
 
+import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
+import { TRANSECT_SECTION_TEXT } from "../../../../i18n/catalogs/transectSectionUi";
 import { useMemo, useState } from "react";
 import { finiteExtent, formatHour, formatNumber, formatSigned, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
 import { sampleField, sampleTransect } from "../../../../utils/urbanThermal/transect";
@@ -37,6 +39,7 @@ function arrow(cx: number, cy: number, dx: number, dy: number): string {
 }
 
 export default function TransectSection({ result, grid, transect, hour }: Props) {
+  const tx = usePanelCatalog(TRANSECT_SECTION_TEXT, "transectSectionUi");
   const [hover, setHover] = useState<{ i: number; y: number } | null>(null);
 
   const sampled = useMemo(() => {
@@ -64,7 +67,7 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
   ];
 
   const empty = (msg: string) => (
-    <ChartFrame title="剖面" table={{ head: ["状态"], rows: [[msg]] }}>
+    <ChartFrame title={tx("profile")} table={{ head: ["状态"], rows: [[msg]] }}>
       {() => <div style={{ padding: "22px 8px", textAlign: "center", fontSize: 11, color: "var(--ut-ink2)", lineHeight: 1.7 }}>{msg}</div>}
     </ChartFrame>
   );
@@ -83,7 +86,7 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
   };
 
   return (
-    <ChartFrame title={`剖面 · ${formatHour(hour)}`} subtitle="悬停查看沿线各要素；剖面线在地图上可重画"
+    <ChartFrame title={tx("profileAlong", { v1: String(formatHour(hour)) })} subtitle="悬停查看沿线各要素；剖面线在地图上可重画"
       legend={legend} table={table}
       footnote="垂直结构为诊断推断，非探空实测。风矢为总风沿剖面方向的分量（向右 = 朝终点）；上下箭头为诊断上升/下沉速度。">
       {(width) => {
@@ -117,7 +120,7 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
         };
         return (
           <div style={{ position: "relative" }}>
-            <svg width={W} height={BOTTOM} role="img" aria-label="剖面沿程温度、风矢与上升下沉气流" style={{ display: "block", touchAction: "none" }}>
+            <svg width={W} height={BOTTOM} role="img" aria-label={tx("profileTemperatureWind")} style={{ display: "block", touchAction: "none" }}>
               {ticks.map((t) => (
                 <g key={t}>
                   <line x1={M.l} x2={W - M.r} y1={y(t)} y2={y(t)} stroke="var(--ut-grid)" />
@@ -129,8 +132,8 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
               <path d={d} fill="none" stroke="var(--ut-s1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
               {/* 下图：风矢与升降箭头 */}
-              <text x={4} y={windMid + 3} style={axisText}>风</text>
-              <text x={4} y={upMid + 3} style={axisText}>升降</text>
+              <text x={4} y={windMid + 3} style={axisText}>{tx("wind")}</text>
+              <text x={4} y={upMid + 3} style={axisText}>{tx("riseFall")}</text>
               <line x1={M.l} x2={W - M.r} y1={windMid} y2={windMid} stroke="var(--ut-grid)" />
               <line x1={M.l} x2={W - M.r} y1={upMid} y2={upMid} stroke="var(--ut-grid)" />
               {samples.map((s, i) => {
@@ -149,7 +152,7 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
               {xTicks.map((t) => (
                 <text key={t} x={x(t)} y={WIND_TOP + WIND_H + 12} textAnchor="middle" style={axisText}>{formatNumber(t, t % 1 ? 1 : 0)}</text>
               ))}
-              <text x={W - M.r} y={BOTTOM - 1} textAnchor="end" style={axisText}>距起点 km · 垂直结构为诊断推断，非探空实测</text>
+              <text x={W - M.r} y={BOTTOM - 1} textAnchor="end" style={axisText}>{tx("distanceFromStart")}</text>
 
               {hi && (
                 <line x1={x(hi.distKm)} x2={x(hi.distKm)} y1={TEMP_TOP} y2={WIND_TOP + WIND_H} stroke="var(--ut-ink2)" pointerEvents="none" />
@@ -162,10 +165,10 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
             </svg>
             {hover && hi && (
               <Tip x={x(hi.distKm)} y={hover.y} width={W}>
-                <div style={{ fontWeight: 700 }}>距起点 {formatNumber(hi.distKm, 2)} km</div>
-                <div>温度 {temp[hover.i] == null ? "—（域外）" : `${formatNumber(temp[hover.i])} °C`}</div>
-                <div>沿线风 {formatSigned(along[hover.i], 2)} m/s</div>
-                <div>{(up[hover.i] ?? 0) >= 0 ? "上升" : "下沉"} {formatNumber(Math.abs(up[hover.i] ?? 0), 1)} cm/s</div>
+                <div style={{ fontWeight: 700 }}>{tx("distanceFromStart2") + " "} {formatNumber(hi.distKm, 2)} km</div>
+                <div>{tx("temperature") + " "} {temp[hover.i] == null ? "—（域外）" : `${formatNumber(temp[hover.i])} °C`}</div>
+                <div>{tx("windAlongPath") + " "} {formatSigned(along[hover.i], 2)} m/s</div>
+                <div>{(up[hover.i] ?? 0) >= 0 ? tx("updraft") : tx("downdraft")} {formatNumber(Math.abs(up[hover.i] ?? 0), 1)} cm/s</div>
               </Tip>
             )}
           </div>

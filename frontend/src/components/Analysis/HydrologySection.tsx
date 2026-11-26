@@ -7,6 +7,8 @@
  * （0 是合法实测值）。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { HYDROLOGY_SECTION_TEXT } from "../../i18n/catalogs/hydrologySectionUi";
 import { useState } from "react";
 import { Droplets } from "lucide-react";
 import {
@@ -31,6 +33,7 @@ function errText(e: unknown, fallback: string): string {
 }
 
 export default function HydrologySection() {
+  const tx = usePanelCatalog(HYDROLOGY_SECTION_TEXT, "hydrologySectionUi");
   const [parameter, setParameter] = useState("00060");
   const [sitesInput, setSitesInput] = useState("");
   const [current, setCurrent] = useState<NwisCurrentResponse | null>(null);
@@ -90,7 +93,7 @@ export default function HydrologySection() {
         />
         <button type="button" onClick={queryCurrent} disabled={loading}
           style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-          {loading ? "查询中…" : "查询"}
+          {loading ? tx("querying") : "查询"}
         </button>
       </div>
 
@@ -108,7 +111,7 @@ export default function HydrologySection() {
             return (
               <div key={`${s.site ?? "s"}-${i}`}
                 onClick={() => { if (locatable) useMapStore.getState().flyTo(gl.lat as number, gl.lon as number, 9); }}
-                title={locatable ? "在地图上定位" : "无坐标"}
+                title={locatable ? tx("locateOnMap") : tx("noCoordinates")}
                 style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "5px 7px", fontSize: 10.5, borderBottom: "1px solid var(--border-2)", cursor: locatable ? "pointer" : "default" }}>
                 <span style={{ flex: 1, minWidth: 0, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {s.name ?? s.site ?? "—"}
@@ -136,12 +139,12 @@ export default function HydrologySection() {
             aria-label="水文分区码 HUC"
             value={huc}
             onChange={(e) => setHuc(e.target.value)}
-            placeholder="HUC，如 02070010"
+            placeholder={tx("messageHucSuchAs02070010")}
             style={{ flex: 1, minWidth: 0, fontSize: 10.5, padding: "4px 6px" }}
           />
           <button type="button" onClick={queryHuc} disabled={hucLoading}
             style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-            {hucLoading ? "查站点中…" : "查站点"}
+            {hucLoading ? tx("checkSite") : tx("checkSiteButton")}
           </button>
         </div>
 
@@ -150,15 +153,15 @@ export default function HydrologySection() {
         {hucData && !hucError && (
           <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border-2)", marginTop: 6 }}>
             {hucData.sites.length === 0 ? (
-              <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>该分区未查到站点。</div>
+              <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>{tx("noSiteFound")}</div>
             ) : hucData.sites.map((s, i) => (
               <button key={`${s.site_no}-${i}`} type="button" onClick={() => setSitesInput(s.site_no)}
-                title="点击填入查询框"
+                title={tx("clickToEnterQuery")}
                 style={{ display: "flex", gap: 8, alignItems: "baseline", width: "100%", textAlign: "left", padding: "5px 7px", font: "inherit", fontSize: 10.5, background: "transparent", border: "none", borderBottom: "1px solid var(--border-2)", cursor: "pointer", color: "var(--text-2)" }}>
                 <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{s.site_no}</span>
                 <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name ?? "—"}</span>
                 <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9.5, color: "var(--text-3)" }}>
-                  {s.lat !== null && s.lon !== null ? `(${fmt(s.lat)}, ${fmt(s.lon)})` : "无坐标"}
+                  {s.lat !== null && s.lon !== null ? `(${fmt(s.lat)}, ${fmt(s.lon)})` : tx("noCoordinates")}
                 </span>
               </button>
             ))}
@@ -167,7 +170,7 @@ export default function HydrologySection() {
       </div>
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        {current?.attribution || "USGS National Water Information System（NWIS）· 美国地质调查局"}
+        {current?.attribution || tx("messageUsgsNationalWaterInformationSystemNwis")}
       </div>
     </div>
   );

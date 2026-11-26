@@ -13,6 +13,8 @@
  *     内置城市清单，这里是可任意坐标检索的全球实测站点聚合。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { OPEN_AQSECTION_TEXT } from "../../i18n/catalogs/openAQSectionUi";
 import { useEffect, useState } from "react";
 import { Wind } from "lucide-react";
 import {
@@ -51,6 +53,7 @@ const rowBtnStyle: React.CSSProperties = {
 };
 
 export default function OpenAQSection() {
+  const tx = usePanelCatalog(OPEN_AQSECTION_TEXT, "openAQSectionUi");
   const map = useMap();
 
   const [parameters, setParameters] = useState<OpenaqParametersResponse | null>(null);
@@ -127,7 +130,7 @@ export default function OpenAQSection() {
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Wind size={12} strokeWidth={1.8} />空气质量（OpenAQ 全球实测）
+        <Wind size={12} strokeWidth={1.8} />{tx("airQualityOpenaq")}
       </div>
 
       <Hint text={"本项目已有「主要城市空气质量」图层（Open-Meteo Air Quality，内置城市清单）。本区块为 OpenAQ v3 全球实测站点聚合，可任意坐标/国家检索；需免费 OPENAQ_API_KEY，未配置时只显示说明不请求上游。"} />
@@ -139,34 +142,34 @@ export default function OpenAQSection() {
       {/* 检索控件 */}
       <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
         <input
-          aria-label="OpenAQ 纬度" value={lat} onChange={(e) => setLat(e.target.value)}
+          aria-label={tx("openaqLatitude")} value={lat} onChange={(e) => setLat(e.target.value)}
           placeholder="纬度" style={{ width: 70, fontSize: 10, padding: "3px 5px" }}
         />
         <input
-          aria-label="OpenAQ 经度" value={lon} onChange={(e) => setLon(e.target.value)}
+          aria-label={tx("openaqLongitude")} value={lon} onChange={(e) => setLon(e.target.value)}
           placeholder="经度" style={{ width: 70, fontSize: 10, padding: "3px 5px" }}
         />
         <button type="button" onClick={useMapCenter} style={{ fontSize: 9.5, padding: "3px 6px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}>
-          取地图中心
+          {tx("getMapCenter")}
         </button>
         <input
-          aria-label="OpenAQ 半径（米）" value={radius} onChange={(e) => setRadius(Number(e.target.value))}
-          placeholder="半径(米)" style={{ width: 78, fontSize: 10, padding: "3px 5px" }}
+          aria-label={tx("openaqRadius")} value={radius} onChange={(e) => setRadius(Number(e.target.value))}
+          placeholder={tx("radiusMeters")} style={{ width: 78, fontSize: 10, padding: "3px 5px" }}
         />
         <input
-          aria-label="OpenAQ ISO 国家码" value={iso} onChange={(e) => setIso(e.target.value)}
-          placeholder="或 ISO 国家码，如 CN" style={{ width: 132, fontSize: 10, padding: "3px 5px" }}
+          aria-label={tx("openaqIsoCountryCode")} value={iso} onChange={(e) => setIso(e.target.value)}
+          placeholder={tx("orIsoCountryCode")} style={{ width: 132, fontSize: 10, padding: "3px 5px" }}
         />
       </div>
       <div style={{ display: "flex", gap: 4, marginTop: 5, flexWrap: "wrap" }}>
         <select
-          aria-label="OpenAQ 污染物过滤"
+          aria-label={tx("openaqPollutantFilter")}
           value={paramId}
           onChange={(e) => setParamId(e.target.value)}
           disabled={!configured}
           style={{ flex: 1, minWidth: 140, fontSize: 10, padding: "3px 4px" }}
         >
-          <option value="">全部污染物</option>
+          <option value="">{tx("allPollutants")}</option>
           {paramOptions.map((p) => (
             <option key={p.id ?? p.name} value={p.id ?? ""}>
               {p.display_name ?? p.name ?? "—"}{p.units ? ` (${p.units})` : ""}
@@ -177,7 +180,7 @@ export default function OpenAQSection() {
           type="button" onClick={queryLocations} disabled={locationsLoading || !configured}
           style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}
         >
-          {locationsLoading ? "查询中…" : "查询站点"}
+          {locationsLoading ? tx("querying") : tx("querySite")}
         </button>
       </div>
 
@@ -187,9 +190,9 @@ export default function OpenAQSection() {
       {/* 站点列表 */}
       {locations && locations.enabled && (
         <>
-          <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>命中 {locations.count} 个站点。</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {locations.count} {" " + tx("messageSites")}</div>
           {locations.count === 0 && (
-            <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>该范围没有上报站点（是「确实没有」，与上游失败不同；不等同该处空气达标）。</div>
+            <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>{tx("noReportingSites")}</div>
           )}
           {locations.locations.length > 0 && (
             <div style={{ maxHeight: 240, overflowY: "auto", marginTop: 6, border: "1px solid var(--border-2)" }}>
@@ -211,17 +214,17 @@ export default function OpenAQSection() {
                       <span style={{ flex: 1, minWidth: 0, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {loc.name ?? "—"}{loc.country_code ? ` · ${loc.country_code}` : ""}
                       </span>
-                      {loc.is_mobile && <span style={{ flexShrink: 0, color: "var(--text-3)", fontSize: 8 }}>移动站</span>}
-                      {!locatable && <span style={{ flexShrink: 0, color: "var(--text-3)", fontSize: 9 }}>无坐标</span>}
+                      {loc.is_mobile && <span style={{ flexShrink: 0, color: "var(--text-3)", fontSize: 8 }}>{tx("mobileStation")}</span>}
+                      {!locatable && <span style={{ flexShrink: 0, color: "var(--text-3)", fontSize: 9 }}>{tx("noCoordinates")}</span>}
                     </button>
                     {isOpen && (
                       <div style={{ padding: "5px 8px 7px", background: "var(--bg-2)", borderBottom: "1px solid var(--border-2)", fontSize: 9.5, color: "var(--text-2)", lineHeight: 1.7 }}>
                         {latestError && <Hint text={latestError} />}
-                        {latestLoading && <div style={{ color: "var(--text-3)" }}>正在读取最新读数…</div>}
+                        {latestLoading && <div style={{ color: "var(--text-3)" }}>{tx("readingLatestReadings")}</div>}
                         {latest && !latest.enabled && <Hint text={latest.note} />}
                         {latest && latest.enabled && (
                           latest.count === 0
-                            ? <div>该站点暂无最新实测读数（是「确实没有」，与上游失败不同）。</div>
+                            ? <div>{tx("noLatestReadings")}</div>
                             : <LatestRows measurements={latest.measurements} />
                         )}
                       </div>
@@ -243,6 +246,7 @@ export default function OpenAQSection() {
 
 /** 最新读数列表：value 缺失显示 —，绝不写 0；不同污染物数值并列展示、不跨污染物比大小。 */
 function LatestRows({ measurements }: { measurements: OpenaqMeasurement[] }) {
+  const tx = usePanelCatalog(OPEN_AQSECTION_TEXT, "openAQSectionUi");
   return (
     <div>
       {measurements.map((m, i) => (
@@ -255,7 +259,7 @@ function LatestRows({ measurements }: { measurements: OpenaqMeasurement[] }) {
           </span>
         </div>
       ))}
-      <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 4 }}>不同污染物数值不可跨污染物比大小或换算 AQI。</div>
+      <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 4 }}>{tx("messageValuesOfDifferentPollutantsCannotBe")}</div>
     </div>
   );
 }

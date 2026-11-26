@@ -1,5 +1,7 @@
 /** 24 h 温度曲线：区域均值 / 最热格 / 最冷格 / 乡村基准 Ta（+ 选中格），昼夜底色带，悬停十字准线，点击写入小时。 */
 
+import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
+import { TEMPERATURE_CURVE_CHART_TEXT } from "../../../../i18n/catalogs/temperatureCurveChartUi";
 import { useMemo, useState } from "react";
 import { daylightSpans, finiteExtent, formatHour, formatNumber, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
 import { HOURS, type ThermalResult } from "../../../../utils/urbanThermal/types";
@@ -18,6 +20,7 @@ const H = 190;
 const M = { l: 40, r: 10, t: 8, b: 22 };
 
 export default function TemperatureCurveChart({ result, shortwave, hour, selectedCell, onHour }: Props) {
+  const tx = usePanelCatalog(TEMPERATURE_CURVE_CHART_TEXT, "temperatureCurveChartUi");
   const [hover, setHover] = useState<{ h: number; y: number } | null>(null);
 
   const series = useMemo(() => {
@@ -52,7 +55,7 @@ export default function TemperatureCurveChart({ result, shortwave, hour, selecte
   };
 
   return (
-    <ChartFrame title="24 小时温度曲线" subtitle="悬停查看各系列，点击图面设置地图时刻"
+    <ChartFrame title={tx("twentyFourHourTemperatureCurve")} subtitle="悬停查看各系列，点击图面设置地图时刻"
       legend={legend} table={table}
       footnote="灰底为夜间（由短波辐射推得），竖向虚线为地图当前时刻。区域均值与基准 Ta 在模型中同源（异常量逐小时零均值），两线重合属正常；最热/最冷格为单格极值。">
       {(width) => {
@@ -95,7 +98,7 @@ export default function TemperatureCurveChart({ result, shortwave, hour, selecte
         ];
         return (
           <div style={{ position: "relative" }}>
-            <svg width={W} height={H} role="img" aria-label="24 小时区域均值、最热格、最冷格与乡村基准温度曲线" style={{ display: "block", touchAction: "none" }}>
+            <svg width={W} height={H} role="img" aria-label={tx("twentyFourHourRegionalAverage")} style={{ display: "block", touchAction: "none" }}>
               {nightBands.map(([s, e], i) => (
                 <rect key={i} x={hx(s)} y={M.t} width={Math.max(0, hx(e) - hx(s))} height={H - M.t - M.b} fill="var(--ut-night)" />
               ))}
@@ -130,7 +133,7 @@ export default function TemperatureCurveChart({ result, shortwave, hour, selecte
             </svg>
             {hover && (
               <Tip x={x(hover.h)} y={hover.y} width={W}>
-                <div style={{ fontWeight: 700 }}>{formatHour(hover.h)}{hover.h === hour ? "（地图当前）" : ""}</div>
+                <div style={{ fontWeight: 700 }}>{formatHour(hover.h)}{hover.h === hour ? tx("mapCurrent") : ""}</div>
                 {drawn.map((s) => (
                   <div key={s.key} style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
                     <span style={{ color: "var(--ut-ink2)" }}>{s.label}</span>
