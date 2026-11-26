@@ -1524,12 +1524,12 @@ async def overpass(payload: dict = Body(...)):
     validation_error = _validate_overpass_query(q)
     if validation_error:
         return client_error(
-            {"type": "FeatureCollection", "features": [], "error": validation_error}
+            {"type": "FeatureCollection", "features": [], "error": validation_error, "error_code": "validation"}
         )
     try:
         elements, mirrors = await _fetch_overpass_multi(q)
     except Exception as exc:  # noqa: BLE001
-        return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}"})
+        return upstream_error({"type": "FeatureCollection", "features": [], "error": f"Overpass 失败: {exc}", "error_code": "upstream"})
 
     if not elements and not any(m["status"] == "ok" for m in mirrors):
         # 全部镜像均未返回任何元素：可能是空结果，也可能是全部失败/超时/过大。
@@ -1540,6 +1540,7 @@ async def overpass(payload: dict = Body(...)):
                 "type": "FeatureCollection", "features": [],
                 "meta": {"count": 0, "source": "Overpass API", "mirrors": mirrors},
                 "error": "Overpass 全部镜像不可用或无结果",
+                "error_code": "noMirrors",
             })
 
     fc = _overpass_to_geojson({"elements": elements}, limit=None)
