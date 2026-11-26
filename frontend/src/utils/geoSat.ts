@@ -2,7 +2,14 @@
  * 静止卫星云图（NASA GIBS）：目录、帧时刻序列、瓦片 URL。纯函数，便于测试。
  * 瓦片为网络墨卡托 WMTS（GoogleMapsCompatible），浏览器直连 GIBS，无需密钥。
  * 帧间隔 10 分钟；GIBS 相对实际拍摄约有 1 小时延迟，最新时刻由后端 /weather/geosat/latest 给出。
+ *
+ * 卫星/通道的展示名与说明属于用户可见文案，统一放在 i18n/catalogs/geoSatUi 的三语表里，
+ * 本文件只保留 id、瓦片图层名与缩放上限；渲染期用 satellitesFor(language) 取当前语言。
  */
+
+import { SAT_PRODUCT_TEXT, SAT_REGION_TEXT, SAT_TEXT } from "../i18n/catalogs/geoSatUi";
+import type { Trio } from "../i18n/catalog";
+import type { Language } from "../i18n/types";
 
 export type SatId = "goes-east" | "goes-west" | "himawari";
 export type ProductId = "geocolor" | "visible" | "cleanir" | "airmass";
@@ -13,39 +20,70 @@ const STEP_MS = STEP_MIN * 60_000;
 export interface SatProduct { id: ProductId; label: string; hint: string; layer: string; maxZoom: number }
 export interface Satellite { id: SatId; label: string; region: string; products: SatProduct[] }
 
-const p = (id: ProductId, label: string, hint: string, layer: string, maxZoom: number): SatProduct => ({ id, label, hint, layer, maxZoom });
+/** 与语言无关的结构：瓦片图层名与缩放上限。 */
+interface ProductShape { id: ProductId; layer: string; maxZoom: number }
+interface SatShape { id: SatId; products: ProductShape[] }
 
-export const SATELLITES: Satellite[] = [
+const pick = (row: Trio | undefined, language: Language): string => (!row ? "" : row[language] || row["zh-CN"]);
+
+const SAT_SHAPES: SatShape[] = [
   {
-    id: "goes-east", label: "GOES-East", region: "美洲东部与大西洋（约 75°W）",
+    id: "goes-east",
     products: [
-      p("geocolor", "真彩色", "日间真彩、夜间红外合成", "GOES-East_ABI_GeoColor", 7),
-      p("visible", "可见光", "红光波段 1 km，仅日间有图", "GOES-East_ABI_Band2_Red_Visible_1km", 7),
-      p("cleanir", "干净红外", "Band 13，云顶温度，昼夜皆可", "GOES-East_ABI_Band13_Clean_Infrared", 6),
-      p("airmass", "空气质量合成", "Air Mass RGB，气团/急流/气旋", "GOES-East_ABI_Air_Mass", 6),
+      { id: "geocolor", layer: "GOES-East_ABI_GeoColor", maxZoom: 7 },
+      { id: "visible", layer: "GOES-East_ABI_Band2_Red_Visible_1km", maxZoom: 7 },
+      { id: "cleanir", layer: "GOES-East_ABI_Band13_Clean_Infrared", maxZoom: 6 },
+      { id: "airmass", layer: "GOES-East_ABI_Air_Mass", maxZoom: 6 },
     ],
   },
   {
-    id: "goes-west", label: "GOES-West", region: "东太平洋与美洲西部（约 137°W）",
+    id: "goes-west",
     products: [
-      p("geocolor", "真彩色", "日间真彩、夜间红外合成", "GOES-West_ABI_GeoColor", 7),
-      p("visible", "可见光", "红光波段 1 km，仅日间有图", "GOES-West_ABI_Band2_Red_Visible_1km", 7),
-      p("cleanir", "干净红外", "Band 13，云顶温度，昼夜皆可", "GOES-West_ABI_Band13_Clean_Infrared", 6),
-      p("airmass", "空气质量合成", "Air Mass RGB，气团/急流/气旋", "GOES-West_ABI_Air_Mass", 6),
+      { id: "geocolor", layer: "GOES-West_ABI_GeoColor", maxZoom: 7 },
+      { id: "visible", layer: "GOES-West_ABI_Band2_Red_Visible_1km", maxZoom: 7 },
+      { id: "cleanir", layer: "GOES-West_ABI_Band13_Clean_Infrared", maxZoom: 6 },
+      { id: "airmass", layer: "GOES-West_ABI_Air_Mass", maxZoom: 6 },
     ],
   },
   {
-    id: "himawari", label: "Himawari-9（葵花）", region: "西太平洋、东亚与澳洲（约 140.7°E）",
+    id: "himawari",
     products: [
-      p("visible", "可见光", "红光波段 1 km，仅日间有图", "Himawari_AHI_Band3_Red_Visible_1km", 7),
-      p("cleanir", "干净红外", "Band 13，云顶温度，昼夜皆可", "Himawari_AHI_Band13_Clean_Infrared", 6),
-      p("airmass", "空气质量合成", "Air Mass RGB，气团/急流/气旋", "Himawari_AHI_Air_Mass", 6),
+      { id: "visible", layer: "Himawari_AHI_Band3_Red_Visible_1km", maxZoom: 7 },
+      { id: "cleanir", layer: "Himawari_AHI_Band13_Clean_Infrared", maxZoom: 6 },
+      { id: "airmass", layer: "Himawari_AHI_Air_Mass", maxZoom: 6 },
     ],
   },
 ];
 
-export const findSat = (id: SatId) => SATELLITES.find((s) => s.id === id)!;
-export const findProduct = (sat: SatId, prod: ProductId) => findSat(sat).products.find((x) => x.id === prod);
+const satText = SAT_TEXT as Record<string, Trio | undefined>;
+const regionText = SAT_REGION_TEXT as Record<string, Trio | undefined>;
+const productText = SAT_PRODUCT_TEXT as Record<string, { label: Trio; hint: Trio } | undefined>;
+
+/** 按语言展开卫星目录（默认 zh-CN，与既有显示一致）。 */
+export function satellitesFor(language: Language = "zh-CN"): Satellite[] {
+  return SAT_SHAPES.map((sat) => ({
+    id: sat.id,
+    label: pick(satText[sat.id], language),
+    region: pick(regionText[sat.id], language),
+    products: sat.products.map((product) => {
+      const text = productText[`${sat.id}.${product.id}`];
+      return {
+        id: product.id,
+        layer: product.layer,
+        maxZoom: product.maxZoom,
+        label: pick(text?.label, language),
+        hint: pick(text?.hint, language),
+      };
+    }),
+  }));
+}
+
+/** 卫星目录（zh-CN 基准）。 */
+export const SATELLITES: Satellite[] = satellitesFor("zh-CN");
+
+export const findSat = (id: SatId, language: Language = "zh-CN") => satellitesFor(language).find((s) => s.id === id)!;
+export const findProduct = (sat: SatId, prod: ProductId, language: Language = "zh-CN") =>
+  findSat(sat, language).products.find((x) => x.id === prod);
 
 /** 换卫星后若当前产品不存在（如 Himawari 没有真彩色）则退到第一个产品 */
 export const productOrDefault = (sat: SatId, prod: ProductId): ProductId => findProduct(sat, prod)?.id ?? findSat(sat).products[0].id;
