@@ -54,3 +54,26 @@ export function localizedBasemapNote(id: string, lang: Language, zhNote: string)
   if (lang === "zh-CN") return zhNote;
   return textOf(lang, BASEMAP_NOTES[id], "basemapNote", id, zhNote);
 }
+/** 来源按底图稳定 ID 解析；其余来源为语言无关的机构原名。 */
+const SOURCE_TRANSLATIONS: Record<string, { en: string; ja: string }> = {
+  openhistoricalmap: { en: "OpenHistoricalMap contributors", ja: "OpenHistoricalMap 貢献者" },
+  "esri-satellite": { en: "Esri and imagery contributors", ja: "Esri および画像提供者" },
+  "tianditu-satellite": { en: "Tianditu · National Geomatics Center of China", ja: "Tianditu · National Geomatics Center of China" },
+  "gsi-pale": { en: "Geospatial Information Authority of Japan", ja: "国土地理院" },
+  "gsi-photo": { en: "Geospatial Information Authority of Japan", ja: "国土地理院" },
+  "osm-standard": { en: "OpenStreetMap contributors", ja: "OpenStreetMap 貢献者" },
+};
+// These providers use the same official Latin-script name in all supported locales.
+const LANGUAGE_NEUTRAL_SOURCE_IDS = new Set([
+  "carto-dark", "carto-positron", "carto-voyager", "protomaps-dark", "protomaps-light",
+  "satellite-global-hd", "maptiler-satellite", "maptiler-terrain", "esri-terrain",
+  "eox-s2cloudless", "gibs-truecolor", "esri-wayback", "bing-satellite",
+  "carto-dark-raster", "carto-positron-raster", "carto-voyager-raster",
+]);
+export function hasBasemapSourceTranslation(id: string): boolean {
+  return id in SOURCE_TRANSLATIONS || LANGUAGE_NEUTRAL_SOURCE_IDS.has(id);
+}
+export function localizedBasemapSource(id: string, lang: Language, source: string): string {
+  if (lang === "zh-CN") return source;
+  return SOURCE_TRANSLATIONS[id]?.[lang] ?? source;
+}

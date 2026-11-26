@@ -6,9 +6,12 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { BANNER } from "../../i18n/catalogs/banner";
 import { useMap } from "./MapView";
 
 export default function LoadingIndicator() {
+  const text = useCatalog(BANNER, "banner");
   const map = useMap();
   const [pct, setPct] = useState(100);
   const [active, setActive] = useState(false);
@@ -85,7 +88,7 @@ export default function LoadingIndicator() {
       </svg>
       <div style={{ flex: 1 }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-          <span style={{ letterSpacing: "0.04em" }}>地景加载</span>
+          <span style={{ letterSpacing: "0.04em" }}>{text("terrainLoading")}</span>
           <span style={{ color: "var(--live)", fontWeight: 700 }}>{pct}%</span>
         </div>
         <div style={{ height: 2.5, background: "var(--control-track)", overflow: "hidden" }}>

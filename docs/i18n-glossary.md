@@ -148,7 +148,7 @@
 - `ADS-B`、`AIS`、`SIGMET`、`METAR`、`TLE`、`SGP4`、`NDVI`、`EEZ`、`ADIZ`、`FIR`
 - `C2`（僵尸网络命令控制）
 - `Skew-T`、`LOD1`
-- 第三方数据源名（OpenStreetMap、NASA GIBS、GDELT、KiwiSDR …）一律保留原名
+- 第三方数据源名（OpenStreetMap、NASA GIBS、GDELT、KiwiSDR、Tianditu、National Geomatics Center of China …）保留原名；国土地理院英文使用 Geospatial Information Authority of Japan。
 - 图层 id、状态码、API 端点：不翻译，界面翻译靠 id → 键映射
 
 ## 10. 维护约定

@@ -5,6 +5,7 @@ import type { Trio } from "../catalog";
 const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja });
 
 export const BANNER: Record<string, Trio> = {
+  terrainLoading: r("地景加载", "Loading terrain", "地形を読み込み中"),
   title: r("已同时开启 {{n}} 个图层", "{{n}} layers are on at once", "{{n}} 個のレイヤーを同時に表示中"),
   body: r(
     "图层过多可能在部分设备上造成严重卡顿或性能问题，建议按需开启图层。",

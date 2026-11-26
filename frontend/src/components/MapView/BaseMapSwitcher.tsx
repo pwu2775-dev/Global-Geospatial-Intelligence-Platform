@@ -14,7 +14,7 @@ const HAS_MAPTILER_KEY = hasAnyMaptilerKey();
 const BASEMAPS = basemapCatalog(HAS_MAPTILER_KEY);
 
 import { useI18n } from "../../i18n";
-import { localizedBasemapName, localizedBasemapNote } from "../../i18n/basemapNames";
+import { localizedBasemapName, localizedBasemapNote, localizedBasemapSource } from "../../i18n/basemapNames";
 /** Wayback 批次选择——发布批次列表 + 上一批/下一批步进，出现在"历史影像·Wayback"下方。 */
 function WaybackReleasePicker() {
   const { releases, loading, error } = useWaybackReleases();
@@ -187,7 +187,7 @@ export default function BaseMapSwitcher() {
                 </span>
               </div>
             )}
-            <a href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>{tBm("basemap.source", { source: bm.source })}</a>
+            <a href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>{tBm("basemap.source", { source: localizedBasemapSource(bm.id, language, bm.source) })}</a>
             {active && bm.id === "esri-wayback" && <WaybackReleasePicker />}
             {active && bm.id === OHM_BASEMAP_ID && <HistoricalYearControl />}
           </div>

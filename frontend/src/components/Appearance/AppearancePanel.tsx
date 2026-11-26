@@ -25,13 +25,14 @@ const hint: React.CSSProperties = { fontSize: 10, color: "var(--text-3)", lineHe
 
 /** 开关：无障碍语义（role=switch），颜色跟随强调色。 */
 function Switch({ label, desc, on, onChange }: { label: string; desc?: string; on: boolean; onChange: (v: boolean) => void }) {
+  const { t } = useI18n();
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 9 }}>
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 12, color: "var(--text-1)", fontWeight: 600 }}>{label}</div>
         {desc && <div style={hint}>{desc}</div>}
       </div>
-      <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} title={on ? "点击关闭" : "点击开启"} style={{
+      <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} title={on ? t("appearance.clickDisable") : t("appearance.clickEnable")} style={{
         flexShrink: 0, width: 36, height: 20, borderRadius: 10, cursor: "pointer", position: "relative",
         border: `1px solid ${on ? "var(--accent-hi)" : "var(--border-2)"}`,
         background: on ? "var(--accent-dim)" : "var(--bg-2)",
@@ -233,7 +234,7 @@ export default function AppearancePanel() {
         {ACCENT_PRESETS.map((p) => {
           const active = accent.toLowerCase() === p.c.toLowerCase();
           return (
-            <button key={p.c} role="radio" aria-checked={active} aria-label={p.name} onClick={() => setAccent(p.c)} title={t(`appearance.options.accent.${p.key}` as "appearance.options.accent.green")} style={{
+            <button key={p.c} role="radio" aria-checked={active} aria-label={t(`appearance.options.accent.${p.key}` as "appearance.options.accent.green")} onClick={() => setAccent(p.c)} title={t(`appearance.options.accent.${p.key}` as "appearance.options.accent.green")} style={{
               width: 26, height: 26, cursor: "pointer", borderRadius: "50%",
               background: p.c, border: `2px solid ${active ? "var(--text-1)" : "transparent"}`,
               boxShadow: active ? `0 0 0 2px ${p.c}` : "none",
