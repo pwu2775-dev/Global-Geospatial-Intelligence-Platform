@@ -1,0 +1,66 @@
+import type { Trio } from "../catalog";
+
+const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja });
+
+export const P6D_FLIGHT_TEXT: Record<string, Trio> = {
+  runwayElevationUnconfirmed: r("跑道高程未确认", "Runway elevation not confirmed", "滑走路の標高が確認されていません"),
+  pausedDefault: r("已暂停，点击继续恢复", "Paused — click Resume to continue", "一時停止しました。続行するには［続行］をクリックしてください"),
+  windowHiddenPaused: r("窗口隐藏，已暂停", "Window hidden — paused", "ウィンドウが非表示になったため一時停止しました"),
+  terrainSettingsChanged: r("地形设置已改变，请退出后重新开始", "Terrain settings changed — exit and start again", "地形設定が変更されました。終了してからやり直してください"),
+  loadingTerrain: r("正在补载前方地形，完成后自动继续…", "Loading terrain ahead — will resume automatically…", "前方の地形を読み込み中です。完了すると自動的に再開します…"),
+  terrainFetchFailed: r("地形获取失败，保持暂停；可重试或退出", "Terrain fetch failed — staying paused; retry or exit", "地形の取得に失敗しました。一時停止を維持します。再試行または終了してください"),
+  invalidFlightState: r("飞行状态无效：{{message}}；请安全重置", "Invalid flight state: {{message}} — reset safely", "飛行状態が無効です：{{message}}。安全にリセットしてください"),
+  unknownError: r("未知错误", "Unknown error", "不明なエラー"),
+  rangeLimit: r("达到本版飞行范围边界，请安全重置或退出", "Flight-range limit reached — reset safely or exit", "このバージョンの飛行範囲に達しました。安全にリセットするか終了してください"),
+  terrainUnconfirmedContinue: r("当前位置地形未确认，请继续以重新加载", "Terrain at current position not confirmed — resume to reload", "現在位置の地形が確認されていません。続行して再読み込みしてください"),
+  touchdownCollision: r("已触地，请安全重置", "Ground contact — reset safely", "接地しました。安全にリセットしてください"),
+  hudGround: r("地面滑跑 · A/D 或鼠标左右转向 · 按住 B 刹车", "Ground roll · A/D or mouse to steer · hold B to brake", "地上滑走 · A/D またはマウスで操舵 · B を押し続けるとブレーキ"),
+  hudTerrainWarning: r("地形接近警告 · 可继续操纵拉升或转向", "Terrain proximity warning · pull up or turn away", "地形接近警告 · 引き起こすか旋回してください"),
+  hudStall: r("低速 / 大迎角提示", "Low speed / high angle of attack", "低速・大迎角のお知らせ"),
+  hudAir: r("无风简化环境 · 空中飞行", "No-wind simplified environment · airborne", "風なしの簡略環境 · 空中飛行"),
+  incidentUnreset: r("接地或跑道事件尚未重置，请按 R 重新开始", "Landing/runway incident not reset — press R to restart", "接地または滑走路のイベントがリセットされていません。R キーで再開始してください"),
+  terrainUnconfirmedRetry: r("当前位置地形未确认，请重试加载", "Terrain at current position not confirmed — retry loading", "現在位置の地形が確認されていません。再読み込みしてください"),
+  terrainOrWindowChanged: r("地形或窗口状态已改变，请退出后重新开始", "Terrain or window state changed — exit and start again", "地形またはウィンドウの状態が変更されました。終了してからやり直してください"),
+  terrainUnverified: r("无法验证地形，保持暂停；可重试或退出", "Could not verify terrain — staying paused; retry or exit", "地形を確認できませんでした。一時停止を維持します。再試行または終了してください"),
+  preparing: r("确认起点与前方地形…", "Confirming start point and terrain ahead…", "出発点と前方の地形を確認しています…"),
+  runwayNeedsTrueScale: r("跑道验证需要 1× 地形", "Runway validation requires 1× terrain", "滑走路の検証には 1× 地形が必要です"),
+  runwayElevationMismatch: r("跑道源海拔与 DEM 差异或坡度过大", "Runway elevation differs from DEM, or slope is too steep", "滑走路の標高と DEM の差、または勾配が大きすぎます"),
+  runwayOutline: r("模拟飞行所选跑道参考轮廓", "Selected runway reference outline (flight simulation)", "模擬飛行で選択した滑走路の参考輪郭"),
+  startTooHigh: r("起点高于本版 18 km 高度上限，请退出降低离地高度或选择 1× 地形", "Start point exceeds this version's 18 km limit — exit and lower AGL or select 1× terrain", "出発点がこのバージョンの 18 km 上限を超えています。終了して対地高度を下げるか 1× 地形を選択してください"),
+  runwayReady: r("跑道就绪 · 继续后加油门滑跑，达到速度后抬头起飞", "Runway ready · resume, add throttle to roll, then rotate at speed", "滑走路の準備完了 · 続行してスロットルを増やし、速度が出たら離陸姿勢に"),
+  startReady: r("安全起点已就绪，点击继续开始飞行", "Safe start point ready — click Resume to fly", "安全な出発点の準備ができました。続行をクリックして飛行を開始してください"),
+  runwayPrepError: r("{{message}}，请改为空中出发或更换跑道", "{{message}} — start in the air instead or choose another runway", "{{message}}。空中から出発するか、別の滑走路を選択してください"),
+  startTerrainUnavailable: r("起点地形不可用；可重试安全重置或退出", "Start-point terrain unavailable — retry a safe reset or exit", "出発点の地形が利用できません。安全なリセットを再試行するか終了してください"),
+  rollUnlocked: r("横滚限位已解除 · 持续输入可完整滚转", "Roll limit released · sustained input allows a full roll", "横転制限が解除されました · 入力を続けると完全な横転が可能です"),
+  rollLimited: r("横滚限位已恢复 · 辅助扶平按原设置", "Roll limit restored · assisted leveling follows the original setting", "横転制限が復元されました · 補助による水平復元は元の設定に従います"),
+  gearGroundBlocked: r("地面阶段不能收起起落架", "Landing gear cannot be retracted on the ground", "地上では着陸装置を格納できません"),
+  windowBlurredPaused: r("窗口失焦，已暂停", "Window lost focus — paused", "ウィンドウのフォーカスが外れたため一時停止しました"),
+  runwayOverrun: r("偏出或冲出所选跑道，已暂停", "Veered off or overran the selected runway — paused", "選択した滑走路から逸脱またはオーバーランしました。一時停止しました"),
+  touchdownUnsafe: r("接地条件不满足（跑道/起落架/姿态/下降率），已暂停", "Touchdown conditions not met (runway/gear/attitude/descent rate) — paused", "接地条件を満たしていません（滑走路・着陸装置・姿勢・下降率）。一時停止しました"),
+  presetProp: r("轻型螺旋桨", "Light prop", "軽量プロペラ機"),
+  presetJet: r("高速喷气", "Fast jet", "高速ジェット機"),
+};
+
+export const P6D_SIM_FORMAT_TEXT: Record<string, Trio> = {
+  compassN: r("北", "N", "北"),
+  compassNE: r("东北", "NE", "北東"),
+  compassE: r("东", "E", "東"),
+  compassSE: r("东南", "SE", "南東"),
+  compassS: r("南", "S", "南"),
+  compassSW: r("西南", "SW", "南西"),
+  compassW: r("西", "W", "西"),
+  compassNW: r("西北", "NW", "北西"),
+  people100M: r("{{n}} 亿", "{{n}}M", "{{n}}億"),
+  people10K: r("{{n}} 万", "{{n}}K", "{{n}}万"),
+};
+
+export const P6D_COMPASS_IDS = [
+  "compassN",
+  "compassNE",
+  "compassE",
+  "compassSE",
+  "compassS",
+  "compassSW",
+  "compassW",
+  "compassNW",
+] as const;

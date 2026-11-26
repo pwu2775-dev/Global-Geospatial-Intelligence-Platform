@@ -36,6 +36,7 @@ import {
   TRANSPORT_PANEL_TEXT, TRANSPORT_METRIC_TEXT, CONTINENT_TEXT,
 } from "../../i18n/catalogs/transportPanelUi";
 import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
+import { countryName } from "../../i18n/catalogs/countryNames";
 
 const DOMAIN: ThematicDomain = "transport";
 
@@ -201,7 +202,7 @@ function TransportDashboard({view}: {view: Exclude<View, "transit">}) {
   };
   const euroRows = visibleCountries.map(c => {
     const row = euroMetric?.rows.find(r => r.geo === isoFor(c) && r.time === year);
-    return {code:c.code, name:c.name, flag:c.flag, value:row?.value ?? null, period:year, status:row ? "ok" : "missing"};
+    return {code:c.code, name:countryName(c.code, language) ?? c.name, flag:c.flag, value:row?.value ?? null, period:year, status:row ? "ok" : "missing"};
   });
   const data = series[indicator];
   const distribution = distributions[indicator];
@@ -221,12 +222,12 @@ function TransportDashboard({view}: {view: Exclude<View, "transit">}) {
     <p style={{color:"var(--text-3)",lineHeight:1.6}}>{tx("intro")}</p>
     <div style={{display:"flex",flexWrap:"wrap",gap:5,margin:"10px 0"}}>
       <select aria-label={tx("filterByContinent")} value={continent} style={control} onChange={e => {setContinent(e.target.value); setCountry("ALL");}}><option value="">{tx("globalAllContinents")}</option>{Object.keys(CONTINENT_TEXT).map(id => <option value={id} key={id}>{continentLabel(language, id)}</option>)}</select>
-      <select aria-label={tx("landTransportRegion")} value={country} style={control} onChange={e => setCountry(e.target.value)}><option value="ALL">{continent ? tx("continentOverview", {continent: continentLabel(language, continent)}) : tx("globalOverview")}</option>{visibleCountries.map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select>
+      <select aria-label={tx("landTransportRegion")} value={country} style={control} onChange={e => setCountry(e.target.value)}><option value="ALL">{continent ? tx("continentOverview", {continent: continentLabel(language, continent)}) : tx("globalOverview")}</option>{visibleCountries.map(c => <option value={c.code} key={c.code}>{countryName(c.code, language) ?? c.name}</option>)}</select>
       {global && <select aria-label={tx("reportYear")} value={year} style={control} onChange={e => setYear(e.target.value)}>{years.map(y => <option key={y}>{y}</option>)}</select>}
       <button style={control} onClick={() => setRefresh(v => v+1)}>{tx("refresh")}</button>
     </div>
     {continent && !countries.some(c => c.continents?.length) && <p role="status">{tx("continentUnavailable")}</p>}
-    <div style={{display:"flex",justifyContent:"space-between",color:"var(--text-2)",margin:"12px 0 6px"}}><strong>{global ? tx("coverageHeading", {name: continent ? continentLabel(language, continent) : tx("globalOverview")}) : (countries.find(c => c.code === country)?.name ?? country) + ` · ${tx("latestReport")}`}</strong><span>{global ? tx("yearSuffix", {y: year}) : tx("reportPeriodsDiffer")}</span></div>
+    <div style={{display:"flex",justifyContent:"space-between",color:"var(--text-2)",margin:"12px 0 6px"}}><strong>{global ? tx("coverageHeading", {name: continent ? continentLabel(language, continent) : tx("globalOverview")}) : (countries.find(c => c.code === country) ? (countryName(country, language) ?? country) : country) + ` · ${tx("latestReport")}`}</strong><span>{global ? tx("yearSuffix", {y: year}) : tx("reportPeriodsDiffer")}</span></div>
     <div className="production-dashboard" style={{padding:0}}><div className="production-metrics">{METRICS.filter(([id]) => WDI_GROUPS[view].includes(id)).map(([id, zhLabel]) => {
       const item = series[id], dist = distributions[id];
       const pending = global ? !(id in distributions) : !(id in series);

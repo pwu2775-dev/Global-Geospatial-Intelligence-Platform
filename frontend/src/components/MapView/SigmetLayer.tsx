@@ -22,7 +22,7 @@ import { styleReady } from "../../utils/styleReady";
 import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import {
-  HAZARD_COLORS, UNKNOWN_HAZARD_COLOR, hazardNameZh,
+  HAZARD_COLORS, UNKNOWN_HAZARD_COLOR, hazardName,
 } from "../../utils/aviationWeather";
 import { textOf, fill } from "../../i18n/catalog";
 import { currentLanguage } from "../../i18n/store";
@@ -103,7 +103,7 @@ export function sigmetPopup(p: Record<string, any>): string {
 
   return `
     <div class="ggip-popup-inner">
-      <div class="popup-title">${esc(hazardNameZh(p.hazard))} · ${esc(p.fir)}</div>
+      <div class="popup-title">${esc(hazardName(p.hazard))} · ${esc(p.fir)}</div>
       ${row(tx("sigmetRowHazard"), p.hazard != null ? String(p.hazard) : null)}
       ${row(tx("sigmetRowDescription"), p.qualifier != null ? String(p.qualifier) : null)}
       ${valid}

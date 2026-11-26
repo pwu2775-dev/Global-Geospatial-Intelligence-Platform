@@ -10,6 +10,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useMapStore } from "./mapStore";
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const defaultName = (n: number) => fill(textOf(currentLanguage(), P6D_MISC_TEXT.pinDefaultName, "p6dMisc", "pinDefaultName"), { n });
 
 export const PIN_LAYER_ID = "user-pins";
 
@@ -44,7 +49,7 @@ export const usePinStore = create<PinState>()(persist((set, get) => ({
     const pin: MapPin = {
       id: `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       lon, lat,
-      label: label?.trim() || `图钉 ${n}`,
+      label: label?.trim() || defaultName(n),
       createdAt: Date.now(),
     };
     set({ pins: [...get().pins, pin] });

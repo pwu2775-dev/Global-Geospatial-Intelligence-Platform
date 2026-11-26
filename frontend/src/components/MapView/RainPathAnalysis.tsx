@@ -153,7 +153,7 @@ export default function RainPathAnalysis() {
   const pctText = (v: number) => `${formatDecimal(v, language, 1)}%`;
   const flowText = (v: number) => `${formatNumber(v, language)} m³/s`;
 
-  const a = useMemo(() => (result ? analyzeRain(result.coords) : null), [result]);
+  const a = useMemo(() => (result ? analyzeRain(result.coords, language) : null), [result, language]);
   const waters = useMemo(() => mergeWaters([...(context?.rivers ?? []), ...(context?.waters ?? [])]), [context]);
   const admin = useMemo(() => (result && a && context ? adminKm(context.admin, result.coords, a.cumKm) : []), [result, a, context]);
   if (!panelOpen) return null;

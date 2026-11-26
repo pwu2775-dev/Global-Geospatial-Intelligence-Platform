@@ -7,6 +7,14 @@
 import { create } from "zustand";
 import apiClient from "../api/client";
 import type { AirQualityResponse, ClimateOverview, ClimateSeries, EmissionsTop } from "../utils/globalClimate/types";
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6D_MISC_TEXT[id], "p6dMisc", id);
+  return v ? fill(s, v) : s;
+};
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type ClimatePage = "overview" | "trends" | "atmosphere" | "typhoon" | "lightning";
@@ -22,9 +30,9 @@ export function errorDetail(e: unknown): string {
   let text = "";
   if (typeof d === "string") text = d;
   else if (d != null) { try { text = JSON.stringify(d); } catch { text = String(d); } }
-  if (text) return status ? `${text}（${status}）` : text;
-  if (status) return `请求失败（${status}）`;
-  return err?.message || "未知错误";
+  if (text) return status ? tx("climateDetailWithStatus", { text, status }) : text;
+  if (status) return tx("climateRequestFailedWithStatus", { status });
+  return err?.message || tx("climateUnknownError");
 }
 
 interface ClimateState {

@@ -3,6 +3,11 @@
  * 全部由真实序列现算，不含硬编码结论；无副作用，便于单测（见 analysis.test.ts）。
  */
 
+import { fill, textOf } from "../../i18n/catalog";
+import { P6D_ANALYSIS_FORMAT_TEXT } from "../../i18n/catalogs/p6dAnalysisFormat";
+import { currentLanguage } from "../../i18n/store";
+import type { Language } from "../../i18n/types";
+
 export interface TrendResult {
   /** 斜率：每「年」的变化量（x 为十进制年份） */
   slopePerYear: number;
@@ -191,15 +196,21 @@ export function summarizeToday(years: YearSeries[], baseFrom = 1991, baseTo = 20
   return null;
 }
 
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 /** 0 起的 day-of-year(闰年历 366 格) → "M 月 D 日" */
-export function dayLabel(dayIndex: number): string {
+export function dayLabel(dayIndex: number, lang: Language = currentLanguage()): string {
   const len = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const format = (m: number, d: number) =>
+    fill(textOf(lang, P6D_ANALYSIS_FORMAT_TEXT.climateDayLabel, "p6dAnalysisFormat", "climateDayLabel"), {
+      m, d, mon: MONTH_ABBR[m - 1],
+    });
   let d = Math.max(0, Math.round(dayIndex));
   for (let m = 0; m < 12; m++) {
-    if (d < len[m]) return `${m + 1} 月 ${d + 1} 日`;
+    if (d < len[m]) return format(m + 1, d + 1);
     d -= len[m];
   }
-  return "12 月 31 日";
+  return format(12, 31);
 }
 
 /** 占比（百分数）；总量非正或缺失 → null。 */

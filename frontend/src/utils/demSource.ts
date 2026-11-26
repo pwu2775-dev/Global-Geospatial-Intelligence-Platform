@@ -5,6 +5,12 @@
  * 探测用 HEAD（Cloudflare 公共端点，CORS 放开）；失败/限流一律当"没覆盖"且不缓存。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const label = (id: string) => textOf(currentLanguage(), P6D_MISC_TEXT[id], "p6dMisc", id);
+
 export const MAPTERHORN_TILES = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp";
 export const AWS_TILES = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
 export const PROBE_ZOOM = 14;
@@ -20,8 +26,8 @@ export interface DemSourceSpec {
 
 export function demSourceSpec(kind: DemKind): DemSourceSpec {
   return kind === "mapterhorn"
-    ? { kind, tiles: [MAPTERHORN_TILES], tileSize: 512, maxzoom: PROBE_ZOOM, attribution: "© Mapterhorn", label: "Mapterhorn（高精度）" }
-    : { kind, tiles: [AWS_TILES], tileSize: 256, maxzoom: 13, attribution: "© AWS Terrain Tiles", label: "AWS Terrarium（约 30 m）" };
+    ? { kind, tiles: [MAPTERHORN_TILES], tileSize: 512, maxzoom: PROBE_ZOOM, attribution: "© Mapterhorn", label: label("demMapterhornLabel") }
+    : { kind, tiles: [AWS_TILES], tileSize: 256, maxzoom: 13, attribution: "© AWS Terrain Tiles", label: label("demAwsLabel") };
 }
 
 export function tileOf(lon: number, lat: number, z: number): [number, number] {

@@ -3,6 +3,13 @@
  * 再按类型(kind)/来源(source)/检索词过滤。与渲染无关，便于单测。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const ID_UNNAMED_CAMERA = "未命名摄像头";
+export const unnamedCamera = () => textOf(currentLanguage(), P6D_MISC_TEXT.cameraUnnamed, "p6dMisc", "cameraUnnamed");
+
 export type CameraKind = "snapshot" | "live";
 
 export interface CameraFeature {
@@ -71,12 +78,13 @@ export function parseCctvFeatureCollection(fc: { features?: unknown[] } | null |
     if (!isFiniteNumber(lon) || !isFiniteNumber(lat)) continue;
     const p = f.properties ?? {};
     const kind: CameraKind = p.kind === "live" ? "live" : "snapshot";
-    const name = typeof p.name === "string" && p.name ? p.name : "未命名摄像头";
+    const rawName = typeof p.name === "string" && p.name ? p.name : ID_UNNAMED_CAMERA;
+    const name = rawName === ID_UNNAMED_CAMERA ? unnamedCamera() : rawName;
     const source = typeof p.source === "string" ? p.source : "";
     const city = typeof p.city === "string" ? p.city : "";
     out.push({
       // 后端若明确给了 cam_id 就以它为准，否则按内容派生（见 cameraIdFor）
-      id: typeof p.cam_id === "string" && p.cam_id ? p.cam_id : cameraIdFor(kind, source, name, lon, lat),
+      id: typeof p.cam_id === "string" && p.cam_id ? p.cam_id : cameraIdFor(kind, source, rawName, lon, lat),
       kind, name, city, lat, lon, source,
       country: typeof p.country === "string" ? p.country : undefined,
       feed_url: typeof p.feed_url === "string" ? p.feed_url : null,

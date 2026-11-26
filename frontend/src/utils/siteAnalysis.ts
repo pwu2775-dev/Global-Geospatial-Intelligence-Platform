@@ -1,9 +1,25 @@
 import { pointInRing } from './urbanThermal/polygonMask';
+import { textOf } from '../i18n/catalog';
+import { P6D_ANALYSIS_TEXT } from '../i18n/catalogs/p6dAnalysis';
+import { currentLanguage } from '../i18n/store';
+import type { Language } from '../i18n/types';
 export type SiteBBox = [number, number, number, number];
 export interface SiteCell { bbox: SiteBBox; elevation: number; slope: number; percent: number; aspect: number | null; delta: number; area: number; cut: number; fill: number }
 export interface SiteResult { cells: SiteCell[]; area: number; cut: number; fill: number; missing: number; excluded: number; dx: number; dy: number; baseline: number; bbox: SiteBBox }
 type Vertex = { x: number; y: number; z: number };
 const R = 6371000, rad = Math.PI / 180;
+
+const SITE_ERROR_KEY: Record<string, string> = {
+  '高程网格或范围无效': 'siteGridInvalid',
+  '请选择边长 100 米至 20 公里的场地，且不要跨越日期变更线': 'siteSizeInvalid',
+  '选区内没有有效高程单元': 'siteNoCells',
+  '高程数值超出可计算范围': 'siteOverflow',
+};
+
+export function siteErrorText(message: string, lang: Language = currentLanguage()): string {
+  const key = SITE_ERROR_KEY[message];
+  return key ? textOf(lang, P6D_ANALYSIS_TEXT[key], 'p6dAnalysis', key, message) : message;
+}
 /** Integrate a linear height field over the positive portion of a triangle. */
 function positiveVolume(vertices: Vertex[], area: number): number {
   const polygon: Vertex[] = [];

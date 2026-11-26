@@ -20,7 +20,7 @@ import { esc, safeUrl } from "../../utils/html";
 import { STATIC_LAYERS } from "../../utils/layerFreshness";
 import { showSharedPopup, getSharedPopupElement } from "../../utils/sharedPopup";
 import { useCameraViewerStore } from "../../store/cameraViewerStore";
-import { cameraIdFor } from "../../utils/cameraFilter";
+import { cameraIdFor, unnamedCamera } from "../../utils/cameraFilter";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { fill, textOf, useCatalog } from "../../i18n/catalog";
@@ -290,11 +290,12 @@ export const DEFS: FeatureDef[] = [
       if (!button) return;
       button.addEventListener("click", () => {
         const kind = p.kind === "live" ? "live" : "snapshot";
-        const name = typeof p.name === "string" && p.name ? p.name : UNNAMED_CAMERA;
+        const keyName = typeof p.name === "string" && p.name ? p.name : UNNAMED_CAMERA;
+        const name = keyName === UNNAMED_CAMERA ? unnamedCamera() : keyName;
         const source = typeof p.source === "string" ? p.source : "";
         useCameraViewerStore.getState().open({
           // 与 cameraFilter 派生规则一致：同一台相机在弹窗与面板里必须是同一个键
-          cam: cameraIdFor(kind, source, name, at[0], at[1]),
+          cam: cameraIdFor(kind, source, keyName, at[0], at[1]),
           kind, name, source,
           city: typeof p.city === "string" ? p.city : "",
           lat: at[1], lon: at[0],

@@ -6,6 +6,10 @@
 
 import { create } from "zustand";
 import apiClient from "../api/client";
+import { textOf } from "../i18n/catalog";
+import { P6D_SIM_STORE_TEXT } from "../i18n/catalogs/p6dSim";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
 import { computeThermal } from "../utils/urbanThermal/model";
 import { maskFromRing, validateAreaBBox } from "../utils/urbanThermal/polygonMask";
 import {
@@ -76,14 +80,17 @@ interface UrbanThermalState {
 
 let loadSeq = 0;
 
-function describeError(err: any): string {
+const st = (lang: Language, id: string): string =>
+  textOf(lang, P6D_SIM_STORE_TEXT[id], "p6dSim", id);
+
+function describeError(err: any, lang: Language = "zh-CN"): string {
   const status = err?.response?.status;
   const detail = err?.response?.data?.detail;
   if (typeof detail === "string" && detail) return detail;
-  if (status === 422) return "参数无效，请检查中心点、半径与日期。";
-  if (status === 503) return "关键数据源暂不可用（土地利用或气象），无法估算，未使用任何替代数据。";
-  if (err?.code === "ECONNABORTED") return "请求超时：外部数据源较慢，请稍后重试。";
-  return "请求失败，请稍后重试。";
+  if (status === 422) return st(lang, "thermalInvalidParams");
+  if (status === 503) return st(lang, "thermalSourcesUnavailable");
+  if (err?.code === "ECONNABORTED") return st(lang, "thermalTimeout");
+  return st(lang, "thermalRequestFailed");
 }
 
 export const useUrbanThermalStore = create<UrbanThermalState>((set, get) => ({
@@ -150,11 +157,11 @@ export const useUrbanThermalStore = create<UrbanThermalState>((set, get) => ({
     const { areaMode, drawnArea, center, radiusKm, date } = get();
     let params: Record<string, string | number>;
     if (areaMode === "circle") {
-      if (!center) { set({ status: "error", error: "请先在地图上选取分析中心点。" }); return; }
+      if (!center) { set({ status: "error", error: st(currentLanguage(), "thermalPickCenter") }); return; }
       params = { lat: center.lat, lon: center.lon, radius_km: radiusKm };
     } else {
-      if (!drawnArea) { set({ status: "error", error: "请先在地图上框选分析范围。" }); return; }
-      const check = validateAreaBBox(drawnArea.bbox);
+      if (!drawnArea) { set({ status: "error", error: st(currentLanguage(), "thermalDrawArea") }); return; }
+      const check = validateAreaBBox(drawnArea.bbox, currentLanguage());
       if (!check.ok) { set({ status: "error", error: check.reason }); return; }
       params = { bbox: drawnArea.bbox.join(",") };
     }
@@ -175,7 +182,7 @@ export const useUrbanThermalStore = create<UrbanThermalState>((set, get) => ({
       set({ inputs: data, result, status: "ready", selectedCell: null, transect: null });
     } catch (err: any) {
       if (seq !== loadSeq) return;
-      set({ status: "error", error: describeError(err), inputs: null, result: null });
+      set({ status: "error", error: describeError(err, currentLanguage()), inputs: null, result: null });
     }
   },
 

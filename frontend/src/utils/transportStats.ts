@@ -1,5 +1,14 @@
 /** 交通实时图层的统计聚合（港口在港船舶 / 荷兰公交车辆 / 芬兰列车）——纯函数。 */
 
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_SIM_FORMAT_TEXT } from "../i18n/catalogs/p6dSimFormat";
+import type { Language } from "../i18n/types";
+
+const tr = (lang: Language, id: string, values?: Record<string, string | number>): string => {
+  const s = textOf(lang, P6D_SIM_FORMAT_TEXT[id], "p6dSimFormat", id);
+  return values ? fill(s, values) : s;
+};
+
 export interface PortActivityRow {
   name: string;
   country: string;
@@ -21,13 +30,13 @@ export interface PortActivitySummary {
 
 /** [标签, 下界, 上界)：上界用 Infinity 表示不封顶 */
 const PORT_BUCKETS: [string, number, number][] = [
-  ["≥1000 艘", 1000, Infinity],
-  ["200–999", 200, 1000],
-  ["50–199", 50, 200],
-  ["<50 艘", 0, 50],
+  ["portBucket1000", 1000, Infinity],
+  ["portBucket200", 200, 1000],
+  ["portBucket50", 50, 200],
+  ["portBucketLow", 0, 50],
 ];
 
-export function summarizePorts(features: GeoJSON.Feature[]): PortActivitySummary | null {
+export function summarizePorts(features: GeoJSON.Feature[], lang: Language = "zh-CN"): PortActivitySummary | null {
   if (!features.length) return null;
   const rows: PortActivityRow[] = [];
   for (const f of features) {
@@ -51,8 +60,8 @@ export function summarizePorts(features: GeoJSON.Feature[]): PortActivitySummary
 
   const sorted = [...rows].sort((a, b) => b.vessels - a.vessels);
   const totalVessels = rows.reduce((s, r) => s + r.vessels, 0);
-  const buckets = PORT_BUCKETS.map(([label, min, max]) => ({
-    label,
+  const buckets = PORT_BUCKETS.map(([id, min, max]) => ({
+    label: tr(lang, id),
     count: rows.filter((r) => r.vessels >= min && r.vessels < max).length,
   }));
 
@@ -97,7 +106,7 @@ const TRAIN_BUCKETS: [string, number, number][] = [
   [">200", 200, Infinity],
 ];
 
-export function summarizeTrainSpeeds(features: GeoJSON.Feature[]): TrainSpeedSummary | null {
+export function summarizeTrainSpeeds(features: GeoJSON.Feature[], lang: Language = "zh-CN"): TrainSpeedSummary | null {
   const speeds: number[] = [];
   for (const f of features) {
     const speed = Number((f.properties || {}).speed);
@@ -109,7 +118,7 @@ export function summarizeTrainSpeeds(features: GeoJSON.Feature[]): TrainSpeedSum
     avgSpeed: speeds.reduce((s, v) => s + v, 0) / speeds.length,
     moving: speeds.filter((s) => s > 0).length,
     buckets: [
-      { label: "静止", count: speeds.filter((s) => s === 0).length },
+      { label: tr(lang, "trainStopped"), count: speeds.filter((s) => s === 0).length },
       ...TRAIN_BUCKETS.map(([label, min, max]) => ({
         label,
         count: speeds.filter((s) => s >= min && s < max).length,

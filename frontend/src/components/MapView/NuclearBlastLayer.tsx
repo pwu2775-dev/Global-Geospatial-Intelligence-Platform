@@ -14,6 +14,7 @@ import { useMap } from "./MapView";
 import { useSimulationStore } from "../../store/simulationStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { EFFECT_COLOR, buildEffectLabels, filterByEffects } from "../../utils/nuclearSim";
+import { useLanguageStore } from "../../i18n/store";
 
 const SRC = "ggip-nuke";
 const LABEL_SRC = "ggip-nuke-labels";
@@ -42,6 +43,7 @@ const isEffect = (kind: string) => ["==", ["get", "effect"], kind] as unknown as
 
 export default function NuclearBlastLayer() {
   const map = useMap();
+  const language = useLanguageStore((s) => s.language);
   const result = useSimulationStore((s) => s.result);
   const visibleEffects = useSimulationStore((s) => s.visibleEffects);
   const showEffectLabels = useSimulationStore((s) => s.showEffectLabels);
@@ -79,8 +81,8 @@ export default function NuclearBlastLayer() {
     const shown = filterByEffects(result, visibleEffects);
     src?.setData(shown);
     const labelSrc = map.getSource(LABEL_SRC) as maplibregl.GeoJSONSource | undefined;
-    labelSrc?.setData(buildEffectLabels(shown, showEffectLabels));
-  }, [map, result, visibleEffects, showEffectLabels, reconcile, remove]);
+    labelSrc?.setData(buildEffectLabels(shown, showEffectLabels, language));
+  }, [map, result, visibleEffects, showEffectLabels, reconcile, remove, language]);
 
   // 爆心取点：只在 pickMode 期间挂载，避免常驻一个吃掉普通点击的 handler
   useEffect(() => {

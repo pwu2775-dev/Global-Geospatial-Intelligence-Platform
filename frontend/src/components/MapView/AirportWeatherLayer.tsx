@@ -24,7 +24,7 @@ import { textOf, fill } from "../../i18n/catalog";
 import { currentLanguage } from "../../i18n/store";
 import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 import {
-  FLIGHT_CATEGORY_COLORS, normalizeCategory, categoryNameZh,
+  FLIGHT_CATEGORY_COLORS, normalizeCategory, categoryName,
 } from "../../utils/aviationWeather";
 
 const tx = (id: string, v?: Record<string, string | number>) => {
@@ -73,7 +73,7 @@ function row(label: string, val: string | null): string {
 export function awxPopup(p: Record<string, any>): string {
   const cat = normalizeCategory(p.flight_category);
   const catRow = cat
-    ? row(tx("awxRowCategory"), `${categoryNameZh(p.flight_category)}（${String(p.flight_category).toUpperCase()}）`)
+    ? row(tx("awxRowCategory"), `${categoryName(p.flight_category)}（${String(p.flight_category).toUpperCase()}）`)
     // 上游缺失时明说，不臆造类别
     : row(tx("awxRowCategory"), tx("awxCategoryMissing"));
 

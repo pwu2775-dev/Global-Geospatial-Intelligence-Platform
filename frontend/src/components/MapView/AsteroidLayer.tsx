@@ -14,7 +14,7 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { EFFECT_COLOR, buildEffectLabels } from "../../utils/nuclearSim";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
-import { currentLanguage } from "../../i18n/store";
+import { currentLanguage, useLanguageStore } from "../../i18n/store";
 import { fill, textOf } from "../../i18n/catalog";
 import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
 
@@ -94,6 +94,7 @@ function makeSilhouetteIcon(color: string, pts: [number, number][],
 
 export default function AsteroidLayer() {
   const map = useMap();
+  const language = useLanguageStore((s) => s.language);
   const result = useAsteroidStore((s) => s.result);
   const pickMode = useAsteroidStore((s) => s.pickMode);
   const setGroundZero = useAsteroidStore((s) => s.setGroundZero);
@@ -123,8 +124,8 @@ export default function AsteroidLayer() {
     const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
     src?.setData(result);
     const labelSrc = map.getSource(LABEL_SRC) as maplibregl.GeoJSONSource | undefined;
-    labelSrc?.setData(buildEffectLabels(result, true));
-  }, [map, result, reconcile, remove]);
+    labelSrc?.setData(buildEffectLabels(result, true, language));
+  }, [map, result, reconcile, remove, language]);
 
   useEffect(() => {
     if (!map || !pickMode) return;

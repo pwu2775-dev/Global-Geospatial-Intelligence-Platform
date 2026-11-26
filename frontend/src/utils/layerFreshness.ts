@@ -18,6 +18,11 @@
  * 参考/底图性质的数据，没有人会预期"国界实时更新"，不存在误判风险。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 /** 硬编码在后端、无任何刷新机制的静态设施清单类图层。 */
 export const STATIC_LAYERS: ReadonlySet<string> = new Set([
   "energy-wind", "energy-solar", "energy-thermal",
@@ -43,3 +48,7 @@ export function freshnessOf(layerId: string): Freshness {
 export const STATIC_POPUP_NOTE =
   '<div style="font-size:9px;color:var(--elevated);border:1px solid var(--elevated);' +
   'padding:2px 5px;margin-top:4px;display:inline-block">静态资料 · 非实时位置</div>';
+
+export function staticPopupNote(lang: Language = currentLanguage()): string {
+  return textOf(lang, P6D_ANALYSIS_TEXT.staticPopupNote, "p6dAnalysis", "staticPopupNote");
+}

@@ -3,6 +3,11 @@
  * 位置由 terminatorBands.subsolarPoint 给出（与晨昏线图层同一套天文计算，精度约 0.1°）。
  */
 
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 import { subsolarPoint } from "./terminatorBands";
 
 export const TROPIC_DEG = 23.4366;   // 回归线纬度（黄赤交角，随年代极缓变化）
@@ -16,13 +21,19 @@ export interface SubsolarInfo {
   hemisphere: string;
 }
 
-export function subsolarInfo(now: number): SubsolarInfo {
+export function subsolarInfo(now: number, lang: Language = currentLanguage()): SubsolarInfo {
   const { lat, lon } = subsolarPoint(now);
   const north = TROPIC_DEG - lat, south = lat + TROPIC_DEG;
+  const tx = (id: string, values?: Record<string, string | number>): string => {
+    const raw = textOf(lang, P6D_ANALYSIS_TEXT[id], "p6dAnalysis", id);
+    return values ? fill(raw, values) : raw;
+  };
   const tropic = lat >= 0
-    ? `距北回归线 ${north.toFixed(2)}°（约 ${Math.round(north * 111)} km）`
-    : `距南回归线 ${south.toFixed(2)}°（约 ${Math.round(south * 111)} km）`;
-  const hemisphere = Math.abs(lat) < 0.5 ? "接近赤道（春/秋分前后）" : lat > 0 ? "北半球（热带北部）" : "南半球（热带南部）";
+    ? tx("subsolarTropicNorth", { deg: north.toFixed(2), km: Math.round(north * 111) })
+    : tx("subsolarTropicSouth", { deg: south.toFixed(2), km: Math.round(south * 111) });
+  const hemisphere = Math.abs(lat) < 0.5
+    ? tx("subsolarHemiEquator")
+    : lat > 0 ? tx("subsolarHemiNorth") : tx("subsolarHemiSouth");
   return { lat, lon, declination: lat, tropic, hemisphere };
 }
 

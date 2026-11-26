@@ -11,6 +11,8 @@
  * - 所有函数均为纯函数，对任何输入都不抛异常。
  */
 
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_FORMAT_TEXT } from "../i18n/catalogs/p6dAnalysisFormat";
 import { currentLanguage } from "../i18n/store";
 import type { Language } from "../i18n/types";
 
@@ -210,25 +212,15 @@ export function ageText(
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  if (lang === "en") {
-    if (seconds < 10) return "Just now";
-    if (seconds < 60) return `${seconds} sec ago`;
-    if (minutes < 60) return `${minutes} min ago`;
-    if (hours < 24) return `${hours} hr ago`;
-    return days === 1 ? "1 day ago" : `${days} days ago`;
-  }
-  if (lang === "ja") {
-    if (seconds < 10) return "たった今";
-    if (seconds < 60) return `${seconds} 秒前`;
-    if (minutes < 60) return `${minutes} 分前`;
-    if (hours < 24) return `${hours} 時間前`;
-    return `${days} 日前`;
-  }
-  if (seconds < 10) return "刚刚";
-  if (seconds < 60) return `${seconds} 秒前`;
-  if (minutes < 60) return `${minutes} 分钟前`;
-  if (hours < 24) return `${hours} 小时前`;
-  return `${days} 天前`;
+  const tx = (id: string, values?: Record<string, string | number>): string => {
+    const raw = textOf(lang, P6D_ANALYSIS_FORMAT_TEXT[id], "p6dAnalysisFormat", id);
+    return values ? fill(raw, values) : raw;
+  };
+  if (seconds < 10) return tx("ageJustNow");
+  if (seconds < 60) return tx("ageSeconds", { n: seconds });
+  if (minutes < 60) return tx("ageMinutes", { n: minutes });
+  if (hours < 24) return tx("ageHours", { n: hours });
+  return tx(days === 1 ? "ageDaysOne" : "ageDaysOther", { n: days });
 }
 
 /** 数据新鲜度分档。 */

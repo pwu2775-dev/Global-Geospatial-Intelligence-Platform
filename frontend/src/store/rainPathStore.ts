@@ -6,6 +6,10 @@
  */
 
 import { create } from "zustand";
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
 import apiClient from "../api/client";
 import { useMapStore } from "./mapStore";
 
@@ -47,10 +51,21 @@ export const STAGE_LABELS: { key: RainStage; label: string }[] = [
   { key: "dem", label: "取高程" }, { key: "trace", label: "追踪流路" }, { key: "rivers", label: "河流湖库" }, { key: "admin", label: "行政区" },
 ];
 
-const EMPTY_PROGRESS: RainProgress = {
-  stage: "dem", steps: 0, tiles: 0, km: 0, elev: null, startElev: null,
-  waterDone: false, adminDone: 0, adminTotal: 0, traceDone: false, text: "获取 DEM 高程瓦片", frac: null,
+const STAGE_KEY: Record<RainStage, string> = {
+  dem: "rainStageDem", trace: "rainStageTrace", rivers: "rainStageRivers", admin: "rainStageAdmin", done: "rainProgressDone",
 };
+
+const tx = (id: string, lang: Language = currentLanguage()): string =>
+  textOf(lang, P6D_ANALYSIS_TEXT[id], "p6dAnalysis", id);
+
+export function stageLabel(stage: RainStage, lang: Language = currentLanguage()): string {
+  return tx(STAGE_KEY[stage], lang);
+}
+
+const emptyProgress = (lang: Language = currentLanguage()): RainProgress => ({
+  stage: "dem", steps: 0, tiles: 0, km: 0, elev: null, startElev: null,
+  waterDone: false, adminDone: 0, adminTotal: 0, traceDone: false, text: tx("rainProgressDem", lang), frac: null,
+});
 
 /** 估算总进度 0–100：追踪阶段按"已下降高程/总应下降高程"（终点≈海平面）估算，后两阶段按完成度。 */
 export function progressPct(p: RainProgress): number {
@@ -124,7 +139,7 @@ export const useRainPathStore = create<State>((set, get) => ({
     controller = new AbortController();
     const seq = get().seq + 1;
     set({ seq, origin: { lon, lat }, loading: true, ctxLoading: false, error: null, result: null, partial: null, context: null,
-      progress: { ...EMPTY_PROGRESS }, panelOpen: true, hover: null });
+      progress: emptyProgress(), panelOpen: true, hover: null });
     const ms = useMapStore.getState();
     if (!ms.activeLayerIds.has(RAINPATH_LAYER_ID)) ms.toggleLayer(RAINPATH_LAYER_ID);
     const alive = () => get().seq === seq;
@@ -140,31 +155,31 @@ export const useRainPathStore = create<State>((set, get) => ({
           const stage = e.stage as RainStage;
           if (stage === "trace") {
             patch({ stage: "trace", steps: e.steps as number, tiles: e.tiles as number, km: e.km as number,
-              elev: (e.elev as number | null) ?? null, startElev: e.start_elev as number, frac: (e.frac as number | undefined) ?? null, text: (e.text as string) ?? "沿地形追踪雨滴" });
+              elev: (e.elev as number | null) ?? null, startElev: e.start_elev as number, frac: (e.frac as number | undefined) ?? null, text: (e.text as string) ?? tx("rainProgressTrace") });
             if (Array.isArray(e.coords)) set({ partial: e.coords as [number, number, number][] });
           } else if (stage === "rivers") {
-            if (e.done) patch({ waterDone: true }); else patch({ stage: "rivers", text: (e.text as string) ?? "查询河流湖库" });
+            if (e.done) patch({ waterDone: true }); else patch({ stage: "rivers", text: (e.text as string) ?? tx("rainProgressRivers") });
           } else if (stage === "admin") {
             patch({ adminDone: (e.done_n as number) ?? 0, adminTotal: (e.total as number) ?? 0,
-              ...(e.done ? {} : { stage: "admin" as RainStage, text: (e.text as string) ?? "反查行政区" }) });
-          } else if (stage === "dem") patch({ stage: "dem", text: (e.text as string) ?? "获取 DEM 高程瓦片" });
+              ...(e.done ? {} : { stage: "admin" as RainStage, text: (e.text as string) ?? tx("rainProgressAdmin") }) });
+          } else if (stage === "dem") patch({ stage: "dem", text: (e.text as string) ?? tx("rainProgressDem") });
         } else if (type === "result") {
           const { type: _t, ...rest } = e; void _t;
           set({ result: rest as unknown as RainPathResult, partial: null, loading: false, ctxLoading: true });
-          patch({ traceDone: true, stage: "rivers", text: "查询沿途河流与湖库" });
+          patch({ traceDone: true, stage: "rivers", text: tx("rainProgressRiversFinal") });
         } else if (type === "context") {
           const { type: _t, ...rest } = e; void _t;
           set({ context: rest as unknown as RainContext, ctxLoading: false });
-          patch({ stage: "done", waterDone: true, text: "完成" });
+          patch({ stage: "done", waterDone: true, text: tx("rainProgressDone") });
         } else if (type === "error") {
-          set({ error: (e.error as string) ?? "追踪失败", loading: false, ctxLoading: false, progress: null, partial: null });
+          set({ error: (e.error as string) ?? tx("rainErrorTraceFailed"), loading: false, ctxLoading: false, progress: null, partial: null });
         }
       });
-      if (alive() && get().loading) set({ loading: false, error: get().error ?? "连接中断，未收到结果", progress: null });
-      if (alive() && get().ctxLoading) set({ ctxLoading: false, context: { rivers: [], admin: [], notes: ["沿途水体/行政区未返回（连接中断）"] } });
+      if (alive() && get().loading) set({ loading: false, error: get().error ?? tx("rainErrorDisconnected"), progress: null });
+      if (alive() && get().ctxLoading) set({ ctxLoading: false, context: { rivers: [], admin: [], notes: [tx("rainContextMissing")] } });
     } catch (e) {
       if ((e as { name?: string }).name === "AbortError" || !alive()) return;
-      set({ loading: false, ctxLoading: false, progress: null, partial: null, error: (e as Error).message || "请求失败" });
+      set({ loading: false, ctxLoading: false, progress: null, partial: null, error: (e as Error).message || tx("rainErrorRequestFailed") });
     }
   },
   clear: () => {

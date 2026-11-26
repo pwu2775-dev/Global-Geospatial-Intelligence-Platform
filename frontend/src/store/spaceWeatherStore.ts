@@ -7,6 +7,9 @@
 
 import { create } from "zustand";
 import apiClient from "../api/client";
+import { textOf } from "../i18n/catalog";
+import { P6D_SIM_STORE_TEXT } from "../i18n/catalogs/p6dSim";
+import { currentLanguage } from "../i18n/store";
 
 export type HelioKind = "CME" | "FLR" | "SEP" | "IPS";
 
@@ -52,6 +55,9 @@ export const windowOf = (ms: number) => Math.floor(ms / WINDOW_MS);
 
 const emptyWin = (): Win => ({ status: "loading", events: [], chains: [], conditions: [], error: null, condError: null });
 
+const st = (id: string): string =>
+  textOf(currentLanguage(), P6D_SIM_STORE_TEXT[id], "p6dSim", id);
+
 export const useSpaceWeatherStore = create<State>((set, get) => ({
   windows: {}, scales: null, scalesError: null, earthImpact: null,
 
@@ -74,9 +80,9 @@ export const useSpaceWeatherStore = create<State>((set, get) => ({
         set((s) => {
           const w: Win = { ...(s.windows[k] ?? emptyWin()), at: Date.now() };
           if (e.status === "fulfilled") { w.events = e.value.data.events ?? []; w.chains = e.value.data.chains ?? []; w.status = "ready"; w.error = null; }
-          else { w.status = "error"; w.error = (e.reason as any)?.response?.data?.error ?? "DONKI 暂不可用；不代表这段时间没有事件"; }
-          if (c.status === "fulfilled") { w.conditions = c.value.data.rows ?? []; w.condError = null; }
-          else w.condError = "未取到实测太阳风，螺旋线用 400 km/s 典型值";
+            else { w.status = "error"; w.error = (e.reason as any)?.response?.data?.error ?? st("swDonkiUnavailable"); }
+            if (c.status === "fulfilled") { w.conditions = c.value.data.rows ?? []; w.condError = null; }
+            else w.condError = st("swSolarWindFallback");
           return { windows: { ...s.windows, [k]: w } };
         });
       });
@@ -88,7 +94,7 @@ export const useSpaceWeatherStore = create<State>((set, get) => ({
       const r = await apiClient.get("/space/solar-system/heliosphere/scales");
       set({ scales: r.data, scalesError: null });
     } catch {
-      set({ scalesError: "NOAA 空间天气等级暂不可用" });
+      set({ scalesError: st("swScalesUnavailable") });
     }
   },
 

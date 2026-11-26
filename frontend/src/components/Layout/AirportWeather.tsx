@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { useCatalog } from "../../i18n/catalog";
 import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import { fetchAirportTaf, fetchAirportWeather, type MetarStation } from "../../api/aviation";
-import { categoryColor, categoryNameZh, normalizeCategory } from "../../utils/aviationWeather";
+import { categoryColor, categoryName, normalizeCategory } from "../../utils/aviationWeather";
 
 // 与 DetailPanel 内的通用行同款样式（该文件未导出这两个小组件，这里按同一样式复刻）
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -111,7 +111,7 @@ export default function AirportWeather({ icao }: { icao: string }) {
                 }}>
                   {cat}
                 </span>
-                <span style={{ fontSize: 11, color: "var(--text-2)" }}>{categoryNameZh(cat)}</span>
+                <span style={{ fontSize: 11, color: "var(--text-2)" }}>{categoryName(cat)}</span>
               </>
             ) : (
               // 上游没给类别就不猜：不按能见度/云底自行推算，也不当成 VFR

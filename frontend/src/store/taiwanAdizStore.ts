@@ -8,6 +8,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import apiClient from "../api/client";
+import { textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const tx = (id: string) => textOf(currentLanguage(), P6D_MISC_TEXT[id], "p6dMisc", id);
 
 export const ADIZ_LAYER_ID = "osint-taiwan-adiz";
 export const MAX_SPAN_DAYS = 366;
@@ -68,7 +73,7 @@ export const useTaiwanAdizStore = create<State>()(persist((set, get) => ({
       const day = start && meta.min_date && start >= meta.min_date && start <= meta.max_date ? start : meta.max_date;
       set({ meta, start: day, end: get().mode === "day" ? day : get().end ?? day, error: null });
     } catch (e: any) {
-      set({ error: e?.response?.data?.error ?? "数据源暂不可用" });
+      set({ error: e?.response?.data?.error ?? tx("adizSourceUnavailable") });
     }
   },
 
@@ -86,7 +91,7 @@ export const useTaiwanAdizStore = create<State>()(persist((set, get) => ({
       const r = await apiClient.get("/osint/taiwan-adiz/activity", { params: { start, end: mode === "day" ? start : end ?? start } });
       if (id === seq) set({ activity: r.data, loading: false });
     } catch (e: any) {
-      if (id === seq) set({ loading: false, error: e?.response?.data?.error ?? "活动数据加载失败" });
+      if (id === seq) set({ loading: false, error: e?.response?.data?.error ?? tx("adizActivityLoadFailed") });
     }
   },
 

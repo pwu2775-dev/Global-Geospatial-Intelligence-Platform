@@ -20,7 +20,7 @@ import { useEffect, useState } from "react";
 import { Leaf, MapPinned, Waves, Users } from "lucide-react";
 import { type BioSubTab } from "./BioTabs";
 import { fetchBioStats, type BioStatsResponse } from "../../api/bio";
-import { BIO_TAXON_PRESETS, useBioStore } from "../../store/bioStore";
+import { BIO_TAXON_PRESETS, bioTaxonName, useBioStore } from "../../store/bioStore";
 import { useMapStore } from "../../store/mapStore";
 import { fill, textOf, useCatalog } from "../../i18n/catalog";
 import { currentLanguage } from "../../i18n/store";
@@ -201,7 +201,7 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
               border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)",
             }}
           >
-            {p.label}
+            {bioTaxonName(p, currentLanguage())}
           </button>
         ))}
       </div>

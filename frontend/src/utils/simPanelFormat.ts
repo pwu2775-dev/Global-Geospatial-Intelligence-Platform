@@ -10,6 +10,8 @@
  * 「12K 万人」这种混排，日文沿用 万 / 億（与中文同为四位分级，不需要换算）。
  */
 
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_COMPASS_IDS, P6D_SIM_FORMAT_TEXT } from "../i18n/catalogs/p6dFlight";
 import { formatDecimal, formatNumber } from "../i18n/format";
 import type { Language } from "../i18n/types";
 
@@ -31,29 +33,17 @@ export function fmtPeople(n: number, lang: Language): string {
     if (v < 1000) return formatNumber(v, lang);
     return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v);
   }
-  // 日文习惯不留空格（1.2万人），中文留（1.2 万）
-  const gap = lang === "ja" ? "" : " ";
-  if (v >= 1e8) return `${formatDecimal(v / 1e8, lang, 2)}${gap}${lang === "ja" ? "億" : "亿"}`;
-  if (v >= 1e4) return `${formatDecimal(v / 1e4, lang, v >= 1e6 ? 0 : 1)}${gap}万`;
+  const people100M = textOf(lang, P6D_SIM_FORMAT_TEXT.people100M, "p6dFlight", "people100M");
+  const people10K = textOf(lang, P6D_SIM_FORMAT_TEXT.people10K, "p6dFlight", "people10K");
+  if (v >= 1e8) return fill(people100M, { n: formatDecimal(v / 1e8, lang, 2) });
+  if (v >= 1e4) return fill(people10K, { n: formatDecimal(v / 1e4, lang, v >= 1e6 ? 0 : 1) });
   return formatNumber(v, lang);
 }
-
-/** 八方位：顺序 N→NE→E→…；中文、英文缩写、日文汉字各一列。 */
-const COMPASS: readonly (readonly [string, string, string])[] = [
-  ["北", "N", "北"],
-  ["东北", "NE", "北東"],
-  ["东", "E", "東"],
-  ["东南", "SE", "南東"],
-  ["南", "S", "南"],
-  ["西南", "SW", "南西"],
-  ["西", "W", "西"],
-  ["西北", "NW", "北西"],
-];
 
 /** 方位角 → 当前语言的八方位名（不用中文八方位再二次匹配）。 */
 export function fmtCompass(deg: number, lang: Language): string {
   if (!Number.isFinite(deg)) return "—";
   const index = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
-  const row = COMPASS[index];
-  return lang === "zh-CN" ? row[0] : lang === "en" ? row[1] : row[2];
+  const id = P6D_COMPASS_IDS[index];
+  return textOf(lang, P6D_SIM_FORMAT_TEXT[id], "p6dFlight", id);
 }

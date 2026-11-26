@@ -11,6 +11,10 @@
  */
 
 import { create } from "zustand";
+import { textOf } from "../i18n/catalog";
+import { P6D_BIO_TEXT } from "../i18n/catalogs/p6dBio";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
 
 export interface BioTaxonRef {
   /** GBIF 分类单元 key；0 是合法值。 */
@@ -43,6 +47,15 @@ export const BIO_TAXON_PRESETS: BioTaxonPreset[] = [
   { key: 2373932, scientific: "Thunnus", label: "金枪鱼属" },
   { key: 2442225, scientific: "Chelonia mydas", label: "绿海龟" },
 ];
+
+export function bioTaxonName(preset: BioTaxonPreset, language: Language = currentLanguage()): string {
+  const id = String(preset.key);
+  return textOf(language, P6D_BIO_TEXT[id], "p6dBio", id, preset.label);
+}
+
+export function localizedBioTaxonPresets(language: Language = currentLanguage()): BioTaxonPreset[] {
+  return BIO_TAXON_PRESETS.map((preset) => ({ ...preset, label: bioTaxonName(preset, language) }));
+}
 
 interface BioState {
   selectedTaxon: BioTaxonRef | null;

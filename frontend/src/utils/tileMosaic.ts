@@ -8,7 +8,17 @@
  * 保证导出图像严格对应用户框选的范围。
  */
 
+import { fill, textOf } from "../i18n/catalog";
+import { currentLanguage } from "../i18n/store";
+import { P6D_MOSAIC_TEXT } from "../i18n/catalogs/p6dMosaic";
+import { MOSAIC_SOURCE_NOTE, MOSAIC_SOURCE_TEXT, SATELLITE_MOSAIC_TEXT } from "../i18n/catalogs/satelliteMosaicUi";
+
 const TILE_SIZE = 256;
+
+const tx = (id: string, v?: Record<string, string | number>): string => {
+  const s = textOf(currentLanguage(), P6D_MOSAIC_TEXT[id], "p6dMosaic", id);
+  return v ? fill(s, v) : s;
+};
 
 export interface MosaicBBox {
   west: number;
@@ -255,6 +265,14 @@ export function getMosaicSource(id: string): MosaicSource {
   return MOSAIC_SOURCES.find((s) => s.id === id) ?? MOSAIC_SOURCES[0];
 }
 
+export function localizedMosaicSource(source: MosaicSource, lang = currentLanguage()): MosaicSource {
+  return {
+    ...source,
+    label: textOf(lang, MOSAIC_SOURCE_TEXT[source.id], "satelliteMosaic", source.id, source.label),
+    resNote: textOf(lang, MOSAIC_SOURCE_NOTE[source.id], "satelliteMosaic", source.id, source.resNote),
+  };
+}
+
 /**
  * 分块导出时，除了各分块的独立图像文件，额外生成一个静态 HTML 查看器一并
  * 打包进 ZIP——双击用浏览器打开就能看到无缝拼接的完整高分辨率大图（浏览器
@@ -279,13 +297,18 @@ export interface MosaicViewerText {
   chunkAlt: (row: number, col: number) => string;
 }
 
-const DEFAULT_VIEWER_TEXT: MosaicViewerText = {
-  lang: "zh-CN",
-  title: "GGIP 高分辨率拼接结果",
-  heading: ({ sourceLabel, zoom, chunkCount }) =>
-    `GGIP 高分辨率影像拼接 · ${sourceLabel} · Z${zoom} · 共 ${chunkCount} 个分块无缝拼接 · 用浏览器缩放（Ctrl + 滚轮）查看细节，拖动滚动条平移`,
-  chunkAlt: (row, col) => `第 ${row} 行第 ${col} 列分块`,
-};
+export function defaultMosaicViewerText(lang = currentLanguage()): MosaicViewerText {
+  const t = (id: string, v?: Record<string, string | number>): string => {
+    const s = textOf(lang, SATELLITE_MOSAIC_TEXT[id], "satelliteMosaic", id);
+    return v ? fill(s, v) : s;
+  };
+  return {
+    lang,
+    title: t("viewerTitle"),
+    heading: ({ sourceLabel, zoom, chunkCount }) => t("viewerHeading", { source: sourceLabel, zoom, count: chunkCount }),
+    chunkAlt: (row, col) => t("viewerChunkAlt", { row, col }),
+  };
+}
 
 export function buildMosaicViewerHtml(opts: {
   chunks: ChunkedMosaicPlan[];
@@ -296,8 +319,8 @@ export function buildMosaicViewerHtml(opts: {
   text?: MosaicViewerText;
 }): string {
   const { chunks, sourceLabel, zoom, fileNameFor } = opts;
-  const text: MosaicViewerText = opts.text ?? DEFAULT_VIEWER_TEXT;
-  const lang = opts.text?.lang ?? "zh-CN";
+  const text: MosaicViewerText = opts.text ?? defaultMosaicViewerText();
+  const lang = text.lang ?? currentLanguage();
   const chunkColsN = Math.max(...chunks.map((c) => c.chunkCol)) + 1;
   const chunkRowsN = Math.max(...chunks.map((c) => c.chunkRow)) + 1;
   const colWidths: number[] = [];
@@ -338,7 +361,7 @@ function wrapCol(col: number, zoom: number): number {
 }
 
 export class MissingMosaicTileError extends Error {
-  constructor() { super('该级别缺少影像瓦片'); this.name = 'MissingMosaicTileError'; }
+  constructor() { super(tx("missingTile")); this.name = 'MissingMosaicTileError'; }
 }
 async function loadTileImage(url: string, signal: AbortSignal, retries = 2): Promise<HTMLImageElement | null> {
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -349,14 +372,14 @@ async function loadTileImage(url: string, signal: AbortSignal, retries = 2): Pro
     try {
       const response = await fetch(url, { signal: c.signal });
       if (response.status === 404 || response.status === 204) throw new MissingMosaicTileError();
-      if (!response.ok) throw Error(`瓦片 HTTP ${response.status}`);
+      if (!response.ok) throw Error(tx("tileHttp", { status: response.status }));
       objectUrl = URL.createObjectURL(await response.blob());
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const el = new Image();
         const cancelled = () => { el.src = ''; reject(new DOMException('aborted', 'AbortError')); };
         c.signal.addEventListener('abort', cancelled, { once: true });
         el.onload = () => { c.signal.removeEventListener('abort', cancelled); resolve(el); };
-        el.onerror = () => { c.signal.removeEventListener('abort', cancelled); reject(Error('瓦片解码失败')); };
+        el.onerror = () => { c.signal.removeEventListener('abort', cancelled); reject(Error(tx("tileDecode"))); };
         if (c.signal.aborted) { cancelled(); return; }
         el.src = objectUrl!;
       });
@@ -393,7 +416,7 @@ export function canvasToBlob(canvas: HTMLCanvasElement, format: "png" | "jpeg", 
   return new Promise((resolve, reject) => {
     try {
       canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("导出失败：浏览器跨域安全策略拒绝了该画布"))),
+        (blob) => (blob ? resolve(blob) : reject(new Error(tx("canvasBlocked")))),
         format === "png" ? "image/png" : "image/jpeg",
         format === "jpeg" ? quality : undefined,
       );
@@ -414,17 +437,20 @@ export async function probeMosaicSource(
   const row = plan.rowStart + Math.floor(plan.rows / 2);
   const url = source.buildUrl(plan.zoom, col, row, waybackRelease);
   const img = await loadTileImage(url, signal, 1);
-  if (!img) return { ok: false, reason: `${source.label} 瓦片请求失败：该位置/级别可能无影像，或网络/跨域请求失败${source.id === "esri-wayback" ? "；请检查历史发布批次（该服务无需密钥）" : source.id === "bing-satellite" ? "；请检查 Bing 密钥" : ""}` };
+  if (!img) {
+    const hint = source.id === "esri-wayback" ? tx("waybackHint") : source.id === "bing-satellite" ? tx("bingHint") : "";
+    return { ok: false, reason: tx("tileRequestFailed", { source: localizedMosaicSource(source).label, hint }) };
+  }
   const canvas = document.createElement("canvas");
   canvas.width = source.tileSize;
   canvas.height = source.tileSize;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return { ok: false, reason: "浏览器不支持画布导出" };
+  if (!ctx) return { ok: false, reason: tx("canvasUnsupported") };
   ctx.drawImage(img, 0, 0);
   try {
     await canvasToBlob(canvas, "png");
   } catch {
-    return { ok: false, reason: "该信源的瓦片不允许导出到本地文件（浏览器跨域安全策略），请更换信源" };
+    return { ok: false, reason: tx("canvasExportForbidden") };
   }
   return { ok: true };
 }
@@ -447,7 +473,7 @@ export async function stitchMosaic(
   canvas.width = plan.fullWidthPx;
   canvas.height = plan.fullHeightPx;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("浏览器不支持画布导出");
+  if (!ctx) throw new Error(tx("canvasUnsupported"));
 
   const jobs: { col: number; row: number }[] = [];
   for (let r = 0; r < plan.rows; r++) {
@@ -471,7 +497,7 @@ export async function stitchMosaic(
         ctx.drawImage(img, dx, dy, source.tileSize, source.tileSize);
       } else {
         failed++;
-        throw new Error(`Z${plan.zoom} 的选区内仍有瓦片缺失或请求失败，已停止导出，避免生成空白图片；请重试或更换信源`);
+        throw new Error(tx("tilesMissingInSelection", { zoom: plan.zoom }));
       }
       done++;
       onProgress({ done, total: jobs.length, failed });
@@ -489,7 +515,7 @@ export function cropMosaicCanvas(full: HTMLCanvasElement, plan: MosaicPlan): HTM
   out.width = plan.cropWidth;
   out.height = plan.cropHeight;
   const ctx = out.getContext("2d");
-  if (!ctx) throw new Error("浏览器不支持画布导出");
+  if (!ctx) throw new Error(tx("canvasUnsupported"));
   ctx.drawImage(full, -plan.cropX, -plan.cropY);
   return out;
 }

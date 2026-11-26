@@ -19,12 +19,13 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { subsolarPoint } from "../../utils/terminatorBands";
 import {
-  SCALE_ZH, auroraBoundaryLines, drapHaf, fluxToClass, gScale, geomagToGeo, rScale, zenithDeg,
+  auroraBoundaryLines, drapHaf, fluxToClass, gScale, geomagToGeo, rScale, scaleLabel, zenithDeg,
 } from "../../utils/spaceWeatherEffects";
 import { HF_SRC } from "./HFReceiverLayer";
 import { footprintMlat, plasmapauseL } from "../../utils/magnetosphere";
 import { useCatalog } from "../../i18n/catalog";
 import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+import { useLanguageStore } from "../../i18n/store";
 
 export const HF_LAYER_ID = "space-hf-absorption";
 export const KP_LAYER_ID = "space-aurora-kp";
@@ -103,6 +104,7 @@ interface Reading { ms: number; flux: number | null; fluxApprox: boolean; kp: nu
 
 export default function SpaceWeatherImpactLayer() {
   const map = useMap();
+  const language = useLanguageStore((s) => s.language);
   const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
   const hfOn = useMapStore((s) => s.activeLayerIds.has(HF_LAYER_ID));
   const kpOn = useMapStore((s) => s.activeLayerIds.has(KP_LAYER_ID));
@@ -229,8 +231,8 @@ export default function SpaceWeatherImpactLayer() {
       </div>
       <div className="ggip-swx-banner-body">
         <span>{tx("swxEpoch", { time: new Date(request.epochMs).toISOString().slice(0, 16).replace("T", " ") })}</span>
-        {r?.flux != null && <span>{tx("swxXray", { value: `${fluxToClass(r.flux)}${r.fluxApprox ? tx("swxFlareApprox") : ""} · ${SCALE_ZH.R[rs]}` })}</span>}
-        {r?.kp != null && <span>Kp {r.kp.toFixed(1)} · {SCALE_ZH.G[gs]}</span>}
+        {r?.flux != null && <span>{tx("swxXray", { value: `${fluxToClass(r.flux)}${r.fluxApprox ? tx("swxFlareApprox") : ""} · ${scaleLabel("R", rs, language)}` })}</span>}
+        {r?.kp != null && <span>Kp {r.kp.toFixed(1)} · {scaleLabel("G", gs, language)}</span>}
         {r?.kpMax24 != null && <span>{tx("swxPlasmapause", { l: plasmapauseL(r.kpMax24).toFixed(1) })}</span>}
         {err && <span className="is-error">{err}</span>}
       </div>

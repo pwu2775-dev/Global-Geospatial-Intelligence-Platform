@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useFlightStore } from '../../../store/flightStore';
-import { degrees, PRESETS } from '../../../utils/flight/model';
+import { degrees, presetName } from '../../../utils/flight/model';
 import { hudFrames, type FlightSession } from '../../../utils/flight/runtime';
 import { useCatalog } from '../../../i18n/catalog';
 import { P6A_CESIUM_CONTROLS } from '../../../i18n/catalogs/p6aCesiumControls';
+import { currentLanguage } from '../../../i18n/store';
 import './flight.css';
 export default function FlightHud({ session }: { session: FlightSession | null }) {
   const tx = useCatalog(P6A_CESIUM_CONTROLS, "p6aCesiumControls");
@@ -29,7 +30,7 @@ export default function FlightHud({ session }: { session: FlightSession | null }
     session?.mouse((e.clientX - target.left - target.width / 2) / (measured ? scale * 300 : rect.width / 3), (e.clientY - target.top - target.height / 2) / (measured ? scale * 300 : rect.height / 3));
   }} onMouseLeave={() => { session?.mouse(0, 0); if (marker.current) marker.current.hidden = true; }}>
     <div ref={marker} hidden className="flight-mouse-marker" />
-    <header><strong>{tx('hudTitle', { preset: PRESETS[config.preset].name })}</strong><span>{tx('hudSubtitle', { mode: config.startMode === "runway" ? tx('hudModeRunway') : tx('hudModeAir') })}</span><button aria-pressed={config.mouse} onClick={() => session?.setMouseEnabled(!config.mouse)}>{config.mouse ? tx('hudMouseOn') : tx('hudMouseOff')}</button><button disabled={state.phase === 'preparing'} onClick={() => state.phase === 'flying' ? session?.pause() : void session?.resume()}>{state.phase === 'flying' ? tx('hudPause') : tx('hudResume')}</button><button disabled={state.phase === 'preparing'} onClick={() => void session?.reset()}>{tx('hudReset')}</button><button onClick={() => session?.exit(false)}>{tx('hudExitHere')}</button><button onClick={() => session?.exit()}>{tx('hudExitRestore')}</button></header>
+    <header><strong>{tx('hudTitle', { preset: presetName(config.preset, currentLanguage()) })}</strong><span>{tx('hudSubtitle', { mode: config.startMode === "runway" ? tx('hudModeRunway') : tx('hudModeAir') })}</span><button aria-pressed={config.mouse} onClick={() => session?.setMouseEnabled(!config.mouse)}>{config.mouse ? tx('hudMouseOn') : tx('hudMouseOff')}</button><button disabled={state.phase === 'preparing'} onClick={() => state.phase === 'flying' ? session?.pause() : void session?.resume()}>{state.phase === 'flying' ? tx('hudPause') : tx('hudResume')}</button><button disabled={state.phase === 'preparing'} onClick={() => void session?.reset()}>{tx('hudReset')}</button><button onClick={() => session?.exit(false)}>{tx('hudExitHere')}</button><button onClick={() => session?.exit()}>{tx('hudExitRestore')}</button></header>
     <svg className="flight-instruments" viewBox="0 0 1000 650" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
       <defs><clipPath id="flight-ladder-clip"><rect x="300" y="130" width="400" height="390" /></clipPath></defs>
       <g className="flight-lines"><path d="M465 325h25l10 8 10-8h25 M500 310v-8" />

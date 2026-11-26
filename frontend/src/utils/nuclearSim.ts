@@ -3,6 +3,25 @@
  * 不 import 任何地图/网络模块，可独立单测；NuclearBlastLayer 与 NuclearPanel 共用。
  */
 
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_SIM_EFFECT_TEXT } from "../i18n/catalogs/p6dSim";
+import { P6D_SIM_FORMAT_TEXT } from "../i18n/catalogs/p6dSimFormat";
+import type { Language } from "../i18n/types";
+
+const tr = (lang: Language, id: string, values?: Record<string, string | number>): string => {
+  const s = textOf(lang, P6D_SIM_EFFECT_TEXT[id], "p6dSim", id);
+  return values ? fill(s, values) : s;
+};
+
+const trf = (lang: Language, id: string, values?: Record<string, string | number>): string => {
+  const s = textOf(lang, P6D_SIM_FORMAT_TEXT[id], "p6dSimFormat", id);
+  return values ? fill(s, values) : s;
+};
+
+export function effectLabel(kind: string, lang: Language = "zh-CN"): string {
+  return textOf(lang, P6D_SIM_EFFECT_TEXT[kind], "p6dSim", kind, EFFECT_LABEL[kind as EffectKind] ?? kind);
+}
+
 /** 效应大类——与后端 feature.properties.effect 一一对应。 */
 export type EffectKind =
   | "fallout" | "thermal" | "overpressure" | "radiation"
@@ -128,42 +147,85 @@ function falloutAnchor(ring: number[][]): [number, number] {
   return [normLon(best[0]), best[1]];
 }
 
-function labelSpec(effect: string, props: Record<string, any>): { label: string; priority: number; minZoom: number } | null {
+function labelSpec(
+  effect: string,
+  props: Record<string, any>,
+  lang: Language,
+): { label: string; priority: number; minZoom: number } | null {
   if (effect === "overpressure") {
     const psi = Number(props.psi); const radius = Number(props.radius_km);
     const critical = psi === 20 || psi === 5 || psi === 1;
-    const suffix = psi === 20 ? " · 全毁" : psi === 5 ? " · 严重破坏" : "";
-    return { label: `${psi} psi · ${formatDistance(radius)}${suffix}`, priority: critical ? 90 + psi : 40 + psi, minZoom: critical ? 7 : 10 };
+    const damage = psi === 20 ? tr(lang, "damageTotal") : psi === 5 ? tr(lang, "damageSevere") : "";
+    return {
+      label: tr(lang, "labelOverpressure", { psi, damage, distance: formatDistance(radius) }),
+      priority: critical ? 90 + psi : 40 + psi, minZoom: critical ? 7 : 10,
+    };
   }
   if (effect === "thermal") {
     const degree = Number(props.degree); const radius = Number(props.radius_km);
-    const name = ["", "一度烧伤", "二度烧伤", "三度烧伤"][degree];
+    const name = ["", tr(lang, "burn1"), tr(lang, "burn2"), tr(lang, "burn3")][degree];
     if (!name) return null;
     const critical = degree === 3 || degree === 1;
-    return { label: `${name} · ${formatDistance(radius)}`, priority: critical ? 75 + degree : 35, minZoom: critical ? 7 : 10 };
+    return {
+      label: tr(lang, "labelThermal", { degree: name, distance: formatDistance(radius) }),
+      priority: critical ? 75 + degree : 35, minZoom: critical ? 7 : 10,
+    };
   }
   if (effect === "radiation") {
     const rem = Number(props.rem); const critical = rem === 500;
-    return { label: `${rem} rem · ${formatDistance(Number(props.radius_km))}`, priority: critical ? 80 : 30, minZoom: critical ? 7 : 10 };
+    return {
+      label: tr(lang, "labelRadiation", { rem, distance: formatDistance(Number(props.radius_km)) }),
+      priority: critical ? 80 : 30, minZoom: critical ? 7 : 10,
+    };
   }
-  if (effect === "fireball") return { label: `火球 · ${formatDistance(Number(props.radius_km))}`, priority: 100, minZoom: 11 };
-  if (effect === "crater") return { label: `弹坑 · ${formatDistance(Number(props.radius_km))}`, priority: 98, minZoom: 11 };
+  if (effect === "fireball") return {
+    label: tr(lang, "labelFireball", { distance: formatDistance(Number(props.radius_km)) }),
+    priority: 100, minZoom: 11,
+  };
+  if (effect === "crater") return {
+    label: tr(lang, "labelCrater", { distance: formatDistance(Number(props.radius_km)) }),
+    priority: 98, minZoom: 11,
+  };
   if (effect === "fallout") {
     const dose = Number(props.dose_rate); const critical = dose === 1000 || dose === 100 || dose === 10;
-    return { label: `${dose} rad/h · 顺风 ${formatDistance(Number(props.length_km))}`, priority: critical ? 70 + Math.log10(dose) : 25, minZoom: critical ? 7 : 10 };
+    return {
+      label: tr(lang, "labelFallout", {
+        dose,
+        downwind: tr(lang, "downwind"),
+        distance: formatDistance(Number(props.length_km)),
+      }),
+      priority: critical ? 70 + Math.log10(dose) : 25, minZoom: critical ? 7 : 10,
+    };
   }
   // 小行星撞击推演的两个专属环（与核爆环共用同一套标签/配色机制）
   if (effect === "ejecta") {
     const t = Number(props.thickness_m);
-    return { label: `喷出物 ≥${t >= 1 ? t : t * 100} ${t >= 1 ? "m" : "cm"} · ${formatDistance(Number(props.radius_km))}`, priority: t >= 10 ? 72 : 30, minZoom: t >= 10 ? 7 : 10 };
+    return {
+      label: tr(lang, "labelEjecta", {
+        amount: t >= 1 ? t : t * 100,
+        unit: t >= 1 ? "m" : "cm",
+        distance: formatDistance(Number(props.radius_km)),
+      }),
+      priority: t >= 10 ? 72 : 30, minZoom: t >= 10 ? 7 : 10,
+    };
   }
   if (effect === "tsunami") {
     const a = Number(props.amplitude_m);
-    return { label: `波幅 ≥${a} m · ${formatDistance(Number(props.radius_km))}`, priority: a >= 5 ? 71 : 29, minZoom: a >= 5 ? 7 : 10 };
+    return {
+      label: tr(lang, "labelTsunami", { amplitude: a, distance: formatDistance(Number(props.radius_km)) }),
+      priority: a >= 5 ? 71 : 29, minZoom: a >= 5 ? 7 : 10,
+    };
   }
   if (effect === "dust") {
     const c = Number(props.concentration_mg_m3);
-    return { label: `尘羽 ${c} mg/m³ · 顺风 ${formatDistance(Number(props.length_km))}`, priority: c >= 4 ? 73 : c >= 2 ? 45 : 28, minZoom: c >= 2 ? 7 : 10 };
+    return {
+      label: tr(lang, "labelDust", {
+        concentration: c,
+        downwind: tr(lang, "downwind"),
+        distance: formatDistance(Number(props.length_km)),
+      }),
+      priority: c >= 4 ? 73 : c >= 2 ? 45 : 28, minZoom: c >= 2 ? 7 : 10,
+    };
   }
   return null;
 }
@@ -175,13 +237,14 @@ function labelSpec(effect: string, props: Record<string, any>): { label: string;
 export function buildEffectLabels(
   fc: GeoJSON.FeatureCollection | null | undefined,
   enabled = true,
+  lang: Language = "zh-CN",
 ): GeoJSON.FeatureCollection {
   if (!enabled || !fc) return { type: "FeatureCollection", features: [] };
   const features: GeoJSON.Feature<GeoJSON.Point>[] = [];
   for (const feature of fc.features) {
     const props = (feature.properties ?? {}) as Record<string, any>;
     const effect = String(props.effect ?? "");
-    const spec = labelSpec(effect, props);
+    const spec = labelSpec(effect, props, lang);
     const ring = polygonRing(feature);
     if (!spec || !ring) continue;
     const coordinates = effect === "fallout" ? falloutAnchor(ring) : northEastAnchor(ring);
@@ -273,12 +336,13 @@ export function buildCloudWireframe(
  */
 export function buildExportFilename(
   lat: number, lon: number, yieldKt: number, burst: string, isoTimestamp: string,
+  lang: Language = "zh-CN",
 ): string {
   const latPart = `${Math.abs(lat).toFixed(4)}${lat >= 0 ? "N" : "S"}`;
   const lonPart = `${Math.abs(lon).toFixed(4)}${lon >= 0 ? "E" : "W"}`;
   const yieldPart = yieldKt >= 1000 ? `${Math.round(yieldKt / 1000)}Mt` : `${yieldKt}kt`;
   const stamp = isoTimestamp.replace(/[-:]/g, "").replace(/\.\d+Z?$/, "").replace("T", "-");
-  return `核打击推演_${latPart}_${lonPart}_${yieldPart}_${burst}_${stamp}.json`;
+  return `${tr(lang, "exportFilenamePrefix")}_${latPart}_${lonPart}_${yieldPart}_${burst}_${stamp}.json`;
 }
 
 /**
@@ -299,12 +363,12 @@ export function formatYield(kt: number): string {
  * 人数格式化：按中文习惯用万/亿，避免 "1234567 人" 这种读不出量级的数字。
  * 伤亡数字必须一眼能读出量级——这正是这类推演最需要传达的信息。
  */
-export function formatPeople(n: number): string {
+export function formatPeople(n: number, lang: Language = "zh-CN"): string {
   if (!Number.isFinite(n) || n < 0) return "—";
   const v = Math.round(n);
-  if (v >= 1e8) return `${(v / 1e8).toFixed(2)} 亿`;
-  if (v >= 1e4) return `${(v / 1e4).toFixed(v >= 1e6 ? 0 : 1)} 万`;
-  return v.toLocaleString("zh-CN");
+  if (v >= 1e8) return trf(lang, "people100M", { n: (v / 1e8).toFixed(2) });
+  if (v >= 1e4) return trf(lang, "people10K", { n: (v / 1e4).toFixed(v >= 1e6 ? 0 : 1) });
+  return v.toLocaleString(lang);
 }
 
 /** 距离格式化：小于 1 km 用米，避免 "0.017 km" 这种没有分辨力的写法。 */
@@ -324,11 +388,15 @@ export function formatDistance(km: number): string {
   return `${km < 10 ? km.toFixed(2) : km.toFixed(1)} km`;
 }
 
-/** 方位角 → 中文八方位（用于把下风向说成"东南"而不是 "135°"）。 */
-export function bearingToCompass(deg: number): string {
+/** 方位角 → 当前语言的八方位（用于把下风向说成"东南"而不是 "135°"）。 */
+export function bearingToCompass(deg: number, lang: Language = "zh-CN"): string {
   if (!Number.isFinite(deg)) return "—";
-  const names = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
-  return names[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+  const ids = [
+    "compassN", "compassNE", "compassE", "compassSE",
+    "compassS", "compassSW", "compassW", "compassNW",
+  ];
+  const id = ids[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+  return textOf(lang, P6D_SIM_FORMAT_TEXT[id], "p6dSimFormat", id);
 }
 
 /**

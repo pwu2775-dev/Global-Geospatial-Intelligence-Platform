@@ -5,9 +5,17 @@
 import { create } from "zustand";
 import apiClient from "../api/client";
 import type { DatasetProgress, LocalDataset, UpdateCheck } from "../utils/globalClimate/types";
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6D_MISC_TEXT[id], "p6dMisc", id);
+  return v ? fill(s, v) : s;
+};
 
 /** 从 axios 错误里取后端 detail，取不到再退回 message，不吞错 */
-export function errText(e: unknown, fallback = "请求失败"): string {
+export function errText(e: unknown, fallback = tx("localRequestFailed")): string {
   const err = e as { response?: { data?: { detail?: unknown } }; message?: string };
   const d = err?.response?.data?.detail;
   if (typeof d === "string" && d) return d;
@@ -62,11 +70,11 @@ export const useLocalDataStore = create<LocalDataState>((set, get) => {
         set((s) => ({ progress: { ...s.progress, [id]: data } }));
         if (ACTIVE.has(data.state)) { poll(id); return; }
         delete timers[id];
-        if (data.state === "error") setItemError(id, data.error || "下载失败");
+        if (data.state === "error") setItemError(id, data.error || tx("localDownloadFailed"));
         await get().load();
       } catch (e) {
         // 轮询失败不终止：展示错误后继续重试，避免一次网络抖动丢失进度
-        setItemError(id, errText(e, "读取进度失败"));
+        setItemError(id, errText(e, tx("localProgressFailed")));
         poll(id);
       }
     }, POLL_MS);
@@ -83,7 +91,7 @@ export const useLocalDataStore = create<LocalDataState>((set, get) => {
         // 刷新后发现仍在进行的任务(例如页面重开)，自动续上轮询
         for (const d of data.datasets ?? []) if (ACTIVE.has(d.state) && !timers[d.id]) poll(d.id);
       } catch (e) {
-        set({ loading: false, error: errText(e, "加载本地数据清单失败") });
+        set({ loading: false, error: errText(e, tx("localLoadListFailed")) });
       }
     },
 
@@ -97,7 +105,7 @@ export const useLocalDataStore = create<LocalDataState>((set, get) => {
         }));
         if (!timers[id]) poll(id);
       } catch (e) {
-        setItemError(id, errText(e, "启动下载失败"));
+        setItemError(id, errText(e, tx("localStartDownloadFailed")));
       }
     },
 
@@ -110,7 +118,7 @@ export const useLocalDataStore = create<LocalDataState>((set, get) => {
         // 后端的 _start 会先落一份 meta，所以 load() 之后这张卡片就会以"下载中"出现
         await get().load();
       } catch (e) {
-        set({ error: errText(e, "创建区域数据集失败") });
+        set({ error: errText(e, tx("localCreateRegionFailed")) });
       }
     },
 
@@ -125,7 +133,7 @@ export const useLocalDataStore = create<LocalDataState>((set, get) => {
             ? { ...d, update_available: data.update_available, last_checked_at: data.checked_at } : d),
         }));
       } catch (e) {
-        setItemError(id, errText(e, "检查更新失败"));
+        setItemError(id, errText(e, tx("localCheckFailed")));
       } finally {
         set((s) => ({ checking: { ...s.checking, [id]: false } }));
       }
@@ -142,7 +150,7 @@ export const useLocalDataStore = create<LocalDataState>((set, get) => {
         const { data } = await apiClient.delete<LocalDataset>(`/localdata/datasets/${id}`);
         set((s) => ({ datasets: s.datasets.map((x) => (x.id === data.id ? data : x)) }));
       } catch (e) {
-        setItemError(id, errText(e, "删除失败"));
+        setItemError(id, errText(e, tx("localDeleteFailed")));
       }
     },
 

@@ -1,9 +1,17 @@
+import { textOf } from '../../i18n/catalog';
+import { P6D_FLIGHT_TEXT } from '../../i18n/catalogs/p6dFlight';
+import { currentLanguage } from '../../i18n/store';
+import type { Language } from '../../i18n/types';
 /** Lightweight, subsonic fixed-wing exploration model. SI units, no real-aircraft claims. */
 export type AircraftPreset = 'prop' | 'jet';
 export const PRESETS = {
   prop: { name: '轻型螺旋桨', mass: 1100, wing: 16, thrust: 2300, cruise: 65, cd: .035, induced: .055 },
   jet: { name: '高速喷气', mass: 9000, wing: 28, thrust: 40000, cruise: 180, cd: .022, induced: .075 },
 };
+export function presetName(preset: AircraftPreset, lang?: Language): string {
+  const id = preset === 'prop' ? 'presetProp' : 'presetJet';
+  return textOf(lang ?? currentLanguage(), P6D_FLIGHT_TEXT[id], "p6dFlight", id);
+}
 export interface FlightState { lon: number; lat: number; altitude: number; speed: number; heading: number; pitch: number; roll: number; gamma: number; pitchRate: number; rollRate: number; throttle: number; climb: number; stall: boolean; ground?: boolean; gear?: boolean; flaps?: number; brake?: boolean; incident?: string; runwayRemaining?: number; crossTrack?: number }
 export interface FlightInput { pitch: number; roll: number; rudder: number; throttle: number; assist: boolean; unlockRoll?: boolean; brake?: boolean }
 export const ZERO_INPUT: FlightInput = { pitch: 0, roll: 0, rudder: 0, throttle: 0, assist: true };

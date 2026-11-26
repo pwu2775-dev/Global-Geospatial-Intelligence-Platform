@@ -8,6 +8,12 @@
  * 要素，每个都保留原始 properties，方便 popup 逐条查看字段。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const tx = (id: string) => textOf(currentLanguage(), P6D_MISC_TEXT[id], "p6dMisc", id);
+
 export interface AtomicFeature {
   type: "Feature";
   geometry: GeoJSON.Point | GeoJSON.LineString | GeoJSON.Polygon;
@@ -126,7 +132,7 @@ function collectPropertyKeys(features: AtomicFeature[]): string[] {
 export function parseImportGeoJSON(input: unknown): ParsedImport {
   const raw = input as GeoJSON.GeoJsonObject | null | undefined;
   if (!raw || typeof raw !== "object" || typeof raw.type !== "string") {
-    throw new Error("内容不是可解析的 GeoJSON 对象");
+    throw new Error(tx("geojsonNotParseable"));
   }
 
   const bounds = new Bounds();
@@ -149,7 +155,7 @@ export function parseImportGeoJSON(input: unknown): ParsedImport {
 
   if (raw.type === "FeatureCollection") {
     if (!Array.isArray((raw as GeoJSON.FeatureCollection).features)) {
-      throw new Error("FeatureCollection.features 不是数组");
+      throw new Error(tx("geojsonFeaturesNotArray"));
     }
     for (const entry of (raw as GeoJSON.FeatureCollection).features) {
       const f = entry as GeoJSON.Feature;

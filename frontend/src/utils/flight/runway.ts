@@ -1,4 +1,8 @@
+import { textOf } from '../../i18n/catalog';
+import { P6D_FLIGHT_TEXT } from '../../i18n/catalogs/p6dFlight';
+import { currentLanguage } from '../../i18n/store';
 import { ahead, clamp, degrees, initialFlight, PRESETS, radians, stepFlight, wrapLongitude, type AircraftPreset, type FlightInput, type FlightState } from './model';
+const runwayText = (id: 'runwayOverrun' | 'touchdownUnsafe') => textOf(currentLanguage(), P6D_FLIGHT_TEXT[id], "p6dFlight", id);
 export interface RunwayRecord { le: string; he: string; closed: boolean; surface: string | null; width_ft: number | null; length_ft: number | null; [key: string]: unknown }
 export interface Runway { airport: string; label: string; start: { lon: number; lat: number; elevation: number | null }; end: { lon: number; lat: number; elevation: number | null }; heading: number; bearing: number; length: number; width: number; displaced: number; oppositeDisplaced: number; thresholdApproximate: boolean }
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -41,7 +45,7 @@ export function runwayStep(s: FlightState, input: FlightInput, preset: AircraftP
     const steering = clamp(input.rudder + input.roll * .65, -1, 1);
     const heading = (s.heading + degrees(steering * .4 / (1 + speed / 15) * dt) + 360) % 360;
     const point = ahead({ ...s, heading }, speed * dt), next = runwayPosition(point, runway);
-    if (Math.abs(next.cross) > runway.width / 2 || next.along > runway.length || next.along < 0) return { ...s, speed, throttle, incident: '偏出或冲出所选跑道，已暂停' };
+    if (Math.abs(next.cross) > runway.width / 2 || next.along > runway.length || next.along < 0) return { ...s, speed, throttle, incident: runwayText('runwayOverrun') };
     const pitch = clamp(s.pitch + input.pitch * .18 * dt, 0, radians(12));
     const rho = 1.225 * Math.exp(-Math.max(-500, surface(next.along)) / 8500);
     const cl = Math.min(1.5 + .5 * (s.flaps ?? 0), .2 + 5 * pitch + .65 * (s.flaps ?? 0));
@@ -55,6 +59,6 @@ export function runwayStep(s: FlightState, input: FlightInput, preset: AircraftP
   const usable = q.along >= runway.displaced && q.along <= runway.length - runway.oppositeDisplaced && Math.abs(q.cross) <= runway.width / 2;
   const aligned = headingDifference(next.heading, runway.heading) <= 15;
   const safe = usable && aligned && next.gear !== false && next.climb <= 0 && next.climb >= -(preset === 'prop' ? 3 : 5) && Math.abs(degrees(next.roll)) <= 10 && degrees(next.pitch) >= -3 && degrees(next.pitch) <= 12;
-  if (!safe) return { ...next, incident: '接地条件不满足（跑道/起落架/姿态/下降率），已暂停' };
+  if (!safe) return { ...next, incident: runwayText('touchdownUnsafe') };
   return { ...next, altitude: floor, ground: true, climb: 0, gamma: 0, roll: 0, pitch: 0, pitchRate: 0, rollRate: 0, stall: false, brake: !!input.brake };
 }

@@ -4,6 +4,11 @@
  * 海拔单位米；AWS Terrarium DEM 含粗分辨率海底地形，可选是否给 0 m 以下上色。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 export type SchemeId = "classic" | "gray" | "vivid";
 type Stop = [number, string];
 
@@ -30,6 +35,22 @@ export const SCHEMES: Scheme[] = [
 ];
 
 const find = (id: SchemeId) => SCHEMES.find((s) => s.id === id) ?? SCHEMES[0];
+
+const SCHEME_KEY: Record<SchemeId, { label: string; hint: string }> = {
+  classic: { label: "schemeClassic", hint: "schemeClassicHint" },
+  gray: { label: "schemeGray", hint: "schemeGrayHint" },
+  vivid: { label: "schemeVivid", hint: "schemeVividHint" },
+};
+
+export function schemeLabel(id: SchemeId, lang: Language = currentLanguage()): string {
+  const s = find(id), key = SCHEME_KEY[s.id].label;
+  return textOf(lang, P6D_ANALYSIS_TEXT[key], "p6dAnalysis", key, s.label);
+}
+
+export function schemeHint(id: SchemeId, lang: Language = currentLanguage()): string {
+  const s = find(id), key = SCHEME_KEY[s.id].hint;
+  return textOf(lang, P6D_ANALYSIS_TEXT[key], "p6dAnalysis", key, s.hint);
+}
 
 /** 色标序列（升序）。不含海底时 0 m 以下透明，让底图的海洋/水体原样露出。 */
 export function stopsFor(id: SchemeId, ocean: boolean): Stop[] {

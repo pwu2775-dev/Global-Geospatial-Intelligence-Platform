@@ -17,7 +17,7 @@ import { useDataStore } from "../../store/dataStore";
 import { claimPick, PICK_TOLERANCE } from "./cesiumPick";
 import { UI_TEXT } from "./cesiumUi";
 import { installHorizonCull } from "./horizonCull";
-import { POINT_LAYERS, infoRows, normalizeFeatures, pointStyle, type PointDef, type PointItem } from "../../utils/cesium/overlays";
+import { POINT_LAYERS, infoRows, localizedPointLayerLabel, normalizeFeatures, pointStyle, type PointDef, type PointItem } from "../../utils/cesium/overlays";
 import { useCatalog } from "../../i18n/catalog";
 import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
@@ -113,7 +113,7 @@ export default function CesiumPointLayers() {
             <b style={{ color: "var(--text-1)" }}>{info.title}</b>
             <button onClick={() => setPicked(null)} aria-label={tx("pointCloseAria")} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer" }}>×</button>
           </div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", margin: "2px 0 6px" }}>{picked.def.label}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", margin: "2px 0 6px" }}>{localizedPointLayerLabel(picked.def)}</div>
           {info.rows.map(([k, v]) => (
             <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
               <span style={{ color: "var(--text-3)" }}>{k}</span><span style={{ color: "var(--text-1)", textAlign: "right" }}>{v}</span>

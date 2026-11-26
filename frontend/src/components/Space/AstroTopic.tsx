@@ -44,7 +44,7 @@ import {
 import { downloadCsv } from "../../utils/launchStats";
 import { usePolling } from "../../hooks/usePolling";
 import { useMapStore } from "../../store/mapStore";
-import { ASTRO_TABS, useAstroStore } from "../../store/astroStore";
+import { astroTabs, useAstroStore } from "../../store/astroStore";
 import { useCatalog } from "../../i18n/catalog";
 import {
   ASTRO_TOPIC_TEXT, BODY_KIND_TEXT, BODY_KIND_ZH_TO_ID, BODY_TEXT, BODY_ZH_TO_ID,
@@ -278,14 +278,14 @@ export default function AstroTopic() {
   }, [tab, center]);
 
   const tw = useMemo<TwilightInfo | null>(
-    () => center ? twilightTimes(new Date(), center.lat, center.lon) : null,
-    [center, tick],
+    () => center ? twilightTimes(new Date(), center.lat, center.lon, language) : null,
+    [center, tick, language],
   );
-  const moon = useMemo(() => moonPhase(new Date()), [tick]);
-  const phases = useMemo(() => nextMoonPhases(new Date(), 4), [tick]);
+  const moon = useMemo(() => moonPhase(new Date(), language), [tick, language]);
+  const phases = useMemo(() => nextMoonPhases(new Date(), 4, language), [tick, language]);
   const baseSeries = useMemo(
-    () => center ? buildAstroSeries(new Date(), days, center.lat, center.lon) : [],
-    [center, days, tick],
+    () => center ? buildAstroSeries(new Date(), days, center.lat, center.lon, language) : [],
+    [center, days, tick, language],
   );
   // 时区差（分钟）：hourly.time 是地点本地墙钟，历算暗窗是浏览器本地时间。
   // getTimezoneOffset 西半球为正，浏览器 UTC 偏移取负号。
@@ -404,7 +404,7 @@ export default function AstroTopic() {
   return (
     <div className="at-root cl-root">
       <style>{CLIMATE_THEME_CSS}</style>
-      <div className="at-toolbar"><SubTabs tabs={ASTRO_TABS} value={tab} onChange={setTab} /></div>
+      <div className="at-toolbar"><SubTabs tabs={astroTabs()} value={tab} onChange={setTab} /></div>
       <div className="at-note" style={{ display: "flex", alignItems: "center", gap: 5 }}>
         <MoonStar size={12} strokeWidth={1.8} />
         {tx("analysisTarget", { coords: center ? `${center.lat.toFixed(2)}°, ${center.lon.toFixed(2)}°` : tx("locating") })}

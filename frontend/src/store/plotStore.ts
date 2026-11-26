@@ -7,6 +7,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useMapStore } from "./mapStore";
+import { textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const invalidFeatureCollection = () => textOf(currentLanguage(), P6D_MISC_TEXT.plotInvalidFeatureCollection, "p6dMisc", "plotInvalidFeatureCollection");
 
 export const PLOT_LAYER_ID = "user-plot";
 
@@ -117,7 +122,7 @@ export function toFeatureCollection(items: PlotItem[], opts: { includeHidden?: b
 export function parsePlotGeoJSON(json: unknown): PlotItem[] {
   const fc = json as GeoJSON.FeatureCollection | undefined;
   if (!fc || fc.type !== "FeatureCollection" || !Array.isArray(fc.features)) {
-    throw new Error("不是有效的 GeoJSON FeatureCollection");
+    throw new Error(invalidFeatureCollection());
   }
   const out: PlotItem[] = [];
   for (const f of fc.features) {

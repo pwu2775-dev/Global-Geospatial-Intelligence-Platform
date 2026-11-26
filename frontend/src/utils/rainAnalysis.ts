@@ -4,6 +4,11 @@
  * 坡度按 ≥250 m 的窗口计算以压低 DEM 噪声，因此只反映"沿程大趋势"。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 export type Coord3 = [number, number, number]; // lon, lat, elev_m
 
 export interface SlopeClass { label: string; range: string; km: number; share: number; color: string }
@@ -42,8 +47,14 @@ const BAND_DEF = [
   { label: "台地低丘（50–300 m）", min: 50 },
   { label: "平原/河口（< 50 m）", min: -Infinity },
 ];
+const SLOPE_KEY = ["slopeSteep", "slopeModeratelySteep", "slopeGentle", "slopeNearlyFlat"] as const;
+const SLOPE_RANGE_KEY = ["slopeRangeSteep", "slopeRangeModerate", "slopeRangeGentle", "slopeRangeFlat"] as const;
+const BAND_KEY = ["bandAlpine", "bandMountain", "bandPlateau", "bandPlain"] as const;
 
-export function analyzeRain(coords: Coord3[]): RainAnalysis | null {
+const tx = (id: string, lang: Language, fallback: string) =>
+  textOf(lang, P6D_ANALYSIS_TEXT[id], "p6dAnalysis", id, fallback);
+
+export function analyzeRain(coords: Coord3[], lang: Language = currentLanguage()): RainAnalysis | null {
   if (coords.length < 2) return null;
   const cum = cumulativeKm(coords);
   const totalKm = cum[cum.length - 1];
@@ -78,8 +89,12 @@ export function analyzeRain(coords: Coord3[]): RainAnalysis | null {
     totalKm, straightKm, sinuosity: straightKm > 0 ? totalKm / straightKm : 1,
     startElev, endElev, dropM, avgSlopePct: totalKm > 0 ? (dropM / (totalKm * 1000)) * 100 : 0,
     maxSlope,
-    slopeClasses: SLOPE_DEF.map((d, k) => ({ label: d.label, range: d.range, km: slopeKm[k], share: slopeKm[k] / sSum, color: d.color })),
-    bands: BAND_DEF.map((d, k) => ({ label: d.label, km: bandKm[k], share: bandKm[k] / bSum })),
+    slopeClasses: SLOPE_DEF.map((d, k) => ({
+      label: tx(SLOPE_KEY[k], lang, d.label),
+      range: tx(SLOPE_RANGE_KEY[k], lang, d.range),
+      km: slopeKm[k], share: slopeKm[k] / sSum, color: d.color,
+    })),
+    bands: BAND_DEF.map((d, k) => ({ label: tx(BAND_KEY[k], lang, d.label), km: bandKm[k], share: bandKm[k] / bSum })),
     profile: { km: cum, elev: coords.map((c) => c[2]) },
     cumKm: cum,
   };
@@ -100,7 +115,17 @@ export function adminKm(admin: { name: string; lon: number; lat: number }[], coo
 const KIND_ZH: Record<string, string> = {
   river: "河流", stream: "溪流", canal: "运河/水渠", lake: "湖泊", reservoir: "水库", pond: "池塘", river_area: "河面", "": "水系",
 };
-export const kindZh = (k: string) => KIND_ZH[k] ?? "水系";
+export const kindZh = (k: string) => kindName(k, "zh-CN");
+
+const KIND_KEY: Record<string, string> = {
+  river: "waterRiver", stream: "waterStream", canal: "waterCanal", lake: "waterLake",
+  reservoir: "waterReservoir", pond: "waterPond", river_area: "waterRiverArea", "": "waterSystem",
+};
+
+export function kindName(k: string, lang: Language = currentLanguage()): string {
+  const key = KIND_KEY[k] ?? "waterSystem";
+  return tx(key, lang, KIND_ZH[k] ?? "水系");
+}
 
 export interface WaterRow { name: string; kind: string; from_km: number; to_km: number }
 /** 合并同名要素（保留首次出现的顺序，区间取并集），用于"流经水体"列表。 */

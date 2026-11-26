@@ -6,11 +6,24 @@
  * 避免两处算出不同的「今晚暗窗」或「观星指数」。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
 import { moonPhase, twilightTimes, type MoonPhaseId, type TwilightInfo } from "./astronomy";
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 const WEEKDAY_IDS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export type WeekdayId = (typeof WEEKDAY_IDS)[number];
+const WEEKDAY_KEY: Record<WeekdayId, string> = {
+  sun: "weekdaySun", mon: "weekdayMon", tue: "weekdayTue", wed: "weekdayWed",
+  thu: "weekdayThu", fri: "weekdayFri", sat: "weekdaySat",
+};
+
+export function weekdayName(id: WeekdayId, lang: Language = currentLanguage()): string {
+  const key = WEEKDAY_KEY[id];
+  return textOf(lang, P6D_ANALYSIS_TEXT[key], "p6dAnalysis", key, `周${WEEKDAYS[WEEKDAY_IDS.indexOf(id)]}`);
+}
 const pad = (n: number) => String(n).padStart(2, "0");
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -60,17 +73,17 @@ export function darkWindowHours(tw: TwilightInfo): number | null {
 }
 
 /** 生成从 start 起 days 天的日出日落 / 晨昏蒙影 / 月照时间表（全部本地历算）。 */
-export function buildAstroSeries(start: Date, days: number, lat: number, lon: number): AstroDayRow[] {
+export function buildAstroSeries(start: Date, days: number, lat: number, lon: number, lang: Language = currentLanguage()): AstroDayRow[] {
   // 锚在当地正午：避开夏令时切换日的 00:00 漂移
   const base = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 12);
   const out: AstroDayRow[] = [];
   for (let i = 0; i < days; i++) {
     const d = new Date(base.getTime() + i * 86400000);
-    const tw = twilightTimes(d, lat, lon);
-    const moon = moonPhase(d);
+    const tw = twilightTimes(d, lat, lon, lang);
+    const moon = moonPhase(d, lang);
     out.push({
       date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-      weekday: `周${WEEKDAYS[d.getDay()]}`,
+      weekday: weekdayName(WEEKDAY_IDS[d.getDay()], lang),
       weekdayId: WEEKDAY_IDS[d.getDay()],
       sunrise: tw.sunrise,
       sunset: tw.sunset,

@@ -5,6 +5,9 @@
  */
 
 import { NORMALIZE_LON_LAT } from "./overlaysShared";
+import { fill, textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6D_CESIUM_TEXT } from "../../i18n/catalogs/p6dCesium";
 
 // ── 叠加影像 ───────────────────────────────────────────────────────────────────
 
@@ -54,6 +57,42 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
 const rows = (...pairs: [string, string | null][]): [string, string][] => pairs.filter((p): p is [string, string] => p[1] != null);
 
+const tx = (id: string, v?: Record<string, string | number>): string => {
+  const s = textOf(currentLanguage(), P6D_CESIUM_TEXT[id], "p6dCesium", id);
+  return v ? fill(s, v) : s;
+};
+
+const infoLocale = (): string => {
+  const lang = currentLanguage();
+  return lang === "en" ? "en-US" : lang === "ja" ? "ja-JP" : "zh-CN";
+};
+
+const OVERLAY_LABEL_KEYS: Record<string, string> = {
+  "admin-eez": "overlayEez",
+  "osint-fires": "overlayFires",
+  "night-lights": "overlayNightLights",
+  "weather-sea-ice": "overlaySeaIce",
+};
+
+const POINT_LABEL_KEYS: Record<string, string> = {
+  "osint-air-accidents": "pointAirAccidents",
+  "osint-marine-casualties": "pointMarineCasualties",
+  "osint-quakes": "pointQuakes",
+  "osint-volcanoes": "pointVolcanoes",
+  "transport-ports": "pointPorts",
+  "infrastructure-airports": "pointAirports",
+};
+
+export const localizedImageryOverlayLabel = (def: ImageryOverlay): string => {
+  const id = OVERLAY_LABEL_KEYS[def.id];
+  return id ? tx(id) : def.label;
+};
+
+export const localizedPointLayerLabel = (def: PointDef): string => {
+  const id = POINT_LABEL_KEYS[def.id];
+  return id ? tx(id) : def.label;
+};
+
 /** 按阈值表分档：值不小于某阈值就取该档大小；缺失取最小档。 */
 const tier = (v: number | null, table: [number, number][]) => {
   let s = table[0][1];
@@ -65,7 +104,10 @@ const tier = (v: number | null, table: [number, number][]) => {
 const accident = (id: string, label: string, kind: string, color: string, outline: string): PointDef => ({
   id, label, endpoint: `/osint/accidents/${kind}`, color, outline,
   size: (p) => tier(num(p.deaths), [[0, 5], [1, 6], [20, 8], [100, 11], [500, 15]]),
-  info: (p) => ({ title: str(p.name) ?? "—", rows: rows(["日期", str(p.date)], ["遇难人数", num(p.deaths) != null ? `${num(p.deaths)} 人` : "未记载"]) }),
+  info: (p) => {
+    const deaths = num(p.deaths);
+    return { title: str(p.name) ?? "—", rows: rows([tx("infoDate"), str(p.date)], [tx("infoFatalities"), deaths != null ? tx("fatalitiesValue", { n: deaths }) : tx("notRecorded")]) };
+  },
 });
 
 export const POINT_LAYERS: PointDef[] = [
@@ -76,28 +118,29 @@ export const POINT_LAYERS: PointDef[] = [
     color: "#ffb02e", outline: "#fff0c2",
     size: (p) => tier(num(p.mag), [[0, 4], [3, 5], [4.5, 8], [6, 12], [7, 17]]),
     info: (p) => ({
-      title: `M ${(num(p.mag) ?? 0).toFixed(1)} 地震`,
-      rows: rows(["位置", str(p.place)], ["时间", num(p.time) != null ? new Date(num(p.time) as number).toLocaleString("zh-CN", { hour12: false }) : null],
-        ["震源深度", num(p.depth) != null ? `${(num(p.depth) as number).toFixed(0)} km` : null]),
+      title: tx("earthquakeTitle", { mag: (num(p.mag) ?? 0).toFixed(1) }),
+      rows: rows([tx("infoLocation"), str(p.place)], [tx("infoTime"), num(p.time) != null ? new Date(num(p.time) as number).toLocaleString(infoLocale(), { hour12: false }) : null],
+        [tx("infoFocalDepth"), num(p.depth) != null ? `${(num(p.depth) as number).toFixed(0)} km` : null]),
     }),
   },
   {
     id: "osint-volcanoes", label: "全新世火山", endpoint: "/osint/volcanoes", color: "#e0533a", outline: "#ffc24d",
     size: () => 6,
-    info: (p) => ({ title: str(p.Volcano_Name) ?? "火山", rows: rows(["类型", str(p.Primary_Volcano_Type)], ["国家", str(p.Country)],
-      ["末次喷发", p.Last_Eruption_Year != null ? String(p.Last_Eruption_Year) : null], ["海拔", num(p.Elevation) != null ? `${p.Elevation} m` : null]) }),
+    info: (p) => ({ title: str(p.Volcano_Name) ?? tx("volcanoFallback"), rows: rows([tx("infoType"), str(p.Primary_Volcano_Type)], [tx("infoCountry"), str(p.Country)],
+      [tx("infoLastEruption"), p.Last_Eruption_Year != null ? String(p.Last_Eruption_Year) : null], [tx("infoElevation"), num(p.Elevation) != null ? `${p.Elevation} m` : null]) }),
   },
   {
     id: "transport-ports", label: "港口在港船舶", endpoint: "/transport/ports/activity", color: "#5cc8a8", outline: "#c5f2e2",
     size: (p) => tier(num(p.vessel_count_total), [[0, 4], [20, 5.5], [100, 8], [400, 11], [1000, 15]]),
-    info: (p) => ({ title: str(p.portname) ?? "港口", rows: rows(["国家", str(p.country)],
-      ["在港船舶", num(p.vessel_count_total) != null ? `${p.vessel_count_total} 艘` : null], ["其中集装箱船", num(p.vessel_count_container) != null ? `${p.vessel_count_container} 艘` : null]) }),
+    info: (p) => ({ title: str(p.portname) ?? tx("portFallback"), rows: rows([tx("infoCountry"), str(p.country)],
+      [tx("vesselsInPort"), num(p.vessel_count_total) != null ? tx("vesselsValue", { n: p.vessel_count_total as number }) : null],
+      [tx("containerShips"), num(p.vessel_count_container) != null ? tx("vesselsValue", { n: p.vessel_count_container as number }) : null]) }),
   },
   {
     id: "infrastructure-airports", label: "机场（大中型）", endpoint: "/places/airports", params: { tier: "major" },
     color: "#9ad0ff", outline: "#e3f3ff", selectKind: "airport",
     size: (p) => tier(num(p.rank), [[0, 3.5], [3, 5], [4, 7]]),
-    info: (p) => ({ title: str(p.name) ?? "机场", rows: rows(["ICAO", str(p.ident)], ["IATA", str(p.iata)], ["城市", str(p.city)]) }),
+    info: (p) => ({ title: str(p.name) ?? tx("airportFallback"), rows: rows(["ICAO", str(p.ident)], ["IATA", str(p.iata)], [tx("infoCity"), str(p.city)]) }),
   },
 ];
 

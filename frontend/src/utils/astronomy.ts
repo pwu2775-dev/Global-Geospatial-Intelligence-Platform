@@ -1,5 +1,10 @@
 /** 天文历算（纯函数，零网络依赖）：月相 + Wikipedia「日出方程」标准实现的晨昏蒙影。 */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 const RAD = Math.PI / 180;
 const DAY_MS = 86400000;
 /** 参考合朔：2000-01-06 18:14 UTC（NASA/USNO 基准新月） */
@@ -10,6 +15,16 @@ const PHASE_NAMES = ["新月", "娥眉月", "上弦月", "盈凸月", "满月", 
 /** 与 PHASE_NAMES 一一对应的稳定相位 id（渲染期经 i18n catalog 按语言解析）。 */
 export const PHASE_IDS = ["new", "waxingCrescent", "firstQuarter", "waxingGibbous", "full", "waningGibbous", "lastQuarter", "waningCrescent"] as const;
 export type MoonPhaseId = (typeof PHASE_IDS)[number];
+
+const PHASE_KEY: Record<MoonPhaseId, string> = {
+  new: "moonNew", waxingCrescent: "moonWaxingCrescent", firstQuarter: "moonFirstQuarter", waxingGibbous: "moonWaxingGibbous",
+  full: "moonFull", waningGibbous: "moonWaningGibbous", lastQuarter: "moonLastQuarter", waningCrescent: "moonWaningCrescent",
+};
+
+export function phaseName(id: MoonPhaseId, lang: Language = currentLanguage()): string {
+  const key = PHASE_KEY[id];
+  return textOf(lang, P6D_ANALYSIS_TEXT[key], "p6dAnalysis", key, PHASE_NAMES[PHASE_IDS.indexOf(id)]);
+}
 
 export interface MoonInfo {
   /** 月龄（0–29.53 天，临近合朔时归零以抵消线性模型残差） */
@@ -22,14 +37,14 @@ export interface MoonInfo {
   phaseId: MoonPhaseId;
 }
 
-export function moonPhase(date: Date): MoonInfo {
+export function moonPhase(date: Date, lang: Language = currentLanguage()): MoonInfo {
   const age = (((date.getTime() - NEW_MOON_EPOCH) / DAY_MS) % SYNODIC + SYNODIC) % SYNODIC;
   const frac = age / SYNODIC;
   const illumination = Math.round(((1 - Math.cos(2 * Math.PI * frac)) / 2) * 100);
   const idx = Math.floor((frac * 8 + 0.5) % 8);
   // 线性模型在数百个周期后残留 ±0.2 天漂移：接近下一合朔（照亮极低）时月龄归零
   const displayAge = illumination <= 3 && age > SYNODIC - 1 ? 0 : Math.round(age * 10) / 10;
-  return { age: displayAge, illumination, phase: PHASE_NAMES[idx], phaseId: PHASE_IDS[idx] };
+  return { age: displayAge, illumination, phase: phaseName(PHASE_IDS[idx], lang), phaseId: PHASE_IDS[idx] };
 }
 
 // ── 太阳事件（Wikipedia「Sunrise equation」标准实现，±2 分钟级）─────────────
@@ -63,10 +78,11 @@ export interface TwilightInfo {
   noAstronomicalDark: boolean;
 }
 
-const fmt = (ms: number | null): string | null =>
-  ms == null ? null : new Date(ms).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const LOCALE_TAG: Record<Language, string> = { "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP" };
+const fmt = (ms: number | null, lang: Language): string | null =>
+  ms == null ? null : new Date(ms).toLocaleTimeString(LOCALE_TAG[lang], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-export function twilightTimes(date: Date, lat: number, lon: number): TwilightInfo {
+export function twilightTimes(date: Date, lat: number, lon: number, lang: Language = currentLanguage()): TwilightInfo {
   // 当地太阳正午所属的 UTC 日序（对任意本日时刻都稳定）
   const dayIndex = Math.floor(date.getTime() / DAY_MS - lon / 360 + 0.5);
   const ev = (angle: number) => sunEventsForDay(dayIndex, lat, lon, angle);
@@ -75,14 +91,14 @@ export function twilightTimes(date: Date, lat: number, lon: number): TwilightInf
   const nautical = ev(102);     // 航海晨昏
   const astro = ev(108);        // 天文晨昏
   return {
-    sunrise: fmt(sunrise?.rise ?? null),
-    sunset: fmt(sunrise?.set ?? null),
-    civilDawn: fmt(civil?.rise ?? null),
-    civilDusk: fmt(civil?.set ?? null),
-    nauticalDawn: fmt(nautical?.rise ?? null),
-    nauticalDusk: fmt(nautical?.set ?? null),
-    astroDawn: fmt(astro?.rise ?? null),
-    astroDusk: fmt(astro?.set ?? null),
+    sunrise: fmt(sunrise?.rise ?? null, lang),
+    sunset: fmt(sunrise?.set ?? null, lang),
+    civilDawn: fmt(civil?.rise ?? null, lang),
+    civilDusk: fmt(civil?.set ?? null, lang),
+    nauticalDawn: fmt(nautical?.rise ?? null, lang),
+    nauticalDusk: fmt(nautical?.set ?? null, lang),
+    astroDawn: fmt(astro?.rise ?? null, lang),
+    astroDusk: fmt(astro?.set ?? null, lang),
     noAstronomicalDark: astro == null,
   };
 }
@@ -149,21 +165,21 @@ export interface PhaseForecast {
   date: Date;
 }
 
-const MAIN_PHASES = new Set(["新月", "上弦月", "满月", "下弦月"]);
+const MAIN_PHASE_IDS = new Set<MoonPhaseId>(["new", "firstQuarter", "full", "lastQuarter"]);
 
 /** 从 date 起向后搜索未来 num 个主相位（新月/上弦/满月/下弦）时刻。
  *  6 小时步进扫八相名称翻转，精度 ±3 小时（日期级显示足够）。 */
-export function nextMoonPhases(date: Date, num = 4): PhaseForecast[] {
+export function nextMoonPhases(date: Date, num = 4, lang: Language = currentLanguage()): PhaseForecast[] {
   const out: PhaseForecast[] = [];
   const stepMs = 6 * 3600 * 1000;
   let t = date.getTime();
-  let prevPhase = moonPhase(new Date(t)).phase;
+  let prev = moonPhase(new Date(t), lang);
   while (out.length < num && t < date.getTime() + 40 * DAY_MS) {
     t += stepMs;
-    const cur = moonPhase(new Date(t)).phase;
-    if (cur !== prevPhase) {
-      if (MAIN_PHASES.has(cur)) out.push({ phase: cur, phaseId: moonPhase(new Date(t)).phaseId, date: new Date(t - stepMs / 2) });
-      prevPhase = cur;
+    const cur = moonPhase(new Date(t), lang);
+    if (cur.phaseId !== prev.phaseId) {
+      if (MAIN_PHASE_IDS.has(cur.phaseId)) out.push({ phase: cur.phase, phaseId: cur.phaseId, date: new Date(t - stepMs / 2) });
+      prev = cur;
     }
   }
   return out;

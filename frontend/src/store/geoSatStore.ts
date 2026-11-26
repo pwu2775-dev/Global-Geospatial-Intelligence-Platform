@@ -7,6 +7,11 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import apiClient from "../api/client";
 import { findProduct, frameTimes, productOrDefault, type ProductId, type SatId } from "../utils/geoSat";
+import { textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const tx = (id: string) => textOf(currentLanguage(), P6D_MISC_TEXT[id], "p6dMisc", id);
 
 export const GEOSAT_LAYER_ID = "weather-geosat";
 
@@ -53,7 +58,7 @@ export const useGeoSatStore = create<State>()(persist((set, get) => ({
       // 首次加载停在最新一帧；之后刷新保持用户所处的相对位置不易表达，直接回到最新
       set({ latest: r.data.latest, attribution: r.data.attribution, stale: !!r.data.stale, error: null, index: Math.max(0, frames.length - 1) });
     } catch (e: any) {
-      set({ error: e?.response?.data?.error ?? "云图时间信息暂不可用" });
+      set({ error: e?.response?.data?.error ?? tx("geosatTimingUnavailable") });
     }
   },
 

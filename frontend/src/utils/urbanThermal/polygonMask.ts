@@ -2,8 +2,14 @@
  * 手动选区的几何工具（纯函数，无 DOM / 网络依赖）。
  */
 
+import { fill, textOf } from "../../i18n/catalog";
+import { P6D_SIM_FORMAT_TEXT } from "../../i18n/catalogs/p6dSimFormat";
+import type { Language } from "../../i18n/types";
 import type { ThermalGrid } from "./types";
 import { cellCenter } from "./gridGeometry";
+
+const tr = (lang: Language, id: string, values: Record<string, string | number>): string =>
+  fill(textOf(lang, P6D_SIM_FORMAT_TEXT[id], "p6dSimFormat", id), values);
 
 export type Ring = [number, number][];
 export type BBox = [number, number, number, number];
@@ -79,15 +85,18 @@ export function bboxSizeKm(bbox: BBox): { widthKm: number; heightKm: number } {
   return { widthKm, heightKm };
 }
 
-export function validateAreaBBox(bbox: BBox): { ok: true } | { ok: false; reason: string } {
+export function validateAreaBBox(
+  bbox: BBox,
+  lang: Language = "zh-CN",
+): { ok: true } | { ok: false; reason: string } {
   const { widthKm, heightKm } = bboxSizeKm(bbox);
   const longest = Math.max(widthKm, heightKm);
   const shortest = Math.min(widthKm, heightKm);
   if (longest > MAX_SIDE_KM) {
-    return { ok: false, reason: `范围过大：最长边 ${longest.toFixed(1)} km，上限 50 km` };
+    return { ok: false, reason: tr(lang, "areaTooLarge", { km: longest.toFixed(1) }) };
   }
   if (shortest < MIN_SIDE_KM) {
-    return { ok: false, reason: `范围过小：最短边 ${shortest.toFixed(1)} km，下限 1 km` };
+    return { ok: false, reason: tr(lang, "areaTooSmall", { km: shortest.toFixed(1) }) };
   }
   return { ok: true };
 }

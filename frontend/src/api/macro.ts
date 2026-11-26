@@ -1,3 +1,8 @@
+import { textOf } from "../i18n/catalog";
+import { countryName } from "../i18n/catalogs/countryNames";
+import { P6D_SITES_TEXT } from "../i18n/catalogs/p6dSites";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
 import apiClient from "./client";
 
 export interface MacroMetadataSource { source: string; url: string; status: "ok" | "unavailable"; checked_at: string; license?: string; dataset_version?: string; data_url?: string; metadata_url?: string; sha256?: string }
@@ -23,6 +28,16 @@ export const FALLBACK_COUNTRIES: MacroCountry[] = [
   { code: "AUS", name: "澳大利亚", flag: "au", lon: 134, lat: -25 },
   { code: "ZAF", name: "南非", flag: "za", lon: 25, lat: -30 },
 ];
+
+export function macroCountryName(code: string, language: Language = currentLanguage()): string {
+  if (code === "WLD") return textOf(language, P6D_SITES_TEXT.macroGlobal, "p6dSites", "macroGlobal");
+  return countryName(code, language) ?? FALLBACK_COUNTRIES.find((c) => c.code === code)?.name ?? code;
+}
+
+export function localizedFallbackCountries(language: Language = currentLanguage()): MacroCountry[] {
+  return FALLBACK_COUNTRIES.map((c) => ({ ...c, name: macroCountryName(c.code, language) }));
+}
+
 const cfg = (signal?: AbortSignal) => ({ signal, timeout: 45000 });
 export const fetchMacroCatalog = async (signal?: AbortSignal) => (await apiClient.get<{ countries: MacroCountry[]; indicators: MacroIndicator[]; country_catalog?: {status: string; note: string} }>("/macro/catalog", cfg(signal))).data;
 export const fetchMacroSnapshot = async (country: string, year: string, signal?: AbortSignal) => (await apiClient.get<MacroSnapshot>("/macro/snapshot", { ...cfg(signal), params: { country, year } })).data;
@@ -30,12 +45,13 @@ export const fetchMacroCompare = async (countries: string[], indicator: string, 
 export const fetchMacroSeries = async (country: string, indicator: string, start: number, end: number, signal?: AbortSignal) => (await apiClient.get<MacroSeries>("/macro/series", { ...cfg(signal), params: { country, indicator, start, end } })).data;
 
 export interface MacroPort { id: string; name: string; country: string; lon: number; lat: number; vessels: number | null; period: string | null }
-export function macroPorts(fc: GeoJSON.FeatureCollection): MacroPort[] {
+export function macroPorts(fc: GeoJSON.FeatureCollection, lang: Language = currentLanguage()): MacroPort[] {
   return (fc.features ?? []).flatMap(f => {
     const p = f.properties ?? {}, g = f.geometry;
     if (g.type !== "Point" || !Number.isFinite(g.coordinates[0]) || !Number.isFinite(g.coordinates[1])) return [];
     const value = typeof p.vessel_count_total === "number" && Number.isFinite(p.vessel_count_total) ? p.vessel_count_total : null;
-    return [{ id: String(p.portid ?? f.id ?? `${g.coordinates[0]},${g.coordinates[1]}`), name: String(p.portname ?? "未命名港口"), country: String(p.country ?? ""), lon: g.coordinates[0], lat: g.coordinates[1], vessels: value, period: typeof p.date === "string" ? p.date : null }];
+    const portName = textOf(lang, P6D_SITES_TEXT.macroUnnamedPort, "p6dSites", "macroUnnamedPort");
+    return [{ id: String(p.portid ?? f.id ?? `${g.coordinates[0]},${g.coordinates[1]}`), name: String(p.portname ?? portName), country: String(p.country ?? ""), lon: g.coordinates[0], lat: g.coordinates[1], vessels: value, period: typeof p.date === "string" ? p.date : null }];
   });
 }
 export const fetchMacroPorts = async (signal?: AbortSignal) => macroPorts((await apiClient.get<GeoJSON.FeatureCollection>("/transport/ports/activity", { signal, timeout: 90000 })).data);
@@ -43,11 +59,12 @@ export const fetchMacroPorts = async (signal?: AbortSignal) => macroPorts((await
 export interface MacroQuake { id: string; title: string; lon: number; lat: number; mag: number | null; time: number | null }
 export const fetchMacroQuakes = async (signal?: AbortSignal): Promise<MacroQuake[]> => {
   const fc = (await apiClient.get<GeoJSON.FeatureCollection>("/osint/earthquakes", { signal, timeout: 20000, params: { period: "day", min_mag: 4 } })).data;
+  const quakeEvent = textOf(currentLanguage(), P6D_SITES_TEXT.macroEarthquakeEvent, "p6dSites", "macroEarthquakeEvent");
   return (fc.features ?? []).flatMap(f => {
     if (f.geometry.type !== "Point") return [];
     const p = f.properties ?? {};
     // 原有 USGS 端点按 2.5/4.5 等分档取源；宏观明确标 M4+，再按实际震级筛选。
     if (typeof p.mag !== "number" || !Number.isFinite(p.mag) || p.mag < 4) return [];
-    return [{ id: String(f.id ?? p.id ?? p.title), title: String(p.title ?? p.place ?? "地震事件"), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], mag: typeof p.mag === "number" ? p.mag : null, time: typeof p.time === "number" ? p.time : null }];
+    return [{ id: String(f.id ?? p.id ?? p.title), title: String(p.title ?? p.place ?? quakeEvent), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], mag: typeof p.mag === "number" ? p.mag : null, time: typeof p.time === "number" ? p.time : null }];
   });
 };

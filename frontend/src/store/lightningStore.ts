@@ -7,6 +7,9 @@
  */
 
 import { create } from "zustand";
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
 import apiClient from "../api/client";
 import type { Strike, WindowMin } from "../utils/lightning";
 
@@ -42,6 +45,8 @@ interface State {
 
 const MAX_LOCAL = 120_000;
 const LS_KEY = "ggip-lightning-window";
+
+const tx = (id: string): string => textOf(currentLanguage(), P6D_ANALYSIS_TEXT[id], "p6dAnalysis", id);
 
 export const useLightningStore = create<State>((set, get) => ({
   windowMin: 60, strikes: [], version: 0, lastT: 0, truncated: false,
@@ -83,7 +88,7 @@ export const useLightningStore = create<State>((set, get) => ({
         };
       });
     } catch (e: any) {
-      set({ error: e?.response?.data?.error ?? "闪电数据暂不可用" });
+      set({ error: e?.response?.data?.error ?? tx("lightningDataUnavailable") });
     }
   },
 
@@ -92,7 +97,7 @@ export const useLightningStore = create<State>((set, get) => ({
       const r = await apiClient.get("/weather/lightning/stats", { params: { minutes: get().windowMin } });
       set({ stats: r.data, statsError: null, status: r.data.status ?? get().status });
     } catch (e: any) {
-      set({ statsError: e?.response?.data?.error ?? "闪电统计暂不可用" });
+      set({ statsError: e?.response?.data?.error ?? tx("lightningStatsUnavailable") });
     }
   },
 }));

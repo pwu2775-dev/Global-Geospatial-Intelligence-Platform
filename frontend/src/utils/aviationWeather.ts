@@ -11,6 +11,11 @@
  * 绝不能回退成 VFR 的颜色——那等于把"没有观测"画成"天气良好"。
  */
 
+import { textOf } from "../i18n/catalog";
+import { P6D_ANALYSIS_TEXT } from "../i18n/catalogs/p6dAnalysis";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 export type FlightCategory = "VFR" | "MVFR" | "IFR" | "LIFR";
 
 export const FLIGHT_CATEGORIES: readonly FlightCategory[] = ["VFR", "MVFR", "IFR", "LIFR"];
@@ -52,8 +57,18 @@ export function categoryColor(value: unknown): string | null {
 
 /** 中文名；缺失返回「无类别」，未知返回原值（不臆造）。 */
 export function categoryNameZh(value: unknown): string {
+  return categoryName(value, "zh-CN");
+}
+
+const FLIGHT_CATEGORY_KEY: Record<FlightCategory, string> = {
+  VFR: "flightVFR", MVFR: "flightMVFR", IFR: "flightIFR", LIFR: "flightLIFR",
+};
+
+export function categoryName(value: unknown, lang: Language = currentLanguage()): string {
   const c = normalizeCategory(value);
-  return c ? FLIGHT_CATEGORY_ZH[c] : "无类别";
+  if (!c) return textOf(lang, P6D_ANALYSIS_TEXT.categoryNone, "p6dAnalysis", "categoryNone");
+  const key = FLIGHT_CATEGORY_KEY[c];
+  return textOf(lang, P6D_ANALYSIS_TEXT[key], "p6dAnalysis", key, FLIGHT_CATEGORY_ZH[c]);
 }
 
 export const HAZARD_ZH: Record<string, string> = {
@@ -91,9 +106,19 @@ function hazardCode(value: unknown): string {
 
 /** 未收录的类型原样回退代码，不编造中文名。 */
 export function hazardNameZh(value: unknown): string {
+  return hazardName(value, "zh-CN");
+}
+
+const HAZARD_KEY: Record<string, string> = {
+  VA: "hazardVA", TS: "hazardTS", TURB: "hazardTURB", ICE: "hazardICE", TC: "hazardTC",
+  MTW: "hazardMTW", DS: "hazardDS", SS: "hazardSS", RDOACT: "hazardRDOACT", GR: "hazardGR",
+};
+
+export function hazardName(value: unknown, lang: Language = currentLanguage()): string {
   const code = hazardCode(value);
-  if (!code) return "未知危险区";
-  return HAZARD_ZH[code] ?? code;
+  if (!code) return textOf(lang, P6D_ANALYSIS_TEXT.hazardUnknown, "p6dAnalysis", "hazardUnknown");
+  const key = HAZARD_KEY[code];
+  return key ? textOf(lang, P6D_ANALYSIS_TEXT[key], "p6dAnalysis", key, HAZARD_ZH[code] ?? code) : code;
 }
 
 export function hazardColor(value: unknown): string {

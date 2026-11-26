@@ -1,7 +1,7 @@
 /** 分层设色地形设置面板（嵌在图层面板该图层下方）：配色方案、透明度、海底、图例、互斥说明。 */
 
 import { useHypsoStore } from "../../store/hypsoStore";
-import { SCHEMES, legendStops } from "../../utils/hypsometric";
+import { SCHEMES, legendStops, schemeHint, schemeLabel } from "../../utils/hypsometric";
 import { demSourceSpec } from "../../utils/demSource";
 import { useCatalog } from "../../i18n/catalog";
 import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
@@ -23,10 +23,10 @@ export default function HypsometricPanel() {
     <div style={{ marginTop: 6 }}>
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
         {SCHEMES.map((x) => (
-          <button key={x.id} title={x.hint} style={chip(s.scheme === x.id)} aria-pressed={s.scheme === x.id} onClick={() => s.setScheme(x.id)}>{x.label}</button>
+          <button key={x.id} title={schemeHint(x.id)} style={chip(s.scheme === x.id)} aria-pressed={s.scheme === x.id} onClick={() => s.setScheme(x.id)}>{schemeLabel(x.id)}</button>
         ))}
       </div>
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{scheme.hint}</div>
+      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{schemeHint(scheme.id)}</div>
 
       <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 10, color: "var(--text-2)", marginTop: 6 }}>
         <input type="checkbox" checked={s.ocean} onChange={(e) => s.setOcean(e.target.checked)} />

@@ -7,7 +7,26 @@
  *  · NOAA 空间天气等级 R（X 射线）、S（≥10 MeV 质子 pfu）、G（Kp）。
  */
 
+import { fill, textOf } from "../i18n/catalog";
+import { P6D_SIM_SCALE_TEXT } from "../i18n/catalogs/p6dSim";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 const D2R = Math.PI / 180;
+
+export function scaleLabel(
+  kind: "R" | "S" | "G",
+  level: number,
+  lang: Language = currentLanguage(),
+): string {
+  if (level <= 0) return textOf(lang, P6D_SIM_SCALE_TEXT.scaleNone, "p6dSim", "scaleNone");
+  const id = `scale${kind}`;
+  const severityId = `scaleSeverity${Math.min(5, Math.max(1, Math.round(level)))}`;
+  return fill(textOf(lang, P6D_SIM_SCALE_TEXT[id], "p6dSim", id), {
+    level,
+    severity: textOf(lang, P6D_SIM_SCALE_TEXT[severityId], "p6dSim", severityId),
+  });
+}
 
 export function flareClassToFlux(cls: string | null | undefined): number | null {
   const m = /^\s*([ABCMX])\s*(\d+(?:\.\d+)?)?\s*$/i.exec(cls ?? "");

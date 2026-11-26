@@ -9,6 +9,9 @@
 
 import type maplibregl from "maplibre-gl";
 import { GLOBAL_SATELLITE_ID, globalSatelliteStyle } from "./globalSatellite";
+import { textOf } from "../i18n/catalog";
+import { currentLanguage } from "../i18n/store";
+import { P6D_BASEMAP_TEXT } from "../i18n/catalogs/p6dBasemap";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -132,5 +135,12 @@ export function basemapOverlayParts(id: string, waybackReleaseNum?: number | nul
     }];
   }
   const cfg = RASTER_TILE_CONFIGS[id];
-  return cfg ? [cfg] : null;
+  if (!cfg) return null;
+  if (id === "eox-s2cloudless") {
+    return [{ ...cfg, attribution: textOf(currentLanguage(), P6D_BASEMAP_TEXT.eoxAttribution, "p6dBasemap", "eoxAttribution", cfg.attribution) }];
+  }
+  if (id === "tianditu-satellite") {
+    return [{ ...cfg, attribution: textOf(currentLanguage(), P6D_BASEMAP_TEXT.tiandituAttribution, "p6dBasemap", "tiandituAttribution", cfg.attribution) }];
+  }
+  return [cfg];
 }

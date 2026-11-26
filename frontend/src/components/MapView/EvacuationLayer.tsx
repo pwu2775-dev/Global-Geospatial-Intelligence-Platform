@@ -19,6 +19,7 @@ import { useEvacuationProgressStore } from "../../store/evacuationProgressStore"
 import { useReconcile } from "../../hooks/useReconcile";
 import { splitRouteAtFraction } from "../../utils/routeProgress";
 import { formatDuration } from "../../utils/evacuationFormat";
+import { useLanguageStore } from "../../i18n/store";
 
 const SRC_AREA = "ggip-evac-area";
 const SRC_ROUTE = "ggip-evac-route";
@@ -65,6 +66,7 @@ function themeColor(name: string): string {
 
 export default function EvacuationLayer() {
   const map = useMap();
+  const language = useLanguageStore((s) => s.language);
   const result = useEvacuationStore((s) => s.result);
   const pickMode = useEvacuationStore((s) => s.pickMode);
   const setGroundZero = useEvacuationStore((s) => s.setGroundZero);
@@ -188,7 +190,7 @@ export default function EvacuationLayer() {
       type: "FeatureCollection",
       features: dest.features.map((f) => {
         const p = f.properties as any;
-        return { ...f, properties: { ...p, duration_s_label: formatDuration(p?.duration_s ?? 0) } };
+        return { ...f, properties: { ...p, duration_s_label: formatDuration(p?.duration_s ?? 0, language) } };
       }),
     });
     // 路线几何原样存进 ref，实际渲染的"走过/未走"切分交给下面按 elapsedS
@@ -207,7 +209,7 @@ export default function EvacuationLayer() {
         crossesHazard: routeHazards.get(`${String((f.properties as any)?.category ?? "")}:${String((f.properties as any)?.name ?? "")}`) ?? false,
         coords: f.geometry.coordinates as [number, number][],
       }));
-  }, [map, result, reconcile, remove]);
+  }, [map, result, reconcile, remove, language]);
 
   // 播放进度变化时，按"已过时间 / 该候选自己的耗时"重新切分每条路线的
   // 已走/未走两段——像导航软件一样让已走过的路段高亮、前方路段变淡

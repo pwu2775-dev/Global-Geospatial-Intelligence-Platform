@@ -4,12 +4,17 @@ import { useEffect } from "react";
 import axios from "axios";
 import { fetchOoniCountries, fetchOoniCountry } from "../api/ooni";
 import { useAnalysisStore } from "../store/analysisStore";
+import { textOf } from "../i18n/catalog";
+import { P6D_MISC_TEXT } from "../i18n/catalogs/p6dMisc";
+import { currentLanguage } from "../i18n/store";
+
+const fallback = () => textOf(currentLanguage(), P6D_MISC_TEXT.ooniRequestFailed, "p6dMisc", "ooniRequestFailed");
 
 function message(error: unknown): string {
   if (axios.isAxiosError(error)) {
-    return (error.response?.data as any)?.detail || error.message || "OONI 数据请求失败";
+    return (error.response?.data as any)?.detail || error.message || fallback();
   }
-  return error instanceof Error ? error.message : "OONI 数据请求失败";
+  return error instanceof Error ? error.message : fallback();
 }
 
 export function useOoniData() {
