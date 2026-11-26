@@ -150,6 +150,7 @@
 - `Skew-T`、`LOD1`
 - 第三方数据源名（OpenStreetMap、NASA GIBS、GDELT、KiwiSDR、Tianditu、National Geomatics Center of China …）保留原名；国土地理院英文使用 Geospatial Information Authority of Japan。
 - `Rocket Lab Launch Complex 1` 的日文目录保留项目原有英文设施名。
+- `LandSpace`、`iSpace`、`Blue Origin`、`Rocket Lab`、`SpaceX`、`United Launch Alliance` 在日文机构目录中保留英文品牌名。
 - `QWeather`、`SASClouds` 用于密钥面板的英日信源标题，保留提供方标识。
 - 图层 id、状态码、API 端点：不翻译，界面翻译靠 id → 键映射
 

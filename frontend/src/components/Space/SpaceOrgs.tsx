@@ -14,9 +14,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, ExternalLink, MapPin } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
-import { SPACE_ORGS, type SpaceOrg } from "../../utils/spaceOrgs";
+import { SPACE_ORGS, localizeSpaceOrg, type SpaceOrg } from "../../utils/spaceOrgs";
 import { LAUNCH_SITES, localizeLaunchSite } from "../../utils/launchSites";
 import { useI18n } from "../../i18n";
+import { SPACE_ORG_KINDS } from "../../i18n/catalogs/spaceOrgs";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
 import { fetchCurrentWeather } from "../../api/weather";
 import type { CurrentWeather } from "../../types";
@@ -84,6 +85,7 @@ function OrgLogo({ file, alt, title }: { file: string; alt: string; title: strin
 
 export default function SpaceOrgs() {
   const { language } = useI18n();
+  const orgs = useMemo(() => SPACE_ORGS.map((org) => localizeSpaceOrg(org, language)), [language]);
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
 
@@ -95,7 +97,7 @@ export default function SpaceOrgs() {
   const [weatherErr, setWeatherErr] = useState(false);
   const [now, setNow] = useState(Date.now());
 
-  const org = SPACE_ORGS.find((o) => o.id === activeId) ?? null;
+  const org = orgs.find((o) => o.id === activeId) ?? null;
   const detailRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -194,7 +196,7 @@ export default function SpaceOrgs() {
     const lon = o.hqLon;
     const tz =
       lon > 130 ? "Asia/Tokyo" :
-      lon > 77 && lon < 130 ? (o.country.includes("中国") ? "Asia/Shanghai" : "Asia/Kolkata") :
+      lon > 77 && lon < 130 ? (o.flag === "cn" ? "Asia/Shanghai" : "Asia/Kolkata") :
       lon > 30 && lon <= 77 ? "Europe/Moscow" :
       lon > -10 && lon <= 30 ? "Europe/Paris" :
       lon < -115 ? "America/Los_Angeles" :
@@ -202,7 +204,7 @@ export default function SpaceOrgs() {
       lon < -87.2 ? "America/Chicago" :
       lon < -67 ? "America/New_York" :
       "UTC";
-    return cityClock(tz, now);
+    return cityClock(tz, now, language);
   }
 
   const renderLaunchList = (feats: LaunchFeature[], kind: "upcoming" | "previous") => {
@@ -238,7 +240,7 @@ export default function SpaceOrgs() {
 
       {/* ── 卡片墙：与发射场分区同一套单侧淡化设计 ─────────────────────────── */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-        {SPACE_ORGS.map((o) => {
+        {orgs.map((o) => {
           const bg = bgOf(o);
           const sel = activeId === o.id;
           return (
@@ -266,14 +268,14 @@ export default function SpaceOrgs() {
               }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.name}</div>
-                  <div style={{ fontSize: 9, color: "var(--text-2)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }}>{o.nameEn}</div>
+                  {o.name !== o.nameEn && <div style={{ fontSize: 9, color: "var(--text-2)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }}>{o.nameEn}</div>}
                 </div>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4 }}>
                     <img src={`/media/macro/flag-${o.flag}.svg`} alt={o.country} title={o.country}
                       style={{ height: 12, outline: "1px solid rgba(255,255,255,0.25)" }}
                       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-                    <span style={{ fontSize: 8.5, color: "var(--accent-hi)", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>{o.kind}</span>
+                    <span style={{ fontSize: 8.5, color: "var(--accent-hi)", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>{SPACE_ORG_KINDS[o.kind][language]}</span>
                   </div>
                   <div style={{ fontSize: 9, color: "var(--text-2)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {o.hqName}
@@ -306,7 +308,7 @@ export default function SpaceOrgs() {
                 }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, var(--bg-2) 0%, rgba(10,16,23,0.55) 42%, transparent 80%)" }} />
                 <div style={{ position: "absolute", left: 8, bottom: 4, fontSize: 12.5, fontWeight: 700, color: "var(--text-1)", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>
-                  {org.name} · {org.nameEn}
+                  {org.name}{org.name !== org.nameEn && ` · ${org.nameEn}`}
                 </div>
               </div>
             ) : null;
@@ -317,7 +319,7 @@ export default function SpaceOrgs() {
               <img src={`/media/macro/flag-${org.flag}.svg`} alt={org.country}
                 style={{ height: 12, outline: "1px solid rgba(255,255,255,0.25)" }}
                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-              <span>{org.country} · {org.kind} · 总部 {org.hqName}</span>
+              <span>{org.country} · {SPACE_ORG_KINDS[org.kind][language]} · {org.hqName}</span>
               {org.logoFile && (
                 <span style={{ display: "inline-flex", alignItems: "center" }}>
                   <OrgLogo file={org.logoFile} alt={org.operatorEn} title={org.operatorEn} />
@@ -342,7 +344,7 @@ export default function SpaceOrgs() {
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
                       {weather.temperature_2m != null ? `${Math.round(weather.temperature_2m)}°C` : "—"}
                     </span>
-                    <span style={{ marginLeft: 5 }}>{weatherLabel(weather.weather_code)}</span>
+                    <span style={{ marginLeft: 5 }}>{weatherLabel(weather.weather_code, language)}</span>
                     <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>
                       风 {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m)} km/h` : "—"} · 云量 {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover)}%` : "—"}
                     </div>
