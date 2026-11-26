@@ -11,6 +11,8 @@
 .ggip-context-heading svg { color: var(--text-dim); }
 .ggip-context-coordinates { margin-top: 4px; font-family: var(--font-mono); font-size: 9px; line-height: 1.5; color: var(--text-dim); white-space: nowrap; }
 .ggip-context-actions { padding: 4px; }
+/* 英文/日文按钮文案更长：允许内部换行，避免在 264px 菜单里水平溢出 2-6px */
+.ggip-context-actions button { overflow-wrap: anywhere; }
 .ggip-context-row {
   appearance: none;
   display: flex;
