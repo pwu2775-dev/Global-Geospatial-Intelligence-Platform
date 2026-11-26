@@ -10,6 +10,9 @@ import { loadGeoid, type Geoid } from "../../utils/cesium/geoid";
 import { useCesium } from "./CesiumContext";
 import { useMapStore } from "../../store/mapStore";
 import { useLayerStatusStore } from "../../store/layerStatusStore";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
 /** 以下 id 与 URL 均复制自 components/MapView/Tiles3DLayer.tsx:12,21-22,31-32 */
 const OSM2WORLD_TILESET = "https://tiles.osm2world.org/glb/tileset.json";
@@ -63,6 +66,7 @@ function useTileset(viewer: Viewer | null, spec: TilesetSpec) {
     let tileset: Cesium3DTileset | null = null;
     status.markLoading(spec.layerId);
 
+    const tx = (id: string, v: Record<string, string | number>) => fill(textOf(currentLanguage(), P6A_CESIUM_CONTROLS[id], "p6aCesiumControls", id), v);
     Cesium3DTileset.fromUrl(spec.url, {
       maximumScreenSpaceError: MAX_SSE,
       cacheBytes: CACHE_BYTES,
@@ -73,7 +77,8 @@ function useTileset(viewer: Viewer | null, spec: TilesetSpec) {
       tileset = ts;
       // 单个子瓦片失败（404/解码）：与二维 onTileError 一样让用户看见
       ts.tileFailed.addEventListener((e: { message?: string }) => {
-        useLayerStatusStore.getState().markError(spec.layerId, `${spec.label} 三维瓦片加载失败：${e?.message ?? "未知错误"}`);
+        const fallback = textOf(currentLanguage(), P6A_CESIUM_CONTROLS.aircraftUnknown, "p6aCesiumControls", "aircraftUnknown");
+        useLayerStatusStore.getState().markError(spec.layerId, tx("tiles3dLoadFailed", { label: spec.label, error: e?.message ?? fallback }));
       });
       viewer.scene.primitives.add(ts);
       setTileset(ts);
@@ -81,8 +86,9 @@ function useTileset(viewer: Viewer | null, spec: TilesetSpec) {
       viewer.scene.requestRender();
     }).catch((err: unknown) => {
       if (cancelled) return;
+      const fallback = textOf(currentLanguage(), P6A_CESIUM_CONTROLS.aircraftUnknown, "p6aCesiumControls", "aircraftUnknown");
       useLayerStatusStore.getState().markError(
-        spec.layerId, `${spec.label} 三维瓦片加载失败：${err instanceof Error ? err.message : String(err)}`);
+        spec.layerId, tx("tiles3dLoadFailed", { label: spec.label, error: err instanceof Error ? err.message : String(err || fallback) }));
     });
 
     return () => {

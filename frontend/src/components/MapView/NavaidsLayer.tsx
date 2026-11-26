@@ -19,6 +19,14 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { makeNavaidSymbol } from "../../utils/navaidSymbols";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -32,10 +40,10 @@ export const NAV_PICK_LAYERS = [NAV_VOR, NAV_DME, NAV_NDB];
 const POPUP_OWNER = "navaid";
 
 // 类型 → 中文（弹窗用）
-const TYPE_ZH: Record<string, string> = {
-  "VOR": "VOR 全向信标", "VOR-DME": "VOR/DME 全向信标", "VORTAC": "VORTAC",
-  "DME": "DME 测距", "TACAN": "TACAN 战术导航",
-  "NDB": "NDB 无向信标", "NDB-DME": "NDB/DME 信标",
+const TYPE_KEY: Record<string, string> = {
+  "VOR": "navaidTypeVor", "VOR-DME": "navaidTypeVorDme", "VORTAC": "navaidTypeVortac",
+  "DME": "navaidTypeDme", "TACAN": "navaidTypeTacan",
+  "NDB": "navaidTypeNdb", "NDB-DME": "navaidTypeNdbDme",
 };
 
 function firstSymbolId(map: maplibregl.Map): string | undefined {
@@ -130,21 +138,21 @@ export default function NavaidsLayer() {
       const p = f.properties as any;
       const ident = p.ident ?? "";
       const name = p.name ?? "";
-      const friendly = TYPE_ZH[p.type] ?? (p.type ?? "导航台");
-      const freq = p.frequency_khz == null ? "频率未提供" : `${p.frequency_khz} kHz`;
+      const friendly = TYPE_KEY[p.type] ? tx(TYPE_KEY[p.type]) : (p.type ?? tx("navaidTypeFallback"));
+      const freq = p.frequency_khz == null ? tx("navaidFreqMissing") : `${p.frequency_khz} kHz`;
       const extra = [freq];
       if (p.dme_channel) extra.push(`DME ${p.dme_channel}`);
       if (p.magnetic_variation_deg != null) {
         const mv = p.magnetic_variation_deg;
-        extra.push(`磁差 ${mv >= 0 ? "+" : ""}${mv}°`);
+        extra.push(tx("navaidMagVar", { v: `${mv >= 0 ? "+" : ""}${mv}` }));
       }
-      if (p.power) extra.push(`功率 ${p.power}`);
+      if (p.power) extra.push(tx("navaidPower", { v: p.power }));
       showSharedPopup(map, e.lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(ident)} · ${esc(name, "")}</div>` +
-          row("类型", `${p.type} · ${friendly}`) +
-          row("参数", extra.join(" · ")) +
-          (p.airport ? row("所属机场", p.airport) : "") +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">OurAirports · 参考数据</div></div>`,
+          row(tx("navaidRowType"), `${p.type} · ${friendly}`) +
+          row(tx("navaidRowParams"), extra.join(" · ")) +
+          (p.airport ? row(tx("navaidRowAirport"), p.airport) : "") +
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">${tx("navaidReferenceData")}</div></div>`,
         POPUP_OWNER, { offset: 6, maxWidth: "260px" });
     };
     map.on("click", NAV_VOR, onClick);

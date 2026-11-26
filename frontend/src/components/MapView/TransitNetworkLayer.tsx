@@ -9,6 +9,9 @@ import { useTransitStore } from "../../store/transitStore";
 import { esc } from "../../utils/html";
 import { closeSharedPopup, showSharedPopup } from "../../utils/sharedPopup";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const ROUTES_SRC = "ggip-transit-routes-src";
 const STOPS_SRC = "ggip-transit-stops-src";
@@ -16,6 +19,11 @@ const ROUTES_LINE = "ggip-transit-routes-line";
 const STOPS_POINT = "ggip-transit-stops-point";
 const OWNER = "ggip-transit-network";
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 export default function TransitNetworkLayer() {
   const map = useMap();
@@ -53,11 +61,11 @@ export default function TransitNetworkLayer() {
     if (!map || !active || !map.getLayer(ROUTES_LINE) || !map.getLayer(STOPS_POINT)) return;
     const onStopClick = (event: maplibregl.MapLayerMouseEvent) => {
       const props = (event.features?.[0]?.properties ?? {}) as Record<string, unknown>;
-      showSharedPopup(map, event.lngLat, `<div class="ggip-popup-inner"><div class="popup-title">${esc(String(props.name ?? "未命名站点"))}</div></div>`, OWNER, { offset: 10, maxWidth: "260px" });
+      showSharedPopup(map, event.lngLat, `<div class="ggip-popup-inner"><div class="popup-title">${esc(String(props.name ?? tx("transitUnnamedStop")))}</div></div>`, OWNER, { offset: 10, maxWidth: "260px" });
     };
     const onRouteClick = (event: maplibregl.MapLayerMouseEvent) => {
       const props = (event.features?.[0]?.properties ?? {}) as Record<string, unknown>;
-      showSharedPopup(map, event.lngLat, `<div class="ggip-popup-inner"><div class="popup-title">${esc(String(props.name ?? "未命名线路"))}</div></div>`, OWNER, { offset: 10, maxWidth: "260px" });
+      showSharedPopup(map, event.lngLat, `<div class="ggip-popup-inner"><div class="popup-title">${esc(String(props.name ?? tx("transitUnnamedRoute")))}</div></div>`, OWNER, { offset: 10, maxWidth: "260px" });
     };
     map.on("click", STOPS_POINT, onStopClick);
     map.on("click", ROUTES_LINE, onRouteClick);

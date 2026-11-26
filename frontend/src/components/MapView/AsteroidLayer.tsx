@@ -14,6 +14,12 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { EFFECT_COLOR, buildEffectLabels } from "../../utils/nuclearSim";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const SRC = "ggip-asteroid";
 const LABEL_SRC = "ggip-asteroid-labels";
@@ -138,11 +144,11 @@ export default function AsteroidLayer() {
       const p = f.properties as Record<string, string | number | null>;
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number], `
         <div class="ggip-popup-inner">
-          <div class="popup-title">${esc(String(p.callsign || p.icao24 || "航空器"))}（推演快照）</div>
+          <div class="popup-title">${esc(String(p.callsign || p.icao24 || tr("astFallbackAircraft")))}${tr("astSnapshotSuffix")}</div>
           ${row("ICAO24", p.icao24 ? String(p.icao24).toUpperCase() : null)}
-          ${row("高度", p.altitude_m != null ? `${Math.round(Number(p.altitude_m))} m` : null)}
-          ${row("距撞击点", p.distance_km != null ? `${p.distance_km} km` : null)}
-          ${row("撞击影响判定", p.status ? String(p.status) : null)}
+          ${row(tr("astLabelAltitude"), p.altitude_m != null ? `${Math.round(Number(p.altitude_m))} m` : null)}
+          ${row(tr("astLabelDistance"), p.distance_km != null ? `${p.distance_km} km` : null)}
+          ${row(tr("astLabelImpact"), p.status ? String(p.status) : null)}
         </div>`, POPUP_OWNER, { offset: 8, maxWidth: "260px" });
     };
     const shipClick = (e: maplibregl.MapLayerMouseEvent) => {
@@ -150,12 +156,12 @@ export default function AsteroidLayer() {
       const p = f.properties as Record<string, string | number | null>;
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number], `
         <div class="ggip-popup-inner">
-          <div class="popup-title">${esc(String(p.name || `MMSI ${p.mmsi ?? ""}`))}（推演快照）</div>
+          <div class="popup-title">${esc(String(p.name || `MMSI ${p.mmsi ?? ""}`))}${tr("astSnapshotSuffix")}</div>
           ${row("MMSI", p.mmsi != null ? String(p.mmsi) : null)}
-          ${row("类型", p.type_name ? String(p.type_name) : null)}
-          ${row("航速", p.sog != null ? `${Number(p.sog).toFixed(1)} kn` : null)}
-          ${row("距撞击点", p.distance_km != null ? `${p.distance_km} km` : null)}
-          ${row("撞击影响判定", p.status ? String(p.status) : null)}
+          ${row(tr("astLabelType"), p.type_name ? String(p.type_name) : null)}
+          ${row(tr("astLabelSpeed"), p.sog != null ? `${Number(p.sog).toFixed(1)} kn` : null)}
+          ${row(tr("astLabelDistance"), p.distance_km != null ? `${p.distance_km} km` : null)}
+          ${row(tr("astLabelImpact"), p.status ? String(p.status) : null)}
         </div>`, POPUP_OWNER, { offset: 8, maxWidth: "260px" });
     };
     map.on("click", L_AIRCRAFT, acClick);

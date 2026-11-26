@@ -1,4 +1,7 @@
 import { aircraftProvenance } from "../../utils/localTargets";
+import { useCatalog, textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 import { useDisplayedAircraft } from "../../hooks/useDisplayedTargets";
 /** 地图主组件 — 底图 + GPU 渲染的飞机符号图层（GeoJSON，高性能不卡顿）。 */
 
@@ -29,6 +32,11 @@ import { filterHistoricalStyle, OHM_BASEMAP_ID, OHM_STYLE_URL, OHM_SOURCE_URL, s
 
 export const MapContext = createContext<maplibregl.Map | null>(null);
 export const useMap = () => useContext(MapContext);
+
+const txAt = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const DEFAULT_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 const MAPTILER_RASTER_FALLBACK: Record<string, string> = {
@@ -163,7 +171,7 @@ function aircraftToGeoJSON(list: AircraftPosition[]): GeoJSON.FeatureCollection 
           ...aircraftProvenance(a),
           icao24: a.icao24,
           callsign: a.callsign?.trim() || a.icao24.toUpperCase(),
-          country: a.origin_country || "未知",
+          country: a.origin_country || txAt("mapUnknownCountry"),
           altitude: a.altitude ?? null,
           velocity: a.velocity ?? null,
           heading: a.heading ?? 0,
@@ -181,6 +189,7 @@ function aircraftToGeoJSON(list: AircraftPosition[]): GeoJSON.FeatureCollection 
 interface MapViewProps { onMapReady?: (map: maplibregl.Map | null) => void; }
 
 export default function MapView({ onMapReady }: MapViewProps) {
+  const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
   const containerRef = useRef<HTMLDivElement>(null);
   const [mapObj, setMapObj] = useState<maplibregl.Map | null>(null);
   const mapRef    = useRef<maplibregl.Map | null>(null);
@@ -355,7 +364,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
         && /^carto-(dark|positron|voyager)$/.test(current)) {
         protomapsFallbackDone = true;
         setFallback({ preferred, shown: PROTOMAPS_FALLBACK_ID });
-        showBasemapNotice("CARTO 矢量底图请求被拒，当前视图暂用 Protomaps，底图选择已保留。");
+        showBasemapNotice(txAt("mapCartoSuspended"));
         return;
       }
       if (!/api\.maptiler\.com/.test(raw)) return;
@@ -379,7 +388,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
         const fallbackId = MAPTILER_RASTER_FALLBACK[current];
         if (fallbackId) {
           setFallback({ preferred, shown: fallbackId });
-          showBasemapNotice("MapTiler 底图暂不可用，当前视图暂用 Esri，底图选择已保留。");
+          showBasemapNotice(txAt("mapMaptilerSuspended"));
         }
       }
     };
@@ -658,7 +667,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
     <HistoricalTimeline />
     {activeBasemapId === OHM_BASEMAP_ID && <a href={OHM_SOURCE_URL} target="_blank" rel="noopener noreferrer"
       style={{ position: "absolute", right: 36, bottom: 5, zIndex: 1, padding: "2px 5px", fontSize: 10, color: "var(--text-2)", background: "var(--bg-1)" }}>
-      © OpenHistoricalMap 贡献者
+      © OpenHistoricalMap {tx("mapOhmAttribution")}
     </a>}
   </>;
 }

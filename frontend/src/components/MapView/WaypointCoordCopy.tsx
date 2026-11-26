@@ -10,9 +10,12 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatDD } from "../../utils/coordinateFormat";
 import CoordCopyList from "./CoordCopyList";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 
 export default function WaypointCoordCopy({ lat, lon }: { lat: number; lon: number }) {
   const [expanded, setExpanded] = useState(false);
+  const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
 
   return (
     <div className="wp-coord">
@@ -20,10 +23,10 @@ export default function WaypointCoordCopy({ lat, lon }: { lat: number; lon: numb
         type="button"
         className="wp-coord-toggle"
         aria-expanded={expanded}
-        aria-label={expanded ? "收起坐标格式" : "展开并复制坐标"}
+        aria-label={expanded ? tx("waypointCollapse") : tx("waypointExpandCopy")}
         onClick={() => setExpanded((v) => !v)}
       >
-        <span className="wp-coord-label">坐标</span>
+        <span className="wp-coord-label">{tx("waypointLabel")}</span>
         <span className="wp-coord-dd">{formatDD(lat, lon)}</span>
         <ChevronDown className={`wp-coord-arrow${expanded ? " expanded" : ""}`} size={13} aria-hidden="true" />
       </button>

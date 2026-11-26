@@ -12,23 +12,26 @@ import { useStormStore } from "../../store/stormStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { openUtilityFrom } from "./UtilityPanel";
+import { useCatalog } from "../../i18n/catalog";
+import { STORM_PANEL_TEXT, WIND_THRESHOLD_KEY } from "../../i18n/catalogs/stormPanelUi";
 import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
 export default function StormPanel() {
   const map = useMap();
+  const tx = useCatalog(STORM_PANEL_TEXT, "stormPanelUi");
   const {
     groundZero, setGroundZero, pickMode, setPickMode,
     params, setParams, result, setResult, loading, setLoading, error, setError,
   } = useStormStore();
 
   const useMapCenter = () => {
-    if (!map) { setError("地图尚未就绪"); return; }
+    if (!map) { setError(tx("errorMapNotReady")); return; }
     const c = map.getCenter();
     setGroundZero({ lat: c.lat, lon: c.lng });
   };
 
   const run = async () => {
-    if (!groundZero) { setError("请先选取台风中心位置"); return; }
+    if (!groundZero) { setError(tx("errorNoCenter")); return; }
     setLoading(true); setError("");
     try {
       const { data } = await apiClient.get("/simulation/storm/simulate", {
@@ -42,7 +45,7 @@ export default function StormPanel() {
       setResult(data);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status === 400 ? "参数不合法：请检查最大风速与最大风速半径。" : "推演服务暂不可达，请稍后重试。");
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 
@@ -59,29 +62,29 @@ export default function StormPanel() {
   return (
     <div>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Crosshair size={12} strokeWidth={1.8} />台风中心位置
+        <Crosshair size={12} strokeWidth={1.8} />{tx("typhoonCenterLocation")}
       </div>
       <div style={{ display: "flex", gap: 1, marginBottom: 6 }}>
         <button onClick={() => setPickMode(!pickMode)} style={segBtn(pickMode)}>
-          {pickMode ? "点击地图选取…" : "在地图上取点"}
+          {pickMode ? tx("pickingOnMap") : tx("pickOnMap")}
         </button>
-        <button onClick={useMapCenter} style={segBtn(false)}>用当前地图中心</button>
+        <button onClick={useMapCenter} style={segBtn(false)}>{tx("useMapCenter")}</button>
       </div>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "6px 10px", marginBottom: 4 }}>
         {groundZero ? (
-          <Row label="坐标" value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
+          <Row label={tx("labelCoordinates")} value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
         ) : (
           <div style={{ fontSize: 10.5, color: "var(--text-3)", lineHeight: 1.7 }}>
-            尚未选取台风中心。本推演为纯计算，参数需手动指定（不接入实时活跃气旋）。
+            {tx("emptyCenter")}
           </div>
         )}
       </div>
 
       <div className="section-label" style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 5 }}>
-        <Wind size={12} strokeWidth={1.8} />台风参数
+        <Wind size={12} strokeWidth={1.8} />{tx("typhoonParams")}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-        <span>中心最大持续风速</span>
+        <span>{tx("maxWindLabel")}</span>
         <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{params.maxWindKmh.toFixed(0)} km/h</span>
       </div>
       <input type="range" min={30} max={300} step={1} value={params.maxWindKmh}
@@ -89,7 +92,7 @@ export default function StormPanel() {
         style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
 
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-        <span>最大风速半径</span>
+        <span>{tx("rmwLabel")}</span>
         <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{params.radiusOfMaxWindKm.toFixed(0)} km</span>
       </div>
       <input type="range" min={10} max={150} step={1} value={params.radiusOfMaxWindKm}
@@ -97,7 +100,7 @@ export default function StormPanel() {
         style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
 
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-        <span>移动方向（方位角，0=正北）</span>
+        <span>{tx("bearingLabel")}</span>
         <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{params.stormBearingDeg.toFixed(0)}°</span>
       </div>
       <input type="range" min={0} max={359} step={1} value={params.stormBearingDeg}
@@ -105,7 +108,7 @@ export default function StormPanel() {
         style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
 
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-        <span>移动速度</span>
+        <span>{tx("speedLabel")}</span>
         <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{params.forwardSpeedKmh.toFixed(0)} km/h</span>
       </div>
       <input type="range" min={0} max={60} step={1} value={params.forwardSpeedKmh}
@@ -119,31 +122,31 @@ export default function StormPanel() {
           color: groundZero ? "var(--accent-hi)" : "var(--text-3)",
           cursor: groundZero && !loading ? "pointer" : "not-allowed",
         }}>
-        {loading ? "正在推演…" : "运行推演"}
+        {loading ? tx("running") : tx("runSimulation")}
       </button>
       {error && <Note text={error} />}
 
       {result && meta && sum && (
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+            <ArrowRight size={13} strokeWidth={1.8} />{tx("openEvacuation")}
           </button>
           <button onClick={() => openUtilityFrom("storm", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
+            <PlugZap size={13} strokeWidth={1.8} />{tx("openUtility")}
           </button>
           <ExportButton onClick={() => exportSimulationResult(
-            result, "风暴影响推演", meta.center.lat, meta.center.lon)} />
-          <Card title="总体评估">
-            <Row label="Saffir-Simpson 等级" value={sum.category_label} />
-            <Row label="风暴潮增水范围" value={`${sum.storm_surge_m.low.toFixed(1)} ~ ${sum.storm_surge_m.high.toFixed(1)} m`} />
-            <Row label="降水估算" value={`${sum.precipitation_estimate_mm.toFixed(0)} mm`} />
+            result, tx("exportLabel"), meta.center.lat, meta.center.lon)} />
+          <Card title={tx("overallAssessment")}>
+            <Row label={tx("saffirSimpsonCategory")} value={sum.category_label} />
+            <Row label={tx("stormSurgeRange")} value={`${sum.storm_surge_m.low.toFixed(1)} ~ ${sum.storm_surge_m.high.toFixed(1)} m`} />
+            <Row label={tx("precipitationEstimate")} value={`${sum.precipitation_estimate_mm.toFixed(0)} mm`} />
           </Card>
-          <Card title="风圈半径">
+          <Card title={tx("windRadiiCard")}>
             {sum.wind_radii.map((r) => (
-              <Row key={r.threshold} label={r.threshold} value={`${r.radius_km.toFixed(0)} km`} />
+              <Row key={r.threshold} label={WIND_THRESHOLD_KEY[r.threshold] ? tx(WIND_THRESHOLD_KEY[r.threshold]) : r.threshold} value={`${r.radius_km.toFixed(0)} km`} />
             ))}
             {params.forwardSpeedKmh > 0 && (
-              <Note tone="info" text="实际风场因移动叠加在移动方向右前方象限更强，本图为对称圆近似。" />
+              <Note tone="info" text={tx("movingWindNote")} />
             )}
           </Card>
           <div style={{
@@ -164,10 +167,7 @@ export default function StormPanel() {
           display: "flex", gap: 6,
         }}>
           <Wind size={22} strokeWidth={1.6} style={{ flexShrink: 0, marginTop: 1 }} />
-          <span>
-            基于简化风廓线（非完整 Holland 1980 参数化模型）与 NHC 公开 Saffir-Simpson
-            分级/风暴潮典型量级的估算，非官方气象预警产品。
-          </span>
+          <span>{tx("idleDisclaimer")}</span>
         </div>
       )}
     </div>

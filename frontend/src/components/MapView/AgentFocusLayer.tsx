@@ -15,6 +15,14 @@ import {
   type AgentFocus,
   type AgentFocusLayers,
 } from "./agentFocusUtils";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const SOURCE_POINT = "ggip-agent-focus-point";
 const SOURCE_LINE = "ggip-agent-focus-line";
@@ -40,7 +48,7 @@ const WS_RETRY_MS = 5000;
 
 function focusErrorMessage(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-  return typeof detail === "string" ? detail : "聚焦通道不可用：无法读取聚焦状态";
+  return typeof detail === "string" ? detail : tx("focusErrorUnavailable");
 }
 
 function mapColor(variable: "--accent-hi" | "--accent-dim"): string {
@@ -49,7 +57,7 @@ function mapColor(variable: "--accent-hi" | "--accent-dim"): string {
 
 function renderProperties(properties: Record<string, unknown>): string {
   const entries = Object.entries(properties).slice(0, 50);
-  if (!entries.length) return '<div class="row"><span class="label">属性</span><span class="val">—</span></div>';
+  if (!entries.length) return `<div class="row"><span class="label">${tx("focusProperties")}</span><span class="val">—</span></div>`;
   return entries.map(([key, value]) => {
     if (/^(?:url|uri|href|link|source_url)$/i.test(key)) {
       const href = safeUrl(value);
@@ -203,18 +211,18 @@ export default function AgentFocusLayer() {
           }
         };
         socket.onerror = () => {
-          if (!disposed) setChannelStatus(false, "聚焦通道不可用：实时连接未建立");
+          if (!disposed) setChannelStatus(false, tx("focusChannelDown"));
         };
         // 后端重启（开发时的 --reload 尤其频繁）或网络抖动都会断开连接。不重连
         // 的话，面板会永远停在最后一条聚焦上且毫无提示——用户以为 Agent 没动作，
         // 实际是通道断了。重连时会重新拉一次当前聚焦，补齐断线期间错过的状态。
         socket.onclose = () => {
           if (disposed) return;
-          setChannelStatus(false, "聚焦通道中断，正在重连…");
+          setChannelStatus(false, tx("focusReconnecting"));
           retryTimer = setTimeout(() => { void connect(); }, WS_RETRY_MS);
         };
       } catch {
-        if (!disposed) setChannelStatus(false, "聚焦通道不可用：实时连接未建立");
+        if (!disposed) setChannelStatus(false, tx("focusChannelDown"));
       }
     };
 
@@ -239,8 +247,8 @@ export default function AgentFocusLayer() {
       const properties = feature.properties && typeof feature.properties === "object" ? feature.properties : {};
       showSharedPopup(map, event.lngLat, `
         <div class="ggip-popup-inner">
-          <div class="popup-title">Agent 研判标注</div>
-          <div style="margin:3px 0 6px;font-size:9px;line-height:1.45;opacity:.75">AI 生成 · 非平台实测数据 · 仅供研判参考</div>
+          <div class="popup-title">${tx("focusPopupTitle")}</div>
+          <div style="margin:3px 0 6px;font-size:9px;line-height:1.45;opacity:.75">${tx("focusPopupDisclaimer")}</div>
           ${renderProperties(properties)}
         </div>`, POPUP_OWNER, { offset: 10, maxWidth: "280px" });
     };

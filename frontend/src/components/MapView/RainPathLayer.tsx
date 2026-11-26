@@ -11,6 +11,14 @@ import { RAINPATH_LAYER_ID, useRainPathStore } from "../../store/rainPathStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+import { useLanguageStore, currentLanguage } from "../../i18n/store";
+import { textOf, fill } from "../../i18n/catalog";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const SRC = "ggip-rainpath-src";
 const L_CASE = "ggip-rainpath-case", L_LINE = "ggip-rainpath-line", L_DEM = "ggip-rainpath-dem", L_PT = "ggip-rainpath-pt", L_LABEL = "ggip-rainpath-label";
@@ -24,6 +32,7 @@ function remove(map: maplibregl.Map) {
 
 export default function RainPathLayer() {
   const map = useMap();
+  const language = useLanguageStore((s) => s.language);
   const active = useMapStore((s) => s.activeLayerIds.has(RAINPATH_LAYER_ID));
   const result = useRainPathStore((s) => s.result);
   const partial = useRainPathStore((s) => s.partial);
@@ -73,13 +82,13 @@ export default function RainPathLayer() {
     if (result) {
       const end = result.coords[result.coords.length - 1];
       features.push(
-        { type: "Feature", properties: { k: "start", label: `落点 ${Math.round(result.start_elev_m)} m` }, geometry: { type: "Point", coordinates: [result.start.lon, result.start.lat] } },
-        { type: "Feature", properties: { k: "end", label: `${result.stop === "sea" ? "入海" : result.stop === "lowland" ? "低地终点" : "终点"} ${Math.round(result.end_elev_m)} m` }, geometry: { type: "Point", coordinates: [end[0], end[1]] } },
+        { type: "Feature", properties: { k: "start", label: `${tx("rainStartLabel")} ${Math.round(result.start_elev_m)} m` }, geometry: { type: "Point", coordinates: [result.start.lon, result.start.lat] } },
+        { type: "Feature", properties: { k: "end", label: `${tx(result.stop === "sea" ? "rainStopSea" : result.stop === "lowland" ? "rainStopLowland" : "rainStopDefault")} ${Math.round(result.end_elev_m)} m` }, geometry: { type: "Point", coordinates: [end[0], end[1]] } },
       );
       const hp = hover != null ? result.coords[hover] : null;
       if (hp) features.push({ type: "Feature", properties: { k: "hover", label: `${Math.round(hp[2])} m` }, geometry: { type: "Point", coordinates: [hp[0], hp[1]] } });
     } else if (origin) {
-      features.push({ type: "Feature", properties: { k: "start", label: "落点" }, geometry: { type: "Point", coordinates: [origin.lon, origin.lat] } });
+      features.push({ type: "Feature", properties: { k: "start", label: tx("rainStartLabel") }, geometry: { type: "Point", coordinates: [origin.lon, origin.lat] } });
       if (partial && partial.length) {
         const head = partial[partial.length - 1];
         features.push({ type: "Feature", properties: { k: "head", label: `${Math.round(head[2])} m` }, geometry: { type: "Point", coordinates: [head[0], head[1]] } });
@@ -87,7 +96,7 @@ export default function RainPathLayer() {
     }
     const fc: GeoJSON.FeatureCollection = features.length ? { type: "FeatureCollection", features } : EMPTY;
     syncGeoJSONData(map.getSource(SRC) as maplibregl.GeoJSONSource | undefined, fc);
-  }, [map, active, result, partial, origin, hover]);
+  }, [map, active, result, partial, origin, hover, language]);
 
   // 出结果后把整条流路收进视野
   useEffect(() => {

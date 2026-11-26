@@ -10,6 +10,12 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { styleReady } from "../../utils/styleReady";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const Q_SRC = "ggip-quakes";
 const Q_LYR = "ggip-quakes-layer";
@@ -97,10 +103,10 @@ function QuakesLayer() {
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">M ${Number(p.mag).toFixed(1)} 地震</div>
-            ${row("地点", p.place)}
-            ${row("深度", p.depth != null ? `${p.depth.toFixed(0)} km` : null)}
-            ${row("时间", t)}
+            <div class="popup-title">${tr("osintQuakeTitle", { mag: Number(p.mag).toFixed(1) })}</div>
+            ${row(tr("osintQuakeLabelPlace"), p.place)}
+            ${row(tr("osintQuakeLabelDepth"), p.depth != null ? `${p.depth.toFixed(0)} km` : null)}
+            ${row(tr("osintQuakeLabelTime"), t)}
           </div>`,
         POPUP_OWNER, { offset: 10, maxWidth: "260px" });
     };
@@ -119,10 +125,17 @@ const E_LYR = "ggip-eonet-lyr";
 const E_OWNER = "osint-eonet";
 
 const E_CAT_COLOR: Record<string, string> = {
-  "野火": "#ff6a3a", "强风暴": "#4ad0e6", "火山": "#d0503a", "海/湖冰": "#9ad0ff",
-  "洪水": "#4a90d8", "地震": "#f8d040", "干旱": "#e0c060", "沙尘/霾": "#d0a860",
-  "滑坡": "#8a7a5a", "降雪": "#ffffff", "水色异常": "#40b8a0", "极端温度": "#ff4040",
+  eonetWildfire: "#ff6a3a", eonetSevereStorm: "#4ad0e6", eonetVolcano: "#d0503a", eonetSeaLakeIce: "#9ad0ff",
+  eonetFlood: "#4a90d8", eonetEarthquake: "#f8d040", eonetDrought: "#e0c060", eonetDustHaze: "#d0a860",
+  eonetLandslide: "#8a7a5a", eonetSnow: "#ffffff", eonetWaterColor: "#40b8a0", eonetExtremeTemp: "#ff4040",
 };
+
+function categoryColor(zh: string): string {
+  for (const key of Object.keys(E_CAT_COLOR)) {
+    if (textOf("zh-CN", P6A_MAP_POPUPS[key], "p6aMapPopups", key, key) === zh) return E_CAT_COLOR[key];
+  }
+  return "#9ad0ff";
+}
 
 function EonetLayer() {
   const map = useMap();
@@ -166,7 +179,7 @@ function EonetLayer() {
         const fc = r.data as GeoJSON.FeatureCollection;
         for (const f of fc.features) {
           const pr = f.properties as any;
-          f.properties = { ...pr, color: E_CAT_COLOR[pr.category_zh] ?? "#9ad0ff" };
+          f.properties = { ...pr, color: categoryColor(pr.category_zh) };
         }
         dataRef.current = fc;
         ensure();
@@ -185,9 +198,9 @@ function EonetLayer() {
         `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.title)}</div>
-            <div class="row"><span class="label">类别</span><span class="val">${esc(p.category_zh)}（${esc(p.category)}）</span></div>
-            <div class="row"><span class="label">日期</span><span class="val">${esc(p.date ? String(p.date).slice(0, 10) : "—")}</span></div>
-            ${link ? `<div class="row"><span class="label">来源</span><span class="val"><a href="${link}" target="_blank" rel="noreferrer">NASA EONET</a></span></div>` : ""}
+            <div class="row"><span class="label">${tr("osintEonetLabelCategory")}</span><span class="val">${esc(p.category_zh)}（${esc(p.category)}）</span></div>
+            <div class="row"><span class="label">${tr("osintEonetLabelDate")}</span><span class="val">${esc(p.date ? String(p.date).slice(0, 10) : "—")}</span></div>
+            ${link ? `<div class="row"><span class="label">${tr("osintEonetLabelSource")}</span><span class="val"><a href="${link}" target="_blank" rel="noreferrer">NASA EONET</a></span></div>` : ""}
           </div>`,
         E_OWNER, { offset: 10, maxWidth: "280px" });
     };

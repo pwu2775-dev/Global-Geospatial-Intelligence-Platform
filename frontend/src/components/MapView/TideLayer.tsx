@@ -13,6 +13,14 @@ import { showSharedPopup, closeSharedPopup, isSharedPopupOwnedBy } from "../../u
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { onLayerHover } from "../../utils/layerHover";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const SRC = "tide-src";
 export const TIDE_LAYER = "weather-tides-flyr";
@@ -74,7 +82,7 @@ export default function TideLayer() {
     const name = props.name || props.id;
     const opts = { closeButton: true, maxWidth: "260px" };
     showSharedPopup(map, lngLat,
-      `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">加载中…</span></div></div>`,
+      `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}${tx("tideTitleSuffix")}</div><div class="row"><span class="label">${tx("tideLoading")}</span></div></div>`,
       POPUP_OWNER, opts);
     try {
       const r = await apiClient.get("/weather/tide", { params: { station: props.id } });
@@ -82,20 +90,20 @@ export default function TideLayer() {
       const lv = d.latest?.v != null ? `${Number(d.latest.v).toFixed(2)} m` : "—";
       const lt = d.latest?.t ? `${d.latest.t} UTC` : "";
       const preds = (d.predictions || []).slice(0, 6).map((p: any) =>
-        row(`${p.type === "H" ? "高潮" : "低潮"} ${p.t?.slice(5) ?? ""}`, `${Number(p.v).toFixed(2)} m`)).join("");
+        row(`${p.type === "H" ? tx("tideHigh") : tx("tideLow")} ${p.t?.slice(5) ?? ""}`, `${Number(p.v).toFixed(2)} m`)).join("");
       // 数据到达前用户可能已点开别的要素，共享弹窗归属已变——此时不再覆盖
       if (!isSharedPopupOwnedBy(POPUP_OWNER)) return;
       showSharedPopup(map, lngLat,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div>` +
-        row("实时水位(MLLW)", lv) +
-        (lt ? row("观测时间", lt) : "") +
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}${tx("tideTitleSuffix")}</div>` +
+        row(tx("tideRowLevel"), lv) +
+        (lt ? row(tx("tideRowObserved"), lt) : "") +
         (preds ? `<div style="margin-top:5px;border-top:1px solid var(--border);padding-top:4px;">${preds}</div>` : "") +
-        `<div style="margin-top:5px;font-size:9px;color:var(--text-muted);">数据来源：NOAA CO-OPS · 站号 ${esc(props.id, "")}</div></div>`,
+        `<div style="margin-top:5px;font-size:9px;color:var(--text-muted);">${tx("tideSource", { id: esc(props.id, "") })}</div></div>`,
         POPUP_OWNER, opts);
     } catch {
       if (!isSharedPopupOwnedBy(POPUP_OWNER)) return;
       showSharedPopup(map, lngLat,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)} · 潮汐</div><div class="row"><span class="label">数据暂不可用</span></div></div>`,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}${tx("tideTitleSuffix")}</div><div class="row"><span class="label">${tx("tideUnavailable")}</span></div></div>`,
         POPUP_OWNER, opts);
     }
   }, [map]);

@@ -11,6 +11,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 
 export interface PanelGeom { x: number | null; y: number; w: number; h: number }
 
@@ -26,11 +28,12 @@ const clampNum = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo
 export function PanelSampleMeta({ placeName, lat, lon, timeLabel, timeCaption }: {
   placeName: string | null; lat: number; lon: number; timeLabel: string | null; timeCaption: string;
 }) {
+  const t = useCatalog(P6A_LAYOUT, "p6aLayout");
   return (
     <>
       <div>
-        采样地点：<span style={{ color: "var(--text-1)" }}>{placeName ?? "未知位置"}</span>
-        　经纬度：<span style={{ fontFamily: "var(--font-mono)" }}>{Math.abs(lat).toFixed(3)}°{lat >= 0 ? "N" : "S"} {Math.abs(lon).toFixed(3)}°{lon >= 0 ? "E" : "W"}</span>
+        {t("commonSamplingLocation")}<span style={{ color: "var(--text-1)" }}>{placeName ?? t("commonUnknownLocation")}</span>
+        {t("commonCoordinates")}<span style={{ fontFamily: "var(--font-mono)" }}>{Math.abs(lat).toFixed(3)}°{lat >= 0 ? "N" : "S"} {Math.abs(lon).toFixed(3)}°{lon >= 0 ? "E" : "W"}</span>
       </div>
       {timeLabel && <div>{timeCaption}：<span style={{ fontFamily: "var(--font-mono)" }}>{timeLabel}</span></div>}
     </>
@@ -58,6 +61,7 @@ export default function FloatingPanel({
   /** 内容区；contentSize 是内容区实测的可用宽高（px），用于需要自己按容器尺寸拉伸的图表。 */
   children: (contentSize: { w: number; h: number } | null) => ReactNode;
 }) {
+  const t = useCatalog(P6A_LAYOUT, "p6aLayout");
   const [, force] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentSize, setContentSize] = useState<{ w: number; h: number } | null>(null);
@@ -121,7 +125,7 @@ export default function FloatingPanel({
         cursor: "move", userSelect: "none", flexShrink: 0,
       }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: "var(--text-1)" }}>{title}</span>
-        <button type="button" aria-label="关闭浮窗" title="关闭（Esc）" onMouseDown={(e) => e.stopPropagation()} onClick={onClose} style={{
+        <button type="button" aria-label={t("commonCloseFloat")} title={t("commonCloseEsc")} onMouseDown={(e) => e.stopPropagation()} onClick={onClose} style={{
           width: 22, height: 22, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
           cursor: "pointer", background: "transparent", border: "1px solid var(--border-2)",
           borderRadius: 3, color: "var(--text-2)", padding: 0,
@@ -137,7 +141,7 @@ export default function FloatingPanel({
       <div ref={contentRef} style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "10px 12px 12px" }}>
         {children(contentSize)}
       </div>
-      <div onMouseDown={startResize} title="拖动改变大小" style={{
+      <div onMouseDown={startResize} title={t("commonResize")} style={{
         position: "absolute", right: 0, bottom: 0, width: 14, height: 14, cursor: "nwse-resize",
         background: "linear-gradient(135deg, transparent 50%, var(--border-strong) 50%)",
       }} />

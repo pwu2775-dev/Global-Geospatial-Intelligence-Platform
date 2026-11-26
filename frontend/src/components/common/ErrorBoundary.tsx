@@ -11,6 +11,9 @@
  */
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { fill, textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_COMMON } from "../../i18n/catalogs/p6aCommon";
 
 interface Props {
   children: ReactNode;
@@ -50,6 +53,10 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     const { error, attempt } = this.state;
     const { children, variant = "app", label } = this.props;
+    const tx = (id: string, v?: Record<string, string | number>) => {
+      const s = textOf(currentLanguage(), P6A_COMMON[id], "p6aCommon", id);
+      return v ? fill(s, v) : s;
+    };
 
     if (!error) {
       // key 随重试递增 → 子树整体重建，而非复用可能已损坏的实例
@@ -71,7 +78,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           <span style={{ width: 6, height: 6, background: "var(--critical)", flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11, color: "var(--text)", letterSpacing: "0.04em" }}>
-              图层渲染中断{label ? ` · ${label}` : ""}
+              {tx("errorLayerTitle", { label: label ? ` · ${label}` : "" })}
             </div>
             <div
               style={{
@@ -82,13 +89,15 @@ export default class ErrorBoundary extends Component<Props, State> {
               {error.message}
             </div>
             <div style={{ fontSize: 9, color: "var(--text-muted)", marginTop: 3 }}>
-              地图与面板不受影响，可重试恢复图层。
+              {tx("errorLayerNote")}
             </div>
-            {/* 此前只把堆栈打到 console，浏览器一关就丢失了排查线索（真实事故：
-               "n is not defined" 只有一行 message，无从判断是哪个组件）。就地可展开。 */}
+            {/*
+             * 此前只把堆栈打到 console，浏览器一关就丢失了排查线索（真实事故：
+             * "n is not defined" 只有一行 message，无从判断是哪个组件）。就地可展开。
+             */}
             {error.stack && (
               <details style={{ marginTop: 4 }}>
-                <summary style={{ fontSize: 9, color: "var(--text-muted)", cursor: "pointer" }}>显示堆栈</summary>
+                <summary style={{ fontSize: 9, color: "var(--text-muted)", cursor: "pointer" }}>{tx("errorShowStack")}</summary>
                 <pre style={{
                   fontSize: 9, fontFamily: MONO, color: "var(--text-dim)", margin: "4px 0 0",
                   maxHeight: 160, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word",
@@ -104,7 +113,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               color: "var(--text-secondary)", fontFamily: MONO,
             }}
           >
-            重试
+            {tx("errorRetry")}
           </button>
         </div>
       );
@@ -139,14 +148,14 @@ export default class ErrorBoundary extends Component<Props, State> {
                 textTransform: "uppercase", color: "var(--text, #e8e8e8)", fontFamily: MONO,
               }}
             >
-              系统故障
+              {tx("errorSystemFailure")}
             </span>
           </div>
 
           <div style={{ fontSize: 12, color: "var(--text-secondary, #ccc)", lineHeight: 1.8, marginBottom: 14 }}>
-            界面渲染时发生未处理的异常，已停止以避免显示错误数据。
+            {tx("errorAppIntro")}
             <br />
-            当前视角、图层开关等设置已保存，重载后会自动恢复。
+            {tx("errorAppRestore")}
           </div>
 
           <pre
@@ -169,7 +178,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                 color: "var(--text-secondary, #ccc)",
               }}
             >
-              重试
+              {tx("errorRetry")}
             </button>
             <button
               onClick={() => window.location.reload()}
@@ -181,7 +190,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                 color: "var(--bg, #0a0a0a)",
               }}
             >
-              重新载入
+              {tx("errorReload")}
             </button>
           </div>
         </div>

@@ -17,18 +17,25 @@ import { useMapStore } from "../../store/mapStore";
 import {
   CLOUD_REFRESH_MS, CLOUD_SHELL_HEIGHT_M, cloudImageUrl, cloudOpacity,
 } from "../../utils/cesium/clouds";
+import { textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
 function loadImage(url: string): Promise<HTMLImageElement> {
+  const tx = (id: string, v?: Record<string, string | number>) => {
+    const s = textOf(currentLanguage(), P6A_CESIUM_CONTROLS[id], "p6aCesiumControls", id);
+    return v ? s.split("{{url}}").join(String(v.url)) : s;
+  };
   return new Promise((resolve, reject) => {
     const img = new Image();
     const timer = setTimeout(() => {
       img.onload = img.onerror = null;
       img.src = "";
-      reject(new Error("云图加载超时"));
+      reject(new Error(tx("cloudLoadTimeout")));
     }, 25_000);
     img.crossOrigin = "anonymous";
     img.onload = () => { clearTimeout(timer); resolve(img); };
-    img.onerror = () => { clearTimeout(timer); reject(new Error(`云图加载失败：${url}`)); };
+    img.onerror = () => { clearTimeout(timer); reject(new Error(tx("cloudLoadFailed", { url }))); };
     img.src = url;
   });
 }

@@ -10,6 +10,14 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const SRC = "ggip-mil-ac";
 const LYR = "ggip-mil-ac-layer";
@@ -87,11 +95,11 @@ export default function MilitaryAircraftLayer() {
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">${esc(p.flight || p.hex || "军用航空器")}</div>
-            ${row("机型", p.type)}
+            <div class="popup-title">${esc(p.flight || p.hex || tx("milPopupTitle"))}</div>
+            ${row(tx("milRowType"), p.type)}
             ${row("HEX", (p.hex || "").toUpperCase())}
-            ${row("高度", p.alt != null ? `${p.alt} ft` : null)}
-            ${row("地速", p.gs != null ? `${Math.round(p.gs)} kt` : null)}
+            ${row(tx("milRowAltitude"), p.alt != null ? `${p.alt} ft` : null)}
+            ${row(tx("milRowGroundSpeed"), p.gs != null ? `${Math.round(p.gs)} kt` : null)}
           </div>`,
         POPUP_OWNER, { offset: 8, maxWidth: "240px" });
     };

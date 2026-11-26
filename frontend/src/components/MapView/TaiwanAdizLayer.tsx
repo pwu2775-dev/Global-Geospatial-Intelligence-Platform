@@ -16,6 +16,14 @@ import { syncGeoJSONData, setPaintIfChanged } from "../../utils/mapSourceSync";
 import { esc, safeUrl } from "../../utils/html";
 import { showSharedPopup } from "../../utils/sharedPopup";
 import { onLayerHover } from "../../utils/layerHover";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const REF_SRC = "ggip-adiz-ref-src", ACT_SRC = "ggip-adiz-act-src";
 const L_DEFACTO = "ggip-adiz-defacto", L_OUTER = "ggip-adiz-outer", L_LIMIT = "ggip-adiz-limit",
@@ -109,13 +117,13 @@ export default function TaiwanAdizLayer() {
       const src = typeof p.source_page === "string" ? safeUrl(p.source_page) : "";
       showSharedPopup(map, [e.lngLat.lng, e.lngLat.lat], `
         <div class="ggip-popup-inner">
-          <div class="popup-title">${balloon ? "气球轨迹（示意）" : "解放军活动区域（示意）"}</div>
-          <div class="row"><span class="label">活动日</span><span class="val">${esc(String(p.activity_date ?? ""))}</span></div>
-          <div class="row"><span class="label">当日架次</span><span class="val">${esc(num(p.aircraft_sorties))}（进入防空识别区 ${esc(num(p.adiz_violation_sorties))}）</span></div>
-          <div class="row"><span class="label">越过中线</span><span class="val">${esc(num(p.median_line_crossings))}</span></div>
-          <div class="row"><span class="label">舰艇</span><span class="val">解放军 ${esc(num(p.plan_vessels))} · 公务船 ${esc(num(p.official_ships))}</span></div>
-          <div style="font-size:9px;opacity:.7;margin-top:4px;line-height:1.5">国防部示意图，非实测航迹，位置不确定度约 60 km；图形由 Median Monitor 自动提取，可能有误。数字对整日通报，非本图形单独数据。</div>
-          ${src ? `<a href="${esc(src)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">国防部通报原文</a>` : ""}
+          <div class="popup-title">${balloon ? tx("adizBalloonTitle") : tx("adizActivityTitle")}</div>
+          <div class="row"><span class="label">${tx("adizRowDate")}</span><span class="val">${esc(String(p.activity_date ?? ""))}</span></div>
+          <div class="row"><span class="label">${tx("adizRowSorties")}</span><span class="val">${esc(num(p.aircraft_sorties))}${tx("adizAdizIncursion", { n: esc(num(p.adiz_violation_sorties)) })}</span></div>
+          <div class="row"><span class="label">${tx("adizRowCrossings")}</span><span class="val">${esc(num(p.median_line_crossings))}</span></div>
+          <div class="row"><span class="label">${tx("adizRowVessels")}</span><span class="val">${tx("adizVesselDetail", { pla: esc(num(p.plan_vessels)), official: esc(num(p.official_ships)) })}</span></div>
+          <div style="font-size:9px;opacity:.7;margin-top:4px;line-height:1.5">${tx("adizDisclaimer")}</div>
+          ${src ? `<a href="${esc(src)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">${tx("adizSourceLink")}</a>` : ""}
         </div>`, "taiwan-adiz");
     };
     const enter = () => { map.getCanvas().style.cursor = "pointer"; };

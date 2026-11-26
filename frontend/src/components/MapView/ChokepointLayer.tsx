@@ -14,6 +14,12 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -26,7 +32,7 @@ const ALL = [LABEL, DOT, GLOW];
 
 const RISK_COLOR: any = ["match", ["get", "risk"],
   "critical", "#b10026", "high", "#e0301e", "elevated", "#e0902e", "moderate", "#e0c92e", "low", "#4fb46a", "#8a909a"];
-const RISK_ZH: Record<string, string> = { critical: "极高", high: "高", elevated: "偏高", moderate: "中", low: "低" };
+const RISK_ZH: Record<string, string> = { critical: "chokeRiskCritical", high: "chokeRiskHigh", elevated: "chokeRiskElevated", moderate: "chokeRiskModerate", low: "chokeRiskLow" };
 
 function distKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const dx = (lon1 - lon2) * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
@@ -122,7 +128,7 @@ export default function ChokepointLayer() {
           id: LABEL, type: "symbol", source: SRC, minzoom: 2,
           layout: {
             "text-field": ["concat", ["get", "name"], ["case", [">", ["coalesce", ["get", "live"], 0], 0],
-              ["concat", "  ", ["to-string", ["get", "live"]], "船"], ""]],
+              ["concat", "  ", ["to-string", ["get", "live"]], tr("chokeShipUnit")], ""]],
             "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
             "text-size": ["interpolate", ["linear"], ["zoom"], 2, 10, 6, 13],
             "text-offset": [0, 1.2], "text-anchor": "top", "text-optional": true,
@@ -158,16 +164,16 @@ export default function ChokepointLayer() {
       const daily = dailyRef.current?.get(normName(p.name));
       showSharedPopup(map, e.lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
-          row("风险等级", RISK_ZH[p.risk] ?? p.risk) +
-          row("通行量", p.traffic) +
-          row("实时船舶", `${p.live ?? 0} 艘(120km内)`) +
+          row(tr("chokeLabelRisk"), tr(RISK_ZH[p.risk] ?? String(p.risk ?? ""))) +
+          row(tr("chokeLabelTraffic"), p.traffic) +
+          row(tr("chokeLabelLiveShips"), tr("chokeLiveWithin", { n: p.live ?? 0 })) +
           (daily ? (
-            row("日度通行", `${daily.n_total.toLocaleString()} 艘`) +
-            row("容量利用", `${(daily.utilization * 100).toFixed(1)}%${daily.utilization > 1 ? "（超容量）" : ""}`) +
-            row("其中集装箱/油轮", `${daily.n_container.toLocaleString()} / ${daily.n_tanker.toLocaleString()} 艘`) +
-            row("数据日期", daily.date || "—")
+            row(tr("chokeLabelDailyTransit"), tr("chokeDailyShips", { n: daily.n_total.toLocaleString() })) +
+            row(tr("chokeLabelUtilization"), tr("chokeUtilization", { pct: (daily.utilization * 100).toFixed(1), over: daily.utilization > 1 ? tr("chokeOverCapacity") : "" })) +
+            row(tr("chokeLabelContainerTanker"), tr("chokeContainerTanker", { c: daily.n_container.toLocaleString(), t: daily.n_tanker.toLocaleString() })) +
+            row(tr("chokeLabelDataDate"), daily.date || "—")
           ) : "") +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">要冲位置静态 · 船舶数实时 AIS${daily ? " · 通行量为日度统计" : ""}</div></div>`,
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">${tr("chokeFootnote", { daily: daily ? tr("chokeDailyFootnote") : "" })}</div></div>`,
         POPUP_OWNER, { offset: 10, maxWidth: "260px" });
     };
     map.on("click", DOT, onClick);

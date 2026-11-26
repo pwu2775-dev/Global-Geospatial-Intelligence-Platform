@@ -10,6 +10,8 @@
 import { useMemo, useState } from "react";
 import { finiteExtent, formatNumber, linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
 import ChartFrame, { Tip, axisText } from "../Analysis/urbanThermal/charts/ChartFrame";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
 
 const THEME_CSS = `
 .tpro-root {
@@ -49,6 +51,7 @@ function fmtDist(m: number): string {
 
 export default function TerrainProfileChart({ profile }: { profile: ElevProfile | null }) {
   const [hover, setHover] = useState<number | null>(null);
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
 
   const data = useMemo(() => {
     if (!profile || profile.profile.length < 2) return null;
@@ -64,7 +67,7 @@ export default function TerrainProfileChart({ profile }: { profile: ElevProfile 
   const hi = Math.max(ext[1], data.max);
 
   const table = {
-    head: ["距起点 km", "海拔 m"],
+    head: [tx("terrainTableHeadDistance"), tx("terrainTableHeadElevation")],
     rows: pts.map((p) => [formatNumber(p.d / 1000, 2), formatNumber(p.e, 1)]),
   };
 
@@ -72,10 +75,13 @@ export default function TerrainProfileChart({ profile }: { profile: ElevProfile 
     <div className="tpro-root" style={{ width: 480, maxWidth: "90vw" }}>
       <style>{THEME_CSS}</style>
       <ChartFrame
-        title="地形剖面"
-        subtitle={`距离 ${fmtDist(totalM)} · 最高 ${Math.round(hi)} m · 最低 ${Math.round(lo)} m · 爬升 +${Math.round(data.gain ?? 0)} m · 下降 −${Math.round(data.loss ?? 0)} m`}
+        title={tx("terrainTitle")}
+        subtitle={tx("terrainSubtitle", {
+          dist: fmtDist(totalM), hi: Math.round(hi), lo: Math.round(lo),
+          gain: Math.round(data.gain ?? 0), loss: Math.round(data.loss ?? 0),
+        })}
         table={table}
-        footnote="数据来源：Open-Meteo Elevation（SRTM/ASTER GDEM 基础，约 90 m 分辨率）· 海拔为模型推算值，非现场实测。"
+        footnote={tx("terrainFootnote")}
       >
         {(width) => {
           const W = Math.max(280, width);
@@ -107,21 +113,21 @@ export default function TerrainProfileChart({ profile }: { profile: ElevProfile 
 
           return (
             <div style={{ position: "relative" }}>
-              <svg width={W} height={H} role="img" aria-label="地形剖面沿程高程曲线" style={{ display: "block", touchAction: "none" }}>
+              <svg width={W} height={H} role="img" aria-label={tx("terrainAria")} style={{ display: "block", touchAction: "none" }}>
                 {ticks.map((t) => (
                   <g key={t}>
                     <line x1={M.l} x2={W - M.r} y1={y(t)} y2={y(t)} stroke="var(--ut-grid)" />
                     <text x={M.l - 5} y={y(t) + 3} textAnchor="end" style={axisText}>{formatNumber(t, 0)}</text>
                   </g>
                 ))}
-                <text x={8} y={M.t + 8} style={axisText}>海拔 m</text>
+                <text x={8} y={M.t + 8} style={axisText}>{tx("terrainAxisElevation")}</text>
                 <polygon points={areaPts} fill="var(--ut-s1)" opacity={0.14} />
                 <path d={d} fill="none" stroke="var(--ut-s1)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                 <line x1={M.l} x2={W - M.r} y1={H - M.b} y2={H - M.b} stroke="var(--ut-axis)" />
                 {xTicks.map((t) => (
                   <text key={t} x={x(t)} y={H - M.b + 13} textAnchor="middle" style={axisText}>{formatNumber(t, t % 1 ? 1 : 0)}</text>
                 ))}
-                <text x={W - M.r} y={H - 2} textAnchor="end" style={axisText}>距起点 km</text>
+                <text x={W - M.r} y={H - 2} textAnchor="end" style={axisText}>{tx("terrainAxisDistance")}</text>
                 {hv && (
                   <g pointerEvents="none">
                     <line x1={x(hv.d / 1000)} x2={x(hv.d / 1000)} y1={M.t} y2={H - M.b} stroke="var(--ut-ink2)" strokeDasharray="3 3" />
@@ -133,8 +139,8 @@ export default function TerrainProfileChart({ profile }: { profile: ElevProfile 
               </svg>
               {hv && (
                 <Tip x={x(hv.d / 1000)} y={y(hv.e) - 12} width={W}>
-                  <div style={{ fontWeight: 700 }}>距起点 {formatNumber(hv.d / 1000, 2)} km</div>
-                  <div>海拔 {formatNumber(hv.e, 1)} m</div>
+                  <div style={{ fontWeight: 700 }}>{tx("terrainTipDistance", { km: formatNumber(hv.d / 1000, 2) })}</div>
+                  <div>{tx("terrainTipElevation", { m: formatNumber(hv.e, 1) })}</div>
                 </Tip>
               )}
             </div>

@@ -35,6 +35,12 @@ import { usePolling } from "../../hooks/usePolling";
 import { useFeedStore } from "../../store/feedStore";
 import type { SweepItem } from "../../utils/sweepDelta";
 import { styleReady } from "../../utils/styleReady";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 /** ReliefWeb 状态到"变化增量"引擎严重度的映射——alert 最紧急，past 最不紧急，
  *  数值越大代表越紧急，status 从 past 变为 alert 即判定为"升级" */
@@ -49,15 +55,15 @@ const OWNER_ACLED = "acled", OWNER_RW = "reliefweb", OWNER_WHO = "who";
 
 /** 外部信源文本进入 popup 前必须转义，避免 HTML 注入 */
 const EVENT_ZH: Record<string, string> = {
-  "Battles": "武装冲突",
-  "Explosions/Remote violence": "爆炸/远程打击",
-  "Violence against civilians": "针对平民的暴力",
-  "Protests": "抗议",
-  "Riots": "骚乱",
-  "Strategic developments": "战略动向",
+  "Battles": "humEventBattles",
+  "Explosions/Remote violence": "humEventExplosions",
+  "Violence against civilians": "humEventViolenceCivilians",
+  "Protests": "humEventProtests",
+  "Riots": "humEventRiots",
+  "Strategic developments": "humEventStrategic",
 };
 
-const STATUS_ZH: Record<string, string> = { alert: "预警", ongoing: "持续中", past: "已结束" };
+const STATUS_ZH: Record<string, string> = { alert: "humStatusAlert", ongoing: "humStatusOngoing", past: "humStatusPast" };
 
 function fmtDate(v: unknown): string {
   if (!v) return "—";
@@ -83,14 +89,14 @@ export default function HumanitarianLayers() {
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">${esc(EVENT_ZH[p.type] ?? p.type)}</div>
-            <div class="row"><span class="label">细分</span><span class="val">${esc(p.sub_type)}</span></div>
-            <div class="row"><span class="label">日期</span><span class="val">${esc(p.date)}</span></div>
-            <div class="row"><span class="label">地点</span><span class="val">${esc(p.location)}${p.country ? " · " + esc(p.country) : ""}</span></div>
-            <div class="row"><span class="label">伤亡</span><span class="val">${esc(p.fatalities)} 人</span></div>
-            <div class="row"><span class="label">冲突方</span><span class="val">${esc(p.actor1)}${p.actor2 ? " / " + esc(p.actor2) : ""}</span></div>
+            <div class="popup-title">${esc(tr(EVENT_ZH[p.type] ?? String(p.type ?? "")))}</div>
+            <div class="row"><span class="label">${tr("humAcledLabelSubtype")}</span><span class="val">${esc(p.sub_type)}</span></div>
+            <div class="row"><span class="label">${tr("humAcledLabelDate")}</span><span class="val">${esc(p.date)}</span></div>
+            <div class="row"><span class="label">${tr("humAcledLabelLocation")}</span><span class="val">${esc(p.location)}${p.country ? " · " + esc(p.country) : ""}</span></div>
+            <div class="row"><span class="label">${tr("humAcledLabelFatalities")}</span><span class="val">${tr("humAcledFatalities", { n: esc(p.fatalities) })}</span></div>
+            <div class="row"><span class="label">${tr("humAcledLabelActors")}</span><span class="val">${esc(p.actor1)}${p.actor2 ? " / " + esc(p.actor2) : ""}</span></div>
             ${p.notes ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.notes).slice(0, 260)}</div>` : ""}
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 ACLED${p.source ? " · " + esc(p.source) : ""}</div>
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${esc(tr("humAcledSource", { source: p.source ? " · " + esc(p.source) : "" }))}</div>
           </div>`,
         OWNER_ACLED, { offset: 10, maxWidth: "300px" });
     };
@@ -101,13 +107,13 @@ export default function HumanitarianLayers() {
         `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.name)}</div>
-            <div class="row"><span class="label">状态</span><span class="val">${esc(STATUS_ZH[p.status] ?? p.status)}</span></div>
-            <div class="row"><span class="label">类型</span><span class="val">${esc(p.types)}</span></div>
-            <div class="row"><span class="label">国家</span><span class="val">${esc(p.country)}</span></div>
-            <div class="row"><span class="label">日期</span><span class="val">${fmtDate(p.date)}</span></div>
+            <div class="row"><span class="label">${tr("humRwLabelStatus")}</span><span class="val">${esc(tr(STATUS_ZH[p.status] ?? String(p.status ?? "")))}</span></div>
+            <div class="row"><span class="label">${tr("humRwLabelType")}</span><span class="val">${esc(p.types)}</span></div>
+            <div class="row"><span class="label">${tr("humRwLabelCountry")}</span><span class="val">${esc(p.country)}</span></div>
+            <div class="row"><span class="label">${tr("humRwLabelDate")}</span><span class="val">${fmtDate(p.date)}</span></div>
             ${p.description ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.description).slice(0, 260)}</div>` : ""}
-            ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">查看 ReliefWeb 页面</a></div>` : ""}
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 ReliefWeb (UN OCHA)</div>
+            ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">${tr("humRwLink")}</a></div>` : ""}
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${tr("humRwSource")}</div>
           </div>`,
         OWNER_RW, { offset: 10, maxWidth: "300px" });
     };
@@ -118,11 +124,11 @@ export default function HumanitarianLayers() {
         `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.title)}</div>
-            <div class="row"><span class="label">日期</span><span class="val">${fmtDate(p.date)}</span></div>
-            <div class="row"><span class="label">涉及国家</span><span class="val">${esc(p.countries)}</span></div>
+            <div class="row"><span class="label">${tr("humWhoLabelDate")}</span><span class="val">${fmtDate(p.date)}</span></div>
+            <div class="row"><span class="label">${tr("humWhoLabelCountries")}</span><span class="val">${esc(p.countries)}</span></div>
             ${p.summary ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.summary).slice(0, 300)}</div>` : ""}
-            ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">查看 WHO 通报原文</a></div>` : ""}
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 WHO · 位置按标题国名解析，为国家质心</div>
+            ${p.url ? `<div style="margin-top:6px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">${tr("humWhoLink")}</a></div>` : ""}
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${tr("humWhoSource")}</div>
           </div>`,
         OWNER_WHO, { offset: 10, maxWidth: "300px" });
     };
@@ -203,7 +209,7 @@ export default function HumanitarianLayers() {
           "conflict-events",
           events.filter((e) => e.id != null).map((e): SweepItem => ({
             id: String(e.id),
-            label: `${EVENT_ZH[e.type] ?? e.type ?? "武装冲突事件"} · ${e.location ?? e.country ?? ""}`,
+            label: `${tr(EVENT_ZH[e.type] ?? e.type ?? "humFallbackConflictEvent")} · ${e.location ?? e.country ?? ""}`,
             severity: e.fatalities ?? 0,
             lat: e.lat, lon: e.lon,
           })),
@@ -280,7 +286,7 @@ export default function HumanitarianLayers() {
           "osint-humanitarian",
           disasters.filter((d) => d.id != null).map((d): SweepItem => ({
             id: String(d.id),
-            label: `${d.name ?? "灾害通报"} · ${d.country ?? ""}`,
+            label: `${d.name ?? tr("humFallbackDisasterReport")} · ${d.country ?? ""}`,
             severity: RW_STATUS_SEVERITY[d.status] ?? undefined,
             lat: d.lat, lon: d.lon, url: d.url ?? null,
           })),
@@ -356,7 +362,7 @@ export default function HumanitarianLayers() {
           "osint-outbreaks",
           outbreaks.filter((o) => o.id != null).map((o): SweepItem => ({
             id: String(o.id),
-            label: o.title ?? "WHO 疾病暴发通报",
+            label: o.title ?? tr("humFallbackWhoReport"),
             lat: o.lat, lon: o.lon, url: o.url ?? null,
           })),
         );

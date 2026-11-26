@@ -15,6 +15,8 @@ import { Bird, X } from "lucide-react";
 import { useBioStore } from "../../store/bioStore";
 import { useUIStore } from "../../store/uiStore";
 import { fetchGbifSearch, fetchGbifSpecies, type GbifSearchResponse } from "../../api/naturalObservations";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
 
 const MAX_ROWS = 15;
 
@@ -38,6 +40,7 @@ export default function BioNearbyPopup() {
   const [matchError, setMatchError] = useState<string | null>(null);
   const reqRef = useRef(request); reqRef.current = request;
   const aliveRef = useRef(true);
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
 
   useEffect(() => {
     aliveRef.current = true;
@@ -55,7 +58,7 @@ export default function BioNearbyPopup() {
     fetchGbifSearch({ lat: request.lat, lon: request.lon, radius_km: request.radius_km, limit: 50 })
       .then((d) => { if (alive && reqRef.current === request) setData(d); })
       .catch((e: unknown) => {
-        if (alive && reqRef.current === request) setError(errText(e, "GBIF 出现记录不可用"));
+        if (alive && reqRef.current === request) setError(errText(e, tx("bioGbifUnavailable")));
       })
       .finally(() => { if (alive && reqRef.current === request) setLoading(false); });
     return () => { alive = false; };
@@ -83,24 +86,24 @@ export default function BioNearbyPopup() {
           useUIStore.setState({ sidebarTab: "bio" });
           close();
         } else {
-          setMatchError(`GBIF 未匹配到「${scientificName}」的分类（backbone 无此学名）`);
+          setMatchError(tx("bioGbifNoMatch", { name: scientificName }));
         }
       })
       .catch((e: unknown) => {
         if (!aliveRef.current) return;
         setMatching(null);
-        setMatchError(errText(e, "GBIF 分类匹配不可用"));
+        setMatchError(errText(e, tx("bioGbifTaxonomyUnavailable")));
       });
-  }, [close]);
+  }, [close, tx]);
 
   if (!request) return null;
 
   const count = data?.count ?? null;
-  const countText = count === -1 ? "未精确计数（GBIF）" : count == null ? "—" : count.toLocaleString();
+  const countText = count === -1 ? tx("bioCountApprox") : count == null ? "—" : count.toLocaleString();
 
   return (
     <div
-      aria-label="附近物种（GBIF）"
+      aria-label={tx("bioAriaNearby")}
       style={{
         position: "fixed", top: 12, right: 12, width: 320, maxWidth: "calc(100vw - 24px)",
         zIndex: 55, border: "1px solid var(--border-2)", background: "var(--bg-1)",
@@ -111,11 +114,11 @@ export default function BioNearbyPopup() {
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <Bird size={13} strokeWidth={1.8} aria-hidden="true" />
         <span style={{ fontSize: 11, fontWeight: 700, flex: 1 }}>
-          附近物种 · GBIF · {request.radius_km} km
+          {tx("bioTitle", { km: request.radius_km })}
         </span>
         <button
           type="button"
-          aria-label="关闭附近物种弹窗"
+          aria-label={tx("bioClose")}
           onClick={close}
           style={{ border: 0, background: "transparent", color: "var(--text-3)", cursor: "pointer", padding: 2, font: "inherit", lineHeight: 1 }}
         >
@@ -123,23 +126,23 @@ export default function BioNearbyPopup() {
         </button>
       </div>
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3, lineHeight: 1.6 }}>
-        查询点 {request.lat.toFixed(4)}, {request.lon.toFixed(4)} 半径 {request.radius_km} km 内的出现记录。
-        记录多寡反映采样强度，不代表该点周边的完整物种清单。
+        {tx("bioQueryHint", { lat: request.lat.toFixed(4), lon: request.lon.toFixed(4), km: request.radius_km })}
+        {tx("bioSamplingNote")}
       </div>
 
       {error && <div role="alert" style={{ fontSize: 10, color: "var(--critical)", marginTop: 5 }}>{error}</div>}
       {!error && loading && (
-        <div role="status" style={{ fontSize: 10, color: "var(--text-3)", marginTop: 5 }}>查询中…</div>
+        <div role="status" style={{ fontSize: 10, color: "var(--text-3)", marginTop: 5 }}>{tx("bioLoading")}</div>
       )}
       {!error && data && (
         <div style={{ marginTop: 5, fontSize: 10 }}>
           <div style={{ color: "var(--text-2)" }}>
-            匹配记录：{countText}
-            {data.endOfRecords ? " · 已到末页" : ""}
+            {tx("bioMatchCount", { n: countText })}
+            {data.endOfRecords ? tx("bioEndOfRecords") : ""}
           </div>
           {data.results.length === 0 ? (
             <div style={{ color: "var(--text-3)", marginTop: 2, fontSize: 9.5 }}>
-              上游确认该查询下暂无观测记录
+              {tx("bioNoObservations")}
             </div>
           ) : (
             <div style={{ marginTop: 3, border: "1px solid var(--border-2)" }}>
@@ -160,19 +163,19 @@ export default function BioNearbyPopup() {
                     type="button"
                     disabled={!r.scientificName || matching === r.scientificName}
                     onClick={() => openDetail(r.scientificName)}
-                    title="按学名匹配 GBIF backbone 后打开侧栏「生物」分类详情"
+                    title={tx("bioDetailHint")}
                     style={{
                       border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)",
                       font: "inherit", fontSize: 9, padding: "1px 6px", cursor: "pointer", flexShrink: 0,
                     }}
                   >
-                    {matching === r.scientificName ? "匹配中…" : "查看详情"}
+                    {matching === r.scientificName ? tx("bioMatching") : tx("bioViewDetail")}
                   </button>
                 </div>
               ))}
               {data.results.length > MAX_ROWS && (
                 <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>
-                  仅显示前 {MAX_ROWS} 条
+                  {tx("bioOnlyFirst", { n: MAX_ROWS })}
                 </div>
               )}
             </div>

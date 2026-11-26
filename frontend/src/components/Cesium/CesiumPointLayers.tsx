@@ -18,6 +18,8 @@ import { claimPick, PICK_TOLERANCE } from "./cesiumPick";
 import { UI_TEXT } from "./cesiumUi";
 import { installHorizonCull } from "./horizonCull";
 import { POINT_LAYERS, infoRows, normalizeFeatures, pointStyle, type PointDef, type PointItem } from "../../utils/cesium/overlays";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
 /** 点始终不做深度测试（否则会被地形/大地水准面嵌进地下），背面的点由 installHorizonCull 剔除 */
 const DEPTH_OFF_M = Number.POSITIVE_INFINITY;
@@ -96,19 +98,20 @@ function PointLayer({ def, onPick }: { def: PointDef; onPick: (p: Picked | null)
 export type { PointPrimitive };
 
 export default function CesiumPointLayers() {
+  const tx = useCatalog(P6A_CESIUM_CONTROLS, "p6aCesiumControls");
   const [picked, setPicked] = useState<Picked | null>(null);
   const info = picked ? infoRows(picked.def, picked.item.props) : null;
   return (
     <>
       {POINT_LAYERS.map((d) => <PointLayer key={d.id} def={d} onPick={setPicked} />)}
       {picked && info && (
-        <div role="dialog" aria-label="要素信息" style={{
+        <div role="dialog" aria-label={tx("pointInfoAria")} style={{
           position: "absolute", right: "calc(var(--right-panel-w, 0px) + 68px)", top: 68, zIndex: 20, width: 250, padding: "10px 12px",
           background: "var(--bg-0)", border: "1px solid var(--border-2)", color: "var(--text-2)", ...UI_TEXT, fontSize: 13,
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
             <b style={{ color: "var(--text-1)" }}>{info.title}</b>
-            <button onClick={() => setPicked(null)} aria-label="关闭" style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer" }}>×</button>
+            <button onClick={() => setPicked(null)} aria-label={tx("pointCloseAria")} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer" }}>×</button>
           </div>
           <div style={{ fontSize: 9, color: "var(--text-3)", margin: "2px 0 6px" }}>{picked.def.label}</div>
           {info.rows.map(([k, v]) => (

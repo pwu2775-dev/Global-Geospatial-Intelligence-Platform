@@ -727,8 +727,10 @@ export default function Sidebar() {
             </span>
           </div>
 
-          {/* 内容区。scrollbar-gutter: stable——内容高度在临界值附近时，滚动条的
-              出现/消失会改变可用宽度引发回流跳动（Firefox 上尤为明显），固定预留槽位。 */}
+          {/*
+           * 内容区。scrollbar-gutter: stable——内容高度在临界值附近时，滚动条的
+           * 出现/消失会改变可用宽度引发回流跳动（Firefox 上尤为明显），固定预留槽位。
+           */}
           <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px", scrollbarGutter: "stable" }}>
 
             {activeTab === "layers" && uiStyle === "classic" && (

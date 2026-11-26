@@ -12,6 +12,9 @@
  */
 
 import { useEffect, useState } from "react";
+import { useCatalog, textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import YearOverlayChart from "../Climate/charts/YearOverlayChart";
 import { CLIMATE_THEME_CSS } from "../Climate/charts/common";
 import FloatingPanel, { makePanelGeom, PanelSampleMeta, localTimeLabel } from "./FloatingPanel";
@@ -21,11 +24,11 @@ import type { YearSeries } from "../../utils/globalClimate/analysis";
 type MetricKey = "temp_max" | "temp_min" | "precipitation" | "humidity" | "wind";
 
 const TABS: { key: MetricKey; label: string; digits: number }[] = [
-  { key: "temp_max", label: "最高温", digits: 1 },
-  { key: "temp_min", label: "最低温", digits: 1 },
-  { key: "precipitation", label: "降水", digits: 1 },
-  { key: "humidity", label: "湿度", digits: 0 },
-  { key: "wind", label: "风速", digits: 0 },
+  { key: "temp_max", label: "historyTabTempMax", digits: 1 },
+  { key: "temp_min", label: "historyTabTempMin", digits: 1 },
+  { key: "precipitation", label: "historyTabPrecip", digits: 1 },
+  { key: "humidity", label: "historyTabHumidity", digits: 0 },
+  { key: "wind", label: "historyTabWind", digits: 0 },
 ];
 
 const MAX_EXTRA_YEARS = 4;
@@ -40,7 +43,8 @@ function mergeYears(base: YearSeries[], extra: YearSeries[]): YearSeries[] {
 
 /** 后端 detail 优先；取不到就退回 axios 的错误信息。 */
 function detailOf(err: any): string {
-  return err?.response?.data?.detail || err?.message || "未知错误";
+  return err?.response?.data?.detail || err?.message
+    || textOf(currentLanguage(), P6A_LAYOUT.commonUnknownError, "p6aLayout", "commonUnknownError");
 }
 
 // 浮窗默认尺寸：比侧栏宽得多，好把逐年叠加图和图例都摊开看；geom 是模块级可变对象，
@@ -48,6 +52,7 @@ function detailOf(err: any): string {
 const historyGeom = makePanelGeom(900, 620);
 
 export default function PointWeatherHistory({ lat, lon, placeName }: { lat: number; lon: number; placeName?: string | null }) {
+  const t = useCatalog(P6A_LAYOUT, "p6aLayout");
   const [data, setData] = useState<WeatherHistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,16 +79,16 @@ export default function PointWeatherHistory({ lat, lon, placeName }: { lat: numb
     setAddMsg(null);
     const yr = Number(yearInput);
     if (!yearInput.trim() || !Number.isFinite(yr) || !Number.isInteger(yr)) {
-      setAddMsg("请输入有效的年份");
+      setAddMsg(t("historyInvalidYear"));
       return;
     }
     if (extraYears.includes(yr)) {
-      setAddMsg("该年份已加入对比");
+      setAddMsg(t("historyYearExists"));
       return;
     }
     const nextExtra = [...extraYears, yr];
     if (nextExtra.length > MAX_EXTRA_YEARS) {
-      setAddMsg(`最多同时对比 ${MAX_EXTRA_YEARS} 个额外年份，请先移除一个`);
+      setAddMsg(t("historyMaxExtraYears", { n: MAX_EXTRA_YEARS }));
       return;
     }
     setAddBusy(true);
@@ -102,17 +107,17 @@ export default function PointWeatherHistory({ lat, lon, placeName }: { lat: numb
         setExtraYears(nextExtra);
         setYearInput("");
       })
-      .catch((err) => setAddMsg(`追加年份失败：${detailOf(err)}`))
+      .catch((err) => setAddMsg(t("historyAddFailed", { detail: detailOf(err) })))
       .finally(() => setAddBusy(false));
   };
 
   if (loading) {
-    return <div style={{ color: "var(--text-muted)", fontSize: 11 }}>历史气象数据加载中…</div>;
+    return <div style={{ color: "var(--text-muted)", fontSize: 11 }}>{t("historyLoading")}</div>;
   }
   if (error || !data) {
     return (
       <div role="alert" style={{ color: "var(--red)", fontSize: 11 }}>
-        历史气象数据暂不可用：{error ?? "无数据"}
+        {t("historyUnavailable", { detail: error ?? t("commonNoData") })}
       </div>
     );
   }
@@ -127,15 +132,15 @@ export default function PointWeatherHistory({ lat, lon, placeName }: { lat: numb
   // 内联侧栏（inModal=false）保持原来"高度由内容撑开"的样子，不需要也不应该拉伸。
   const renderBody = (inModal: boolean) => (
     <div style={inModal ? { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 } : undefined}>
-      <div role="tablist" aria-label="历史气象指标" style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6, flexShrink: 0 }}>
-        {TABS.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+      <div role="tablist" aria-label={t("historyTabsAria")} style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6, flexShrink: 0 }}>
+        {TABS.map((tabCfg) => (
+          <button key={tabCfg.key} type="button" role="tab" aria-selected={tab === tabCfg.key} onClick={() => setTab(tabCfg.key)}
             style={{
               padding: "2px 9px", fontSize: 11, cursor: "pointer", borderRadius: 2,
-              border: "1px solid " + (tab === t.key ? "var(--text)" : "var(--border-2)"),
-              background: tab === t.key ? "var(--bg-2)" : "transparent",
-              color: tab === t.key ? "var(--text)" : "var(--text-dim)",
-            }}>{t.label}</button>
+              border: "1px solid " + (tab === tabCfg.key ? "var(--text)" : "var(--border-2)"),
+              background: tab === tabCfg.key ? "var(--bg-2)" : "transparent",
+              color: tab === tabCfg.key ? "var(--text)" : "var(--text-dim)",
+            }}>{t(tabCfg.label)}</button>
         ))}
       </div>
 
@@ -156,12 +161,12 @@ export default function PointWeatherHistory({ lat, lon, placeName }: { lat: numb
       </div>
 
       <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", flexShrink: 0 }}>
-        <span style={{ fontSize: 10.5, color: "var(--text-dim)" }}>添加更早年份</span>
-        <input aria-label="添加更早年份" type="number" value={yearInput} onChange={(e) => setYearInput(e.target.value)}
+        <span style={{ fontSize: 10.5, color: "var(--text-dim)" }}>{t("historyAddYears")}</span>
+        <input aria-label={t("historyAddYears")} type="number" value={yearInput} onChange={(e) => setYearInput(e.target.value)}
           style={{ width: 68, fontSize: 11, padding: "2px 5px", background: "var(--bg-2)", color: "var(--text)", border: "1px solid var(--border-2)" }} />
         <button type="button" onClick={addYear} disabled={addBusy}
           style={{ fontSize: 11, padding: "2px 8px", cursor: addBusy ? "default" : "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text)" }}>
-          {addBusy ? "请求中…" : "添加"}
+          {addBusy ? t("historyRequesting") : t("historyAdd")}
         </button>
       </div>
       {addMsg && <div role="status" style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 4, flexShrink: 0 }}>{addMsg}</div>}
@@ -171,20 +176,20 @@ export default function PointWeatherHistory({ lat, lon, placeName }: { lat: numb
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
-        <button type="button" aria-label="以浮窗放大显示历史气象参考" title="浮窗放大查看"
+        <button type="button" aria-label={t("historyFloatAria")} title={t("commonFloatEnlarge")}
           onClick={() => setFloatOpen(true)} style={{
             fontSize: 9, color: "var(--accent-hi, var(--text-2))", background: "transparent",
             border: "1px solid var(--border-2)", borderRadius: 3, padding: "2px 6px", cursor: "pointer",
             display: "flex", alignItems: "center", gap: 3,
           }}>
           <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 2 H2 V6 M10 2 H14 V6 M6 14 H2 V10 M10 14 H14 V10" /></svg>
-          浮窗查看
+          {t("commonFloatView")}
         </button>
       </div>
       {renderBody(false)}
       {floatOpen && (
-        <FloatingPanel title="历史气象参考" ariaLabel="历史气象参考浮窗" geom={historyGeom} onClose={() => setFloatOpen(false)}
-          meta={<PanelSampleMeta placeName={placeName ?? null} lat={lat} lon={lon} timeLabel={localTimeLabel(data.generated_at)} timeCaption="数据更新时间" />}>
+        <FloatingPanel title={t("historyPanelTitle")} ariaLabel={t("historyPanelAria")} geom={historyGeom} onClose={() => setFloatOpen(false)}
+          meta={<PanelSampleMeta placeName={placeName ?? null} lat={lat} lon={lon} timeLabel={localTimeLabel(data.generated_at)} timeCaption={t("historyTimeCaption")} />}>
           {() => renderBody(true)}
         </FloatingPanel>
       )}

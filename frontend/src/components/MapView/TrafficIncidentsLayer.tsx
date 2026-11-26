@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useCatalog } from "../../i18n/catalog";
 import { BANNER } from "../../i18n/catalogs/banner";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 import { useNotice } from "../../hooks/useNotice";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
@@ -72,6 +73,7 @@ export default function TrafficIncidentsLayer() {
   const active = useMapStore((s) => s.activeLayerIds.has("road-incidents"));
   const incidents = useTrafficIncidentsStore((s) => s.incidents);
   const configured = useTrafficIncidentsStore((s) => s.configured);
+  const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
   const setIncidents = useTrafficIncidentsStore((s) => s.setIncidents);
   const setConfigured = useTrafficIncidentsStore((s) => s.setConfigured);
   const dataRef = useRef({ active, data: toFeatureCollection(incidents) });
@@ -137,9 +139,9 @@ export default function TrafficIncidentsLayer() {
       setIncidents(nextConfigured ? (data.incidents ?? []) : []);
       fetchedBBoxRef.current = requested;
       if (!nextConfigured) {
-        layerStatus.empty("road-incidents", "TomTom 未配置；这不是当前区域无事故");
+        layerStatus.empty("road-incidents", tx("trafficStatusUnconfigured"));
       } else if (!(data.incidents ?? []).length) {
-        layerStatus.empty("road-incidents", "信源正常，当前范围暂无交通事故/施工/封路事件");
+        layerStatus.empty("road-incidents", tx("trafficStatusEmpty"));
       }
     }).catch(() => {
       // 失败态由 endpoint→layer 注册表和 axios 拦截器显示；保留当前结果避免闪空。
@@ -162,12 +164,12 @@ export default function TrafficIncidentsLayer() {
       const props = (event.features?.[0]?.properties ?? {}) as Record<string, unknown>;
       const delay = props.delay_s == null ? Number.NaN : Number(props.delay_s);
       const delayRow = Number.isFinite(delay)
-        ? `<div class="row"><span class="label">延误</span><span class="val">${Math.round(delay / 60)} 分钟</span></div>` : "";
+        ? `<div class="row"><span class="label">${tx("trafficRowDelay")}</span><span class="val">${Math.round(delay / 60)}${tx("trafficMinutes")}</span></div>` : "";
       showSharedPopup(map, event.lngLat, `
         <div class="ggip-popup-inner">
-          <div class="popup-title">交通事件</div>
-          ${props.icon_category_zh ? `<div class="row"><span class="label">类型</span><span class="val">${esc(String(props.icon_category_zh))}</span></div>` : ""}
-          ${props.magnitude_of_delay_zh ? `<div class="row"><span class="label">延误等级</span><span class="val">${esc(String(props.magnitude_of_delay_zh))}</span></div>` : ""}
+          <div class="popup-title">${tx("trafficPopupTitle")}</div>
+          ${props.icon_category_zh ? `<div class="row"><span class="label">${tx("trafficRowType")}</span><span class="val">${esc(String(props.icon_category_zh))}</span></div>` : ""}
+          ${props.magnitude_of_delay_zh ? `<div class="row"><span class="label">${tx("trafficRowLevel")}</span><span class="val">${esc(String(props.magnitude_of_delay_zh))}</span></div>` : ""}
           ${delayRow}
           ${props.description ? `<div style="margin-top:6px;font-size:10px;line-height:1.55">${esc(String(props.description))}</div>` : ""}
         </div>`, OWNER, { offset: 10, maxWidth: "300px" });

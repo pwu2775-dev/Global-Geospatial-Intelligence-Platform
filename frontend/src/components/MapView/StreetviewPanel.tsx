@@ -382,6 +382,10 @@ export default function StreetviewPanel() {
     borderRadius: 3, color: "var(--text-2)", padding: 0,
   };
 
+  // 独立的底部窄条承载缩放手柄——不与 mapillary-js 自己的内部 UI
+  // （序列播放条/版权链接等，会盖在查看器容器右下角吞掉鼠标事件）
+  // 共用同一块区域，保证拖拽缩放在任何情况下都能生效。全屏时不需要
+  // 手动改尺寸，隐藏该条。
   return (
     <div style={{
       position: fullscreen ? "fixed" : "absolute",
@@ -501,10 +505,6 @@ export default function StreetviewPanel() {
           </div>
         )}
       </div>
-      {/* 独立的底部窄条承载缩放手柄——不与 mapillary-js 自己的内部 UI
-          （序列播放条/版权链接等，会盖在查看器容器右下角吞掉鼠标事件）
-          共用同一块区域，保证拖拽缩放在任何情况下都能生效。全屏时不需要
-          手动改尺寸，隐藏该条。 */}
       {!fullscreen && (
         <div
           onMouseDown={startResize}

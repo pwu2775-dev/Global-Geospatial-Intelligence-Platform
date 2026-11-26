@@ -13,6 +13,9 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const SRC = "ggip-overpass-src";
 const FILL = "ggip-op-fill";
@@ -21,6 +24,11 @@ const PT = "ggip-op-pt";
 export const OVERPASS_PICK_LAYERS = [PT, LINE, FILL];
 const POPUP_OWNER = "overpass";
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 export default function OverpassLayer() {
   const map = useMap();
@@ -92,7 +100,7 @@ export default function OverpassLayer() {
       if (!feats.length) return;
       const p = feats[0].properties as any;
       // OSM 标签的键与值均为全球任何人可编辑，务必转义后再进 HTML
-      const title = p.name || p.amenity || p.shop || p.man_made || p.military || "OSM 要素";
+      const title = p.name || p.amenity || p.shop || p.man_made || p.military || tx("overpassFeatureFallback");
       const rows = Object.keys(p).slice(0, 12)
         .map((k) => row(k, String(p[k]).slice(0, 40))).join("");
       showSharedPopup(map, e.lngLat,

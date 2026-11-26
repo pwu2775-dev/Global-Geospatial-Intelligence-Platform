@@ -11,6 +11,8 @@ import { UI_TEXT } from "./cesiumUi";
 import { useMapStore } from "../../store/mapStore";
 import { requestFlightSetup, useFlightStore } from "../../store/flightStore";
 import { useSolarStore } from "../../store/solarStore";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
 function RailButton({ label, title, active, disabled, onClick, children }: {
   label: string; title?: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode;
@@ -22,24 +24,25 @@ export default function CesiumNavigation({ navigation, layersOpen, onLayers, onR
   navigation: CameraNavigation | null;
   layersOpen?: boolean; onLayers?: () => void; onReceivers?: () => void;
 }) {
+  const tx = useCatalog(P6A_CESIUM_CONTROLS, "p6aCesiumControls");
   const bearing = useMapStore(s => s.bearing);
   const flight = useFlightStore(s => s.phase !== 'idle');
   const flightSetup = useFlightStore(s => s.setup);
   const icon = { size: 16, strokeWidth: 1.6, "aria-hidden": true } as const;
-  return <nav aria-label="三维相机导航" className="cesium-navigation" style={UI_TEXT}>
-    {onLayers && <RailButton label="图层与底图" title={layersOpen ? "收起图层与底图" : "展开图层与底图"} active={layersOpen} onClick={onLayers}><Layers {...icon} /></RailButton>}
-    {onReceivers && <RailButton label="本地 ADS-B / AIS 连接设置" onClick={onReceivers}><RadioTower {...icon} /></RailButton>}
-    {onLayers && <RailButton label="太阳与空间天气" title="太阳与空间天气 · 历史与分析" onClick={() => useSolarStore.getState().show("realtime")}><Sun {...icon} /></RailButton>}
+  return <nav aria-label={tx("navAria")} className="cesium-navigation" style={UI_TEXT}>
+    {onLayers && <RailButton label={tx("navLayers")} title={layersOpen ? tx("navLayersCollapse") : tx("navLayersExpand")} active={layersOpen} onClick={onLayers}><Layers {...icon} /></RailButton>}
+    {onReceivers && <RailButton label={tx("navReceivers")} onClick={onReceivers}><RadioTower {...icon} /></RailButton>}
+    {onLayers && <RailButton label={tx("navSolar")} title={tx("navSolarTitle")} onClick={() => useSolarStore.getState().show("realtime")}><Sun {...icon} /></RailButton>}
     {onLayers && <span className="cesium-rail-sep" aria-hidden />}
-    {onLayers && <RailButton label="打开模拟飞行" title={flight ? "模拟飞行进行中" : "模拟飞行：以画面中心或机场为起点"} active={flight || flightSetup}
+    {onLayers && <RailButton label={tx("navFlight")} title={flight ? tx("navFlightActive") : tx("navFlightTitle")} active={flight || flightSetup}
       disabled={!navigation?.setSuspended || flight} onClick={requestFlightSetup}><Plane {...icon} /></RailButton>}
     {onLayers && <span className="cesium-rail-sep" aria-hidden />}
-    <RailButton label="放大" disabled={!navigation || flight} onClick={() => navigation?.zoom(1)}><Plus {...icon} /></RailButton>
-    <RailButton label="缩小" disabled={!navigation || flight} onClick={() => navigation?.zoom(-1)}><Minus {...icon} /></RailButton>
+    <RailButton label={tx("navZoomIn")} disabled={!navigation || flight} onClick={() => navigation?.zoom(1)}><Plus {...icon} /></RailButton>
+    <RailButton label={tx("navZoomOut")} disabled={!navigation || flight} onClick={() => navigation?.zoom(-1)}><Minus {...icon} /></RailButton>
     <span className="cesium-rail-sep" aria-hidden />
-    <RailButton label="朝北" title="朝北（保留当前俯仰）" disabled={!navigation || flight} onClick={() => navigation?.orient(true, false)}>
+    <RailButton label={tx("navNorth")} title={tx("navNorthTitle")} disabled={!navigation || flight} onClick={() => navigation?.orient(true, false)}>
       <span style={{ display: "inline-block", transform: `rotate(${-bearing}deg)` }}>N↑</span>
     </RailButton>
-    <RailButton label="俯视" title="俯视（保留当前方位）" disabled={!navigation || flight} onClick={() => navigation?.orient(false, true)}>俯视</RailButton>
+    <RailButton label={tx("navLookDown")} title={tx("navLookDownTitle")} disabled={!navigation || flight} onClick={() => navigation?.orient(false, true)}>{tx("navLookDown")}</RailButton>
   </nav>;
 }

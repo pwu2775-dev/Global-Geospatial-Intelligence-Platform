@@ -19,6 +19,12 @@ import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { findConvergingPairs, type ConflictTarget } from "../../utils/conflictAnalysis";
 import { styleReady } from "../../utils/styleReady";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const SRC = "ggip-conflict";
 const L_LINE = "ggip-conflict-line";
@@ -39,7 +45,7 @@ function severityColor(tcpaSeconds: number): string {
 
 function fmtTcpa(seconds: number): string {
   const m = Math.floor(seconds / 60), s = Math.round(seconds % 60);
-  return `${m} 分 ${s} 秒后`;
+  return tr("conflictTcpa", { m, s });
 }
 function fmtCpa(meters: number): string {
   return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters.toFixed(0)} m`;
@@ -158,14 +164,14 @@ export default function ConflictWarningLayer() {
       const p = f.properties as any;
       showSharedPopup(map, e.lngLat, `
         <div class="ggip-popup-inner">
-          <div class="popup-title">会遇冲突预警</div>
-          <div class="row"><span class="label">目标 A</span><span class="val">${esc(p.aLabel)}</span></div>
-          <div class="row"><span class="label">目标 B</span><span class="val">${esc(p.bLabel)}</span></div>
-          <div class="row"><span class="label">最近会遇距离</span><span class="val">${esc(fmtCpa(Number(p.cpaMeters)))}</span></div>
-          <div class="row"><span class="label">预计会遇时间</span><span class="val">${esc(fmtTcpa(Number(p.tcpaSeconds)))}</span></div>
+          <div class="popup-title">${tr("conflictTitle")}</div>
+          <div class="row"><span class="label">${tr("conflictLabelA")}</span><span class="val">${esc(p.aLabel)}</span></div>
+          <div class="row"><span class="label">${tr("conflictLabelB")}</span><span class="val">${esc(p.bLabel)}</span></div>
+          <div class="row"><span class="label">${tr("conflictLabelCpa")}</span><span class="val">${esc(fmtCpa(Number(p.cpaMeters)))}</span></div>
+          <div class="row"><span class="label">${tr("conflictLabelTcpa")}</span><span class="val">${esc(fmtTcpa(Number(p.tcpaSeconds)))}</span></div>
           <div style="margin-top:5px;font-size:9px;line-height:1.5;opacity:.55">
-            基于当前航向/航速线性外推，不代表真实避让意图或未来机动；
-            仅供态势参考，不构成飞行/航行安全建议。
+            ${tr("conflictDisclaimer1")}
+            ${tr("conflictDisclaimer2")}
           </div>
         </div>`, OWNER, { offset: 10, maxWidth: "260px" });
     };

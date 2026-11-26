@@ -15,6 +15,14 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { hasForegroundFeatureAt } from "./foregroundClickLayers";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -95,10 +103,10 @@ export default function AirspaceLayer() {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
       showSharedPopup(map, e.lngLat,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.id, "")} 飞行情报区</div>` +
-          row("区域", p.region) +
-          row("分区", p.division) +
-          row("类型", p.oceanic === "1" ? "海洋区" : "陆地区") + `</div>`,
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.id, "")}${tx("airspaceTitleSuffix")}</div>` +
+          row(tx("airspaceRowRegion"), p.region) +
+          row(tx("airspaceRowDivision"), p.division) +
+          row(tx("airspaceRowType"), p.oceanic === "1" ? tx("airspaceOceanic") : tx("airspaceContinental")) + `</div>`,
         POPUP_OWNER, { offset: 6, maxWidth: "240px" });
     };
     map.on("click", FILL, onClick);

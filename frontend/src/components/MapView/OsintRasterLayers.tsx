@@ -14,8 +14,21 @@ import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+
+const TIANDITU_ATTR = "__p6a_tianditu_attribution__";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
+
+const attributionOf = (def: RasterDef): string =>
+  def.attribution === TIANDITU_ATTR ? tx("tiandituAttribution") : def.attribution;
 
 // 昨日 UTC（GIBS 当天影像常未就绪）
 function gibsDate(): string {
@@ -89,7 +102,7 @@ const RASTERS: RasterDef[] = [
   // admin-disputed（南海争议声索线，多方参考）分属两种性质，互不替代。
   // 实测（2026-10）该层 z11 起返回空白瓦片（213 字节全透明），有效数据只到 z10：maxzoom=10 让 MapLibre 过采样 z10，
   // 否则放大后线直接消失；但过采样的位图放大后发糊发粗，所以 z11→z13 渐隐，近景交给矢量边界线（OSM/争议线）。
-  { id: "admin-tianditu-boundary", defaultOpacity: 0.9, maxzoom: 10, fadeOut: [11, 13], attribution: "天地图 / 国家基础地理信息中心",
+  { id: "admin-tianditu-boundary", defaultOpacity: 0.9, maxzoom: 10, fadeOut: [11, 13], attribution: TIANDITU_ATTR,
     tiles: () => [`${API}/map/tile/tianditu-boundary/{z}/{x}/{y}.png`] },
 ];
 
@@ -145,7 +158,7 @@ export default function OsintRasterLayers() {
 
       if (!map.getSource(sId(def.id))) {
         try {
-          map.addSource(sId(def.id), { type: "raster", tiles, tileSize: 256, maxzoom: def.maxzoom ?? 19, attribution: def.attribution });
+          map.addSource(sId(def.id), { type: "raster", tiles, tileSize: 256, maxzoom: def.maxzoom ?? 19, attribution: attributionOf(def) });
           map.addLayer({ id: lId(def.id), type: "raster", source: sId(def.id), paint: { "raster-opacity": opacityValue(def, opacity) as never, ...def.paint } }, before);
         } catch { /* */ }
       } else {
@@ -158,7 +171,7 @@ export default function OsintRasterLayers() {
           const s = map.getSource(sId(def.id)) as any;
           if (s && s.tiles && s.tiles[0] !== tiles[0]) {
             map.removeLayer(lId(def.id)); map.removeSource(sId(def.id));
-            map.addSource(sId(def.id), { type: "raster", tiles, tileSize: 256, maxzoom: 18, attribution: def.attribution });
+            map.addSource(sId(def.id), { type: "raster", tiles, tileSize: 256, maxzoom: 18, attribution: attributionOf(def) });
             map.addLayer({ id: lId(def.id), type: "raster", source: sId(def.id), paint: { "raster-opacity": opacity } }, before);
           }
         }

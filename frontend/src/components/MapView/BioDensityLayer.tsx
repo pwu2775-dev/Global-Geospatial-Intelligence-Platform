@@ -17,6 +17,9 @@ import { useMapStore } from "../../store/mapStore";
 import { useBioStore } from "../../store/bioStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const LAYER_ID = "bio-gbif-density";
 const SRC_ID = `${LAYER_ID}-rsrc`;
@@ -25,6 +28,11 @@ const MAP_LAYER_ID = `${LAYER_ID}-rlyr`;
 const DEFAULT_OPACITY = 0.85;
 /** GBIF 密度瓦片有效深度（@1x）：放大到更深层级只会发糊，交给位图过采样。 */
 const MAXZOOM = 9;
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 const tileUrl = (taxonKey: number | null): string[] =>
   [
@@ -66,7 +74,7 @@ export default function BioDensityLayer() {
       try {
         map.addSource(SRC_ID, {
           type: "raster", tiles: url, tileSize: 256, maxzoom: MAXZOOM,
-          attribution: "GBIF（api.gbif.org/v2/map）· 观测记录密度，非物种丰度",
+          attribution: tx("gbifDensityAttribution"),
         });
         map.addLayer({ id: MAP_LAYER_ID, type: "raster", source: SRC_ID, paint: { "raster-opacity": op } }, before);
       } catch { /* */ }
@@ -79,7 +87,7 @@ export default function BioDensityLayer() {
           map.removeSource(SRC_ID);
           map.addSource(SRC_ID, {
             type: "raster", tiles: url, tileSize: 256, maxzoom: MAXZOOM,
-            attribution: "GBIF（api.gbif.org/v2/map）· 观测记录密度，非物种丰度",
+            attribution: tx("gbifDensityAttribution"),
           });
           map.addLayer({ id: MAP_LAYER_ID, type: "raster", source: SRC_ID, paint: { "raster-opacity": op } }, before);
         } catch { /* */ }

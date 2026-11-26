@@ -27,6 +27,9 @@ import { useMapStore } from "../../store/mapStore";
 import { AC_BANDS, aircraftBandId, headingToRotation } from "../../utils/cesium/aircraftStyle";
 import { claimPick, handleBlankClick, PICK_TOLERANCE } from "./cesiumPick";
 import { loadGeoid, type Geoid } from "../../utils/cesium/geoid";
+import { textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
 const BASE_SCALE = 0.5;
 const SEL_SCALE = 0.8;
@@ -121,7 +124,7 @@ export default function CesiumAircraftLayer() {
         props: {
           ...aircraftProvenance(a),
           icao24: a.icao24, callsign: a.callsign?.trim() || a.icao24.toUpperCase(),
-          country: a.origin_country || "未知", altitude: a.altitude ?? null,
+          country: a.origin_country || textOf(currentLanguage(), P6A_CESIUM_CONTROLS.aircraftUnknown, "p6aCesiumControls", "aircraftUnknown"), altitude: a.altitude ?? null,
           velocity: a.velocity ?? null, heading: a.heading ?? 0,
           vertical_rate: a.vertical_rate ?? null, squawk: a.squawk || "—",
           on_ground: a.on_ground ? 1 : 0, _lat: a.latitude, _lon: a.longitude,

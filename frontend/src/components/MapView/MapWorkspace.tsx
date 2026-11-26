@@ -23,6 +23,8 @@ import SolarHost from "../Space/SolarHost";
 import LaunchAnalyticsHost from "../Space/LaunchAnalyticsHost";
 import AstroHost from "../Space/AstroHost";
 import MapView, { MapContext } from "./MapView";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 import GlobeFX from "./GlobeFX";
 import LoadingIndicator from "./LoadingIndicator";
 import WindCanvas from "./WindCanvas";
@@ -146,7 +148,12 @@ function DataDrivers() {
 
 export default function MapWorkspace() {
   const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
+  const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
 
+  // 监控画面查看器：**独立**的边界与挂载点。
+  // ① 独立边界：一个浮层不该能连带卸载整片地图图层——此前它与图层共用一个边界，
+  //    查看器一旦抛错，225 行图层子树会被整体替换成故障提示。
+  // ② 挂在这里而非侧栏面板内：切侧栏标签不会把它卸载。
   return (
     <MapContext.Provider value={mapInstance}>
       <div style={{ width: "100vw", height: "100vh", overflow: "hidden", background: "var(--bg-0)" }}>
@@ -160,7 +167,7 @@ export default function MapWorkspace() {
         <MapDiagnostics />
         <DataDrivers />
 
-        <ErrorBoundary variant="layers" label="数据图层">
+        <ErrorBoundary variant="layers" label={tx("mapLayersLabel")}>
           <MapInteractions />
           <MapContextMenu />
           <BioNearbyPopup />
@@ -264,11 +271,7 @@ export default function MapWorkspace() {
           <HistoricalTyphoonLayer />
         </ErrorBoundary>
 
-        {/* 监控画面查看器：**独立**的边界与挂载点。
-            ① 独立边界：一个浮层不该能连带卸载整片地图图层——此前它与图层共用一个边界，
-               查看器一旦抛错，225 行图层子树会被整体替换成故障提示。
-            ② 挂在这里而非侧栏面板内：切侧栏标签不会把它卸载。 */}
-        <ErrorBoundary variant="layers" label="监控画面查看器">
+        <ErrorBoundary variant="layers" label={tx("cameraViewerLabel")}>
           <CameraViewer />
         </ErrorBoundary>
 

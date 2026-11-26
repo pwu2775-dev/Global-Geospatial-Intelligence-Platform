@@ -7,6 +7,16 @@ import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { esc } from "../../utils/html";
 import { ensureDeckOverlay, setDeckLayerGroup, removeDeckLayerGroup } from "../../utils/deckOverlay";
+import { useCatalog, textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const txAt = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
+
+type Notice = { id: string; v?: Record<string, string | number> } | null;
 
 const SRC = "ggip-3dmr-src";
 const POINT = "ggip-3dmr-point";
@@ -47,8 +57,9 @@ export default function ModelRepoLayer() {
   const ScenegraphLayerRef = useRef<any>(null);
   const requestSeq = useRef(0);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
-  const [loading, setLoading] = useState<string | null>(null);
-  const [searchNotice, setSearchNotice] = useState<string | null>(null);
+  const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
+  const [loading, setLoading] = useState<Notice>(null);
+  const [searchNotice, setSearchNotice] = useState<Notice>(null);
 
   const reconcile = useCallback(() => {
     if (!map) return;
@@ -76,7 +87,7 @@ export default function ModelRepoLayer() {
     if (map.getZoom() < MIN_ZOOM) {
       const source = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
       source?.setData(emptyCollection());
-      setSearchNotice("请放大到 10 级以上检索附近 3DMR 模型。");
+      setSearchNotice({ id: "modelZoomHint" });
       return;
     }
     const id = ++requestSeq.current;
@@ -97,16 +108,16 @@ export default function ModelRepoLayer() {
       const rows: unknown = await response.json();
       const models: ModelPoint[] = Array.isArray(rows) ? rows.flatMap((row) => {
         if (!Array.isArray(row) || row.length < 4 || !Number.isFinite(Number(row[1])) || !Number.isFinite(Number(row[2]))) return [];
-        return [{ id: String(row[0]), lat: Number(row[1]), lon: Number(row[2]), title: String(row[3] ?? "未命名模型") }];
+        return [{ id: String(row[0]), lat: Number(row[1]), lon: Number(row[2]), title: String(row[3] ?? txAt("modelUntitled")) }];
       }) : [];
       if (id === requestSeq.current) {
         (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(toCollection(models));
-        setSearchNotice(models.length ? null : "当前检索范围内没有 3DMR 众包模型点位。");
+        setSearchNotice(models.length ? null : { id: "modelEmpty" });
       }
     } catch {
       if (id === requestSeq.current) {
         (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(emptyCollection());
-        setSearchNotice("3DMR 模型目录请求失败，请稍后重试。");
+        setSearchNotice({ id: "modelSearchFailed" });
       }
     }
   }, [map]);
@@ -141,9 +152,9 @@ export default function ModelRepoLayer() {
     const loadModel = async (event: maplibregl.MapLayerMouseEvent) => {
       const properties = event.features?.[0]?.properties;
       if (!properties) return;
-      const model = { id: String(properties.id), lat: Number(properties.lat), lon: Number(properties.lon), title: String(properties.title || "未命名模型") };
+      const model = { id: String(properties.id), lat: Number(properties.lat), lon: Number(properties.lon), title: String(properties.title || txAt("modelUntitled")) };
       clearModel(); // A GLB can exceed 10 MB: always release the previous one first.
-      setLoading(`正在加载 3DMR 模型：${model.title}（模型文件可能超过 10 MB）`);
+      setLoading({ id: "modelLoading", v: { title: model.title } });
       try {
         const [info, modelResponse, loaders] = await Promise.all([
           fetch(`https://3dmr.eu/api/info/${encodeURIComponent(model.id)}`).then((r) => r.ok ? r.json() : null).catch(() => null),
@@ -178,7 +189,7 @@ export default function ModelRepoLayer() {
           .addTo(map);
       } catch {
         clearModel();
-        new maplibregl.Popup({ closeButton: true }).setLngLat([model.lon, model.lat]).setText("模型加载失败，请稍后重试。").addTo(map);
+        new maplibregl.Popup({ closeButton: true }).setLngLat([model.lon, model.lat]).setText(txAt("modelLoadFailed")).addTo(map);
       } finally { setLoading(null); }
     };
     map.on("click", POINT, loadModel);
@@ -197,5 +208,5 @@ export default function ModelRepoLayer() {
   }, [map]);
 
   const notice = loading || searchNotice;
-  return notice ? <div style={{ position: "absolute", top: 58, left: "50%", transform: "translateX(-50%)", zIndex: 30, padding: "8px 12px", background: "var(--bg-1)", border: "1px solid var(--border)", color: "var(--text-1)", fontSize: 12 }}>{notice}</div> : null;
+  return notice ? <div style={{ position: "absolute", top: 58, left: "50%", transform: "translateX(-50%)", zIndex: 30, padding: "8px 12px", background: "var(--bg-1)", border: "1px solid var(--border)", color: "var(--text-1)", fontSize: 12 }}>{tx(notice.id, notice.v)}</div> : null;
 }

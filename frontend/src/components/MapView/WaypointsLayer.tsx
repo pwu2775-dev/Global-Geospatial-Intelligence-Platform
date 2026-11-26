@@ -18,6 +18,9 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { makeNavaidSymbol } from "../../utils/navaidSymbols";
 import WaypointCoordCopy from "./WaypointCoordCopy";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -26,6 +29,11 @@ export const WP_PT = "ggip-waypoint-pt";
 const WP_LBL = "ggip-waypoint-label";
 const ALL = [WP_LBL, WP_PT];
 const POPUP_OWNER = "waypoint";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 function firstSymbolId(map: maplibregl.Map): string | undefined {
   try { for (const l of map.getStyle().layers ?? []) if (l.type === "symbol") return l.id; }
@@ -95,9 +103,9 @@ export default function WaypointsLayer() {
       const lat = coords?.[1] ?? e.lngLat.lat;
       showSharedPopup(map, e.lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(ident)}</div>` +
-          row("名称", name) +
+          row(tx("waypointNameLabel"), name) +
           `<div class="wp-coord-host"></div>` +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">FAA CIFP · 航路航点</div></div>`,
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">${tx("waypointPopupFooter")}</div></div>`,
         POPUP_OWNER, { offset: 6, maxWidth: "270px" });
       // 把坐标复制组件挂进刚写入的占位节点。共享弹窗是单例，取当前 DOM 里的节点。
       const host = getSharedPopupElement()?.querySelector<HTMLElement>(".wp-coord-host");

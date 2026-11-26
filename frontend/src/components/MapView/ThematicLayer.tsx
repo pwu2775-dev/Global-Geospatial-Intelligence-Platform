@@ -6,6 +6,14 @@ import { useThematicStore, thematicColor, type ThematicData } from '../../store/
 import { countryCodeOfFeature } from '../../utils/ooni';
 import apiClient from '../../api/client';
 import { useMapStore } from '../../store/mapStore';
+import { useCatalog, textOf, fill } from '../../i18n/catalog';
+import { currentLanguage } from '../../i18n/store';
+import { P6A_MAP_LAYERS } from '../../i18n/catalogs/p6aMapLayers';
+
+const txAt = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], 'p6aMapLayers', id);
+  return v ? fill(s, v) : s;
+};
 
 const SOURCE = 'ggip-economic-thematic';
 export const THEMATIC_FILL = `${SOURCE}-fill`;
@@ -14,6 +22,7 @@ export const THEMATIC_PICK = [CIRCLE, THEMATIC_FILL];
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 
 export default function ThematicLayer() {
+  const tx = useCatalog(P6A_MAP_LAYERS, 'p6aMapLayers');
   const map = useMap(), state = useThematicStore();
   const selection = state[state.active ?? 'economy'];
   const [boundaries, setBoundaries] = useState<GeoJSON.FeatureCollection | null>(null);
@@ -24,7 +33,7 @@ export default function ThematicLayer() {
     useThematicStore.setState({ data: null, loading: true, error: '' });
     apiClient.get<ThematicData>('/economy/thematic', { signal: controller.signal, params: { domain: active, indicator: selection.indicator, year: selection.year } })
       .then(r => { if (!controller.signal.aborted) useThematicStore.setState({ data: r.data }); })
-      .catch(() => { if (!controller.signal.aborted) useThematicStore.setState({ error: '国家专题数据获取失败，请关闭后重试；未用其他年份替代。' }); })
+      .catch(() => { if (!controller.signal.aborted) useThematicStore.setState({ error: txAt('thematicDataFailed') }); })
       .finally(() => { if (!controller.signal.aborted) useThematicStore.setState({ loading: false }); });
     return () => controller.abort();
   }, [active, selection.indicator, selection.year]);
@@ -35,7 +44,7 @@ export default function ThematicLayer() {
       .then(data => {
         if (data?.type !== 'FeatureCollection' || !data.features?.length) throw Error();
         if (!c.signal.aborted) setBoundaries(data);
-      }).catch(() => { if (!c.signal.aborted) useThematicStore.setState({ error: '国家边界暂不可用；可切换比例圆点。' }); });
+      }).catch(() => { if (!c.signal.aborted) useThematicStore.setState({ error: txAt('thematicBoundariesFailed') }); });
     return () => c.abort();
   }, [active, boundaries]);
   const current = active && state.data?.domain === active && state.data.indicator === selection.indicator && state.data.year === selection.year ? state.data : null;
@@ -93,10 +102,10 @@ export default function ThematicLayer() {
     } catch { /* map disposed */ }
   }, [map]);
   if (!active) return null;
-  return <aside aria-label="国家专题图例" style={{ position: 'absolute', bottom: 58, left: '50%', zIndex: 5, maxWidth: 330, padding: 9, color: 'var(--text-1)', background: 'var(--bg-1)', border: '1px solid var(--border-2)' }}>
-    <strong>{current?.label ?? '年度国家专题'} · {selection.year} · {current?.unit}</strong>
-    <button style={{ marginLeft: 8 }} onClick={() => useThematicStore.setState({ active: null })}>关闭</button>
-    {current && <><div style={{ height: 7, margin: '6px 0', background: 'linear-gradient(90deg,rgb(40,140,210) 0% 20%,rgb(90,124,171) 20% 40%,rgb(140,108,133) 40% 60%,rgb(190,91,94) 60% 80%,rgb(240,75,55) 80% 100%)' }} /><span>{min.toLocaleString()} — {max.toLocaleString()}</span><p style={{ margin: '4px 0' }}>等距 5 级 · 灰色＝缺失 · {numeric.length}/{current.rows.length} · World Bank WDI<br />{current.rows.find(r => r.code === selection.country)?.name ?? selection.country}：{current.rows.find(r => r.code === selection.country)?.value?.toLocaleString() ?? '缺失'} {current.unit}<br />点击选国家，Shift＋点击对比 · 已选 {selection.comparison.length}/5{state.mode === 'circles' && <><br />圆半径按绝对值平方根缩放（含最小尺寸）；颜色保留正负</>}</p></>}
-    {state.loading && <p>加载中…</p>}{state.error && <p role="alert">{state.error}</p>}
+  return <aside aria-label={tx('thematicLegendAria')} style={{ position: 'absolute', bottom: 58, left: '50%', zIndex: 5, maxWidth: 330, padding: 9, color: 'var(--text-1)', background: 'var(--bg-1)', border: '1px solid var(--border-2)' }}>
+    <strong>{current?.label ?? tx('thematicFallbackTitle')} · {selection.year} · {current?.unit}</strong>
+    <button style={{ marginLeft: 8 }} onClick={() => useThematicStore.setState({ active: null })}>{tx('thematicClose')}</button>
+    {current && <><div style={{ height: 7, margin: '6px 0', background: 'linear-gradient(90deg,rgb(40,140,210) 0% 20%,rgb(90,124,171) 20% 40%,rgb(140,108,133) 40% 60%,rgb(190,91,94) 60% 80%,rgb(240,75,55) 80% 100%)' }} /><span>{min.toLocaleString()} — {max.toLocaleString()}</span><p style={{ margin: '4px 0' }}>{tx('thematicEqualInterval', { n: numeric.length, total: current.rows.length })}<br />{current.rows.find(r => r.code === selection.country)?.name ?? selection.country}：{current.rows.find(r => r.code === selection.country)?.value?.toLocaleString() ?? tx('thematicMissing')} {current.unit}<br />{tx('thematicSelectHint', { n: selection.comparison.length })}{state.mode === 'circles' && <><br />{tx('thematicRadiusNote')}</>}</p></>}
+    {state.loading && <p>{tx('thematicLoading')}</p>}{state.error && <p role="alert">{state.error}</p>}
   </aside>;
 }

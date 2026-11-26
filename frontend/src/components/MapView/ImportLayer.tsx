@@ -16,10 +16,18 @@ import { styleReady } from "../../utils/styleReady";
 import { showSharedPopup, closeSharedPopup, isSharedPopupOwnedBy } from "../../utils/sharedPopup";
 import { esc } from "../../utils/html";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const SRC = "user-import-src";
 const LAYERS = ["user-import-fill", "user-import-line", "user-import-outline", "user-import-point", "user-import-label"];
 const OWNER = "user-import";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 /** 按字段值着色的确定性调色板（categorical，循环取色）。 */
 const PALETTE = ["#5ec8ff", "#ff9f43", "#7ddc7d", "#c792ea", "#ff5a5a", "#ffd24d", "#4db8a8", "#f06ca6"];
@@ -68,7 +76,7 @@ function popupHtml(props: Record<string, unknown>): string {
       return `<div class="row"><span class="label">${esc(k)}</span><span class="val">${esc(val)}</span></div>`;
     })
     .join("");
-  return `<div class="ggip-popup-inner"><div class="popup-title">导入要素</div>${rows || '<div class="row"><span class="val">（无属性字段）</span></div>'}</div>`;
+  return `<div class="ggip-popup-inner"><div class="popup-title">${tx("importPopupTitle")}</div>${rows || '<div class="row"><span class="val">' + tx("importNoAttributes") + '</span></div>'}</div>`;
 }
 
 export default function ImportLayer() {

@@ -15,12 +15,20 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { esc } from "../../utils/html";
 import { showSharedPopup } from "../../utils/sharedPopup";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
 const TZ_SRC = "ggip-tzones-src", TZ_FILL = "ggip-tzones-fill", TZ_LINE = "ggip-tzones-line";
 const DL_SRC = "ggip-dateline-src", DL_LINE = "ggip-dateline-line";
 const ALL = [TZ_FILL, TZ_LINE, DL_LINE];
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 // 国际日期变更线：每段坐标全部落在 ±180° 的同一侧，靠"180"与"-180"端点相接
 // （二者是同一条经线，拼接处几何上无缝），避免单个 LineString 内部跨越反向经线
@@ -96,7 +104,7 @@ export default function TimezoneLayer() {
       const offsetTxt = Number.isFinite(offsetS)
         ? `UTC${offsetS >= 0 ? "+" : "-"}${Math.floor(Math.abs(offsetS) / 3600)}${Math.abs(offsetS) % 3600 ? ":" + String(Math.floor((Math.abs(offsetS) % 3600) / 60)).padStart(2, "0") : ""}`
         : "—";
-      showSharedPopup(map, e.lngLat, `<div class="ggip-popup-inner"><div class="popup-title">${esc(tzid)}</div><div class="row"><span class="label">当前偏移</span><span class="val">${esc(offsetTxt)}</span></div></div>`,
+      showSharedPopup(map, e.lngLat, `<div class="ggip-popup-inner"><div class="popup-title">${esc(tzid)}</div><div class="row"><span class="label">${tx("timezoneCurrentOffset")}</span><span class="val">${esc(offsetTxt)}</span></div></div>`,
         "feature:grid-timezones", { offset: 8, maxWidth: "220px" });
     };
     map.on("click", TZ_FILL, onClick);

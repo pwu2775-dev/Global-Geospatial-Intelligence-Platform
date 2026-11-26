@@ -45,6 +45,8 @@ import { cesiumImageryFor, DEFAULT_CESIUM_BASEMAP, nearImageryAlpha } from "../.
 import { lightDirection } from "../../utils/cesium/look";
 import { installCjkFontSync } from "../../utils/fonts";
 import { cesiumToMaplibre, cesiumViewport, maplibreToCesium, type MapLibreView } from "../../utils/cesium/cameraState";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
 declare global {
   interface Window { __ggipCesium?: Viewer | null }
@@ -83,6 +85,7 @@ function backToMaplibre(viewer: Viewer | null) {
 }
 
 export default function CesiumWorkspace() {
+  const tx = useCatalog(P6A_CESIUM_CONTROLS, "p6aCesiumControls");
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [navigation, setNavigation] = useState<CameraNavigation | null>(null);
   // 左侧「图层与底图」面板由右上工具条开合，记住上次状态；本地接收机设置窗口也从工具条打开
@@ -287,7 +290,7 @@ export default function CesiumWorkspace() {
         <AstroHost />
         <div ref={setContainer} style={{ position: "absolute", inset: 0 }} />
 
-        <ErrorBoundary variant="layers" label="Cesium 图层">
+        <ErrorBoundary variant="layers" label={tx("wsLayersError")}>
           <>
             <CesiumTerrainLayer />
             <CesiumOverlayLayers />
@@ -303,11 +306,11 @@ export default function CesiumWorkspace() {
         </ErrorBoundary>
 
         {/* 左上角工作区切换条：位置、尺寸与太阳系工作区的「太阳系 / 月球表面 / 火星表面」切换条一致（left 16, top 68） */}
-        <div className="cesium-mode-switch" role="group" aria-label="工作区">
-          <button type="button" onClick={() => backToMaplibre(viewer)} title="返回二维地图（MapLibre）">二维地图</button>
-          <button type="button" aria-pressed="true" className="is-on">三维地球</button>
+        <div className="cesium-mode-switch" role="group" aria-label={tx("wsWorkspaceAria")}>
+          <button type="button" onClick={() => backToMaplibre(viewer)} title={tx("wsBackTo2dTitle")}>{tx("ws2d")}</button>
+          <button type="button" aria-pressed="true" className="is-on">{tx("ws3d")}</button>
           {/* 从地球视角拉远到太阳系：进入后直接聚焦地球 */}
-          <button type="button" onClick={() => enterSolarSystem(399)} title="切换到太阳系三维工作区，进入后聚焦地球">太阳系</button>
+          <button type="button" onClick={() => enterSolarSystem(399)} title={tx("wsSolarTitle")}>{tx("wsSolar")}</button>
         </div>
         {layersOpen && <CesiumControls onClose={() => setLayersOpen(false)} />}
         <CesiumNavigation navigation={navigation} layersOpen={layersOpen} onLayers={() => setLayersOpen(!layersOpen)} onReceivers={() => setReceiversOpen(true)} />

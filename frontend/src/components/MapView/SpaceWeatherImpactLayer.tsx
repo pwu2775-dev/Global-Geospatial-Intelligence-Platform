@@ -23,6 +23,8 @@ import {
 } from "../../utils/spaceWeatherEffects";
 import { HF_SRC } from "./HFReceiverLayer";
 import { footprintMlat, plasmapauseL } from "../../utils/magnetosphere";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
 
 export const HF_LAYER_ID = "space-hf-absorption";
 export const KP_LAYER_ID = "space-aurora-kp";
@@ -101,6 +103,7 @@ interface Reading { ms: number; flux: number | null; fluxApprox: boolean; kp: nu
 
 export default function SpaceWeatherImpactLayer() {
   const map = useMap();
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
   const hfOn = useMapStore((s) => s.activeLayerIds.has(HF_LAYER_ID));
   const kpOn = useMapStore((s) => s.activeLayerIds.has(KP_LAYER_ID));
   const request = useSpaceWeatherStore((s) => s.earthImpact);
@@ -137,9 +140,9 @@ export default function SpaceWeatherImpactLayer() {
       }
     }
     const flux = x.status === "fulfilled" ? x.value.data.flux ?? null : null;
-    setErr(x.status === "rejected" && c.status === "rejected" ? "X 射线与 Kp 均暂不可用；图层不显示，不代表没有影响" : null);
+    setErr(x.status === "rejected" && c.status === "rejected" ? tx("swxUnavailable") : null);
     setReading({ ms, flux, fluxApprox: x.status === "fulfilled" ? !!x.value.data.approx : false, kp, kpMax24 });
-  }, [request]);
+  }, [request, tx]);
 
   useEffect(() => {
     if (!hfOn && !kpOn && !request) return;
@@ -221,19 +224,19 @@ export default function SpaceWeatherImpactLayer() {
   return (
     <div className="ggip-swx-banner" role="status">
       <div className="ggip-swx-banner-head">
-        <strong>空间天气影响 · {request.label}</strong>
-        <button aria-label="关闭影响视图" onClick={() => useSpaceWeatherStore.getState().requestEarthImpact(null)}>✕</button>
+        <strong>{tx("swxTitle", { label: request.label })}</strong>
+        <button aria-label={tx("swxClose")} onClick={() => useSpaceWeatherStore.getState().requestEarthImpact(null)}>✕</button>
       </div>
       <div className="ggip-swx-banner-body">
-        <span>影响时刻 {new Date(request.epochMs).toISOString().slice(0, 16).replace("T", " ")} UTC</span>
-        {r?.flux != null && <span>X 射线 {fluxToClass(r.flux)}{r.fluxApprox ? "（按耀斑等级近似）" : ""} · {SCALE_ZH.R[rs]}</span>}
+        <span>{tx("swxEpoch", { time: new Date(request.epochMs).toISOString().slice(0, 16).replace("T", " ") })}</span>
+        {r?.flux != null && <span>{tx("swxXray", { value: `${fluxToClass(r.flux)}${r.fluxApprox ? tx("swxFlareApprox") : ""} · ${SCALE_ZH.R[rs]}` })}</span>}
         {r?.kp != null && <span>Kp {r.kp.toFixed(1)} · {SCALE_ZH.G[gs]}</span>}
-        {r?.kpMax24 != null && <span>等离子体层顶 L≈{plasmapauseL(r.kpMax24).toFixed(1)}</span>}
+        {r?.kpMax24 != null && <span>{tx("swxPlasmapause", { l: plasmapauseL(r.kpMax24).toFixed(1) })}</span>}
         {err && <span className="is-error">{err}</span>}
       </div>
       <div className="ggip-swx-banner-foot">
-        <span>地图上的吸收区与极光边界按该时刻计算；其余图层仍是当前数据。</span>
-        <button onClick={() => openSolarEvent(request.sourceMs, request.eventId)}>在太阳系中查看来源</button>
+        <span>{tx("swxFootnote")}</span>
+        <button onClick={() => openSolarEvent(request.sourceMs, request.eventId)}>{tx("swxOpenSource")}</button>
       </div>
     </div>
   );

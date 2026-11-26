@@ -10,16 +10,19 @@
 import { useI18n } from "../../i18n";
 import { LANGUAGES } from "../../i18n";
 import type { Language } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_COMMON } from "../../i18n/catalogs/p6aCommon";
 
 const NATIVE_LABEL: Record<Language, string> = {
-  "zh-CN": "简体中文",
-  en: "English",
-  ja: "日本語",
+  "zh-CN": "languageNativeZh",
+  en: "languageNativeEn",
+  ja: "languageNativeJa",
 };
 
 /** 紧凑下拉：一个当前语言缩写 + 原生语言名的选择框，鹤立不占宽度。 */
 export function LanguageSelect({ style }: { style?: React.CSSProperties }) {
   const { language, setLanguage, t } = useI18n();
+  const tx = useCatalog(P6A_COMMON, "p6aCommon");
   return (
     <select
       aria-label={t("appearance.language")}
@@ -46,7 +49,7 @@ export function LanguageSelect({ style }: { style?: React.CSSProperties }) {
       }}
     >
       {LANGUAGES.map((l) => (
-        <option key={l.id} value={l.id}>{NATIVE_LABEL[l.id]}</option>
+        <option key={l.id} value={l.id}>{tx(NATIVE_LABEL[l.id])}</option>
       ))}
     </select>
   );
@@ -55,6 +58,7 @@ export function LanguageSelect({ style }: { style?: React.CSSProperties }) {
 /** 分段单选（外观面板用，与「主题」Segmented 视觉一致）。 */
 export function LanguageSegmented() {
   const { language, setLanguage, t } = useI18n();
+  const tx = useCatalog(P6A_COMMON, "p6aCommon");
   return (
     <div role="radiogroup" aria-label={t("appearance.language")} style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1 }}>
       {LANGUAGES.map((l) => {
@@ -75,7 +79,7 @@ export function LanguageSegmented() {
               fontWeight: active ? 700 : 400,
             }}
           >
-            {NATIVE_LABEL[l.id]}
+            {tx(NATIVE_LABEL[l.id])}
           </button>
         );
       })}

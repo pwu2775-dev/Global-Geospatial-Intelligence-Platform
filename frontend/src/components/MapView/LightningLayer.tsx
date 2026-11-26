@@ -20,6 +20,12 @@ import { isCameraBusy } from "../../utils/cameraGesture";
 import { onLayerHover } from "../../utils/layerHover";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const SRC_AGED = "ggip-lightning-aged-src";
 const SRC_RECENT = "ggip-lightning-recent-src";
@@ -132,12 +138,12 @@ export default function LightningLayer() {
       const age = Math.max(0, Math.round((Date.now() - p.t) / 1000));
       const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
       showSharedPopup(map, e.lngLat,
-        `<div class="ggip-popup-inner"><div class="popup-title">闪电</div>` +
-        row("时间(UTC)", d.toISOString().slice(0, 19).replace("T", " ")) +
-        row("距今", age < 90 ? `${age} 秒` : `${Math.round(age / 60)} 分钟`) +
-        row("位置", `${lat.toFixed(3)}, ${lng.toFixed(3)}`) +
-        row("参与定位探测站", p.n ? String(p.n) : "—") +
-        `<div style="margin-top:5px;font-size:9px;color:var(--text-muted);">${esc("数据：Blitzortung.org（志愿者网，相对活跃度）")}</div></div>`,
+        `<div class="ggip-popup-inner"><div class="popup-title">${tr("lightningTitle")}</div>` +
+        row(tr("lightningLabelTime"), d.toISOString().slice(0, 19).replace("T", " ")) +
+        row(tr("lightningLabelAge"), age < 90 ? tr("lightningSeconds", { n: age }) : tr("lightningMinutes", { n: Math.round(age / 60) })) +
+        row(tr("lightningLabelPosition"), `${lat.toFixed(3)}, ${lng.toFixed(3)}`) +
+        row(tr("lightningLabelStations"), p.n ? String(p.n) : "—") +
+        `<div style="margin-top:5px;font-size:9px;color:var(--text-muted);">${esc(tr("lightningSource"))}</div></div>`,
         POPUP_OWNER, { maxWidth: "240px" });
     };
     const onEnter = () => { map.getCanvas().style.cursor = "pointer"; };

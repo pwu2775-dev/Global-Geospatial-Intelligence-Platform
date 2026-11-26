@@ -24,6 +24,14 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import {
   HAZARD_COLORS, UNKNOWN_HAZARD_COLOR, hazardNameZh,
 } from "../../utils/aviationWeather";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -87,7 +95,7 @@ function row(label: string, val: string | null): string {
 export function sigmetPopup(p: Record<string, any>): string {
   const from = fmtEpoch(p.valid_from);
   const to = fmtEpoch(p.valid_to);
-  const valid = from && to ? row("有效期", `${from} → ${to}`) : "";
+  const valid = from && to ? row(tx("sigmetRowValid"), `${from} → ${to}`) : "";
 
   const raw = p.raw != null && p.raw !== ""
     ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border-2);font-size:10px;line-height:1.6;opacity:.85">${esc(p.raw)}</div>`
@@ -96,14 +104,14 @@ export function sigmetPopup(p: Record<string, any>): string {
   return `
     <div class="ggip-popup-inner">
       <div class="popup-title">${esc(hazardNameZh(p.hazard))} · ${esc(p.fir)}</div>
-      ${row("危险区类型", p.hazard != null ? String(p.hazard) : null)}
-      ${row("描述", p.qualifier != null ? String(p.qualifier) : null)}
+      ${row(tx("sigmetRowHazard"), p.hazard != null ? String(p.hazard) : null)}
+      ${row(tx("sigmetRowDescription"), p.qualifier != null ? String(p.qualifier) : null)}
       ${valid}
-      ${row("高度层", `${ftLabel(p.base_ft)} → ${ftLabel(p.top_ft)}`)}
-      ${row("签发情报区", p.fir_name != null ? String(p.fir_name) : null)}
+      ${row(tx("sigmetRowFlightLevel"), `${ftLabel(p.base_ft)} → ${ftLabel(p.top_ft)}`)}
+      ${row(tx("sigmetRowIssuingFir"), p.fir_name != null ? String(p.fir_name) : null)}
       ${raw}
       <div style="margin-top:5px;font-size:9px;line-height:1.5;opacity:.55">
-        SIGMET 由各 FIR 气象当局签发，此处经 NOAA/NWS AWC 聚合
+        ${tx("sigmetSourceNote")}
       </div>
     </div>`;
 }

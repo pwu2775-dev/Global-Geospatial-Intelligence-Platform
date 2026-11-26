@@ -11,6 +11,8 @@ import { useTsunamiStore, type TsunamiCatalogItem } from "../../store/tsunamiSto
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { openUtilityFrom } from "./UtilityPanel";
+import { useCatalog } from "../../i18n/catalog";
+import { TSUNAMI_PANEL_TEXT, TSUNAMI_WARNING_KEY } from "../../i18n/catalogs/tsunamiPanelUi";
 import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
 
 const WARNING_COLOR: Record<string, string> = {
@@ -19,6 +21,7 @@ const WARNING_COLOR: Record<string, string> = {
 
 export default function TsunamiPanel() {
   const map = useMap();
+  const tx = useCatalog(TSUNAMI_PANEL_TEXT, "tsunamiPanelUi");
   const {
     groundZero, setGroundZero, pickMode, setPickMode,
     params, setParams, result, setResult, loading, setLoading, error, setError,
@@ -36,13 +39,13 @@ export default function TsunamiPanel() {
   const selected = catalog.find((t) => t.id === params.tsunamiId) ?? null;
 
   const useMapCenter = () => {
-    if (!map) { setError("地图尚未就绪"); return; }
+    if (!map) { setError(tx("errorMapNotReady")); return; }
     const c = map.getCenter();
     setGroundZero({ lat: c.lat, lon: c.lng });
   };
 
   const run = async () => {
-    if (!groundZero) { setError("请先选取震源位置"); return; }
+    if (!groundZero) { setError(tx("errorNoEpicenter")); return; }
     setLoading(true); setError("");
     try {
       const { data } = await apiClient.get("/simulation/tsunami/simulate", {
@@ -59,7 +62,7 @@ export default function TsunamiPanel() {
       setStepValue(stepHours.length ? Math.max(...stepHours) : null);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status === 400 ? "参数不合法：请检查震级与坐标。" : "推演服务暂不可达，请稍后重试。");
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 
@@ -76,25 +79,25 @@ export default function TsunamiPanel() {
   return (
     <div>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Crosshair size={12} strokeWidth={1.8} />震源位置（海啸源）
+        <Crosshair size={12} strokeWidth={1.8} />{tx("epicenterLocation")}
       </div>
       <div style={{ display: "flex", gap: 1, marginBottom: 6 }}>
         <button onClick={() => setPickMode(!pickMode)} style={segBtn(pickMode)}>
-          {pickMode ? "点击地图选取…" : "在地图上取点"}
+          {pickMode ? tx("pickingOnMap") : tx("pickOnMap")}
         </button>
-        <button onClick={useMapCenter} style={segBtn(false)}>用当前地图中心</button>
+        <button onClick={useMapCenter} style={segBtn(false)}>{tx("useMapCenter")}</button>
       </div>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "6px 10px", marginBottom: 4 }}>
         {groundZero ? (
-          <Row label="坐标" value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
+          <Row label={tx("labelCoordinates")} value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
         ) : (
           <div style={{ fontSize: 10.5, color: "var(--text-3)", lineHeight: 1.7 }}>
-            尚未选取震源。本推演为纯计算，无外部数据依赖。
+            {tx("emptyEpicenter")}
           </div>
         )}
       </div>
 
-      <div className="section-label" style={{ marginTop: 14 }}>参数来源</div>
+      <div className="section-label" style={{ marginTop: 14 }}>{tx("paramSource")}</div>
       <select
         value={params.tsunamiId ?? ""}
         onChange={(e) => setParams({ tsunamiId: e.target.value || null })}
@@ -103,7 +106,7 @@ export default function TsunamiPanel() {
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
         }}
       >
-        <option value="">自定义参数</option>
+        <option value="">{tx("customParams")}</option>
         {catalog.map((t) => (
           <option key={t.id} value={t.id}>{t.name}（{t.year}）{t.magnitude ? ` M${t.magnitude}` : ""}</option>
         ))}
@@ -111,27 +114,27 @@ export default function TsunamiPanel() {
       {selected ? (
         <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, marginTop: 5 }}>
           {selected.note}
-          <div style={{ marginTop: 2 }}>资料来源：{selected.source}</div>
+          <div style={{ marginTop: 2 }}>{tx("dataSourceLine", { source: selected.source })}</div>
         </div>
       ) : (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-            <span>矩震级 Mw</span>
+            <span>{tx("magnitudeLabel")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{params.magnitude.toFixed(1)}</span>
           </div>
           <input type="range" min={5} max={9.5} step={0.1} value={params.magnitude}
             onChange={(e) => setParams({ magnitude: Number(e.target.value) })}
             style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-            <span>震源深度</span>
+            <span>{tx("depthLabel")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{params.depthKm.toFixed(0)} km</span>
           </div>
           <input type="range" min={0} max={200} step={1} value={params.depthKm}
             onChange={(e) => setParams({ depthKm: Number(e.target.value) })}
             style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
           <div style={{ display: "flex", gap: 1, marginTop: 8 }}>
-            <button onClick={() => setParams({ isUndersea: true })} style={segBtn(params.isUndersea)}>海底地震</button>
-            <button onClick={() => setParams({ isUndersea: false })} style={segBtn(!params.isUndersea)}>内陆地震</button>
+            <button onClick={() => setParams({ isUndersea: true })} style={segBtn(params.isUndersea)}>{tx("underseaQuake")}</button>
+            <button onClick={() => setParams({ isUndersea: false })} style={segBtn(!params.isUndersea)}>{tx("inlandQuake")}</button>
           </div>
         </>
       )}
@@ -143,46 +146,46 @@ export default function TsunamiPanel() {
           color: groundZero ? "var(--accent-hi)" : "var(--text-3)",
           cursor: groundZero && !loading ? "pointer" : "not-allowed",
         }}>
-        {loading ? "正在推演…" : "运行推演"}
+        {loading ? tx("running") : tx("runSimulation")}
       </button>
       {error && <Note text={error} />}
 
       {result && meta && sum && (
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+            <ArrowRight size={13} strokeWidth={1.8} />{tx("openEvacuation")}
           </button>
           <button onClick={() => openUtilityFrom("tsunami", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
+            <PlugZap size={13} strokeWidth={1.8} />{tx("openUtility")}
           </button>
           <ExportButton onClick={() => exportSimulationResult(
-            result, "海啸传播推演", meta.epicenter.lat, meta.epicenter.lon)} />
+            result, tx("exportLabel"), meta.epicenter.lat, meta.epicenter.lon)} />
           {sum.note && <Note tone="info" text={sum.note} />}
-          <Card title="总体评估">
-            <Row label="海啸震级估算 Mt" value={sum.produces_tsunami ? sum.tsunami_magnitude.toFixed(2) : "—"} />
-            <Row label="近场爬高" value={sum.produces_tsunami ? `${sum.nearfield_runup_m.toFixed(2)} m` : "—"} />
-            <Row label="假设开阔大洋水深" value={`${meta.assumed_ocean_depth_m.toFixed(0)} m`} />
+          <Card title={tx("overallAssessment")}>
+            <Row label={tx("tsunamiMagnitudeMt")} value={sum.produces_tsunami ? sum.tsunami_magnitude.toFixed(2) : "—"} />
+            <Row label={tx("nearfieldRunup")} value={sum.produces_tsunami ? `${sum.nearfield_runup_m.toFixed(2)} m` : "—"} />
+            <Row label={tx("assumedOceanDepth")} value={`${meta.assumed_ocean_depth_m.toFixed(0)} m`} />
           </Card>
           {sum.produces_tsunami && (
-            <Card title="传播进度">
+            <Card title={tx("propagationProgress")}>
               <TimeStepSlider
                 steps={result.features.map((f) => f.properties?.hours).filter((h): h is number => typeof h === "number")}
                 value={stepValue} onChange={setStepValue} />
               {result.features.slice().sort((a, b) => (a.properties?.hours ?? 0) - (b.properties?.hours ?? 0)).map((f) => (
-                <Row key={f.properties?.hours} label={`${f.properties?.hours} 小时`}
-                  value={`半径 ${(f.properties?.radius_km ?? 0).toFixed(0)} km`}
+                <Row key={f.properties?.hours} label={`${f.properties?.hours} ${tx("hoursUnit")}`}
+                  value={tx("radiusLabel", { r: (f.properties?.radius_km ?? 0).toFixed(0) })}
                   dim={stepValue != null && (f.properties?.hours ?? 0) > stepValue} />
               ))}
             </Card>
           )}
-          <Card title="各距离爬高与预警等级">
+          <Card title={tx("runupWarningCard")}>
             {sum.runup_estimates.map((r) => (
               <div key={r.distance_km} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
                 <span style={{ color: "var(--text-3)" }}>{r.distance_km} km</span>
                 <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
                   <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{r.runup_m.toFixed(2)} m</span>
                   <span style={{ fontSize: 9.5, fontWeight: 700, color: WARNING_COLOR[r.warning_level] ?? "var(--text-2)" }}>
-                    {r.warning_level}
+                    {TSUNAMI_WARNING_KEY[r.warning_level] ? tx(TSUNAMI_WARNING_KEY[r.warning_level]) : r.warning_level}
                   </span>
                 </span>
               </div>
@@ -206,10 +209,7 @@ export default function TsunamiPanel() {
           display: "flex", gap: 6,
         }}>
           <Waves size={22} strokeWidth={1.6} style={{ flexShrink: 0, marginTop: 1 }} />
-          <span>
-            基于浅水波速公式与简化 Abe 型震级-海啸量级关系的量级估算，非官方海啸预警产品，
-            仅覆盖地震型海啸。
-          </span>
+          <span>{tx("idleDisclaimer")}</span>
         </div>
       )}
     </div>

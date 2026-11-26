@@ -10,6 +10,8 @@
  */
 
 import { useEffect, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import { fetchAirportTaf, fetchAirportWeather, type MetarStation } from "../../api/aviation";
 import { categoryColor, categoryNameZh, normalizeCategory } from "../../utils/aviationWeather";
 
@@ -49,6 +51,7 @@ export function fmtObserved(iso: string | null | undefined): string | null {
 }
 
 export default function AirportWeather({ icao }: { icao: string }) {
+  const t = useCatalog(P6A_LAYOUT, "p6aLayout");
   const [wx, setWx] = useState<MetarStation | null>(null);
   const [taf, setTaf] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "none" | "error">("loading");
@@ -80,21 +83,21 @@ export default function AirportWeather({ icao }: { icao: string }) {
 
   return (
     <>
-      <SectionTitle>航空气象（实测）</SectionTitle>
+      <SectionTitle>{t("airportTitle")}</SectionTitle>
       {state === "loading" && (
-        <div style={{ fontSize: 11, color: "var(--text-muted)" }}>查询实测航空气象…</div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("airportLoading")}</div>
       )}
       {state === "error" && (
         <div style={{
           fontSize: 10, lineHeight: 1.6, color: "var(--elevated)",
           borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginTop: 6,
         }}>
-          航空气象暂时不可用：上游取数失败。这不表示该机场没有气象观测，请稍后重试。
+          {t("airportUnavailable")}
         </div>
       )}
       {state === "none" && (
         <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
-          该机场无 METAR 报（不在 AWC 全球报站清单内）。
+          {t("airportNoMetar")}
         </div>
       )}
       {state === "ok" && wx && (
@@ -112,37 +115,36 @@ export default function AirportWeather({ icao }: { icao: string }) {
               </>
             ) : (
               // 上游没给类别就不猜：不按能见度/云底自行推算，也不当成 VFR
-              <span style={{ fontSize: 10, color: "var(--text-faint)" }}>上游未给出飞行类别</span>
+              <span style={{ fontSize: 10, color: "var(--text-faint)" }}>{t("airportCategoryMissing")}</span>
             )}
           </div>
-          <Row label="观测时刻" value={observed} />
-          <Row label="温度/露点" value={
+          <Row label={t("airportObservedAt")} value={observed} />
+          <Row label={t("airportTempDew")} value={
             wx.temp_c != null || wx.dewp_c != null
               ? `${wx.temp_c ?? "—"}°C / ${wx.dewp_c ?? "—"}°C` : null
           } />
-          <Row label="风向风速" value={
+          <Row label={t("airportWind")} value={
             wx.wind_dir != null || wx.wind_kt != null || wx.gust_kt != null
               ? `${wx.wind_dir != null ? `${wx.wind_dir}°` : "—"} ${wx.wind_kt != null ? `${wx.wind_kt} kt` : "—"}`
-                + (wx.gust_kt != null ? `（阵风 ${wx.gust_kt} kt）` : "")
+                + (wx.gust_kt != null ? t("airportGust", { kt: wx.gust_kt }) : "")
               : null
           } />
-          <Row label="能见度" value={wx.visibility != null ? `${wx.visibility} 英里` : null} />
-          <Row label="云层" value={clouds || null} />
-          <Row label="海平面气压" value={wx.qnh_hpa != null ? `${wx.qnh_hpa} hPa` : null} />
-          <Row label="天气现象" value={wx.wx || null} />
+          <Row label={t("airportVisibility")} value={wx.visibility != null ? t("airportVisibilityMiles", { v: wx.visibility }) : null} />
+          <Row label={t("airportCloudLayers")} value={clouds || null} />
+          <Row label={t("airportPressure")} value={wx.qnh_hpa != null ? `${wx.qnh_hpa} hPa` : null} />
+          <Row label={t("airportWeatherPhenomena")} value={wx.wx || null} />
           {wx.raw && <div style={{ ...MONO_BLOCK, marginTop: 6 }}>{wx.raw}</div>}
         </>
       )}
       {taf && (
         <>
-          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 8 }}>TAF 预报（原文）</div>
+          <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 8 }}>{t("airportTafTitle")}</div>
           <div style={{ ...MONO_BLOCK, marginTop: 2 }}>{taf}</div>
         </>
       )}
       {state === "ok" && (
         <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.5 }}>
-          实测观测：NOAA/NWS Aviation Weather Center（公有领域）· 显示的是各站观测时刻，不是请求时刻；
-          未给出类别的站不标注类别，也不由本平台推算。
+          {t("airportSourceNote")}
         </div>
       )}
     </>

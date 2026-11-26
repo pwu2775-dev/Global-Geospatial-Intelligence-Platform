@@ -17,12 +17,20 @@ import { showSharedPopup, getSharedPopupElement, closeSharedPopup } from "../../
 import { formatDD } from "../../utils/coordinateFormat";
 import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 export const PIN_SRC = "user-pins-src";
 export const PIN_DOT = "user-pins-dot";
 export const PIN_LABEL = "user-pins-label";
 const ALL = [PIN_LABEL, PIN_DOT];
 const POPUP_OWNER = "user-pin";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 function toGeoJSON(pins: MapPin[]): GeoJSON.FeatureCollection {
   return {
@@ -115,8 +123,8 @@ export default function UserPinsLayer() {
       showSharedPopup(map, coords, `
         <div class="ggip-popup-inner">
           <div class="popup-title">${esc(p.label)}</div>
-          <div class="row"><span class="label">坐标</span><span class="val">${esc(formatDD(p.lat, p.lon))}</span></div>
-          <button type="button" class="popup-btn" data-pin-id="${esc(p.id)}">删除图钉</button>
+          <div class="row"><span class="label">${tx("userPinCoordsLabel")}</span><span class="val">${esc(formatDD(p.lat, p.lon))}</span></div>
+          <button type="button" class="popup-btn" data-pin-id="${esc(p.id)}">${tx("userPinDelete")}</button>
         </div>
       `, POPUP_OWNER);
       const el = getSharedPopupElement();

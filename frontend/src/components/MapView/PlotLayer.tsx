@@ -19,6 +19,9 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { symbolImageData } from "../../utils/plotSymbols";
 import { bearingDeg, insertVertex, midpoints, moveVertex, removeVertex } from "../../utils/plotGeo";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const SRC = "user-plot-src", DRAFT = "user-plot-draft", EDIT = "user-plot-edit";
 const EDIT_VTX = "user-plot-edit-vtx", EDIT_MID = "user-plot-edit-mid";
@@ -30,6 +33,11 @@ const ALL = [
 ];
 
 type Expr = maplibregl.ExpressionSpecification;
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 function arrowImage(): ImageData {
   const c = document.createElement("canvas"); c.width = 32; c.height = 32;
@@ -204,7 +212,7 @@ export default function PlotLayer() {
       if (tool === "symbol") {
         usePlotStore.getState().addSymbol(at, { sidc: ui().sidc, label: st.label, color: st.color });
       } else if (tool === "text") {
-        const t = window.prompt("标注文字");
+        const t = window.prompt(tx("plotTextPrompt"));
         if (t) usePlotStore.getState().addText(at, t, { color: st.color });
       } else {
         ui().setDraft([...ui().draft, at]); syncDraft();

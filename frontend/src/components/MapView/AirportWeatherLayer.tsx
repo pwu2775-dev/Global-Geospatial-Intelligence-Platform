@@ -20,9 +20,17 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 import {
   FLIGHT_CATEGORY_COLORS, normalizeCategory, categoryNameZh,
 } from "../../utils/aviationWeather";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -65,9 +73,9 @@ function row(label: string, val: string | null): string {
 export function awxPopup(p: Record<string, any>): string {
   const cat = normalizeCategory(p.flight_category);
   const catRow = cat
-    ? row("类别", `${categoryNameZh(p.flight_category)}（${String(p.flight_category).toUpperCase()}）`)
+    ? row(tx("awxRowCategory"), `${categoryNameZh(p.flight_category)}（${String(p.flight_category).toUpperCase()}）`)
     // 上游缺失时明说，不臆造类别
-    : row("类别", "上游未给出飞行类别");
+    : row(tx("awxRowCategory"), tx("awxCategoryMissing"));
 
   const observed = fmtObserved(p.observed_at);
 
@@ -76,40 +84,40 @@ export function awxPopup(p: Record<string, any>): string {
   if (p.temp_c != null || p.dewp_c != null) {
     const t = p.temp_c != null ? String(p.temp_c) + "°C" : "—";
     const d = p.dewp_c != null ? String(p.dewp_c) + "°C" : "—";
-    tempDew = row("温度/露点", `${t} / ${d}`);
+    tempDew = row(tx("awxRowTempDew"), `${t} / ${d}`);
   }
 
   // 风向风速（含阵风）
   let wind = "";
   if (p.wind_dir != null || p.wind_kt != null || p.gust_kt != null) {
     const base = `${p.wind_dir != null ? String(p.wind_dir) + "°" : "—"} ${p.wind_kt != null ? String(p.wind_kt) + " kt" : "—"}`;
-    wind = row("风向风速", p.gust_kt != null ? `${base}（阵风 ${String(p.gust_kt)} kt）` : base);
+    wind = row(tx("awxRowWind"), p.gust_kt != null ? `${base}${tx("awxGust", { kt: String(p.gust_kt) })}` : base);
   }
 
   // 站名来自 AWC 站点参考表（本地优先）；取不到就不显示，不退化成编造的占位
   const name = p.name != null && p.name !== "" ? String(p.name) : "";
   const vis = p.visibility != null && p.visibility !== ""
-    ? row("能见度", String(p.visibility))
+    ? row(tx("awxRowVisibility"), String(p.visibility))
     : "";
-  const qnh = p.qnh_hpa != null ? row("海压", `${String(p.qnh_hpa)} hPa`) : "";
-  const elev = p.elev_m != null ? row("海拔", `${String(p.elev_m)} m`) : "";
+  const qnh = p.qnh_hpa != null ? row(tx("awxRowQnh"), `${String(p.qnh_hpa)} hPa`) : "";
+  const elev = p.elev_m != null ? row(tx("awxRowElevation"), `${String(p.elev_m)} m`) : "";
   const raw = p.raw != null && p.raw !== ""
     ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border-2);font-size:10px;line-height:1.6;opacity:.85">${esc(p.raw)}</div>`
     : "";
 
-  const where = p.country != null && p.country !== "" ? row("国家/地区", String(p.country)) : "";
+  const where = p.country != null && p.country !== "" ? row(tx("awxRowCountry"), String(p.country)) : "";
 
   return `
     <div class="ggip-popup-inner">
-      <div class="popup-title">${esc(p.station ?? "未知报站")}</div>
+      <div class="popup-title">${esc(p.station ?? tx("awxUnknownStation"))}</div>
       ${name ? `<div style="font-size:10px;color:var(--text-2);margin-bottom:3px">${esc(name)}</div>` : ""}
       ${catRow}
-      ${observed ? row("观测", observed) : ""}
+      ${observed ? row(tx("awxRowObserved"), observed) : ""}
       ${tempDew}${wind}${vis}${qnh}${elev}${where}
       ${raw}
       <div style="margin-top:5px;font-size:9px;line-height:1.5;opacity:.55">
-        来源 NOAA/NWS Aviation Weather Center 全球 METAR 快照${name
-          ? "；站名取自 AWC 站点参考表" : "；上游未提供该站站名"}
+        ${tx("awxSourceBase")}${name
+          ? tx("awxSourceNamed") : tx("awxSourceUnnamed")}
       </div>
     </div>`;
 }

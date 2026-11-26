@@ -14,6 +14,12 @@ import { styleReady } from "../../utils/styleReady";
 import { fmtLat, fmtLon, subsolarInfo, subsolarTrack } from "../../utils/subsolar";
 import { showSharedPopup } from "../../utils/sharedPopup";
 import { onLayerHover } from "../../utils/layerHover";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const SRC = "ggip-subsolar";
 const L_TRACK = "ggip-subsolar-track", L_GLOW = "ggip-subsolar-glow", L_RING = "ggip-subsolar-ring", L_CORE = "ggip-subsolar-core", L_LABEL = "ggip-subsolar-label";
@@ -27,7 +33,7 @@ function build(now: number): GeoJSON.FeatureCollection {
   }));
   feats.push({
     type: "Feature", geometry: { type: "Point", coordinates: [info.lon, info.lat] },
-    properties: { k: "sun", label: `太阳直射点\n${fmtLat(info.lat)} ${fmtLon(info.lon)}`, lat: info.lat, lon: info.lon },
+    properties: { k: "sun", label: tr("subsolarMapLabel", { lat: fmtLat(info.lat), lon: fmtLon(info.lon) }), lat: info.lat, lon: info.lon },
   });
   return { type: "FeatureCollection", features: feats };
 }
@@ -81,15 +87,15 @@ export default function SubsolarLayer() {
       const i = subsolarInfo(now);
       showSharedPopup(map, [i.lon, i.lat], `
         <div class="ggip-popup-inner">
-          <div class="popup-title">太阳直射点</div>
-          <div class="row"><span class="label">位置</span><span class="val">${fmtLat(i.lat)} · ${fmtLon(i.lon)}</span></div>
-          <div class="row"><span class="label">太阳赤纬</span><span class="val">${i.declination.toFixed(2)}°</span></div>
-          <div class="row"><span class="label">与回归线</span><span class="val">${i.tropic}</span></div>
-          <div class="row"><span class="label">所在</span><span class="val">${i.hemisphere}</span></div>
-          <div class="row"><span class="label">UTC 时间</span><span class="val">${new Date(now).toISOString().slice(0, 19).replace("T", " ")}</span></div>
-          <div style="font-size:9px;opacity:.7;margin-top:4px;line-height:1.5">此刻此地正值太阳位于天顶（正午）。虚线为未来 24 小时的日下点轨迹，
-          每小时向西移动约 15°；纬度在南北回归线之间随季节往返。天文计算，精度约 0.1°。</div>
+          <div class="popup-title">${tr("subsolarPopupTitle")}</div>
+          <div class="row"><span class="label">${tr("subsolarLabelPosition")}</span><span class="val">${fmtLat(i.lat)} · ${fmtLon(i.lon)}</span></div>
+          <div class="row"><span class="label">${tr("subsolarLabelDeclination")}</span><span class="val">${i.declination.toFixed(2)}°</span></div>
+          <div class="row"><span class="label">${tr("subsolarLabelTropic")}</span><span class="val">${i.tropic}</span></div>
+          <div class="row"><span class="label">${tr("subsolarLabelHemisphere")}</span><span class="val">${i.hemisphere}</span></div>
+          <div class="row"><span class="label">${tr("subsolarLabelUtc")}</span><span class="val">${new Date(now).toISOString().slice(0, 19).replace("T", " ")}</span></div>
+          <div style="font-size:9px;opacity:.7;margin-top:4px;line-height:1.5">${tr("subsolarNote")}</div>
         </div>`, "subsolar");
+
     };
     const enter = () => { map.getCanvas().style.cursor = "pointer"; };
     const leave = () => { map.getCanvas().style.cursor = ""; };

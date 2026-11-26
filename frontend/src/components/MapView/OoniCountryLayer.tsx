@@ -11,6 +11,14 @@ import { joinOoniCountries } from "../../utils/ooni";
 import { esc } from "../../utils/html";
 import { styleReady } from "../../utils/styleReady";
 import { onLayerHover, type LayerHoverEvent } from "../../utils/layerHover";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 const SOURCE = "ggip-ooni-countries-src";
@@ -23,7 +31,7 @@ let boundaryPromise: Promise<GeoJSON.FeatureCollection> | null = null;
 function boundaries(signal?: AbortSignal): Promise<GeoJSON.FeatureCollection> {
   if (!boundaryPromise) {
     boundaryPromise = fetch(`${API}/osint/boundaries?level=0`, { signal }).then((response) => {
-      if (!response.ok) throw new Error(`国家边界请求失败（${response.status}）`);
+      if (!response.ok) throw new Error(tx("ooniBoundaryFailed", { status: response.status }));
       return response.json();
     }).catch((error) => {
       boundaryPromise = null;
@@ -139,11 +147,11 @@ export default function OoniCountryLayer() {
       popup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 })
         .setLngLat(event.lngLat)
         .setHTML(`<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>
-          <div class="row"><span class="label">国家/地区</span><span class="val">${esc(properties.ooni_cc)}</span></div>
-          <div class="row"><span class="label">有效测量</span><span class="val">${number(properties.ooni_valid_count)}</span></div>
-          <div class="row"><span class="label">异常 / 已确认</span><span class="val">${number(properties.ooni_anomaly_count)} / ${number(properties.ooni_confirmed_count)}</span></div>
-          <div class="row"><span class="label">异常率</span><span class="val">${Number.isFinite(rate) ? (rate * 100).toFixed(1) + "%" : "—"}</span></div>
-          ${sample ? "" : '<div style="color:var(--elevated);font-size:9px;margin-top:5px">样本不足，不参与风险着色</div>'}</div>`)
+          <div class="row"><span class="label">${tx("ooniRowCountry")}</span><span class="val">${esc(properties.ooni_cc)}</span></div>
+          <div class="row"><span class="label">${tx("ooniRowValid")}</span><span class="val">${number(properties.ooni_valid_count)}</span></div>
+          <div class="row"><span class="label">${tx("ooniRowAnomaly")}</span><span class="val">${number(properties.ooni_anomaly_count)} / ${number(properties.ooni_confirmed_count)}</span></div>
+          <div class="row"><span class="label">${tx("ooniRowRate")}</span><span class="val">${Number.isFinite(rate) ? (rate * 100).toFixed(1) + "%" : "—"}</span></div>
+          ${sample ? "" : `<div style="color:var(--elevated);font-size:9px;margin-top:5px">${tx("ooniSampleLow")}</div>`}</div>`)
         .addTo(map);
       map.getCanvas().style.cursor = "pointer";
     };

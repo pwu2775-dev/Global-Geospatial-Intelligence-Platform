@@ -6,6 +6,8 @@
  */
 
 import { useMemo, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import { linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
 import { useElementWidth } from "../Analysis/urbanThermal/charts/ChartFrame";
 import { dateLabelOf, hmLabelOf, hourOf } from "../../utils/weatherTime";
@@ -79,6 +81,7 @@ const AXIS_H = 16;
 const NATURAL_TOTAL = BASE_H.T + BASE_H.P + BASE_H.PROB + BASE_H.W + BASE_H.H + BASE_H.C + BASE_H.PR + 6 * GAP + 3 + AXIS_H;
 
 export default function Meteogram({ hourly, fillHeight }: { hourly: Hour[]; fillHeight?: number }) {
+  const t = useCatalog(P6A_LAYOUT, "p6aLayout");
   const hours = useMemo(() => hourly.slice(0, HOURS), [hourly]);
   // 容器变宽时（例如在浮窗里而不是 ~380px 的窄侧栏）让图表跟着撑满可用宽度，
   // 而不是死守每小时 13px、在容器右侧空出一大块——容器变窄回到侧栏时仍退回
@@ -133,7 +136,7 @@ export default function Meteogram({ hourly, fillHeight }: { hourly: Hour[]; fill
   const yPr = linearScale([prTicks.niceMin, prTicks.niceMax], [H_PR - 2, 2]);
 
   // ── 小时刻度（沿用 dateLabelOf/hourOf，不再经过 Date()）──
-  const ticks = hours.map((h, i) => ({ i, hour: hourOf(h.time), label: hourOf(h.time) === 0 ? dateLabelOf(h.time) : `${hourOf(h.time)}时` }))
+  const ticks = hours.map((h, i) => ({ i, hour: hourOf(h.time), label: hourOf(h.time) === 0 ? dateLabelOf(h.time) : t("meteoHourTick", { hour: hourOf(h.time) }) }))
     .filter((t) => t.hour % 6 === 0);
 
   // 各子图从上到下堆叠的累计 y 偏移
@@ -160,32 +163,32 @@ export default function Meteogram({ hourly, fillHeight }: { hourly: Hour[]; fill
   return (
     <div>
       <LegendRow items={[
-        { swatch: swLine("#f8704a"), label: "温度" }, { swatch: swLine("#d8a840", "3,2"), label: "体感" },
-        { swatch: swBox("#3b82f6"), label: "降水量" }, { swatch: swBox("#48a8d8"), label: "降水概率(色带深浅)" },
-        { swatch: swLine("#44ff88"), label: "风速" }, { swatch: swLine("#7dffb0", "3,2"), label: "阵风" },
-        { swatch: swLine("#5ec8f0"), label: "湿度" }, { swatch: swBox("#cfd8e6"), label: "云量" }, { swatch: swLine("#c08cf0"), label: "气压" },
+        { swatch: swLine("#f8704a"), label: t("legendTemperature") }, { swatch: swLine("#d8a840", "3,2"), label: t("legendFeels") },
+        { swatch: swBox("#3b82f6"), label: t("legendPrecipitation") }, { swatch: swBox("#48a8d8"), label: t("legendProbability") },
+        { swatch: swLine("#44ff88"), label: t("legendWind") }, { swatch: swLine("#7dffb0", "3,2"), label: t("legendGust") },
+        { swatch: swLine("#5ec8f0"), label: t("legendHumidity") }, { swatch: swBox("#cfd8e6"), label: t("legendCloud") }, { swatch: swLine("#c08cf0"), label: t("legendPressure") },
       ]} />
       <div ref={wrapRef} style={{ overflowX: "auto", overflowY: "hidden", paddingBottom: 4, position: "relative" }}>
         <svg width={W} height={totalH} style={{ display: "block" }}
           onMouseMove={onMove} onMouseLeave={() => setHoverIdx(null)}
-          role="img" aria-label="48 小时气象图：温度、降水、风速、湿度、云量、气压随时间变化">
+          role="img" aria-label={t("meteoAria")}>
           {/* 温度 */}
           <g transform={`translate(0,${yTemp})`}>
-            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">温度 / 体感 °C</text>
+            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">{t("meteoTempTitle")}</text>
             <YAxis ticks={tTicks.ticks} y={yT} w={W} />
             <path d={linePath(feels, x, yT)} fill="none" stroke="#d8a840" strokeWidth={1} strokeDasharray="3,2" opacity={0.75} />
             <path d={linePath(temp, x, yT)} fill="none" stroke="#f8704a" strokeWidth={1.6} />
           </g>
           {/* 降水量(柱) + 降水概率(独立色带，不与 mm 共用高度轴) */}
           <g transform={`translate(0,${yPrecip})`}>
-            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">降水量 mm</text>
+            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">{t("meteoPrecipTitle")}</text>
             <YAxis ticks={pTicks.ticks} y={yP} w={W} />
             {precip.map((v, i) => {
               const h0 = yP(0), h1 = yP(v);
               return v > 0 ? <rect key={i} x={x(i) - stepX * 0.35} y={Math.min(h0, h1)} width={stepX * 0.7} height={Math.abs(h1 - h0)} fill="#3b82f6" opacity={0.85} /> : null;
             })}
             <g transform={`translate(0,${H_P + 3})`}>
-              <text x={0} y={7} fontSize={7.5} fill="var(--text-faint)">概率%</text>
+              <text x={0} y={7} fontSize={7.5} fill="var(--text-faint)">{t("meteoProbabilityAxis")}</text>
               {prob.map((v, i) => Number.isFinite(v) ? (
                 <rect key={i} x={x(i) - stepX * 0.42} y={0} width={stepX * 0.84} height={H_PROB} fill="#48a8d8" opacity={Math.max(0.06, v / 100)} />
               ) : null)}
@@ -193,7 +196,7 @@ export default function Meteogram({ hourly, fillHeight }: { hourly: Hour[]; fill
           </g>
           {/* 风速 + 阵风 + 风向箭头 */}
           <g transform={`translate(0,${yWind})`}>
-            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">风速 / 阵风 km/h</text>
+            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">{t("meteoWindTitle")}</text>
             <YAxis ticks={wTicks.ticks} y={yW} w={W} />
             <path d={linePath(gust, x, yW)} fill="none" stroke="#7dffb0" strokeWidth={1} strokeDasharray="3,2" opacity={0.6} />
             <path d={linePath(wind, x, yW)} fill="none" stroke="#44ff88" strokeWidth={1.4} />
@@ -205,20 +208,20 @@ export default function Meteogram({ hourly, fillHeight }: { hourly: Hour[]; fill
           </g>
           {/* 湿度（此前虽已取数但从未画出） */}
           <g transform={`translate(0,${yHum})`}>
-            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">相对湿度 %</text>
+            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">{t("meteoHumidityTitle")}</text>
             <YAxis ticks={hTicks.ticks} y={yH} w={W} />
             <path d={linePath(humidity, x, yH)} fill="none" stroke="#5ec8f0" strokeWidth={1.4} />
           </g>
           {/* 云量 */}
           <g transform={`translate(0,${yCloud})`}>
-            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">云量 %</text>
+            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">{t("meteoCloudTitle")}</text>
             {cloud.map((v, i) => (
               <rect key={i} x={x(i) - stepX * 0.45} y={0} width={stepX * 0.9} height={H_C} fill="#cfd8e6" opacity={0.06 + (v / 100) * 0.5} />
             ))}
           </g>
           {/* 气压 */}
           <g transform={`translate(0,${yPres})`}>
-            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">海平面气压 hPa</text>
+            <text x={0} y={-3} fontSize={9} fill="var(--text-3)">{t("meteoPressureTitle")}</text>
             <YAxis ticks={prTicks.ticks} y={yPr} w={W} />
             <path d={linePath(pres, x, yPr)} fill="none" stroke="#c08cf0" strokeWidth={1.3} />
           </g>
@@ -248,11 +251,23 @@ export default function Meteogram({ hourly, fillHeight }: { hourly: Hour[]; fill
             whiteSpace: "nowrap", boxShadow: "0 2px 10px rgba(0,0,0,0.4)", fontFamily: "var(--font-mono)",
           }}>
             <div style={{ fontFamily: "inherit", fontSize: 10.5, color: "var(--text-dim)", marginBottom: 2 }}>{dateLabelOf(hv.time)} {hmLabelOf(hv.time)}</div>
-            <div>温度 {Number.isFinite(num(hv.temperature_2m, NaN)) ? Math.round(hv.temperature_2m!) + "°" : "—"}　体感 {Number.isFinite(num(hv.apparent_temperature, NaN)) ? Math.round(hv.apparent_temperature!) + "°" : "—"}</div>
-            <div>湿度 {hv.relative_humidity_2m != null ? Math.round(hv.relative_humidity_2m) + "%" : "—"}</div>
-            <div>降水 {hv.precipitation != null ? hv.precipitation.toFixed(1) + " mm" : "0.0 mm"}　概率 {hv.precipitation_probability != null ? Math.round(hv.precipitation_probability) + "%" : "—"}</div>
-            <div>风速 {hv.wind_speed_10m != null ? Math.round(hv.wind_speed_10m) + " km/h" : "—"}　阵风 {hv.wind_gusts_10m != null ? Math.round(hv.wind_gusts_10m) + " km/h" : "—"}</div>
-            <div>云量 {hv.cloud_cover != null ? Math.round(hv.cloud_cover) + "%" : "—"}　气压 {hv.pressure_msl != null ? Math.round(hv.pressure_msl) + " hPa" : "—"}</div>
+            <div>{t("meteoTooltipTempFeels", {
+              temp: Number.isFinite(num(hv.temperature_2m, NaN)) ? Math.round(hv.temperature_2m!) + "°" : "—",
+              feels: Number.isFinite(num(hv.apparent_temperature, NaN)) ? Math.round(hv.apparent_temperature!) + "°" : "—",
+            })}</div>
+            <div>{t("meteoTooltipHumidity", { humidity: hv.relative_humidity_2m != null ? Math.round(hv.relative_humidity_2m) + "%" : "—" })}</div>
+            <div>{t("meteoTooltipPrecip", {
+              precip: hv.precipitation != null ? hv.precipitation.toFixed(1) + " mm" : "0.0 mm",
+              prob: hv.precipitation_probability != null ? Math.round(hv.precipitation_probability) + "%" : "—",
+            })}</div>
+            <div>{t("meteoTooltipWind", {
+              wind: hv.wind_speed_10m != null ? Math.round(hv.wind_speed_10m) + " km/h" : "—",
+              gust: hv.wind_gusts_10m != null ? Math.round(hv.wind_gusts_10m) + " km/h" : "—",
+            })}</div>
+            <div>{t("meteoTooltipCloudPressure", {
+              cloud: hv.cloud_cover != null ? Math.round(hv.cloud_cover) + "%" : "—",
+              pressure: hv.pressure_msl != null ? Math.round(hv.pressure_msl) + " hPa" : "—",
+            })}</div>
           </div>
         )}
       </div>

@@ -13,6 +13,8 @@ import type maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useWaybackReleases } from "../../hooks/useWaybackReleases";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 
 const MAX_TILES = 16;
 
@@ -69,6 +71,7 @@ interface CellState {
 }
 
 export default function WaybackDateGrid() {
+  const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
   const map = useMap();
   const activeBasemapId = useMapStore((s) => s.activeBasemapId);
   const showDates = useMapStore((s) => s.showWaybackDates);
@@ -191,7 +194,7 @@ export default function WaybackDateGrid() {
         pointerEvents: "none", fontSize: 10, color: "var(--text-2)",
         background: "var(--bg-1)", border: "1px solid var(--border, #2a2a2a)", padding: "4px 10px",
       }}>
-        拍摄日期网格只在正俯视、不旋转、平面模式下可用——当前有俯仰角/旋转或处于三维地球，恢复默认视角再看
+        {tx("waybackGeometryHint")}
       </div>
     );
   }
@@ -212,7 +215,7 @@ export default function WaybackDateGrid() {
             color: "var(--text-1, #e8e8e8)", background: "var(--bg-1)",
             border: "1px solid var(--border, #2a2a2a)", padding: "1px 5px", whiteSpace: "nowrap",
           }}>
-            {c.loading ? "查询中…" : (c.date || "无数据")}
+            {c.loading ? tx("waybackLoading") : (c.date || tx("waybackNoData"))}
           </span>
         </div>
       ))}

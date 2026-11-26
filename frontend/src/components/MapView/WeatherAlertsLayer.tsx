@@ -14,6 +14,12 @@ import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { hasForegroundFeatureAt } from "./foregroundClickLayers";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -25,7 +31,7 @@ const POPUP_OWNER = "weather-alerts";
 const SEV_COLOR: any = ["match", ["get", "severity"],
   "Extreme", "#b10026", "Severe", "#e0301e", "Moderate", "#e0902e", "Minor", "#e0c92e", "#8a909a"];
 const SEV_ZH: Record<string, string> = {
-  Extreme: "极端", Severe: "严重", Moderate: "中等", Minor: "轻微", Unknown: "未知",
+  Extreme: "wxSevExtreme", Severe: "wxSevSevere", Moderate: "wxSevModerate", Minor: "wxSevMinor", Unknown: "wxSevUnknown",
 };
 
 export default function WeatherAlertsLayer() {
@@ -68,15 +74,16 @@ export default function WeatherAlertsLayer() {
       if (hasForegroundFeatureAt(map, e.point)) return;
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      const sev = SEV_ZH[p.severity] || p.severity || "—";
+      const sevKey = SEV_ZH[p.severity];
+      const sev = sevKey ? tr(sevKey) : p.severity || "—";
       const exp = p.expires ? new Date(p.expires).toLocaleString("zh-CN", { hour12: false }) : "—";
       showSharedPopup(map, e.lngLat,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.event ?? "天气预警")}</div>` +
-          row("烈度", sev) +
+        `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.event ?? tr("wxFallbackEvent"))}</div>` +
+          row(tr("wxLabelSeverity"), sev) +
           (p.headline ? `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.headline)}</div>` : "") +
-          row("区域", (p.areaDesc ?? "").slice(0, 80)) +
-          row("到期", exp) +
-          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">美国 NWS · 官方</div></div>`,
+          row(tr("wxLabelArea"), (p.areaDesc ?? "").slice(0, 80)) +
+          row(tr("wxLabelExpires"), exp) +
+          `<div style="font-size:9px;color:var(--text-3);margin-top:6px">${tr("wxSource")}</div></div>`,
         POPUP_OWNER, { offset: 8, maxWidth: "300px" });
     };
     map.on("click", WXALERT_FILL, onClick);

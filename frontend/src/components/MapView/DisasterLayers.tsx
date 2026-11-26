@@ -23,6 +23,12 @@ import { layerStatus } from "../../store/layerStatusStore";
 import { hasForegroundFeatureAt } from "./foregroundClickLayers";
 import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const SRC = "ggip-disaster";
 export const DISASTER_FILL = "ggip-disaster-fill";
@@ -36,14 +42,14 @@ const MIN_ZOOM = 7;              // 与 layerRequirements 的 minZoom 一致：�
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 const DTYPE_ZH: Record<string, string> = {
-  landslide: "滑坡/泥石流",
-  mudslide: "泥石流",
-  debris_flow: "泥石流",
-  flood: "洪水",
-  earthquake: "地震",
-  "building_damage": "建筑受损",
-  road_damage: "道路受损",
-  yes: "灾害",
+  landslide: "disTypeLandslide",
+  mudslide: "disTypeMudslide",
+  debris_flow: "disTypeMudslide",
+  flood: "disTypeFlood",
+  earthquake: "disTypeEarthquake",
+  "building_damage": "disTypeBuildingDamage",
+  road_damage: "disTypeRoadDamage",
+  yes: "disTypeGeneric",
 };
 
 type BBox = [number, number, number, number]; // south, west, north, east
@@ -79,7 +85,7 @@ async function buildingExposure(
   if (!src || typeof src.getData !== "function") return { state: "unavailable" };
   try {
     const data = await src.getData();
-    const { total } = countFeaturesInRings((data as GeoJSON.FeatureCollection).features || [], rings, "建筑", "id", "name");
+    const { total } = countFeaturesInRings((data as GeoJSON.FeatureCollection).features || [], rings, "buildings", "id", "name");
     return { state: "ok", total };
   } catch {
     return { state: "unavailable" };
@@ -181,7 +187,7 @@ export default function DisasterLayers() {
       setFc({ type: "FeatureCollection", features });
       // 成功但为空 ≠ 静默：告诉用户信源正常，只是这里没有社区标注
       if (!features.length) {
-        layerStatus.empty("osint-disaster-extents", "信源正常，当前范围暂无 OSM 灾害标注");
+        layerStatus.empty("osint-disaster-extents", tr("disEmpty"));
       }
     }).catch((err: unknown) => {
       // 5xx/网络错误=上游不可达，已由 axios 拦截器标红。镜像间歇 504 很常见（不动
@@ -229,8 +235,8 @@ export default function DisasterLayers() {
       const geomType = g.type;
       const lngLat = e.lngLat;
 
-      const title = p.name || p.event || "OSM 灾害标注";
-      const dtype = DTYPE_ZH[p.dtype] ?? p.dtype;
+      const title = p.name || p.event || tr("disFallbackTitle");
+      const dtype = tr(DTYPE_ZH[p.dtype] ?? String(p.dtype ?? ""));
       const osmUrl = p.osm_type && p.osm_id
         ? `https://www.openstreetmap.org/${p.osm_type}/${p.osm_id}` : "";
 
@@ -241,9 +247,9 @@ export default function DisasterLayers() {
           : (g as GeoJSON.MultiPolygon).coordinates.map((poly) => poly[0]);
         const result = await buildingExposure(map, rings);
         if (result.state !== "ok") {
-          return '<div class="row"><span class="label">范围内建筑</span><span class="val">建筑图层未开启</span></div>';
+          return `<div class="row"><span class="label">${tr("disLabelBuildingsInRange")}</span><span class="val">${tr("disBuildingLayerOff")}</span></div>`;
         }
-        return `<div class="row"><span class="label">范围内已加载建筑</span><span class="val">${result.total} 处</span></div>`;
+        return `<div class="row"><span class="label">${tr("disLabelLoadedBuildings")}</span><span class="val">${tr("disBuildingsCount", { n: result.total })}</span></div>`;
       })();
 
       void (async () => {
@@ -251,16 +257,14 @@ export default function DisasterLayers() {
         showSharedPopup(map, [lngLat.lng, lngLat.lat] as [number, number], `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(title)}</div>
-            ${p.event ? `<div class="row"><span class="label">事件</span><span class="val">${esc(p.event)}</span></div>` : ""}
-            ${dtype ? `<div class="row"><span class="label">类型</span><span class="val">${esc(dtype)}</span></div>` : ""}
-            ${p.date ? `<div class="row"><span class="label">日期</span><span class="val">${esc(p.date)}</span></div>` : ""}
+            ${p.event ? `<div class="row"><span class="label">${tr("disLabelEvent")}</span><span class="val">${esc(p.event)}</span></div>` : ""}
+            ${dtype ? `<div class="row"><span class="label">${tr("disLabelType")}</span><span class="val">${esc(dtype)}</span></div>` : ""}
+            ${p.date ? `<div class="row"><span class="label">${tr("disLabelDate")}</span><span class="val">${esc(p.date)}</span></div>` : ""}
             ${exposureRow}
             ${p.note ? `<div style="margin-top:6px;font-size:10px;line-height:1.6;opacity:.8">${esc(p.note).slice(0, 240)}</div>` : ""}
-            ${osmUrl ? `<div style="margin-top:6px"><a href="${safeUrl(osmUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">查看 OSM 要素</a></div>` : ""}
+            ${osmUrl ? `<div style="margin-top:6px"><a href="${safeUrl(osmUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:10px">${tr("disLinkOsm")}</a></div>` : ""}
             <div style="margin-top:5px;font-size:9px;line-height:1.5;opacity:.55">
-              来源 OSM 社区制图（damage:* 标注）· 社区标注范围，非官方灾情边界；
-              范围内建筑数仅为当前视口地图数据暴露参考，非损毁清单；
-              伤亡与损毁数字待 ReliefWeb / 官方通报核实。
+              ${tr("disDisclaimer1")} ${tr("disDisclaimer2")} ${tr("disDisclaimer3")}
             </div>
           </div>`, OWNER, { offset: 10, maxWidth: "300px" });
       })();

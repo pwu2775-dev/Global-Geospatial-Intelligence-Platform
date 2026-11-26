@@ -2,13 +2,15 @@ import { useMapStore } from "../../store/mapStore";
 import { cesiumImageryFor, DEFAULT_CESIUM_BASEMAP } from "../../utils/cesium/imagery";
 import { UI_TEXT } from "./cesiumUi";
 import { GRATICULE_STEPS } from "../SolarSystem/solarGraticule";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_CESIUM_CONTROLS } from "../../i18n/catalogs/p6aCesiumControls";
 
 /** 三维图层按类分组（id 与二维一致，开关状态共用） */
-const GROUPS: { title: string; items: readonly (readonly [string, string])[] }[] = [
-  { title: "实时目标", items: [["aircraft", "航空器"], ["aircraft-local", "本地 SDR ADS-B"], ["ships", "船舶（AIS）"], ["ships-local", "本地 AIS 接收机"], ["space-satellites", "在轨航天器"]] },
-  { title: "地形与建筑", items: [["terrain-3d", "三维地形"], ["osint-plateau", "PLATEAU 日本建筑"], ["osint-osm2world", "OSM2World 中欧建筑"]] },
-  { title: "事件与设施", items: [["osint-quakes", "地震（24 小时）"], ["osint-volcanoes", "火山"], ["osint-air-accidents", "航空事故记录"], ["osint-marine-casualties", "海难记录"], ["transport-ports", "港口在港船舶"], ["infrastructure-airports", "机场"]] },
-  { title: "边界与影像", items: [["admin-countries", "国界线"], ["admin-eez", "海上边界（EEZ）"], ["osint-fires", "活动火点"], ["night-lights", "夜光"], ["weather-sea-ice", "海冰浓度"]] },
+const GROUPS: { titleKey: string; items: readonly (readonly [string, string])[] }[] = [
+  { titleKey: "groupRealtime", items: [["aircraft", "layerAircraft"], ["aircraft-local", "layerAircraftLocal"], ["ships", "layerShips"], ["ships-local", "layerShipsLocal"], ["space-satellites", "layerSatellites"]] },
+  { titleKey: "groupTerrain", items: [["terrain-3d", "layerTerrain3d"], ["osint-plateau", "layerPlateau"], ["osint-osm2world", "layerOsm2world"]] },
+  { titleKey: "groupEvents", items: [["osint-quakes", "layerQuakes"], ["osint-volcanoes", "layerVolcanoes"], ["osint-air-accidents", "layerAirAccidents"], ["osint-marine-casualties", "layerMarineCasualties"], ["transport-ports", "layerPorts"], ["infrastructure-airports", "layerAirports"]] },
+  { titleKey: "groupBorders", items: [["admin-countries", "layerCountries"], ["admin-eez", "layerEez"], ["osint-fires", "layerFires"], ["night-lights", "layerNightLights"], ["weather-sea-ice", "layerSeaIce"]] },
 ];
 const BASEMAPS = [
   ["carto-dark", "Esri World Dark Gray Canvas"], ["carto-positron", "Esri World Light Gray Canvas"], ["carto-voyager", "Esri World Street Map"],
@@ -21,6 +23,7 @@ const BASEMAPS = [
  * 标题栏的「−」也可收起。本地接收机设置与太阳空间天气入口在工具条上。
  */
 export default function CesiumControls({ onClose }: { onClose?: () => void }) {
+  const tx = useCatalog(P6A_CESIUM_CONTROLS, "p6aCesiumControls");
   const layers = useMapStore((s) => s.activeLayerIds);
   const basemap = useMapStore((s) => s.cesiumBasemapId ?? DEFAULT_CESIUM_BASEMAP);
   const stems = useMapStore((s) => s.acShowStems);
@@ -34,15 +37,15 @@ export default function CesiumControls({ onClose }: { onClose?: () => void }) {
   const graticuleStep = useMapStore((s) => s.cesiumGraticuleStep);
   const spec = cesiumImageryFor(basemap);
   return (
-    <aside className="cesium-controls" aria-label="图层与底图" style={{ ...UI_TEXT, fontSize: 13, lineHeight: 1.5 }}>
+    <aside className="cesium-controls" aria-label={tx("controlsAria")} style={{ ...UI_TEXT, fontSize: 13, lineHeight: 1.5 }}>
       <div className="cesium-controls-head">
-        <span>图层与底图</span>
-        {onClose && <button type="button" onClick={onClose} aria-label="收起图层与底图" title="收起（右上工具条可再打开）">−</button>}
+        <span>{tx("controlsTitle")}</span>
+        {onClose && <button type="button" onClick={onClose} aria-label={tx("controlsCollapseAria")} title={tx("controlsCollapseTitle")}>−</button>}
       </div>
       <div className="cesium-controls-body">
-      <p style={{ color: "var(--text-3)", fontSize: 11, margin: "8px 0 4px" }}>实验性工作区 · 仅支持下列图层</p>
-      <label style={{ display: "block", margin: "12px 0" }}>三维底图
-        <select aria-label="三维底图" value={["maptiler-satellite", "satellite-global-hd"].includes(spec.id) ? "esri-satellite" : spec.id}
+      <p style={{ color: "var(--text-3)", fontSize: 11, margin: "8px 0 4px" }}>{tx("controlsExperimental")}</p>
+      <label style={{ display: "block", margin: "12px 0" }}>{tx("basemapLabel")}
+        <select aria-label={tx("basemapAria")} value={["maptiler-satellite", "satellite-global-hd"].includes(spec.id) ? "esri-satellite" : spec.id}
           onChange={(e) => useMapStore.getState().setCesiumBasemap(e.target.value)}
           style={{ width: "100%", marginTop: 6, background: "var(--bg-1)", color: "var(--text-1)", padding: 6 }}>
           {BASEMAPS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -50,51 +53,51 @@ export default function CesiumControls({ onClose }: { onClose?: () => void }) {
       </label>
       <p style={{ fontSize: 10, color: "var(--text-3)", overflowWrap: "anywhere" }}>{spec.attribution}</p>
       {GROUPS.map((g) => (
-        <details key={g.title} open className="cesium-control-group">
-          <summary>{g.title}</summary>
-          {g.items.filter(([id]) => id !== "night-lights" || !realistic).map(([id, label]) => <label key={id} style={{ display: "flex", gap: 8, margin: "6px 0", cursor: "pointer" }}>
-            <input type="checkbox" checked={layers.has(id)} onChange={() => useMapStore.getState().toggleLayer(id)} />{label}
+        <details key={g.titleKey} open className="cesium-control-group">
+          <summary>{tx(g.titleKey)}</summary>
+          {g.items.filter(([id]) => id !== "night-lights" || !realistic).map(([id, labelKey]) => <label key={id} style={{ display: "flex", gap: 8, margin: "6px 0", cursor: "pointer" }}>
+            <input type="checkbox" checked={layers.has(id)} onChange={() => useMapStore.getState().toggleLayer(id)} />{tx(labelKey)}
           </label>)}
         </details>
       ))}
       <label style={{ display: "flex", gap: 8, marginTop: 12, cursor: "pointer" }}>
-        <input type="checkbox" checked={stems} onChange={(e) => useMapStore.getState().setAcShowStems(e.target.checked)} />航空器高度线
+        <input type="checkbox" checked={stems} onChange={(e) => useMapStore.getState().setAcShowStems(e.target.checked)} />{tx("aircraftStems")}
       </label>
-      <div style={{ borderTop: "1px solid var(--border-2)", margin: "12px 0 4px", paddingTop: 8, color: "var(--text-3)" }}>视效</div>
+      <div style={{ borderTop: "1px solid var(--border-2)", margin: "12px 0 4px", paddingTop: 8, color: "var(--text-3)" }}>{tx("effects")}</div>
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
-        <input type="checkbox" checked={realistic} onChange={(e) => useMapStore.getState().setCesiumRealisticLighting(e.target.checked)} />现实昼夜（跟随当前时间）
-      </label>
-      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
-        <input type="checkbox" checked={nightLights} disabled={!realistic} onChange={(e) => useMapStore.getState().setCesiumNightLights(e.target.checked)} />夜间区域显示夜光地图
-      </label>
-      <p style={{ fontSize: 10, color: "var(--text-3)", margin: "4px 0" }}>晨昏边界随现实太阳位置移动；夜光为 NASA Black Marble 历史合成影像。</p>
-      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
-        <input type="checkbox" checked={edgeShadow} disabled={realistic} onChange={(e) => useMapStore.getState().setCesiumEdgeShadow(e.target.checked)} />边缘阴影（非现实模式）
+        <input type="checkbox" checked={realistic} onChange={(e) => useMapStore.getState().setCesiumRealisticLighting(e.target.checked)} />{tx("realisticLighting")}
       </label>
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
-        <input type="checkbox" checked={clouds} onChange={(e) => useMapStore.getState().setCesiumClouds(e.target.checked)} />云层（拉远可见，放大消失）
+        <input type="checkbox" checked={nightLights} disabled={!realistic} onChange={(e) => useMapStore.getState().setCesiumNightLights(e.target.checked)} />{tx("nightLights")}
+      </label>
+      <p style={{ fontSize: 10, color: "var(--text-3)", margin: "4px 0" }}>{tx("lightingHint")}</p>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={edgeShadow} disabled={realistic} onChange={(e) => useMapStore.getState().setCesiumEdgeShadow(e.target.checked)} />{tx("edgeShadow")}
+      </label>
+      <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={clouds} onChange={(e) => useMapStore.getState().setCesiumClouds(e.target.checked)} />{tx("clouds")}
       </label>
       {clouds && <p style={{ fontSize: 10, color: cloudStatus === "error" ? "var(--critical)" : "var(--text-3)", margin: "4px 0" }}>
-        {cloudStatus === "ready" ? "云图已加载 · 低于 3,000 km 隐藏，10,000 km 完整显示" : cloudStatus === "error" ? "云图加载失败 · 每分钟自动重试" : "正在加载全球云图…"}
+        {cloudStatus === "ready" ? tx("cloudsReady") : cloudStatus === "error" ? tx("cloudsError") : tx("cloudsLoading")}
       </p>}
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
-        <input type="checkbox" checked={sun} onChange={(e) => useMapStore.getState().setCesiumSun(e.target.checked)} />太阳天体
+        <input type="checkbox" checked={sun} onChange={(e) => useMapStore.getState().setCesiumSun(e.target.checked)} />{tx("sun")}
       </label>
-      <div style={{ borderTop: "1px solid var(--border-2)", margin: "12px 0 4px", paddingTop: 8, color: "var(--text-3)" }}>参考网格</div>
+      <div style={{ borderTop: "1px solid var(--border-2)", margin: "12px 0 4px", paddingTop: 8, color: "var(--text-3)" }}>{tx("refGrid")}</div>
       <label style={{ display: "flex", gap: 8, margin: "8px 0", cursor: "pointer" }}>
-        <input type="checkbox" checked={graticule} onChange={(e) => useMapStore.getState().setCesiumGraticule(e.target.checked)} />经纬网
+        <input type="checkbox" checked={graticule} onChange={(e) => useMapStore.getState().setCesiumGraticule(e.target.checked)} />{tx("graticule")}
       </label>
       <label style={{ display: "flex", gap: 8, margin: "8px 0", alignItems: "center", cursor: graticule ? "pointer" : "default", color: graticule ? "var(--text-1)" : "var(--text-3)" }}>
-        经纬网间距
-        <select aria-label="经纬网间距" value={graticuleStep} disabled={!graticule}
+        {tx("graticuleStepLabel")}
+        <select aria-label={tx("graticuleStepAria")} value={graticuleStep} disabled={!graticule}
           onChange={(e) => useMapStore.getState().setCesiumGraticuleStep(Number(e.target.value))}
           style={{ background: "var(--bg-1)", color: "var(--text-1)", padding: "4px 6px" }}>
           {GRATICULE_STEPS.map((n) => <option key={n} value={n}>{n}°</option>)}
         </select>
       </label>
-      <p style={{ fontSize: 10, color: "var(--text-3)", margin: "4px 0" }}>经纬线贴地绘制，数字只标在朝向相机的一面；与太阳系工作区的月球/火星表面同款。</p>
-      <p style={{ fontSize: 11, color: "var(--text-3)", margin: "12px 0 0", lineHeight: 1.8 }}>
-        左键拖动地球 · 滚轮缩放<br />中键拖动旋转 / 倾斜 · 右键点击菜单
+      <p style={{ fontSize: 10, color: "var(--text-3)", margin: "4px 0" }}>{tx("graticuleHint")}</p>
+      <p style={{ fontSize: 11, color: "var(--text-3)", margin: "12px 0 0", lineHeight: 1.8, whiteSpace: "pre-line" }}>
+        {tx("controlsHelp")}
       </p>
       </div>
     </aside>

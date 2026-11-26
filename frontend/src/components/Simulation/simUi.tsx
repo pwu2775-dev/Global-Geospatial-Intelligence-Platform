@@ -7,6 +7,8 @@
 import { Download } from "lucide-react";
 import { sortedUniqueSteps } from "../../utils/timeStepFilter";
 import { buildSimExportFilename } from "../../utils/simExport";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_SIM_UI_TEXT, P6B_SOURCE_KEY } from "../../i18n/catalogs/p6bSimUi";
 
 export const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -62,26 +64,17 @@ export function ListRow({ left, right, sub }: { left: React.ReactNode; right: Re
   );
 }
 
-const SOURCE_ZH: Record<string, string> = {
-  weather: "气象", elevation: "高程", population: "人口/设施", terrain_shielding: "地形通视",
-  targets: "疏散目的地检索", airports: "机场数据", routing: "路网路由",
-  osm: "OSM 设施/管网", power_plants: "WRI 电厂清单",
-  aircraft: "实时航空器(ADS-B)",
-};
-
-export function sourceZh(key: string): string {
-  return SOURCE_ZH[key] ?? key;
-}
-
 /**
  * 时间步进度条——用于海啸到达时间环/野火多时间步蔓延这类"后端本来就按多个
  * 时间点一次性返回全部要素"的推演：拖动只是在前端筛选已经算好的要素，
  * 不发新请求也不用重算物理。`steps` 是从结果里提取出的真实时间点（如
  * [1,3,6,12]），滑块只能停在这些真实存在的时间点上，不编造中间值。
  */
-export function TimeStepSlider({ steps: rawSteps, value, onChange, unit = "小时" }: {
+export function TimeStepSlider({ steps: rawSteps, value, onChange, unit }: {
   steps: number[]; value: number | null; onChange: (v: number) => void; unit?: string;
 }) {
+  const tx = useCatalog(P6B_SIM_UI_TEXT, "p6bSimUi");
+  const unitText = unit ?? tx("hoursUnit");
   // 调用方传入的顺序不一定是升序（部分推演的 features 数组本来就按"由外向内"
   // 即由大到小排布，是为了渲染时外圈不遮挡内圈）——tsunami 的 features 顺序
   // 就是反的，曾经因为进度条直接按索引取值导致拖动对应到错误的时间点，
@@ -93,26 +86,28 @@ export function TimeStepSlider({ steps: rawSteps, value, onChange, unit = "小�
   return (
     <div style={{ marginTop: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-        <span>时间进度</span>
-        <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{current} {unit}</span>
+        <span>{tx("timeProgress")}</span>
+        <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{current} {unitText}</span>
       </div>
       <input type="range" min={0} max={steps.length - 1} step={1} value={idx}
         onChange={(e) => onChange(steps[Number(e.target.value)])}
         style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>
-        <span>{steps[0]} {unit}</span>
-        <span>{steps[steps.length - 1]} {unit}</span>
+        <span>{steps[0]} {unitText}</span>
+        <span>{steps[steps.length - 1]} {unitText}</span>
       </div>
     </div>
   );
 }
 
 export function DegradedNote({ sources }: { sources: Record<string, string> }) {
+  const tx = useCatalog(P6B_SIM_UI_TEXT, "p6bSimUi");
   const bad = Object.entries(sources).filter(([, v]) => v !== "ok" && v !== "skipped");
   if (!bad.length) return null;
-  return (
-    <Note text={`部分信源不可用：${bad.map(([k]) => sourceZh(k)).join("、")}。核心计算仍按公开模型算出，但对应的增强项已降级或缺失。`} />
-  );
+  const names = bad
+    .map(([k]) => (P6B_SOURCE_KEY[k] ? tx(P6B_SOURCE_KEY[k]) : k))
+    .join(tx("listSep"));
+  return <Note text={tx("degradedNote", { sources: names })} />;
 }
 
 /**
@@ -135,12 +130,13 @@ export function exportSimulationResult(
 }
 
 export function ExportButton({ onClick }: { onClick: () => void }) {
+  const tx = useCatalog(P6B_SIM_UI_TEXT, "p6bSimUi");
   return (
     <button onClick={onClick} style={{
       ...segBtn(false), width: "100%", marginTop: 14, display: "flex",
       alignItems: "center", justifyContent: "center", gap: 6,
     }}>
-      <Download size={13} strokeWidth={1.8} />导出完整数据（JSON）
+      <Download size={13} strokeWidth={1.8} />{tx("exportButton")}
     </button>
   );
 }

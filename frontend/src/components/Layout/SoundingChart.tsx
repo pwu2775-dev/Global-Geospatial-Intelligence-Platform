@@ -4,13 +4,17 @@
  */
 
 import { useEffect, useState } from "react";
+import { useCatalog, textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import SkewT from "./SkewT";
 import FloatingPanel, { makePanelGeom, PanelSampleMeta } from "./FloatingPanel";
 import { fetchSounding, type SoundingResponse } from "../../api/weatherSounding";
 import { dateLabelOf, hmLabelOf } from "../../utils/weatherTime";
 
 function detailOf(err: any): string {
-  return err?.response?.data?.detail || err?.message || "未知错误";
+  return err?.response?.data?.detail || err?.message
+    || textOf(currentLanguage(), P6A_LAYOUT.commonUnknownError, "p6aLayout", "commonUnknownError");
 }
 
 /** valid_time 是 timezone=auto 下该经纬度的本地时刻字符串（无时区后缀），不能过
@@ -24,6 +28,7 @@ function validTimeLabel(validTime: string | null, generatedAtIso: string): strin
 const soundingGeom = makePanelGeom(620, 620);
 
 export default function SoundingChart({ lat, lon, placeName }: { lat: number; lon: number; placeName?: string | null }) {
+  const t = useCatalog(P6A_LAYOUT, "p6aLayout");
   const [data, setData] = useState<SoundingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -40,19 +45,19 @@ export default function SoundingChart({ lat, lon, placeName }: { lat: number; lo
   }, [lat, lon]);
 
   if (loading) {
-    return <div style={{ color: "var(--text-muted)", fontSize: 11 }}>探空数据加载中…</div>;
+    return <div style={{ color: "var(--text-muted)", fontSize: 11 }}>{t("soundingLoading")}</div>;
   }
   if (error || !data) {
     return (
       <div role="alert" style={{ color: "var(--red)", fontSize: 11 }}>
-        探空数据暂不可用：{error ?? "无数据"}
+        {t("soundingUnavailableNote", { note: error ?? t("commonNoData") })}
       </div>
     );
   }
   if (data.levels.length === 0 && !data.surface) {
     return (
       <div style={{ color: "var(--text-muted)", fontSize: 11 }}>
-        探空数据暂不可用{data.note ? `：${data.note}` : ""}
+        {data.note ? t("soundingUnavailableNote", { note: data.note }) : t("soundingUnavailable")}
       </div>
     );
   }
@@ -60,24 +65,24 @@ export default function SoundingChart({ lat, lon, placeName }: { lat: number; lo
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
-        <button type="button" aria-label="以浮窗放大显示模式探空预报" title="浮窗放大查看"
+        <button type="button" aria-label={t("soundingFloatAria")} title={t("commonFloatEnlarge")}
           onClick={() => setFloatOpen(true)} style={{
             fontSize: 9, color: "var(--accent-hi, var(--text-2))", background: "transparent",
             border: "1px solid var(--border-2)", borderRadius: 3, padding: "2px 6px", cursor: "pointer",
             display: "flex", alignItems: "center", gap: 3,
           }}>
           <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 2 H2 V6 M10 2 H14 V6 M6 14 H2 V10 M10 14 H14 V10" /></svg>
-          浮窗查看
+          {t("commonFloatView")}
         </button>
       </div>
       <SkewT surface={data.surface} levels={data.levels} />
       {data.note && <div style={{ fontSize: 9.5, color: "var(--text-faint)", marginTop: 4 }}>{data.note}</div>}
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4 }}>
-        {data.source_name} · 不含 LCL/CCL/CAPE 等衍生参数
+        {t("soundingSourceSuffix", { source: data.source_name })}
       </div>
       {floatOpen && (
-        <FloatingPanel title="模式探空预报" ariaLabel="模式探空预报浮窗" geom={soundingGeom} onClose={() => setFloatOpen(false)}
-          meta={<PanelSampleMeta placeName={placeName ?? null} lat={lat} lon={lon} timeLabel={validTimeLabel(data.valid_time, data.generated_at)} timeCaption="数据时次" />}>
+        <FloatingPanel title={t("soundingPanelTitle")} ariaLabel={t("soundingPanelAria")} geom={soundingGeom} onClose={() => setFloatOpen(false)}
+          meta={<PanelSampleMeta placeName={placeName ?? null} lat={lat} lon={lon} timeLabel={validTimeLabel(data.valid_time, data.generated_at)} timeCaption={t("soundingTimeCaption")} />}>
           {(size) => (
             <div>
               <SkewT surface={data.surface} levels={data.levels} fillHeight={size?.h ?? undefined} />

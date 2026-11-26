@@ -18,8 +18,9 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useLanguage } from "../../i18n";
 import { formatNumber } from "../../i18n/format";
-import { useCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog } from "../../i18n/catalog";
 import { SPATIAL_QUERY_TEXT, SPATIAL_QUERY_SOURCE_TEXT } from "../../i18n/catalogs/spatialQueryUi";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
 import { styleReady } from "../../utils/styleReady";
 import {
   analyzeRegionPoints,
@@ -38,41 +39,41 @@ const HEAT_LYR = "ggip-query-heat-layer";
 // 同一业务实体由点/面双重渲染时按业务键跨图层去重，避免区域统计重复计数。
 // 中文标签仅作回退：界面显示走 SPATIAL_QUERY_SOURCE_TEXT 的 id→译名映射。
 const COUNT_LAYERS: [string, string, string, string?][] = [
-  ["ggip-aircraft-layer", "民航航班", "icao24", "callsign"],
-  ["ggip-mil-ac-layer", "军用航空器", "hex", "callsign"],
-  ["ggip-ships-layer", "船舶(航行)", "mmsi", "name"],
-  ["ggip-ships-layer-stopped", "船舶(锚泊)", "mmsi", "name"],
-  ["ggip-sats-layer", "在轨航天器", "norad", "name"],
-  ["ggip-quakes-layer", "地震", "_c", "place"],
-  ["osint-volcanoes-flyr", "火山", "Volcano_Name"],
-  ["osint-cyber-flyr", "僵尸网络 C2", "ip"],
-  ["osint-outages-flyr", "互联网中断", "_c", "country"],
-  ["osint-gdelt-flyr", "新闻热点", "url", "name"],
-  ["ggip-acled-layer", "冲突事件", "id", "event_type"],
-  ["ggip-reliefweb-layer", "人道事件", "id", "title"],
-  ["ggip-who-layer", "疫情事件", "id", "title"],
-  ["strategic-datacenters-flyr", "数据中心", "name"],
-  ["strategic-nuclear-flyr", "核电站", "name"],
-  ["mil-bases-flyr", "军事基地", "name"],
-  ["mil-nuclear-flyr", "军事核设施", "name"],
-  ["space-launch-flyr", "航天发射场", "name"],
-  ["oim-sub-pt", "变电站", "_feature", "name"],
-  ["oim-plant-pt", "电厂", "_feature", "name"],
-  ["oim-tel-dc", "通信数据中心", "_feature", "name"],
-  ["oim-water-pt", "供水设施", "_feature", "name"],
-  ["oim-petro-well", "油气井", "_feature", "name"],
-  ["ggip-op-pt", "OSM 查询点", "id", "name"],
-  ["ggip-op-fill", "OSM 查询面", "id", "name"],
+  ["ggip-aircraft-layer", "spatialLayerCivilAircraft", "icao24", "callsign"],
+  ["ggip-mil-ac-layer", "spatialLayerMilitaryAircraft", "hex", "callsign"],
+  ["ggip-ships-layer", "spatialLayerShipsMoving", "mmsi", "name"],
+  ["ggip-ships-layer-stopped", "spatialLayerShipsStopped", "mmsi", "name"],
+  ["ggip-sats-layer", "spatialLayerSatellites", "norad", "name"],
+  ["ggip-quakes-layer", "spatialLayerEarthquakes", "_c", "place"],
+  ["osint-volcanoes-flyr", "spatialLayerVolcanoes", "Volcano_Name"],
+  ["osint-cyber-flyr", "spatialLayerBotnetC2", "ip"],
+  ["osint-outages-flyr", "spatialLayerInternetOutages", "_c", "country"],
+  ["osint-gdelt-flyr", "spatialLayerNewsHotspots", "url", "name"],
+  ["ggip-acled-layer", "spatialLayerConflictEvents", "id", "event_type"],
+  ["ggip-reliefweb-layer", "spatialLayerHumanitarianEvents", "id", "title"],
+  ["ggip-who-layer", "spatialLayerDiseaseEvents", "id", "title"],
+  ["strategic-datacenters-flyr", "spatialLayerDataCenters", "name"],
+  ["strategic-nuclear-flyr", "spatialLayerNuclearPlants", "name"],
+  ["mil-bases-flyr", "spatialLayerMilitaryBases", "name"],
+  ["mil-nuclear-flyr", "spatialLayerMilitaryNuclear", "name"],
+  ["space-launch-flyr", "spatialLayerSpaceports", "name"],
+  ["oim-sub-pt", "spatialLayerSubstations", "_feature", "name"],
+  ["oim-plant-pt", "spatialLayerPowerPlants", "_feature", "name"],
+  ["oim-tel-dc", "spatialLayerTelecomDataCenters", "_feature", "name"],
+  ["oim-water-pt", "spatialLayerWaterFacilities", "_feature", "name"],
+  ["oim-petro-well", "spatialLayerOilGasWells", "_feature", "name"],
+  ["ggip-op-pt", "spatialLayerOsmPoints", "id", "name"],
+  ["ggip-op-fill", "spatialLayerOsmPolygons", "id", "name"],
 ];
 const HEAT_LAYERS = ["ggip-aircraft-layer", "ggip-mil-ac-layer", "ggip-ships-layer", "ggip-ships-layer-stopped"];
 const NEARBY_THRESHOLD_KM = 25;
 const NEARBY_PAIR_LIMIT = 12;
 
 /** 图层 id → 当前语言标签；查不到目录时回退 COUNT_LAYERS 里的中文字符串。 */
-function sourceLabel(lang: ReturnType<typeof useLanguage>, layerId: string, zhLabel: string): string {
+function sourceLabel(lang: ReturnType<typeof useLanguage>, layerId: string, key: string): string {
   const row = SPATIAL_QUERY_SOURCE_TEXT[layerId];
-  if (!row) return zhLabel;
-  return row[lang] || row["zh-CN"];
+  if (row) return row[lang] || row["zh-CN"];
+  return textOf(lang, P6A_MAP_POPUPS[key], "p6aMapPopups", key, key);
 }
 
 const toRad = (x: number) => (x * Math.PI) / 180;

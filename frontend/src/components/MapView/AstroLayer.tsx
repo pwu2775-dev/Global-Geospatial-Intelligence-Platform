@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
+import { useLanguageStore, currentLanguage } from "../../i18n/store";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
@@ -13,6 +14,13 @@ import { sunSubpoint, moonSubpoint } from "../../utils/astronomy";
 import { esc } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const SRC = "astro-subpoints-src";
 const SUN_LYR = "astro-sun-dot";
@@ -24,19 +32,22 @@ const ALL = [SUN_LYR, MOON_LYR, LABEL];
 function toFC(): GeoJSON.FeatureCollection {
   const s = sunSubpoint(new Date());
   const mo = moonSubpoint(new Date());
+  const sunName = tx("astroSun");
+  const moonName = tx("astroMoon");
   return {
     type: "FeatureCollection",
     features: [
       { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-        properties: { kind: "sun", name: "太阳", lat: s.lat, lon: s.lon } },
+        properties: { kind: "sun", name: sunName, lat: s.lat, lon: s.lon } },
       { type: "Feature", geometry: { type: "Point", coordinates: [mo.lon, mo.lat] },
-        properties: { kind: "moon", name: "月亮", lat: mo.lat, lon: mo.lon } },
+        properties: { kind: "moon", name: moonName, lat: mo.lat, lon: mo.lon } },
     ],
   };
 }
 
 export default function AstroLayer() {
   const map = useMap();
+  const language = useLanguageStore((s) => s.language);
   const on = useMapStore((s) => s.activeLayerIds.has("astro-subpoints"));
   const onRef = useRef(on); onRef.current = on;
 
@@ -83,6 +94,10 @@ export default function AstroLayer() {
 
   useReconcile(map, reconcile);
   useEffect(() => { reconcile(); }, [on, reconcile]);
+  useEffect(() => {
+    const src = map?.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
+    if (src && onRef.current) src.setData(toFC());
+  }, [map, language]);
 
   // 星下点每分钟西移 ~15°：60 秒刷新
   usePolling(() => {
@@ -97,9 +112,9 @@ export default function AstroLayer() {
       const p = f.properties as any;
       showSharedPopup(map, [Number(p.lon), Number(p.lat)] as [number, number],
         `<div class="ggip-popup-inner">
-          <div class="popup-title">${esc(p.name)}星下点</div>
-          <div class="row"><span class="label">位置</span><span class="val">${Number(p.lat).toFixed(2)}°, ${Number(p.lon).toFixed(2)}°</span></div>
-          <div style="font-size:9px;color:var(--text-faint);margin-top:4px;line-height:1.5">该天体此刻位于此点的正上方（天顶）· 本地历算</div>
+          <div class="popup-title">${esc(p.name)}${tx("astroSubpointSuffix")}</div>
+          <div class="row"><span class="label">${tx("astroRowPosition")}</span><span class="val">${Number(p.lat).toFixed(2)}°, ${Number(p.lon).toFixed(2)}°</span></div>
+          <div style="font-size:9px;color:var(--text-faint);margin-top:4px;line-height:1.5">${tx("astroNote")}</div>
         </div>`, "astro-subpoints", { offset: 10, maxWidth: "240px" });
     };
     for (const layer of PICK) map.on("click", layer, onClick);

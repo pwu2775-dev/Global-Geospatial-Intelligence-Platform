@@ -23,6 +23,14 @@ import { showSharedPopup } from "../../utils/sharedPopup";
 import type { ReconPin } from "../../utils/reconPins";
 import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 export const RECON_SRC = "osint-recon-src";
 export const RECON_DOT = "osint-recon-dot";
@@ -33,8 +41,8 @@ const ALL = [RECON_RING, RECON_DOT, RECON_LABEL];
 const KIND_COLOR: Record<ReconPin["kind"], string> = {
   ip: "#4dd0ff", whois: "#b48cff", host: "#37e0a0",
 };
-const KIND_ZH: Record<ReconPin["kind"], string> = {
-  ip: "IP 情报", whois: "WHOIS 注册地", host: "证书主机",
+const KIND_KEY: Record<ReconPin["kind"], string> = {
+  ip: "reconKindIp", whois: "reconKindWhois", host: "reconKindHost",
 };
 
 function toGeoJSON(pins: ReconPin[]): GeoJSON.FeatureCollection {
@@ -147,9 +155,9 @@ export default function ReconLayers() {
       showSharedPopup(map, coords, `
         <div class="ggip-popup-inner">
           <div class="popup-title">${esc(p.label)}</div>
-          <div class="row"><span class="label">类型</span><span class="val">${esc(KIND_ZH[p.kind] ?? p.kind)}</span></div>
+          <div class="row"><span class="label">${tx("reconRowType")}</span><span class="val">${esc(KIND_KEY[p.kind] ? tx(KIND_KEY[p.kind]) : p.kind)}</span></div>
           ${rows}
-          <div class="row"><span class="label">精度</span><span class="val">${esc(p.precision === "country" ? "国家级（估算）" : "城市级（估算）")}</span></div>
+          <div class="row"><span class="label">${tx("reconRowPrecision")}</span><span class="val">${esc(tx(p.precision === "country" ? "reconPrecisionCountry" : "reconPrecisionCity"))}</span></div>
         </div>
       `, "recon");
     };

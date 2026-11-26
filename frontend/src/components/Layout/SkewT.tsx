@@ -13,6 +13,8 @@
  */
 
 import { useMemo, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import { useElementWidth } from "../Analysis/urbanThermal/charts/ChartFrame";
 import { niceTicks } from "../../utils/urbanThermal/chartScales";
 import {
@@ -71,6 +73,7 @@ export default function SkewT({ surface, levels, fillHeight }: {
   levels: SkewTLevel[];
   fillHeight?: number;
 }) {
+  const t = useCatalog(P6A_LAYOUT, "p6aLayout");
   const [wrapRef, availW] = useElementWidth<HTMLDivElement>(NATURAL_PLOT_W + LEFT_W + BARB_W);
   const [hoverY, setHoverY] = useState<number | null>(null);
 
@@ -167,23 +170,23 @@ export default function SkewT({ surface, levels, fillHeight }: {
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px", fontSize: 9, color: "var(--text-3)", marginBottom: 6 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="var(--high)" strokeWidth={1.6} /></svg>温度
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="var(--high)" strokeWidth={1.6} /></svg>{t("skewLegendTemperature")}
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="var(--info)" strokeWidth={1.6} /></svg>露点
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="var(--info)" strokeWidth={1.6} /></svg>{t("skewLegendDewpoint")}
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#5ec87a" strokeWidth={1.6} /></svg>地面气块干绝热线
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#5ec87a" strokeWidth={1.6} /></svg>{t("skewLegendParcelDryAdiabat")}
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#c98a4a" strokeWidth={1.2} strokeDasharray="1,2" /></svg>干绝热线网格
+          <svg width="14" height="8" aria-hidden><line x1={0} y1={4} x2={14} y2={4} stroke="#c98a4a" strokeWidth={1.2} strokeDasharray="1,2" /></svg>{t("skewLegendDryAdiabatGrid")}
         </span>
-        <span>风羽：短划=5kt 长划=10kt 三角旗=50kt</span>
+        <span>{t("skewWindBarbLegend")}</span>
       </div>
       <div ref={wrapRef} style={{ position: "relative", overflowX: "auto", overflowY: "hidden", paddingBottom: 4 }}>
         <svg width={totalW} height={totalH} style={{ display: "block" }}
           onMouseMove={onMove} onMouseLeave={() => setHoverY(null)}
-          role="img" aria-label="模式探空图：温度与露点随高度变化的 Skew-T log-P 剖面">
+          role="img" aria-label={t("skewAria")}>
           <g transform={`translate(${LEFT_W},${TOP_PAD})`}>
             {/* 气压网格（对数刻度）+ 左侧标注 */}
             {GRID_PRESSURES.filter((p) => p >= geom.pTop && p <= geom.pBottom).map((p) => {
@@ -207,8 +210,10 @@ export default function SkewT({ surface, levels, fillHeight }: {
               <polyline key={theta} points={dryAdiabatPoints(theta, geom)}
                 fill="none" stroke="#c98a4a" strokeWidth={0.5} strokeDasharray="1,2" opacity={0.4} />
             ))}
-            {/* 从地面抬升的干绝热参考线（高亮）：经过地面实测点的那一条干绝热线，
-                延伸到图顶——只到干绝热阶段，不切换到湿绝热（不算 LCL），如实反映范围。 */}
+            {/*
+             * 从地面抬升的干绝热参考线（高亮）：经过地面实测点的那一条干绝热线，
+             * 延伸到图顶——只到干绝热阶段，不切换到湿绝热（不算 LCL），如实反映范围。
+             */}
             {parcelTheta != null && (
               <polyline points={dryAdiabatPoints(parcelTheta, geom)}
                 fill="none" stroke="#5ec87a" strokeWidth={1.4} opacity={0.85} />
@@ -286,8 +291,8 @@ export default function SkewT({ surface, levels, fillHeight }: {
               padding: "4px 7px", fontSize: 10, lineHeight: 1.5, color: "var(--text-1)",
               whiteSpace: "nowrap", boxShadow: "0 2px 10px rgba(0,0,0,0.4)", fontFamily: "var(--font-mono)",
             }}>
-              <div style={{ color: "var(--high)" }}>温度 {hv.temp_c != null ? hv.temp_c.toFixed(1) + "°C" : "—"}</div>
-              <div style={{ color: "var(--info)" }}>露点 {hv.dewpoint_c != null ? hv.dewpoint_c.toFixed(1) + "°C" : "—"}</div>
+              <div style={{ color: "var(--high)" }}>{t("skewTooltipTemperature", { v: hv.temp_c != null ? hv.temp_c.toFixed(1) + "°C" : "—" })}</div>
+              <div style={{ color: "var(--info)" }}>{t("skewTooltipDewpoint", { v: hv.dewpoint_c != null ? hv.dewpoint_c.toFixed(1) + "°C" : "—" })}</div>
             </div>
           </>
         )}

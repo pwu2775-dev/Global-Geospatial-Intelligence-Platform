@@ -1,3 +1,7 @@
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
+
 export type AgentFocus = {
   bbox?: [number, number, number, number];
   center?: [number, number];
@@ -17,6 +21,11 @@ export type AgentFocusLayers = {
 };
 
 const emptyCollection = (): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features: [] });
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 function isFiniteCoordinate(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -108,7 +117,7 @@ export function readFocusMessage(raw: string): AgentFocus | null | undefined {
 
 export function focusUnavailableMessage(available: boolean | null, message?: string): string | null {
   if (available !== false) return null;
-  return message || "聚焦通道不可用";
+  return message || tx("agentFocusUnavailable");
 }
 
 export function shouldAutoFollow(autoFollow: boolean, focus: Pick<AgentFocus, "bbox" | "center"> | null): boolean {

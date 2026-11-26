@@ -12,6 +12,9 @@ import apiClient from "../../api/client";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 /** 本地失败哨兵：渲染时换成当前语言的文案。 */
 const SIGNALS_FAILED = "__signals_failed__";
@@ -21,6 +24,11 @@ const POINTS = "ggip-traffic-signals-points";
 const OWNER = "traffic-signals";
 const MIN_ZOOM = 14;
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 function queryForBounds(bounds: maplibregl.LngLatBounds): string {
   const bbox = [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()]
@@ -108,8 +116,8 @@ export default function TrafficSignalsLayer() {
     const onClick = (event: maplibregl.MapLayerMouseEvent) => {
       showSharedPopup(map, event.lngLat, `
         <div class="ggip-popup-inner">
-          <div class="popup-title">红绿灯位置</div>
-          <div style="font-size:10px;line-height:1.55;opacity:.8">仅标注位置，非实时相位状态</div>
+          <div class="popup-title">${tx("signalsPopupTitle")}</div>
+          <div style="font-size:10px;line-height:1.55;opacity:.8">${tx("signalsPopupNote")}</div>
         </div>`, OWNER, { offset: 8, maxWidth: "220px" });
     };
     map.on("click", POINTS, onClick);

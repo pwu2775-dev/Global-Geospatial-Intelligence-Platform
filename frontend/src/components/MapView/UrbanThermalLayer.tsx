@@ -17,6 +17,8 @@ import {
   areaOutlineFeatures, circlePolygon, computeColorRange, draftFeatures, emptyFC, rectRing, gridToFeatureCollection, selectedCellFeatures,
   transectFeatures, updraftFeatures, updraftRange, windArrowFeatures,
 } from "../../utils/urbanThermal/mapGeometry";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 
 const S_GRID = "ggip-uth-grid";
 const S_UP = "ggip-uth-updraft";
@@ -51,6 +53,7 @@ const setData = (map: maplibregl.Map, id: string, fc: FC) => {
 };
 
 export default function UrbanThermalLayer() {
+  const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
   const map = useMap();
   const inputs = useUrbanThermalStore((s) => s.inputs);
   const result = useUrbanThermalStore((s) => s.result);
@@ -344,26 +347,26 @@ export default function UrbanThermalLayer() {
   return (
     <div
       role="region"
-      aria-label="城市热环境分析状态"
+      aria-label={tx("urbanThermalStatusAria")}
       style={{
         position: "absolute", top: 44, left: "50%", transform: "translateX(-50%)", zIndex: 31,
         display: "flex", alignItems: "center", gap: 8, padding: "5px 10px",
         background: "var(--bg-1)", border: "1px solid var(--border)", fontSize: 11, color: "var(--text-2)",
       }}
     >
-      <span style={{ color: "var(--text-1)", fontWeight: 700 }}>城市热环境分析</span>
-      <span style={{ fontFamily: "var(--font-mono)" }}>{status === "loading" ? "加载中…" : `${String(hour).padStart(2, "0")}:00`}</span>
+      <span style={{ color: "var(--text-1)", fontWeight: 700 }}>{tx("urbanThermalTitle")}</span>
+      <span style={{ fontFamily: "var(--font-mono)" }}>{status === "loading" ? tx("urbanThermalLoading") : `${String(hour).padStart(2, "0")}:00`}</span>
       {result && (
         <button style={chipBtn} onClick={() => useUrbanThermalStore.getState().setDashboardOpen(!dashboardOpen)}>
-          {dashboardOpen ? "收起看板" : "打开看板"}
+          {dashboardOpen ? tx("urbanThermalCollapseBoard") : tx("urbanThermalOpenBoard")}
         </button>
       )}
       <button
         style={{ ...chipBtn, borderColor: "var(--accent)", color: "var(--accent-hi)" }}
-        title="清除格网与结果，取消进行中的加载并退出分析"
+        title={tx("urbanThermalClearHint")}
         onClick={() => useUrbanThermalStore.getState().clear()}
       >
-        退出分析
+        {tx("urbanThermalExit")}
       </button>
     </div>
   );

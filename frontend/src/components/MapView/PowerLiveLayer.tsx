@@ -16,6 +16,12 @@ import { useReconcile } from "../../hooks/useReconcile";
 import apiClient from "../../api/client";
 import { esc } from "../../utils/html";
 import { setPaintIfChanged } from "../../utils/mapSourceSync";
+import { currentLanguage } from "../../i18n/store";
+import { fill, textOf } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+
+const tr = (id: string, values?: Record<string, string | number>): string =>
+  fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
 
 const SRC = "ggip-power-live-src";
 const HALO = "ggip-power-live-halo";
@@ -23,7 +29,7 @@ const POINT = "ggip-power-live-point";
 export const POWER_LIVE_PICK_LAYERS = [HALO, POINT];
 export const POWER_LIVE_LAYER_ID = "energy-live-power";
 
-const UK_POINT = { id: "UK", name: "英国（全国口径）", lon: -1.898, lat: 52.489 };
+const UK_POINT = { id: "UK", name: "powerUkMarker", lon: -1.898, lat: 52.489 };
 
 type PowerMarker = { id: string; name: string; lon: number; lat: number; kind: "us" | "uk" };
 
@@ -126,12 +132,13 @@ export default function PowerLiveLayer() {
       if (!props) return;
       const kind = props.kind as "us" | "uk";
       const id = String(props.id);
-      const name = String(props.name);
+      const rawName = String(props.name);
+      const name = kind === "uk" ? tr(rawName) : rawName;
       const lon = Number(props.lon), lat = Number(props.lat);
       setSelected(kind === "uk" ? "UK" : `US:${id}`);
       const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "280px" })
         .setLngLat([lon, lat])
-        .setHTML(`<small>正在加载 ${esc(name)} 实时数据…</small>`)
+        .setHTML(`<small>${tr("powerLoading", { name: esc(name) })}</small>`)
         .addTo(map);
       if (kind === "uk") {
         apiClient.get("/power/uk").then((r) => {
@@ -140,12 +147,14 @@ export default function PowerLiveLayer() {
           const top = [...(data?.generation ?? [])].sort((a: { perc: number }, b: { perc: number }) => b.perc - a.perc)[0];
           popup.setHTML(
             data?.enabled
-              ? `<strong>${esc(name)}</strong><br/><small>碳强度 ${esc(String(data.intensity?.actual ?? "—"))} gCO₂/kWh`
-                + (data.intensity?.index ? `（${esc(String(data.intensity.index))}）` : "")
-                + (top ? `<br/>主力电源：${esc(String(top.fuel))} ${esc(String(top.perc))}%` : "") + "</small>"
-              : `<small>${esc(String(data?.note ?? "数据不可用"))}</small>`,
+              ? `<strong>${esc(name)}</strong><br/><small>${tr("powerCarbonIntensity", {
+                v: esc(String(data.intensity?.actual ?? "—")),
+                index: data.intensity?.index ? tr("powerIndexSuffix", { v: esc(String(data.intensity.index)) }) : "",
+              })}`
+                + (top ? `<br/>${tr("powerTopFuel", { fuel: esc(String(top.fuel)), pct: esc(String(top.perc)) })}` : "") + "</small>"
+              : `<small>${esc(String(data?.note ?? tr("powerDataUnavailable")))}</small>`,
           );
-        }).catch(() => popup.setHTML("<small>请求失败，请稍后重试。</small>"));
+        }).catch(() => popup.setHTML(`<small>${tr("powerRequestFailed")}</small>`));
       } else {
         apiClient.get("/power/us", { params: { ba: id } }).then((r) => {
           const data = r.data;
@@ -153,11 +162,13 @@ export default function PowerLiveLayer() {
           const top = [...(data?.generation ?? [])].sort((a: { value: number }, b: { value: number }) => b.value - a.value)[0];
           popup.setHTML(
             data?.enabled
-              ? `<strong>${esc(name)}</strong><br/><small>负荷 ${data.demand ? esc(String(Math.round(data.demand.value))) + " MWh" : "—"}`
-                + (top ? `<br/>主力电源：${esc(String(top.name))} ${esc(String(Math.round(top.value)))} MWh` : "") + "</small>"
-              : `<small>${esc(String(data?.note ?? "数据不可用"))}</small>`,
+              ? `<strong>${esc(name)}</strong><br/><small>${tr("powerDemand", {
+                v: data.demand ? esc(String(Math.round(data.demand.value))) + " MWh" : "—",
+              })}`
+                + (top ? `<br/>${tr("powerTopName", { name: esc(String(top.name)), value: esc(String(Math.round(top.value))) })}` : "") + "</small>"
+              : `<small>${esc(String(data?.note ?? tr("powerDataUnavailable")))}</small>`,
           );
-        }).catch(() => popup.setHTML("<small>请求失败，请稍后重试。</small>"));
+        }).catch(() => popup.setHTML(`<small>${tr("powerRequestFailed")}</small>`));
       }
     };
     map.on("click", POINT, onClick);

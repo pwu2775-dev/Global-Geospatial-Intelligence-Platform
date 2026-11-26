@@ -14,6 +14,14 @@ import { esc, row, safeUrl } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -33,7 +41,7 @@ const POPUP_OWNER = "conflict-zones";
 
 const SEV_COLOR: any = ["match", ["get", "severity"],
   "war", "#e23b3b", "high", "#e0902e", "elevated", "#e0c92e", "#9aa0a8"];
-const SEV_ZH: Record<string, string> = { war: "交战", high: "高烈度", elevated: "紧张局势" };
+const SEV_KEY: Record<string, string> = { war: "conflictSevWar", high: "conflictSevHigh", elevated: "conflictSevElevated" };
 
 export default function ConflictLayer() {
   const map = useMap();
@@ -123,13 +131,13 @@ export default function ConflictLayer() {
       if (ms.measureMode !== "off" || ms.queryMode !== "off") return;
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
-      const sev = SEV_ZH[p.severity] || p.severity || "—";
+      const sev = SEV_KEY[p.severity] ? tx(SEV_KEY[p.severity]) : p.severity || "—";
       showSharedPopup(map, e.lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(p.name)}</div>` +
-          row("烈度", sev) +
+          row(tx("conflictRowSeverity"), sev) +
           `<div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.desc, "")}</div>` +
-          `<div style="font-size:9px;color:#e0902e;border:1px solid #e0902e;padding:2px 5px;margin:4px 0;display:inline-block">数据性质：静态/半静态 · 资料截至 ${esc(p.as_of)}</div>` +
-          (p.source_url ? `<div style="font-size:9px;margin-top:4px"><a href="${safeUrl(p.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-hi)">参考来源 ↗</a></div>` : "") +
+          `<div style="font-size:9px;color:#e0902e;border:1px solid #e0902e;padding:2px 5px;margin:4px 0;display:inline-block">${tx("conflictDataNote", { asOf: esc(p.as_of) })}</div>` +
+          (p.source_url ? `<div style="font-size:9px;margin-top:4px"><a href="${safeUrl(p.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-hi)">${tx("conflictSourceLink")}</a></div>` : "") +
           `</div>`,
         POPUP_OWNER, { offset: 10, maxWidth: "280px" });
     };

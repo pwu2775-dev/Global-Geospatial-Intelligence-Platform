@@ -8,20 +8,22 @@
 
 import { useState } from "react";
 import { DEFAULT_GRID_STYLES, useMapStore, type GridKey } from "../../store/mapStore";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
 
 const GEO_SPACINGS: { v: "auto" | number; label: string }[] = [
-  { v: "auto", label: "自动" },
+  { v: "auto", label: "gridAuto" },
   { v: 30, label: "30°" }, { v: 20, label: "20°" }, { v: 10, label: "10°" },
   { v: 5, label: "5°" }, { v: 2, label: "2°" }, { v: 1, label: "1°" },
   { v: 0.5, label: "0.5°" }, { v: 0.25, label: "0.25°" }, { v: 0.1, label: "0.1°" }, { v: 0.05, label: "0.05°" },
 ];
 const LABEL_FORMATS: { v: "dm" | "dec" | "dms"; label: string }[] = [
-  { v: "dm", label: "度分 5°30′" }, { v: "dec", label: "十进制 5.5°" }, { v: "dms", label: "度分秒 5°30′00″" },
+  { v: "dm", label: "gridFormatDm" }, { v: "dec", label: "gridFormatDec" }, { v: "dms", label: "gridFormatDms" },
 ];
 const MGRS_LEVELS: { v: "auto" | 100000 | 10000 | 1000; label: string }[] = [
-  { v: "auto", label: "自动" }, { v: 100000, label: "100 km" }, { v: 10000, label: "10 km" }, { v: 1000, label: "1 km" },
+  { v: "auto", label: "gridAuto" }, { v: 100000, label: "100 km" }, { v: 10000, label: "10 km" }, { v: 1000, label: "1 km" },
 ];
-const GRID_TITLES: Record<GridKey, string> = { geo: "经纬网", utm: "GZD 分区", mgrs: "MGRS 方格" };
+const GRID_TITLES: Record<GridKey, string> = { geo: "gridTitleGeo", utm: "gridTitleUtm", mgrs: "gridTitleMgrs" };
 
 const sel = "var(--text-1)";
 const inputCls = {
@@ -30,9 +32,10 @@ const inputCls = {
 } as const;
 
 function ColorInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
   return (
     <input type="color" value={value} onChange={(e) => onChange(e.target.value)}
-      title="点击选色" style={{
+      title={tx("gridColorInputTitle")} style={{
         width: 22, height: 16, padding: 0, border: "1px solid var(--border-2)",
         background: "transparent", cursor: "pointer", borderRadius: 2,
       }} />
@@ -43,9 +46,10 @@ function Slider({ label, value, min, max, step, fmt, onChange }: {
   label: string; value: number; min: number; max: number; step: number;
   fmt?: (v: number) => string; onChange: (v: number) => void;
 }) {
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--text-2)" }}>
-      <span style={{ width: 34, flexShrink: 0 }}>{label}</span>
+      <span style={{ width: 34, flexShrink: 0 }}>{tx(label)}</span>
       <input type="range" min={min} max={max} step={step} value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         style={{ flex: 1, height: 10, accentColor: "var(--accent)", cursor: "pointer" }} />
@@ -63,6 +67,7 @@ function Row({ children }: { children: React.ReactNode }) {
 function GridSection({ gridKey }: { gridKey: GridKey }) {
   const cfg = useMapStore((s) => s.gridStyles[gridKey]);
   const set = useMapStore((s) => s.setGridStyle);
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
   const [open, setOpen] = useState(false);
   const isDefault = JSON.stringify(cfg) === JSON.stringify(DEFAULT_GRID_STYLES[gridKey]);
 
@@ -72,58 +77,58 @@ function GridSection({ gridKey }: { gridKey: GridKey }) {
         <button onClick={() => setOpen((o) => !o)} style={{
           border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer",
           fontSize: 9, padding: 0, width: 12, transform: open ? "none" : "rotate(-90deg)", transition: "transform 0.1s",
-        }} aria-expanded={open} aria-label={`展开${GRID_TITLES[gridKey]}调节`}>▼</button>
-        <span style={{ fontSize: 10, color: "var(--text-1)", fontWeight: 700, flex: 1 }}>{GRID_TITLES[gridKey]}</span>
-        {!isDefault && <span title="已自定义（与默认不同）" style={{ fontSize: 8, color: "var(--accent-hi)", border: "1px solid var(--accent)", padding: "0 3px" }}>已调</span>}
+        }} aria-expanded={open} aria-label={tx("gridAriaExpand", { name: tx(GRID_TITLES[gridKey]) })}>▼</button>
+        <span style={{ fontSize: 10, color: "var(--text-1)", fontWeight: 700, flex: 1 }}>{tx(GRID_TITLES[gridKey])}</span>
+        {!isDefault && <span title={tx("gridCustomized")} style={{ fontSize: 8, color: "var(--accent-hi)", border: "1px solid var(--accent)", padding: "0 3px" }}>{tx("gridAdjusted")}</span>}
         {!isDefault && (
-          <button onClick={() => set(gridKey, DEFAULT_GRID_STYLES[gridKey])} title="恢复该网格默认"
-            style={{ fontSize: 9, border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", padding: "0 4px" }}>重置</button>
+          <button onClick={() => set(gridKey, DEFAULT_GRID_STYLES[gridKey])} title={tx("gridRestoreOne")}
+            style={{ fontSize: 9, border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", padding: "0 4px" }}>{tx("gridResetOneShort")}</button>
         )}
       </div>
       {open && (
         <div style={{ padding: "4px 8px 6px", display: "flex", flexDirection: "column", gap: 4, borderTop: "1px solid var(--border-2)" }}>
           <Row>
-            <span style={{ width: 34 }}>线色</span>
+            <span style={{ width: 34 }}>{tx("gridLabelLineColor")}</span>
             <ColorInput value={cfg.lineColor} onChange={(v) => set(gridKey, { lineColor: v })} />
-            <span style={{ width: 34, marginLeft: 8 }}>标注</span>
+            <span style={{ width: 34, marginLeft: 8 }}>{tx("gridLabelLabel")}</span>
             <input type="checkbox" checked={cfg.labelVisible}
               onChange={(e) => set(gridKey, { labelVisible: e.target.checked })} style={{ accentColor: "var(--accent)", cursor: "pointer" }} />
             <ColorInput value={cfg.labelColor} onChange={(v) => set(gridKey, { labelColor: v })} />
           </Row>
-          <Slider label="线宽" value={cfg.lineWidth} min={0.3} max={3} step={0.05}
+          <Slider label="gridLabelLineWidth" value={cfg.lineWidth} min={0.3} max={3} step={0.05}
             fmt={(v) => v.toFixed(2)} onChange={(v) => set(gridKey, { lineWidth: v })} />
-          <Slider label="线透明" value={cfg.lineOpacity} min={0.1} max={1} step={0.05}
+          <Slider label="gridLabelLineOpacity" value={cfg.lineOpacity} min={0.1} max={1} step={0.05}
             fmt={(v) => v.toFixed(2)} onChange={(v) => set(gridKey, { lineOpacity: v })} />
           {cfg.labelVisible && <>
-            <Slider label="字号" value={cfg.labelSize} min={8} max={16} step={1}
+            <Slider label="gridLabelFontSize" value={cfg.labelSize} min={8} max={16} step={1}
               onChange={(v) => set(gridKey, { labelSize: v })} />
-            <Slider label="标透明" value={cfg.labelOpacity} min={0.2} max={1} step={0.05}
+            <Slider label="gridLabelLabelOpacity" value={cfg.labelOpacity} min={0.2} max={1} step={0.05}
               fmt={(v) => v.toFixed(2)} onChange={(v) => set(gridKey, { labelOpacity: v })} />
           </>}
           {gridKey === "geo" && (
             <>
               <Row>
-                <span style={{ width: 34 }}>间距</span>
+                <span style={{ width: 34 }}>{tx("gridLabelSpacing")}</span>
                 <select value={String(cfg.geoSpacing)} style={inputCls}
                   onChange={(e) => set(gridKey, { geoSpacing: e.target.value === "auto" ? "auto" : Number(e.target.value) })}>
-                  {GEO_SPACINGS.map((o) => <option key={String(o.v)} value={String(o.v)}>{o.label}</option>)}
+                  {GEO_SPACINGS.map((o) => <option key={String(o.v)} value={String(o.v)}>{tx(o.label)}</option>)}
                 </select>
               </Row>
               <Row>
-                <span style={{ width: 34 }}>格式</span>
+                <span style={{ width: 34 }}>{tx("gridLabelFormat")}</span>
                 <select value={cfg.geoLabelFormat} style={inputCls}
                   onChange={(e) => set(gridKey, { geoLabelFormat: e.target.value as "dm" | "dec" | "dms" })}>
-                  {LABEL_FORMATS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+                  {LABEL_FORMATS.map((o) => <option key={o.v} value={o.v}>{tx(o.label)}</option>)}
                 </select>
               </Row>
             </>
           )}
           {gridKey === "mgrs" && (
             <Row>
-              <span style={{ width: 34 }}>级别</span>
+              <span style={{ width: 34 }}>{tx("gridLabelLevel")}</span>
               <select value={String(cfg.mgrsLevel)} style={inputCls}
                 onChange={(e) => set(gridKey, { mgrsLevel: e.target.value === "auto" ? "auto" : Number(e.target.value) as 100000 | 10000 | 1000 })}>
-                {MGRS_LEVELS.map((o) => <option key={String(o.v)} value={String(o.v)}>{o.label}</option>)}
+                {MGRS_LEVELS.map((o) => <option key={String(o.v)} value={String(o.v)}>{tx(o.label)}</option>)}
               </select>
             </Row>
           )}
@@ -136,15 +141,16 @@ function GridSection({ gridKey }: { gridKey: GridKey }) {
 export default function GridStylePanel() {
   const activeIds = useMapStore((s) => s.activeLayerIds);
   const reset = useMapStore((s) => s.resetGridStyles);
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
   const anyOn = activeIds.has("grid-geo") || activeIds.has("grid-utm") || activeIds.has("grid-mgrs");
   if (!anyOn) return null;
   return (
     <div style={{ gridColumn: "1 / -1", padding: "4px 0 6px", display: "flex", flexDirection: "column", gap: 4 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span className="section-label" style={{ marginBottom: 0 }}>网格调节</span>
-        <button onClick={reset} title="三种网格全部恢复默认样式"
+        <span className="section-label" style={{ marginBottom: 0 }}>{tx("gridTitleSection")}</span>
+        <button onClick={reset} title={tx("gridResetAllTitle")}
           style={{ fontSize: 9, border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", padding: "0 5px" }}>
-          全部默认
+          {tx("gridResetAll")}
         </button>
       </div>
       {(["geo", "utm", "mgrs"] as GridKey[]).map((k) => <GridSection key={k} gridKey={k} />)}

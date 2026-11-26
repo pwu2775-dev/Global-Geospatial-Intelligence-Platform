@@ -18,10 +18,18 @@ import { buildCloudWireframe, type CloudWireframe } from "../../utils/nuclearSim
 import {
   bindAttr, compileGlobeProgram, hexToRGB01, lngLatToMercXY, setProjectionUniforms,
 } from "../../utils/globeProjection";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_SMALL } from "../../i18n/catalogs/p6aMapSmall";
 
 const LAYER = "ggip-asteroid-3d";
 const LABEL_SRC = "ggip-asteroid-cloud-label";
 const LABEL_LAYER = "ggip-asteroid-cloud-label";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_SMALL[id], "p6aMapSmall", id);
+  return v ? fill(s, v) : s;
+};
 
 const LINE_VS = `
 in vec2 a_pos; in float a_elev; in vec3 a_color; in float a_alpha;
@@ -218,7 +226,7 @@ export default function AsteroidCloud3DLayer() {
           features: [{
             type: "Feature",
             geometry: { type: "Point", coordinates: [result.meta.impact_point.lon, result.meta.impact_point.lat] },
-            properties: { label: `↑ 尘柱顶 · 估算 ${formatCloudHeight(result.summary.cloud.cloud_top_m)}` },
+            properties: { label: tx("asteroidCloudTopLabel", { height: formatCloudHeight(result.summary.cloud.cloud_top_m) }) },
           }],
         } });
         map.addLayer({
@@ -249,7 +257,7 @@ export default function AsteroidCloud3DLayer() {
       features: [{
         type: "Feature",
         geometry: { type: "Point", coordinates: [result.meta.impact_point.lon, result.meta.impact_point.lat] },
-        properties: { label: `↑ 尘柱顶 · 估算 ${formatCloudHeight(result.summary.cloud.cloud_top_m)}` },
+        properties: { label: tx("asteroidCloudTopLabel", { height: formatCloudHeight(result.summary.cloud.cloud_top_m) }) },
       }],
     });
   }, [map, result, reconcile]);

@@ -48,7 +48,7 @@ function QueryStatus({ query }: { query: ReturnType<typeof useGallery> }) {
   const t = useCatalog(ONLINE_PHOTOS_UI, "onlinePhotos");
   if (query.loading) return <p className="online-photo-status">{t("loadingOnlinePhotos")}</p>;
   if (query.error) return <div className="online-photo-status is-error">{t("onlinePhotosUnavailable")} <button onClick={query.refresh} aria-label={t("retryOnlinePhotos")}>{t("retry")}</button></div>;
-  if (query.data?.group === "nearby" && !query.data.photos.length && query.data.warnings.some(w => w in PHOTO_WARNING_KEY || w === "附近照片暂不可用")) return <div className="online-photo-status is-error">{t("nearbyUnavailable")}<button onClick={query.refresh} aria-label={t("retryOnlinePhotos")}>{t("retry")}</button></div>;
+  if (query.data?.group === "nearby" && !query.data.photos.length && query.data.warnings.some(w => w in PHOTO_WARNING_KEY)) return <div className="online-photo-status is-error">{t("nearbyUnavailable")}<button onClick={query.refresh} aria-label={t("retryOnlinePhotos")}>{t("retry")}</button></div>;
   if (query.data && !query.data.photos.length) return <p className="online-photo-status">{t("noPhotosInScope")}</p>;
   return null;
 }

@@ -3,6 +3,8 @@
 import { useHypsoStore } from "../../store/hypsoStore";
 import { SCHEMES, legendStops } from "../../utils/hypsometric";
 import { demSourceSpec } from "../../utils/demSource";
+import { useCatalog } from "../../i18n/catalog";
+import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
 
 const chip = (on: boolean): React.CSSProperties => ({
   border: `1px solid ${on ? "var(--live)" : "var(--border)"}`, background: on ? "rgba(68,255,136,0.14)" : "transparent",
@@ -11,6 +13,7 @@ const chip = (on: boolean): React.CSSProperties => ({
 
 export default function HypsometricPanel() {
   const s = useHypsoStore();
+  const tx = useCatalog(P6A_MAP_POPUPS, "p6aMapPopups");
   const scheme = SCHEMES.find((x) => x.id === s.scheme)!;
   const stops = legendStops(s.scheme, s.ocean);
   const lo = stops[0].elevation, hi = stops[stops.length - 1].elevation;
@@ -27,32 +30,32 @@ export default function HypsometricPanel() {
 
       <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 10, color: "var(--text-2)", marginTop: 6 }}>
         <input type="checkbox" checked={s.ocean} onChange={(e) => s.setOcean(e.target.checked)} />
-        给海底地形上色（默认只染陆地，保留底图的海洋）
+        {tx("hypsoOceanLabel")}
       </label>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-        <span style={{ fontSize: 9, color: "var(--text-3)", width: 28 }}>透明</span>
+        <span style={{ fontSize: 9, color: "var(--text-3)", width: 28 }}>{tx("hypsoOpacity")}</span>
         <input type="range" min={0.2} max={1} step={0.05} value={s.opacity} onChange={(e) => s.setOpacity(Number(e.target.value))}
           style={{ flex: 1, accentColor: "var(--live)", height: 3 }} />
         <span style={{ fontSize: 9, width: 26, textAlign: "right", fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>{Math.round(s.opacity * 100)}%</span>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 9, color: "var(--text-3)" }}>高程源</span>
-        <button style={chip(s.demMode === "auto")} aria-pressed={s.demMode === "auto"} title="视野内有 Mapterhorn 高精度覆盖（日本/欧洲/美国部分地区，缩放 ≥ 11）就自动换用，否则 AWS" onClick={() => s.setDemMode("auto")}>自动</button>
-        <button style={chip(s.demMode === "aws")} aria-pressed={s.demMode === "aws"} onClick={() => s.setDemMode("aws")}>仅 AWS</button>
-        <span style={{ fontSize: 9, color: "var(--text-2)" }} data-testid="hypso-dem-active">当前：{demSourceSpec(s.activeDem).label}</span>
+        <span style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("hypsoDemSource")}</span>
+        <button style={chip(s.demMode === "auto")} aria-pressed={s.demMode === "auto"} title={tx("hypsoDemAutoTip")} onClick={() => s.setDemMode("auto")}>{tx("hypsoDemAuto")}</button>
+        <button style={chip(s.demMode === "aws")} aria-pressed={s.demMode === "aws"} onClick={() => s.setDemMode("aws")}>{tx("hypsoDemAws")}</button>
+        <span style={{ fontSize: 9, color: "var(--text-2)" }} data-testid="hypso-dem-active">{tx("hypsoDemActive", { label: demSourceSpec(s.activeDem).label })}</span>
       </div>
 
-      <div style={{ height: 8, marginTop: 8, background: `linear-gradient(90deg, ${grad})`, border: "1px solid var(--border)" }} aria-label="海拔色带" />
+      <div style={{ height: 8, marginTop: 8, background: `linear-gradient(90deg, ${grad})`, border: "1px solid var(--border)" }} aria-label={tx("hypsoLegendAria")} />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, fontFamily: "var(--font-mono)", color: "var(--text-3)" }}>
         <span>{lo} m</span><span>{Math.round((lo + hi) / 2)} m</span><span>{hi} m</span>
       </div>
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>
-        与「地表覆盖 / NDVI / 卫星真彩 / 静止卫星云图」互斥：开启时会自动关闭它们，避免整幅着色互相遮盖。
-        与「地形阴影 / 三维地形 / 等高线」互补，可同时开启（色带表达高低，阴影表达起伏）。
-        高程默认来自 AWS Terrain Tiles（Mapzen Terrarium，约 30 m，海底较粗）；「自动」在有覆盖处换用 Mapterhorn（© Mapterhorn，免费公共瓦片、无公开 SLA，中国境内与 AWS 同为约 30 m 无提升）。
+        {tx("hypsoExclusive1")}
+        {tx("hypsoExclusive2")}
+        {tx("hypsoSourceNote")}
       </div>
     </div>
   );

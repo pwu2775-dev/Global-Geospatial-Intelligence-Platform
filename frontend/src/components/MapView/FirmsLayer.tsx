@@ -17,6 +17,14 @@ import { useReconcile } from "../../hooks/useReconcile";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
 import { usePolling } from "../../hooks/usePolling";
 import { styleReady } from "../../utils/styleReady";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+
+const tx = (id: string, v?: Record<string, string | number>) => {
+  const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
+  return v ? fill(s, v) : s;
+};
 
 export const FIRMS_SRC = "ggip-firms";
 export const FIRMS_LYR = "ggip-firms-lyr";
@@ -101,11 +109,11 @@ export default function FirmsLayer() {
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">FIRMS 活动火点</div>
-            ${row("亮温", p.bright != null ? `${Number(p.bright).toFixed(0)} K` : null)}
-            ${row("采集", p.acq_date ? `${p.acq_date} ${String(p.acq_time ?? "").padStart(4, "0").replace(/(\d{2})(\d{2})/, "$1:$2")} UTC` : null)}
-            ${row("置信度", p.confidence)}
-            ${row("昼夜", p.daynight === "D" ? "昼" : p.daynight === "N" ? "夜" : null)}
+            <div class="popup-title">${tx("firmsTitle")}</div>
+            ${row(tx("firmsRowBright"), p.bright != null ? `${Number(p.bright).toFixed(0)} K` : null)}
+            ${row(tx("firmsRowAcq"), p.acq_date ? `${p.acq_date} ${String(p.acq_time ?? "").padStart(4, "0").replace(/(\d{2})(\d{2})/, "$1:$2")} UTC` : null)}
+            ${row(tx("firmsRowConfidence"), p.confidence)}
+            ${row(tx("firmsRowDayNight"), p.daynight === "D" ? tx("firmsDay") : p.daynight === "N" ? tx("firmsNight") : null)}
           </div>`,
         OWNER, { offset: 10, maxWidth: "240px" });
     };
