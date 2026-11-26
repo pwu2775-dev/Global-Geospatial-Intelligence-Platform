@@ -125,6 +125,7 @@ const zhCN = {
     themeFollowOn: "已开启跟随：系统在亮色 / 暗色之间切换时，界面会自动同步。",
     themeFollowOff: "地图底图仍由「底图」单独选择，不随主题变化。",
     fontNote: "所选字体只作用于界面文字；数值读数仍用等宽字体，地图与 Cesium 标签用统一的中文字体栈。",
+    sentenceSeparator: "。",
     zoomHint: "缩放整个平台界面（{{min}}%–{{max}}%）。高分屏上嫌字小可以调到 110%–120%。",
     section3d: "三维视效（三维地球）",
     atmosphere: "大气辉光",

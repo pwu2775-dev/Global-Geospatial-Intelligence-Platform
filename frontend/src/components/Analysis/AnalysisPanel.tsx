@@ -4,7 +4,7 @@
  * 这里只是控制它们的参数并把计算结果如实、完整地念出来。
  */
 
-import { formatDecimal, formatNumber, useLanguage } from "../../i18n";
+import { formatDateTime, formatDecimal, formatNumber, useLanguage, type Language } from "../../i18n";
 import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { ANALYSIS_PANEL_TEXT } from "../../i18n/catalogs/analysisPanelUi";
 import { useState } from "react";
@@ -98,6 +98,7 @@ function geometryBounds(geometry: GeoJSON.Geometry): [[number, number], [number,
 
 function Sentinel2Section() {
   const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
+  const language = useLanguage();
   const map = useMap();
   const scenes = useSentinel2Store((s) => s.scenes);
   const setScenes = useSentinel2Store((s) => s.setScenes);
@@ -137,14 +138,14 @@ function Sentinel2Section() {
     <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}><Satellite size={12} strokeWidth={1.8} />{tx("postDisasterSentinel2Scene")}</div>
     <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>{tx("searchByAcquisition")}</div>
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}><label style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("start")}<input aria-label={tx("sentinel2StartDate")} type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label><label style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("end")}<input aria-label={tx("sentinel2EndDate")} type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%", marginTop: 2 }} /></label></div>
-    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginTop: 7 }}><span>{tx("maximumCloudCover")}</span><span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{maxCloud}%</span></div>
+    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginTop: 7 }}><span>{tx("maximumCloudCover")}</span><span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{formatNumber(maxCloud, language)}%</span></div>
     <input aria-label={tx("sentinel2MaximumCloudCover")} type="range" min={0} max={100} step={5} value={maxCloud} onChange={(e) => setMaxCloud(Number(e.target.value))} style={{ width: "100%", accentColor: "var(--accent-hi)" }} />
     <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? tx("searchingSceneCatalog") : tx("searchViewportScenes")}</button>
     {error && <Hint text={tx(error)} />}
     {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("noSearchYet")}</div>}
-    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {scenes.length} {" " + tx("messageViewClickTheCardToSelect")}</div>}
-    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => choose(scene)}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={tx("thumbnail", { v1: String(scene.id) })} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>{tx("noThumbnail")}</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "var(--info)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>{tx("cloudCover") + " "} {scene.cloud_cover == null ? tx("unknown") : `${scene.cloud_cover.toFixed(1)}%`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={(e) => { e.stopPropagation(); const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>{tx("location")}</button></div>)}</div>}
-    {(before || after) && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 5 }}>{tx("prePostDisasterThumbnailComparison")}</div><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>{([["preEvent", before], ["postEvent", after]] as const).map(([label, scene]) => <div key={label} style={{ border: "1px solid var(--border-2)", padding: 5, minWidth: 0 }}><div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx(label)}</div>{scene ? <><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 9, margin: "3px 0" }}>{new Date(scene.captured_at).toLocaleDateString()} {" " + tx("cloudCoverage") + " "} {scene.cloud_cover == null ? tx("unknown") : `${scene.cloud_cover.toFixed(1)}%`}</div>{scene.thumbnail_url && <img src={safeUrl(scene.thumbnail_url)} alt={tx("sceneThumbnail", { v1: tx(label) })} style={{ width: "100%", height: 70, objectFit: "cover" }} />}</> : <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>{tx("selectSceneCard")}</div>}</div>)}</div></div>}
+    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("sceneHits", { n: formatNumber(scenes.length, language) })}</div>}
+    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => choose(scene)}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={tx("thumbnail", { v1: String(scene.id) })} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>{tx("noThumbnail")}</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{formatDateTime(scene.captured_at, language)}</div><div style={{ color: "var(--info)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>{tx("cloudCover")} {scene.cloud_cover == null ? tx("unknown") : `${formatDecimal(scene.cloud_cover, language, 1)}%`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={(e) => { e.stopPropagation(); const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>{tx("location")}</button></div>)}</div>}
+    {(before || after) && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 5 }}>{tx("prePostDisasterThumbnailComparison")}</div><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>{([["preEvent", before], ["postEvent", after]] as const).map(([label, scene]) => <div key={label} style={{ border: "1px solid var(--border-2)", padding: 5, minWidth: 0 }}><div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx(label)}</div>{scene ? <><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 9, margin: "3px 0" }}>{formatDateTime(scene.captured_at, language, { year: "numeric", month: "2-digit", day: "2-digit" })} {" " + tx("cloudCoverage")} {scene.cloud_cover == null ? tx("unknown") : `${formatDecimal(scene.cloud_cover, language, 1)}%`}</div>{scene.thumbnail_url && <img src={safeUrl(scene.thumbnail_url)} alt={tx("sceneThumbnail", { v1: tx(label) })} style={{ width: "100%", height: 70, objectFit: "cover" }} />}</> : <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>{tx("selectSceneCard")}</div>}</div>)}</div></div>}
     <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? tx("sceneFootprintLayerEnabled") : tx("autoDisplaySceneFootprint")} {" " + tx("copernicusSentinelData")}</div>
   </div>;
 }
@@ -164,6 +165,7 @@ function vantorErrorId(err: any, subject: "vantorEvents" | "vantorAcquisitions")
 
 function Cbers4aSection() {
   const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
+  const language = useLanguage();
   const map = useMap();
   const scenes = useCbers4aStore((s) => s.scenes);
   const setScenes = useCbers4aStore((s) => s.setScenes);
@@ -197,14 +199,15 @@ function Cbers4aSection() {
     <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%", marginTop: 5 }}>{loading ? tx("searchingSceneCatalog") : tx("searchViewportScenes")}</button>
     {error && <Hint text={tx(error)} />}
     {!loading && !error && scenes.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("noSearchResults")}</div>}
-    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {scenes.length} {" " + tx("sceneFootprint")}</div>}
-    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)" }}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={tx("thumbnail", { v1: String(scene.id) })} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>{tx("noThumbnail")}</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{new Date(scene.captured_at).toLocaleString()}</div><div style={{ color: "var(--normal)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>{tx("cloudCover") + " "} {scene.cloud_cover == null ? "—" : `${scene.cloud_cover.toFixed(1)}%`} · GSD {scene.gsd_m == null ? "—" : `${scene.gsd_m}m`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={() => { const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>{tx("location")}</button></div>)}</div>}
+    {scenes.length > 0 && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("sceneCountFootprint", { n: formatNumber(scenes.length, language) })}</div>}
+    {scenes.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{scenes.map((scene) => <div key={scene.id} style={{ display: "grid", gridTemplateColumns: "58px 1fr auto", gap: 7, padding: "7px 0", borderBottom: "1px solid var(--border)" }}>{scene.thumbnail_url ? <img src={safeUrl(scene.thumbnail_url)} alt={tx("thumbnail", { v1: String(scene.id) })} style={{ width: 58, height: 42, objectFit: "cover", border: "1px solid var(--border)" }} /> : <div style={{ width: 58, height: 42, border: "1px solid var(--border)", color: "var(--text-3)", fontSize: 8, padding: 4 }}>{tx("noThumbnail")}</div>}<div style={{ minWidth: 0 }}><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 10 }}>{formatDateTime(scene.captured_at, language)}</div><div style={{ color: "var(--normal)", fontFamily: "var(--font-mono)", fontWeight: 700, marginTop: 3 }}>{tx("cloudCover")} {scene.cloud_cover == null ? "—" : `${formatDecimal(scene.cloud_cover, language, 1)}%`} · GSD {scene.gsd_m == null ? "—" : `${formatDecimal(scene.gsd_m, language, 1)} m`}</div><div style={{ fontSize: 8, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scene.id}</div></div><button onClick={() => { const b = geometryBounds(scene.geometry); if (b && map) map.fitBounds(b, { padding: 60, duration: 600 }); }} style={{ ...segBtn(false), flex: "none", padding: "3px 5px" }}>{tx("location")}</button></div>)}</div>}
     <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? tx("sceneFootprintLayerEnabled") : tx("autoDisplaySceneFootprint")} {" " + tx("cbers4aWpmData")}</div>
   </div>;
 }
 
 function VantorSection() {
   const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
+  const language = useLanguage();
   const map = useMap();
   const events = useVantorStore((s) => s.events);
   const setEvents = useVantorStore((s) => s.setEvents);
@@ -271,8 +274,8 @@ function VantorSection() {
     <button onClick={search} disabled={loading} style={{ ...segBtn(false), width: "100%" }}>{loading && !selectedEventId ? tx("searchingEventCatalog") : tx("searchViewportEvents")}</button>
     {error && <Hint text={tx(error)} />}
     {!loading && !error && !selectedEventId && events.length === 0 && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 8 }}>{tx("noViewportEvents")}</div>}
-    {!selectedEventId && events.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{events.map((event) => <button key={event.id} onClick={() => selectEvent(event)} disabled={loading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: loading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{event.title}</div><div style={{ color: "var(--high)", fontFamily: "var(--font-mono)", fontSize: 9, marginTop: 3 }}>{event.date_start} ~ {event.date_end} · {event.acquisition_count} {" " + tx("acquisition")}</div>{event.description && <div style={{ color: "var(--text-3)", fontSize: 9, lineHeight: 1.45, marginTop: 3 }}>{event.description}</div>}</button>)}</div>}
-    {selectedEvent && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><button onClick={() => { setSelectedEventId(null); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>{tx("returnToList")}</button><div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedEvent.title}{tx("eventCount") + " "} {selectedEvent.acquisition_count} {" " + tx("nextCollection")}</div>{loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{tx("readingCollectionDirectory")}</div>}{!loading && !error && !!acquisitionsFailedCount && <Hint text={tx("failedAcquisitions", { n: acquisitionsFailedCount })} />}{!loading && !error && <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 6 }}>{acquisitions.map((acquisition) => <div key={acquisition.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 9 }}><div><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{acquisition.captured_at}</div><div style={{ color: "var(--text-3)", marginTop: 2 }}>GSD {acquisition.gsd_m ?? "—"}{acquisition.gsd_m == null ? "" : "m"}</div></div><a href={acquisition.stac_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--high)", alignSelf: "center" }}>{tx("viewInStac")}</a></div>)}</div>}</div>}
+    {!selectedEventId && events.length > 0 && <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6, borderTop: "1px solid var(--border)" }}>{events.map((event) => <button key={event.id} onClick={() => selectEvent(event)} disabled={loading} style={{ display: "block", width: "100%", padding: "7px 0", border: "none", borderBottom: "1px solid var(--border)", background: "transparent", color: "inherit", cursor: loading ? "wait" : "pointer", textAlign: "left", font: "inherit" }}><div style={{ color: "var(--text-1)", fontWeight: 700, fontSize: 11 }}>{event.title}</div><div style={{ color: "var(--high)", fontFamily: "var(--font-mono)", fontSize: 9, marginTop: 3 }}>{event.date_start} ~ {event.date_end} · {formatNumber(event.acquisition_count, language)} {tx("acquisition")}</div>{event.description && <div style={{ color: "var(--text-3)", fontSize: 9, lineHeight: 1.45, marginTop: 3 }}>{event.description}</div>}</button>)}</div>}
+    {selectedEvent && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}><button onClick={() => { setSelectedEventId(null); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>{tx("returnToList")}</button><div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("eventAcquisitions", { title: selectedEvent.title, n: formatNumber(selectedEvent.acquisition_count, language) })}</div>{loading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{tx("readingCollectionDirectory")}</div>}{!loading && !error && !!acquisitionsFailedCount && <Hint text={tx("failedAcquisitions", { n: acquisitionsFailedCount })} />}{!loading && !error && <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 6 }}>{acquisitions.map((acquisition) => <div key={acquisition.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 9 }}><div><div style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{acquisition.captured_at}</div><div style={{ color: "var(--text-3)", marginTop: 2 }}>GSD {acquisition.gsd_m == null ? "—" : `${formatDecimal(acquisition.gsd_m, language, 1)} m`}</div></div><a href={acquisition.stac_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--high)", alignSelf: "center" }}>{tx("viewInStac")}</a></div>)}</div>}</div>}
     <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 7 }}>{active ? tx("eventCollectionLayerEnabled") : tx("showEventFootprintsAfterSearch")}</div>
   </div>;
 }
@@ -351,7 +354,7 @@ export function TransitSection() {
     {selectedFeed && <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 7 }}>
       <button onClick={() => { setSelectedFeedId(null); setNetwork(null); setStops(null); setNetworkNote(null); setVehicles(null); setHasRealtime(false); setError(""); }} style={{ ...segBtn(false), width: "100%" }}>{tx("returnToSourceList")}</button>
       {networkLoading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{tx("loadingNetworkData")}</div>}
-      {!networkLoading && !error && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{selectedFeed.name ?? selectedFeed.id}：{hasRealtime ? tx("includesRealTimeVehiclePositions") : tx("sourceDoesNotPublishRealTimeVehiclePositions")}</div>}
+      {!networkLoading && !error && <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("feedNetworkStatus", { name: selectedFeed.name ?? selectedFeed.id, status: hasRealtime ? tx("includesRealTimeVehiclePositions") : tx("sourceDoesNotPublishRealTimeVehiclePositions") })}</div>}
       {networkNote && <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 4 }}>{networkNote}</div>}
     </div>}
   </div>;
@@ -385,7 +388,7 @@ function DensitySection() {
           <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>{tx("gridCellLength")}</div>
           <div style={{ display: "flex", gap: 1, marginBottom: 10 }}>
             {[5, 10, 20, 50].map((km) => (
-              <button key={km} onClick={() => setCellKm(km)} style={segBtn(cellKm === km)}>{km}km</button>
+              <button key={km} onClick={() => setCellKm(km)} style={segBtn(cellKm === km)}>{formatNumber(km, language)} km</button>
             ))}
           </div>
 
@@ -400,7 +403,7 @@ function DensitySection() {
                 <StatRow label={tx("cellsWithTargets")} value={tx("countCells", { a: formatNumber(stats.cellsWithData, language), b: formatNumber(stats.totalCells, language) })} />
                 <StatRow label={tx("highestDensityCell")} value={tx("perCell", { n: formatNumber(stats.maxCount, language) })} />
                 <StatRow label={tx("averageDensityCells")} value={tx("perCell", { n: formatDecimal(stats.avgCount, language, 1) })} />
-                <StatRow label={tx("gridCellLength")} value={`${stats.cellKm} km`} />
+                <StatRow label={tx("gridCellLength")} value={`${formatNumber(stats.cellKm, language)} km`} />
               </>
             )}
           </div>
@@ -443,7 +446,7 @@ function CoverageSection() {
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
             <span>{tx("serviceRadius")}</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{radiusKm} km</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatNumber(radiusKm, language)} km</span>
           </div>
           <input type="range" min={1} max={30} step={1} value={radiusKm}
             onChange={(e) => setRadiusKm(Number(e.target.value))}
@@ -457,8 +460,8 @@ function CoverageSection() {
             ) : (
               <>
                 <StatRow label={tx("facilitiesInViewCount")} value={tx("countFacilities", { n: formatNumber(stats.facilityCount, language) })} />
-                <StatRow label={tx("serviceRadius")} value={`${stats.radiusKm} km`} />
-                <StatRow label={tx("bufferTotalArea")} value={`${stats.totalAreaKm2.toLocaleString(undefined, { maximumFractionDigits: 0 })} km²`} />
+                <StatRow label={tx("serviceRadius")} value={`${formatNumber(stats.radiusKm, language)} km`} />
+                <StatRow label={tx("bufferTotalArea")} value={`${formatNumber(Math.round(stats.totalAreaKm2), language)} km²`} />
                 {stats.facilityCount > 1 && <Hint text={tx("coverageOverlap")} />}
               </>
             )}
@@ -501,7 +504,7 @@ function ConflictSection() {
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
             <span>{tx("closestPointOfApproachThreshold")}</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{maxCpaKm.toFixed(1)} km</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatDecimal(maxCpaKm, language, 1)} km</span>
           </div>
           <input type="range" min={0.5} max={30} step={0.5} value={maxCpaKm}
             onChange={(e) => setMaxCpaKm(Number(e.target.value))}
@@ -509,7 +512,7 @@ function ConflictSection() {
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
             <span>{tx("warningTimeWindow")}</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{maxTcpaMin} {" " + tx("minutes")}</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatNumber(maxTcpaMin, language)} {tx("minutes")}</span>
           </div>
           <input type="range" min={1} max={60} step={1} value={maxTcpaMin}
             onChange={(e) => setMaxTcpaMin(Number(e.target.value))}
@@ -530,7 +533,7 @@ function ConflictSection() {
                     <div style={{ minWidth: 0, overflow: "hidden" }}>
                       <div style={{ color: "var(--text-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pair.aLabel} ↔ {pair.bLabel}</div>
                       <div style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)", marginTop: 1 }}>
-                        {fmtCpa(pair.cpaMeters)} · {Math.round(pair.tcpaSeconds / 60)} {" " + tx("minutesAfter")}
+                        {fmtCpa(pair.cpaMeters, language)} · {formatNumber(Math.round(pair.tcpaSeconds / 60), language)} {tx("minutesAfter")}
                       </div>
                     </div>
                     <button onClick={() => map?.flyTo({ center: pair.midpoint, zoom: Math.max(map.getZoom(), 8), duration: 800 })}
@@ -547,8 +550,8 @@ function ConflictSection() {
   );
 }
 
-function fmtCpa(meters: number): string {
-  return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters.toFixed(0)} m`;
+function fmtCpa(meters: number, language: Language): string {
+  return meters >= 1000 ? `${formatDecimal(meters / 1000, language, 2)} km` : `${formatDecimal(meters, language, 0)} m`;
 }
 
 const VIEWSHED_PRECISION: Record<ViewshedPrecision, { rays: number; samples: number }> = {
@@ -616,7 +619,7 @@ function ViewshedSection() {
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
             <span>{tx("analysisRadius")}</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{radiusKm} km</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatNumber(radiusKm, language)} km</span>
           </div>
           <input type="range" min={1} max={50} step={1} value={radiusKm}
             onChange={(e) => setRadiusKm(Number(e.target.value))}
@@ -624,7 +627,7 @@ function ViewshedSection() {
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
             <span>{tx("observerHeightAboveGround")}</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{observerHeightM} m</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatDecimal(observerHeightM, language, 1)} m</span>
           </div>
           <input type="range" min={0} max={100} step={0.1} value={observerHeightM}
             onChange={(e) => setObserverHeightM(Number(e.target.value))}
@@ -632,7 +635,7 @@ function ViewshedSection() {
 
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
             <span>{tx("targetHeightAboveGround")}</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{targetHeightM} m</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatDecimal(targetHeightM, language, 1)} m</span>
           </div>
           <input type="range" min={0} max={100} step={0.1} value={targetHeightM}
             onChange={(e) => setTargetHeightM(Number(e.target.value))}
@@ -645,11 +648,11 @@ function ViewshedSection() {
 
           {result && (
             <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 5 }}>
-              <StatRow label={tx("observerGroundElevation")} value={result.meta.observer.ground_elevation != null ? `${result.meta.observer.ground_elevation.toFixed(0)} m` : "—"} />
-              <StatRow label={tx("observationPointViewpointElevation")} value={`${result.meta.observer.eye_elevation.toFixed(1)} m`} />
+              <StatRow label={tx("observerGroundElevation")} value={result.meta.observer.ground_elevation != null ? `${formatDecimal(result.meta.observer.ground_elevation, language, 0)} m` : "—"} />
+              <StatRow label={tx("observationPointViewpointElevation")} value={`${formatDecimal(result.meta.observer.eye_elevation, language, 1)} m`} />
               <StatRow label={tx("samplePointTotal")} value={tx("countObjects", { n: formatNumber(result.meta.count, language) })} />
-              <StatRow label={tx("visibleSamplePoints")} value={tx("visibleCount", { n: formatNumber(visibleCount, language), pct: result.meta.count ? Math.round((visibleCount / result.meta.count) * 100) : 0 })} />
-              <StatRow label={tx("analysisRadius")} value={`${result.meta.radius_km} km`} />
+              <StatRow label={tx("visibleSamplePoints")} value={tx("visibleCount", { n: formatNumber(visibleCount, language), pct: formatNumber(result.meta.count ? Math.round((visibleCount / result.meta.count) * 100) : 0, language) })} />
+              <StatRow label={tx("analysisRadius")} value={`${formatNumber(result.meta.radius_km, language)} km`} />
             </div>
           )}
           <Hint text={tx("terrainNote")} />
@@ -689,6 +692,7 @@ function rankRows<T extends OoniCounts>(rows: T[]) {
 
 function OoniSection() {
   const tx = usePanelCatalog(ANALYSIS_PANEL_TEXT, "analysisPanelUi");
+  const language = useLanguage();
   const active = useMapStore((s) => s.activeLayerIds.has("osint-ooni"));
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const window = useAnalysisStore((s) => s.ooniWindow);
@@ -728,7 +732,7 @@ function OoniSection() {
           {!selected && <>
             <OoniKpis counts={overview.totals} countryCount={overview.totals.country_count} />
             <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginTop: 7 }}>
-              {tx("clickMapCountryFaceViewAsnTestTypeAndTrends")}{overview.totals.low_sample_country_count} {" " + tx("messageCountriesDoNotHaveSufficientSamples")}
+              {tx("countrySampleNote", { n: formatNumber(overview.totals.low_sample_country_count, language) })}
             </div>
           </>}
         </> : null}
@@ -751,8 +755,8 @@ function OoniSection() {
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 58px 48px", gap: 5, padding: "5px 6px", fontSize: 8, color: "var(--text-3)", borderBottom: "1px solid var(--border-2)" }}><span>{tx("project")}</span><span>{tx("valid")}</span><span>{tx("anomalyRate")}</span></div>
                 {tableRows.slice(0, 20).map((row: any) => <div key={rowName(row)} style={{ display: "grid", gridTemplateColumns: "1fr 58px 48px", gap: 5, padding: "5px 6px", fontSize: 9, borderBottom: "1px solid var(--border)" }}>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }} title={rowName(row)}>{rowName(row)}</span>
-                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-3)" }}>{row.valid_count.toLocaleString()}</span>
-                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{row.anomaly_rate == null ? "—" : `${(row.anomaly_rate * 100).toFixed(1)}%`}</span>
+                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-3)" }}>{formatNumber(row.valid_count, language)}</span>
+                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{row.anomaly_rate == null ? "—" : `${formatDecimal(row.anomaly_rate * 100, language, 1)}%`}</span>
                 </div>)}
               </div>}
           </> : null}

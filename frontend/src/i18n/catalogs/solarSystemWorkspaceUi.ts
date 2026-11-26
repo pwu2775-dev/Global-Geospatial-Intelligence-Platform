@@ -642,3 +642,554 @@ export const SOLAR_SURFACE_LAYERS_TEXT: Record<string, Trio> = {
     "もう一度クリックすると最初からやり直せます。標高は 16 点/度のグリッドによるもので、大規模な地形のみを反映します。",
   ),
 };
+
+/**
+ * 天体动力学面板（DynamicsPanel.tsx）：发射窗口猪排图、引力弹弓能量分析、飞掠表。
+ * 数值口径（km/s、km²/s²、天）随语言；行星名走 SOLAR_BODY_TEXT。
+ */
+export const SOLAR_DYNAMICS_TEXT: Record<string, Trio> = {
+  // ── 外壳与子页 ──
+  panelAria: r("天体动力学", "Body dynamics", "天体力学"),
+  panelTitle: r("天体动力学", "Body dynamics", "天体力学"),
+  closeAria: r("关闭天体动力学", "Close body dynamics", "天体力学を閉じる"),
+  tabsAria: r("动力学子页", "Dynamics sub-pages", "力学のサブページ"),
+  tabWindow: r("发射窗口", "Launch windows", "打上げウィンドウ"),
+  tabFlyby: r("引力弹弓", "Gravity assist", "スイングバイ"),
+
+  // ── 指标与行星选择 ──
+  metricC3: r("出发 C3", "Departure C3", "出発 C3"),
+  metricVinf: r("到达 v∞", "Arrival v∞", "到着 v∞"),
+  metricDv: r("总 Δv", "Total Δv", "合計 Δv"),
+  fromPlanet: r("出发行星", "Departure planet", "出発惑星"),
+  toPlanet: r("目标行星", "Target planet", "目標惑星"),
+  rangePrev: r("出发范围往前", "Shift the departure window earlier", "出発範囲を前に移動"),
+  rangeCenter: r("以当前模拟时间为中心", "Center on the current simulated time", "現在のシミュレーション時刻を中心にする"),
+  rangeNext: r("出发范围往后", "Shift the departure window later", "出発範囲を後ろに移動"),
+  btnNow: r("当前", "Now", "現在"),
+
+  // ── 状态与错误 ──
+  computing: r("正在计算（DE440 + 兰伯特，约 1 秒）…", "Computing (DE440 + Lambert, about 1 s)…", "計算中（DE440 + ランベルト、約 1 秒）…"),
+  errPorkchop: r("猪排图计算失败", "Porkchop computation failed", "ポークチョップ図の計算に失敗しました"),
+  errFlyby: r("飞掠分析失败", "Flyby analysis failed", "フライバイ解析に失敗しました"),
+  errNoTransfer: r("该组日期无直接转移解", "No direct transfer solution for this date pair", "この日付の組には直接遷移解がありません"),
+
+  // ── 猪排图 ──
+  chartPorkchopAria: r("发射窗口猪排图", "Launch-window porkchop plot", "打上げウィンドウのポークチョップ図"),
+  daysValue: r("{{n}} 天", "{{n}} d", "{{n}} 日"),
+  axisDeparture: r("出发日期（UTC）", "Departure date (UTC)", "出発日（UTC）"),
+  axisArrival: r("到达日期", "Arrival date", "到着日"),
+  chartHint: r(
+    "横轴出发、纵轴到达；白线为所选指标等值线，蓝虚线为飞行时间。点格子画出转移轨道。",
+    "Departure on the horizontal axis, arrival on the vertical; white lines are contours of the selected metric and blue dashes are time of flight. Click a cell to draw the transfer orbit.",
+    "横軸が出発、縦軸が到着です。白線は選択した指標の等値線、青い破線は飛行時間です。セルをクリックすると遷移軌道を描画します。",
+  ),
+  hintAccuracy: r(
+    "真实任务点的指标按其发射/到达日期直接计算，实际任务常含深空机动或断面轨道，与官方 C3 相差数 km²/s² 属正常。",
+    "Real-mission markers use the published launch and arrival dates directly; actual missions usually include deep-space manoeuvres or broken-plane transfers, so a few km²/s² difference from the official C3 is normal.",
+    "実ミッションの点は公表された打上げ・到着日から直接計算しています。実際のミッションは深宇宙マヌーバや断面軌道を含むことが多く、公式 C3 と数 km²/s² 違うのは正常です。",
+  ),
+
+  // ── 读数 ──
+  synodic: r("会合周期", "Synodic period", "会合周期"),
+  synodicNote: r("窗口约每 {{n}} 年一次", "windows recur about every {{n}} yr", "ウィンドウは約 {{n}} 年ごと"),
+  bestC3: r("★ C3 最小", "★ Minimum C3", "★ C3 最小"),
+  bestC3Note: r("C3 {{c3}} · {{tof}} 天", "C3 {{c3}} · {{tof}} d", "C3 {{c3}} · {{tof}} 日"),
+  bestDv: r("总 Δv 最小", "Minimum total Δv", "合計 Δv 最小"),
+  bestDvNote: r("{{dv}} km/s · {{tof}} 天", "{{dv}} km/s · {{tof}} d", "{{dv}} km/s · {{tof}} 日"),
+  daysParen: r("（{{n}} 天）", " ({{n}} d)", "（{{n}} 日）"),
+  transferStats: r(
+    "C3 {{c3}} km²/s² · 到达 v∞ {{v}} km/s · 总 Δv {{dv}} km/s",
+    "C3 {{c3}} km²/s² · arrival v∞ {{v}} km/s · total Δv {{dv}} km/s",
+    "C3 {{c3}} km²/s² · 到着 v∞ {{v}} km/s · 合計 Δv {{dv}} km/s",
+  ),
+  transferNote: r(
+    "转移轨道已画进场景，时间轴已拨到出发日，播放即可看到飞行过程。",
+    "The transfer orbit is drawn in the scene and the timeline has been moved to the departure date; press play to watch the flight.",
+    "遷移軌道をシーンに描画し、タイムラインを出発日に移動しました。再生すると飛行の様子が見られます。",
+  ),
+  routeLabel: r("{{from}} → {{to}} · {{date}}", "{{from}} → {{to}} · {{date}}", "{{from}} → {{to}} · {{date}}"),
+  realMissions: r("真实任务（绿色圆圈）", "Real missions (green circles)", "実ミッション（緑の円）"),
+  launchSite: r("发射场", "Launch site", "射場"),
+  launchSiteTitle: r("在地图上查看：{{site}}", "View on the map: {{site}}", "地図で表示：{{site}}"),
+  siteMarker: r("{{site}} · {{mission}} 发射场", "{{site}} · {{mission}} launch site", "{{site}} · {{mission}} 射場"),
+
+  // ── 引力弹弓 ──
+  craftAria: r("航天器", "Spacecraft", "宇宙機"),
+  btnFull: r("全程", "Full span", "全期間"),
+  fullTitle: r(
+    "默认只显示发射到最后一次交会后 3 年；全程含几十年的计划预测",
+    "By default only launch to three years after the last encounter is shown; the full span includes decades of planned prediction",
+    "既定では打上げから最後の会合の 3 年後までを表示します。全期間には数十年にわたる計画予測が含まれます",
+  ),
+  flybyLoading: r(
+    "正在读取完整航线并向 JPL Horizons 细查每次飞掠（首次约 10 秒，之后有缓存）…",
+    "Reading the full trajectory and querying JPL Horizons for each flyby (about 10 s the first time, cached afterwards)…",
+    "全航路を読み込み、各フライバイを JPL Horizons に照会中です（初回は約 10 秒、以後はキャッシュされます）…",
+  ),
+  chartEnergyAria: r("日心速度与轨道能量", "Heliocentric speed and orbital energy", "日心速度と軌道エネルギー"),
+  escape: r("逃逸", "Escape", "脱出"),
+  legendSpeed: r("日心速度 km/s", "Heliocentric speed km/s", "日心速度 km/s"),
+  legendEscapeSpeed: r("当地逃逸速度", "Local escape speed", "その地点の脱出速度"),
+  legendEnergy: r("比能量 km²/s²（右轴）", "Specific energy km²/s² (right axis)", "比エネルギー km²/s²（右軸）"),
+  escapeNote: r(
+    "{{date}} 起日心能量转正：已获得逃离太阳系的速度。",
+    "From {{date}} on, heliocentric energy is positive: the probe has enough speed to leave the Solar System.",
+    "{{date}} 以降は日心エネルギーが正になります。太陽系を脱出できる速度を得たということです。",
+  ),
+  colEncounter: r("交会", "Encounter", "会合"),
+  colDate: r("日期", "Date", "日付"),
+  colAltKm: r("高度 km", "Altitude km", "高度 km"),
+  colVinf: r("v∞", "v∞", "v∞"),
+  colDeflection: r("偏转", "Deflection", "偏向"),
+  colDv: r("Δv", "Δv", "Δv"),
+  colDEnergy: r("Δε", "Δε", "Δε"),
+  inserted: r(" 入轨", " orbit insertion", " 軌道投入"),
+  planned: r(" 计划", " planned", " 計画"),
+  rowTitle: r("点击把时间轴拨到最接近时刻", "Click to move the timeline to the closest instant", "クリックでタイムラインを最も近い時刻へ移動"),
+  flybyNote: r(
+    "v∞ 为相对行星的双曲线剩余速度（km/s），Δv = 2·v∞·sin(偏转/2) 是飞掠给出的日心速度改变量；Δε 为飞掠前后日心比轨道能量差（km²/s²）。高度相对行星平均半径。",
+    "v∞ is the hyperbolic excess speed relative to the planet (km/s); Δv = 2·v∞·sin(deflection/2) is the heliocentric speed change delivered by the flyby, and Δε is the change in heliocentric specific orbital energy across the flyby (km²/s²). Altitudes are measured from the planet's mean radius.",
+    "v∞ は惑星に対する双曲線余剰速度（km/s）、Δv = 2·v∞·sin(偏向/2) はフライバイによる日心速度の変化量、Δε はフライバイ前後の日心比軌道エネルギーの差（km²/s²）です。高度は惑星の平均半径基準です。",
+  ),
+  sampleNote: r("航线采样约每 {{n}} 天一点。", "The trajectory is sampled about every {{n}} d.", "航路は約 {{n}} 日ごとに 1 点でサンプリングしています。"),
+
+  // ── 探测器名（通行译名） ──
+  craftVoyager2: r("旅行者 2 号", "Voyager 2", "ボイジャー2号"),
+  craftVoyager1: r("旅行者 1 号", "Voyager 1", "ボイジャー1号"),
+  craftNewHorizons: r("新视野号", "New Horizons", "ニュー・ホライズンズ"),
+  craftPioneer10: r("先驱者 10 号", "Pioneer 10", "パイオニア10号"),
+  craftPioneer11: r("先驱者 11 号", "Pioneer 11", "パイオニア11号"),
+  craftJuno: r("朱诺号", "Juno", "ジュノー"),
+  craftParker: r("帕克太阳探测器", "Parker Solar Probe", "パーカー太陽探査機"),
+  craftBepiColombo: r("贝皮可伦坡号", "BepiColombo", "ベピ・コロンボ"),
+  craftSolarOrbiter: r("太阳轨道器", "Solar Orbiter", "ソーラー・オービター"),
+  craftLucy: r("露西号", "Lucy", "ルーシー"),
+  craftJUICE: r("JUICE", "JUICE", "JUICE"),
+  craftEuropaClipper: r("欧罗巴快船", "Europa Clipper", "エウロパ・クリッパー"),
+  craftPsyche: r("Psyche", "Psyche", "Psyche"),
+  craftOsirisApex: r("OSIRIS-APEX", "OSIRIS-APEX", "OSIRIS-APEX"),
+};
+
+/**
+ * 小天体带面板（BeltsPanel.tsx）与 beltsMath / halleyMath 的可见标注：
+ * 小行星带直方图、柯伊伯带 a–e 图、奥尔特云标尺、哈雷彗星子页。
+ */
+export const SOLAR_BELTS_TEXT: Record<string, Trio> = {
+  // ── 外壳与子页 ──
+  panelAria: r("小天体带", "Small-body belts", "小天体ベルト"),
+  panelTitle: r("小天体带", "Small-body belts", "小天体ベルト"),
+  closeAria: r("关闭小天体带", "Close small-body belts", "小天体ベルトを閉じる"),
+  tabsAria: r("小天体带子页", "Small-body belt sub-pages", "小天体ベルトのサブページ"),
+  tabAsteroids: r("小行星带", "Asteroid belt", "小惑星帯"),
+  tabKuiper: r("柯伊伯带", "Kuiper belt", "エッジワース・カイパーベルト"),
+  tabOort: r("奥尔特云", "Oort cloud", "オールトの雲"),
+  tabHalley: r("哈雷彗星", "Halley's Comet", "ハレー彗星"),
+
+  // ── 状态 ──
+  idleHint: r(
+    "在「图层 → 小天体带」打开小行星带、柯伊伯带或奥尔特云后载入统计数据。",
+    "Turn on the asteroid belt, Kuiper belt or Oort cloud under Layers → Small-body belts to load the statistics.",
+    "「レイヤー → 小天体ベルト」で小惑星帯・エッジワース・カイパーベルト・オールトの雲を有効にすると統計を読み込みます。",
+  ),
+  loadingHint: r("正在从 JPL 小天体数据库取数（首次约十几秒）…", "Fetching from the JPL small-body database (about ten seconds the first time)…", "JPL 小天体データベースから取得中です（初回は十数秒）…"),
+  retrySuffix: r("（30 秒后重试）", " (retrying in 30 s)", "（30 秒後に再試行）"),
+
+  // ── 小行星带 ──
+  asteroidHeading: r("已编号小行星的半长轴分布（{{n}} 颗，对数纵轴）", "Semi-major axis distribution of numbered asteroids ({{n}} objects, log scale)", "番号付き小惑星の長半径分布（{{n}} 個、縦軸は対数）"),
+  asteroidResonanceHint: r(
+    "红线为与木星的平运动共振：4:1、3:1、5:2、7:3、2:1 处轨道被反复拉扯而变空（柯克伍德空隙）；绿线 3:2（希尔达群）和 1:1（特洛伊）反而是稳定的聚集。共振位置由开普勒第三定律从木星半长轴算出。",
+    "Red lines are mean-motion resonances with Jupiter: at 4:1, 3:1, 5:2, 7:3 and 2:1 orbits are repeatedly tugged until they empty out (Kirkwood gaps); the green 3:2 (Hilda group) and 1:1 (Trojans) resonances are stable concentrations instead. Resonance positions follow Kepler's third law from Jupiter's semi-major axis.",
+    "赤線は木星との平均運動共鳴です。4:1・3:1・5:2・7:3・2:1 では軌道が繰り返し引き伸ばされて空になります（カークウッドの空隙）。緑の 3:2（ヒルダ群）と 1:1（トロヤ群）は逆に安定な集積です。共鳴位置はケプラーの第 3 法則で木星の長半径から算出しています。",
+  ),
+  asteroidSampleNote: r(
+    "场景里画的是 {{rule}}（直径大致 5 km 以上）的 {{n}} 颗，真实根数按时间轴二体传播（不含摄动）。主带总质量只有月球的约 3%，其中谷神星占约四成；平均间距在百万公里量级，远不是电影里那样拥挤。编号小行星偏向亮、近的天体，暗小天体被低估。",
+    "The scene draws the {{n}} objects with {{rule}} (roughly 5 km in diameter and up), propagated two-body along the timeline without perturbations. The whole main belt holds only about 3% of the Moon's mass, about 40% of it in Ceres, and the mean separation is on the order of a million kilometres — nowhere near as crowded as the movies. Numbered asteroids skew bright and near, so faint small bodies are under-counted.",
+    "シーンには {{rule}}（直径およそ 5 km 以上）の {{n}} 個を描画し、実際の軌道要素をタイムラインに沿って二体伝搬しています（摂動は含みません）。主帯の総質量は月の約 3% にすぎず、その約 4 割をケレスが占めます。平均間隔は百万 km 規模で、映画のように混み合ってはいません。番号付き小惑星は明るく近い天体に偏るため、暗い小天体は過小評価になります。",
+  ),
+  classNearEarth: r("近地（q < 1.3 AU）", "Near-Earth (q < 1.3 AU)", "地球近傍（q < 1.3 AU）"),
+  classHungaria: r("匈牙利族", "Hungaria group", "ハンガリア群"),
+  classInnerBelt: r("主带内区（S 型为主）", "Inner main belt (mostly S-type)", "主帯内側（主に S 型）"),
+  classMiddleBelt: r("主带中区", "Middle main belt", "主帯中央"),
+  classOuterBelt: r("主带外区（C 型为主）", "Outer main belt (mostly C-type)", "主帯外側（主に C 型）"),
+  classHilda: r("希尔达群（3:2）", "Hilda group (3:2)", "ヒルダ群（3:2）"),
+  classTrojan: r("木星特洛伊（1:1）", "Jupiter Trojans (1:1)", "木星トロヤ群（1:1）"),
+  classOther: r("其他", "Other", "その他"),
+
+  // ── 柯伊伯带 ──
+  kuiperHeading: r("海王星外天体 a–e 图（{{n}} 颗）", "Trans-Neptunian objects: a–e plot ({{n}} objects)", "海王星外天体の a–e 図（{{n}} 個）"),
+  kuiperHint: r(
+    "竖虚线为与海王星的共振；冥王星在 3:2 共振里，所以虽然近日点在海王星轨道内却永远撞不上。红线 q = 30 AU（近日点到海王星轨道）以上的天体被海王星散射；绿线 q = 40 AU 以上的「独立天体」（赛德娜等）海王星已管不着，它们的成因是外太阳系研究热点。分类为按 a、q 的简化分法。场景里的蓝色光晕由这些天体当前位置撒点而成，呈团块状一半来自观测偏差：巡天只覆盖了部分天区，已知天体集中在被搜索过的方向。",
+    "Vertical dashes are resonances with Neptune; Pluto sits in the 3:2 resonance, which is why it can never collide with Neptune despite a perihelion inside Neptune's orbit. Objects above the red line (q = 30 AU, perihelion reaching Neptune's orbit) are Neptune-scattered; those above the green line (q = 40 AU) are the detached objects (Sedna and kin) that Neptune no longer reaches — how they formed is a hot topic in outer Solar System research. The classes are a simplified split by a and q. The blue glow in the scene is splatted from current positions; its clumpiness is half observational bias, since surveys cover only part of the sky and known objects cluster where searches have looked.",
+    "縦の破線は海王星との共鳴です。冥王星は 3:2 共鳴にあり、近日点が海王星軌道の内側にあっても決して衝突しません。赤線 q = 30 AU（近日点が海王星軌道に届く）より上の天体は海王星に散乱されたもの、緑線 q = 40 AU より上の「分離天体」（セドナなど）は海王星の影響が及ばず、その成因は外太陽系研究のホットトピックです。分類は a と q による簡略化した分け方です。シーンの青い光のかたまりは現在位置を散布したもので、まだらに見えるのは半分は観測バイアスによるものです。サーベイは天球の一部しか覆っておらず、既知の天体は探索された方向に集中しています。",
+  ),
+  notableHeading: r("著名天体", "Notable objects", "代表的な天体"),
+  zoomKuiper: r("拉远看柯伊伯带（约 130 AU）", "Zoom out to the Kuiper belt (≈ 130 AU)", "エッジワース・カイパーベルトまで引く（約 130 AU）"),
+
+  // ── 奥尔特云 ──
+  oortHint: r(
+    "奥尔特云从未被直接观测到：它的存在和范围是从长周期彗星轨道反推的（Oort 1950）。场景里的点是按推断范围生成的示意，不是真实天体；相机拉远到 150 AU 以外才显示。",
+    "The Oort cloud has never been observed directly: its existence and extent are inferred from long-period comet orbits (Oort 1950). The points in the scene are a schematic generated from the inferred extent, not real bodies, and only appear once the camera pulls back beyond 150 AU.",
+    "オールトの雲は直接観測されたことがありません。その存在と範囲は長周期彗星の軌道から逆算されたものです（Oort 1950）。シーンの点は推定範囲から生成した模式図であり実在の天体ではなく、カメラを 150 AU より遠くへ引くと表示されます。",
+  ),
+  zoomOort: r("拉远到奥尔特云尺度（25 万 AU）", "Zoom out to the Oort cloud scale (250,000 AU)", "オールトの雲のスケールまで引く（25 万 AU）"),
+  rulerHeading: r("对数尺度标尺（每格 10 倍）", "Logarithmic scale ruler (each step ×10)", "対数スケールの目盛（1 目盛で 10 倍）"),
+  oortVoyagerNote: r(
+    "旅行者 1 号（{{au}} AU，每年约 {{rate}} AU）飞到内奥尔特云还要约 {{inner}} 年，穿出外缘约 {{outer}} 年。整个奥尔特云的总质量估计只有几个地球质量，彗核间距可达上亿公里。",
+    "Voyager 1 ({{au}} AU, about {{rate}} AU per year) needs roughly {{inner}} more years to reach the inner Oort cloud and about {{outer}} years to cross the outer edge. The whole cloud is estimated to hold only a few Earth masses, with nuclei spaced up to a hundred million kilometres apart.",
+    "ボイジャー1号（{{au}} AU、年約 {{rate}} AU）が内オールトの雲に届くまで約 {{inner}} 年、外縁を抜けるまで約 {{outer}} 年かかります。オールトの雲全体の質量は地球数個分と見積もられ、彗星核の間隔は 1 億 km に達することがあります。",
+  ),
+
+  // ── 长周期彗星 ──
+  cometHeading: r("长周期彗星 1/a 分布（×10⁻⁶ AU⁻¹，{{n}} 颗 e > 0.98）", "Long-period comets: 1/a distribution (×10⁻⁶ AU⁻¹, {{n}} objects with e > 0.98)", "長周期彗星の 1/a 分布（×10⁻⁶ AU⁻¹、e > 0.98 の {{n}} 個）"),
+  cometNote: r(
+    "1/a 越接近 0，轨道越大。0–100（a > 1 万 AU）的尖峰共 {{spike}} 颗，就是来自奥尔特云的「新」彗星；红色为双曲（1/a < 0）{{hyper}} 颗，多数是进入行星区后被木星等扰动所致，并非星际来客。口径：SBDB 给的是当前密切根数，不是进入行星区之前的「原始」1/a，尖峰因而被展宽。",
+    "The closer 1/a is to zero, the larger the orbit: the spike at 0–100 (a > 10,000 AU) holds {{spike}} objects, the \"new\" comets coming from the Oort cloud. The {{hyper}} red ones are hyperbolic (1/a < 0), mostly produced by Jupiter and other planets after entering the planetary region rather than by interstellar origin. Caveat: SBDB reports current osculating elements, not the primordial 1/a before entering the planetary region, which broadens the spike.",
+    "1/a が 0 に近いほど軌道は大きくなります。0–100（a > 1 万 AU）の山には {{spike}} 個があり、オールトの雲から来た「新しい」彗星です。赤い {{hyper}} 個は双曲線（1/a < 0）で、多くは惑星領域に入った後に木星などに乱された結果で、星間起源ではありません。注意：SBDB が示すのは現在の接触軌道要素であり、惑星領域に入る前の「原始」1/a ではないため、山は広がって見えます。",
+  ),
+  cometSpikeLabel: r("奥尔特尖峰 1/a < 10⁻⁴", "Oort spike 1/a < 10⁻⁴", "オールトの山 1/a < 10⁻⁴"),
+  farthestHeading: r("远日距最大的彗星（密切根数）", "Comets with the largest aphelion (osculating elements)", "遠日点が最も遠い彗星（接触軌道要素）"),
+  farthestHint: r(
+    "远日距超过约 20 万 AU 的值是密切根数外推的结果，实际轨道会被银河潮汐和过路恒星改变。",
+    "Aphelia beyond about 200,000 AU come from extrapolating osculating elements; the real orbits are altered by galactic tides and passing stars.",
+    "遠日点が約 20 万 AU を超える値は接触軌道要素の外挿結果で、実際の軌道は銀河潮汐や通過する恒星によって変わります。",
+  ),
+  dataNote: r(
+    "数据：{{source}}{{fetched}}。奥尔特云范围：内云约 2,000–20,000 AU、外云至约 100,000 AU（文献估计差异较大）。",
+    "Data: {{source}}{{fetched}}. Oort cloud extent: the inner cloud spans about 2,000–20,000 AU and the outer cloud reaches about 100,000 AU (published estimates vary widely).",
+    "データ：{{source}}{{fetched}}。オールトの雲の範囲：内雲は約 2,000–20,000 AU、外雲は約 100,000 AU まで（文献による推定の幅が大きい）。",
+  ),
+  fetchedAt: r("，取于 {{date}}", ", fetched {{date}}", "、{{date}} 取得"),
+
+  // ── 哈雷彗星子页 ──
+  halleyLoading: r("正在载入哈雷彗星轨道根数（目录接口）…", "Loading Halley's orbital elements (catalog endpoint)…", "ハレー彗星の軌道要素を読み込み中です（カタログ API）…"),
+  halleyDistSun: r("日心距", "Distance from the Sun", "日心距離"),
+  halleyDistEarth: r("距地球", "Distance from Earth", "地球からの距離"),
+  halleyToPerihelion: r("距下次近日点", "Until next perihelion", "次の近日点まで"),
+  halleyPastPerihelion: r("已过近日点", "Past perihelion", "近日点を通過"),
+  halleyDays: r("{{n}} 天", "{{n}} d", "{{n}} 日"),
+  halleyNextNote: r("2061-07-28（JPL）", "2061-07-28 (JPL)", "2061-07-28（JPL）"),
+  halleyApsides: r("近 / 远日点", "Perihelion / aphelion", "近日点 / 遠日点"),
+  halleyApsidesNote: r("近日点在金星轨道内，远日点越过海王星", "Perihelion lies inside Venus's orbit; aphelion reaches beyond Neptune", "近日点は金星軌道の内側、遠日点は海王星の外側にあります"),
+  halleyInclination: r("倾角", "Inclination", "傾斜角"),
+  halleyRetrogradeNote: r("逆行：绕太阳方向与行星相反", "Retrograde: it orbits the Sun opposite to the planets", "逆行：太陽を回る向きが惑星と逆です"),
+  halleyPeriod: r("周期", "Period", "周期"),
+  halleyPeriodNote: r("受木星、土星摄动在 74–79 年间变化", "Jupiter and Saturn perturbations vary it between 74 and 79 years", "木星・土星の摂動で 74〜79 年の間で変動します"),
+  halleyYears: r("{{n}} 年", "{{n}} yr", "{{n}} 年"),
+  halleyFocus: r("在场景中选中", "Select in the scene", "シーン内で選択"),
+  halleyJumpGiotto: r("跳到 1986 年乔托号飞掠", "Jump to the 1986 Giotto flyby", "1986 年のジョット接近へ移動"),
+  halleyJumpAphelion: r("跳到 2023 年远日点", "Jump to the 2023 aphelion", "2023 年の遠日点へ移動"),
+  showerHeading: r("它留下的流星雨（{{year}} 年，地球离哈雷轨道最近的日子）", "Meteor showers it leaves behind ({{year}}, the days Earth comes closest to Halley's orbit)", "ハレーが残した流星雨（{{year}} 年、地球がハレー軌道に最も近づく日）"),
+  showerEtaAquariids: r("宝瓶座 η 流星雨", "Eta Aquariids", "みずがめ座 η 流星群"),
+  showerOrionids: r("猎户座流星雨", "Orionids", "オリオン座流星群"),
+  showerDate: r("{{m}} 月 {{d}} 日", "{{m}}/{{d}}", "{{m}} 月 {{d}} 日"),
+  showerDistance: r("离轨道 {{d}} 百万 km", "{{d}} million km off the orbit", "軌道から {{d}} 百万 km"),
+  showerHint: r(
+    "日期由本页算出：逐日求地球到哈雷轨道的最近距离，取两个极小值。实际极大约在 5 月 6 日、10 月 21 日前后；尘埃流历经多次回归已经散开，所以离轨道几百万公里仍能看到。",
+    "The dates are computed here: the distance from Earth to Halley's orbit is evaluated day by day and the two local minima are taken. The real peaks fall around 6 May and 21 October; the dust stream has spread out over many returns, which is why meteors still appear millions of kilometres off the orbit.",
+    "日付はこのページで計算しています。地球からハレー軌道までの距離を毎日求め、2 つの極小値を取ります。実際の極大は 5 月 6 日と 10 月 21 日ごろです。ダスト流は何度も回帰するうちに広がったため、軌道から数百万 km 離れても流星が見えます。",
+  ),
+  apparitionsHeading: r("回归年表", "Return timeline", "回帰年表"),
+  apparitionYearBce240: r("前 240", "240 BCE", "前240年"),
+  apparitionYear1066: r("1066", "1066", "1066"),
+  apparitionYear1682: r("1682", "1682", "1682"),
+  apparitionYear1758: r("1758–59", "1758–59", "1758–59"),
+  apparitionYear1910: r("1910", "1910", "1910"),
+  apparitionYear1986: r("1986", "1986", "1986"),
+  apparitionYear2023: r("2023", "2023", "2023"),
+  apparitionYear2061: r("2061", "2061", "2061"),
+  apparitionNoteBce240: r("《史记·秦始皇本纪》载「彗星先出东方」，公认最早的确切记录", "The Records of the Grand Historian note a \"broom star first seen in the east\" — the earliest generally accepted record", "『史記・秦始皇本紀』に「彗星先ず東方に出づ」とあり、最も早い確実な記録とされます"),
+  apparitionNote1066: r("诺曼征服英格兰，被绣进贝叶挂毯", "The Norman conquest of England; embroidered into the Bayeux Tapestry", "ノルマンによるイングランド征服。バイユーのタペストリーに刺繍されました"),
+  apparitionNote1682: r("哈雷观测，后推断 1531、1607、1682 是同一颗彗星", "Halley observed it and later deduced that the 1531, 1607 and 1682 apparitions were one comet", "ハレーが観測し、1531・1607・1682 年が同一の彗星だと後に推論しました"),
+  apparitionNote1758: r("哈雷身后，按其预言回归（克莱罗算入木星、土星摄动，近日点预报误差约一个月）", "It returned after Halley's death as predicted (Clairaut included Jupiter and Saturn perturbations; the perihelion prediction was off by about a month)", "ハレーの死後、予言どおりに回帰（クレローが木星・土星の摂動を考慮し、近日点の予報誤差は約 1 か月）"),
+  apparitionNote1910: r("地球穿过彗尾，引发「毒气」恐慌；首次被拍照", "Earth passed through the tail, triggering a \"poison gas\" panic; first photographed", "地球が尾を通過し「毒ガス」のパニックに。初めて写真に撮られました"),
+  apparitionNote1986: r("「哈雷舰队」：乔托号距彗核 596 km，维加 1/2、彗星号、先驱号、ICE 同期观测", "The \"Halley Armada\": Giotto passed 596 km from the nucleus while Vega 1/2, Suisei, Sakigake and ICE observed in concert", "「ハレー艦隊」：ジョットが核から 596 km を通過し、ベガ 1/2・すいせい・さきがけ・ICE が同時観測"),
+  apparitionNote2023: r("12 月 9 日过远日点（35 AU），开始返回", "Passed aphelion (35 AU) on 9 December and started back", "12 月 9 日に遠日点（35 AU）を通過し、戻り始めました"),
+  apparitionNote2061: r("下次近日点 7 月 28 日，比 1986 年更利于北半球观测（超出本工作区 1950–2050 时间轴）", "Next perihelion on 28 July, better placed for northern observers than 1986 (beyond this workspace's 1950–2050 timeline)", "次の近日点は 7 月 28 日で、1986 年より北半球での観測に有利です（本ワークスペースの 1950–2050 の範囲外）"),
+  halleyNote: r(
+    "轨道根数：JPL SBDB（1986 年回归拟合），场景里按二体传播；离 1986 年越远，位置与实际（含行星摄动与彗星喷流的非引力力）偏差越大，2061 年的近日点时刻以 JPL 公布值为准。哈雷彗星属「哈雷型」彗星，一般认为最初来自奥尔特云。",
+    "Elements: JPL SBDB (fitted to the 1986 return), propagated two-body in the scene; the further from 1986, the larger the deviation from reality (planetary perturbations and non-gravitational forces from outgassing), and the 2061 perihelion time follows JPL's published value. Halley is a \"Halley-type\" comet, generally thought to have come from the Oort cloud.",
+    "軌道要素：JPL SBDB（1986 年回帰のフィット）で、シーンでは二体伝搬しています。1986 年から離れるほど、実際の位置（惑星摂動や噴出による非重力力を含む）との差が大きくなり、2061 年の近日点時刻は JPL の公表値に従います。ハレー彗星は「ハレー型」彗星で、もとはオールトの雲から来たと考えられています。",
+  ),
+
+  // ── 奥尔特云标尺（beltsMath.scaleMarks） ──
+  markEarth: r("地球", "Earth", "地球"),
+  markJupiter: r("木星", "Jupiter", "木星"),
+  markNeptune: r("海王星", "Neptune", "海王星"),
+  markKuiper: r("柯伊伯带 30–50", "Kuiper belt 30–50", "エッジワース・カイパーベルト 30–50"),
+  markHeliopause: r("日球层顶 ≈ 120", "Heliopause ≈ 120", "ヘリオポーズ ≈ 120"),
+  markVoyager1: r("旅行者 1 号 {{au}}", "Voyager 1 {{au}}", "ボイジャー1号 {{au}}"),
+  markSedna: r("赛德娜远日点 ≈ 940", "Sedna aphelion ≈ 940", "セドナの遠日点 ≈ 940"),
+  markOortInner: r("内奥尔特云 2,000", "Inner Oort cloud 2,000", "内オールトの雲 2,000"),
+  markOortOuter: r("外奥尔特云 20,000", "Outer Oort cloud 20,000", "外オールトの雲 20,000"),
+  markOortEdge: r("外缘 ≈ 100,000", "Outer edge ≈ 100,000", "外縁 ≈ 100,000"),
+  markSunHill: r("太阳希尔球 ≈ 1 pc", "Solar Hill sphere ≈ 1 pc", "太陽のヒル球 ≈ 1 pc"),
+  markProxima: r("比邻星 268,770", "Proxima Centauri 268,770", "プロキシマ・ケンタウリ 268,770"),
+
+  // ── 光行时单位（beltsMath.lightTime） ──
+  lightMinutes: r("{{v}} 光分", "{{v}} light-min", "{{v}} 光分"),
+  lightHours: r("{{v}} 光时", "{{v}} light-hour", "{{v}} 光時"),
+  lightDays: r("{{v}} 光日", "{{v}} light-day", "{{v}} 光日"),
+  lightYears: r("{{v}} 光年", "{{v}} ly", "{{v}} 光年"),
+};
+
+/** 目录页左上角「旅行者的伟大旅程」画面（VoyagerHero.tsx）：三幕标题、探测器读数与来源署名。 */
+export const SOLAR_VOYAGER_TEXT: Record<string, Trio> = {
+  // ── 三幕 ──
+  heroVoyagerTitle: r("旅行者的伟大旅程", "The Grand Journey of the Voyagers", "ボイジャーの偉大な旅"),
+  heroCassiniTitle: r("卡西尼号的壮丽终章", "Cassini: The Grand Finale", "カッシーニの壮大な終幕"),
+  heroApolloTitle: r("阿波罗 13 号：成功的失败", "Apollo 13: A Successful Failure", "アポロ13号：成功した失敗"),
+  switchAria: r("切换画面", "Switch scenes", "シーンを切り替え"),
+  prevScene: r("上一幕", "Previous scene", "前のシーン"),
+  nextScene: r("下一幕", "Next scene", "次のシーン"),
+
+  // ── 探测器读数 ──
+  probeVoyager1: r("旅行者 1 号", "Voyager 1", "ボイジャー1号"),
+  probeVoyager2: r("旅行者 2 号", "Voyager 2", "ボイジャー2号"),
+  missionDay: r("第 {{n}} 天", "day {{n}}", "{{n}} 日目"),
+  ephemerisUnavailable: r("星历暂不可用", "ephemeris unavailable", "星暦は一時的に利用できません"),
+  computing: r("正在计算…", "Computing…", "計算中…"),
+  lightTimeLabel: r("光行", "Light time", "光行時間"),
+  receding: r("远离", "receding", "遠ざかる"),
+  approaching: r("接近", "approaching", "近づく"),
+  locateInScene: r("在场景中定位", "Locate in the scene", "シーン内で位置を特定"),
+  lightTimeHms: r("{{h}} 小时 {{m}} 分 {{s}} 秒", "{{h}} h {{m}} min {{s}} s", "{{h}} 時間 {{m}} 分 {{s}} 秒"),
+
+  // ── 卡西尼终章 ──
+  lastSignal: r("最后的信号", "The last signal", "最後の信号"),
+  lastSignalNote: r("地面收到最后信号的时刻", "The instant the last signal reached the ground", "地上が最後の信号を受信した時刻"),
+  signalTravel: r("信号在路上走了约 {{m}} 分钟", "The signal spent about {{m}} minutes in transit", "信号は約 {{m}} 分かけて届きました"),
+  backToMoment: r("回到那一刻", "Back to that moment", "その瞬間へ戻る"),
+  inSaturnOrbit: r("土星轨道上", "In Saturn orbit", "土星軌道上"),
+  daysUnit: r("天", "days", "日"),
+  saturnOrbits: r("绕土星 {{n}} 圈", "{{n}} orbits of Saturn", "土星を {{n}} 周"),
+  entrySpeed: r("进入大气约 {{v}} km/s", "entered the atmosphere at about {{v}} km/s", "大気圏に約 {{v}} km/s で突入"),
+  antennaEarth: r("天线始终指向地球", "The antenna stayed pointed at Earth", "アンテナは常に地球を向いていました"),
+  backToOrbitInsertion: r("回到入轨之日", "Back to orbit insertion", "軌道投入の日へ戻る"),
+
+  // ── 阿波罗 13 号 ──
+  tankExplosion: r("氧气罐爆炸", "Oxygen tank explosion", "酸素タンクの爆発"),
+  apolloDistance: r("距地球约 {{d}} 万公里", "About {{km}} km from Earth", "地球から約 {{d}} 万 km"),
+  sector4: r("服务舱 4 号扇区蒙皮被炸飞", "The service module's sector 4 panel was blown off", "サービスモジュールの 4 番セクターの外板が吹き飛びました"),
+  splashdown: r("安全溅落", "Safe splashdown", "無事に着水"),
+  missionDuration: r("任务时长", "Mission duration", "ミッション時間"),
+  splashdownAt: r("溅落 {{t}} UTC", "Splashdown {{t}} UTC", "着水 {{t}} UTC"),
+  maxDistance: r("最远距地 {{km}} km", "Farthest from Earth {{km}} km", "地球から最遠 {{km}} km"),
+  aquariusLifeboat: r("登月舱「水瓶座」作救生艇", "The Aquarius lunar module served as a lifeboat", "月着陸船「アクエリアス」が救命艇の役割を果たしました"),
+
+  // ── 来源署名 ──
+  sourcesAria: r("数据与模型来源", "Data and model sources", "データとモデルの出典"),
+  sourcesNote: r("距离由 Horizons 星历与 DE440 实时推算", "Distances computed live from Horizons ephemerides and DE440", "距離は Horizons 星暦と DE440 からリアルタイムに算出"),
+  sourceTitle: r("{{name}}：{{note}}（打开官方首页）", "{{name}}: {{note}} (opens the official site)", "{{name}}：{{note}}（公式サイトを開く）"),
+  sourceSascloudsName: r("自然资源卫星遥感云服务平台", "Natural Resources Satellite Remote Sensing Cloud Service Platform", "自然資源衛星リモートセンシングクラウドサービスプラットフォーム"),
+  sourceNasaNote: r(
+    "DE440 星历 · Horizons · SBDB · CNEOS · Eyes 与 3D Resources 模型（含空间站、哈勃、对地观测卫星、行星轨道器）· Solar System Treks · Black Marble 夜光",
+    "DE440 ephemerides · Horizons · SBDB · CNEOS · Eyes and 3D Resources models (space stations, Hubble, Earth-observation satellites, planetary orbiters) · Solar System Treks · Black Marble night lights",
+    "DE440 星暦 · Horizons · SBDB · CNEOS · Eyes と 3D Resources のモデル（宇宙ステーション、ハッブル、地球観測衛星、惑星オービター）· Solar System Treks · Black Marble の夜光",
+  ),
+  sourceJplNote: r(
+    "Solar System Dynamics 组：DE440、Horizons、SBDB、CNEOS；NASA Eyes 由 JPL VTAD 制作",
+    "Solar System Dynamics group: DE440, Horizons, SBDB, CNEOS; NASA Eyes is produced by JPL VTAD",
+    "Solar System Dynamics グループ：DE440、Horizons、SBDB、CNEOS。NASA Eyes は JPL VTAD 制作",
+  ),
+  sourceEsaNote: r(
+    "SciFleet 官方模型：贝皮可伦坡号、太阳轨道器（Blender 重建完整 PBR 材质）",
+    "Official SciFleet models: BepiColombo, Solar Orbiter (full PBR materials rebuilt in Blender)",
+    "SciFleet 公式モデル：ベピ・コロンボ、ソーラー・オービター（Blender でフル PBR マテリアルを再構築）",
+  ),
+  sourceUsgsNote: r(
+    "Astrogeology 行星地质中心：卫星 / 矮行星全球镶嵌贴图、月球与火星 IAU 地名（行星命名表）",
+    "Astrogeology Science Center: global mosaics of moons and dwarf planets, IAU place names for the Moon and Mars (Gazetteer of Planetary Nomenclature)",
+    "Astrogeology 惑星地質センター：衛星・準惑星の全球モザイク、月と火星の IAU 地名（惑星命名表）",
+  ),
+  sourceSascloudsNote: r(
+    "中国民用遥感卫星目录：高分、资源、海洋、陆地探测、高景等卫星的 NORAD 编号取自该平台轨道预测页的卫星目录，并经 TLE 源按名称核对；轨道位置由 TLE 计算，不依赖该平台",
+    "Chinese civil remote-sensing satellite catalog: NORAD numbers for Gaofen, Ziyuan, Haiyang, Ludi Tance and SuperView satellites come from the satellite catalog on this platform's orbit-prediction pages and were cross-checked by name against TLE sources; positions are computed from TLEs and do not depend on the platform",
+    "中国の民用リモートセンシング衛星カタログ：高分・資源・海洋・陸地探測・高景などの衛星の NORAD 番号は、このプラットフォームの軌道予測ページの衛星カタログから取得し、TLE ソースと名称で照合しました。軌道位置は TLE から計算しており、このプラットフォームには依存しません",
+  ),
+  sourceNoradNote: r(
+    "地球轨道 76 个主要平台的公开两行根数（与 CelesTrak 同源，经 tle.ivanstanojevic.me 取得）：国际空间站、中国空间站与高分 / 资源 / 海洋 / 风云 / 陆地探测系列、日本 ALOS / GCOM / GOSAT / 向日葵、欧洲、印度与俄罗斯平台；SGP4 传播，精度约公里级，非实时遥测。中国与日本平台无开放授权三维模型，以默认标记显示",
+    "Public two-line elements for 76 major Earth-orbit platforms (same source as CelesTrak, obtained via tle.ivanstanojevic.me): the ISS, the Chinese space station and the Gaofen / Ziyuan / Haiyang / Fengyun / Ludi Tance series, Japan's ALOS / GCOM / GOSAT / Himawari, plus European, Indian and Russian platforms; propagated with SGP4 to roughly kilometre accuracy — not live telemetry. Chinese and Japanese platforms have no openly licensed 3D models and are shown with the default marker",
+    "地球周回の主要 76 プラットフォームの公開二行要素（CelesTrak と同源、tle.ivanstanojevic.me 経由で取得）：国際宇宙ステーション、中国宇宙ステーションと高分／資源／海洋／風雲／陸地探測シリーズ、日本の ALOS／GCOM／GOSAT／ひまわり、欧州・インド・ロシアのプラットフォーム。SGP4 で伝搬し、精度はおよそキロメートル級で、実時間テレメトリではありません。中国と日本のプラットフォームには公開許諾された 3D モデルがないため、既定のマーカーで表示しています",
+  ),
+};
+
+/** 日球层空间天气面板（HelioPanel.tsx）：事件链、到达预报、预报验证、SEP 连通。 */
+export const SOLAR_HELIO_TEXT: Record<string, Trio> = {
+  // ── 外壳与子页 ──
+  panelAria: r("日球层空间天气", "Heliospheric space weather", "ヘリオ圏の宇宙天気"),
+  panelHelioTitle: r("日球层空间天气", "Heliospheric space weather", "ヘリオ圏の宇宙天気"),
+  panelMagnetoTitle: r("地球磁层与辐射带", "Earth's magnetosphere and radiation belts", "地球磁気圏と放射線帯"),
+  closeAria: r("关闭空间天气专题", "Close the space weather panel", "宇宙天気パネルを閉じる"),
+  tabsAria: r("空间天气子页", "Space weather sub-pages", "宇宙天気のサブページ"),
+  tabChain: r("事件链", "Event chains", "イベント連鎖"),
+  tabArrival: r("到达预报", "Arrival forecast", "到達予報"),
+  tabVerify: r("预报验证", "Forecast verification", "予報検証"),
+  tabSep: r("SEP 连通", "SEP connectivity", "SEP 接続性"),
+  tabMagneto: r("磁层", "Magnetosphere", "磁気圏"),
+
+  // ── 事件种类 ──
+  kindCme: r("日冕物质抛射", "Coronal mass ejection", "コロナ質量放出"),
+  kindFlr: r("耀斑", "Solar flare", "太陽フレア"),
+  kindSep: r("高能粒子", "Solar energetic particles", "太陽高エネルギー粒子"),
+  kindIps: r("行星际激波", "Interplanetary shock", "惑星間衝撃波"),
+  kindFlareWord: r("耀斑", "flare", "フレア"),
+
+  // ── 读数与开关 ──
+  readoutWind: r("太阳风（近地）", "Solar wind (near Earth)", "太陽風（地球近傍）"),
+  windMissing: r("缺测，螺旋按 400", "missing; the spiral assumes 400", "欠測、渦状は 400 で計算"),
+  readoutEvents: r("本窗口事件", "Events in this window", "この期間のイベント"),
+  loading: r("正在从 DONKI 取事件…", "Fetching events from DONKI…", "DONKI からイベントを取得中…"),
+  emptyDonki: r("DONKI 从 2010 年开始，当前时间没有目录数据。", "DONKI starts in 2010; there is no catalog data for this time.", "DONKI は 2010 年からです。この時刻のカタログデータはありません。"),
+  toggleAllCmes: r("场景里画全部 CME", "Draw every CME in the scene", "シーンにすべての CME を描画"),
+  toggleAllNote: r(
+    "默认只画做过 ENLIL 模拟、≥ 800 km/s 或选中的；前沿显示到 2 AU",
+    "By default only CMEs with an ENLIL run, at ≥ 800 km/s, or selected are drawn; fronts extend to 2 AU",
+    "既定では ENLIL 計算済み、≥ 800 km/s、または選択中のものだけを描画し、前面は 2 AU まで表示します",
+  ),
+
+  // ── 事件链 ──
+  chainEmpty: r("本时段没有关联事件链。", "No linked event chains in this period.", "この期間に関連したイベント連鎖はありません。"),
+  evSeekTitle: r("把时间轴拨到该事件", "Move the timeline to this event", "タイムラインをこのイベントへ移動"),
+  noGeometry: r("无几何参数", "no geometry", "幾何パラメータなし"),
+  halfAngle: r("半角 {{deg}}°", "half angle {{deg}}°", "半角 {{deg}}°"),
+  earthImpact: r("地球影响", "Earth impact", "地球への影響"),
+  earthImpactTitle: r("在地球视图查看：{{label}}", "View on the Earth view: {{label}}", "地球ビューで表示：{{label}}"),
+  impactFlare: r("耀斑 {{cls}}", "Flare {{cls}}", "フレア {{cls}}"),
+  impactSep: r("太阳高能粒子事件", "Solar energetic particle event", "太陽高エネルギー粒子イベント"),
+  impactShockStorm: r("激波到达地球后的地磁暴", "Geomagnetic storm after the shock reaches Earth", "衝撃波が地球に届いた後の地磁気嵐"),
+  impactCmeStorm: r("CME 预计到达地球后的地磁暴", "Geomagnetic storm after the CME is expected at Earth", "CME が地球に到達した後の地磁気嵐"),
+
+  // ── 到达预报 ──
+  cmePickPh: r("选择一个 CME…", "Pick a CME…", "CME を選択…"),
+  cmeDirection: r(
+    "方向 HEEQ 经 {{lon}}° 纬 {{lat}}° · 半角 {{half}}° · 21.5 R☉ 时刻 {{time}}",
+    "Direction HEEQ lon {{lon}}° lat {{lat}}° · half angle {{half}}° · 21.5 R☉ at {{time}}",
+    "方向 HEEQ 経度 {{lon}}° 緯度 {{lat}}° · 半角 {{half}}° · 21.5 R☉ の時刻 {{time}}",
+  ),
+  enlilKpMax: r("ENLIL 估计最大 Kp {{kp}}", "ENLIL estimates Kp max {{kp}}", "ENLIL の最大 Kp 推定 {{kp}}"),
+  thTarget: r("目标", "Target", "目標"),
+  thAngle: r("夹角", "Angle", "角度"),
+  thObserved: r("实测", "Observed", "実測"),
+  thErr: r("误差 E / D", "Error E / D", "誤差 E / D"),
+  glancing: r(" 擦边", " glancing", " かすめ"),
+  outsideCone: r("锥外", "outside cone", "コーン外"),
+  arrivalHint: r(
+    "误差单位小时。时间为 UTC「日 时:分」。误差 = 实测 − 预报。DBM 为一维阻力模型（γ = 0.2×10⁻⁷ km⁻¹，风速取发射时实测），只作对照；目标位置取当前模拟时刻（地球按发射时刻计算）。",
+    "Errors are in hours; times are UTC as day hour:minute. Error = observed − forecast. DBM is a one-dimensional drag model (γ = 0.2×10⁻⁷ km⁻¹, wind speed measured at launch time) and serves only as a comparison; target positions use the current simulated time (Earth is evaluated at launch time).",
+    "誤差の単位は時間です。時刻は UTC の「日 時:分」。誤差 = 実測 − 予報。DBM は 1 次元抵抗モデル（γ = 0.2×10⁻⁷ km⁻¹、太陽風速度は打上げ時の実測値）で比較用です。目標位置は現在のシミュレーション時刻（地球は打上げ時刻で計算）です。",
+  ),
+  arrivalEmpty: r("在事件链里点一个 CME，或从上面的列表选择。", "Click a CME in the event chain, or pick one from the list above.", "イベント連鎖で CME をクリックするか、上のリストから選択してください。"),
+
+  // ── 预报验证 ──
+  thModel: r("模型", "Model", "モデル"),
+  thSamples: r("样本", "Samples", "サンプル"),
+  thBias: r("偏差", "Bias", "偏り"),
+  thHit: r("命中", "Hit", "的中"),
+  modelEnlil: r("ENLIL（官方）", "ENLIL (official)", "ENLIL（公式）"),
+  modelDbm: r("DBM（本页）", "DBM (this page)", "DBM（本ページ）"),
+  modelScoreboard: r("Scoreboard 基准", "Scoreboard baseline", "Scoreboard 基準"),
+  verifyHint: r(
+    "单位小时；误差 = 实测激波到达 − 预报；命中 = |误差| < 30 h。样本为本窗口（当前与上一个 30 天）里与 CME 关联的实测激波（DONKI IPS）。基准来自 CCMC CME Scoreboard（Kay et al. 2024）。样本少时统计不稳定。",
+    "Hours; error = observed shock arrival − forecast; hit = |error| < 30 h. Samples are the observed shocks (DONKI IPS) linked to CMEs within this window (now and the previous 30 days). The baseline comes from the CCMC CME Scoreboard (Kay et al. 2024). Statistics are unstable with few samples.",
+    "単位は時間。誤差 = 実測の衝撃波到達 − 予報、的中 = |誤差| < 30 h。サンプルはこの期間（現在と直前の 30 日）で CME に関連した実測衝撃波（DONKI IPS）です。基準は CCMC CME Scoreboard（Kay et al. 2024）によるものです。サンプルが少ないと統計は不安定です。",
+  ),
+
+  // ── SEP 连通 ──
+  sepEmpty: r("本窗口没有 SEP 事件。", "No SEP events in this window.", "この期間に SEP イベントはありません。"),
+  sepSource: r("源 {{loc}}（{{kind}}）", "Source {{loc}} ({{kind}})", "源 {{loc}}（{{kind}}）"),
+  sepNoSource: r("未关联到有源位置的耀斑", "Not linked to a flare with a source location", "源位置のあるフレアに関連付けられません"),
+  sepHint: r(
+    "经度差 = 观测者帕克螺旋足点 − 源经度（HEEQ）。越接近 0°，磁连通越好，高能粒子越早、越强地到达；风速取事件时实测。做法同 Solar-MACH（Gieseler et al. 2023）。航天器位置取当前模拟时刻，请先点事件把时间拨过去。",
+    "Longitude difference = the observer's Parker-spiral footpoint − the source longitude (HEEQ). The closer to 0°, the better the magnetic connectivity and the earlier and stronger the energetic particles arrive; wind speed is measured at the event time. Method as in Solar-MACH (Gieseler et al. 2023). Spacecraft positions use the current simulated time, so click an event first to move the clock there.",
+    "経度差 = 観測者のパーカー螺旋の足点 − 源の経度（HEEQ）。0° に近いほど磁気接続が良く、高エネルギー粒子がより早く強く届きます。太陽風速度はイベント時の実測値です。手法は Solar-MACH（Gieseler et al. 2023）と同じです。宇宙機の位置は現在のシミュレーション時刻なので、先にイベントをクリックして時刻を移動してください。",
+  ),
+
+  // ── 页脚 ──
+  openAnalysis: r("全量事件表与太阳风历史（太阳活动）", "Full event table and solar-wind history (solar activity)", "全イベント表と太陽風履歴（太陽活動）"),
+  credit: r(
+    "数据：NASA CCMC DONKI（初步研究产品，CME 方向经度误差可达 ±20°）· NASA OMNIWeb · NOAA SWPC。CME 锥体按 DBM 推进；耀斑方向为放大示意。",
+    "Data: NASA CCMC DONKI (a preliminary research product; CME direction longitudes can be off by ±20°) · NASA OMNIWeb · NOAA SWPC. CME cones advance per DBM; flare directions are an exaggerated schematic.",
+    "データ：NASA CCMC DONKI（予備的な研究プロダクトで、CME の方向経度は ±20° の誤差があり得ます）· NASA OMNIWeb · NOAA SWPC。CME のコーンは DBM で進め、フレアの方向は誇張した模式図です。",
+  ),
+
+  // ── DONKI 目标名（helioAnalysis.TARGET_ZH 的译名） ──
+  targetEarth: r("地球", "Earth", "地球"),
+  targetMercury: r("水星", "Mercury", "水星"),
+  targetVenus: r("金星", "Venus", "金星"),
+  targetMars: r("火星", "Mars", "火星"),
+  targetJupiter: r("木星", "Jupiter", "木星"),
+  targetSaturn: r("土星", "Saturn", "土星"),
+  targetParker: r("帕克太阳探测器", "Parker Solar Probe", "パーカー太陽探査機"),
+  targetJuno: r("朱诺号", "Juno", "ジュノー"),
+  targetLucy: r("露西号", "Lucy", "ルーシー"),
+  targetPsyche: r("Psyche", "Psyche", "Psyche"),
+  targetBepiColombo: r("贝皮可伦坡号", "BepiColombo", "ベピ・コロンボ"),
+  targetSolarOrbiter: r("太阳轨道器", "Solar Orbiter", "ソーラー・オービター"),
+  targetEuropaClipper: r("欧罗巴快船", "Europa Clipper", "エウロパ・クリッパー"),
+  targetJuice: r("JUICE", "JUICE", "JUICE"),
+  targetStereoA: r("STEREO-A", "STEREO-A", "STEREO-A"),
+  targetStereoB: r("STEREO-B", "STEREO-B", "STEREO-B"),
+};
+
+/** 火星沙尘季节曲线（MarsDustSeasonChart.tsx）。 */
+export const SOLAR_MARS_DUST_TEXT: Record<string, Trio> = {
+  chartTitle: r("{{label}}：沙尘季节曲线", "{{label}}: dust-season curve", "{{label}}：ダスト季節曲線"),
+  chartSubtitle: r(
+    "{{ll}} · 近可见光柱光学厚度 τ（归一到 610 Pa） · 横轴为太阳经度 Ls",
+    "{{ll}} · near-visible column optical depth τ (normalised to 610 Pa) · the horizontal axis is solar longitude Ls",
+    "{{ll}} · 可視光近傍の柱光学的厚さ τ（610 Pa に規格化） · 横軸は太陽黄経 Ls",
+  ),
+  sourceFallbackName: r("LMD 火星沙尘气候学", "LMD Mars dust climatology", "LMD 火星ダスト気候学"),
+  footnoteNote: r(
+    "重建图由多颗轨道器观测网格化并插值而成，不是实时数据，也不是预报。点位取最近的 3°×3° 格点插值，不能代表着陆点的局地风尘。",
+    "The reconstruction is gridded and interpolated from several orbiters' observations; it is neither live data nor a forecast. The series uses the nearest 3°×3° grid cell, so it cannot represent local dust at a landing site.",
+    "再構築図は複数の周回機の観測を格子化して補間したもので、実時間データでも予報でもありません。系列は最も近い 3°×3° の格子から補間するため、着陸地点の局地的なダストを表すものではありません。",
+  ),
+  errFallback: r("沙尘数据暂时不可用", "Dust data temporarily unavailable", "ダストデータは一時的に利用できません"),
+  loadingFirstYear: r(
+    "正在取数据…首次读取某个火星年时，后端要先下载约 57 MB，可能需要几十秒。",
+    "Fetching data… the backend must first download about 57 MB for a Mars year, which can take tens of seconds.",
+    "データ取得中…火星年の初回読み込みではバックエンドが約 57 MB をダウンロードするため、数十秒かかることがあります。",
+  ),
+  loadingPlain: r("正在取数据…", "Fetching data…", "データ取得中…"),
+  scenarioCold: r("冷", "Cold", "寒冷"),
+  scenarioClim: r("气候平均", "Climatology", "気候平均"),
+  scenarioWarm: r("暖", "Warm", "温暖"),
+  legendBand: r("冷–暖情景范围 / 气候平均", "Cold–warm scenario range / climatology", "寒冷〜温暖シナリオの範囲 / 気候平均"),
+  showAction: r("显示", "Show", "表示"),
+  hideAction: r("隐藏", "Hide", "非表示"),
+  legendToggle: r("{{action}} 火星年 {{year}}", "{{action}} Mars year {{year}}", "火星年 {{year}} を{{action}}"),
+  legendRemove: r("移除 MY{{year}}", "Remove MY{{year}}", "MY{{year}} を削除"),
+  currentMark: r("（当前）", " (current)", "（現在）"),
+  yearAddAria: r("叠加火星年", "Overlay a Mars year", "火星年を重ねる"),
+  yearAddPh: r("叠加火星年…", "Overlay Mars year…", "火星年を重ねる…"),
+  yearLoading: r("正在取新的火星年（首次约需下载 57 MB）…", "Fetching the new Mars year (about 57 MB the first time)…", "新しい火星年を取得中（初回は約 57 MB のダウンロード）…"),
+  chartAria: r("{{label}}的沙尘季节曲线，纵轴为柱光学厚度 τ", "Dust-season curve for {{label}}; the vertical axis is column optical depth τ", "{{label}} のダスト季節曲線。縦軸は柱光学的厚さ τ"),
+  dustSeasonBand: r("沙尘季（Ls 180–360°）", "Dust season (Ls 180–360°)", "ダスト季（Ls 180–360°）"),
+  currentLs: r("当前 Ls {{v}}°", "Current Ls {{v}}°", "現在の Ls {{v}}°"),
+  axisNote: r(
+    "横轴：太阳经度 Ls（°）· 虚线彩线 = 重建可靠度低（<{{p}}%）",
+    "Horizontal axis: solar longitude Ls (°) · dashed colour lines = low reconstruction confidence (<{{p}}%)",
+    "横軸：太陽黄経 Ls（°）· 破線の色線 = 再構築の信頼度が低い（<{{p}}%）",
+  ),
+  dustSeasonTag: r(" · 沙尘季", " · dust season", " · ダスト季"),
+  lowReliability: r("（可靠度低）", " (low confidence)", "（信頼度低）"),
+};
+
+/** 火星历法与沙尘量级（solarMarsTime.ts / solarMarsDust.ts）的译名。 */
+export const SOLAR_MARS_TIME_TEXT: Record<string, Trio> = {
+  seasonSpringEquinox: r("北半球春分", "northern spring equinox", "北半球の春分"),
+  seasonSummerSolstice: r("北半球夏至", "northern summer solstice", "北半球の夏至"),
+  seasonAutumnEquinox: r("北半球秋分", "northern autumn equinox", "北半球の秋分"),
+  seasonWinterSolstice: r("北半球冬至", "northern winter solstice", "北半球の冬至"),
+  seasonSpring: r("北半球春", "northern spring", "北半球の春"),
+  seasonSummer: r("北半球夏", "northern summer", "北半球の夏"),
+  seasonAutumn: r("北半球秋", "northern autumn", "北半球の秋"),
+  seasonWinter: r("北半球冬", "northern winter", "北半球の冬"),
+  solSuffix: r(" · 第 {{n}} 火星日", " · sol {{n}}", " · {{n}} 火星日目"),
+  levelClear: r("清澈", "clear", "澄明"),
+  levelBackground: r("常规背景", "normal background", "通常の背景"),
+  levelHazy: r("偏浑浊", "hazy", "やや濁り"),
+  levelRegional: r("区域沙尘暴", "regional dust storm", "地域的ダストストーム"),
+  levelSevere: r("强沙尘暴 / 全球级", "major / global dust storm", "大規模／全球ダストストーム"),
+};

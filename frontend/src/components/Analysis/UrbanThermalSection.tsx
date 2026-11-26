@@ -2,10 +2,14 @@
  * 分析面板——城市热环境分析区块（设计见 docs/urban-thermal-analysis-design.md）。
  * 控制项 + 摘要读数；地图渲染在 MapView/UrbanThermalLayer，图表在 urbanThermal/Dashboard。
  * 性质：诊断降尺度估算，非实测地表温度——该标注常驻。
+ *
+ * 三语约定：本文件不在模块顶层做任何翻译调用；枚举（范围类型 / 情景滑块 / 数据源）
+ * 只保留 id→目录键的映射，文案在渲染期由 useCatalog 解析。
  */
 
 import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { URBAN_THERMAL_SECTION_TEXT } from "../../i18n/catalogs/urbanThermalSectionUi";
+import { formatDecimal, formatNumber, useLanguage, type Language } from "../../i18n";
 import { useEffect, useMemo } from "react";
 import { Thermometer } from "lucide-react";
 import { useMap } from "../MapView/MapView";
@@ -16,22 +20,39 @@ import { bboxSizeKm, ringAreaKm2, validateAreaBBox } from "../../utils/urbanTher
 import { cancelAreaDraw, finishPolygonDraft, undoDraftVertex } from "../../utils/urbanThermal/areaDraw";
 
 const RADII = [5, 10, 15, 25];
-const AREA_MODES: { key: AreaKind; label: string }[] = [
-  { key: "circle", label: "圆形" }, { key: "rect", label: "矩形" }, { key: "polygon", label: "多边形" },
-];
+const AREA_MODES: AreaKind[] = ["circle", "rect", "polygon"];
 
-const SLIDERS: { key: keyof ScenarioParams; label: string; min: number; max: number; step: number; fmt: (v: number) => string }[] = [
-  { key: "green_delta", label: "绿化（硬化转植被）", min: -0.5, max: 0.5, step: 0.05, fmt: (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%` },
-  { key: "albedo_delta", label: "硬化地表反照率", min: -0.2, max: 0.2, step: 0.01, fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)}` },
-  { key: "anthro_mult", label: "人为热倍数", min: 0, max: 2, step: 0.05, fmt: (v) => `×${v.toFixed(2)}` },
-  { key: "wind_mult", label: "风速倍数", min: 0.25, max: 3, step: 0.05, fmt: (v) => `×${v.toFixed(2)}` },
-  { key: "water_mult", label: "水面比例倍数", min: 0, max: 2, step: 0.05, fmt: (v) => `×${v.toFixed(2)}` },
-  { key: "sst_delta", label: "海温偏移", min: -3, max: 3, step: 0.1, fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} °C` },
-];
-
-const SOURCE_LABEL: Record<SourceKey, string> = {
-  landcover: "土地利用", osm: "OSM 要素", weather: "气象", sst: "海温", dem: "地形", coast: "海岸线",
+/** 范围类型 id → 目录键（译名在渲染期解析）。 */
+const AREA_MODE_KEYS: Record<AreaKind, string> = {
+  circle: "areaCircle", rect: "areaRect", polygon: "areaPolygon",
 };
+
+/** 数据源 id → 目录键。 */
+const SOURCE_KEYS: Record<SourceKey, string> = {
+  landcover: "srcLandcover", osm: "srcOsm", weather: "srcWeather",
+  sst: "srcSst", dem: "srcDem", coast: "srcCoast",
+};
+
+const SOURCE_ORDER: SourceKey[] = ["landcover", "osm", "weather", "sst", "dem", "coast"];
+
+const SLIDERS: { key: keyof ScenarioParams; labelKey: string; min: number; max: number; step: number }[] = [
+  { key: "green_delta", labelKey: "sliderGreenDelta", min: -0.5, max: 0.5, step: 0.05 },
+  { key: "albedo_delta", labelKey: "sliderAlbedoDelta", min: -0.2, max: 0.2, step: 0.01 },
+  { key: "anthro_mult", labelKey: "sliderAnthroMult", min: 0, max: 2, step: 0.05 },
+  { key: "wind_mult", labelKey: "sliderWindMult", min: 0.25, max: 3, step: 0.05 },
+  { key: "water_mult", labelKey: "sliderWaterMult", min: 0, max: 2, step: 0.05 },
+  { key: "sst_delta", labelKey: "sliderSstDelta", min: -3, max: 3, step: 0.1 },
+];
+
+/** 情景滑块读数：纯数值，随语言用 Intl 格式化（无翻译调用，可放模块顶层）。 */
+function sliderValue(key: keyof ScenarioParams, v: number, language: Language): string {
+  switch (key) {
+    case "green_delta": return `${v > 0 ? "+" : ""}${formatNumber(Math.round(v * 100), language)}%`;
+    case "albedo_delta": return `${v > 0 ? "+" : ""}${formatDecimal(v, language, 2)}`;
+    case "sst_delta": return `${v > 0 ? "+" : ""}${formatDecimal(v, language, 1)} °C`;
+    default: return `×${formatDecimal(v, language, 2)}`;
+  }
+}
 
 const box: React.CSSProperties = { border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" };
 const btn = (active = false, disabled = false): React.CSSProperties => ({
@@ -59,8 +80,6 @@ function Kpi({ value, label }: { value: string; label: string }) {
 }
 
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
-const deg = (v: number) => `${v.toFixed(1)} °C`;
-const signed = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
 
 function isoDay(offset: number): string {
   const d = new Date();
@@ -70,6 +89,7 @@ function isoDay(offset: number): string {
 
 export default function UrbanThermalSection() {
   const tx = usePanelCatalog(URBAN_THERMAL_SECTION_TEXT, "urbanThermalSectionUi");
+  const language = useLanguage();
   const map = useMap();
   const viewLng = useMapStore((s) => s.longitude);
   const viewLat = useMapStore((s) => s.latitude);
@@ -121,12 +141,17 @@ export default function UrbanThermalSection() {
   const ready = status === "ready" && !!result && !!inputs;
   const ok = (n: number) => Number.isFinite(n);
 
+  /** 气温读数：数字随语言，单位三语一致。 */
+  const deg = (v: number) => `${formatDecimal(v, language, 1)} °C`;
+
   const summary = useMemo(() => {
     if (!result) return null;
     const s = result.summary;
-    const cell = (c: number) => (result.cols > 0 ? `第 ${Math.floor(c / result.cols) + 1} 行 ${(c % result.cols) + 1} 列` : "");
+    const cell = (c: number) => (result.cols > 0
+      ? tx("gridCellLabel", { row: formatNumber(Math.floor(c / result.cols) + 1, language), col: formatNumber((c % result.cols) + 1, language) })
+      : "");
     return { s, cell };
-  }, [result]);
+  }, [result, tx, language]);
 
   const areaInfo = useMemo(() => {
     if (areaMode === "circle" || !drawnArea || drawnArea.kind !== areaMode) return null;
@@ -136,16 +161,16 @@ export default function UrbanThermalSection() {
       const area = areaMode === "polygon" ? ringAreaKm2(drawnArea.ring) : null;
       return { size, check, area, failed: false };
     } catch {
-      return { size: null, check: { ok: false as const, reason: "范围尺寸计算失败" }, area: null, failed: true };
+      return { size: null, check: { ok: false as const, reason: tx("areaSizeFailed") }, area: null, failed: true };
     }
-  }, [areaMode, drawnArea]);
+  }, [areaMode, drawnArea, tx]);
 
   const canStart = !loading && (areaMode === "circle"
     ? !!center
     : !!areaInfo && areaInfo.check.ok && !drawingArea);
   const hasArea = areaMode !== "circle" && !!drawnArea && drawnArea.kind === areaMode;
 
-  const unavailable = inputs ? (Object.keys(SOURCE_LABEL) as SourceKey[]).filter((k) => inputs.sources[k] === "unavailable") : [];
+  const unavailable = inputs ? SOURCE_ORDER.filter((k) => inputs.sources[k] === "unavailable") : [];
 
   return (
     <div style={{ marginTop: 20 }}>
@@ -164,10 +189,10 @@ export default function UrbanThermalSection() {
         <div style={{ display: "flex", gap: 0, marginBottom: 8 }} role="group" aria-label={tx("messageAnalysisRangeType")}>
           {AREA_MODES.map((m) => (
             <button
-              key={m.key}
-              style={{ ...btn(areaMode === m.key), flex: 1 }}
-              onClick={() => { st().setAreaMode(m.key); st().setDrawingArea(null); st().setPickingCenter(false); }}
-            >{m.label}</button>
+              key={m}
+              style={{ ...btn(areaMode === m), flex: 1 }}
+              onClick={() => { st().setAreaMode(m); st().setDrawingArea(null); st().setPickingCenter(false); }}
+            >{tx(AREA_MODE_KEYS[m])}</button>
           ))}
         </div>
 
@@ -196,15 +221,15 @@ export default function UrbanThermalSection() {
             )}
             {drawingArea === "polygon" && (
               <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-                {tx("messageSelected") + " "} {draftRing.length} 个顶点；逐点点击地图，双击或点“完成”闭合（至少 3 个，Esc 取消）
+                {tx("polygonDraftProgress", { n: formatNumber(draftRing.length, language) })}
               </div>
             )}
             {!drawingArea && hasArea && areaInfo && (
               <div style={{ marginTop: 6 }}>
                 {areaInfo.size && (
                   <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-1)" }}>
-                    {areaInfo.size.widthKm.toFixed(1)} × {areaInfo.size.heightKm.toFixed(1)} km
-                    {areaInfo.area != null && <span>　面积 {areaInfo.area.toFixed(1)} km²</span>}
+                    {formatDecimal(areaInfo.size.widthKm, language, 1)} × {formatDecimal(areaInfo.size.heightKm, language, 1)} km
+                    {areaInfo.area != null && <span style={{ marginLeft: 8 }}>{tx("areaValue", { v1: formatDecimal(areaInfo.area, language, 1) })}</span>}
                   </div>
                 )}
                 {!areaInfo.check.ok && <Hint tone="error" text={areaInfo.check.reason} />}
@@ -214,33 +239,33 @@ export default function UrbanThermalSection() {
         )}
 
         {areaMode === "circle" && (<>
-        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>分析中心点</div>
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>{tx("analysisCenterPoint")}</div>
         <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: center ? "var(--text-1)" : "var(--text-faint)" }}>
-          {center ? `${center.lat.toFixed(4)}, ${center.lon.toFixed(4)}` : "未选择"}
+          {center ? `${center.lat.toFixed(4)}, ${center.lon.toFixed(4)}` : tx("notSelected")}
         </div>
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 5 }}>
           <button style={btn(pickingCenter)} onClick={() => st().setPickingCenter(!pickingCenter)}>
-            {pickingCenter ? "取消选点（点击地图）" : "在地图上选点"}
+            {pickingCenter ? tx("cancelPicking") : tx("pickOnMap")}
           </button>
-          <button style={btn()} onClick={() => st().setCenter({ lat: viewLat, lon: viewLng })}>使用当前视野中心</button>
+          <button style={btn()} onClick={() => st().setCenter({ lat: viewLat, lon: viewLng })}>{tx("useViewportCenter")}</button>
         </div>
 
         <div style={rowLabel}>{tx("analysisRadius")}</div>
         <div style={{ display: "flex", gap: 4 }}>
           {RADII.map((r) => (
-            <button key={r} style={btn(radiusKm === r)} onClick={() => st().setRadiusKm(r)}>{r} km</button>
+            <button key={r} style={btn(radiusKm === r)} onClick={() => st().setRadiusKm(r)}>{formatNumber(r, language)} km</button>
           ))}
         </div>
         </>)}
 
-        <div style={rowLabel}>日期（缺省为今天，预报）</div>
+        <div style={rowLabel}>{tx("dateLabel")}</div>
         <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
           <input
             type="date" value={date ?? ""} max={maxDate}
             onChange={(e) => st().setDate(e.target.value || null)}
             style={{ fontSize: 10, background: "var(--bg-1)", color: "var(--text-1)", border: "1px solid var(--border-2)", padding: "2px 4px", colorScheme: "dark" }}
           />
-          <button style={btn(date == null)} onClick={() => st().setDate(null)}>今天（预报）</button>
+          <button style={btn(date == null)} onClick={() => st().setDate(null)}>{tx("todayForecast")}</button>
         </div>
         {date && date < todayISO && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{tx("pastDateUseReanalysisData")}</div>}
 
@@ -260,29 +285,29 @@ export default function UrbanThermalSection() {
             {tx("exitAnalysisClearGrid")}
           </button>
         )}
-        {status === "error" && <Hint tone="error" text={error || "分析失败"} />}
-        {areaMode === "circle" && !center && status !== "error" && <Hint text="请先选择中心点，再开始分析。" />}
-        {areaMode !== "circle" && !hasArea && !drawingArea && <Hint text="请先框选分析范围，再开始分析。" />}
+        {status === "error" && <Hint tone="error" text={error || tx("analysisFailed")} />}
+        {areaMode === "circle" && !center && status !== "error" && <Hint text={tx("selectCenterFirst")} />}
+        {areaMode !== "circle" && !hasArea && !drawingArea && <Hint text={tx("drawAreaFirst")} />}
       </div>
 
       {ready && result && inputs && summary && (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", background: "var(--bg-2)", margin: "8px 0" }}>
             <Kpi
-              value={summary.s.uhiPeak != null ? `${signed(summary.s.uhiPeak)} °C` : "—"}
-              label={summary.s.uhiPeak != null && summary.s.uhiPeakHour != null ? tx("heatIslandPeakV1", { v1: String(hh(summary.s.uhiPeakHour)) }) : tx("heatIslandIntensityNoControl")}
+              value={summary.s.uhiPeak != null ? `${summary.s.uhiPeak > 0 ? "+" : ""}${formatDecimal(summary.s.uhiPeak, language, 1)} °C` : "—"}
+              label={summary.s.uhiPeak != null && summary.s.uhiPeakHour != null ? tx("heatIslandPeakV1", { v1: hh(summary.s.uhiPeakHour) }) : tx("heatIslandIntensityNoControl")}
             />
             <Kpi value={deg(summary.s.taRange)} label={tx("areaAverageDiurnalRange")} />
             <Kpi value={hh(summary.s.circulationPeakHour)} label={tx("circulationPeakTime")} />
           </div>
           <div style={box}>
-            <Row k="最热格" v={`${deg(summary.s.hottest.temp)} · ${hh(summary.s.hottest.hour)}`} sub={summary.cell(summary.s.hottest.cell)} />
-            <Row k="最冷格" v={`${deg(summary.s.coolest.temp)} · ${hh(summary.s.coolest.hour)}`} sub={summary.cell(summary.s.coolest.cell)} />
-            <Row k="数据模式" v={inputs.meteo.mode === "archive" ? "再分析（历史）" : "预报"} />
-            {summary.s.uhiPeak == null && <Hint text="域内缺少高硬化或低硬化地表，无法给出热岛强度（无对照）。" />}
+            <Row k={tx("hottestCell")} v={`${deg(summary.s.hottest.temp)} · ${hh(summary.s.hottest.hour)}`} sub={summary.cell(summary.s.hottest.cell)} />
+            <Row k={tx("coolestCell")} v={`${deg(summary.s.coolest.temp)} · ${hh(summary.s.coolest.hour)}`} sub={summary.cell(summary.s.coolest.cell)} />
+            <Row k={tx("dataMode")} v={inputs.meteo.mode === "archive" ? tx("modeReanalysis") : tx("modeForecast")} />
+            {summary.s.uhiPeak == null && <Hint text={tx("uhiNoControlNote")} />}
           </div>
 
-          <div style={rowLabel}>{tx("timeline") + " "} {hh(hour)}{tx("localTime")}</div>
+          <div style={rowLabel}>{tx("timeline")} {hh(hour)}{tx("localTime")}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button style={{ ...btn(playing), minWidth: 42 }} onClick={() => st().setPlaying(!playing)}>{playing ? tx("pause") : tx("play")}</button>
             <input
@@ -292,7 +317,7 @@ export default function UrbanThermalSection() {
             />
           </div>
           {ok(result.ta[hour]) && (
-            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{tx("areaAverageTemperature") + " "} {deg(result.ta[hour])}{tx("weatherActualValues")}</div>
+            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{tx("areaAverageTemperature")} {deg(result.ta[hour])}{tx("weatherActualValues")}</div>
           )}
 
           <div style={rowLabel}>{tx("show")}</div>
@@ -328,13 +353,13 @@ export default function UrbanThermalSection() {
           {SLIDERS.map((sl) => (
             <div key={sl.key} style={{ marginTop: 5 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10 }}>
-                <span style={{ color: "var(--text-3)" }}>{sl.label}</span>
-                <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{sl.fmt(scenario[sl.key])}</span>
+                <span style={{ color: "var(--text-3)" }}>{tx(sl.labelKey)}</span>
+                <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{sliderValue(sl.key, scenario[sl.key], language)}</span>
               </div>
               <input
                 type="range" min={sl.min} max={sl.max} step={sl.step} value={scenario[sl.key]}
                 onChange={(e) => st().setScenario({ [sl.key]: Number(e.target.value) } as Partial<ScenarioParams>)}
-                style={{ width: "100%" }} aria-label={sl.label}
+                style={{ width: "100%" }} aria-label={tx(sl.labelKey)}
               />
             </div>
           ))}
@@ -342,17 +367,17 @@ export default function UrbanThermalSection() {
           <div style={rowLabel}>{tx("dataSourceStatus")}</div>
           <div style={box}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px" }}>
-              {(Object.keys(SOURCE_LABEL) as SourceKey[]).map((k) => {
+              {SOURCE_ORDER.map((k) => {
                 const good = inputs.sources[k] === "ok";
                 return (
                   <span key={k} style={{ fontSize: 10, color: good ? "var(--text-2)" : "var(--elevated)" }}>
                     <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", marginRight: 4, background: good ? "var(--accent)" : "var(--text-faint)" }} />
-                    {SOURCE_LABEL[k]}{good ? "" : tx("unavailable")}
+                    {tx(SOURCE_KEYS[k])}{good ? "" : tx("unavailable")}
                   </span>
                 );
               })}
             </div>
-            {unavailable.length > 0 && <Hint text="灰色数据源已缺失，对应影响项按缺失处理，结果需谨慎解读。" />}
+            {unavailable.length > 0 && <Hint text={tx("missingSourcesNote")} />}
             {inputs.notes.map((n, i) => (
               <div key={i} style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginTop: 4 }}>· {n}</div>
             ))}
@@ -368,7 +393,7 @@ function Row({ k, v, sub }: { k: string; v: string; sub?: string }) {
     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
       <span style={{ color: "var(--text-3)" }}>{k}</span>
       <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", textAlign: "right" }}>
-        {v}{sub ? <span style={{ color: "var(--text-faint)", fontSize: 9 }}>　{sub}</span> : null}
+        {v}{sub ? <span style={{ color: "var(--text-faint)", fontSize: 9, marginLeft: 8 }}>{sub}</span> : null}
       </span>
     </div>
   );

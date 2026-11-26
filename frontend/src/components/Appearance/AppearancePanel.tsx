@@ -8,7 +8,7 @@ import {
   useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, MOTION_LABELS, UI_STYLE_LABELS, DEFAULTS, EXTRA_DEFAULTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
   buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MotionMode, type UiStyle, type UiLanguage,
 } from "../../store/appearanceStore";
-import { useLanguageStore, LANGUAGES } from "../../i18n";
+import { useLanguageStore, LANGUAGES, formatNumber, type Language } from "../../i18n";
 import { useI18n } from "../../i18n";
 import { useMapStore } from "../../store/mapStore";
 import { useStreetviewStore } from "../../store/streetviewStore";
@@ -22,6 +22,9 @@ const readSolarBloom = (): boolean => {
 const writeSolarBloom = (v: boolean) => { try { window.localStorage.setItem(SOLAR_BLOOM_KEY, JSON.stringify(v)); } catch { /* 隐私模式等 */ } };
 
 const hint: React.CSSProperties = { fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 };
+
+/** 枚举连接符：中文、日文用顿号，英文用逗号加空格。 */
+const LIST_SEPARATOR: Record<Language, string> = { "zh-CN": "、", en: ", ", ja: "、" };
 
 /** 开关：无障碍语义（role=switch），颜色跟随强调色。 */
 function Switch({ label, desc, on, onChange }: { label: string; desc?: string; on: boolean; onChange: (v: boolean) => void }) {
@@ -267,19 +270,21 @@ export default function AppearancePanel() {
           style: { fontFamily: FONT_PREVIEW[f.id] },
         }))}
         onChange={setFont} />
-      <div style={{ ...hint, margin: "6px 0 16px" }}>{t(`appearance.options.font.${font}.hint` as "appearance.options.font.default.hint")}。{t("appearance.fontNote")}</div>
+      <div style={{ ...hint, margin: "6px 0 16px" }}>{t(`appearance.options.font.${font}.hint` as "appearance.options.font.default.hint")}{t("appearance.sentenceSeparator")}{t("appearance.fontNote")}</div>
 
       {/* 界面缩放 */}
       <div className="section-label" style={{ display: "flex", justifyContent: "space-between" }}>
         <span>{t("appearance.zoom")}</span>
-        <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{zoom}%</span>
+        <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatNumber(zoom, language)}%</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-        <button onClick={() => setZoom(Math.max(ZOOM_MIN, zoom - ZOOM_STEP))} style={stepBtn} aria-label={`${t("appearance.zoom")} -`}>−</button>
+        <button onClick={() => setZoom(Math.max(ZOOM_MIN, zoom - ZOOM_STEP))} style={stepBtn}
+          aria-label={`${t("appearance.zoom")} −`} title={`${t("appearance.zoom")} −`}>−</button>
         <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={ZOOM_STEP} value={zoom} aria-label={t("appearance.zoom")}
           onChange={(e) => setZoom(Number(e.target.value))}
           style={{ flex: 1, accentColor: "var(--accent-hi)", height: 3 }} />
-        <button onClick={() => setZoom(Math.min(ZOOM_MAX, zoom + ZOOM_STEP))} style={stepBtn} aria-label={`${t("appearance.zoom")} +`}>+</button>
+        <button onClick={() => setZoom(Math.min(ZOOM_MAX, zoom + ZOOM_STEP))} style={stepBtn}
+          aria-label={`${t("appearance.zoom")} +`} title={`${t("appearance.zoom")} +`}>+</button>
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
         {[80, 90, 100, 110, 120, 130].map((z) => (
@@ -287,10 +292,10 @@ export default function AppearancePanel() {
             flex: 1, padding: "3px 0", fontSize: 10, cursor: "pointer", fontFamily: "var(--font-mono)",
             border: `1px solid ${zoom === z ? "var(--accent-hi)" : "var(--border-2)"}`, background: zoom === z ? "var(--accent-dim)" : "transparent",
             color: zoom === z ? "var(--accent-hi)" : "var(--text-3)",
-          }}>{z}%</button>
+          }}>{formatNumber(z, language)}%</button>
         ))}
       </div>
-      <div style={{ ...hint, marginBottom: 18 }}>{t("appearance.zoomHint", { min: ZOOM_MIN, max: ZOOM_MAX })}</div>
+      <div style={{ ...hint, marginBottom: 18 }}>{t("appearance.zoomHint", { min: formatNumber(ZOOM_MIN, language), max: formatNumber(ZOOM_MAX, language) })}</div>
 
       {/* 动效 */}
       <div className="section-label">{t("appearance.motion")}</div>
@@ -382,7 +387,7 @@ function BackupBox({ config, onApply }: { config: AppearanceConfig; onApply: (c:
         <button onClick={apply} disabled={!dirty} style={{ ...miniBtn, ...(dirty ? { borderColor: "var(--accent-hi)", color: "var(--accent-hi)" } : { opacity: 0.5, cursor: "default" }) }}>{t("appearance.backupApply")}</button>
         {dirty && <button onClick={() => { setText(current); setDirty(false); setMsg(null); }} style={miniBtn}>{t("appearance.backupRestore")}</button>}
       </div>
-      {msg && <div role="status" style={{ ...hint, marginTop: 6, color: msg.ok ? "var(--accent-hi)" : "var(--critical)" }}>{t(`appearance.${msg.id}`, { fields: msg.ignored?.join(language === "en" ? ", " : "、") ?? "" })}</div>}
+      {msg && <div role="status" style={{ ...hint, marginTop: 6, color: msg.ok ? "var(--accent-hi)" : "var(--critical)" }}>{t(`appearance.${msg.id}`, { fields: msg.ignored?.length ? msg.ignored.join(LIST_SEPARATOR[language]) : "" })}</div>}
     </div>
   );
 }

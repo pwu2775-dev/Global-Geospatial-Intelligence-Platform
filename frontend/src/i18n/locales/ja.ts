@@ -119,6 +119,7 @@ const ja: DeepPartial<Translation> = {
     themeFollowOn: "追従を有効にしました。システムがライト / ダークを切り替えると UI も同期します。",
     themeFollowOff: "地図のベースマップは「ベースマップ」で別途選択するため、テーマには追従しません。",
     fontNote: "選択したフォントはインターフェース文字のみに適用されます。数値の読み取りは等幅フォント、地図と Cesium のラベルは統一された CJK フォントスタックを使用します。",
+    sentenceSeparator: "。",
     zoomHint: "プラットフォーム UI 全体を拡大縮小します（{{min}}%–{{max}}%）。高解像度ディスプレイで文字が小さい場合は 110%–120% が目安です。",
     section3d: "3D 効果（3D 地球）",
     atmosphere: "大気のグロー",

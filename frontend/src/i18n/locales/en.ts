@@ -117,6 +117,7 @@ const en: DeepPartial<Translation> = {
     themeFollowOn: "Following enabled: the UI stays in sync as the system switches between light and dark.",
     themeFollowOff: "The map basemap is still chosen separately under \"Basemap\" and does not follow the theme.",
     fontNote: "The selected font only applies to interface text; numeric readouts stay monospace, and map / Cesium labels use the unified CJK font stack.",
+    sentenceSeparator: ". ",
     zoomHint: "Scales the whole platform UI ({{min}}%–{{max}}%). On high-DPI screens, 110%–120% can help if text feels small.",
     section3d: "3D effects (3D globe)",
     atmosphere: "Atmosphere glow",

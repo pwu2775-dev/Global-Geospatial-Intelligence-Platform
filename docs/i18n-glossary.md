@@ -596,3 +596,42 @@
 | 烈度档位描述（VI～XI 度） | Intensity VI–XI descriptions | 震度 VI～XI の記述 | GB/T 17742 简化转述，按 level 数字 id→译名 |
 | 人数分级（万 / 億） | 12.3K / 1.2M（Intl compact） | 1.2万人 / 1.2億人 | 中文/日文四位分级，英文走 compact |
 | 距离单位 m / km | m / km | m / km | 三语一致，不翻译 |
+
+## 25. 城市热环境分析 / 分析面板残留 / 外观面板标点（urbanThermalSectionUi / analysisPanelUi / appearancePanelUi 三语化新增）
+
+> 目录文件：`frontend/src/i18n/catalogs/urbanThermalSectionUi.ts`（84 键）、`analysisPanelUi.ts`。
+> 外观面板不另建目录：其 65 个文案键已在 `locales/{zh-CN,en,ja}.ts` 的 `appearance.*` 命名空间里三语齐全，
+> 本次只补标点键 `appearance.sentenceSeparator` 与列表连接符。
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 城市热环境分析 | Urban Heat Island Analysis | 都市熱環境分析 | 区块标题 |
+| 地表温度（LST） | Land surface temperature (LST) | 地表面温度（LST） | 标准术语；不用「地表温」缩写 |
+| 热岛强度 | UHI intensity | ヒートアイランド強度 | 无对照时写「（无对照）/ (no control) / （対照なし）」 |
+| 热岛峰值 | Heat island peak | ヒートアイランドピーク | 带时刻 `{{v1}}` |
+| 不透水面 | Impervious surface | 不浸透面 | 原「硬化地表」统一改此标准译名 |
+| 反照率 | Albedo | アルベド | 保留音译，不用「反射率」（reflectance 另有所指） |
+| 不透水面反照率 | Impervious surface albedo | 不浸透面のアルベド | 情景滑块 |
+| 人为热 | Anthropogenic heat | 人工排熱 | 气温模型输入项 |
+| 日较差 / 区域均值日较差 | Diurnal range / Area average diurnal range | 日較差 / 区域平均の日較差 | 日文用「較」，不写「较」 |
+| 诊断降尺度估算 | Diagnostic downscaling estimation | 診断的ダウンスケーリング推定 | 常驻性质声明；日文用片假名「ダウンスケーリング」 |
+| 再分析（历史）/ 预报 | Reanalysis (historical) / Forecast | 再解析（過去）/ 予報 | 数据模式枚举 |
+| 环流峰值时刻 | Circulation peak time | 環流ピーク時刻 | |
+| 海温（SST） | Sea surface temperature (SST) | 海面水温（SST） | 「海温偏移」= SST offset |
+| 剖面线 | Profile line | プロファイルライン | 地图上画线取剖面 |
+| 分析看板 | Analysis board | 分析ボード | 打开展板的按钮 |
+| 范围尺寸计算失败 | Could not compute the range size | 範囲サイズの計算に失敗しました | 与「范围过大 / 过小」同源提示 |
+| 格网 / 选区 | Grid / Selection | グリッド / 選択範囲 | 「清除格网」= clear grid |
+| 饱和度/明度（色盘） | Saturation / Value | 彩度 / 明度 | 界面内置色盘，不调系统取色器 |
+| 界面风格名：经典 | Classic | クラシック | id→译名：`classic` |
+| 界面风格名：战术终端 | Tactical terminal | タクティカル端末 | id→译名：`tactical` |
+| 界面风格名：HUD 浮层 | HUD overlay | HUD オーバーレイ | id→译名：`hud`，HUD 缩写三语保留 |
+| 主题名：暗色 / 亮色 | Dark / Light | ダーク / ライト | id→译名：`dark` / `light` |
+| 主题名：跟随系统 | Follow system | システムに追従 | id→译名：`system` |
+| 命中 N 景 | {{n}} scenes matched | {{n}} シーンが該当 | 卫星场景计数；整句式，不再拼「命中」+数字+「景」 |
+| 该事件共 N 次采集 | {{n}} acquisitions in this event | このイベントの収集は {{n}} 件です | 卫星采集计数 |
+| 信源名 + 网络状态 | {{name}}: {{status}} | {{name}}：{{status}} | 用模板键替代硬编码全角冒号「：」 |
+| 句末停顿（sentenceSeparator） | zh-CN「。」/ en「. 」/ ja「。」 | 同左 | 拼接两句提示时用，禁止在 JSX 里写死「。」 |
+| 枚举连接符 | zh-CN/ja「、」，en「, 」 | 同左 | `LIST_SEPARATOR` 常量；不用 `Intl.ListFormat`（tsconfig lib 仅 ES2020） |
+| 单位与数值格式 | `formatNumber` / `formatDecimal` | 同左 | ℃、W/m²、km、m、%、km² 的**数字**随语言走 Intl，单位符号三语一致 |
+
