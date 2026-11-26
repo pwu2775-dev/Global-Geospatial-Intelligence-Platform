@@ -55,7 +55,7 @@ export const WORLD_ENERGY_SECTION_UI: Record<string, Trio> = {
     "EIA International Energy Statistics fetch failed: {{error}}",
     "EIA 国際エネルギーの取得に失敗：{{error}}",
   ),
-  recentYear: r("最近年份", "Latest year", "最新年"),
+  recentYear: r("最近年份：", "Latest year: ", "最新年："),
   primaryEnergySeriesTitle: r(
     "一次能源总量序列（{{unit}}）",
     "Total primary energy series ({{unit}})",
@@ -231,3 +231,30 @@ export const RENEWABLE_RESOURCE_SECTION_UI: Record<string, Trio> = {
   solarField_TEMP: r("年均气温", "Annual mean temperature", "年平均気温"),
   solarField_ELE: r("海拔", "Elevation", "標高"),
 };
+
+/**
+ * NASA POWER 请求字段（键即 API 参数，标签走 `nasaField_<键>`；后端返回 label 时以数据为准）。
+ * 顺序即界面顺序；放在这里是为了让目录与字段清单一起演进，测试可逐键校验。
+ */
+export const NASA_POWER_FIELD_IDS = [
+  "ALLSKY_SFC_SW_DWN",
+  "ALLSKY_SFC_SW_DNI",
+  "ALLSKY_SFC_SW_DIFF",
+  "CLRSKY_SFC_SW_DWN",
+  "WS10M",
+  "WS50M",
+  "WD50M",
+  "T2M",
+] as const;
+
+/** Global Solar Atlas 字段（标签走 `solarField_<键>`），顺序即界面顺序。 */
+export const SOLAR_ATLAS_FIELD_IDS = [
+  "PVOUT_csi",
+  "GHI",
+  "DNI",
+  "DIF",
+  "GTI_opta",
+  "OPTA",
+  "TEMP",
+  "ELE",
+] as const;

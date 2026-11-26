@@ -2,13 +2,17 @@
  * 多年份叠加图（daily_by_year：ERA5 气温 / OISST 海温 / 北极海冰）。
  * 默认高亮最近一年，灰色画 1991-2020 均值线与逐日极值包络带，标注「今天」同日的历史最高/最低年；
  * 图例可点击隐藏/显示某年，下拉框可再叠加任意年份；悬停十字线读数；数据表视图。
+ * 界面文案走 climateTrendsUi 三语目录；日期、数字随语言走 Intl。
  */
 
 import { useMemo, useState } from "react";
 import ChartFrame, { Tip, axisText } from "../../Analysis/urbanThermal/charts/ChartFrame";
 import { linearScale, niceTicks } from "../../../utils/urbanThermal/chartScales";
-import { baselineByDay, dayLabel, summarizeToday, type YearSeries } from "../../../utils/globalClimate/analysis";
-import { SourceNote, YEAR_COLORS, fmtNum, fmtSigned } from "./common";
+import { baselineByDay, summarizeToday, type YearSeries } from "../../../utils/globalClimate/analysis";
+import { useCatalog } from "../../../i18n/catalog";
+import { useLanguage } from "../../../i18n";
+import { CLIMATE_TRENDS_UI } from "../../../i18n/catalogs/climateTrendsUi";
+import { SourceNote, YEAR_COLORS, fmtDay, fmtNum, fmtSigned } from "./common";
 
 export interface YearOverlayProps {
   title: string;
@@ -47,6 +51,8 @@ function pathOf(values: (number | null)[], x: (d: number) => number, y: (v: numb
 }
 
 export default function YearOverlayChart({ title, unit, years, source, note, digits = 2, baseFrom = 1991, baseTo = 2020, fill = false }: YearOverlayProps) {
+  const tx = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
+  const lang = useLanguage();
   const sorted = useMemo(() => [...years].sort((a, b) => a.year - b.year), [years]);
   const summary = useMemo(() => summarizeToday(sorted, baseFrom, baseTo), [sorted, baseFrom, baseTo]);
   const baseline = useMemo(() => baselineByDay(sorted, baseFrom, baseTo, DAYS), [sorted, baseFrom, baseTo]);
@@ -65,9 +71,10 @@ export default function YearOverlayChart({ title, unit, years, source, note, dig
   const byYear = useMemo(() => new Map(sorted.map((s) => [s.year, s.values])), [sorted]);
   const visibleYears = shown.filter((s) => !s.hidden && byYear.has(s.year));
 
-  const role = (year: number) =>
-    summary && year === summary.year ? "最近年"
-      : summary?.highest?.year === year ? "同日最高" : summary?.lowest?.year === year ? "同日最低" : "";
+  /** 图例上的角色键（最近年 / 同日最高 / 同日最低）；显示时再查目录。 */
+  const roleKey = (year: number): "" | "roleLatest" | "roleHighest" | "roleLowest" =>
+    summary && year === summary.year ? "roleLatest"
+      : summary?.highest?.year === year ? "roleHighest" : summary?.lowest?.year === year ? "roleLowest" : "";
 
   const addable = sorted.map((s) => s.year).filter((yr) => !shown.some((s) => s.year === yr)).reverse();
   const addYear = (yr: number) => {
@@ -80,17 +87,22 @@ export default function YearOverlayChart({ title, unit, years, source, note, dig
   const toggle = (yr: number) => setShown(shown.map((s) => (s.year === yr ? { ...s, hidden: !s.hidden } : s)));
 
   const table = {
-    head: ["日期", `${baseFrom}–${baseTo} 均值`, ...visibleYears.map((s) => String(s.year))],
+    head: [tx("colDate"), tx("baselineMean", { from: baseFrom, to: baseTo }), ...visibleYears.map((s) => String(s.year))],
     rows: Array.from({ length: DAYS }, (_, d) => [
-      dayLabel(d), fmtNum(baseline.mean[d], digits), ...visibleYears.map((s) => fmtNum(byYear.get(s.year)![d], digits)),
+      fmtDay(d, lang, tx), fmtNum(baseline.mean[d], digits, lang), ...visibleYears.map((s) => fmtNum(byYear.get(s.year)![d], digits, lang)),
     ]),
   };
 
   const bgYears = useMemo(() => sorted.filter((s) => !shown.some((sh) => sh.year === s.year)), [sorted, shown]);
 
   return (
-    <ChartFrame title={`${title}：逐年同日对比（${unit}）`}
-      subtitle={sorted.length ? `${sorted[0].year}–${sorted[sorted.length - 1].year} 共 ${sorted.length} 年 · 灰带 = ${baseFrom}–${baseTo} 各年逐日最高/最低，灰线 = 均值` : "无数据"}
+    <ChartFrame title={tx("overlayTitle", { title, unit })}
+      subtitle={sorted.length
+        ? tx("overlaySubtitle", {
+            from: sorted[0].year, to: sorted[sorted.length - 1].year, n: sorted.length,
+            bfrom: baseFrom, bto: baseTo,
+          })
+        : tx("noData")}
       table={table} fill={fill}
       footnote={<SourceNote name={source.name} url={source.url} fetchedAt={source.fetchedAt} extra={note} />}>
       {(width, availH) => {
@@ -128,16 +140,17 @@ export default function YearOverlayChart({ title, unit, years, source, note, dig
             <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 10px", margin: "0 0 4px", alignItems: "center" }}>
               {shown.map((s) => (
                 <span key={s.year} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                  <button type="button" aria-pressed={!s.hidden} aria-label={`${s.hidden ? "显示" : "隐藏"} ${s.year} 年`}
+                  <button type="button" aria-pressed={!s.hidden}
+                    aria-label={tx("legendToggleAria", { action: s.hidden ? tx("show") : tx("hide"), year: s.year })}
                     onClick={() => toggle(s.year)}
                     style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, cursor: "pointer", padding: "1px 4px",
                       background: "transparent", border: "1px solid var(--ut-grid)", borderRadius: 2,
                       color: s.hidden ? "var(--ut-muted)" : "var(--ut-ink)", textDecoration: s.hidden ? "line-through" : "none" }}>
                     <svg aria-hidden width="16" height="6"><line x1="0" y1="3" x2="16" y2="3" stroke={s.color} strokeWidth="2.2" opacity={s.hidden ? 0.3 : 1} /></svg>
-                    {s.year}{role(s.year) ? `（${role(s.year)}）` : ""}
+                    {roleKey(s.year) ? tx("yearRole", { year: s.year, role: tx(roleKey(s.year)) }) : String(s.year)}
                   </button>
-                  {role(s.year) === "" && (
-                    <button type="button" aria-label={`移除 ${s.year} 年`} onClick={() => removeYear(s.year)}
+                  {roleKey(s.year) === "" && (
+                    <button type="button" aria-label={tx("removeYearAria", { year: s.year })} onClick={() => removeYear(s.year)}
                       style={{ border: 0, background: "transparent", color: "var(--ut-muted)", cursor: "pointer", fontSize: 12, padding: 0 }}>×</button>
                   )}
                 </span>
@@ -146,17 +159,17 @@ export default function YearOverlayChart({ title, unit, years, source, note, dig
                 <svg aria-hidden width="16" height="8"><rect x="0" y="0" width="16" height="8" fill="var(--ut-band)" /><line x1="0" y1="4" x2="16" y2="4" stroke="var(--ut-muted)" strokeWidth="1.5" /></svg>
                 {baseFrom}–{baseTo}
               </span>
-              <select aria-label="叠加年份" value="" onChange={(e) => e.target.value && addYear(Number(e.target.value))}
+              <select aria-label={tx("overlayYearAria")} value="" onChange={(e) => e.target.value && addYear(Number(e.target.value))}
                 style={{ fontSize: 10.5, background: "var(--ut-surface)", color: "var(--ut-ink2)", border: "1px solid var(--ut-grid)", maxWidth: 90 }}>
-                <option value="">叠加年份…</option>
+                <option value="">{tx("overlayYearPlaceholder")}</option>
                 {addable.map((yr) => <option key={yr} value={yr}>{yr}</option>)}
               </select>
             </div>
-            <svg width={W} height={H} role="img" aria-label={`${title}逐年同日对比图，单位 ${unit}`} style={{ display: "block", userSelect: "none" }}>
+            <svg width={W} height={H} role="img" aria-label={tx("overlayAria", { title, unit })} style={{ display: "block", userSelect: "none" }}>
               {ticks.map((t) => (
                 <g key={t}>
                   <line x1={M.l} x2={W - M.r} y1={y(t)} y2={y(t)} stroke="var(--ut-grid)" />
-                  <text x={M.l - 5} y={y(t) + 3} textAnchor="end" style={axisText}>{fmtNum(t, t % 1 ? 1 : 0)}</text>
+                  <text x={M.l - 5} y={y(t) + 3} textAnchor="end" style={axisText}>{fmtNum(t, t % 1 ? 1 : 0, lang)}</text>
                 </g>
               ))}
               <text x={4} y={M.t + 2} style={axisText}>{unit}</text>
@@ -171,7 +184,7 @@ export default function YearOverlayChart({ title, unit, years, source, note, dig
               <path d={pathOf(baseline.mean, x, y)} fill="none" stroke="var(--ut-muted)" strokeWidth="1.3" />
               {visibleYears.map((s, i) => (
                 <path key={s.year} d={pathOf(byYear.get(s.year)!, x, y)} fill="none" stroke={s.color}
-                  strokeWidth={role(s.year) === "最近年" ? 2.2 : 1.6} strokeLinejoin="round" strokeDasharray={i > 2 ? "5 2" : undefined} />
+                  strokeWidth={roleKey(s.year) === "roleLatest" ? 2.2 : 1.6} strokeLinejoin="round" strokeDasharray={i > 2 ? "5 2" : undefined} />
               ))}
               {summary && cur && !visibleYears.every((s) => s.year !== summary.year) && (
                 <circle cx={x(summary.dayIndex)} cy={y(summary.value)} r="3.5" fill={shown.find((s) => s.year === summary.year)!.color} stroke="var(--ut-surface)" strokeWidth="1.5" />
@@ -188,33 +201,43 @@ export default function YearOverlayChart({ title, unit, years, source, note, dig
               <rect data-testid="overlay-hit" x={M.l} y={M.t} width={plotW} height={H - M.t - M.b} fill="transparent" style={{ cursor: "crosshair" }}
                 onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
             </svg>
-            <div style={{ fontSize: 9.5, color: "var(--ut-muted)", textAlign: "right" }}>横轴：月份（1–12）</div>
+            <div style={{ fontSize: 9.5, color: "var(--ut-muted)", textAlign: "right" }}>{tx("xAxisMonths")}</div>
             {hover && (
               <Tip x={x(hover.d)} y={hover.y} width={W}>
-                <div style={{ fontWeight: 700 }}>{dayLabel(hover.d)}</div>
+                <div style={{ fontWeight: 700 }}>{fmtDay(hover.d, lang, tx)}</div>
                 {visibleYears.map((s) => (
                   <div key={s.year} style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
                     <span style={{ color: s.color }}>{s.year}</span>
-                    <span>{fmtNum(byYear.get(s.year)![hover.d], digits)} {unit}</span>
+                    <span>{fmtNum(byYear.get(s.year)![hover.d], digits, lang)} {unit}</span>
                   </div>
                 ))}
                 <div style={{ display: "flex", gap: 8, justifyContent: "space-between", color: "var(--ut-ink2)" }}>
-                  <span>{baseFrom}–{baseTo} 均值</span><span>{fmtNum(baseline.mean[hover.d], digits)} {unit}</span>
+                  <span>{tx("baselineMean", { from: baseFrom, to: baseTo })}</span><span>{fmtNum(baseline.mean[hover.d], digits, lang)} {unit}</span>
                 </div>
               </Tip>
             )}
             {summary ? (
               <div data-testid="today-summary" style={{ fontSize: 10.5, color: "var(--ut-ink2)", marginTop: 4, lineHeight: 1.6 }}>
-                <b style={{ color: "var(--ut-ink)" }}>{summary.year} 年 {dayLabel(summary.dayIndex)}</b>：{fmtNum(summary.value, digits)} {unit}
-                {summary.rank ? <>，在 {summary.compared + 1} 年记录中排第 {summary.rank.rankHigh} 高（第 {summary.rank.rankLow} 低，百分位 {fmtNum(summary.rank.percentile, 0)}%）</> : "，历史同日数据不足，无法排名"}
+                <b style={{ color: "var(--ut-ink)" }}>{tx("summaryDate", { year: summary.year, day: fmtDay(summary.dayIndex, lang, tx) })}</b>
+                {tx("summaryValue", { value: fmtNum(summary.value, digits, lang), unit })}
+                {summary.rank
+                  ? tx("rankLine", {
+                      n: summary.compared + 1, high: summary.rank.rankHigh, low: summary.rank.rankLow,
+                      pct: fmtNum(summary.rank.percentile, 0, lang),
+                    })
+                  : tx("rankNA")}
                 {summary.deviation != null
-                  ? <>；相对 {baseFrom}–{baseTo} 同日均值 {fmtSigned(summary.deviation, digits)} {unit}（均值 {fmtNum(summary.baseline, digits)}）</>
-                  : "；基线缺失，无法计算偏差"}
-                {summary.highest && summary.lowest && (
-                  <>。同日历史最高 {summary.highest.year} 年（{fmtNum(summary.highest.value, digits)}），最低 {summary.lowest.year} 年（{fmtNum(summary.lowest.value, digits)}）</>
-                )}
+                  ? tx("deviationLine", {
+                      from: baseFrom, to: baseTo, dev: fmtSigned(summary.deviation, digits, lang),
+                      unit, base: fmtNum(summary.baseline, digits, lang),
+                    })
+                  : tx("deviationNA")}
+                {summary.highest && summary.lowest && tx("extremesLine", {
+                  hy: summary.highest.year, hv: fmtNum(summary.highest.value, digits, lang),
+                  ly: summary.lowest.year, lv: fmtNum(summary.lowest.value, digits, lang),
+                })}
               </div>
-            ) : <div role="status" style={{ fontSize: 10.5, color: "var(--ut-muted)", marginTop: 4 }}>没有可用于排名的有效日值</div>}
+            ) : <div role="status" style={{ fontSize: 10.5, color: "var(--ut-muted)", marginTop: 4 }}>{tx("noRankValues")}</div>}
           </div>
         );
       }}

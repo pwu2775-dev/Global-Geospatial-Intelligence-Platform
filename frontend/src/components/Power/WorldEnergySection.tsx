@@ -8,10 +8,17 @@
  *     跨国对比；该年无值即 `null`，显示 `—` 而**不是 0**。
  *   · World Bank（`/power/world/wb`，免密钥）：可再生发电占比 / 人均能源使用 /
  *     可再生占最终能源消费，三个指标小切换。
+ *
+ * 界面文案走 powerSectionsUi 三语目录（渲染期 useCatalog，模块顶层不做翻译调用），
+ * 数字与百分号走 Intl（随语言分组/小数位）；后端的燃料名、口径说明、时段与单位
+ * 一律按数据原样渲染，不翻译。
  */
 
 import { useEffect, useState, type ReactNode } from "react";
 import EnergyTrendChart from './EnergyTrendChart';
+import { useLanguage, localeTag, type Language } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { WORLD_ENERGY_SECTION_UI } from "../../i18n/catalogs/powerSectionsUi";
 import {
   fetchOwidCompare, fetchOwidCountries, fetchOwidSeries, fetchWorldBankEnergy,
   fetchWorldCountries, fetchWorldEnergy,
@@ -19,29 +26,33 @@ import {
   type WorldBankResponse, type WorldCountry, type WorldEnergyResponse,
 } from "../../api/powerEnergy";
 
+/** 缺值占位：语言无关，绝不渲染成 0。 */
+const DASH = "—";
+
 const COMPARE_ISOS = ["CHN", "USA", "IND"];
 const WB_COUNTRIES = ["CHN", "USA", "IND", "DEU", "JPN"];
+/** 指标 id 是 API 参数（数据），标签走目录键，渲染期再取译文。 */
 const WB_INDICATORS = [
-  { id: "EG.ELC.RNEW.ZS", label: "可再生发电占比" },
-  { id: "EG.USE.PCAP.KG.OE", label: "人均能源使用" },
-  { id: "EG.FEC.RNEW.ZS", label: "可再生占最终能源消费" },
+  { id: "EG.ELC.RNEW.ZS", key: "wbIndicatorRenewableElectricity" },
+  { id: "EG.USE.PCAP.KG.OE", key: "wbIndicatorEnergyPerCapita" },
+  { id: "EG.FEC.RNEW.ZS", key: "wbIndicatorRenewablesFinalEnergy" },
 ] as const;
 
 // 可再生的五种燃料（OWID 每燃料的 share_energy 之和即该国一次能源里的可再生占比）
 const RENEWABLE_FUELS = ["hydro", "wind", "solar", "biofuel", "other_renewables"];
 
 export default function WorldEnergySection() {
+  const tx = useCatalog(WORLD_ENERGY_SECTION_UI, "worldEnergySection");
   return (
-    <Section title="全球能源结构（年度）" note="EIA · OWID · World Bank">
-      <SourceHeading text="EIA 国际能源统计 · 需 EIA 密钥 · 年度" />
+    <Section title={tx("sectionTitle")} note={tx("sectionNote")}>
+      <SourceHeading text={tx("eiaSourceHeading")} />
       <EiaInternational />
-      <SourceHeading text="OWID 全球能源 · 免密钥 · 年度 · CC BY 4.0" />
+      <SourceHeading text={tx("owidSourceHeading")} />
       <OwidGlobal />
-      <SourceHeading text="World Bank 可补充指标 · 免密钥" />
+      <SourceHeading text={tx("wbSourceHeading")} />
       <WorldBankBlock />
       <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border-2)" }}>
-        来源与许可：EIA 国际能源统计（美国联邦政府公开统计）· Our World in Data 全球能源（CC BY 4.0）· World Bank Open Data。
-        三者为不同口径的独立统计，年度与单位各不相同，请勿跨来源直接相减或换算。
+        {tx("licenseFootnote")}
       </div>
     </Section>
   );
@@ -81,13 +92,25 @@ function SourceHeading({ text }: { text: string }) {
   );
 }
 
-function fmt(v: number | null | undefined, digits = 2): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+/** 数值：千位分组与小数位随语言（Intl），缺值给 —。 */
+function fmt(v: number | null | undefined, lang: Language, digits = 2): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return DASH;
   return Math.abs(v) >= 1000
-    ? Math.round(v).toLocaleString("zh-CN")
-    : v.toLocaleString("zh-CN", { maximumFractionDigits: digits });
+    ? Math.round(v).toLocaleString(localeTag(lang))
+    : v.toLocaleString(localeTag(lang), { maximumFractionDigits: digits });
 }
 
+const percentFormats = new Map<string, Intl.NumberFormat>();
+
+/** 占比：后端给的是 0–100 的百分数，这里走 Intl 百分比格式（随语言）。 */
+function fmtPercent(v: number, lang: Language): string {
+  let f = percentFormats.get(lang);
+  if (!f) {
+    f = new Intl.NumberFormat(localeTag(lang), { style: "percent", maximumFractionDigits: 1 });
+    percentFormats.set(lang, f);
+  }
+  return f.format(v / 100);
+}
 
 /** 某年一次能源里可再生燃料占比之和；任一项缺值都按缺失处理，不拿 0 顶替。 */
 function renewableShare(row: OwidYearRow): number | null {
@@ -103,11 +126,14 @@ function renewableShare(row: OwidYearRow): number | null {
 
 // ── EIA 国际能源统计 ─────────────────────────────────────────────────────────
 function EiaInternational() {
+  const lang = useLanguage();
+  const tx = useCatalog(WORLD_ENERGY_SECTION_UI, "worldEnergySection");
   const [countries, setCountries] = useState<WorldCountry[]>([]);
   const [country, setCountry] = useState("CHN");
   const [activity, setActivity] = useState<"1" | "2">("1");
   const [data, setData] = useState<WorldEnergyResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [requestFailed, setRequestFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -125,9 +151,16 @@ function EiaInternational() {
   useEffect(() => {
     let live = true;
     setLoading(true);
+    setRequestFailed(false);
     fetchWorldEnergy({ country, activity })
       .then((d) => { if (live) { setData(d); setLoading(false); } })
-      .catch(() => { if (live) { setData({ enabled: false, note: "全球能源结构请求失败，请稍后重试" }); setLoading(false); } });
+      .catch(() => {
+        if (!live) return;
+        // 本地失败：note 留空，渲染期用目录文案，绝不编造数值
+        setRequestFailed(true);
+        setData({ enabled: false, note: "" });
+        setLoading(false);
+      });
     return () => { live = false; };
   }, [country, activity]);
 
@@ -139,7 +172,7 @@ function EiaInternational() {
     <div>
       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
         <select
-          aria-label="EIA 国家"
+          aria-label={tx("eiaCountryAria")}
           value={country}
           onChange={(e) => setCountry(e.target.value)}
           style={{
@@ -151,7 +184,7 @@ function EiaInternational() {
           {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <div style={{ display: "flex", flexShrink: 0 }}>
-          {([["1", "生产"], ["2", "消费"]] as const).map(([val, label]) => (
+          {([["1", "activityProduction"], ["2", "activityConsumption"]] as const).map(([val, key]) => (
             <button
               key={val}
               onClick={() => setActivity(val)}
@@ -163,20 +196,22 @@ function EiaInternational() {
                 border: "1px solid var(--border-2)",
               }}
             >
-              {label}
+              {tx(key)}
             </button>
           ))}
         </div>
       </div>
 
-      {loading && !data && <Hint text="加载中…" />}
-      {data?.enabled === false && <Hint text={data.note || "数据不可用"} />}
-      {data?.enabled && data.error && <Hint text={`EIA 国际能源取数失败：${data.error}`} />}
+      {loading && !data && <Hint text={tx("loading")} />}
+      {data?.enabled === false && (
+        <Hint text={data.note || (requestFailed ? tx("worldEnergyRequestFailed") : tx("dataUnavailable"))} />
+      )}
+      {data?.enabled && data.error && <Hint text={tx("eiaFetchFailed", { error: data.error })} />}
       {data?.enabled && !data.error && !loading && (
         <>
           <div style={{ fontSize: 10, color: "var(--text-2)", marginBottom: 4 }}>
-            最近年份：<strong>{data.year ?? "—"}</strong>
-            <span style={{ color: "var(--text-3)" }}> · {data.activity_name}</span>
+            {tx("recentYear")}<strong>{data.year ?? DASH}</strong>
+            {data.activity_name && <span style={{ color: "var(--text-3)" }}> · {data.activity_name}</span>}
           </div>
           {mix.map((m) => (
             <div key={m.fuel} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 9.5, padding: "2px 0" }}>
@@ -189,16 +224,21 @@ function EiaInternational() {
                 }} />
               </div>
               <span style={{ width: 118, textAlign: "right", color: "var(--text-2)" }}>
-                {fmt(m.value)} <span style={{ color: "var(--text-3)" }}>{m.unit}</span>
-                {m.share_pct !== null && <span style={{ color: "var(--text-3)" }}> ({m.share_pct.toFixed(1)}%)</span>}
+                {fmt(m.value, lang)} <span style={{ color: "var(--text-3)" }}>{m.unit}</span>
+                {m.share_pct !== null && <span style={{ color: "var(--text-3)" }}> ({fmtPercent(m.share_pct, lang)})</span>}
               </span>
             </div>
           ))}
           {data.note && <Hint text={data.note} />}
           <div style={{ fontSize: 9.5, color: "var(--text-3)", margin: "8px 0 3px" }}>
-            一次能源总量序列（{primary?.unit ?? "MTOE"}）
+            {tx("primaryEnergySeriesTitle", { unit: primary?.unit ?? "MTOE" })}
           </div>
-          <EnergyTrendChart rows={(primary?.series ?? []).map(s => ({ period: String(s.year), value: s.value }))} label="一次能源总量" unit={primary?.unit ?? "MTOE"} frequency="年度" />
+          <EnergyTrendChart
+            rows={(primary?.series ?? []).map(s => ({ period: String(s.year), value: s.value }))}
+            label={tx("primaryEnergyLabel")}
+            unit={primary?.unit ?? "MTOE"}
+            frequency={tx("frequencyAnnual")}
+          />
         </>
       )}
     </div>
@@ -207,11 +247,16 @@ function EiaInternational() {
 
 // ── OWID 全球能源 ────────────────────────────────────────────────────────────
 function OwidGlobal() {
+  const lang = useLanguage();
+  const tx = useCatalog(WORLD_ENERGY_SECTION_UI, "worldEnergySection");
   const [countries, setCountries] = useState<OwidCountry[]>([]);
   const [listError, setListError] = useState<string | null>(null);
+  const [listFailed, setListFailed] = useState(false);
   const [iso, setIso] = useState("CHN");
   const [series, setSeries] = useState<OwidSeriesResponse | null>(null);
+  const [seriesFailed, setSeriesFailed] = useState(false);
   const [compare, setCompare] = useState<OwidCompareResponse | null>(null);
+  const [compareFailed, setCompareFailed] = useState(false);
   const [year, setYear] = useState(2022);
 
   useEffect(() => {
@@ -224,23 +269,29 @@ function OwidGlobal() {
         if (d.error) setListError(d.error);
         setIso((cur) => (list.some((c) => c.iso === cur) ? cur : (list[0]?.iso ?? cur)));
       })
-      .catch(() => { if (live) setListError("OWID 上游/本地数据不可用"); });
+      .catch(() => { if (live) setListFailed(true); });
     return () => { live = false; };
   }, []);
 
   useEffect(() => {
     let live = true;
+    setSeriesFailed(false);
     fetchOwidSeries({ iso })
       .then((d) => { if (live) setSeries(d); })
-      .catch(() => { if (live) setSeries({ found: false, iso, error: "OWID 序列请求失败，请稍后重试" }); });
+      .catch(() => { if (live) { setSeries({ found: false, iso }); setSeriesFailed(true); } });
     return () => { live = false; };
   }, [iso]);
 
   useEffect(() => {
     let live = true;
+    setCompareFailed(false);
     fetchOwidCompare({ isos: COMPARE_ISOS, year })
       .then((d) => { if (live) setCompare(d); })
-      .catch(() => { if (live) setCompare({ found: false, metric: "primary_energy", year, values: [], error: "OWID 对比请求失败，请稍后重试" }); });
+      .catch(() => {
+        if (!live) return;
+        setCompare({ found: false, metric: "primary_energy", year, values: [] });
+        setCompareFailed(true);
+      });
     return () => { live = false; };
   }, [year]);
 
@@ -249,9 +300,11 @@ function OwidGlobal() {
 
   return (
     <div>
-      {listError && <Hint text={`OWID 国家清单不可用：${listError}`} />}
+      {(listFailed || listError) && (
+        <Hint text={tx("owidListUnavailable", { error: listError ?? tx("owidUpstreamUnavailable") })} />
+      )}
       <select
-        aria-label="OWID 国家"
+        aria-label={tx("owidCountryAria")}
         value={iso}
         onChange={(e) => setIso(e.target.value)}
         style={{
@@ -263,24 +316,25 @@ function OwidGlobal() {
         {countries.map((c) => <option key={c.iso} value={c.iso}>{c.country}</option>)}
       </select>
 
-      {series === null && <Hint text="加载中…" />}
+      {series === null && <Hint text={tx("loading")} />}
+      {seriesFailed && <Hint text={tx("owidSeriesRequestFailed")} />}
       {series?.error && <Hint text={series.error} />}
-      {series && !series.error && !series.found && <Hint text="该 ISO 在 OWID 数据集中无记录。" />}
+      {series && !series.error && !seriesFailed && !series.found && <Hint text={tx("owidNoRecord")} />}
       {series?.found && !series.error && (
         <>
           <div style={{ display: "flex", fontSize: 9, color: "var(--text-3)", padding: "2px 0", borderBottom: "1px solid var(--border-2)" }}>
-            <span style={{ width: 42 }}>年份</span>
-            <span style={{ flex: 1, textAlign: "right" }}>一次能源消费 (TWh)</span>
-            <span style={{ width: 76, textAlign: "right" }}>可再生占比</span>
+            <span style={{ width: 42 }}>{tx("colYear")}</span>
+            <span style={{ flex: 1, textAlign: "right" }}>{tx("colPrimaryEnergy")}</span>
+            <span style={{ width: 76, textAlign: "right" }}>{tx("colRenewableShare")}</span>
           </div>
-          {recent.length === 0 && <Hint text="该区间内暂无逐年记录。" />}
+          {recent.length === 0 && <Hint text={tx("noYearlyRecords")} />}
           {recent.map((row) => {
             const share = renewableShare(row);
             return (
               <div key={row.year} style={{ display: "flex", fontSize: 9.5, color: "var(--text-2)", padding: "2px 0", borderBottom: "1px solid var(--border-2)" }}>
                 <span style={{ width: 42, color: "var(--text-3)" }}>{row.year}</span>
-                <span style={{ flex: 1, textAlign: "right" }}>{fmt(row.primary_energy)}</span>
-                <span style={{ width: 76, textAlign: "right" }}>{share === null ? "—" : `${share.toFixed(1)}%`}</span>
+                <span style={{ flex: 1, textAlign: "right" }}>{fmt(row.primary_energy, lang)}</span>
+                <span style={{ width: 76, textAlign: "right" }}>{share === null ? DASH : fmtPercent(share, lang)}</span>
               </div>
             );
           })}
@@ -288,10 +342,10 @@ function OwidGlobal() {
       )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "10px 0 4px" }}>
-        <span style={{ fontSize: 9.5, color: "var(--text-3)" }}>跨国对比</span>
+        <span style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("compareTitle")}</span>
         <input
           type="number"
-          aria-label="对比年份"
+          aria-label={tx("compareYearAria")}
           value={year}
           onChange={(e) => setYear(parseInt(e.target.value, 10) || 0)}
           style={{
@@ -301,32 +355,41 @@ function OwidGlobal() {
         />
         <span style={{ fontSize: 9, color: "var(--text-3)" }}>{COMPARE_ISOS.join(" / ")}</span>
       </div>
-      {compare === null && <Hint text="加载中…" />}
+      {compare === null && <Hint text={tx("loading")} />}
+      {compareFailed && <Hint text={tx("owidCompareRequestFailed")} />}
       {compare?.error && <Hint text={compare.error} />}
-      {compare && !compare.error && compare.values.length === 0 && <Hint text="该年份无对比记录。" />}
+      {compare && !compare.error && !compareFailed && compare.values.length === 0 && <Hint text={tx("noCompareRecords")} />}
       {compare && !compare.error && compare.values.map((v) => (
         <div key={v.iso} style={{ display: "flex", justifyContent: "space-between", fontSize: 10, padding: "2px 0", borderBottom: "1px solid var(--border-2)" }}>
           <span style={{ color: "var(--text-2)" }}>{v.iso} {v.country ?? ""}</span>
           {/* 该年确实没有数据时给 —，绝不显示 0 */}
-          <span style={{ color: "var(--text-1)" }}>{v.value === null ? "—" : fmt(v.value)}</span>
+          <span style={{ color: "var(--text-1)" }}>{v.value === null ? DASH : fmt(v.value, lang)}</span>
         </div>
       ))}
-      {compare && !compare.error && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>该年无值的国家显示 —（不回退到相邻年份）。</div>}
+      {compare && !compare.error && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{tx("compareNoValueNote")}</div>}
     </div>
   );
 }
 
 // ── World Bank 可补充指标 ────────────────────────────────────────────────────
 function WorldBankBlock() {
+  const lang = useLanguage();
+  const tx = useCatalog(WORLD_ENERGY_SECTION_UI, "worldEnergySection");
   const [indicator, setIndicator] = useState<string>(WB_INDICATORS[0].id);
   const [data, setData] = useState<WorldBankResponse | null>(null);
+  const [requestFailed, setRequestFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
     setData(null);
+    setRequestFailed(false);
     fetchWorldBankEnergy({ countries: WB_COUNTRIES, indicator })
       .then((d) => { if (live) setData(d); })
-      .catch(() => { if (live) setData({ values: [], note: "World Bank 请求失败，请稍后重试" }); });
+      .catch(() => {
+        if (!live) return;
+        setData({ values: [], note: "" });
+        setRequestFailed(true);
+      });
     return () => { live = false; };
   }, [indicator]);
 
@@ -347,22 +410,27 @@ function WorldBankBlock() {
               border: "1px solid var(--border-2)",
             }}
           >
-            {ind.label}
+            {tx(ind.key)}
           </button>
         ))}
       </div>
-      {data === null && <Hint text="加载中…" />}
+      {data === null && <Hint text={tx("loading")} />}
       {data?.note && values.length === 0 && <Hint text={data.note} />}
-      {data && !data.note && values.length === 0 && <Hint text="该指标暂无可用记录。" />}
+      {data && !data.note && values.length === 0 && (
+        <Hint text={requestFailed ? tx("wbRequestFailed") : tx("wbNoRecords")} />
+      )}
       {values.length > 0 && (
         <div style={{ fontSize: 10.5, color: "var(--text-2)" }}>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-            {data?.indicator?.name ?? indicator}（单位：{data?.indicator?.unit ?? "—"}，各行为最近可得年份）
+            {tx("wbMeta", {
+              name: data?.indicator?.name ?? indicator,
+              unit: data?.indicator?.unit ?? DASH,
+            })}
           </div>
           {values.map((v) => (
             <div key={`${v.iso}-${v.year}`} style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", borderBottom: "1px solid var(--border-2)" }}>
               <span>{v.country || v.iso} <span style={{ color: "var(--text-3)" }}>{v.year}</span></span>
-              <span style={{ color: "var(--text-1)" }}>{fmt(v.value)} <span style={{ color: "var(--text-3)" }}>{v.unit}</span></span>
+              <span style={{ color: "var(--text-1)" }}>{fmt(v.value, lang)} <span style={{ color: "var(--text-3)" }}>{v.unit}</span></span>
             </div>
           ))}
         </div>
@@ -370,3 +438,4 @@ function WorldBankBlock() {
     </div>
   );
 }
+

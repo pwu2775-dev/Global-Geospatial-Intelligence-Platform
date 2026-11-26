@@ -1,12 +1,16 @@
 /**
  * 月/年序列折线图：时间范围预设（近 10 年 / 30 年 / 全部）+ 拖拽刷选、悬停十字线读数、
  * 线性趋势叠加、数据表视图。单序列，不做双 Y 轴。
+ * 界面文案走 climateTrendsUi 三语目录；数字随语言走 Intl。
  */
 
 import { useMemo, useState } from "react";
 import ChartFrame, { Tip, axisText } from "../../Analysis/urbanThermal/charts/ChartFrame";
 import { linearScale, niceTicks } from "../../../utils/urbanThermal/chartScales";
 import { decimalYear, type TrendWindow } from "../../../utils/globalClimate/analysis";
+import { useCatalog } from "../../../i18n/catalog";
+import { useLanguage } from "../../../i18n";
+import { CLIMATE_TRENDS_UI } from "../../../i18n/catalogs/climateTrendsUi";
 import { SourceNote, fmtNum } from "./common";
 
 export interface LineChartProps {
@@ -24,7 +28,10 @@ const H = 200;
 const M = { l: 46, r: 10, t: 8, b: 24 };
 type Preset = "10" | "30" | "all" | "custom";
 
-export default function LineChart({ title, unit, points, source, trend, trendLabel = "线性趋势", digits = 2, note }: LineChartProps) {
+export default function LineChart({ title, unit, points, source, trend, trendLabel, digits = 2, note }: LineChartProps) {
+  const tx = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
+  const lang = useLanguage();
+  const label = trendLabel ?? tx("trendLinear");
   const [preset, setPreset] = useState<Preset>("all");
   const [custom, setCustom] = useState<[number, number] | null>(null);
   const [hover, setHover] = useState<{ i: number; y: number } | null>(null);
@@ -49,14 +56,16 @@ export default function LineChart({ title, unit, points, source, trend, trendLab
   );
 
   const table = {
-    head: ["时间", `数值 ${unit}`],
-    rows: [...vis].reverse().map((p) => [p.t, fmtNum(p.v, digits)]),
+    head: [tx("colTime"), tx("colValue", { unit })],
+    rows: [...vis].reverse().map((p) => [p.t, fmtNum(p.v, digits, lang)]),
   };
 
   return (
-    <ChartFrame title={`${title}（${unit}）`}
-      subtitle={data.length ? `${data[0].t} – ${data[data.length - 1].t} · 共 ${data.length} 个有效点` : "无有效数据"}
-      legend={trend ? [{ label: title, color: "var(--ut-s1)" }, { label: trendLabel, color: "var(--ut-s2)", dash: "6 3" }] : []}
+    <ChartFrame title={tx("lineTitleWithUnit", { title, unit })}
+      subtitle={data.length
+        ? tx("lineSubtitle", { from: data[0].t, to: data[data.length - 1].t, n: data.length })
+        : tx("noValidData")}
+      legend={trend ? [{ label: title, color: "var(--ut-s1)" }, { label, color: "var(--ut-s2)", dash: "6 3" }] : []}
       table={table}
       footnote={<SourceNote name={source.name} url={source.url} fetchedAt={source.fetchedAt} extra={note} />}>
       {(width) => {
@@ -64,14 +73,14 @@ export default function LineChart({ title, unit, points, source, trend, trendLab
         const plotW = W - M.l - M.r;
         const presets = (
           <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", margin: "0 0 4px" }}>
-            <span style={{ fontSize: 10, color: "var(--ut-muted)" }}>范围</span>
-            {presetBtn("10", "近 10 年")}{presetBtn("30", "近 30 年")}{presetBtn("all", "全部")}
-            {preset === "custom" && <span style={{ fontSize: 10, color: "var(--ut-ink2)" }}>已刷选 {view[0].toFixed(1)}–{view[1].toFixed(1)}</span>}
-            <span style={{ fontSize: 9.5, color: "var(--ut-muted)", marginLeft: "auto" }}>在图上拖拽可刷选</span>
+            <span style={{ fontSize: 10, color: "var(--ut-muted)" }}>{tx("rangeLabel")}</span>
+            {presetBtn("10", tx("preset10"))}{presetBtn("30", tx("preset30"))}{presetBtn("all", tx("presetAll"))}
+            {preset === "custom" && <span style={{ fontSize: 10, color: "var(--ut-ink2)" }}>{tx("brushed", { from: view[0].toFixed(1), to: view[1].toFixed(1) })}</span>}
+            <span style={{ fontSize: 9.5, color: "var(--ut-muted)", marginLeft: "auto" }}>{tx("dragHint")}</span>
           </div>
         );
         if (vis.length < 2) {
-          return <>{presets}<div role="status" style={{ fontSize: 11, color: "var(--ut-muted)", padding: "24px 0", textAlign: "center" }}>所选范围内有效数据不足，请扩大范围</div></>;
+          return <>{presets}<div role="status" style={{ fontSize: 11, color: "var(--ut-muted)", padding: "24px 0", textAlign: "center" }}>{tx("insufficientInRange")}</div></>;
         }
         let lo = Infinity, hi = -Infinity;
         for (const p of vis) { if (p.v < lo) lo = p.v; if (p.v > hi) hi = p.v; }
@@ -119,11 +128,11 @@ export default function LineChart({ title, unit, points, source, trend, trendLab
         return (
           <div style={{ position: "relative" }}>
             {presets}
-            <svg width={W} height={H} role="img" aria-label={`${title}折线图，单位 ${unit}`} style={{ display: "block", userSelect: "none" }}>
+            <svg width={W} height={H} role="img" aria-label={tx("lineChartAria", { title, unit })} style={{ display: "block", userSelect: "none" }}>
               {ticks.map((t) => (
                 <g key={t}>
                   <line x1={M.l} x2={W - M.r} y1={y(t)} y2={y(t)} stroke="var(--ut-grid)" />
-                  <text x={M.l - 5} y={y(t) + 3} textAnchor="end" style={axisText}>{fmtNum(t, t % 1 ? (Math.abs(t) < 10 ? 2 : 1) : 0)}</text>
+                  <text x={M.l - 5} y={y(t) + 3} textAnchor="end" style={axisText}>{fmtNum(t, t % 1 ? (Math.abs(t) < 10 ? 2 : 1) : 0, lang)}</text>
                 </g>
               ))}
               <text x={4} y={M.t + 2} style={axisText}>{unit}</text>
@@ -148,12 +157,12 @@ export default function LineChart({ title, unit, points, source, trend, trendLab
             {hv && hover && !brush && (
               <Tip x={x(hv.x)} y={hover.y} width={W}>
                 <div style={{ fontWeight: 700 }}>{hv.t}</div>
-                <div>{fmtNum(hv.v, digits)} {unit}</div>
+                <div>{fmtNum(hv.v, digits, lang)} {unit}</div>
               </Tip>
             )}
             {trend && (
               <div style={{ fontSize: 10.5, color: "var(--ut-ink2)", marginTop: 3, lineHeight: 1.5 }}>
-                {trendLabel}区间 {trend.fromLabel} – {trend.toLabel}（{trend.n} 点），R² = {fmtNum(trend.r2, 3)}
+                {tx("trendNote", { label, from: trend.fromLabel, to: trend.toLabel, n: trend.n, r2: fmtNum(trend.r2, 3, lang) })}
               </div>
             )}
           </div>

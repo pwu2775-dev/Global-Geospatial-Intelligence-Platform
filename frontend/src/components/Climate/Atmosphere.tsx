@@ -1,12 +1,17 @@
-/** 大气页：40 城空气质量排名 + 地图气泡开关 + 卫星与遥感图层快捷开关（与图层面板状态同步）。 */
+/** 大气页：40 城空气质量排名 + 地图气泡开关 + 卫星与遥感图层快捷开关（与图层面板状态同步）。
+ *  界面文案走 climateSectionsUi 三语目录；AQI 等级按 us_aqi 现算查 US EPA 标准译名；
+ *  城市名、国家、观测时间、来源名是后端数据，原样显示；数字与单位走 Intl。 */
 
 import { useEffect, useMemo, useState } from "react";
 import { useClimateStore } from "../../store/climateStore";
 import { useMapStore } from "../../store/mapStore";
 import { LAYER_ZH } from "../MapView/LayerPanel";
 import { useI18n } from "../../i18n";
+import { formatNumber } from "../../i18n/format";
 import { localizedLayerName } from "../../i18n/layerNames";
 import { localizedLayerDesc } from "../../i18n/catalogs/layerDesc";
+import { useCatalog } from "../../i18n/catalog";
+import { AQI_LEVEL_KEYS, CLIMATE_SECTIONS_UI, aqiLevelIndex } from "../../i18n/catalogs/climateSectionsUi";
 import BarRanking, { type BarItem } from "./charts/BarRanking";
 import { StatusLine, fmtNum } from "./charts/common";
 
@@ -35,6 +40,7 @@ function Toggle({ id, label, desc }: { id: string; label: string; desc?: string 
 
 export default function Atmosphere() {
   const { language } = useI18n();
+  const tx = useCatalog(CLIMATE_SECTIONS_UI, "climateSections");
   const { airQuality, loadAirQuality } = useClimateStore();
   const flyTo = useMapStore((s) => s.flyTo);
   const [metric, setMetric] = useState<"pm2_5" | "us_aqi">("pm2_5");
@@ -48,13 +54,21 @@ export default function Atmosphere() {
       .sort((a, b) => (val(b) ?? -1) - (val(a) ?? -1))
       .map((c) => {
         const v = val(c);
+        const levelIdx = aqiLevelIndex(c.us_aqi);
+        const level = levelIdx >= 0 ? tx(AQI_LEVEL_KEYS[levelIdx]) : "";
         return {
           key: c.name, label: c.name_zh || c.name, value: v ?? 0, color: c.color,
-          valueText: v == null ? "无数据" : `${fmtNum(v, metric === "pm2_5" ? 1 : 0)} · ${c.level}`,
-          detail: `${c.name_zh}（${c.country}）PM2.5 ${fmtNum(c.pm2_5, 1)} μg/m³，US AQI ${fmtNum(c.us_aqi, 0)}（${c.level}），观测时间 ${c.time}。点击飞到该城`,
+          valueText: v == null
+            ? tx("noValue")
+            : `${fmtNum(v, metric === "pm2_5" ? 1 : 0, language)}${level ? ` · ${level}` : ""}`,
+          detail: tx("cityDetail", {
+            city: c.name_zh || c.name, country: c.country,
+            pm: fmtNum(c.pm2_5, 1, language), aqi: fmtNum(c.us_aqi, 0, language),
+            level: level || tx("noValue"), time: c.time,
+          }),
         };
       });
-  }, [cities, metric]);
+  }, [cities, metric, language, tx]);
 
   const metricBtn = (m: "pm2_5" | "us_aqi", label: string) => (
     <button type="button" aria-pressed={metric === m} onClick={() => setMetric(m)}
@@ -65,31 +79,34 @@ export default function Atmosphere() {
       }}>{label}</button>
   );
 
+  const cityCount = formatNumber(cities?.length ?? 40, language);
+
   return (
     <div>
-      <div className="section-label">城市空气质量</div>
-      <Toggle id={AIR_QUALITY_LAYER_ID} label="在地图上显示城市空气质量" desc="主要城市 PM2.5 / US AQI 点位(Open-Meteo，与图层面板的「空气质量」为同一图层)" />
+      <div className="section-label">{tx("airQualityTitle")}</div>
+      <Toggle id={AIR_QUALITY_LAYER_ID} label={tx("airQualityToggle")} desc={tx("airQualityToggleDesc")} />
 
       <div style={{ marginTop: 8 }}>
-        {(airQuality.status === "loading" || airQuality.status === "idle") && !airQuality.data && <StatusLine kind="loading">正在获取 40 城空气质量…</StatusLine>}
+        {(airQuality.status === "loading" || airQuality.status === "idle") && !airQuality.data
+          && <StatusLine kind="loading">{tx("airQualityLoading", { n: cityCount })}</StatusLine>}
         {airQuality.status === "error" && (
           <div>
-            <StatusLine kind="error">空气质量加载失败：{airQuality.error}</StatusLine>
-            <button type="button" onClick={() => void loadAirQuality(true)} style={{ marginTop: 6, fontSize: 11 }}>重试</button>
+            <StatusLine kind="error">{tx("airQualityFailed", { error: airQuality.error ?? "" })}</StatusLine>
+            <button type="button" onClick={() => void loadAirQuality(true)} style={{ marginTop: 6, fontSize: 11 }}>{tx("retry")}</button>
           </div>
         )}
         {airQuality.data && (
           <>
             <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4 }}>
-              <span style={{ fontSize: 10.5, color: "var(--text-3)" }}>排序指标</span>
+              <span style={{ fontSize: 10.5, color: "var(--text-3)" }}>{tx("sortMetricLabel")}</span>
               {metricBtn("pm2_5", "PM2.5")}{metricBtn("us_aqi", "US AQI")}
             </div>
             <BarRanking
-              title={metric === "pm2_5" ? "40 城 PM2.5 排名（μg/m³）" : "40 城 US AQI 排名（指数）"}
-              subtitle="条色 = US EPA AQI 等级；点击城市飞到该处"
-              items={items} valueHead={metric === "pm2_5" ? "PM2.5 μg/m³ · 等级" : "US AQI · 等级"}
+              title={metric === "pm2_5" ? tx("rankTitlePm", { n: cityCount }) : tx("rankTitleAqi", { n: cityCount })}
+              subtitle={tx("rankSubtitle")}
+              items={items} valueHead={metric === "pm2_5" ? tx("valueHeadPm") : tx("valueHeadAqi")}
               source={{ name: airQuality.data.source, url: null, fetchedAt: airQuality.data.generated_at }}
-              footNote="实时模型值，非官方监测站读数；后端缓存约 30 分钟"
+              footNote={tx("airQualityFootnote", { min: formatNumber(30, language) })}
               onRowClick={(it) => {
                 const c = airQuality.data!.cities.find((x) => x.name === it.key);
                 if (c) flyTo(c.lat, c.lon, 9);
@@ -98,8 +115,8 @@ export default function Atmosphere() {
         )}
       </div>
 
-      <div className="section-label" style={{ marginTop: 14 }}>卫星与遥感图层</div>
-      <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 4 }}>与图层面板同步；温度/降水/云量/气压同一时间只能开一个</div>
+      <div className="section-label" style={{ marginTop: 14 }}>{tx("satelliteSection")}</div>
+      <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 4 }}>{tx("satelliteNote")}</div>
       {SATELLITE_LAYER_IDS.map((id) => <Toggle key={id} id={id} label={localizedLayerName(id, language, LAYER_ZH[id]?.name, id)} desc={localizedLayerDesc(id, language, LAYER_ZH[id]?.desc)} />)}
     </div>
   );

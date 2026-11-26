@@ -6,52 +6,45 @@
  *   · Global Solar Atlas：光伏发电量与辐照/倾角/气温/海拔（Solargis 模型推算）。
  * 一方失败只在对应块显示失败原因（读响应里的 `errors`），另一方照常显示；
  * 两者都失败时整体显示不可用说明。**失败绝不渲染成 0 或空值**。
+ *
+ * 界面文案走 powerSectionsUi 三语目录（渲染期 useCatalog）；字段名优先用后端
+ * 返回的 label（数据），缺省才用目录里的标准译名；数字与单位随语言走 Intl。
  */
 
 import { useState, type ReactNode } from "react";
+import { useLanguage, localeTag, type Language } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import {
+  NASA_POWER_FIELD_IDS, RENEWABLE_RESOURCE_SECTION_UI, SOLAR_ATLAS_FIELD_IDS,
+} from "../../i18n/catalogs/powerSectionsUi";
 import {
   fetchRenewableResource,
   type NasaPowerData, type RenewableResourceResponse, type SolarAtlasData,
 } from "../../api/powerEnergy";
 
-const POWER_FIELDS: [string, string][] = [
-  ["ALLSKY_SFC_SW_DWN", "水平面总辐照"],
-  ["ALLSKY_SFC_SW_DNI", "直接法向辐照"],
-  ["ALLSKY_SFC_SW_DIFF", "散射辐照"],
-  ["CLRSKY_SFC_SW_DWN", "晴空辐照"],
-  ["WS10M", "10 米风速"],
-  ["WS50M", "50 米风速"],
-  ["WD50M", "50 米风向"],
-  ["T2M", "2 米气温"],
-];
+/** 缺值占位：语言无关，绝不渲染成 0。 */
+const DASH = "—";
 
-const SOLAR_FIELDS: [string, string][] = [
-  ["PVOUT_csi", "光伏发电量(晶体硅)"],
-  ["GHI", "水平面总辐照"],
-  ["DNI", "直接法向辐照"],
-  ["DIF", "散射辐照"],
-  ["GTI_opta", "最佳倾角面辐照"],
-  ["OPTA", "最佳倾角"],
-  ["TEMP", "年均气温"],
-  ["ELE", "海拔"],
-];
+/** 表单校验失败时只记目录键，显示文案在渲染期取，切换语言即时跟随。 */
+type FormErrorKey = "invalidLatLon" | "latLonRange";
 
 export default function RenewableResourceSection() {
+  const tx = useCatalog(RENEWABLE_RESOURCE_SECTION_UI, "renewableResourceSection");
   const [latStr, setLatStr] = useState("");
   const [lonStr, setLonStr] = useState("");
   const [result, setResult] = useState<RenewableResourceResponse | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<FormErrorKey | null>(null);
   const [loading, setLoading] = useState(false);
 
   const run = () => {
     const lat = Number.parseFloat(latStr);
     const lon = Number.parseFloat(lonStr);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      setFormError("请填写有效的纬度与经度（数字）。");
+      setFormError("invalidLatLon");
       return;
     }
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-      setFormError("纬度需在 -90..90、经度需在 -180..180 之间。");
+      setFormError("latLonRange");
       return;
     }
     setFormError(null);
@@ -63,17 +56,17 @@ export default function RenewableResourceSection() {
         setResult({
           lat, lon, power: null, solar_atlas: null, available: false,
           errors: body?.errors ?? {},
-          error: body?.error ?? "可再生资源服务不可用",
+          error: body?.error,
         });
       })
       .finally(() => setLoading(false));
   };
 
   return (
-    <Section title="可再生资源（点位评估）" note="NASA POWER · Global Solar Atlas">
+    <Section title={tx("sectionTitle")} note={tx("sectionNote")}>
       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
         <input
-          type="number" aria-label="纬度" placeholder="纬度" value={latStr}
+          type="number" aria-label={tx("latitude")} placeholder={tx("latitude")} value={latStr}
           onChange={(e) => setLatStr(e.target.value)}
           style={{
             flex: 1, minWidth: 0, padding: "4px 6px", fontSize: 11,
@@ -81,7 +74,7 @@ export default function RenewableResourceSection() {
           }}
         />
         <input
-          type="number" aria-label="经度" placeholder="经度" value={lonStr}
+          type="number" aria-label={tx("longitude")} placeholder={tx("longitude")} value={lonStr}
           onChange={(e) => setLonStr(e.target.value)}
           style={{
             flex: 1, minWidth: 0, padding: "4px 6px", fontSize: 11,
@@ -96,36 +89,35 @@ export default function RenewableResourceSection() {
             background: "var(--accent-dim)", color: "var(--accent-hi)", border: "1px solid var(--border-2)",
           }}
         >
-          {loading ? "查询中…" : "查询"}
+          {loading ? tx("querying") : tx("query")}
         </button>
       </div>
 
-      {formError && <Hint text={formError} />}
+      {formError && <Hint text={tx(formError)} />}
 
       {result && (
         <>
           {!result.available ? (
             <div>
-              <Hint text={result.error ?? "NASA POWER 与 Global Solar Atlas 均不可用"} />
-              {result.errors.power && <Hint text={`NASA POWER：${result.errors.power}`} />}
-              {result.errors.solar_atlas && <Hint text={`Global Solar Atlas：${result.errors.solar_atlas}`} />}
-              <Hint text="两个信源都取不到数时不渲染任何数值，避免被读成「该地资源为 0」。" />
+              <Hint text={result.error ?? tx("bothSourcesUnavailable")} />
+              {result.errors.power && <Hint text={tx("powerError", { error: result.errors.power })} />}
+              {result.errors.solar_atlas && <Hint text={tx("solarAtlasError", { error: result.errors.solar_atlas })} />}
+              <Hint text={tx("noNumbersPolicy")} />
             </div>
           ) : (
             <>
-              <SourceHeading text="NASA POWER · 20 年气候态（2001–2020）" />
+              <SourceHeading text={tx("nasaHeading")} />
               {result.power ? <NasaBlock data={result.power} /> : (
-                <Hint text={`NASA POWER 不可用：${result.errors.power ?? "上游未返回数据"}`} />
+                <Hint text={tx("nasaUnavailable", { error: result.errors.power ?? tx("upstreamNoData") })} />
               )}
 
-              <SourceHeading text="Global Solar Atlas · Solargis 长期平均" />
+              <SourceHeading text={tx("solarHeading")} />
               {result.solar_atlas ? <SolarBlock data={result.solar_atlas} /> : (
-                <Hint text={`Global Solar Atlas 不可用：${result.errors.solar_atlas ?? "上游未返回数据"}`} />
+                <Hint text={tx("solarUnavailable", { error: result.errors.solar_atlas ?? tx("upstreamNoData") })} />
               )}
 
               <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 9, paddingTop: 7, borderTop: "1px solid var(--border-2)" }}>
-                NASA POWER（MERRA-2 等再分析）与 Global Solar Atlas（Solargis 模型）给出的**都是模型/再分析推算值，不是现场实测**，
-                也不代表某一年的具体天气。
+                {tx("modelValueFootnote")}
               </div>
             </>
           )}
@@ -169,19 +161,21 @@ function SourceHeading({ text }: { text: string }) {
   );
 }
 
-function fmt(v: number | null | undefined, digits = 2): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+/** 数值：千位分组与小数位随语言（Intl），缺值给 —。 */
+function fmt(v: number | null | undefined, lang: Language, digits = 2): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return DASH;
   return Math.abs(v) >= 1000
-    ? Math.round(v).toLocaleString("zh-CN")
-    : v.toLocaleString("zh-CN", { maximumFractionDigits: digits });
+    ? Math.round(v).toLocaleString(localeTag(lang))
+    : v.toLocaleString(localeTag(lang), { maximumFractionDigits: digits });
 }
 
 function ValueRow({ label, value, unit }: { label: string; value: number | null | undefined; unit: string | null | undefined }) {
+  const lang = useLanguage();
   return (
     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, padding: "2px 0", borderBottom: "1px solid var(--border-2)" }}>
       <span style={{ color: "var(--text-2)" }}>{label}</span>
       <span style={{ color: "var(--text-1)" }}>
-        {value === null || value === undefined ? "—" : fmt(value)}
+        {value === null || value === undefined ? DASH : fmt(value, lang)}
         {unit && <span style={{ color: "var(--text-3)", marginLeft: 4 }}>{unit}</span>}
       </span>
     </div>
@@ -189,40 +183,43 @@ function ValueRow({ label, value, unit }: { label: string; value: number | null 
 }
 
 function NasaBlock({ data }: { data: NasaPowerData }) {
+  const tx = useCatalog(RENEWABLE_RESOURCE_SECTION_UI, "renewableResourceSection");
   const sources = (data.sources ?? []).join(" · ");
   return (
     <div>
-      {POWER_FIELDS.map(([key, fallbackLabel]) => (
+      {NASA_POWER_FIELD_IDS.map((key) => (
         <ValueRow
           key={key}
-          label={data.labels?.[key] ?? fallbackLabel}
+          label={data.labels?.[key] ?? tx(`nasaField_${key}`)}
           value={data.annual?.[key]}
           unit={data.units?.[key]}
         />
       ))}
       {data.elevation_m !== null && data.elevation_m !== undefined && (
-        <ValueRow label="站点海拔" value={data.elevation_m} unit="m" />
+        <ValueRow label={tx("siteElevation")} value={data.elevation_m} unit="m" />
       )}
       {/* 原样显示后端口径说明 */}
       {data.note && <Hint text={data.note} />}
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>
-        气候态时段：{data.period ?? "—"}{sources ? ` · 来源：${sources}` : ""}
+        {tx("climatePeriod", { period: data.period ?? DASH })}
+        {sources ? ` · ${tx("sourceTag", { sources })}` : ""}
       </div>
     </div>
   );
 }
 
 function SolarBlock({ data }: { data: SolarAtlasData }) {
+  const tx = useCatalog(RENEWABLE_RESOURCE_SECTION_UI, "renewableResourceSection");
   const pv = data.layers?.["PVOUT_csi"];
   const sourceText = (pv?.sources ?? []).length > 0
     ? (pv?.sources as string[]).join(" · ")
     : (pv?.version ?? "");
   return (
     <div>
-      {SOLAR_FIELDS.map(([key, fallbackLabel]) => (
+      {SOLAR_ATLAS_FIELD_IDS.map((key) => (
         <ValueRow
           key={key}
-          label={data.labels?.[key] ?? fallbackLabel}
+          label={data.labels?.[key] ?? tx(`solarField_${key}`)}
           value={data.annual?.[key]}
           unit={data.layers?.[key]?.unit}
         />
@@ -230,10 +227,12 @@ function SolarBlock({ data }: { data: SolarAtlasData }) {
       {/* 原样显示后端口径说明 */}
       {data.note && <Hint text={data.note} />}
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>
-        {pv?.period ? `有效期：${pv.period}` : ""}
-        {pv?.updated ? ` · 更新：${pv.updated}` : ""}
-        {sourceText ? ` · 来源：${sourceText}` : ""}
+        {pv?.period ? tx("validPeriod", { period: pv.period }) : ""}
+        {pv?.updated ? ` · ${tx("updated", { updated: pv.updated })}` : ""}
+        {sourceText ? ` · ${tx("sourceTag", { sources: sourceText })}` : ""}
       </div>
     </div>
   );
 }
+
+

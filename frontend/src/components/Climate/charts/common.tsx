@@ -1,9 +1,16 @@
 /**
  * 气候图表共用：作用域配色令牌（沿用城市热环境看板的 --ut-* 名称，以便复用其 ChartFrame/Tip）、
  * 数字格式化、来源/更新时间脚注。
+ * 界面文案走 climateTrendsUi 三语目录；数字与日期走 Intl（随当前语言）。
  */
 
 import type { ReactNode } from "react";
+import { useCatalog } from "../../../i18n/catalog";
+import { currentLanguage, localeTag, type Language } from "../../../i18n";
+import { CLIMATE_TRENDS_UI } from "../../../i18n/catalogs/climateTrendsUi";
+
+/** 目录查表函数（渲染期由 useCatalog 生成；模块顶层不要创建）。 */
+export type Tx = (id: string, values?: Record<string, string | number>) => string;
 
 export const CLIMATE_THEME_CSS = `
 .cl-root {
@@ -27,17 +34,17 @@ export const CLIMATE_THEME_CSS = `
 /** 年份叠加图的固定分类色顺序（先加先得） */
 export const YEAR_COLORS = ["var(--ut-s2)", "var(--ut-s1)", "var(--ut-s3)", "var(--ut-s4)", "#a67cf0", "#e0629b"];
 
-/** 千分位 + 固定小数位；非有限值 → "—"。 */
-export function fmtNum(v: number | null | undefined, digits = 1): string {
+/** 千分位 + 固定小数位；非有限值 → "—"。数字分组随语言（Intl）。 */
+export function fmtNum(v: number | null | undefined, digits = 1, lang: Language = currentLanguage()): string {
   if (v == null || !Number.isFinite(v)) return "—";
-  const s = v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const s = v.toLocaleString(localeTag(lang), { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;
 }
 
-export function fmtSigned(v: number | null | undefined, digits = 1): string {
-  const s = fmtNum(v, digits);
+export function fmtSigned(v: number | null | undefined, digits = 1, lang: Language = currentLanguage()): string {
+  const s = fmtNum(v, digits, lang);
   if (s === "—") return s;
-  return v! > 0 && Number(s.replace(/,/g, "")) !== 0 ? `+${s}` : s;
+  return v! > 0 && Number(s.replace(/[^0-9.-]/g, "")) !== 0 ? `+${s}` : s;
 }
 
 /** 按量级自适应小数位（用于指标卡主数值）。 */
@@ -46,19 +53,51 @@ export function autoDigits(v: number): number {
   return a >= 1000 ? 0 : a >= 100 ? 1 : a >= 10 ? 2 : 3;
 }
 
-export function fmtDate(iso: string | null | undefined): string {
-  if (!iso) return "未知";
+/**
+ * 日期（YYYY-MM-DD）。缺测/非法值由调用方给出该语言的「未知」文案，
+ * 不在本函数里硬编码任何一种语言。
+ */
+export function fmtDate(iso: string | null | undefined, unknownText = "—"): string {
+  if (!iso) return unknownText;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** 闰年历（366 格）的 0 起 day-of-year → 月份(1–12) / 日(1–31)。 */
+const MONTH_LEN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+export function dayParts(dayIndex: number): { m: number; d: number } {
+  let d = Math.max(0, Math.round(dayIndex));
+  for (let m = 0; m < 12; m++) {
+    if (d < MONTH_LEN[m]) return { m: m + 1, d: d + 1 };
+    d -= MONTH_LEN[m];
+  }
+  return { m: 12, d: 31 };
+}
+
+const MONTH_SHORT = new Map<Language, Intl.DateTimeFormat>();
+
+/** 月份缩写（仅英文等需要月名的语言用；中文/日文用数字月份）。 */
+function monthShort(m: number, lang: Language): string {
+  let f = MONTH_SHORT.get(lang);
+  if (!f) { f = new Intl.DateTimeFormat(localeTag(lang), { month: "short", timeZone: "UTC" }); MONTH_SHORT.set(lang, f); }
+  return f.format(new Date(Date.UTC(2020, m - 1, 1)));
+}
+
+/** day-of-year → 该语言的「M 月 D 日」/「Mon D」/「M月D日」。 */
+export function fmtDay(dayIndex: number, lang: Language, tx: Tx): string {
+  const { m, d } = dayParts(dayIndex);
+  return tx("dayLabel", { m, d, mon: monthShort(m, lang) });
+}
+
 /** 图表脚注：来源名(可点)、数据更新时间，可附加说明。 */
 export function SourceNote({ name, url, fetchedAt, extra }: { name: string; url?: string | null; fetchedAt: string | null | undefined; extra?: ReactNode }) {
+  const tx = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
   return (
     <>
-      来源：{url ? <a href={/^https?:\/\//i.test(url) ? url : "#"} target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{name}</a> : name}
-      {" · "}数据更新：{fmtDate(fetchedAt)}
+      {tx("sourceLabel")}{url ? <a href={/^https?:\/\//i.test(url) ? url : "#"} target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{name}</a> : name}
+      {tx("sepDot")}{tx("updatedLabel")}{fmtDate(fetchedAt, tx("unknownDate"))}
       {extra ? <><br />{extra}</> : null}
     </>
   );

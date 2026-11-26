@@ -5,6 +5,8 @@
 
 import { useState } from "react";
 import ChartFrame from "../../Analysis/urbanThermal/charts/ChartFrame";
+import { useCatalog } from "../../../i18n/catalog";
+import { CLIMATE_TRENDS_UI } from "../../../i18n/catalogs/climateTrendsUi";
 import { SourceNote } from "./common";
 
 export interface BarItem {
@@ -36,9 +38,10 @@ const LABEL_W = 92;
 const VALUE_W = 92;
 
 export default function BarRanking({ title, subtitle, items, source, footNote, onRowClick, valueHead, fill }: BarRankingProps) {
+  const tx = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const max = Math.max(0, ...items.map((i) => i.value));
-  const table = { head: ["序", "名称", valueHead], rows: items.map((it, i) => [i + 1, it.label, it.valueText]) };
+  const table = { head: [tx("colIndex"), tx("colName"), valueHead], rows: items.map((it, i) => [i + 1, it.label, it.valueText]) };
   return (
     <ChartFrame fill={fill} title={title} subtitle={subtitle} table={table}
       footnote={<SourceNote name={source.name} url={source.url} fetchedAt={source.fetchedAt} extra={footNote} />}>
@@ -49,7 +52,7 @@ export default function BarRanking({ title, subtitle, items, source, footNote, o
             const pct = max > 0 ? Math.max(0, (it.value / max) * 100) : 0;
             const clickable = !!onRowClick;
             return (
-              <div key={it.key} role="listitem" data-testid="bar-row" title={it.detail ?? `${it.label}：${it.valueText}`}
+              <div key={it.key} role="listitem" data-testid="bar-row" title={it.detail ?? tx("rowTitle", { label: it.label, value: it.valueText })}
                 tabIndex={clickable ? 0 : undefined}
                 onClick={clickable ? () => onRowClick!(it) : undefined}
                 onKeyDown={clickable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRowClick!(it); } } : undefined}
@@ -67,7 +70,7 @@ export default function BarRanking({ title, subtitle, items, source, footNote, o
               </div>
             );
           })}
-          {!items.length && <div role="status" style={{ fontSize: 11, color: "var(--ut-muted)", padding: "10px 0" }}>暂无数据</div>}
+          {!items.length && <div role="status" style={{ fontSize: 11, color: "var(--ut-muted)", padding: "10px 0" }}>{tx("noRows")}</div>}
           </div>
       )}
     </ChartFrame>
