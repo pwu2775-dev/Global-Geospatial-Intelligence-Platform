@@ -9,14 +9,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Zap } from "lucide-react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_AVIATION_TEXT, P6B_IMPACT_KEY } from "../../i18n/catalogs/p6bAviation";
 import apiClient from "../../api/client";
 import { usePolling } from "../../hooks/usePolling";
 import { useMapStore } from "../../store/mapStore";
-import { IMPACT_ZH, fmtAge } from "../../utils/lightning";
+import { IMPACT_ZH } from "../../utils/lightning";
 
 interface Impact {
   ident: string; iata: string | null; name: string; city: string | null; country: string | null;
-  lat: number; lon: number; count: number; nearest_km: number; last_age_s: number; level: keyof typeof IMPACT_ZH;
+  lat: number; lon: number; count: number; nearest_km: number; last_age_s: number; level: keyof typeof P6B_IMPACT_KEY;
 }
 interface Resp {
   airports: Impact[]; total: number; radius_km: number; minutes: number; checked: number;
@@ -31,6 +33,7 @@ const chip = (on: boolean): React.CSSProperties => ({
 });
 
 export default function AviationLightningSection() {
+  const t = useCatalog(P6B_AVIATION_TEXT, "p6bAviation");
   const [radius, setRadius] = useState(30);
   const [minutes, setMinutes] = useState(15);
   const [data, setData] = useState<Resp | null>(null);
@@ -43,8 +46,8 @@ export default function AviationLightningSection() {
     apiClient.get("/aviation/lightning-impact", { params: { radius_km: radius, minutes } })
       .then((r) => { setData(r.data); setError(null); })
       .catch((e: any) => setError(e?.response?.status
-        ? `雷击影响接口返回 ${e.response.status}。这不表示机场周边没有雷击。`
-        : "雷击影响接口不可达。这不表示机场周边没有雷击。"));
+        ? t("lt.errStatus", { status: e.response.status })
+        : t("lt.errUnreachable")));
   }, [radius, minutes]);
 
   // 参数变化立即重取；周期轮询只负责保鲜（usePolling 的回调走 ref，不会因参数变化自行重跑）
@@ -59,37 +62,43 @@ export default function AviationLightningSection() {
   for (const a of data?.airports ?? []) counts[a.level] = (counts[a.level] ?? 0) + 1;
   const shown = (data?.airports ?? []).slice(0, 25);
   const spanMin = data?.status.listening_since ? Math.floor((Date.now() - data.status.listening_since) / 60_000) : null;
+  const ageText = (ageS: number | null | undefined) => {
+    if (ageS == null) return "—";
+    if (ageS < 90) return t("lt.ageSec", { n: Math.round(ageS) });
+    if (ageS < 5400) return t("lt.ageMin", { n: Math.round(ageS / 60) });
+    return t("lt.ageHour", { v: (ageS / 3600).toFixed(1) });
+  };
 
   return (
     <div style={{ marginTop: 14 }} data-testid="aviation-lightning">
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Zap size={12} strokeWidth={1.8} />雷击对机场的影响
+        <Zap size={12} strokeWidth={1.8} />{t("lt.title")}
       </div>
 
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
-        <span style={{ fontSize: 9, color: "var(--text-3)" }}>半径</span>
+        <span style={{ fontSize: 9, color: "var(--text-3)" }}>{t("lt.radius")}</span>
         {[15, 30, 50].map((r) => (
           <button key={r} type="button" style={chip(radius === r)} aria-pressed={radius === r} onClick={() => setRadius(r)}>{r} km</button>
         ))}
-        <span style={{ fontSize: 9, color: "var(--text-3)", marginLeft: 6 }}>近</span>
+        <span style={{ fontSize: 9, color: "var(--text-3)", marginLeft: 6 }}>{t("lt.recent")}</span>
         {[5, 15, 30].map((m) => (
-          <button key={m} type="button" style={chip(minutes === m)} aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{m} 分钟</button>
+          <button key={m} type="button" style={chip(minutes === m)} aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{t("lt.minutes", { m })}</button>
         ))}
         <button type="button" style={{ ...chip(layerOn), marginLeft: "auto" }} aria-pressed={layerOn} onClick={() => toggleLayer("weather-lightning")}>
-          {layerOn ? "地图闪电：已开" : "地图显示闪电"}
+          {layerOn ? t("lt.layerOn") : t("lt.layerOff")}
         </button>
       </div>
 
       {error && <div role="alert" style={{ fontSize: 10, color: "var(--critical)" }}>{error}</div>}
-      {!data && !error && <div style={{ fontSize: 10, color: "var(--text-3)" }}>正在接收闪电并比对机场…</div>}
+      {!data && !error && <div style={{ fontSize: 10, color: "var(--text-3)" }}>{t("lt.loading")}</div>}
 
       {data && (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", borderRight: 0, marginBottom: 6 }}>
             {(["overhead", "near", "vicinity"] as const).map((k) => (
-              <div key={k} style={{ padding: "6px 4px", textAlign: "center", borderRight: "1px solid var(--border-2)" }} title={IMPACT_ZH[k].hint}>
+              <div key={k} style={{ padding: "6px 4px", textAlign: "center", borderRight: "1px solid var(--border-2)" }} title={t(P6B_IMPACT_KEY[k].hint)}>
                 <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: counts[k] ? IMPACT_ZH[k].color : "var(--text-3)" }}>{counts[k]}</div>
-                <div style={{ fontSize: 9, color: "var(--text-3)" }}>{IMPACT_ZH[k].label}</div>
+                <div style={{ fontSize: 9, color: "var(--text-3)" }}>{t(P6B_IMPACT_KEY[k].label)}</div>
               </div>
             ))}
           </div>
@@ -97,8 +106,12 @@ export default function AviationLightningSection() {
           {shown.length === 0 ? (
             <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 }}>
               {data.status.connected || data.strikes_in_window > 0
-                ? `近 ${minutes} 分钟、${radius} km 内没有机场出现闪电（已比对 ${data.checked.toLocaleString()} 座；窗口内全球共收到 ${data.strikes_in_window.toLocaleString()} 次闪电）。`
-                : "闪电数据源尚未连接，暂无法判断。"}
+                ? t("lt.emptyConnected", {
+                  minutes, radius,
+                  checked: data.checked.toLocaleString(),
+                  strikes: data.strikes_in_window.toLocaleString(),
+                })
+                : t("lt.emptyDisconnected")}
             </div>
           ) : shown.map((a) => (
             <div key={a.ident} role="button" tabIndex={0} onClick={() => go(a)} onKeyDown={(e) => { if (e.key === "Enter") go(a); }}
@@ -109,20 +122,20 @@ export default function AviationLightningSection() {
                   <b style={{ fontFamily: "var(--font-mono)" }}>{a.iata && a.iata !== a.ident ? `${a.ident}/${a.iata}` : a.ident}</b> {a.name}
                 </div>
                 <div style={{ fontSize: 9, color: "var(--text-3)" }}>
-                  {[a.city, a.country].filter(Boolean).join(" · ")} · 最近 {a.nearest_km} km · {a.count} 次 · {fmtAge(a.last_age_s)}
+                  {[a.city, a.country].filter(Boolean).join(" · ")} · {t("lt.rowMeta", { km: a.nearest_km, count: a.count, age: ageText(a.last_age_s) })}
                 </div>
               </div>
-              <span style={{ fontSize: 9, color: IMPACT_ZH[a.level].color, flexShrink: 0 }}>{IMPACT_ZH[a.level].label}</span>
+              <span style={{ fontSize: 9, color: IMPACT_ZH[a.level].color, flexShrink: 0 }}>{t(P6B_IMPACT_KEY[a.level].label)}</span>
             </div>
           ))}
           {data.total > shown.length && (
-            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>另有 {data.total - shown.length} 座未列出（按距离升序只显示前 {shown.length} 座）</div>
+            <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>{t("lt.more", { n: data.total - shown.length, shown: shown.length })}</div>
           )}
 
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.7 }}>
             {data.note}
-            {spanMin != null && spanMin < minutes && <> 后端约 {spanMin} 分钟前才开始接收，所选窗口不完整。</>}
-            <br />只比对有定期航班或大型机场；分级：8 km 内「机场上空」、8–25 km「临近」、其余「周边」。{data.attribution}
+            {spanMin != null && spanMin < minutes && <>{t("lt.span", { n: spanMin })}</>}
+            <br />{t("lt.footnote")}{data.attribution}
           </div>
         </>
       )}

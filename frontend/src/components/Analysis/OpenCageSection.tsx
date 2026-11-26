@@ -12,7 +12,9 @@
  *     响应更结构化（confidence/components/annotations）。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { OPEN_CAGE_SECTION_TEXT } from "../../i18n/catalogs/openCageSectionUi";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
@@ -50,6 +52,8 @@ const rowBtnStyle: React.CSSProperties = {
   border: "none", borderBottom: "1px solid var(--border-2)", cursor: "pointer", color: "var(--text-2)",
 };
 
+const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
+
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 10.5, cursor: "pointer",
   fontWeight: active ? 700 : 400,
@@ -60,6 +64,7 @@ const segBtn = (active: boolean): React.CSSProperties => ({
 
 export default function OpenCageSection() {
   const tx = usePanelCatalog(OPEN_CAGE_SECTION_TEXT, "openCageSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const map = useMap();
   const [mode, setMode] = useState<"forward" | "reverse">("forward");
 
@@ -77,11 +82,11 @@ export default function OpenCageSection() {
   const [revError, setRevError] = useState<string | null>(null);
 
   const runForward = () => {
-    if (!q.trim()) { setFwdError("请输入地名或地址。"); return; }
+    if (!q.trim()) { setFwdError(at("oc.enterPlace")); return; }
     setFwdLoading(true); setFwdError(null); setFwd(null);
     fetchOpenCageForward({ q: q.trim() })
       .then((d) => setFwd(d))
-      .catch((e: unknown) => { setFwd(null); setFwdError(errText(e, "OpenCage 正向检索暂不可用")); })
+      .catch((e: unknown) => { setFwd(null); setFwdError(errText(e, at("oc.forwardUnavailable"))); })
       .finally(() => setFwdLoading(false));
   };
 
@@ -95,12 +100,12 @@ export default function OpenCageSection() {
   const runReverse = () => {
     const la = Number(lat); const lo = Number(lon);
     if (!(lat.trim() && lon.trim()) || !Number.isFinite(la) || !Number.isFinite(lo)) {
-      setRevError("请输入有效经纬度"); return;
+      setRevError(at("oc.enterCoords")); return;
     }
     setRevLoading(true); setRevError(null); setRev(null);
     fetchOpenCageReverse({ lat: la, lon: lo })
       .then((d) => setRev(d))
-      .catch((e: unknown) => { setRev(null); setRevError(errText(e, "OpenCage 反向检索暂不可用")); })
+      .catch((e: unknown) => { setRev(null); setRevError(errText(e, at("oc.reverseUnavailable"))); })
       .finally(() => setRevLoading(false));
   };
 
@@ -117,14 +122,14 @@ export default function OpenCageSection() {
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <MapPin size={12} strokeWidth={1.8} />地理编码（OpenCage）
+        <MapPin size={12} strokeWidth={1.8} />{ta("oc.title")}
       </div>
-      <Hint text={"第三方地理编码（OpenCage），地址与边界来自 OpenStreetMap 等贡献者，不构成官方领土主张。与本项目既有的 Nominatim 搜索是两个独立编码器；需免费 OPENCAGE_API_KEY（2500 次/天），未配置只显示说明。"} />
+      <Hint text={ta("oc.note")} />
 
       {/* 模式切换 */}
       <div style={{ display: "flex", gap: 4, marginTop: 8 }}>
-        <button type="button" onClick={() => setMode("forward")} style={segBtn(mode === "forward")}>正向（地名 → 坐标）</button>
-        <button type="button" onClick={() => setMode("reverse")} style={segBtn(mode === "reverse")}>反向（坐标 → 地名）</button>
+        <button type="button" onClick={() => setMode("forward")} style={segBtn(mode === "forward")}>{ta("oc.forwardMode")}</button>
+        <button type="button" onClick={() => setMode("reverse")} style={segBtn(mode === "reverse")}>{ta("oc.reverseMode")}</button>
       </div>
 
       {/* 未配置 key */}
@@ -135,14 +140,14 @@ export default function OpenCageSection() {
         <div style={{ marginTop: 8 }}>
           <div style={{ display: "flex", gap: 4 }}>
             <input
-              aria-label="OpenCage 正向查询"
+              aria-label={ta("oc.forwardAria")}
               value={q} onChange={(e) => setQ(e.target.value)}
-              placeholder="地名/地址，如 Berlin 或 北京市朝阳区"
+              placeholder={ta("oc.forwardPlaceholder")}
               style={{ flex: 1, fontSize: 10.5, padding: "4px 6px" }}
             />
             <button type="button" onClick={runForward} disabled={fwdLoading}
               style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-              {fwdLoading ? tx("querying") : "查询"}
+              {fwdLoading ? tx("querying") : ta("oc.query")}
             </button>
           </div>
           {fwdError && <Hint text={fwdError} />}
@@ -152,40 +157,41 @@ export default function OpenCageSection() {
         <div style={{ marginTop: 8 }}>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             <input
-              aria-label="OpenCage 纬度" value={lat} onChange={(e) => setLat(e.target.value)}
-              placeholder="纬度" style={{ width: 90, fontSize: 10, padding: "3px 5px" }}
+              aria-label={ta("oc.latAria")} value={lat} onChange={(e) => setLat(e.target.value)}
+              placeholder={ta("oc.latPlaceholder")} style={{ width: 90, fontSize: 10, padding: "3px 5px" }}
             />
             <input
-              aria-label="OpenCage 经度" value={lon} onChange={(e) => setLon(e.target.value)}
-              placeholder="经度" style={{ width: 90, fontSize: 10, padding: "3px 5px" }}
+              aria-label={ta("oc.lonAria")} value={lon} onChange={(e) => setLon(e.target.value)}
+              placeholder={ta("oc.lonPlaceholder")} style={{ width: 90, fontSize: 10, padding: "3px 5px" }}
             />
             <button type="button" onClick={useMapCenterForReverse} style={{ fontSize: 9.5, padding: "3px 6px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}>
               {tx("getMapCenter")}
             </button>
             <button type="button" onClick={runReverse} disabled={revLoading}
               style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-              {revLoading ? tx("querying") : "查询"}
+              {revLoading ? tx("querying") : ta("oc.query")}
             </button>
           </div>
           {revError && <Hint text={revError} />}
           {activeRev && <ResultList res={rev} onLocate={flyTo} />}
         </div>
       )}
-      {!configured && mode === "forward" && fwd && <Hint text="配置 OPENCAGE_API_KEY 后即可查询。" />}
+      {!configured && mode === "forward" && fwd && <Hint text={ta("oc.configureHint")} />}
     </div>
   );
 }
 
 function ResultList({ res, onLocate }: { res: OpenCageResponse; onLocate: (r: OpenCageResult) => void }) {
   const tx = usePanelCatalog(OPEN_CAGE_SECTION_TEXT, "openCageSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   if (!res.enabled) return null;
   return (
     <div style={{ marginTop: 8 }}>
       <div style={{ fontSize: 10, color: "var(--text-2)" }}>
-        {tx("message") + " "} {res.count} {" " + tx("entries")}{res.total_results != null ? `（上游 total_results=${res.total_results}）` : ""}。
+        {tx("message") + " "} {res.count} {" " + tx("entries")}{res.total_results != null ? ta("oc.totalResults", { n: res.total_results }) : ""}。
       </div>
       {res.count === 0 && (
-        <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>没有查到该地点（是「确实没有」，与上游失败不同）。</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>{ta("oc.noResult")}</div>
       )}
       {res.results.length > 0 && (
         <div style={{ maxHeight: 240, overflowY: "auto", marginTop: 6, border: "1px solid var(--border-2)" }}>
@@ -199,7 +205,7 @@ function ResultList({ res, onLocate }: { res: OpenCageResponse; onLocate: (r: Op
                 <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)" }}>
                   {locatable ? `${fmtCoord(r.latitude)}, ${fmtCoord(r.longitude)}` : tx("noCoordinates")}
                 </span>
-                <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)" }}>置信 {fmtConf(r.confidence)}</span>
+                <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--text-3)" }}>{ta("oc.confidence")}{fmtConf(r.confidence)}</span>
               </button>
             );
           })}
@@ -207,11 +213,11 @@ function ResultList({ res, onLocate }: { res: OpenCageResponse; onLocate: (r: Op
       )}
       {res.rate && res.rate.remaining != null && (
         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>
-          今日剩余额度 {res.rate.remaining}/{res.rate.limit ?? "—"}。
+          {ta("oc.remaining", { remaining: res.rate.remaining, limit: res.rate.limit ?? "—" })}
         </div>
       )}
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6 }}>
-        {res.attribution ?? "OpenCage Geocoding · 数据来自 OpenStreetMap 等贡献者（ODbL）"}
+        {res.attribution ?? ta("oc.attribution")}
         {res.note ? ` · ${res.note}` : ""}
       </div>
     </div>

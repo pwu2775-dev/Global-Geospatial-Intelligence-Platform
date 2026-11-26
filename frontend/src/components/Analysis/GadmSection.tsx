@@ -6,7 +6,9 @@
  * `NL_NAME_{level}` → `GID_{level}`）；都没有时显示占位，不臆造。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { fill, textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { GADM_SECTION_TEXT } from "../../i18n/catalogs/gadmSectionUi";
 import { useEffect, useState } from "react";
 import { Map } from "lucide-react";
@@ -16,7 +18,12 @@ import {
 } from "../../api/populationAdmin";
 import { useMapStore } from "../../store/mapStore";
 
-const LEVELS: [number, string][] = [[0, "国界"], [1, "省/州"], [2, "市/县"], [3, "更低"]];
+const LEVELS = [0, 1, 2, 3];
+const LEVEL_KEY: Record<number, string> = { 0: "gd.level.0", 1: "gd.level.1", 2: "gd.level.2", 3: "gd.level.3" };
+const at = (id: string, values?: Record<string, string | number>) => {
+  const raw = textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
+  return values ? fill(raw, values) : raw;
+};
 
 function Hint({ text }: { text: string }) {
   return (
@@ -59,6 +66,7 @@ function firstCoord(geometry: GeoJSON.Geometry | null): [number, number] | null 
 
 export default function GadmSection() {
   const tx = usePanelCatalog(GADM_SECTION_TEXT, "gadmSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const [countries, setCountries] = useState<GadmCountriesResponse | null>(null);
   const [countriesError, setCountriesError] = useState<string | null>(null);
   const [iso3, setIso3] = useState("");
@@ -71,7 +79,7 @@ export default function GadmSection() {
     let alive = true;
     fetchGadmCountries()
       .then((d) => { if (alive) setCountries(d); })
-      .catch((e: unknown) => { if (alive) { setCountries(null); setCountriesError(errText(e, "GADM 国家清单暂不可用")); } });
+      .catch((e: unknown) => { if (alive) { setCountries(null); setCountriesError(errText(e, at("gd.countriesUnavailable"))); } });
     return () => { alive = false; };
   }, []);
 
@@ -79,7 +87,7 @@ export default function GadmSection() {
     setLoading(true); setError(null);
     fetchGadmRegion({ iso3: code, level: lvl })
       .then((d) => setRegion(d))
-      .catch((e: unknown) => { setRegion(null); setError(errText(e, "GADM 边界数据暂不可用（可能是该国没有该级区划）")); })
+      .catch((e: unknown) => { setRegion(null); setError(errText(e, at("gd.boundaryUnavailable"))); })
       .finally(() => setLoading(false));
   };
 
@@ -117,7 +125,7 @@ export default function GadmSection() {
       </div>
 
       <div style={{ display: "flex", gap: 1, marginTop: 6 }}>
-        {LEVELS.map(([lvl, label]) => (
+        {LEVELS.map((lvl) => (
           <button
             key={lvl}
             type="button"
@@ -131,7 +139,7 @@ export default function GadmSection() {
               color: level === lvl ? "var(--accent-hi)" : "var(--text-2)",
             }}
           >
-            {lvl} {label}
+            {lvl} {ta(LEVEL_KEY[lvl])}
           </button>
         ))}
       </div>
@@ -150,7 +158,7 @@ export default function GadmSection() {
               <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>{tx("noBoundariesReturned")}</div>
             )}
             {region.features.map((feature, i) => {
-              const name = featureName(feature.properties as Record<string, unknown> | null, region.level) ?? `边界 ${i + 1}`;
+              const name = featureName(feature.properties as Record<string, unknown> | null, region.level) ?? at("gd.fallbackBoundary", { n: i + 1 });
               const coord = firstCoord(feature.geometry);
               return (
                 <button

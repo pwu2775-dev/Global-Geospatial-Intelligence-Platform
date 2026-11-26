@@ -9,16 +9,15 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_AIRPORT_TYPE_KEY, P6B_AVIATION_TEXT } from "../../i18n/catalogs/p6bAviation";
 import {
   browseAirports, type AirportBrowseResponse, type AirportHit, type CountryFacet,
 } from "../../api/aviation";
 import { useMapStore } from "../../store/mapStore";
 import { useDataStore } from "../../store/dataStore";
 
-const TYPE_ZH: Record<string, string> = {
-  large_airport: "大型机场", medium_airport: "中型机场", small_airport: "小型机场",
-  heliport: "直升机场", seaplane_base: "水上机场",
-};
+const TYPE_CODES = Object.keys(P6B_AIRPORT_TYPE_KEY);
 
 /** 每页笔数；与后端 limit 上限（200）分开，避免一次要太多。 */
 const PAGE = 50;
@@ -32,6 +31,7 @@ const ctlStyle: React.CSSProperties = {
 };
 
 export default function AirportSearchView() {
+  const t = useCatalog(P6B_AVIATION_TEXT, "p6bAviation");
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
@@ -109,24 +109,24 @@ export default function AirportSearchView() {
     <div style={{ fontSize: 12 }}>
       <input
         value={qInput} onChange={(e) => setQInput(e.target.value)}
-        placeholder="ICAO / IATA / 机场名 / 城市（英文）…"
-        aria-label="机场关键词"
+        placeholder={t("air.searchPlaceholder")}
+        aria-label={t("air.searchAria")}
         style={{ ...ctlStyle, width: "100%", padding: "6px 8px", marginBottom: 6 }}
       />
 
       <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
         <select
           value={type} onChange={(e) => setType(e.target.value)}
-          aria-label="机场类型" style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
+          aria-label={t("air.typeAria")} style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
         >
-          <option value="">全部类型</option>
-          {Object.entries(TYPE_ZH).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          <option value="">{t("air.allTypes")}</option>
+          {TYPE_CODES.map((v) => <option key={v} value={v}>{t(P6B_AIRPORT_TYPE_KEY[v])}</option>)}
         </select>
         <select
           value={country} onChange={(e) => setCountry(e.target.value)}
-          aria-label="国家或地区" style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
+          aria-label={t("air.countryAria")} style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
         >
-          <option value="">全部国家/地区</option>
+          <option value="">{t("air.allCountries")}</option>
           {countries.map((c) => (
             <option key={c.code} value={c.code}>{c.code} · {c.count.toLocaleString()}</option>
           ))}
@@ -136,11 +136,11 @@ export default function AirportSearchView() {
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
         <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: "var(--text-2)", cursor: "pointer" }}>
           <input type="checkbox" checked={sched} onChange={(e) => setSched(e.target.checked)} />
-          仅定期航班
+          {t("air.scheduledOnly")}
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: "var(--text-2)", cursor: "pointer" }}>
           <input type="checkbox" checked={iataOnly} onChange={(e) => setIataOnly(e.target.checked)} />
-          仅有 IATA 代码
+          {t("air.iataOnly")}
         </label>
         {filtered && (
           <button
@@ -150,29 +150,28 @@ export default function AirportSearchView() {
               background: "transparent", color: "var(--text-3)", border: "1px solid var(--border-2)",
             }}
           >
-            重置
+            {t("air.reset")}
           </button>
         )}
       </div>
 
       {state === "error" && (
-        <div style={{ fontSize: 11, color: "var(--critical)" }}>机场数据暂不可用，请稍后重试。</div>
+        <div style={{ fontSize: 11, color: "var(--critical)" }}>{t("air.error")}</div>
       )}
       {state === "loading" && (
         <div style={{ fontSize: 10, color: "var(--text-3)" }}>
-          {filtered ? "筛选中…" : "加载全球主要机场…"}
+          {filtered ? t("air.filtering") : t("air.loading")}
         </div>
       )}
       {state === "ok" && airports.length === 0 && (
         <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>
-          没有符合当前条件的机场。数据为英文名称，关键词可用 ICAO / IATA 代码、英文机场名或城市名
-          （如 Beijing、PEK、ZBAA）；也可以放宽类型或国家筛选。
+          {t("air.empty")}
         </div>
       )}
       {state === "ok" && airports.length > 0 && (
         <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>
-          共 {total.toLocaleString()} 座，已显示 {airports.length.toLocaleString()} 座 ·
-          {sortMode === "relevance" ? "按相关度排序" : "按「热门」排序（非客流排名）"}
+          {t("air.summary", { total: total.toLocaleString(), shown: airports.length.toLocaleString() })}
+          {sortMode === "relevance" ? t("air.sortRelevance") : t("air.sortPopularity")}
         </div>
       )}
 
@@ -185,7 +184,12 @@ export default function AirportSearchView() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</div>
             <div style={{ fontSize: 9, color: "var(--text-3)" }}>
-              {[a.city, a.country, TYPE_ZH[a.type ?? ""] ?? a.type, a.nrwy ? `${a.nrwy} 条跑道` : null, a.elev_ft != null ? `海拔 ${Math.round(a.elev_ft * 0.3048)} m` : null].filter(Boolean).join(" · ")}
+              {[
+                a.city, a.country,
+                P6B_AIRPORT_TYPE_KEY[a.type ?? ""] ? t(P6B_AIRPORT_TYPE_KEY[a.type ?? ""]) : a.type,
+                a.nrwy ? t("air.runways", { n: a.nrwy }) : null,
+                a.elev_ft != null ? t("air.elevation", { n: Math.round(a.elev_ft * 0.3048) }) : null,
+              ].filter(Boolean).join(" · ")}
             </div>
           </div>
         </div>
@@ -200,18 +204,18 @@ export default function AirportSearchView() {
             color: "var(--text-2)", border: "1px solid var(--border-2)",
           }}
         >
-          {more ? "加载中…" : `显示更多（还有 ${(total - airports.length).toLocaleString()} 座）`}
+          {more ? t("air.moreLoading") : t("air.showMore", { n: (total - airports.length).toLocaleString() })}
         </button>
       )}
       {atCap && total > airports.length && (
         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
-          已加载 {CAP} 座。继续往下翻意义不大，建议用上面的类型、国家或关键词缩小范围。
+          {t("air.cap", { n: CAP })}
         </div>
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
         {note && <div style={{ marginBottom: 3 }}>{note}</div>}
-        数据：OurAirports（公有领域，约 7 万座，含直升机场与已关闭）。点击结果飞到机场并打开详情（含跑道与实测航空气象）。
+        {t("air.footnote")}
       </div>
     </div>
   );

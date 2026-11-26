@@ -8,6 +8,8 @@
  */
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_POWER_TEXT } from "../../i18n/catalogs/p6bPower";
 import SolarOpenButton from "../Space/SolarOpenButton";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
@@ -18,9 +20,10 @@ import RenewableResourceSection from "./RenewableResourceSection";
 import PowerPlantsSection from "./PowerPlantsSection";
 
 export default function PowerPanel() {
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
   return (
     <div>
-      <SolarOpenButton tab="daylight" label="太阳日照 / 历史辐照分析" />
+      <SolarOpenButton tab="daylight" label={t("power.solarLabel")} />
       <UsSection />
       <UkSection />
       <ZonesSection />
@@ -88,6 +91,7 @@ function UsSection() {
   const flyTo = useMapStore((s) => s.flyTo);
   const [loadingBa, setLoadingBa] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
 
   useEffect(() => {
     if (regions.length) return;
@@ -105,21 +109,21 @@ function UsSection() {
     setLoadingBa(r.id);
     apiClient.get("/power/us", { params: { ba: r.id } })
       .then((res) => setUsData(r.id, res.data))
-      .catch(() => setUsData(r.id, { enabled: false, note: "请求失败，请稍后重试" }))
+      .catch(() => setUsData(r.id, { enabled: false, note: t("power.requestFailed") }))
       .finally(() => setLoadingBa((cur) => (cur === r.id ? null : cur)));
   };
 
   return (
-    <Section title="美国 · 平衡区域(BA)" note="EIA·逐小时·40区">
+    <Section title={t("power.usTitle")} note={t("power.usNote")}>
       <input
-        value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索区域名称/代码…"
+        value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("power.usSearch")}
         style={{
           width: "100%", boxSizing: "border-box", padding: "5px 7px", marginBottom: 6,
           background: "var(--bg-2, #10161f)", border: "1px solid var(--border-2)", color: "var(--text-1)", fontSize: 11,
         }}
       />
       <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border-2)" }}>
-        {shown.length === 0 && <Hint text={regions.length ? "无匹配区域" : "加载中…"} />}
+        {shown.length === 0 && <Hint text={regions.length ? t("power.noMatch") : t("power.loading")} />}
         {shown.map((r) => {
           const active = selectedBa === r.id;
           const data = usData[r.id];
@@ -140,13 +144,13 @@ function UsSection() {
               </div>
               {active && (
                 <div style={{ padding: "6px 8px 8px", background: "var(--bg-2, #10161f)", borderBottom: "1px solid var(--border-2)" }}>
-                  {loadingBa === r.id && <Hint text="加载中…" />}
-                  {loadingBa !== r.id && data?.enabled === false && <Hint text={data.note || "数据不可用"} />}
+                  {loadingBa === r.id && <Hint text={t("power.loading")} />}
+                  {loadingBa !== r.id && data?.enabled === false && <Hint text={data.note || t("power.dataUnavailable")} />}
                   {loadingBa !== r.id && data?.enabled && (
                     <>
                       {data.demand && (
                         <div style={{ fontSize: 10.5, color: "var(--text-2)", marginBottom: 4 }}>
-                          实时负荷：<strong>{Math.round(data.demand.value).toLocaleString("zh-CN")}</strong> MWh
+                          {t("power.realTimeDemand", { value: Math.round(data.demand.value).toLocaleString("zh-CN") })}
                           <span style={{ color: "var(--text-3)" }}> ({data.demand.period})</span>
                         </div>
                       )}
@@ -171,18 +175,19 @@ function UkSection() {
   const setSelected = usePowerStore((s) => s.setSelected);
   const flyTo = useMapStore((s) => s.flyTo);
   const [loading, setLoading] = useState(true);
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
 
   useEffect(() => {
     apiClient.get("/power/uk")
       .then((r) => setUkData(r.data))
-      .catch(() => setUkData({ enabled: false, note: "请求失败，请稍后重试" }))
+      .catch(() => setUkData({ enabled: false, note: t("power.requestFailed") }))
       .finally(() => setLoading(false));
   }, [setUkData]);
 
   const active = selected === "UK";
 
   return (
-    <Section title="英国 · 全国口径" note="Carbon Intensity·免密钥·30分钟结算周期">
+    <Section title={t("power.ukTitle")} note={t("power.ukNote")}>
       <div
         onClick={() => { setSelected("UK"); flyTo(52.489, -1.898, 5); }}
         style={{
@@ -191,12 +196,12 @@ function UkSection() {
           background: active ? "var(--accent-dim)" : "var(--bg-2, #10161f)",
         }}
       >
-        {loading && <Hint text="加载中…" />}
-        {!loading && ukData?.enabled === false && <Hint text={ukData.note || "数据不可用"} />}
+        {loading && <Hint text={t("power.loading")} />}
+        {!loading && ukData?.enabled === false && <Hint text={ukData.note || t("power.dataUnavailable")} />}
         {!loading && ukData?.enabled && (
           <>
             <div style={{ fontSize: 10.5, color: "var(--text-2)", marginBottom: 4 }}>
-              实时碳强度：<strong>{ukData.intensity?.actual ?? "—"}</strong> gCO₂eq/kWh
+              {t("power.realTimeIntensity", { value: ukData.intensity?.actual ?? "—" })}
               {ukData.intensity?.index && <span style={{ color: "var(--text-3)" }}> ({ukData.intensity.index})</span>}
             </div>
             {(ukData.generation ?? []).length > 0 && <FuelBars items={ukData.generation!} unit="%" />}
@@ -216,6 +221,7 @@ function ZonesSection() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
 
   useEffect(() => {
     if (!open || zonesLoaded) return;
@@ -230,25 +236,25 @@ function ZonesSection() {
   const shown = q ? zones.filter((z) => z.zoneName.toLowerCase().includes(q)) : zones;
 
   return (
-    <Section title="全球电网分区名录" note="Electricity Maps 免费层·仅名称">
+    <Section title={t("power.zonesTitle")} note={t("power.zonesNote")}>
       <div
         onClick={() => setOpen((o) => !o)}
         style={{ fontSize: 10.5, color: "var(--accent-hi)", cursor: "pointer", marginBottom: open ? 6 : 0 }}
       >
-        {open ? "收起 ▲" : "展开查看约 350 个分区名称 ▼"}
+        {open ? t("power.zonesCollapse") : t("power.zonesExpand")}
       </div>
       {open && (
         <>
-          <Hint text="以下分区仅有名称，免费层不含实时强度/发电构成端点，点击不会跳转地图——如实标注，避免误导为已支持实时数据。" />
+          <Hint text={t("power.zonesHint")} />
           <input
-            value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索分区名称…"
+            value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("power.zonesSearch")}
             style={{
               width: "100%", boxSizing: "border-box", padding: "5px 7px", margin: "6px 0",
               background: "var(--bg-2, #10161f)", border: "1px solid var(--border-2)", color: "var(--text-1)", fontSize: 11,
             }}
           />
-          {loading && <Hint text="加载中…" />}
-          {failed && <Hint text="分区目录请求失败" />}
+          {loading && <Hint text={t("power.loading")} />}
+          {failed && <Hint text={t("power.zonesFail")} />}
           {!loading && !failed && (
             <div style={{ maxHeight: 180, overflowY: "auto", border: "1px solid var(--border-2)" }}>
               {shown.map((z) => (

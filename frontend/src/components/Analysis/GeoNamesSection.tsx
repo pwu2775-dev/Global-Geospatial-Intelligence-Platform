@@ -1,4 +1,6 @@
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { GEO_NAMES_SECTION_TEXT } from "../../i18n/catalogs/geoNamesSectionUi";
 import { useState } from "react";
 import { Globe2, Search } from "lucide-react";
@@ -6,15 +8,18 @@ import { findNearbyGeoNames, getGeoNamesFeature, searchGeoNames, type GeoNamesPl
 import { useMap } from "../MapView/MapView";
 
 type Mode = "search" | "nearby";
-const CLASSES = [
-  ["", "全部要素"], ["A", "行政区域"], ["H", "水域"], ["L", "地名区域"],
-  ["P", "居民点"], ["R", "道路/交通"], ["S", "设施"], ["T", "地形"], ["V", "植被"],
-];
+const CLASSES = ["", "A", "H", "L", "P", "R", "S", "T", "V"];
+const CLASS_KEY: Record<string, string> = {
+  "": "gn.class.all", A: "gn.class.admin", H: "gn.class.water", L: "gn.class.locality",
+  P: "gn.class.populated", R: "gn.class.road", S: "gn.class.facility",
+  T: "gn.class.terrain", V: "gn.class.vegetation",
+};
 const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
+const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
 
 function errorMessage(error: unknown): string {
   const err = error as { response?: { data?: { error?: string } }; message?: string };
-  return err.response?.data?.error || err.message || "GeoNames 查询失败，请稍后重试。";
+  return err.response?.data?.error || err.message || at("gn.errorFallback");
 }
 
 function locationLabel(place: GeoNamesPlace): string {
@@ -49,6 +54,7 @@ function ResultRow({ place, onLocate, onDetails }: {
 
 export default function GeoNamesSection() {
   const tx = usePanelCatalog(GEO_NAMES_SECTION_TEXT, "geoNamesSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const map = useMap();
   const [mode, setMode] = useState<Mode>("search");
   const [query, setQuery] = useState("");
@@ -61,7 +67,7 @@ export default function GeoNamesSection() {
 
   const showError = (reason: unknown) => setError(errorMessage(reason));
   const runSearch = async (startRow = 0) => {
-    if (query.trim().length < 2) { setError("请输入至少 2 个字符的地点名称。"); return; }
+    if (query.trim().length < 2) { setError(at("gn.enterQuery")); return; }
     setLoading(true); setError(""); setDetail(null);
     try {
       const response = await searchGeoNames({
@@ -70,7 +76,7 @@ export default function GeoNamesSection() {
       });
       if (!response.enabled) {
         setResults(null);
-        setError(response.note || "请先在「密钥」面板配置 GeoNames 用户名。");
+        setError(response.note || at("gn.configureKey"));
       } else {
         setResults(startRow && results ? { ...response, results: [...results.results, ...response.results] } : response);
       }
@@ -79,14 +85,14 @@ export default function GeoNamesSection() {
   };
 
   const runNearby = async () => {
-    if (!map) { setError("地图尚未就绪。"); return; }
+    if (!map) { setError(at("gn.mapNotReady")); return; }
     const center = map.getCenter();
     setLoading(true); setError(""); setDetail(null);
     try {
       const response = await findNearbyGeoNames({ lat: center.lat, lon: center.lng, radius_km: 10, limit: 10, language: "local" });
       if (!response.enabled) {
         setResults(null);
-        setError(response.note || "请先在「密钥」面板配置 GeoNames 用户名。");
+        setError(response.note || at("gn.configureKey"));
       } else {
         setResults(response);
       }
@@ -98,9 +104,9 @@ export default function GeoNamesSection() {
     setDetail(null); setError(""); setLoading(true);
     try {
       const response = await getGeoNamesFeature(place.geoname_id);
-      if (!response.enabled) setError(response.note || "请先在「密钥」面板配置 GeoNames 用户名。");
+      if (!response.enabled) setError(response.note || at("gn.configureKey"));
       else if (response.feature) setDetail(response.feature);
-      else setError(response.note || "该地点暂无详情记录。");
+      else setError(response.note || at("gn.noDetails"));
     } catch (reason) { showError(reason); }
     finally { setLoading(false); }
   };
@@ -144,7 +150,7 @@ export default function GeoNamesSection() {
               placeholder={tx("countryCodeExample")} maxLength={2} style={{ width: 115, fontSize: 9.5, padding: "3px 5px" }} />
             <select aria-label={tx("geonamesFeatureType")} value={featureClass} onChange={(event) => setFeatureClass(event.target.value)}
               style={{ flex: 1, minWidth: 0, fontSize: 9.5, padding: "3px 5px" }}>
-              {CLASSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {CLASSES.map((value) => <option key={value} value={value}>{ta(CLASS_KEY[value])}</option>)}
             </select>
           </div>
         </>

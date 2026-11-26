@@ -7,7 +7,9 @@
  * （0 是合法实测值）。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { HYDROLOGY_SECTION_TEXT } from "../../i18n/catalogs/hydrologySectionUi";
 import { useState } from "react";
 import { Droplets } from "lucide-react";
@@ -17,10 +19,12 @@ import {
 } from "../../api/naturalObservations";
 import { useMapStore } from "../../store/mapStore";
 
-const PARAMS: [string, string][] = [
-  ["00060", "流量 (cfs)"], ["00065", "水位 (ft)"], ["00010", "水温 (°C)"],
-  ["00045", "降水 (in)"], ["00400", "pH"],
-];
+const PARAMS = ["00060", "00065", "00010", "00045", "00400"];
+const PARAM_KEY: Record<string, string> = {
+  "00060": "hy.param.00060", "00065": "hy.param.00065", "00010": "hy.param.00010",
+  "00045": "hy.param.00045", "00400": "hy.param.00400",
+};
+const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
@@ -34,6 +38,7 @@ function errText(e: unknown, fallback: string): string {
 
 export default function HydrologySection() {
   const tx = usePanelCatalog(HYDROLOGY_SECTION_TEXT, "hydrologySectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const [parameter, setParameter] = useState("00060");
   const [sitesInput, setSitesInput] = useState("");
   const [current, setCurrent] = useState<NwisCurrentResponse | null>(null);
@@ -47,30 +52,30 @@ export default function HydrologySection() {
 
   const queryCurrent = () => {
     const sites = sitesInput.trim();
-    if (!sites) { setError("请输入站点号（逗号分隔，最多 10 个）"); return; }
+    if (!sites) { setError(at("hy.enterSites")); return; }
     setLoading(true);
     setError(null);
     fetchNwisCurrent({ sites, parameter })
       .then((d) => setCurrent(d))
-      .catch((e: unknown) => { setCurrent(null); setError(errText(e, "NWIS 数据请求失败")); })
+      .catch((e: unknown) => { setCurrent(null); setError(errText(e, at("hy.currentFail"))); })
       .finally(() => setLoading(false));
   };
 
   const queryHuc = () => {
     const code = huc.trim();
-    if (!code) { setHucError("请输入水文分区码 HUC"); return; }
+    if (!code) { setHucError(at("hy.enterHuc")); return; }
     setHucLoading(true);
     setHucError(null);
     fetchNwisSites({ huc: code, parameter })
       .then((d) => setHucData(d))
-      .catch((e: unknown) => { setHucData(null); setHucError(errText(e, "NWIS 站点目录不可用")); })
+      .catch((e: unknown) => { setHucData(null); setHucError(errText(e, at("hy.sitesUnavailable"))); })
       .finally(() => setHucLoading(false));
   };
 
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Droplets size={12} strokeWidth={1.8} />美国水文实测（USGS NWIS）
+        <Droplets size={12} strokeWidth={1.8} />{ta("hy.title")}
       </div>
 
       {current?.note && (
@@ -80,20 +85,20 @@ export default function HydrologySection() {
       )}
 
       <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
-        <select aria-label="水文参数" value={parameter} onChange={(e) => setParameter(e.target.value)}
+        <select aria-label={ta("hy.paramLabel")} value={parameter} onChange={(e) => setParameter(e.target.value)}
           style={{ fontSize: 10.5, padding: "3px 5px" }}>
-          {PARAMS.map(([v, label]) => <option key={v} value={v}>{v} {label}</option>)}
+          {PARAMS.map((v) => <option key={v} value={v}>{v} {ta(PARAM_KEY[v])}</option>)}
         </select>
         <input
-          aria-label="站点号"
+          aria-label={ta("hy.sitesAria")}
           value={sitesInput}
           onChange={(e) => setSitesInput(e.target.value)}
-          placeholder="站点号，逗号分隔，如 01646500"
+          placeholder={ta("hy.sitesPlaceholder")}
           style={{ flex: 1, minWidth: 120, fontSize: 10.5, padding: "4px 6px" }}
         />
         <button type="button" onClick={queryCurrent} disabled={loading}
           style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-          {loading ? tx("querying") : "查询"}
+          {loading ? tx("querying") : ta("hy.query")}
         </button>
       </div>
 
@@ -103,7 +108,7 @@ export default function HydrologySection() {
         <div style={{ marginTop: 8, border: "1px solid var(--border-2)" }}>
           {current.sites.length === 0 ? (
             <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>
-              该查询未返回观测（站点号/参数可能无实时数据）。
+              {ta("hy.noCurrent")}
             </div>
           ) : current.sites.map((s, i) => {
             const gl = s.geolocation;
@@ -133,10 +138,10 @@ export default function HydrologySection() {
       )}
 
       <div style={{ marginTop: 12, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-        <div style={{ fontSize: 10, color: "var(--text-2)", marginBottom: 5 }}>按水文分区查站点（HUC）</div>
+        <div style={{ fontSize: 10, color: "var(--text-2)", marginBottom: 5 }}>{ta("hy.hucTitle")}</div>
         <div style={{ display: "flex", gap: 4 }}>
           <input
-            aria-label="水文分区码 HUC"
+            aria-label={ta("hy.hucAria")}
             value={huc}
             onChange={(e) => setHuc(e.target.value)}
             placeholder={tx("messageHucSuchAs02070010")}

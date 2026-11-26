@@ -1,6 +1,7 @@
 /** 剖面：上图沿程温度，下图水平风矢（沿剖面方向分量）与上升/下沉箭头。垂直结构为诊断推断。 */
 
 import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
+import { P6B_URBAN_THERMAL_TEXT } from "../../../../i18n/catalogs/p6bAnalysisUrbanThermal";
 import { TRANSECT_SECTION_TEXT } from "../../../../i18n/catalogs/transectSectionUi";
 import { useMemo, useState } from "react";
 import { finiteExtent, formatHour, formatNumber, formatSigned, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
@@ -40,6 +41,7 @@ function arrow(cx: number, cy: number, dx: number, dy: number): string {
 
 export default function TransectSection({ result, grid, transect, hour }: Props) {
   const tx = usePanelCatalog(TRANSECT_SECTION_TEXT, "transectSectionUi");
+  const tu = usePanelCatalog(P6B_URBAN_THERMAL_TEXT, "p6bAnalysisUrbanThermal");
   const [hover, setHover] = useState<{ i: number; y: number } | null>(null);
 
   const sampled = useMemo(() => {
@@ -56,29 +58,29 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
       const along = u.map((uu, i) => (uu == null || v[i] == null ? null : (uu * ex + (v[i] as number) * ey) / el));
       return { samples, temp, u, v, up, along, error: null as null };
     } catch {
-      return { error: "剖面采样未就绪" as string };
+      return { error: "transectSamplingNotReady" as string };
     }
   }, [grid, transect, result, hour]);
 
   const legend: LegendItem[] = [
-    { label: "沿程温度", color: "var(--ut-s1)" },
-    { label: "上升气流", color: "var(--ut-s2)", kind: "swatch" },
-    { label: "下沉气流", color: "var(--ut-s1)", kind: "swatch" },
+    { label: tu("transectAlongTemp"), color: "var(--ut-s1)" },
+    { label: tu("transectUpdraft"), color: "var(--ut-s2)", kind: "swatch" },
+    { label: tu("transectDowndraft"), color: "var(--ut-s1)", kind: "swatch" },
   ];
 
   const empty = (msg: string) => (
-    <ChartFrame title={tx("profile")} table={{ head: ["状态"], rows: [[msg]] }}>
-      {() => <div style={{ padding: "22px 8px", textAlign: "center", fontSize: 11, color: "var(--ut-ink2)", lineHeight: 1.7 }}>{msg}</div>}
+    <ChartFrame title={tx("profile")} table={{ head: [tu("transectStatus")], rows: [[tu(msg)]] }}>
+      {() => <div style={{ padding: "22px 8px", textAlign: "center", fontSize: 11, color: "var(--ut-ink2)", lineHeight: 1.7 }}>{tu(msg)}</div>}
     </ChartFrame>
   );
 
-  if (!transect || !grid) return empty("在侧栏点「画剖面线」，然后在地图上点两个点，即可查看沿线温度与风。");
-  if (!sampled) return empty("剖面采样未就绪");
+  if (!transect || !grid) return empty("transectDrawHint");
+  if (!sampled) return empty("transectSamplingNotReady");
   if (sampled.error !== null) return empty(sampled.error);
 
   const { samples, temp, along, up, u, v } = sampled;
   const table = {
-    head: ["距起点 km", "温度 °C", "沿线风 m/s", "风速 m/s", "上升 cm/s"],
+    head: [tu("transectHeadDistance"), tu("transectHeadTemperature"), tu("transectHeadAlongWind"), tu("transectHeadWindSpeed"), tu("transectHeadUpdraft")],
     rows: samples.map((s, i) => [
       formatNumber(s.distKm, 2), formatNumber(temp[i]), formatSigned(along[i], 2),
       u[i] == null || v[i] == null ? "—" : formatNumber(Math.hypot(u[i] as number, v[i] as number), 2), formatSigned(up[i], 1),
@@ -86,9 +88,9 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
   };
 
   return (
-    <ChartFrame title={tx("profileAlong", { v1: String(formatHour(hour)) })} subtitle="悬停查看沿线各要素；剖面线在地图上可重画"
+    <ChartFrame title={tx("profileAlong", { v1: String(formatHour(hour)) })} subtitle={tu("transectSubtitle")}
       legend={legend} table={table}
-      footnote="垂直结构为诊断推断，非探空实测。风矢为总风沿剖面方向的分量（向右 = 朝终点）；上下箭头为诊断上升/下沉速度。">
+      footnote={tu("transectFootnote")}>
       {(width) => {
         const W = Math.max(260, width);
         const dmax = samples[samples.length - 1]?.distKm ?? 1;
@@ -166,7 +168,7 @@ export default function TransectSection({ result, grid, transect, hour }: Props)
             {hover && hi && (
               <Tip x={x(hi.distKm)} y={hover.y} width={W}>
                 <div style={{ fontWeight: 700 }}>{tx("distanceFromStart2") + " "} {formatNumber(hi.distKm, 2)} km</div>
-                <div>{tx("temperature") + " "} {temp[hover.i] == null ? "—（域外）" : `${formatNumber(temp[hover.i])} °C`}</div>
+                 <div>{tx("temperature") + " "} {temp[hover.i] == null ? tu("transectOutsideDomain") : `${formatNumber(temp[hover.i])} °C`}</div>
                 <div>{tx("windAlongPath") + " "} {formatSigned(along[hover.i], 2)} m/s</div>
                 <div>{(up[hover.i] ?? 0) >= 0 ? tx("updraft") : tx("downdraft")} {formatNumber(Math.abs(up[hover.i] ?? 0), 1)} cm/s</div>
               </Tip>

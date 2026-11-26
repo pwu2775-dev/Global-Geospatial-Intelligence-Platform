@@ -12,6 +12,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_POWER_TEXT } from "../../i18n/catalogs/p6bPower";
 import {
   fetchPowerPlants, fetchPowerPlantsFacets,
   type PowerPlant, type PowerPlantQuery, type PowerPlantsFacets,
@@ -32,6 +34,7 @@ function fmtCap(v: number | null): string {
 }
 
 export default function PowerPlantsSection() {
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
   const [facets, setFacets] = useState<PowerPlantsFacets | null>(null);
   const [facetsError, setFacetsError] = useState<string | null>(null);
 
@@ -54,7 +57,7 @@ export default function PowerPlantsSection() {
     let alive = true;
     fetchPowerPlantsFacets()
       .then((d) => { if (alive) { setFacets(d); if (d.error) setFacetsError(d.error); } })
-      .catch((e: any) => { if (alive) setFacetsError(e?.message || "电厂筛选面不可用"); });
+      .catch((e: any) => { if (alive) setFacetsError(e?.message || t("plants.facetsFail")); });
     return () => { alive = false; };
   }, []);
 
@@ -88,7 +91,7 @@ export default function PowerPlantsSection() {
       })
       .catch((e: any) => {
         if (mine !== seq.current) return;
-        setError(e?.response?.data?.error || e?.message || "全球电厂清单请求失败");
+        setError(e?.response?.data?.error || e?.message || t("plants.listFail"));
         setState("error");
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,29 +119,29 @@ export default function PowerPlantsSection() {
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: "var(--text-2)" }}>全球电厂清单</span>
-        <span style={{ fontSize: 9, color: "var(--text-3)" }}>WRI·快照库</span>
+        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: "var(--text-2)" }}>{t("plants.title")}</span>
+        <span style={{ fontSize: 9, color: "var(--text-3)" }}>{t("plants.note")}</span>
       </div>
 
       <div style={{ fontSize: 10, lineHeight: 1.6, color: "var(--text-3)", borderLeft: "2px solid var(--border-2)", paddingLeft: 6, margin: "5px 0" }}>
-        全球电厂清单 · WRI 快照库，装机数据截至各电厂 year_of_capacity_data（实测约 2000–2019），非实时。
+        {t("plants.hint")}
       </div>
 
       <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
         <select
-          aria-label="国家" value={country} onChange={(e) => setCountry(e.target.value)}
+          aria-label={t("plants.countryAria")} value={country} onChange={(e) => setCountry(e.target.value)}
           style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
         >
-          <option value="">全部国家</option>
+          <option value="">{t("plants.allCountries")}</option>
           {(facets?.countries ?? []).map((c) => (
             <option key={c.code} value={c.code}>{c.country}</option>
           ))}
         </select>
         <select
-          aria-label="燃料" value={fuel} onChange={(e) => setFuel(e.target.value)}
+          aria-label={t("plants.fuelAria")} value={fuel} onChange={(e) => setFuel(e.target.value)}
           style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
         >
-          <option value="">全部燃料</option>
+          <option value="">{t("plants.allFuels")}</option>
           {(facets?.fuels ?? []).map((f) => (
             <option key={f.fuel} value={f.fuel}>{f.label}</option>
           ))}
@@ -146,33 +149,33 @@ export default function PowerPlantsSection() {
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
         <input
-          type="number" aria-label="最小容量" placeholder="最小容量(MW)" value={minCap}
+          type="number" aria-label={t("plants.minCapAria")} placeholder={t("plants.minCapPlaceholder")} value={minCap}
           onChange={(e) => setMinCap(e.target.value)}
           style={{ ...ctlStyle, width: 104, flexShrink: 0 }}
         />
         <input
-          aria-label="名称关键字" placeholder="电厂名称关键字…" value={qInput}
+          aria-label={t("plants.nameAria")} placeholder={t("plants.namePlaceholder")} value={qInput}
           onChange={(e) => setQInput(e.target.value)}
           style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
         />
       </div>
 
-      {facetsError && <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 4 }}>筛选面不可用：{facetsError}</div>}
+      {facetsError && <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 4 }}>{t("plants.facetsFailPrefix", { error: facetsError })}</div>}
 
-      {state === "loading" && <div style={{ fontSize: 10.5, color: "var(--text-3)", padding: "4px 2px" }}>加载电厂清单…</div>}
+      {state === "loading" && <div style={{ fontSize: 10.5, color: "var(--text-3)", padding: "4px 2px" }}>{t("plants.loadingList")}</div>}
       {state === "error" && (
         <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>
-          全球电厂清单暂不可用：{error ?? "未知错误"}（这与「没有匹配的电厂」不同）
+          {t("plants.error", { error: error ?? t("plants.unknownError") })}
         </div>
       )}
 
       {state === "ok" && (
         <>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>
-            共 {total.toLocaleString("zh-CN")} 座，已显示 {items.length.toLocaleString("zh-CN")} 座（按装机容量降序）
+            {t("plants.summary", { total: total.toLocaleString("zh-CN"), shown: items.length.toLocaleString("zh-CN") })}
           </div>
           {items.length === 0 && (
-            <div style={{ fontSize: 11, color: "var(--text-3)", padding: "6px 2px" }}>没有匹配的电厂。</div>
+            <div style={{ fontSize: 11, color: "var(--text-3)", padding: "6px 2px" }}>{t("plants.empty")}</div>
           )}
           {items.map((p, idx) => {
             const locatable = p.lat !== null && p.lon !== null;
@@ -180,7 +183,7 @@ export default function PowerPlantsSection() {
               <button
                 key={`${p.country}-${p.name}-${idx}`}
                 type="button" disabled={!locatable}
-                title={locatable ? "在地图上定位" : "上游未给该电厂坐标，无法定位"}
+                title={locatable ? t("plants.locateTitle") : t("plants.noCoordTitle")}
                 onClick={locatable ? () => useMapStore.getState().flyTo(p.lat as number, p.lon as number, 6) : undefined}
                 style={{
                   display: "flex", gap: 8, alignItems: "center", width: "100%", textAlign: "left",
@@ -201,7 +204,7 @@ export default function PowerPlantsSection() {
                 <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--accent-hi)", textAlign: "right" }}>
                   {fmtCap(p.capacity_mw)}
                 </span>
-                {!locatable && <span style={{ flexShrink: 0, fontSize: 9, color: "var(--text-3)" }}>无坐标</span>}
+                {!locatable && <span style={{ flexShrink: 0, fontSize: 9, color: "var(--text-3)" }}>{t("plants.noCoord")}</span>}
               </button>
             );
           })}
@@ -214,7 +217,7 @@ export default function PowerPlantsSection() {
                 color: "var(--text-2)", border: "1px solid var(--border-2)",
               }}
             >
-              {more ? "加载中…" : `显示更多（还有 ${(total - items.length).toLocaleString("zh-CN")} 座）`}
+              {more ? t("plants.moreLoading") : t("plants.showMore", { n: (total - items.length).toLocaleString("zh-CN") })}
             </button>
           )}
         </>
@@ -222,7 +225,7 @@ export default function PowerPlantsSection() {
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
         {attribution || facets?.attribution || "World Resources Institute Global Power Plant Database · CC BY 4.0"}
-        <div>无坐标的电厂不能落图；装机容量与年份缺失显示 —，不是 0。</div>
+        <div>{t("plants.footnote")}</div>
       </div>
     </div>
   );

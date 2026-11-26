@@ -4,7 +4,9 @@
  * 即使地图图层没开，这里也能给出统计读数。地图图层开关只控制落图。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { TRANSPORT_SECTION_TEXT } from "../../i18n/catalogs/transportSectionUi";
 import { useCallback, useEffect, useState } from "react";
 import { TrainFront } from "lucide-react";
@@ -55,10 +57,13 @@ function BarRow({ label, value, max, suffix }: { label: string; value: number; m
 }
 
 type Tab = "ports" | "nl" | "fi";
-const TABS: [Tab, string][] = [["ports", "港口通行"], ["nl", "荷兰公交"], ["fi", "芬兰列车"]];
+const TABS: Tab[] = ["ports", "nl", "fi"];
+const TAB_KEY: Record<Tab, string> = { ports: "tr.tab.ports", nl: "tr.tab.nl", fi: "tr.tab.fi" };
+const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
 
 export default function TransportSection() {
   const tx = usePanelCatalog(TRANSPORT_SECTION_TEXT, "transportSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const portsLayerOn = useMapStore((s) => s.activeLayerIds.has("transport-ports"));
   const nlLayerOn = useMapStore((s) => s.activeLayerIds.has("transit-nl"));
@@ -82,17 +87,17 @@ export default function TransportSection() {
     if (results[0].status === "fulfilled") {
       setPorts(summarizePorts((results[0].value.data as GeoJSON.FeatureCollection).features || []));
     } else {
-      nextError.push("PortWatch 不可达");
+      nextError.push(at("tr.err.portwatch"));
     }
     if (results[1].status === "fulfilled") {
       setOperators(summarizeOperators((results[1].value.data as GeoJSON.FeatureCollection).features || []));
     } else {
-      nextError.push("OVapi 不可达");
+      nextError.push(at("tr.err.ovapi"));
     }
     if (results[2].status === "fulfilled") {
       setTrains(summarizeTrainSpeeds((results[2].value.data as GeoJSON.FeatureCollection).features || []));
     } else {
-      nextError.push("Digitraffic 不可达");
+      nextError.push(at("tr.err.digitraffic"));
     }
     setError(nextError.length ? nextError.join(" · ") : null);
     setUpdatedAt(Date.now());
@@ -108,8 +113,8 @@ export default function TransportSection() {
 
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0" }}>
         <div>
-          <div style={{ fontSize: 12, color: "var(--text-1)" }}>显示港口在港船舶</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>PortWatch/IMF · 全球 · 卫星 AIS 日级估算</div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>{ta("tr.showPortVessels")}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>{ta("tr.portSource")}</div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
           <input type="checkbox" checked={portsLayerOn} onChange={() => toggleLayer("transport-ports")} />
@@ -118,8 +123,8 @@ export default function TransportSection() {
       </label>
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0" }}>
         <div>
-          <div style={{ fontSize: 12, color: "var(--text-1)" }}>显示荷兰公交车辆（实时）</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>OVapi GTFS-RT · 列车/地铁/电车/公交 · 30s 刷新</div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>{ta("tr.showNlVehicles")}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>{ta("tr.nlSource")}</div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
           <input type="checkbox" checked={nlLayerOn} onChange={() => toggleLayer("transit-nl")} />
@@ -128,8 +133,8 @@ export default function TransportSection() {
       </label>
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0" }}>
         <div>
-          <div style={{ fontSize: 12, color: "var(--text-1)" }}>显示芬兰列车（实时）</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>Digitraffic · 行车控制系统级位置 · 30s 刷新</div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>{ta("tr.showFiTrains")}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>{ta("tr.fiSource")}</div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
           <input type="checkbox" checked={fiLayerOn} onChange={() => toggleLayer("trains-fi")} />
@@ -138,12 +143,12 @@ export default function TransportSection() {
       </label>
 
       <div style={{ display: "flex", gap: 1, marginTop: 10 }}>
-        {TABS.map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} style={segBtn(tab === id)}>{label}</button>
+        {TABS.map((id) => (
+          <button key={id} onClick={() => setTab(id)} style={segBtn(tab === id)}>{ta(TAB_KEY[id])}</button>
         ))}
       </div>
 
-      {error ? <Hint text={`部分信源不可用：${error}（图层面板有对应标红）`} /> : null}
+      {error ? <Hint text={ta("tr.hint.partial", { error })} /> : null}
 
       {tab === "ports" && (
         <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px", marginTop: 8 }}>
@@ -181,7 +186,7 @@ export default function TransportSection() {
                   <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", flexShrink: 0 }}>{p.vessels.toLocaleString()}</span>
                 </button>
               ))}
-              <Hint text="在港船舶数含锚泊与作业船舶，为卫星 AIS 日级估算——拥堵待时/泊位占用等分钟级指标不在本信源范围内。" />
+              <Hint text={ta("tr.hint.ports")} />
             </>
           )}
         </div>
@@ -194,15 +199,15 @@ export default function TransportSection() {
           ) : (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", marginBottom: 8 }}>
-                <Kpi value={operators.reduce((s, o) => s + o.count, 0).toLocaleString()} label="在线车辆" />
-                <Kpi value={String(operators.length)} label="运营方" />
-                <Kpi value={(operators[0]?.operator || "—")} label="车队最大" />
+                <Kpi value={operators.reduce((s, o) => s + o.count, 0).toLocaleString()} label={ta("tr.kpi.online")} />
+                <Kpi value={String(operators.length)} label={ta("tr.kpi.operators")} />
+                <Kpi value={(operators[0]?.operator || "—")} label={ta("tr.kpi.largestFleet")} />
               </div>
-              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px" }}>按运营方分布（实时车辆数）</div>
+              <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px" }}>{ta("tr.byOperator")}</div>
               {operators.slice(0, 10).map((o) => (
                 <BarRow key={o.operator} label={o.operator} value={o.count} max={operators[0]?.count || 1} />
               ))}
-              <Hint text="GVB/RET=地铁电车，ARR/CXX/EBS/QBUZZ/HTM/KEOLIS=公交。车辆位置由 OVapi 自荷兰各运营方系统聚合，30 秒刷新。" />
+              <Hint text={ta("tr.hint.nl")} />
             </>
           )}
         </div>
@@ -215,7 +220,7 @@ export default function TransportSection() {
           ) : (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", marginBottom: 8 }}>
-                <Kpi value={trains.total.toLocaleString()} label="在途列车" />
+                <Kpi value={trains.total.toLocaleString()} label={ta("tr.kpi.enRoute")} />
                 <Kpi value={trains.moving.toLocaleString()} label={tx("inTransit")} />
                 <Kpi value={`${trains.avgSpeed.toFixed(0)} km/h`} label={tx("averageSpeed")} />
               </div>
@@ -223,7 +228,7 @@ export default function TransportSection() {
               {trains.buckets.map((b) => (
                 <BarRow key={b.label} label={b.label} value={b.count} max={trains.total} />
               ))}
-              <Hint text="位置来自芬兰行车控制系统，静止含停靠站台与待发列车。" />
+              <Hint text={ta("tr.hint.fi")} />
             </>
           )}
         </div>

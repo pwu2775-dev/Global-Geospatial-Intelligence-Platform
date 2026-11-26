@@ -9,6 +9,8 @@
  */
 
 import { useEffect, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_AVIATION_TEXT } from "../../i18n/catalogs/p6bAviation";
 import {
   fetchEurocontrolTraffic, fetchEurocontrolYears,
   type EurocontrolDaily, type EurocontrolTraffic, type EurocontrolYears,
@@ -32,7 +34,7 @@ function Kpi({ value, label }: { value: string; label: string }) {
 }
 
 /** 每日航班量迷你折线图（内联 SVG，不引图表库）；样本不足两条不画。 */
-function DailyChart({ daily }: { daily: EurocontrolDaily[] }) {
+function DailyChart({ daily, label }: { daily: EurocontrolDaily[]; label: string }) {
   if (daily.length < 2) return null;
   const W = 280, H = 48;
   const vals = daily.map((d) => d.total);
@@ -41,7 +43,7 @@ function DailyChart({ daily }: { daily: EurocontrolDaily[] }) {
     .map((d, i) => `${(i / (daily.length - 1)) * W},${H - 3 - ((d.total - lo) / span) * (H - 6)}`)
     .join(" ");
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" aria-label="每日航班量趋势">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" aria-label={label}>
       <polyline points={pts} fill="none" stroke="var(--accent-hi)" strokeWidth={1.4} />
     </svg>
   );
@@ -51,6 +53,7 @@ const right: React.CSSProperties = { textAlign: "right" };
 const cell: React.CSSProperties = { padding: "4px 5px", borderTop: "1px solid var(--border-2)" };
 
 export default function EurocontrolSection() {
+  const t = useCatalog(P6B_AVIATION_TEXT, "p6bAviation");
   const [years, setYears] = useState<EurocontrolYears | null>(null);
   const [year, setYear] = useState<number | null>(null);
   const [start, setStart] = useState("");
@@ -85,16 +88,16 @@ export default function EurocontrolSection() {
 
   return (
     <div style={{ fontSize: 12, marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-      <div className="section-label" style={{ marginBottom: 6 }}>EUROCONTROL 欧洲机场每日运行量</div>
+      <div className="section-label" style={{ marginBottom: 6 }}>{t("ec.title")}</div>
 
       {yearsError && (
         <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>
-          EUROCONTROL 暂不可用：年份列表取数失败，可能是上游不可达。这不表示欧洲没有航班。
+          {t("ec.yearsError")}
         </div>
       )}
 
       {!yearsError && !years && (
-        <div style={{ fontSize: 10, color: "var(--text-3)" }}>加载可用年份…</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)" }}>{t("ec.loadingYears")}</div>
       )}
 
       {years && (
@@ -102,42 +105,41 @@ export default function EurocontrolSection() {
           <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
             <select
               value={year ?? ""} onChange={(e) => setYear(Number(e.target.value))}
-              aria-label="年份" style={{ ...ctlStyle, flex: 1, minWidth: 120 }}
+              aria-label={t("ec.yearAria")} style={{ ...ctlStyle, flex: 1, minWidth: 120 }}
             >
               {years.years.map((y) => (
-                <option key={y} value={y}>{localSet.has(y) ? `${y}（本地已下载）` : `${y}`}</option>
+                <option key={y} value={y}>{localSet.has(y) ? t("ec.localYear", { y }) : `${y}`}</option>
               ))}
             </select>
             <input
               type="date" value={start} onChange={(e) => setStart(e.target.value)}
-              aria-label="开始日期" style={ctlStyle}
+              aria-label={t("ec.startAria")} style={ctlStyle}
             />
             <input
               type="date" value={end} onChange={(e) => setEnd(e.target.value)}
-              aria-label="结束日期" style={ctlStyle}
+              aria-label={t("ec.endAria")} style={ctlStyle}
             />
           </div>
 
           {failed && (
             <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>
-              EUROCONTROL 暂不可用：{year} 年每日运行量取数失败，可能是上游 CSV 下载失败。
-              这不表示欧洲没有航班。
+              {t("ec.failed", { year: year ?? "" })}
             </div>
           )}
 
           {!failed && !data && (
             <div style={{ fontSize: 10, color: "var(--text-3)" }}>
-              加载 {year} 年运行量…（单年 CSV 5–8 MB，首次较慢）
+              {t("ec.loadingData", { year: year ?? "" })}
             </div>
           )}
 
           {!failed && data && (
             <>
               <div style={{ display: "flex", border: "1px solid var(--border-2)", marginBottom: 4 }}>
-                <Kpi value={data.totals.total.toLocaleString()} label="总航班量" />
-                <Kpi value={data.days.toLocaleString()} label="覆盖天数" />
-                <Kpi value={data.airports_total.toLocaleString()} label="机场数" />
-                <Kpi value={data.airports_with_ifr.toLocaleString()} label="有 IFR 口径" />
+                <Kpi value={data.totals.total.toLocaleString()} label={t("ec.kpiTotal")} />
+                <Kpi value={data.days.toLocaleString()} label={t("ec.kpiDays")} />
+                <Kpi value={data.airports_total.toLocaleString()} label={t("ec.kpiAirports")} />
+                <Kpi value={data.airports_with_ifr.toLocaleString()} label={t("ec.kpiIfr")} />
               </div>
 
               <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 6 }}>
@@ -146,24 +148,24 @@ export default function EurocontrolSection() {
               </div>
 
               <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-                每日航班量{data.range ? `（${data.range.start} 至 ${data.range.end}）` : ""}
-              </div>
-              <DailyChart daily={data.daily} />
-              {data.daily.length < 2 && (
-                <div style={{ fontSize: 9, color: "var(--text-3)" }}>样本不足两条，暂不绘图。</div>
-              )}
+                {data.range ? t("ec.dailyRange", { start: data.range.start, end: data.range.end }) : t("ec.daily")}
+               </div>
+               <DailyChart daily={data.daily} label={t("ec.chartAria")} />
+               {data.daily.length < 2 && (
+                 <div style={{ fontSize: 9, color: "var(--text-3)" }}>{t("ec.fewSamples")}</div>
+               )}
 
-              <div className="section-label" style={{ marginTop: 10, marginBottom: 4 }}>机场排行榜（前 {data.airports.length}）</div>
+               <div className="section-label" style={{ marginTop: 10, marginBottom: 4 }}>{t("ec.ranking", { n: data.airports.length })}</div>
               <div style={{ border: "1px solid var(--border-2)", overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 10 }}>
                   <thead>
                     <tr style={{ color: "var(--text-3)", fontSize: 9 }}>
                       <th style={{ textAlign: "left", padding: "4px 5px", fontWeight: 500 }}>ICAO</th>
-                      <th style={{ textAlign: "left", padding: "4px 5px", fontWeight: 500 }}>机场</th>
-                      <th style={{ textAlign: "left", padding: "4px 5px", fontWeight: 500 }}>国家</th>
-                      <th style={{ ...right, padding: "4px 5px", fontWeight: 500 }}>离港</th>
-                      <th style={{ ...right, padding: "4px 5px", fontWeight: 500 }}>到港</th>
-                      <th style={{ ...right, padding: "4px 5px", fontWeight: 500 }}>合计</th>
+                      <th style={{ textAlign: "left", padding: "4px 5px", fontWeight: 500 }}>{t("ec.thAirport")}</th>
+                      <th style={{ textAlign: "left", padding: "4px 5px", fontWeight: 500 }}>{t("ec.thCountry")}</th>
+                      <th style={{ ...right, padding: "4px 5px", fontWeight: 500 }}>{t("ec.thDep")}</th>
+                      <th style={{ ...right, padding: "4px 5px", fontWeight: 500 }}>{t("ec.thArr")}</th>
+                      <th style={{ ...right, padding: "4px 5px", fontWeight: 500 }}>{t("ec.thTotal")}</th>
                       <th style={{ ...right, padding: "4px 5px", fontWeight: 500 }}>IFR</th>
                     </tr>
                   </thead>
@@ -180,7 +182,7 @@ export default function EurocontrolSection() {
                         <td style={{ ...cell, ...right, ...mono }}>{a.arr.toLocaleString()}</td>
                         <td style={{ ...cell, ...right, ...mono, color: "var(--text-1)", fontWeight: 600 }}>{a.total.toLocaleString()}</td>
                         {a.ifr_total === null ? (
-                          <td style={{ ...cell, ...right, color: "var(--text-3)" }} title="上游未提供该机场的 IFR 口径">—</td>
+                          <td style={{ ...cell, ...right, color: "var(--text-3)" }} title={t("ec.noIfr")}>—</td>
                         ) : (
                           <td style={{ ...cell, ...right, ...mono }}>{a.ifr_total.toLocaleString()}</td>
                         )}
@@ -191,7 +193,7 @@ export default function EurocontrolSection() {
               </div>
 
               <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-                {data.attribution}。数据按 EUROCONTROL 发布周期更新，并非实时。
+                {data.attribution}{t("ec.attribution")}
               </div>
             </>
           )}

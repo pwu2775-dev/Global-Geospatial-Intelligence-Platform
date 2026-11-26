@@ -10,6 +10,8 @@
  */
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_POWER_TEXT } from "../../i18n/catalogs/p6bPower";
 import EnergyTrendChart from './EnergyTrendChart';
 import {
   fetchEnergyPrices, fetchFuelImports, fetchUsFuels,
@@ -17,8 +19,9 @@ import {
 } from "../../api/powerEnergy";
 
 export default function FuelsSection() {
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
   return (
-    <Section title="油气与燃料" note="价格 · 美国快照 · 进口来源">
+    <Section title={t("fuels.title")} note={t("fuels.note")}>
       <Prices />
       <UsFossilSnapshot />
       <CrudeImports />
@@ -65,22 +68,23 @@ function fmt(v: number | null | undefined, digits = 2): string {
 
 // ── 价格（复用既有 /economy/energy）──────────────────────────────────────────
 function Prices() {
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
   const [data, setData] = useState<EnergyPricesResponse | null>(null);
 
   useEffect(() => {
     let live = true;
     fetchEnergyPrices()
       .then((d) => { if (live) setData(d); })
-      .catch(() => { if (live) setData({ enabled: false, prices: [], note: "能源价格请求失败，请稍后重试" }); });
+      .catch(() => { if (live) setData({ enabled: false, prices: [], note: t("fuels.priceFail") }); });
     return () => { live = false; };
   }, []);
 
   return (
     <div>
-      <SubTitle>能源价格（美元计价 · 非产量）</SubTitle>
-      {data === null && <Hint text="加载中…" />}
-      {data?.enabled === false && <Hint text={data.note || "价格数据不可用"} />}
-      {data?.enabled && data.prices.length === 0 && <Hint text="上游未返回任何价格序列，这不表示价格为零。" />}
+      <SubTitle>{t("fuels.pricesHeading")}</SubTitle>
+      {data === null && <Hint text={t("fuels.loading")} />}
+      {data?.enabled === false && <Hint text={data.note || t("fuels.priceUnavailable")} />}
+      {data?.enabled && data.prices.length === 0 && <Hint text={t("fuels.noSeries")} />}
       {data?.enabled && data.prices.map((p) => (
         <div key={p.id} style={{
           display: "flex", justifyContent: "space-between", alignItems: "baseline",
@@ -94,7 +98,7 @@ function Prices() {
         </div>
       ))}
       {data?.enabled && data.prices.length > 0 && (
-        <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>以上为现货/期货价格，不是产量或库存。</div>
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>{t("fuels.priceFootnote")}</div>
       )}
     </div>
   );
@@ -102,31 +106,32 @@ function Prices() {
 
 // ── 美国化石能源快照（/power/fuels/us）───────────────────────────────────────
 const FUEL_METRICS = [
-  { key: "natural_gas_storage", label: "天然气库存", freq: "周", fallbackUnit: "BCF" },
-  { key: "crude_production", label: "原油产量", freq: "月度总量", fallbackUnit: "MBBL" },
-  { key: "coal_production", label: "煤炭产量", freq: "年", fallbackUnit: "short tons" },
+  { key: "natural_gas_storage", fallbackUnit: "BCF" },
+  { key: "crude_production", fallbackUnit: "MBBL" },
+  { key: "coal_production", fallbackUnit: "short tons" },
 ] as const;
 
 function MetricRow({ label, freq, fallbackUnit, metric }: {
   label: string; freq: string; fallbackUnit: string; metric: FuelMetric | undefined;
 }) {
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
   if (!metric) {
-    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "3px 0" }}>{label}：暂无数据</div>;
+    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "3px 0" }}>{t("fuels.metricNoData", { label })}</div>;
   }
   if (metric.error) {
     return (
       <div style={{ fontSize: 10, color: "var(--text-3)", padding: "3px 0" }}>
-        {label}：<span style={{ color: "var(--danger, #e5534b)" }}>取数失败（{metric.error}）</span>
+        {t("fuels.metricFail", { label, error: metric.error })}
       </div>
     );
   }
   if (!metric.latest) {
-    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "3px 0" }}>{label}：暂无数据</div>;
+    return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "3px 0" }}>{t("fuels.metricNoData", { label })}</div>;
   }
   return (
     <div style={{ padding: "4px 0", borderBottom: "1px solid var(--border-2)" }}>
       <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 2 }}>
-        {label} · {freq} · 最新期次 {metric.latest.period}
+        {t("fuels.latestPeriod", { label, freq, period: metric.latest.period })}
       </div>
       <div style={{ fontSize: 11, color: "var(--text-1)", marginBottom: 2 }}>
         <strong>{fmt(metric.latest.value)}</strong>{" "}
@@ -138,23 +143,24 @@ function MetricRow({ label, freq, fallbackUnit, metric }: {
 }
 
 function UsFossilSnapshot() {
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
   const [data, setData] = useState<UsFuelsResponse | null>(null);
 
   useEffect(() => {
     let live = true;
     fetchUsFuels()
       .then((d) => { if (live) setData(d); })
-      .catch(() => { if (live) setData({ enabled: false, note: "美国化石能源快照请求失败，请稍后重试" }); });
+      .catch(() => { if (live) setData({ enabled: false, note: t("fuels.snapshotFail") }); });
     return () => { live = false; };
   }, []);
 
   return (
     <div>
-      <SubTitle>美国化石能源快照</SubTitle>
-      {data === null && <Hint text="加载中…" />}
-      {data?.enabled === false && <Hint text={data.note || "数据不可用"} />}
+      <SubTitle>{t("fuels.snapshotHeading")}</SubTitle>
+      {data === null && <Hint text={t("fuels.loading")} />}
+      {data?.enabled === false && <Hint text={data.note || t("fuels.dataUnavailable")} />}
       {data?.enabled && FUEL_METRICS.map((m) => (
-        <MetricRow key={m.key} label={m.label} freq={m.freq} fallbackUnit={m.fallbackUnit} metric={data[m.key]} />
+        <MetricRow key={m.key} label={t(`fuel.${m.key}.label`)} freq={t(`fuel.${m.key}.freq`)} fallbackUnit={m.fallbackUnit} metric={data[m.key]} />
       ))}
     </div>
   );
@@ -162,13 +168,14 @@ function UsFossilSnapshot() {
 
 // ── 美国原油进口来源（/power/fuels/imports）──────────────────────────────────
 function CrudeImports() {
+  const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
   const [data, setData] = useState<FuelImportsResponse | null>(null);
 
   useEffect(() => {
     let live = true;
     fetchFuelImports({ months: 12, limit: 12 })
       .then((d) => { if (live) setData(d); })
-      .catch(() => { if (live) setData({ enabled: false, note: "原油进口来源请求失败，请稍后重试" }); });
+      .catch(() => { if (live) setData({ enabled: false, note: t("fuels.importsFail") }); });
     return () => { live = false; };
   }, []);
 
@@ -177,11 +184,11 @@ function CrudeImports() {
 
   return (
     <div>
-      <SubTitle>美国原油进口来源（近 12 个月）</SubTitle>
-      {data === null && <Hint text="加载中…" />}
-      {data?.enabled === false && <Hint text={data.note || "数据不可用"} />}
-      {data?.enabled && data.error && <Hint text={`进口来源取数失败：${data.error}`} />}
-      {data?.enabled && !data.error && origins.length === 0 && <Hint text="上游未返回国家级来源记录。" />}
+      <SubTitle>{t("fuels.importsHeading")}</SubTitle>
+      {data === null && <Hint text={t("fuels.loading")} />}
+      {data?.enabled === false && <Hint text={data.note || t("fuels.dataUnavailable")} />}
+      {data?.enabled && data.error && <Hint text={t("fuels.importsError", { error: data.error })} />}
+      {data?.enabled && !data.error && origins.length === 0 && <Hint text={t("fuels.importsEmpty")} />}
       {data?.enabled && !data.error && origins.map((o) => (
         <div key={o.origin} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 9.5, padding: "2px 0" }}>
           <span style={{
@@ -194,13 +201,13 @@ function CrudeImports() {
               background: "var(--accent)",
             }} />
           </div>
-          <span style={{ width: 66, textAlign: "right", color: "var(--text-2)" }}>{fmt(o.quantity_kbbl, 0)} 千桶</span>
+          <span style={{ width: 66, textAlign: "right", color: "var(--text-2)" }}>{t("fuels.kbbl", { n: fmt(o.quantity_kbbl, 0) })}</span>
           <span style={{ width: 42, textAlign: "right", color: "var(--text-3)" }}>{o.share_pct.toFixed(1)}%</span>
         </div>
       ))}
       {data?.enabled && !data.error && origins.length > 0 && (
         <div style={{ fontSize: 9, lineHeight: 1.55, color: "var(--text-3)", marginTop: 5, paddingTop: 5, borderTop: "1px solid var(--border-2)" }}>
-          数量单位为千桶（thousand barrels）。{data.note}
+          {t("fuels.importsFootnote")}{data.note}
         </div>
       )}
     </div>

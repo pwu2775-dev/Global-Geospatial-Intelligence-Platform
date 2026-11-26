@@ -13,7 +13,10 @@
  *   · SIGMET 取数失败时**不得**把危险区显示成 0——那会被读成"当前没有危险区"。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { fill, textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
+import { useLanguage } from "../../i18n";
 import { AVIATION_WEATHER_SECTION_TEXT } from "../../i18n/catalogs/aviationWeatherSectionUi";
 import { useCallback, useState } from "react";
 import { Plane } from "lucide-react";
@@ -21,10 +24,15 @@ import { fetchAviationSummary, type AviationSummary } from "../../api/aviation";
 import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
 import {
-  FLIGHT_CATEGORIES, FLIGHT_CATEGORY_COLORS, FLIGHT_CATEGORY_ZH, hazardColor,
+  FLIGHT_CATEGORIES, FLIGHT_CATEGORY_COLORS, categoryName, hazardColor,
 } from "../../utils/aviationWeather";
 
 const POLL_MS = 600000;          // 与后端 METAR/SIGMET 快照 TTL（600s）对齐
+const at = (id: string, values?: Record<string, string | number>) => {
+  const raw = textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
+  return values ? fill(raw, values) : raw;
+};
+
 const VISIBLE_AIRPORTS = 15;
 /** 筛选状态下最多列出多少座；再多就提示补充条件，而不是把 DOM 撑爆。 */
 const MAX_FILTERED = 200;
@@ -75,6 +83,8 @@ export default function AviationWeatherSection(
   { variant = "section" }: { variant?: "section" | "view" },
 ) {
   const tx = usePanelCatalog(AVIATION_WEATHER_SECTION_TEXT, "aviationWeatherSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
+  const language = useLanguage();
   const flyTo = useMapStore((s) => s.flyTo);
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const metarLayerOn = useMapStore((s) => s.activeLayerIds.has("weather-aviation-metar"));
@@ -90,8 +100,8 @@ export default function AviationWeatherSection(
       .catch((e: any) => {
         const status = e?.response?.status;
         setError(status
-          ? `航空气象接口返回 ${status}：上游取数失败。这不表示当前没有航空气象数据。`
-          : "航空气象接口不可达：上游取数失败。这不表示当前没有航空气象数据。");
+          ? at("aw.statusFail", { status })
+          : at("aw.unreachable"));
       });
   }, []);
 
@@ -120,20 +130,20 @@ export default function AviationWeatherSection(
           航空页里它已经是「气象」子页的全部内容，再顶一个标题就重复了。 */}
       {variant === "section" && (
         <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 14 }}>
-          <Plane size={12} strokeWidth={1.8} />全球航空气象（实测）
+          <Plane size={12} strokeWidth={1.8} />{ta("aw.title")}
         </div>
       )}
 
       {/* 读数与图层开关互不依赖：图层没开也能看统计，开关只控制落图。 */}
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0", marginTop: variant === "view" ? 0 : 4 }}>
         <div>
-          <div style={{ fontSize: 12, color: "var(--text-1)" }}>在地图上显示机场实测飞行类别</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>NOAA/NWS AWC · 全球约 5,200 个 METAR 报站 · 未给类别的站不绘制</div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>{ta("aw.showMetar")}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>{ta("aw.metarSource")}</div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
           <input
             type="checkbox"
-            aria-label="在地图上显示机场实测飞行类别"
+            aria-label={ta("aw.showMetar")}
             checked={metarLayerOn}
             onChange={() => toggleLayer("weather-aviation-metar")}
           />
@@ -142,13 +152,13 @@ export default function AviationWeatherSection(
       </label>
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "6px 0" }}>
         <div>
-          <div style={{ fontSize: 12, color: "var(--text-1)" }}>在地图上显示 SIGMET 危险区</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>在效危险区多边形 · 原始签发权属各 FIR 气象当局，AWC 仅聚合</div>
+          <div style={{ fontSize: 12, color: "var(--text-1)" }}>{ta("aw.showSigmet")}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>{ta("aw.sigmetSource")}</div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
           <input
             type="checkbox"
-            aria-label="在地图上显示 SIGMET 危险区"
+            aria-label={ta("aw.showSigmet")}
             checked={sigmetLayerOn}
             onChange={() => toggleLayer("weather-aviation-sigmet")}
           />
@@ -161,7 +171,7 @@ export default function AviationWeatherSection(
       {data && (
         <>
           <div style={{ display: "flex", border: "1px solid var(--border-2)", marginTop: 6 }}>
-            <Kpi value={data.total_stations.toLocaleString()} label="METAR 报站" />
+            <Kpi value={data.total_stations.toLocaleString()} label={ta("aw.kpiStations")} />
             <Kpi value={categorized.toLocaleString()} label={tx("messageGivenCategory")} />
             <Kpi value={(data.uncategorized ?? 0).toLocaleString()} label={tx("messageNoCategoryGiven")} />
             <Kpi
@@ -174,7 +184,7 @@ export default function AviationWeatherSection(
           {categoryRows.map(({ c, n }) => (
             <BarRow
               key={c}
-              label={`${c} ${FLIGHT_CATEGORY_ZH[c]}`}
+              label={`${c} ${categoryName(c, language)}`}
               value={n}
               max={maxCategory}
               color={FLIGHT_CATEGORY_COLORS[c]}
@@ -182,13 +192,13 @@ export default function AviationWeatherSection(
           ))}
           {(data.uncategorized ?? 0) > 0 && (
             <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.5, marginTop: 3 }}>
-              {tx("messageAlso") + " "} {data.uncategorized.toLocaleString()} 个报站上游未给出飞行类别，既不计入 VFR，也不由本平台按能见度/云底推算。
+              {tx("messageAlso") + " "} {ta("aw.uncategorizedSuffix", { count: data.uncategorized.toLocaleString() })}
             </div>
           )}
 
           <div style={{ fontSize: 9, color: "var(--text-3)", margin: "10px 0 3px" }}>{tx("messageSigmetDangerAreaTypeDistribution")}</div>
           {data.sigmets_error ? (
-            <Hint text={`${data.sigmets_error} 危险区计数暂不可用，而不是 0；不要把这里读成「当前没有危险区」。`} />
+            <Hint text={`${data.sigmets_error}${ta("aw.sigmetErrorSuffix")}`} />
           ) : hazards.length === 0 ? (
             <div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("messageUpstreamIsCurrentlyNotReturningActive")}</div>
           ) : (

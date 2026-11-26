@@ -5,6 +5,7 @@
 
 import { useCatalog as usePanelCatalog } from "../../../i18n/catalog";
 import { DASHBOARD_TEXT } from "../../../i18n/catalogs/dashboardUi";
+import { P6B_URBAN_THERMAL_TEXT } from "../../../i18n/catalogs/p6bAnalysisUrbanThermal";
 import { useEffect, useState } from "react";
 import { useUrbanThermalStore } from "../../../store/urbanThermalStore";
 import type { SourceKey } from "../../../utils/urbanThermal/types";
@@ -46,7 +47,7 @@ const PANEL_MIN_W = 420, PANEL_MIN_H = 300;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 const SOURCE_LABEL: Record<SourceKey, string> = {
-  landcover: "土地利用", osm: "OSM 路网/工业", weather: "气象", sst: "海温", dem: "高程", coast: "海岸线",
+  landcover: "sourceLandcover", osm: "sourceOsm", weather: "sourceWeather", sst: "sourceSst", dem: "sourceDem", coast: "sourceCoast",
 };
 
 // 面板几何在组件卸载后仍保留（关闭再打开不复位）
@@ -54,6 +55,7 @@ const geom = { x: null as number | null, y: 64, w: 760, h: 620 };
 
 export default function UrbanThermalDashboard() {
   const tx = usePanelCatalog(DASHBOARD_TEXT, "dashboardUi");
+  const tu = usePanelCatalog(P6B_URBAN_THERMAL_TEXT, "p6bAnalysisUrbanThermal");
   const open = useUrbanThermalStore((s) => s.dashboardOpen);
   const setOpen = useUrbanThermalStore((s) => s.setDashboardOpen);
   const result = useUrbanThermalStore((s) => s.result);
@@ -132,7 +134,7 @@ export default function UrbanThermalDashboard() {
         style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 10px", borderBottom: "1px solid var(--border)",
           cursor: fullscreen ? "default" : "move", userSelect: "none" }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: "var(--text-1)" }}>{tx("urbanHeatEnvironmentAnalysis")}</span>
-        <button type="button" aria-label={fullscreen ? "退出全屏" : tx("fullScreenView")} title={fullscreen ? tx("exitFullScreen") : tx("fullScreenView")}
+        <button type="button" aria-label={fullscreen ? tu("exitFullScreenShort") : tx("fullScreenView")} title={fullscreen ? tx("exitFullScreen") : tx("fullScreenView")}
           onMouseDown={(e) => e.stopPropagation()} onClick={() => setFullscreen((f) => !f)} style={headerBtn}>
           {fullscreen
             ? <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 2 V6 H2 M10 2 V6 H14 M6 14 V10 H2 M10 14 V10 H14" /></svg>
@@ -155,12 +157,12 @@ export default function UrbanThermalDashboard() {
                     {ok ? <circle cx="4.5" cy="4.5" r="3.5" fill="var(--live, #44ff88)" />
                       : <path d="M4.5 1 L8.5 8 H0.5 Z" fill="none" stroke="var(--ut-s4, #c98500)" strokeWidth="1.3" />}
                   </svg>
-                  {SOURCE_LABEL[k]}{ok ? "" : tx("unavailable")}
+                  {tu(SOURCE_LABEL[k])}{ok ? "" : tx("unavailable")}
                 </span>
               );
             })}
           </div>
-        ) : <div style={{ color: "var(--text-3)" }}>数据源状态：待分析</div>}
+        ) : <div style={{ color: "var(--text-3)" }}>{tu("dataSourceStatusPending")}</div>}
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 10 }}>
@@ -183,7 +185,7 @@ export default function UrbanThermalDashboard() {
             </div>
             {(badSources.length > 0 || inputs.notes.length > 0) && (
               <div style={{ marginTop: 10, fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 }}>
-                {badSources.length > 0 && <div>{tx("dataSourceUnavailable")}{badSources.map((k) => SOURCE_LABEL[k]).join("、")}{tx("impactItemsSetToZero")}</div>}
+                {badSources.length > 0 && <div>{tx("dataSourceUnavailable")}{badSources.map((k) => tu(SOURCE_LABEL[k])).join(tu("listSeparator"))}{tx("impactItemsSetToZero")}</div>}
                 {inputs.notes.map((n, i) => <div key={i}>{n}</div>)}
               </div>
             )}

@@ -10,16 +10,14 @@
  */
 
 import { useEffect, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_AVIATION_TEXT } from "../../i18n/catalogs/p6bAviation";
 import { fetchEurostatAviation, type EurostatAviationResponse } from "../../api/eurostatUnctad";
 
 /** 常用欧洲国家子集（ISO 码写死，避免再拉一份国家表）。 */
-const COUNTRIES: readonly [string, string][] = [
-  ["DE", "德国"], ["FR", "法国"], ["IT", "意大利"], ["ES", "西班牙"], ["NL", "荷兰"],
-  ["BE", "比利时"], ["CH", "瑞士"], ["UK", "英国"], ["PL", "波兰"], ["AT", "奥地利"],
-  ["PT", "葡萄牙"], ["IE", "爱尔兰"], ["SE", "瑞典"],
-];
+const COUNTRIES = ["DE", "FR", "IT", "ES", "NL", "BE", "CH", "UK", "PL", "AT", "PT", "IE", "SE"] as const;
 
-const KINDS: readonly [string, string][] = [["passengers", "旅客"], ["freight", "货运"]];
+const KINDS = ["passengers", "freight"] as const;
 
 const ctlStyle: React.CSSProperties = {
   fontSize: 11, background: "var(--bg-2)", color: "var(--text-1)",
@@ -30,7 +28,7 @@ const ctlStyle: React.CSSProperties = {
 const mono: React.CSSProperties = { fontFamily: "var(--font-mono)" };
 
 /** 年度迷你折线图（内联 SVG，不引图表库）；`null` 的点跳过、不跨缺口连线。 */
-function TrendChart({ values }: { values: (number | null)[] }) {
+function TrendChart({ values, label }: { values: (number | null)[]; label: string }) {
   const nums = values.filter((v): v is number => v !== null);
   if (nums.length < 2) return null;
   const W = 280, H = 40;
@@ -49,7 +47,7 @@ function TrendChart({ values }: { values: (number | null)[] }) {
   });
   if (cur.length) segs.push(cur.join(" "));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" aria-label="航空年度趋势">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" aria-label={label}>
       {segs.map((pts, i) => (pts.includes(" ") ? (
         <polyline key={i} points={pts} fill="none" stroke="var(--accent-hi)" strokeWidth={1.4} />
       ) : null))}
@@ -58,6 +56,7 @@ function TrendChart({ values }: { values: (number | null)[] }) {
 }
 
 export default function EurostatAviationSection() {
+  const t = useCatalog(P6B_AVIATION_TEXT, "p6bAviation");
   const [country, setCountry] = useState("DE");
   const [kind, setKind] = useState("passengers");
   const [data, setData] = useState<EurostatAviationResponse | null>(null);
@@ -76,7 +75,7 @@ export default function EurostatAviationSection() {
   }, [country, kind]);
 
   const failed = error || Boolean(data?.error);
-  const kindLabel = KINDS.find(([k]) => k === kind)?.[1] ?? kind;
+  const kindLabel = t(`eu.kind.${kind}`);
 
   const times = data?.time ?? [];
   const vals = data?.values ?? [];
@@ -86,16 +85,16 @@ export default function EurostatAviationSection() {
 
   return (
     <div style={{ fontSize: 12, marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-      <div className="section-label" style={{ marginBottom: 6 }}>欧盟航空统计（Eurostat）</div>
+      <div className="section-label" style={{ marginBottom: 6 }}>{t("eu.title")}</div>
 
       {failed && (
         <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7, marginBottom: 6 }}>
-          Eurostat 航空统计暂不可用：可能是上游接口失败或网络受限；这不表示没有旅客/货运。
+          {t("eu.failed")}
         </div>
       )}
 
       {!failed && loading && !data && (
-        <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 6 }}>加载 Eurostat 航空统计…</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 6 }}>{t("eu.loading")}</div>
       )}
 
       {!failed && data && (
@@ -105,14 +104,14 @@ export default function EurostatAviationSection() {
       <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
         <select
           value={country} onChange={(e) => setCountry(e.target.value)}
-          aria-label="国家" style={{ ...ctlStyle, flex: 1, minWidth: 120 }}
+          aria-label={t("eu.countryAria")} style={{ ...ctlStyle, flex: 1, minWidth: 120 }}
         >
-          {COUNTRIES.map(([code, name]) => (
-            <option key={code} value={code}>{name}（{code}）</option>
+          {COUNTRIES.map((code) => (
+            <option key={code} value={code}>{t("eu.option", { name: t(`eu.country.${code}`), code })}</option>
           ))}
         </select>
         <div style={{ display: "flex", gap: 4 }}>
-          {KINDS.map(([k, label]) => (
+          {KINDS.map((k) => (
             <button
               key={k} type="button" onClick={() => setKind(k)}
               aria-pressed={kind === k}
@@ -121,7 +120,7 @@ export default function EurostatAviationSection() {
                 color: kind === k ? "var(--text-1)" : "var(--text-3)",
                 borderColor: kind === k ? "var(--accent-hi)" : "var(--border-2)",
               }}
-            >{label}</button>
+            >{t(`eu.kind.${k}`)}</button>
           ))}
         </div>
       </div>
@@ -133,22 +132,22 @@ export default function EurostatAviationSection() {
               {vals[last]!.toLocaleString()}
             </span>
             <span style={{ fontSize: 10, color: "var(--text-3)" }}>
-              {unitText} · {times[last]} 年 · {kindLabel}
+              {t("eu.valueLine", { unit: unitText, year: times[last], kind: kindLabel })}
             </span>
           </div>
-          <TrendChart values={vals} />
+          <TrendChart values={vals} label={t("eu.chartAria")} />
         </>
       )}
 
       {!failed && data && last < 0 && (
         <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 }}>
-          上游暂无可展示的年度值（缺失的年份不会以 0 显示）。
+          {t("eu.empty")}
         </div>
       )}
 
       {!failed && data && (
         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-          {data.attribution}。Eurostat 发布存在滞后，并非实时。
+          {data.attribution}{t("eu.attribution")}
         </div>
       )}
     </div>

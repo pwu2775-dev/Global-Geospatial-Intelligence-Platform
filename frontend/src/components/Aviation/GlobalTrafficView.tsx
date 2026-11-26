@@ -1,6 +1,8 @@
 /** 全球航班通行量：OpenSky 当前能收到的 ADS-B 目标汇总。口径与覆盖偏差在页内写明。 */
 
 import { useEffect, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_AVIATION_TEXT } from "../../i18n/catalogs/p6bAviation";
 import { fetchGlobalTraffic, type GlobalTraffic } from "../../api/aviation";
 
 const card = { border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" } as const;
@@ -27,9 +29,9 @@ export function Bars({ rows, total }: { rows: { name: string; count: number }[];
   );
 }
 
-function Trend({ history }: { history: GlobalTraffic["history"] }) {
+function Trend({ history, t }: { history: GlobalTraffic["history"]; t: ReturnType<typeof useCatalog> }) {
   if (history.length < 2) {
-    return <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 12 }}>趋势：服务端每 10 分钟采样一次，至少 2 个采样点后显示（重启后清空）。</div>;
+    return <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 12 }}>{t("gt.fewSamples")}</div>;
   }
   const W = 280, H = 44;
   const vals = history.map((h) => h.airborne);
@@ -37,17 +39,18 @@ function Trend({ history }: { history: GlobalTraffic["history"] }) {
   const pts = history.map((h, i) => `${(i / (history.length - 1)) * W},${H - 3 - ((h.airborne - lo) / span) * (H - 6)}`).join(" ");
   return (
     <div style={{ marginBottom: 12 }}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label="空中目标数趋势">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label={t("gt.chartAria")}>
         <polyline points={pts} fill="none" stroke="var(--accent-hi)" strokeWidth={1.4} />
       </svg>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", ...mono }}>
-        <span>{lo.toLocaleString()}</span><span>近 {history.length} 个采样点（每 10 分钟）</span><span>{hi.toLocaleString()}</span>
+        <span>{lo.toLocaleString()}</span><span>{t("gt.samples", { n: history.length })}</span><span>{hi.toLocaleString()}</span>
       </div>
     </div>
   );
 }
 
 export default function GlobalTrafficView() {
+  const t = useCatalog(P6B_AVIATION_TEXT, "p6bAviation");
   const [data, setData] = useState<GlobalTraffic | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -55,17 +58,19 @@ export default function GlobalTrafficView() {
     let alive = true;
     const load = () => fetchGlobalTraffic()
       .then((d) => { if (alive) { setData(d); setErr(null); } })
-      .catch((e) => { if (alive) setErr(e?.response?.data?.error || e?.message || "加载失败"); });
+      .catch((e) => { if (alive) setErr(e?.response?.data?.error || e?.message || t("gt.loadFail")); });
     load();
-    const t = setInterval(load, 10 * 60 * 1000);
-    return () => { alive = false; clearInterval(t); };
+    const timer = setInterval(load, 10 * 60 * 1000);
+    return () => { alive = false; clearInterval(timer); };
   }, []);
 
-  if (err && !data) return <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>全球通行量暂不可用：{err}</div>;
-  if (!data) return <div style={{ fontSize: 11, color: "var(--text-3)" }}>加载全球目标汇总…（OpenSky 全量约 10 秒）</div>;
+  if (err && !data) return <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>{t("gt.error", { error: err })}</div>;
+  if (!data) return <div style={{ fontSize: 11, color: "var(--text-3)" }}>{t("gt.loading")}</div>;
 
   const cards: [string, number, string][] = [
-    ["当前收到的目标", data.total, "个"], ["空中", data.airborne, "架"], ["地面", data.on_ground, "架"],
+    [t("gt.cardTotal"), data.total, t("gt.unitTargets")],
+    [t("gt.cardAirborne"), data.airborne, t("gt.unitAircraft")],
+    [t("gt.cardGround"), data.on_ground, t("gt.unitAircraft")],
   ];
   const at = new Date(data.updated * 1000).toLocaleTimeString("zh-CN", { hour12: false });
   return (
@@ -82,22 +87,22 @@ export default function GlobalTrafficView() {
       </div>
       {data.stale && (
         <div style={{ fontSize: 9, color: "var(--elevated)", borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 10 }}>
-          上游暂不可用，显示的是 {at} 的旧快照。
+          {t("gt.stale", { at })}
         </div>
       )}
-      <div className="section-label">空中目标趋势</div>
-      <Trend history={data.history} />
-      <div className="section-label">按区域（粗略分区）</div>
+      <div className="section-label">{t("gt.trendHeading")}</div>
+      <Trend history={data.history} t={t} />
+      <div className="section-label">{t("gt.byRegion")}</div>
       <Bars rows={data.by_region} total={data.airborne} />
-      <div className="section-label">按高度段（空中）</div>
+      <div className="section-label">{t("gt.byAltitude")}</div>
       <Bars rows={data.by_altitude.map((b) => ({ name: b.label, count: b.count }))} total={data.airborne} />
-      <div className="section-label">按注册国 Top 10</div>
+      <div className="section-label">{t("gt.byCountry")}</div>
       <Bars rows={data.by_country} total={data.total} />
       {data.avg_speed_kmh != null && (
-        <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 10 }}>空中目标平均地速 <b style={mono}>{data.avg_speed_kmh.toLocaleString()}</b> km/h</div>
+        <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 10 }}>{t("gt.avgSpeed")} <b style={mono}>{data.avg_speed_kmh.toLocaleString()}</b> km/h</div>
       )}
       <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.6 }}>
-        {data.attribution}更新于 {at}，每 10 分钟刷新。
+        {data.attribution}{t("gt.updated", { at })}
       </div>
     </div>
   );

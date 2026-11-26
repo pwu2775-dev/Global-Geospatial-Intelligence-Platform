@@ -6,7 +6,9 @@
  * 这些是本地近似历算无法提供的。视野移动（moveend 节流防抖）后自动重算。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { fill, textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { ASTRO_SECTION_TEXT } from "../../i18n/catalogs/astroSectionUi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MoonStar } from "lucide-react";
@@ -58,18 +60,20 @@ function deg(v: number | null | undefined): string | null {
 }
 
 const BORTLE_STARGAZING: [number, string][] = [
-  [3, "极优——银河细节肉眼可见"],
-  [5, "良好——银河可见， faint 天体受影响"],
-  [7, "偏差——天空辉光明显"],
-  [9, "严重——仅月亮/行星/亮星可见"],
+  [3, "as.bortle3"], [5, "as.bortle5"], [7, "as.bortle7"], [9, "as.bortle9"],
 ];
+const at = (id: string, values?: Record<string, string | number>) => {
+  const raw = textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
+  return values ? fill(raw, values) : raw;
+};
 function stargazingText(bortle: number): string {
-  for (const [cap, text] of BORTLE_STARGAZING) if (bortle <= cap) return text;
-  return BORTLE_STARGAZING[BORTLE_STARGAZING.length - 1][1];
+  for (const [cap, id] of BORTLE_STARGAZING) if (bortle <= cap) return at(id);
+  return at(BORTLE_STARGAZING[BORTLE_STARGAZING.length - 1][1]);
 }
 
 export default function AstroSection() {
   const tx = usePanelCatalog(ASTRO_SECTION_TEXT, "astroSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const longitude = useMapStore((s) => s.longitude);
   const latitude = useMapStore((s) => s.latitude);
   const flyTo = useMapStore((s) => s.flyTo);
@@ -93,7 +97,7 @@ export default function AstroSection() {
       const r = await apiClient.get("/weather/light-pollution", { params: { lat, lon } });
       setLp(r.data);
     } catch {
-      setLp({ available: false, note: "光污染数据暂时不可用" });
+      setLp({ available: false, note: at("as.lpUnavailable") });
     }
   }, []);
 
@@ -164,12 +168,12 @@ export default function AstroSection() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: "1px solid var(--border-2)", background: "var(--bg-2)", marginBottom: 8 }}>
         <Kpi value={moon.phase} label={tx("moonPhase", { v1: String(moon.illumination) })} />
-        <Kpi value={lp?.available ? `${lp.luminance}` : "—"} label={tx("lightPollutionBrightness", { v1: String(lp?.available ? "" : "（不可用）") })} />
+        <Kpi value={lp?.available ? `${lp.luminance}` : "—"} label={tx("lightPollutionBrightness", { v1: String(lp?.available ? "" : at("as.unavailableSuffix")) })} />
         <Kpi value={score != null ? `${score} / 5` : "—"} label={tx("starGazingIndex")} />
       </div>
 
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 10px" }}>
-        {lp && !lp.available ? <Hint text={lp.note || "光污染数据暂不可用"} /> : null}
+        {lp && !lp.available ? <Hint text={lp.note || at("as.lpUnavailableHint")} /> : null}
         {lp?.available && (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
@@ -220,20 +224,20 @@ export default function AstroSection() {
           <AstroRow
             label={tx("moonTransit")}
             value={astro.moon.high_moon
-              ? `${evtTime(astro.moon.high_moon)}${astro.moon.high_moon.elevation != null ? ` · 高度 ${Math.round(astro.moon.high_moon.elevation)}°` : ""}${astro.moon.high_moon.visible === false ? " · 不可见" : ""}`
+              ? `${evtTime(astro.moon.high_moon)}${astro.moon.high_moon.elevation != null ? `${at("as.elevation")}${Math.round(astro.moon.high_moon.elevation)}°` : ""}${astro.moon.high_moon.visible === false ? at("as.invisible") : ""}`
               : null}
           />
           <AstroRow
             label={tx("sunTransit")}
             value={astro.sun?.solarnoon
-              ? `${evtTime(astro.sun.solarnoon)}${astro.sun.solarnoon.elevation != null ? ` · 高度 ${Math.round(astro.sun.solarnoon.elevation)}°` : ""}${astro.sun.solarnoon.visible === false ? " · 不可见" : ""}`
+              ? `${evtTime(astro.sun.solarnoon)}${astro.sun.solarnoon.elevation != null ? `${at("as.elevation")}${Math.round(astro.sun.solarnoon.elevation)}°` : ""}${astro.sun.solarnoon.visible === false ? at("as.invisible") : ""}`
               : null}
           />
           <AstroRow
             label={tx("sunriseSunsetAzimuth")}
             value={[deg(astro.sun?.sunrise?.azimuth), deg(astro.sun?.sunset?.azimuth)].filter(Boolean).join(" / ") || null}
           />
-          {!moonRiseSet && <Hint text="今日无月出或月落（高纬地区或月球周期所致），属正常现象" />}
+          {!moonRiseSet && <Hint text={ta("as.noMoonHint")} />}
           <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.5, marginTop: 5, borderTop: "1px solid var(--border-2)", paddingTop: 5 }}>
             {astro.attribution}{tx("timeFormat") + " "} {astro.offset} {" " + tx("displayApproximation")}
             {astro.status === "partial" ? `；${astro.note}` : ""}
@@ -254,7 +258,7 @@ export default function AstroSection() {
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: "var(--text-faint)", marginTop: 2 }}>
         <span>{tx("today")}</span><span>+{series.length - 1} {" " + tx("messageDays")}</span>
       </div>
-      {series[0].illumination <= 25 && <Hint text="当前处于新月窗口（绿条）——月光干扰最小的观星期" />}
+      {series[0].illumination <= 25 && <Hint text={ta("as.newMoonHint")} />}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>{tx("futureMajorPhases")}</div>
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>

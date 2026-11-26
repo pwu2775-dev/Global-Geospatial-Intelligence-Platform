@@ -11,7 +11,9 @@
  *     整理）明确区分。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { POPULATION_SECTION_TEXT } from "../../i18n/catalogs/populationSectionUi";
 import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
@@ -46,6 +48,8 @@ function errText(e: unknown, fallback: string): string {
   return err?.response?.data?.error || err?.message || fallback;
 }
 
+const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
+
 const rowBtnStyle: React.CSSProperties = {
   display: "flex", gap: 8, alignItems: "baseline", width: "100%", textAlign: "left",
   padding: "5px 7px", font: "inherit", fontSize: 10.5, background: "transparent",
@@ -54,6 +58,7 @@ const rowBtnStyle: React.CSSProperties = {
 
 export default function PopulationSection() {
   const tx = usePanelCatalog(POPULATION_SECTION_TEXT, "populationSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   // ── US Census ──────────────────────────────────────────────────────────────
   const [census, setCensus] = useState<CensusStatesResponse | null>(null);
   const [censusError, setCensusError] = useState<string | null>(null);
@@ -67,7 +72,7 @@ export default function PopulationSection() {
     let alive = true;
     fetchCensusStates()
       .then((d) => { if (alive) setCensus(d); })
-      .catch((e: unknown) => { if (alive) { setCensus(null); setCensusError(errText(e, "US Census 数据暂不可用")); } })
+      .catch((e: unknown) => { if (alive) { setCensus(null); setCensusError(errText(e, at("pop.censusUnavailable"))); } })
       .finally(() => { if (alive) setCensusLoading(false); });
     return () => { alive = false; };
   }, []);
@@ -81,7 +86,7 @@ export default function PopulationSection() {
     setCountiesLoading(true);
     fetchCensusCounties(fips)
       .then((d) => setCounties(d))
-      .catch((e: unknown) => { setCounties(null); setCountiesError(errText(e, "该州县人口暂不可用")); })
+      .catch((e: unknown) => { setCounties(null); setCountiesError(errText(e, at("pop.countiesUnavailable"))); })
       .finally(() => setCountiesLoading(false));
   };
 
@@ -99,17 +104,17 @@ export default function PopulationSection() {
     let alive = true;
     fetchWorldpopSubtypes()
       .then((d) => { if (alive) setSubtypes(d); })
-      .catch((e: unknown) => { if (alive) { setSubtypes(null); setSubtypeError(errText(e, "WorldPop 子类清单暂不可用")); } });
+      .catch((e: unknown) => { if (alive) { setSubtypes(null); setSubtypeError(errText(e, at("pop.subtypesUnavailable"))); } });
     return () => { alive = false; };
   }, []);
 
   const queryCatalog = () => {
     const code = iso3.trim().toUpperCase();
-    if (!code) { setCatalogError("请输入 ISO3 国家码，如 CHN"); return; }
+    if (!code) { setCatalogError(at("pop.enterIso3")); return; }
     setCatalogLoading(true); setCatalogError(null);
     fetchWorldpopCatalog({ iso3: code, subtype: subtype || undefined })
       .then((d) => { setCatalog(d); setOpenDataset(null); })
-      .catch((e: unknown) => { setCatalog(null); setCatalogError(errText(e, "WorldPop 目录暂不可用")); })
+      .catch((e: unknown) => { setCatalog(null); setCatalogError(errText(e, at("pop.catalogUnavailable"))); })
       .finally(() => setCatalogLoading(false));
   };
 
@@ -119,21 +124,21 @@ export default function PopulationSection() {
         <Users size={12} strokeWidth={1.8} />{tx("populationDataOfficialVsGlobalModel")}
       </div>
 
-      <Hint text={"本项目已有人口数据：osint-population 图层为 NASA SEDAC GPW 全球人口栅格、主要城市人口为人工整理。本区块新增两类：US Census = 美国官方十年普查（权威矢量统计，需免费 key，仅美国）；WorldPop = 全球 100m 高分辨率栅格（模型估算，非普查）。"} />
+      <Hint text={ta("pop.note")} />
 
       {/* US Census */}
       <div style={{ marginTop: 12, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-        <div style={{ fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>US Census（美国官方普查）</div>
+        <div style={{ fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>{ta("pop.censusTitle")}</div>
 
         {census && !census.error && !census.enabled && <Hint text={census.note} />}
         {censusError && <Hint text={censusError} />}
-        {censusLoading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>正在读取美国州级人口…</div>}
+        {censusLoading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{ta("pop.loadingStates")}</div>}
 
         {census && census.enabled && (
           <>
             <div style={{ maxHeight: 200, overflowY: "auto", marginTop: 6, border: "1px solid var(--border-2)" }}>
               {census.states.length === 0 && (
-                <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>该查询未返回州级人口。</div>
+                <div style={{ fontSize: 10, color: "var(--text-3)", padding: "8px 6px" }}>{ta("pop.noStates")}</div>
               )}
               {census.states.map((s, i) => {
                 const key = `${s.fips ?? "state"}-${i}`;
@@ -150,13 +155,13 @@ export default function PopulationSection() {
 
             {openState && (
               <div style={{ marginTop: 6, border: "1px solid var(--border-2)" }}>
-                <div style={{ fontSize: 10, color: "var(--text-3)", padding: "5px 7px", borderBottom: "1px solid var(--border-2)" }}>该州县人口</div>
+                <div style={{ fontSize: 10, color: "var(--text-3)", padding: "5px 7px", borderBottom: "1px solid var(--border-2)" }}>{ta("pop.countyTitle")}</div>
                 {countiesError && <Hint text={countiesError} />}
-                {countiesLoading && <div style={{ fontSize: 10, color: "var(--text-3)", padding: "6px 7px" }}>正在读取县人口…</div>}
+                {countiesLoading && <div style={{ fontSize: 10, color: "var(--text-3)", padding: "6px 7px" }}>{ta("pop.loadingCounties")}</div>}
                 {counties && !counties.enabled && <Hint text={counties.note} />}
                 {counties && counties.enabled && (
                   counties.counties.length === 0
-                    ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "6px 7px" }}>该州未返回县级人口。</div>
+                    ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "6px 7px" }}>{ta("pop.noCounties")}</div>
                     : counties.counties.map((c, i) => (
                       <div key={`${c.fips ?? "county"}-${i}`} style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "5px 7px", fontSize: 10.5, borderBottom: "1px solid var(--border)" }}>
                         <span style={{ flex: 1, minWidth: 0, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.name ?? "—"}</span>
@@ -168,7 +173,7 @@ export default function PopulationSection() {
             )}
 
             <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 7, lineHeight: 1.6 }}>
-              {census.attribution ?? "US Census Bureau · 2020 十年普查"}
+              {census.attribution ?? ta("pop.censusAttribution")}
               {census.note ? ` · ${census.note}` : ""}
             </div>
           </>
@@ -177,32 +182,32 @@ export default function PopulationSection() {
 
       {/* WorldPop */}
       <div style={{ marginTop: 12, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-        <div style={{ fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>WorldPop（全球人口栅格目录）</div>
+        <div style={{ fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>{ta("pop.worldpopTitle")}</div>
 
         {catalog?.note && <Hint text={catalog.note} />}
 
         <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
           <input
-            aria-label="WorldPop ISO3 国家码"
+            aria-label={ta("pop.iso3Aria")}
             value={iso3}
             onChange={(e) => setIso3(e.target.value)}
-            placeholder="ISO3，如 CHN"
+            placeholder={ta("pop.iso3Placeholder")}
             style={{ flex: 1, minWidth: 100, fontSize: 10.5, padding: "4px 6px" }}
           />
           <select
-            aria-label="WorldPop 人口子类"
+            aria-label={ta("pop.subtypeAria")}
             value={subtype}
             onChange={(e) => setSubtype(e.target.value)}
             style={{ fontSize: 10.5, padding: "3px 5px" }}
           >
-            <option value="">默认 wpgp（人口数）</option>
+            <option value="">{ta("pop.defaultSubtype")}</option>
             {(subtypes?.subtypes ?? []).filter((st) => !!st.alias).map((st) => (
               <option key={st.alias as string} value={st.alias as string}>{st.name ?? st.alias}</option>
             ))}
           </select>
           <button type="button" onClick={queryCatalog} disabled={catalogLoading}
             style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-            {catalogLoading ? tx("querying") : "查询目录"}
+            {catalogLoading ? tx("querying") : ta("pop.queryCatalog")}
           </button>
         </div>
 
@@ -211,7 +216,7 @@ export default function PopulationSection() {
 
         {catalog && (
           <>
-            <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {catalog.count} 个数据集。</div>
+            <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 8 }}>{tx("message") + " "} {ta("pop.datasetSuffix", { count: catalog.count })}</div>
             {catalog.count === 0 && (
               <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 4 }}>{tx("noDatasetForSubclass")}</div>
             )}
@@ -229,12 +234,12 @@ export default function PopulationSection() {
                     {isOpen && (
                       <div style={{ padding: "5px 8px 7px", background: "var(--bg-2)", borderBottom: "1px solid var(--border-2)", fontSize: 9.5, color: "var(--text-2)", lineHeight: 1.7 }}>
                         {d.desc && <div>{d.desc}</div>}
-                        <div>许可：{d.license ?? "—"}</div>
-                        <div>格式：{d.data_format ?? "—"}</div>
+                        <div>{ta("pop.license")}{d.license ?? "—"}</div>
+                        <div>{ta("pop.format")}{d.data_format ?? "—"}</div>
                         <div>
                           {d.file_url
-                            ? <a href={d.file_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>下载 GeoTIFF</a>
-                            : <span>无下载链接</span>}
+                            ? <a href={d.file_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{ta("pop.download")}</a>
+                            : <span>{ta("pop.noLink")}</span>}
                         </div>
                       </div>
                     )}
@@ -243,7 +248,7 @@ export default function PopulationSection() {
               })}
             </div>
             <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 7, lineHeight: 1.6 }}>
-              {catalog.attribution ?? "WorldPop（南安普顿大学）· 全球高分辨率人口栅格"}
+              {catalog.attribution ?? ta("pop.worldpopAttribution")}
             </div>
           </>
         )}

@@ -2,13 +2,14 @@
 
 import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
 import { LAND_USE_HOUR_MATRIX_TEXT } from "../../../../i18n/catalogs/landUseHourMatrixUi";
+import { P6B_URBAN_THERMAL_TEXT } from "../../../../i18n/catalogs/p6bAnalysisUrbanThermal";
 import { useId, useMemo, useState } from "react";
 import { divergingColor, finiteExtent, formatHour, formatNumber, formatSigned } from "../../../../utils/urbanThermal/chartScales";
 import { CLASS_KEYS, HOURS, type ClassKey, type ThermalResult } from "../../../../utils/urbanThermal/types";
 import ChartFrame, { Tip, axisText } from "./ChartFrame";
 
 export const CLASS_LABEL: Record<ClassKey, string> = {
-  impervious: "硬化地表", tree: "树木", grass_crop: "草地/耕地", bare: "裸地", water: "水体",
+  impervious: "classImpervious", tree: "classTree", grass_crop: "classGrassCrop", bare: "classBare", water: "classWater",
 };
 
 interface Props {
@@ -22,6 +23,7 @@ const ROW_H = 24;
 
 export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
   const tx = usePanelCatalog(LAND_USE_HOUR_MATRIX_TEXT, "landUseHourMatrixUi");
+  const tu = usePanelCatalog(P6B_URBAN_THERMAL_TEXT, "p6bAnalysisUrbanThermal");
   const patId = useId().replace(/:/g, "");
   const [hover, setHover] = useState<{ k: ClassKey; h: number; x: number; y: number } | null>(null);
 
@@ -32,19 +34,21 @@ export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
     return { maxAbs: m > 0 ? m : 1, missing: miss };
   }, [result]);
 
+  const classLabels = CLASS_KEYS.reduce((acc, k) => { acc[k] = tu(CLASS_LABEL[k]); return acc; }, {} as Record<ClassKey, string>);
+
   const table = {
-    head: ["时刻", ...CLASS_KEYS.map((k) => `${CLASS_LABEL[k]} °C`)],
+    head: [tu("matrixTimeColumn"), ...CLASS_KEYS.map((k) => `${classLabels[k]} °C`)],
     rows: Array.from({ length: HOURS }, (_, h) => [
-      formatHour(h), ...CLASS_KEYS.map((k) => (result.classMean[k][h] == null ? "域内不存在" : formatSigned(result.classMean[k][h], 2))),
+      formatHour(h), ...CLASS_KEYS.map((k) => (result.classMean[k][h] == null ? tu("matrixMissing") : formatSigned(result.classMean[k][h], 2))),
     ]),
   };
 
   return (
-    <ChartFrame title={tx("landUseHour")} subtitle="各地表类的温度异常（相对区域均值，°C）；点击列设置地图时刻"
+    <ChartFrame title={tx("landUseHour")} subtitle={tu("matrixSubtitle")}
       table={table}
       footnote={missing.length
-        ? `斜线纹理：${missing.map((k) => CLASS_LABEL[k]).join("、")}——该类在域内不存在，无数据（不是 0）。`
-        : "斜线纹理表示该类在域内不存在；当前范围内五类均存在。"}>
+        ? tu("matrixMissingFootnote", { classes: missing.map((k) => classLabels[k]).join(tu("listSeparator")) })
+        : tu("matrixAllPresentFootnote")}>
       {(width) => {
         const W = Math.max(260, width);
         const cw = (W - M.l - M.r) / HOURS;
@@ -67,7 +71,7 @@ export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
               {CLASS_KEYS.map((k, r) => (
                 <g key={k}>
                   <text x={M.l - 6} y={M.t + r * ROW_H + ROW_H / 2 + 3.5} textAnchor="end"
-                    style={{ ...axisText, fill: "var(--ut-ink2)", fontSize: 10.5 }}>{CLASS_LABEL[k]}</text>
+                    style={{ ...axisText, fill: "var(--ut-ink2)", fontSize: 10.5 }}>{classLabels[k]}</text>
                   {Array.from({ length: HOURS }, (_, h) => {
                     const v = result.classMean[k][h];
                     return (
@@ -99,16 +103,16 @@ export default function LandUseHourMatrix({ result, hour, onHour }: Props) {
                 <text x={0} y={19} style={axisText}>{formatSigned(-maxAbs, 1)}</text>
                 <text x={lw / 2} y={19} textAnchor="middle" style={axisText}>0</text>
                 <text x={lw} y={19} textAnchor="end" style={axisText}>{formatSigned(maxAbs, 1)}</text>
-                <text x={lw + 8} y={8} style={axisText}>°C（冷 → 暖）</text>
+                <text x={lw + 8} y={8} style={axisText}>{tu("matrixColorScaleLabel")}</text>
               </g>
             </svg>
             {hover && (
               <Tip x={hover.x} y={hover.y + 10} width={W}>
-                <div style={{ fontWeight: 700 }}>{CLASS_LABEL[hover.k]} · {formatHour(hover.h)}</div>
+                <div style={{ fontWeight: 700 }}>{classLabels[hover.k]} · {formatHour(hover.h)}</div>
                 {result.classMean[hover.k][hover.h] == null
                   ? <div style={{ color: "var(--ut-ink2)" }}>{tx("classDoesNotExistInDomain")}</div>
                   : <div>{tx("relativeRegionalAverage") + " "} {formatSigned(result.classMean[hover.k][hover.h], 2)} °C
-                    <span style={{ color: "var(--ut-ink2)" }}>（区域均值 {formatNumber(result.ta[hover.h])} °C）</span></div>}
+                    <span style={{ color: "var(--ut-ink2)" }}>{tu("matrixAreaMeanInTip", { mean: formatNumber(result.ta[hover.h]) })}</span></div>}
               </Tip>
             )}
           </div>

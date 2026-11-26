@@ -7,7 +7,9 @@
  * 无坐标的记录标「无坐标」且点击不飞（**不回落 (0,0)**）。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { BIODIVERSITY_SECTION_TEXT } from "../../i18n/catalogs/biodiversitySectionUi";
 import { useState } from "react";
 import { Leaf } from "lucide-react";
@@ -17,10 +19,12 @@ import {
 } from "../../api/naturalObservations";
 import { useMapStore } from "../../store/mapStore";
 
-const COUNTRIES: [string, string][] = [
-  ["CN", "中国"], ["US", "美国"], ["GB", "英国"], ["DE", "德国"], ["FR", "法国"],
-  ["JP", "日本"], ["AU", "澳大利亚"], ["BR", "巴西"],
-];
+const COUNTRIES = ["CN", "US", "GB", "DE", "FR", "JP", "AU", "BR"] as const;
+const COUNTRY_KEY: Record<string, string> = {
+  CN: "bio.country.cn", US: "bio.country.us", GB: "bio.country.gb", DE: "bio.country.de", FR: "bio.country.fr",
+  JP: "bio.country.jp", AU: "bio.country.au", BR: "bio.country.br",
+};
+const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
 
 const RADIUS_KM = 50;
 const MAX_ROWS = 50;
@@ -37,6 +41,7 @@ function errText(e: unknown, fallback: string): string {
 
 export default function BiodiversitySection() {
   const tx = usePanelCatalog(BIODIVERSITY_SECTION_TEXT, "biodiversitySectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const [name, setName] = useState("");
   const [match, setMatch] = useState<GbifSpeciesMatch | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -50,19 +55,19 @@ export default function BiodiversitySection() {
 
   const matchSpecies = () => {
     const query = name.trim();
-    if (!query) { setMatchError("请先输入学名"); return; }
+    if (!query) { setMatchError(at("bio.enterName")); return; }
     setMatchLoading(true);
     setMatchError(null);
     fetchGbifSpecies(query)
       .then((m) => setMatch(m))
-      .catch((e: unknown) => { setMatch(null); setMatchError(errText(e, "GBIF 分类匹配不可用")); })
+      .catch((e: unknown) => { setMatch(null); setMatchError(errText(e, at("bio.matchUnavailable"))); })
       .finally(() => setMatchLoading(false));
   };
 
   const search = () => {
     const query = name.trim();
     const taxonKey = match?.taxonKey ?? null;
-    if (taxonKey === null && !query) { setError("请先输入学名或先匹配分类"); return; }
+    if (taxonKey === null && !query) { setError(at("bio.enterNameOrMatch")); return; }
     const params: GbifSearchParams = { limit: MAX_ROWS };
     if (taxonKey !== null) params.taxon_key = taxonKey;
     else params.q = query;
@@ -77,20 +82,20 @@ export default function BiodiversitySection() {
     setError(null);
     fetchGbifSearch(params)
       .then((d) => setData(d))
-      .catch((e: unknown) => { setData(null); setError(errText(e, "GBIF 数据请求失败")); })
+      .catch((e: unknown) => { setData(null); setError(errText(e, at("bio.fetchFailed"))); })
       .finally(() => setLoading(false));
   };
 
   const countText = data
-    ? data.count === -1 ? "记录数未知（GBIF 未精确计数）"
-      : data.count === null || data.count === undefined ? "记录数未知"
-        : `命中 ${data.count.toLocaleString("zh-CN")} 条`
+    ? data.count === -1 ? ta("bio.countUnknownDetailed")
+      : data.count === null || data.count === undefined ? ta("bio.countUnknown")
+        : ta("bio.hits", { count: data.count.toLocaleString("zh-CN") })
     : "";
 
   return (
     <div style={{ marginTop: 20 }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Leaf size={12} strokeWidth={1.8} />生物多样性观测（GBIF）
+        <Leaf size={12} strokeWidth={1.8} />{ta("bio.title")}
       </div>
 
       {data?.note && (
@@ -101,46 +106,46 @@ export default function BiodiversitySection() {
 
       <div style={{ display: "flex", gap: 4, marginTop: 8 }}>
         <input
-          aria-label="学名"
+          aria-label={ta("bio.nameAria")}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="学名，如 Canis lupus"
+          placeholder={ta("bio.namePlaceholder")}
           style={{ flex: 1, fontSize: 10.5, padding: "4px 6px", minWidth: 0 }}
         />
         <button type="button" onClick={matchSpecies} disabled={matchLoading}
           style={{ fontSize: 10, padding: "4px 8px", cursor: "pointer", border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-          {matchLoading ? "匹配中…" : "用学名取分类 key"}
+          {matchLoading ? ta("bio.matchLoading") : ta("bio.matchButton")}
         </button>
       </div>
 
       {matchError && <div style={{ fontSize: 10, color: "var(--critical)", marginTop: 5 }}>{matchError}</div>}
       {match && (
         <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 5, lineHeight: 1.6 }}>
-          匹配：<strong style={{ color: "var(--text-1)" }}>{match.name ?? "—"}</strong>
+          {ta("bio.matchPrefix")}<strong style={{ color: "var(--text-1)" }}>{match.name ?? "—"}</strong>
           {" · "}rank {match.rank ?? "—"}
           {" · "}kingdom {match.kingdom ?? "—"}
           {" · "}taxonKey <span style={{ fontFamily: "var(--font-mono)" }}>{match.taxonKey ?? "—"}</span>
-          {" · "}置信度 {fmt(match.confidence, 0)}
+           {ta("bio.confidence")}{fmt(match.confidence, 0)}
           {match.matchType ? `（${match.matchType}）` : ""}
         </div>
       )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <label style={{ fontSize: 10, color: "var(--text-3)" }}>
-          国家
-          <select aria-label="国家筛选" value={country} onChange={(e) => setCountry(e.target.value)}
-            style={{ marginLeft: 4, fontSize: 10, padding: "2px 4px" }}>
-            <option value="">{tx("all")}</option>
-            {COUNTRIES.map(([v, label]) => <option key={v} value={v}>{label}（{v}）</option>)}
-          </select>
+           {ta("bio.country")}
+           <select aria-label={ta("bio.countryAria")} value={country} onChange={(e) => setCountry(e.target.value)}
+             style={{ marginLeft: 4, fontSize: 10, padding: "2px 4px" }}>
+             <option value="">{tx("all")}</option>
+             {COUNTRIES.map((v) => <option key={v} value={v}>{ta("bio.countryOption", { label: ta(COUNTRY_KEY[v]), code: v })}</option>)}
+           </select>
         </label>
         <label style={{ fontSize: 10, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
           <input type="checkbox" checked={useCenter} onChange={(e) => setUseCenter(e.target.checked)} />
-          按地图中心（半径 {RADIUS_KM} km）
+           {ta("bio.useCenter", { radius: RADIUS_KM })}
         </label>
         <button type="button" onClick={search} disabled={loading}
           style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}>
-          {loading ? tx("searching") : "检索出现记录"}
+          {loading ? tx("searching") : ta("bio.searchRecords")}
         </button>
       </div>
 
@@ -193,7 +198,7 @@ export default function BiodiversitySection() {
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        {data?.attribution || "GBIF（全球生物多样性信息设施）· CC BY / CC0 数据条款"}
+        {data?.attribution || ta("bio.attribution")}
       </div>
     </div>
   );

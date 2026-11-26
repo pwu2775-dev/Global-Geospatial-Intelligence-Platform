@@ -2,6 +2,7 @@
 
 import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
 import { CIRCULATION_CHART_TEXT } from "../../../../i18n/catalogs/circulationChartUi";
+import { P6B_URBAN_THERMAL_TEXT } from "../../../../i18n/catalogs/p6bAnalysisUrbanThermal";
 import { useState } from "react";
 import { finiteExtent, formatHour, formatNumber, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
 import { HOURS, type ThermalResult } from "../../../../utils/urbanThermal/types";
@@ -15,28 +16,29 @@ const GAP = 16;
 
 export default function CirculationChart({ result, hour, onHour }: Props) {
   const tx = usePanelCatalog(CIRCULATION_CHART_TEXT, "circulationChartUi");
+  const tu = usePanelCatalog(P6B_URBAN_THERMAL_TEXT, "p6bAnalysisUrbanThermal");
   const [hover, setHover] = useState<{ h: number; y: number } | null>(null);
   const speed = result.circulation.meanSpeed;
   const up = result.circulation.maxUpdraft;
   const legend: LegendItem[] = [
-    { label: "环流风速（域内均值，m/s）", color: "var(--ut-s1)" },
-    { label: "最大上升速度（cm/s）", color: "var(--ut-s2)", dash: "2 3" },
+    { label: tu("legendCirculationSpeed"), color: "var(--ut-s1)" },
+    { label: tu("legendMaxUpdraft"), color: "var(--ut-s2)", dash: "2 3" },
   ];
   const table = {
-    head: ["时刻", "环流风速 m/s", "最大上升速度 cm/s"],
+    head: [tu("circulationTimeColumn"), tu("circulationSpeedColumn"), tu("circulationUpdraftColumn")],
     rows: Array.from({ length: HOURS }, (_, h) => [formatHour(h), formatNumber(speed[h], 2), formatNumber(up[h], 1)]),
   };
   return (
-    <ChartFrame title={tx("localCirculation")} subtitle="上：环流强度；下：域内最大上升速度（两量纲各用独立纵轴）"
+    <ChartFrame title={tx("localCirculation")} subtitle={tu("circulationSubtitle")}
       legend={legend} table={table}
-      footnote="环流为温度梯度风 + 海陆风 + 坡风的诊断结果，不含环境风；上升速度为诊断推断。">
+      footnote={tu("circulationFootnote")}>
       {(width) => {
         const W = Math.max(240, width);
         const H = M.t + PH + GAP + PH + M.b;
         const x = linearScale([0, HOURS - 1], [M.l, W - M.r]);
         const panels = [
-          { vals: speed, color: "var(--ut-s1)", dash: undefined, top: M.t, unit: "m/s", digits: 2, name: "环流风速" },
-          { vals: up, color: "var(--ut-s2)", dash: "2 3", top: M.t + PH + GAP, unit: "cm/s", digits: 1, name: "最大上升速度" },
+          { vals: speed, color: "var(--ut-s1)", dash: undefined, top: M.t, unit: "m/s", digits: 2, name: tu("panelCirculationSpeed") },
+          { vals: up, color: "var(--ut-s2)", dash: "2 3", top: M.t + PH + GAP, unit: "cm/s", digits: 1, name: tu("panelMaxUpdraft") },
         ].map((p) => {
           const ext = finiteExtent(p.vals) ?? [0, 1];
           const { ticks, niceMax } = niceTicks(Math.min(0, ext[0]), Math.max(ext[1], 1e-6), 3);

@@ -7,10 +7,15 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { textOf, useCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_MARITIME_TEXT } from "../../i18n/catalogs/p6bMaritime";
 import { fetchFinlandAis, type FinlandAisResponse } from "../../api/marineEnergy";
 import { useMapStore } from "../../store/mapStore";
 
 const MAX_ROWS = 200;
+
+const at = (id: string) => textOf(currentLanguage(), P6B_MARITIME_TEXT[id], "p6bMaritime", id);
 
 function fmt(v: number | null | undefined, digits = 1): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
@@ -18,6 +23,7 @@ function fmt(v: number | null | undefined, digits = 1): string {
 }
 
 export default function FinnishAisView() {
+  const t = useCatalog(P6B_MARITIME_TEXT, "p6bMaritime");
   const [data, setData] = useState<FinlandAisResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,7 +35,7 @@ export default function FinnishAisView() {
       .then((d) => setData(d))
       .catch((e: unknown) => {
         const err = e as { response?: { data?: { meta?: { error?: string }; error?: string } }; message?: string };
-        setError(err?.response?.data?.meta?.error || err?.response?.data?.error || err?.message || "芬兰 AIS 请求失败");
+        setError(err?.response?.data?.meta?.error || err?.response?.data?.error || err?.message || at("fa.requestFailed"));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -38,7 +44,7 @@ export default function FinnishAisView() {
 
   // 失败有两种形态：请求 reject（error 已置）或 200 但顶层 available=false
   const unavailable = data ? (data.available === false || data.meta?.available === false) : false;
-  const shownError = error || (unavailable ? (data?.meta?.error || "芬兰 AIS 暂不可用") : null);
+  const shownError = error || (unavailable ? (data?.meta?.error || t("fa.unavailable")) : null);
   const ok = data !== null && !shownError;
 
   return (
@@ -46,8 +52,8 @@ export default function FinnishAisView() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
         <span style={{ fontSize: 10.5, color: "var(--text-2)" }}>
           {ok
-            ? <>在航 <strong>{(data!.meta?.count ?? data!.features.length).toLocaleString("zh-CN")}</strong> 艘 · 数据时间 {data!.dataUpdatedTime ?? "—"}</>
-            : "芬兰经济区 AIS 船位"}
+            ? <>{t("fa.activePrefix")}<strong>{(data!.meta?.count ?? data!.features.length).toLocaleString("zh-CN")}</strong>{t("fa.activeSuffix", { time: data!.dataUpdatedTime ?? "—" })}</>
+            : t("fa.title")}
         </span>
         <button
           type="button" onClick={load} disabled={loading}
@@ -57,7 +63,7 @@ export default function FinnishAisView() {
             color: "var(--text-2)", border: "1px solid var(--border-2)",
           }}
         >
-          {loading ? "加载中…" : "刷新"}
+          {loading ? t("fa.refreshing") : t("fa.refresh")}
         </button>
       </div>
 
@@ -67,14 +73,14 @@ export default function FinnishAisView() {
       )}
 
       {loading && !data && !shownError && (
-        <div style={{ fontSize: 11, color: "var(--text-3)" }}>加载芬兰经济区船位…</div>
+        <div style={{ fontSize: 11, color: "var(--text-3)" }}>{t("fa.loading")}</div>
       )}
 
       {ok && (
         <>
           <div style={{ maxHeight: 340, overflowY: "auto", border: "1px solid var(--border-2)" }}>
             {data!.features.length === 0 && (
-              <div style={{ fontSize: 11, color: "var(--text-3)", padding: "8px 6px" }}>当前没有可显示的船位。</div>
+              <div style={{ fontSize: 11, color: "var(--text-3)", padding: "8px 6px" }}>{t("fa.empty")}</div>
             )}
             {data!.features.slice(0, MAX_ROWS).map((f, i) => {
               const locatable = Array.isArray(f.coordinates) && f.coordinates.length >= 2;
@@ -82,7 +88,7 @@ export default function FinnishAisView() {
                 <button
                   key={`${f.mmsi ?? "?"}-${i}`}
                   type="button" disabled={!locatable}
-                  title={locatable ? "在地图上定位" : "上游未给该船坐标，无法定位"}
+                  title={locatable ? t("fa.locate") : t("fa.noPosition")}
                   onClick={locatable ? () => useMapStore.getState().flyTo(f.coordinates[1], f.coordinates[0], 8) : undefined}
                   style={{
                     display: "flex", gap: 8, alignItems: "center", width: "100%", textAlign: "left",
@@ -93,22 +99,22 @@ export default function FinnishAisView() {
                 >
                   <span style={{ width: 78, flexShrink: 0, fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>{f.mmsi ?? "—"}</span>
                   <span style={{ width: 64, flexShrink: 0, color: "var(--text-3)" }}>{f.navStatName}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>航速 {fmt(f.sog)} 节</span>
-                  <span style={{ flexShrink: 0 }}>航向 {fmt(f.cog)}°</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>{t("fa.speed", { v: fmt(f.sog) })}</span>
+                  <span style={{ flexShrink: 0 }}>{t("fa.course", { v: fmt(f.cog) })}</span>
                 </button>
               );
             })}
           </div>
           {data!.features.length > MAX_ROWS && (
             <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-              仅显示前 {MAX_ROWS} 条（共 {data!.features.length.toLocaleString("zh-CN")} 条）。
+              {t("fa.limited", { max: MAX_ROWS, total: data!.features.length.toLocaleString("zh-CN") })}
             </div>
           )}
         </>
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        Digitraffic/Fintraffic · 仅芬兰经济区实测，非全球。
+        {t("fa.note")}
         {data?.meta?.note ? ` ${data.meta.note}` : ""}
       </div>
     </div>

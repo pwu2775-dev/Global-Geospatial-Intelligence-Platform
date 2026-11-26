@@ -1,9 +1,10 @@
 import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { useI18n } from "../../i18n";
+import { currentLanguage } from "../../i18n/store";
 import { MACRO_DATA_VIEWS_TEXT } from "../../i18n/catalogs/macroDataViewsUi";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Bookmark, ChartSpline, Ship, Activity, X } from "lucide-react";
-import { FALLBACK_COUNTRIES, fetchMacroCompare, fetchMacroSeries, fetchMacroPorts, fetchMacroQuakes, type MacroCountry, type MacroIndicator, type MacroCompare, type MacroSeries, type MacroPort, type MacroQuake } from "../../api/macro";
+import { fetchMacroCompare, fetchMacroSeries, fetchMacroPorts, fetchMacroQuakes, localizedFallbackCountries, type MacroCountry, type MacroIndicator, type MacroCompare, type MacroSeries, type MacroPort, type MacroQuake } from "../../api/macro";
 import { useMacroStore } from "../../store/macroStore";
 import { Flag, formatMetric, exportMacro } from "./macroUi";
 import { MacroCompareChart, MacroTrendChart } from "./MacroCharts";
@@ -42,7 +43,7 @@ export function CompareView({ countries, candidateCountries = countries, indicat
   </>;
 }
 
-export function SeriesView({ country, indicators, refresh, compact = false, selectedPeriod, onSelectPeriod, selectedIndicator, onIndicatorChange, countries = FALLBACK_COUNTRIES, candidateCountries = countries, allowCompare = false }: { country: string; indicators: MacroIndicator[]; refresh: number; compact?: boolean; selectedPeriod?: string | null; onSelectPeriod?: (v: string) => void; selectedIndicator?: string; onIndicatorChange?: (v: string) => void; countries?: MacroCountry[]; candidateCountries?: MacroCountry[]; allowCompare?: boolean }) {
+export function SeriesView({ country, indicators, refresh, compact = false, selectedPeriod, onSelectPeriod, selectedIndicator, onIndicatorChange, countries = localizedFallbackCountries(currentLanguage()), candidateCountries = countries, allowCompare = false }: { country: string; indicators: MacroIndicator[]; refresh: number; compact?: boolean; selectedPeriod?: string | null; onSelectPeriod?: (v: string) => void; selectedIndicator?: string; onIndicatorChange?: (v: string) => void; countries?: MacroCountry[]; candidateCountries?: MacroCountry[]; allowCompare?: boolean }) {
   const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
   const [localIndicator, setLocalIndicator] = useState("gdp"), [start, setStart] = useState("2015"), [index, setIndex] = useState(false);
   const [comparisonCodes, setComparisonCodes] = useState<string[]>([]), [otherData, setOtherData] = useState<{ code: string; data: MacroSeries | null; error: string }[]>([]), [othersLoading, setOthersLoading] = useState(false);

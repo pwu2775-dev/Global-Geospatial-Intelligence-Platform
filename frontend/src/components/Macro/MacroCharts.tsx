@@ -1,7 +1,9 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { formatNumber, useI18n, type Language } from "../../i18n";
-import { useCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog } from "../../i18n/catalog";
 import { MACRO_CHART_TEXT } from "../../i18n/catalogs/macroCharts";
+import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
+import { currentLanguage } from "../../i18n/store";
 import { timeAxisTicks } from "../../utils/timeAxis";
 import ChartFrame, { Tip, axisText } from "../Analysis/urbanThermal/charts/ChartFrame";
 import { linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
@@ -34,12 +36,14 @@ export interface MacroCompareChartProps {
   period: string | null;
   onSelectCountry?: (code: string) => void;
 }
+const at = (id: string) => textOf(currentLanguage(), P6B_POWER_MACRO_TEXT[id], "p6bPowerMacro", id);
+const INDEX_UNIT = P6B_POWER_MACRO_TEXT.unitIndex["zh-CN"];
 const valid = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
 const raw = (v: number | null | undefined, unit: string, language: Language) => valid(v) ? `${v !== 0 && Math.abs(v) < 1e-20 ? String(v) : v.toLocaleString(language, { maximumFractionDigits: 20 })} ${unit}` : MACRO_CHART_TEXT.noData[language];
 const compact = (v: number, language: Language) => {
   if (language !== "zh-CN") return v.toLocaleString(language, { notation: "compact", maximumFractionDigits: 2 });
   const a = Math.abs(v);
-  const [divisor, suffix] = a >= 1e12 ? [1e12, "万亿"] : a >= 1e8 ? [1e8, "亿"] : a >= 1e4 ? [1e4, "万"] : [1, ""];
+  const [divisor, suffix] = a >= 1e12 ? [1e12, at("magnitudeTrillion")] : a >= 1e8 ? [1e8, at("magnitudeHundredMillion")] : a >= 1e4 ? [1e4, at("magnitudeTenThousand")] : [1, ""];
   return `${(v / Number(divisor)).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}${suffix}`;
 };
 const STATUS_KEYS: Record<string, string> = { ok: "available", failed: "failed", missing: "missing" };
@@ -80,7 +84,7 @@ export function MacroTrendChart({ times, values, label, unit, source, large, fil
   const select = (i: number) => { setPinned(times[i]); onSelectPeriod?.(times[i]); };
   return <div className="macro-plot" style={fill ? { flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" } : undefined}><ChartFrame fill={fill} title={`${label}（${unit}）`}
     subtitle={times.length ? tx("timeSpan", { first: times[start], last: times[end], observations: formatNumber(nums.length, language), periods: formatNumber(indices.length, language) }) : tx("emptySeries")}
-    table={additionalSeries?.length ? { head: [tx("period"), ...lines.map(line => `${line.name}（${unit}）`)], rows: [...indices].reverse().map(i => [times[i], ...lines.map(line => raw(line.values[i], unit, language))]) } : { head: [tx("period"), `${unit === "指数" ? tx("indexValue") : tx("rawValue")}（${unit}）`, tx("status")], rows: [...indices].reverse().map(i => [times[i], raw(values[i], unit, language), valid(values[i]) ? tx("observation") : tx("missing")]) }}
+    table={additionalSeries?.length ? { head: [tx("period"), ...lines.map(line => `${line.name}（${unit}）`)], rows: [...indices].reverse().map(i => [times[i], ...lines.map(line => raw(line.values[i], unit, language))]) } : { head: [tx("period"), `${unit === INDEX_UNIT ? tx("indexValue") : tx("rawValue")}（${unit}）`, tx("status")], rows: [...indices].reverse().map(i => [times[i], raw(values[i], unit, language), valid(values[i]) ? tx("observation") : tx("missing")]) }}
     footnote={<>{tx("trendNote", { source })}</>}>
     {(width, height) => {
       const W = Math.max(280, width);

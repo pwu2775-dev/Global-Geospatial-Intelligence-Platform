@@ -8,8 +8,9 @@
  * 儿童死亡率）在卡片口径文案中标注"越低越好"，专题地图的渐变仍是低→高，读数时注意。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { MACRO_DOMAIN_SECTION_TEXT } from "../../i18n/catalogs/macroDomainSectionUi";
+import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Biohazard, CircleDot, Cpu, MapPinned, Palette, RadioTower, WifiOff, X } from "lucide-react";
 import MacroSparkline from "./MacroSparkline";
@@ -22,22 +23,22 @@ import { useThematicStore, type ThematicDomain } from "../../store/thematicStore
 
 export type DomainKey = "health" | "tech" | "education";
 const DOMAIN: Record<DomainKey, ThematicDomain> = { health: "health", tech: "tech", education: "education" };
-const DOMAIN_TITLE = { health: "医疗卫生", tech: "科技与数字", education: "教育" } as const;
+const DOMAIN_TITLE = { health: "domainHealthTitle", tech: "domainTechTitle", education: "domainEducationTitle" } as const;
 const DOMAIN_NOTE = {
-  health: "WHO/UNAIDS 口径经 World Bank WDI 转发 · 各指标报告期不同步 · 医疗指标普遍滞后 1–3 年",
-  tech: "ITU/UIS/专利机构口径经 World Bank WDI 转发 · 研发与专利多国数年一报 · 缺失不代表零",
-  education: "UIS 口径经 World Bank WDI 转发 · 识字率基于自报调查、年份稀疏 · 毛入学率可超 100%",
+  health: "domainHealthNote",
+  tech: "domainTechNote",
+  education: "domainEducationNote",
 } as const;
 
 const EVENT_LAYERS: Record<DomainKey, { id: string; name: string; Icon: typeof Activity }[]> = {
   health: [
-    { id: "osint-outbreaks", name: "WHO 疾病暴发通报", Icon: Biohazard },
-    { id: "osint-humanitarian", name: "ReliefWeb 人道通报", Icon: Activity },
+    { id: "osint-outbreaks", name: "eventWhoOutbreaks", Icon: Biohazard },
+    { id: "osint-humanitarian", name: "eventReliefWeb", Icon: Activity },
   ],
   tech: [
-    { id: "osint-ooni", name: "OONI 网络干预", Icon: RadioTower },
-    { id: "osint-outages", name: "IODA 互联网中断", Icon: WifiOff },
-    { id: "osint-cyber", name: "僵尸网络 C2", Icon: Cpu },
+    { id: "osint-ooni", name: "eventOoni", Icon: RadioTower },
+    { id: "osint-outages", name: "eventIoda", Icon: WifiOff },
+    { id: "osint-cyber", name: "eventBotnetC2", Icon: Cpu },
   ],
   education: [],  // 教育无对等事件层；地图联动走专题地图
 };
@@ -57,6 +58,7 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
   onTrend: (indicatorId: string) => void;
 }) {
   const tx = usePanelCatalog(MACRO_DOMAIN_SECTION_TEXT, "macroDomainSectionUi");
+  const tp = useCatalog(P6B_POWER_MACRO_TEXT, "p6bPowerMacro");
   const country = useMacroStore((s) => s.country);
   const setTrendIndicator = onTrend;
   const thematic = useThematicStore((s) => s[DOMAIN[domain]]);
@@ -101,8 +103,8 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
 
   return (
     <>
-      <div className="context"><div><h2>{DOMAIN_TITLE[domain]} · {country === "WLD" ? tx("global") : tx("selectedRegion")}</h2>
-        <p>{DOMAIN_NOTE[domain]}</p></div></div>
+      <div className="context"><div><h2>{tp(DOMAIN_TITLE[domain])} · {country === "WLD" ? tx("global") : tx("selectedRegion")}</h2>
+        <p>{tp(DOMAIN_NOTE[domain])}</p></div></div>
 
       {!domainIndicators.length && (
         <div className="macro-message" role="alert">
@@ -121,9 +123,9 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setTrendIndicator(i.id); } }}>
               <div className="metric-label">{i.label}</div>
               <div className="metric-value">{formatMetric(m?.value, i.unit)}<small>{["%", "‰"].includes(m?.unit ?? i.unit) ? "" : m?.unit ?? i.unit}</small></div>
-              <div className="metric-bottom"><span>{m ? `${m.period ?? "无可用期"} · ${m.source}` : error ? tx("requestFailed") : tx("loading")}</span>
+              <div className="metric-bottom"><span>{m ? `${m.period ?? tp("metricNoPeriod")} · ${m.source}` : error ? tx("requestFailed") : tx("loading")}</span>
                 <span className={m?.status === "failed" ? "change warn" : "change"}>
-                  {m?.status === "failed" ? tx("sourceUnavailable") : m?.status === "missing" ? tx("missing") : "年度统计"}
+                  {m?.status === "failed" ? tx("sourceUnavailable") : m?.status === "missing" ? tx("missing") : tp("annualStatistics")}
                 </span></div>
               {(() => {
                 const sv = seriesMap[i.id];
@@ -135,7 +137,7 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
               <button className="btn" style={{ marginTop: 6, width: "100%" }}
                 title={tx("colorBy", { v1: String(i.label) })}
                 onClick={(e) => { e.stopPropagation(); paintMap(i.id, m?.period ?? null); }}>
-                <Palette size="1em" />{painted ? tx("alreadyColored") : "上色地图"}
+                <Palette size="1em" />{painted ? tx("alreadyColored") : tp("colorMapButton")}
               </button>
             </article>
           );
@@ -143,39 +145,39 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
       </div>}
 
       {/* 地图联动：专题地图状态 + 事件图层开关 */}
-      <section className="panel" aria-label="地图联动">
-        <div className="panel-head"><div className="panel-title"><MapPinned size="1.2em" />地图联动</div>
-          <span className="hint">专题地图 + 对应事件图层</span></div>
+      <section className="panel" aria-label={tp("mapLinkage")}>
+        <div className="panel-head"><div className="panel-title"><MapPinned size="1.2em" />{tp("mapLinkage")}</div>
+          <span className="hint">{tp("thematicEventLayers")}</span></div>
         <div className="panel-footer" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           {thematicActive === DOMAIN[domain] ? (
             <>
               <span style={{ fontSize: 11 }}>
                 {tx("message")}{currentIndicator?.label ?? thematic.indicator} · {thematic.year}
-                {currentMetric?.period ? `（该指标报告期 ${currentMetric.period}）` : ""}
+                {currentMetric?.period ? tp("indicatorPeriodNote", { period: currentMetric.period }) : ""}
               </span>
               <button className="btn" onClick={() => useThematicStore.setState({
                 mode: thematicMode === "fill" ? "circles" : "fill",
-              })}><CircleDot size="1em" />{thematicMode === "fill" ? "切圆点" : tx("messageFillColor")}</button>
+              })}><CircleDot size="1em" />{thematicMode === "fill" ? tp("switchToCircles") : tx("messageFillColor")}</button>
               <button className="btn" onClick={() => useThematicStore.setState({ active: null })}>
                 <X size="1em" />{tx("messageClearColoring")}</button>
             </>
           ) : <span style={{ fontSize: 11, color: "var(--muted)" }}>{tx("messageClickOnTheColorMapButton")}</span>}
         </div>
         <div className="panel-footer" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          {EVENT_LAYERS[domain].length === 0 ? null : <span style={{ fontSize: 11, color: "var(--muted)" }}>事件图层（与指标并读）：</span>}
+          {EVENT_LAYERS[domain].length === 0 ? null : <span style={{ fontSize: 11, color: "var(--muted)" }}>{tp("eventLayersHeading")}</span>}
           {EVENT_LAYERS[domain].map(({ id, name, Icon }) => {
             const on = overlayActive.has(id);
             return (
               <button key={id} className={`btn ${on ? "active" : ""}`} title={on ? tx("messageClickToCloseThisLayer") : tx("messageClickToOpenThisLayer")}
                 onClick={() => useMapStore.getState().toggleLayer(id)}>
-                <Icon size="1em" />{name}{on ? " · 已开" : ""}
+                <Icon size="1em" />{tp(name)}{on ? tp("layerOnSuffix") : ""}
               </button>
             );
           })}
           {EVENT_LAYERS[domain].length > 0 && <span style={{ fontSize: 10, color: "var(--muted)" }}>
             {domain === "health"
-              ? "事件层与指标口径独立：暴发通报是事件流，不回填上表年度统计。"
-              : "事件层反映网络干预/中断/恶意基础设施，与上表年度渗透率口径独立。"}
+              ? tp("healthEventNote")
+              : tp("techEventNote")}
           </span>}
         </div>
       </section>

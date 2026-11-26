@@ -13,7 +13,9 @@
  *     内置城市清单，这里是可任意坐标检索的全球实测站点聚合。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { OPEN_AQSECTION_TEXT } from "../../i18n/catalogs/openAQSectionUi";
 import { useEffect, useState } from "react";
 import { Wind } from "lucide-react";
@@ -46,6 +48,8 @@ function errText(e: unknown, fallback: string): string {
   return err?.response?.data?.error || err?.message || fallback;
 }
 
+const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
+
 const rowBtnStyle: React.CSSProperties = {
   display: "flex", gap: 8, alignItems: "baseline", width: "100%", textAlign: "left",
   padding: "5px 7px", font: "inherit", fontSize: 10.5, background: "transparent",
@@ -54,6 +58,7 @@ const rowBtnStyle: React.CSSProperties = {
 
 export default function OpenAQSection() {
   const tx = usePanelCatalog(OPEN_AQSECTION_TEXT, "openAQSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const map = useMap();
 
   const [parameters, setParameters] = useState<OpenaqParametersResponse | null>(null);
@@ -78,7 +83,7 @@ export default function OpenAQSection() {
     let alive = true;
     fetchOpenaqParameters()
       .then((d) => { if (alive) setParameters(d); })
-      .catch((e: unknown) => { if (alive) { setParameters(null); setParametersError(errText(e, "无法读取 OpenAQ 污染物参考表")); } });
+      .catch((e: unknown) => { if (alive) { setParameters(null); setParametersError(errText(e, at("oq.paramsUnavailable"))); } });
     return () => { alive = false; };
   }, []);
 
@@ -92,11 +97,11 @@ export default function OpenAQSection() {
   const queryLocations = () => {
     const hasCoord = lat.trim() !== "" && lon.trim() !== "";
     const hasIso = iso.trim() !== "";
-    if (!hasCoord && !hasIso) { setLocationsError("请输入坐标（纬度+经度）或 ISO 国家码之一。"); return; }
+    if (!hasCoord && !hasIso) { setLocationsError(at("oq.enterQuery")); return; }
     const params: { lat?: number; lon?: number; radius?: number; iso?: string; parameters_id?: number; limit?: number } = {};
     if (hasCoord) {
       const la = Number(lat); const lo = Number(lon);
-      if (!Number.isFinite(la) || !Number.isFinite(lo)) { setLocationsError("经纬度必须是数字。"); return; }
+      if (!Number.isFinite(la) || !Number.isFinite(lo)) { setLocationsError(at("oq.coordsNumeric")); return; }
       params.lat = la; params.lon = lo; params.radius = radius;
     } else {
       params.iso = iso.trim();
@@ -109,7 +114,7 @@ export default function OpenAQSection() {
     setLatest(null); setLatestError(null); setOpenLocationId(null);
     fetchOpenaqLocations(params, undefined)
       .then((d) => setLocations(d))
-      .catch((e: unknown) => { setLocations(null); setLocationsError(errText(e, "OpenAQ 站点检索暂不可用")); })
+      .catch((e: unknown) => { setLocations(null); setLocationsError(errText(e, at("oq.sitesUnavailable"))); })
       .finally(() => setLocationsLoading(false));
   };
 
@@ -120,7 +125,7 @@ export default function OpenAQSection() {
     setLatest(null); setLatestError(null); setLatestLoading(true);
     fetchOpenaqLocationLatest(locationId, 20)
       .then((d) => setLatest(d))
-      .catch((e: unknown) => { setLatest(null); setLatestError(errText(e, "该站点最新读数暂不可用")); })
+      .catch((e: unknown) => { setLatest(null); setLatestError(errText(e, at("oq.latestUnavailable"))); })
       .finally(() => setLatestLoading(false));
   };
 
@@ -133,7 +138,7 @@ export default function OpenAQSection() {
         <Wind size={12} strokeWidth={1.8} />{tx("airQualityOpenaq")}
       </div>
 
-      <Hint text={"本项目已有「主要城市空气质量」图层（Open-Meteo Air Quality，内置城市清单）。本区块为 OpenAQ v3 全球实测站点聚合，可任意坐标/国家检索；需免费 OPENAQ_API_KEY，未配置时只显示说明不请求上游。"} />
+      <Hint text={ta("oq.note")} />
 
       {/* 未配置 key */}
       {parameters && !parameters.enabled && <Hint text={parameters.note} />}
@@ -143,11 +148,11 @@ export default function OpenAQSection() {
       <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
         <input
           aria-label={tx("openaqLatitude")} value={lat} onChange={(e) => setLat(e.target.value)}
-          placeholder="纬度" style={{ width: 70, fontSize: 10, padding: "3px 5px" }}
+          placeholder={ta("oq.latPlaceholder")} style={{ width: 70, fontSize: 10, padding: "3px 5px" }}
         />
         <input
           aria-label={tx("openaqLongitude")} value={lon} onChange={(e) => setLon(e.target.value)}
-          placeholder="经度" style={{ width: 70, fontSize: 10, padding: "3px 5px" }}
+          placeholder={ta("oq.lonPlaceholder")} style={{ width: 70, fontSize: 10, padding: "3px 5px" }}
         />
         <button type="button" onClick={useMapCenter} style={{ fontSize: 9.5, padding: "3px 6px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}>
           {tx("getMapCenter")}
@@ -184,7 +189,7 @@ export default function OpenAQSection() {
         </button>
       </div>
 
-      {!configured && parametersError === null && <Hint text="配置 OPENAQ_API_KEY 后即可检索。" />}
+      {!configured && parametersError === null && <Hint text={ta("oq.configureHint")} />}
       {locationsError && <Hint text={locationsError} />}
 
       {/* 站点列表 */}
@@ -235,7 +240,7 @@ export default function OpenAQSection() {
             </div>
           )}
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 7, lineHeight: 1.6 }}>
-            {locations.attribution ?? "OpenAQ v3 · 全球实测空气质量聚合平台"}
+            {locations.attribution ?? ta("oq.attribution")}
             {locations.note ? ` · ${locations.note}` : ""}
           </div>
         </>

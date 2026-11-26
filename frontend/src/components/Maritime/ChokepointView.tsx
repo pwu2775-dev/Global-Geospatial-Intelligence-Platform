@@ -1,6 +1,8 @@
 /** 海运要冲通行量：PortWatch(IMF) 28 个海上咽喉要道的日度过船量（滞后约 7 天），按船型拆分，标出拥堵。 */
 
 import { useMemo } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_MARITIME_TEXT } from "../../i18n/catalogs/p6bMaritime";
 import { loadChokepoints } from "../../api/maritime";
 import { useAsync } from "../../hooks/useAsync";
 import { summarizeChokepoints, type ChokepointRow } from "../../utils/maritimeStats";
@@ -9,14 +11,15 @@ import { useMapStore } from "../../store/mapStore";
 const mono = { fontFamily: "var(--font-mono)" } as const;
 
 export default function ChokepointView() {
+  const t = useCatalog(P6B_MARITIME_TEXT, "p6bMaritime");
   const { data, error, loading } = useAsync(loadChokepoints);
   const flyTo = useMapStore((s) => s.flyTo);
   const activeLayerIds = useMapStore((s) => s.activeLayerIds);
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const sum = useMemo(() => (data ? summarizeChokepoints(data.rows) : null), [data]);
 
-  if (loading) return <div style={{ fontSize: 11, color: "var(--text-3)" }}>加载海运要冲通行量…</div>;
-  if (error || !data || !sum) return <div style={{ fontSize: 11, color: "var(--critical)" }}>要冲通行量暂不可用：{error ?? "无数据"}（PortWatch 不可达时请稍后重试）</div>;
+  if (loading) return <div style={{ fontSize: 11, color: "var(--text-3)" }}>{t("cp.loading")}</div>;
+  if (error || !data || !sum) return <div style={{ fontSize: 11, color: "var(--critical)" }}>{t("cp.unavailable")}{error ?? t("ps.noData")}{t("cp.retry")}</div>;
 
   const open = (r: ChokepointRow) => {
     if (!activeLayerIds.has("routes-chokepoints")) toggleLayer("routes-chokepoints");
@@ -27,8 +30,8 @@ export default function ChokepointView() {
   return (
     <div style={{ fontSize: 12 }}>
       <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 8 }}>
-        {data.date ?? "—"} 日度 · {sum.count} 个要冲 · 当日合计 <b style={mono}>{sum.total.toLocaleString()}</b> 艘次
-        {sum.congested.length > 0 && <span style={{ color: "var(--elevated)" }}> · {sum.congested.length} 个超过基准通行能力</span>}
+        {t("cp.summaryPrefix", { date: data.date ?? "—", count: sum.count })}<b style={mono}>{sum.total.toLocaleString()}</b>{t("cp.summarySuffix")}
+        {sum.congested.length > 0 && <span style={{ color: "var(--elevated)" }}>{t("cp.congested", { count: sum.congested.length })}</span>}
       </div>
       {sum.ranked.map((r) => {
         const util = r.utilization;
@@ -44,14 +47,14 @@ export default function ChokepointView() {
               <div style={{ height: 3, width: `${((r.n_total ?? 0) / max) * 100}%`, background: util != null && util > 1 ? "var(--elevated)" : "var(--accent)" }} />
             </div>
             <div style={{ fontSize: 9, color: "var(--text-3)", ...mono }}>
-              油轮 {r.n_tanker ?? "—"} · 集装箱 {r.n_container ?? "—"}
-              {util != null && <span style={{ color: util > 1 ? "var(--elevated)" : undefined }}> · 负荷 {Math.round(util * 100)}%</span>}
+              {t("cp.tanker", { count: r.n_tanker ?? "—" })} · {t("cp.container", { count: r.n_container ?? "—" })}
+              {util != null && <span style={{ color: util > 1 ? "var(--elevated)" : undefined }}>{t("cp.utilization", { value: Math.round(util * 100) })}</span>}
             </div>
           </div>
         );
       })}
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        数据：PortWatch（IMF 与牛津大学），卫星 AIS 日度估算，滞后约 7 天，非实时。"负荷"=当日过船量 / 基准通行能力，超过 100% 表示排队拥堵。点击要冲飞到该处。
+        {t("cp.note")}
       </div>
     </div>
   );

@@ -11,13 +11,15 @@
  */
 
 import { useEffect, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { P6B_MARITIME_TEXT, P6B_MS_DIRECTION_KEY } from "../../i18n/catalogs/p6bMaritime";
 import TransportSourceExtensions from "../common/TransportSourceExtensions";
 import {
   fetchEurostatMaritime, fetchUnctadLsci, fetchUnctadPlsci,
   type EurostatMaritimeResponse, type UnctadResponse,
 } from "../../api/eurostatUnctad";
 
-const DIRECTIONS: readonly [string, string][] = [["TOTAL", "合计"], ["IN", "进港"], ["OUT", "出港"]];
+const DIRECTIONS = ["TOTAL", "IN", "OUT"] as const;
 const QUICK = ["DE", "NL", "BE", "ES", "IT"] as const;
 
 const ctlStyle: React.CSSProperties = {
@@ -66,6 +68,7 @@ function TrendChart({ values, label }: { values: (number | null)[]; label: strin
 
 /** (a) Eurostat 海运货物吞吐。 */
 function EurostatMaritimeBlock() {
+  const t = useCatalog(P6B_MARITIME_TEXT, "p6bMaritime");
   const [country, setCountry] = useState("DE");
   const [direct, setDirect] = useState("TOTAL");
   const [data, setData] = useState<EurostatMaritimeResponse | null>(null);
@@ -91,11 +94,11 @@ function EurostatMaritimeBlock() {
 
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
-      <div style={blockTitle}>Eurostat 海运货物吞吐</div>
+      <div style={blockTitle}>{t("ms.eurostat.title")}</div>
 
       <input
         value={country} onChange={(e) => setCountry(e.target.value)}
-        placeholder="国家 / 港口代码，如 DE、BE_0BE001" aria-label="海运国家或港口代码"
+        placeholder={t("ms.eurostat.placeholder")} aria-label={t("ms.eurostat.codeAria")}
         style={{ ...ctlStyle, width: "100%", padding: "6px 8px", marginBottom: 5 }}
       />
       <div style={{ display: "flex", gap: 4, marginBottom: 5, flexWrap: "wrap" }}>
@@ -112,7 +115,7 @@ function EurostatMaritimeBlock() {
         ))}
       </div>
       <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
-        {DIRECTIONS.map(([d, label]) => (
+        {DIRECTIONS.map((d) => (
           <button
             key={d} type="button" onClick={() => setDirect(d)}
             aria-pressed={direct === d}
@@ -121,17 +124,17 @@ function EurostatMaritimeBlock() {
               color: direct === d ? "var(--text-1)" : "var(--text-3)",
               borderColor: direct === d ? "var(--accent-hi)" : "var(--border-2)",
             }}
-          >{label}</button>
+          >{t(P6B_MS_DIRECTION_KEY[d])}</button>
         ))}
       </div>
 
       {failed && (
         <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>
-          Eurostat 海运数据暂不可用：可能是上游接口失败或网络受限；这不表示吞吐为 0。
+          {t("ms.eurostat.failed")}
         </div>
       )}
       {!failed && loading && !data && (
-        <div style={{ fontSize: 10, color: "var(--text-3)" }}>加载 Eurostat 海运数据…</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)" }}>{t("ms.eurostat.loading")}</div>
       )}
 
       {!failed && data && (
@@ -139,14 +142,14 @@ function EurostatMaritimeBlock() {
           {last >= 0 ? (
             <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 4 }}>
               <span style={{ ...mono, fontSize: 15, fontWeight: 700, color: "var(--text-1)" }}>{fmtInt(vals[last])}</span>
-              <span style={{ fontSize: 10, color: "var(--text-3)" }}>{data.unit_label} · {times[last]} 年</span>
+              <span style={{ fontSize: 10, color: "var(--text-3)" }}>{data.unit_label} · {times[last]}{t("ms.eurostat.year")}</span>
             </div>
           ) : (
             <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 }}>
-              上游暂无可展示的年度值（缺失年份不会以 0 显示）。
+              {t("ms.eurostat.noValues")}
             </div>
           )}
-          <TrendChart values={vals} label="海运年度趋势" />
+          <TrendChart values={vals} label={t("ms.eurostat.trendAria")} />
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>{data.note}</div>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>{data.attribution}</div>
         </>
@@ -157,6 +160,7 @@ function EurostatMaritimeBlock() {
 
 /** (b) UNCTAD 班轮航运连通性指数（LSCI 经济体 / PLSCI 港口）。 */
 function UnctadBlock() {
+  const t = useCatalog(P6B_MARITIME_TEXT, "p6bMaritime");
   const [entity, setEntity] = useState<"lsci" | "plsci">("lsci");
   const [codes, setCodes] = useState<{ lsci: string; plsci: string }>({ lsci: "008", plsci: "AEAJM" });
   const [data, setData] = useState<UnctadResponse | null>(null);
@@ -193,10 +197,10 @@ function UnctadBlock() {
 
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
-      <div style={blockTitle}>UNCTAD 班轮航运连通性指数</div>
+      <div style={blockTitle}>{t("ms.unctad.title")}</div>
 
       <div style={{ display: "flex", gap: 4, marginBottom: 5 }}>
-        {([["lsci", "国家 LSCI"], ["plsci", "港口 PLSCI"]] as const).map(([e, label]) => (
+        {(["lsci", "plsci"] as const).map((e) => (
           <button
             key={e} type="button" onClick={() => setEntity(e)}
             aria-pressed={entity === e}
@@ -205,35 +209,35 @@ function UnctadBlock() {
               color: entity === e ? "var(--text-1)" : "var(--text-3)",
               borderColor: entity === e ? "var(--accent-hi)" : "var(--border-2)",
             }}
-          >{label}</button>
+          >{t(e === "lsci" ? "ms.unctad.lsci" : "ms.unctad.plsci")}</button>
         ))}
       </div>
 
       <input
         value={code} onChange={(ev) => setCodes((c) => ({ ...c, [entity]: ev.target.value }))}
-        placeholder={entity === "lsci" ? "UN M49 数字码，如 008（阿尔巴尼亚）" : "UNCTAD 港码，如 AEAJM（阿联酋 阿治曼）"}
-        aria-label="实体代码"
+        placeholder={t(entity === "lsci" ? "ms.unctad.lsciPlaceholder" : "ms.unctad.plsciPlaceholder")}
+        aria-label={t("ms.unctad.codeAria")}
         style={{ ...ctlStyle, width: "100%", padding: "6px 8px", marginBottom: 6 }}
       />
 
       <div style={{ fontSize: 9, color: "var(--text-2)", marginBottom: 5 }}>
-        基准：2023 Q1 = 100（官方口径，全系列按此缩放）
+        {t("ms.unctad.baseline")}
       </div>
 
       {failed && (
         <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>
-          UNCTAD 连通性指数暂不可用：可能是上游接口失败或网络受限；这不表示指数为 0。
+          {t("ms.unctad.failed")}
         </div>
       )}
       {!failed && !code.trim() && (
-        <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.7 }}>请输入实体代码开始查询。</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.7 }}>{t("ms.unctad.enterCode")}</div>
       )}
       {!failed && loading && !data && code.trim() && (
-        <div style={{ fontSize: 10, color: "var(--text-3)" }}>加载连通性指数…</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)" }}>{t("ms.unctad.loading")}</div>
       )}
 
       {!failed && data && !series && (
-        <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 }}>上游暂无该实体的指数序列。</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6 }}>{t("ms.unctad.noSeries")}</div>
       )}
 
       {!failed && data && series && (
@@ -249,7 +253,7 @@ function UnctadBlock() {
               </div>
             ))}
           </div>
-          <TrendChart values={vals} label="连通性季度趋势" />
+          <TrendChart values={vals} label={t("ms.unctad.trendAria")} />
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>{data.unit_label}；{data.note}</div>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>{data.attribution}</div>
         </>
@@ -259,9 +263,10 @@ function UnctadBlock() {
 }
 
 export default function MaritimeStatsSection() {
+  const t = useCatalog(P6B_MARITIME_TEXT, "p6bMaritime");
   return (
     <div style={{ fontSize: 12 }}>
-      <div className="section-label" style={{ marginBottom: 6 }}>欧洲港口统计与班轮连通性</div>
+      <div className="section-label" style={{ marginBottom: 6 }}>{t("ms.title")}</div>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
         <EurostatMaritimeBlock />
         <UnctadBlock />

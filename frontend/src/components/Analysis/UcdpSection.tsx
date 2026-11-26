@@ -10,7 +10,9 @@
  * 检索失败是「暂不可用」，与「命中 0 条」是两回事，绝不用空列表冒充「没有冲突数据」。
  */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { fill, textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { UCDP_SECTION_TEXT } from "../../i18n/catalogs/ucdpSectionUi";
 import { useEffect, useState } from "react";
 import { TriangleAlert } from "lucide-react";
@@ -23,12 +25,14 @@ import { useMapStore } from "../../store/mapStore";
 const PAGE = 50;
 const MAX_ROWS = 200;
 
-const TYPE_OPTIONS: [string, string][] = [
-  ["", "全部类型"],
-  ["1", "1 国家间/国内武装冲突"],
-  ["2", "2 非国家武装冲突"],
-  ["3", "3 针对平民的单方面暴力"],
-];
+const TYPE_OPTIONS = ["", "1", "2", "3"];
+const TYPE_KEY: Record<string, string> = {
+  "": "uc.type.all", 1: "uc.type.1", 2: "uc.type.2", 3: "uc.type.3",
+};
+const at = (id: string, values?: Record<string, string | number>) => {
+  const raw = textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
+  return values ? fill(raw, values) : raw;
+};
 
 function Hint({ text }: { text: string }) {
   return (
@@ -62,6 +66,7 @@ const rowBtnStyle: React.CSSProperties = {
 
 export default function UcdpSection() {
   const tx = usePanelCatalog(UCDP_SECTION_TEXT, "ucdpSectionUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const [summary, setSummary] = useState<UcdpSummaryResponse | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [facets, setFacets] = useState<UcdpFacetsResponse | null>(null);
@@ -87,7 +92,7 @@ export default function UcdpSection() {
         setSummary(d);
         if (d.attribution) setAttribution(d.attribution);
       })
-      .catch((e: unknown) => { if (alive) { setSummary(null); setSummaryError(errText(e, "UCDP 数据不可用（需先在「本地数据」下载 udcp-ged 数据集）")); } });
+      .catch((e: unknown) => { if (alive) { setSummary(null); setSummaryError(errText(e, at("uc.dataUnavailable"))); } });
     fetchUcdpFacets()
       .then((d) => { if (alive && !d.error) { setFacets(d); if (d.attribution) setAttribution((prev) => prev || d.attribution || ""); } })
       .catch(() => { if (alive) setFacets(null); });
@@ -119,7 +124,7 @@ export default function UcdpSection() {
       .catch((e: unknown) => {
         if (offset === 0) setItems([]);
         setTotal(null);
-        setError(errText(e, "UCDP 数据不可用（需先在「本地数据」下载 udcp-ged 数据集）"));
+        setError(errText(e, at("uc.dataUnavailable")));
       })
       .finally(() => setLoading(false));
   };
@@ -145,18 +150,18 @@ export default function UcdpSection() {
               <div style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", fontSize: 14, fontWeight: 700 }}>
                 {summary.total_events.toLocaleString("en-US")}
               </div>
-              <div style={{ color: "var(--text-3)", fontSize: 8, marginTop: 2 }}>总事件数（仅收录达标冲突）</div>
+              <div style={{ color: "var(--text-3)", fontSize: 8, marginTop: 2 }}>{ta("uc.totalEvents")}</div>
             </div>
             <div style={{ textAlign: "right" }}>
               <div style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", fontSize: 14, fontWeight: 700 }}>
                 {fmtDeaths(summary.total_best_deaths)}
               </div>
-              <div style={{ color: "var(--text-3)", fontSize: 8, marginTop: 2 }}>best 死亡合计</div>
+              <div style={{ color: "var(--text-3)", fontSize: 8, marginTop: 2 }}>{ta("uc.bestDeaths")}</div>
             </div>
           </div>
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5, lineHeight: 1.55 }}>
-            合计为各事件 best 口径的最佳估计之和，多数事件带区间不确定性（high/low），非确切死亡总数。
-            {summary.year_range ? `　覆盖 ${summary.year_range.start}–${summary.year_range.end} 年 · ${summary.countries} 个国家和地区。` : ""}
+            {ta("uc.summaryNote")}
+            {summary.year_range ? ta("uc.yearRange", { start: summary.year_range.start, end: summary.year_range.end, countries: summary.countries }) : ""}
           </div>
 
           <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 6 }}>
@@ -186,7 +191,7 @@ export default function UcdpSection() {
           onChange={(e) => setCountry(e.target.value)}
           style={{ flex: 1, minWidth: 110, fontSize: 10, padding: "3px 4px" }}
         >
-          <option value="">全部国家</option>
+          <option value="">{ta("uc.allCountries")}</option>
           {(facets?.countries ?? []).map((c) => (
             <option key={`${c.country}-${c.country_id}`} value={c.country}>{c.country}</option>
           ))}
@@ -204,7 +209,7 @@ export default function UcdpSection() {
           onChange={(e) => setType(e.target.value)}
           style={{ flex: 1, minWidth: 130, fontSize: 10, padding: "3px 4px" }}
         >
-          {TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {TYPE_OPTIONS.map((value) => <option key={value} value={value}>{ta(TYPE_KEY[value])}</option>)}
         </select>
         <button
           type="button"
@@ -212,7 +217,7 @@ export default function UcdpSection() {
           disabled={loading}
           style={{ fontSize: 10.5, padding: "4px 10px", cursor: "pointer", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)" }}
         >
-          {loading ? tx("searching") : "查询"}
+          {loading ? tx("searching") : ta("uc.query")}
         </button>
       </div>
 

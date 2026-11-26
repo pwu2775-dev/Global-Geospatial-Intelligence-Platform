@@ -1,15 +1,17 @@
 /** Compact OONI daily result trend. */
 
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { OONI_TREND_CHART_TEXT } from "../../i18n/catalogs/ooniTrendChartUi";
 import { useMemo, useState } from "react";
 import type { OoniDaily } from "../../api/ooni";
 
 const SERIES = [
-  { key: "ok", label: "正常", color: "#3987e5" },
-  { key: "anomaly", label: "异常＋已确认", color: "#d95926" },
-  { key: "failure", label: "失败", color: "#199e70" },
+  { key: "ok", color: "#3987e5" },
+  { key: "anomaly", color: "#d95926" },
+  { key: "failure", color: "#199e70" },
 ] as const;
+const SERIES_KEY: Record<string, string> = { ok: "oo.ok", anomaly: "oo.anomaly", failure: "oo.failure" };
 
 function values(row: OoniDaily) {
   return { ok: row.ok_count, anomaly: row.anomaly_count + row.confirmed_count, failure: row.failure_count };
@@ -26,6 +28,7 @@ function path(rows: OoniDaily[], key: keyof ReturnType<typeof values>, max: numb
 
 export default function OoniTrendChart({ rows }: { rows: OoniDaily[] }) {
   const tx = usePanelCatalog(OONI_TREND_CHART_TEXT, "ooniTrendChartUi");
+  const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
   const [active, setActive] = useState<number | null>(null);
   const max = useMemo(() => Math.max(1, ...rows.flatMap((row) => Object.values(values(row)))), [rows]);
   if (!rows.length) return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 0" }}>{tx("noTrendData")}</div>;
@@ -55,7 +58,7 @@ export default function OoniTrendChart({ rows }: { rows: OoniDaily[] }) {
       </svg>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         {SERIES.map((series) => <span key={series.key} style={{ display: "inline-flex", gap: 4, alignItems: "center", fontSize: 8, color: "var(--text-3)" }}>
-          <i style={{ width: 8, height: 2, background: series.color }} />{series.label} {values(row)[series.key].toLocaleString()}
+          <i style={{ width: 8, height: 2, background: series.color }} />{ta(SERIES_KEY[series.key])} {values(row)[series.key].toLocaleString()}
         </span>)}
       </div>
     </div>

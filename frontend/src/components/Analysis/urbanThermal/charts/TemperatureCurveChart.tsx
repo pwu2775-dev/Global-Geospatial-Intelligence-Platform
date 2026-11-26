@@ -1,6 +1,7 @@
 /** 24 h 温度曲线：区域均值 / 最热格 / 最冷格 / 乡村基准 Ta（+ 选中格），昼夜底色带，悬停十字准线，点击写入小时。 */
 
 import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
+import { P6B_URBAN_THERMAL_TEXT } from "../../../../i18n/catalogs/p6bAnalysisUrbanThermal";
 import { TEMPERATURE_CURVE_CHART_TEXT } from "../../../../i18n/catalogs/temperatureCurveChartUi";
 import { useMemo, useState } from "react";
 import { daylightSpans, finiteExtent, formatHour, formatNumber, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
@@ -21,6 +22,7 @@ const M = { l: 40, r: 10, t: 8, b: 22 };
 
 export default function TemperatureCurveChart({ result, shortwave, hour, selectedCell, onHour }: Props) {
   const tx = usePanelCatalog(TEMPERATURE_CURVE_CHART_TEXT, "temperatureCurveChartUi");
+  const tu = usePanelCatalog(P6B_URBAN_THERMAL_TEXT, "p6bAnalysisUrbanThermal");
   const [hover, setHover] = useState<{ h: number; y: number } | null>(null);
 
   const series = useMemo(() => {
@@ -39,15 +41,15 @@ export default function TemperatureCurveChart({ result, shortwave, hour, selecte
   }, [result, selectedCell]);
 
   const legend: LegendItem[] = [
-    { label: "区域均值", color: "var(--ut-s1)" },
-    { label: "最热格", color: "var(--ut-s2)" },
-    { label: "最冷格", color: "var(--ut-s3)", dash: "2 3" },
-    { label: "乡村基准 Ta", color: "var(--ut-ink2)", dash: "7 3" },
-    ...(series.sel ? [{ label: `选中格 #${selectedCell}`, color: "var(--ut-s4)", dash: "10 2 2 2" }] : []),
+    { label: tu("seriesAreaMean"), color: "var(--ut-s1)" },
+    { label: tu("seriesHottestCell"), color: "var(--ut-s2)" },
+    { label: tu("seriesCoolestCell"), color: "var(--ut-s3)", dash: "2 3" },
+    { label: tu("seriesRuralBaselineTa"), color: "var(--ut-ink2)", dash: "7 3" },
+    ...(series.sel ? [{ label: tu("seriesSelectedCell", { cell: String(selectedCell) }), color: "var(--ut-s4)", dash: "10 2 2 2" }] : []),
   ];
 
   const table = {
-    head: ["时刻", "区域均值 °C", "最热格 °C", "最冷格 °C", "基准 Ta °C", ...(series.sel ? ["选中格 °C"] : [])],
+    head: [tu("tableTime"), tu("tableAreaMeanC"), tu("tableHottestCellC"), tu("tableCoolestCellC"), tu("tableBaselineTaC"), ...(series.sel ? [tu("tableSelectedCellC")] : [])],
     rows: Array.from({ length: HOURS }, (_, h) => [
       formatHour(h), formatNumber(series.mean[h]), formatNumber(series.hottest[h]), formatNumber(series.coolest[h]),
       formatNumber(result.ta[h]), ...(series.sel ? [formatNumber(series.sel[h])] : []),
@@ -55,9 +57,9 @@ export default function TemperatureCurveChart({ result, shortwave, hour, selecte
   };
 
   return (
-    <ChartFrame title={tx("twentyFourHourTemperatureCurve")} subtitle="悬停查看各系列，点击图面设置地图时刻"
+    <ChartFrame title={tx("twentyFourHourTemperatureCurve")} subtitle={tu("tempCurveSubtitle")}
       legend={legend} table={table}
-      footnote="灰底为夜间（由短波辐射推得），竖向虚线为地图当前时刻。区域均值与基准 Ta 在模型中同源（异常量逐小时零均值），两线重合属正常；最热/最冷格为单格极值。">
+      footnote={tu("tempCurveFootnote")}>
       {(width) => {
         const W = Math.max(240, width);
         const all = [...series.mean, ...series.hottest, ...series.coolest, ...result.ta, ...(series.sel ?? [])];
@@ -90,11 +92,11 @@ export default function TemperatureCurveChart({ result, shortwave, hour, selecte
           setHover({ h: Math.min(HOURS - 1, Math.max(0, Math.round(x.invert(px)))), y: e.clientY - r.top + M.t });
         };
         const drawn = [
-          { key: "ta", vals: result.ta, color: "var(--ut-ink2)", dash: "7 3", label: "基准 Ta" },
-          { key: "mean", vals: series.mean, color: "var(--ut-s1)", label: "区域均值" },
-          { key: "hot", vals: series.hottest, color: "var(--ut-s2)", label: "最热格" },
-          { key: "cool", vals: series.coolest, color: "var(--ut-s3)", dash: "2 3", label: "最冷格" },
-          ...(series.sel ? [{ key: "sel", vals: series.sel, color: "var(--ut-s4)", dash: "10 2 2 2", label: `选中格 #${selectedCell}` }] : []),
+          { key: "ta", vals: result.ta, color: "var(--ut-ink2)", dash: "7 3", label: tu("seriesBaselineTa") },
+          { key: "mean", vals: series.mean, color: "var(--ut-s1)", label: tu("seriesAreaMean") },
+          { key: "hot", vals: series.hottest, color: "var(--ut-s2)", label: tu("seriesHottestCell") },
+          { key: "cool", vals: series.coolest, color: "var(--ut-s3)", dash: "2 3", label: tu("seriesCoolestCell") },
+          ...(series.sel ? [{ key: "sel", vals: series.sel, color: "var(--ut-s4)", dash: "10 2 2 2", label: tu("seriesSelectedCell", { cell: String(selectedCell) }) }] : []),
         ];
         return (
           <div style={{ position: "relative" }}>

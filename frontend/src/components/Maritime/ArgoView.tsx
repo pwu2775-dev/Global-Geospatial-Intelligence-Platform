@@ -9,16 +9,19 @@
  */
 
 import { useEffect, useState } from "react";
+import { textOf, useCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6B_ARGO_OCEAN_KEY, P6B_MARITIME_TEXT } from "../../i18n/catalogs/p6bMaritime";
 import {
   fetchArgoFloats, fetchArgoProfiles,
   type ArgoFloatsResponse, type ArgoProfilesResponse, type ArgoProfilePoint,
 } from "../../api/naturalObservations";
 import { useMapStore } from "../../store/mapStore";
 
-const OCEAN_OPTIONS: [string, string][] = [
-  ["Atlantic", "大西洋"], ["Indian", "印度洋"], ["Pacific", "太平洋"],
-  ["Arctic", "北冰洋"], ["Southern", "南大洋"],
-];
+const OCEAN_OPTIONS = ["Atlantic", "Indian", "Pacific", "Arctic", "Southern"] as const;
+type Tr = (id: string, values?: Record<string, string | number>) => string;
+
+const at = (id: string) => textOf(currentLanguage(), P6B_MARITIME_TEXT[id], "p6bMaritime", id);
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
@@ -30,12 +33,13 @@ function errText(e: unknown, fallback: string): string {
   return err?.response?.data?.error || err?.message || fallback;
 }
 
-function ProfileChart({ points, field, color, label, unit }: {
+function ProfileChart({ points, field, color, label, unit, tr }: {
   points: ArgoProfilePoint[];
   field: "temp" | "psal";
   color: string;
   label: string;
   unit: string;
+  tr: Tr;
 }) {
   const W = 150, H = 84, PAD = 6;
   const vals: { x: number; y: number }[] = [];
@@ -59,10 +63,10 @@ function ProfileChart({ points, field, color, label, unit }: {
     <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 2 }}>{label}</div>
       {vals.length === 0 ? (
-        <div style={{ fontSize: 9, color: "var(--text-3)" }}>无有效点</div>
+        <div style={{ fontSize: 9, color: "var(--text-3)" }}>{tr("argo.noPoints")}</div>
       ) : (
         <>
-          <svg width={W} height={H} role="img" aria-label={`${label}随深度剖面`}
+          <svg width={W} height={H} role="img" aria-label={tr("argo.profileAria", { label })}
             style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", display: "block" }}>
             <polyline
               fill="none" stroke={color} strokeWidth={1}
@@ -73,7 +77,7 @@ function ProfileChart({ points, field, color, label, unit }: {
             ))}
           </svg>
           <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 2, fontFamily: "var(--font-mono)" }}>
-            {fmt(minV)}–{fmt(maxV)} {unit} · 深 {fmt(minP, 0)}–{fmt(maxP, 0)} dbar
+            {tr("argo.depthRange", { min: fmt(minV), max: fmt(maxV), unit, pmin: fmt(minP, 0), pmax: fmt(maxP, 0) })}
           </div>
         </>
       )}
@@ -82,6 +86,7 @@ function ProfileChart({ points, field, color, label, unit }: {
 }
 
 export default function ArgoView() {
+  const t = useCatalog(P6B_MARITIME_TEXT, "p6bMaritime");
   const [data, setData] = useState<ArgoFloatsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,7 +105,7 @@ export default function ArgoView() {
       .catch((e: unknown) => {
         if (!alive) return;
         setData(null);
-        setError(errText(e, "Argo 浮标数据请求失败"));
+        setError(errText(e, at("argo.fetchFailed")));
         setLoading(false);
       });
     return () => { alive = false; };
@@ -111,7 +116,7 @@ export default function ArgoView() {
     setProfileError((prev) => ({ ...prev, [wmo]: "" }));
     fetchArgoProfiles(wmo)
       .then((d) => setProfiles((prev) => ({ ...prev, [wmo]: d })))
-      .catch((e: unknown) => setProfileError((prev) => ({ ...prev, [wmo]: errText(e, "该浮标剖面暂不可用") })));
+      .catch((e: unknown) => setProfileError((prev) => ({ ...prev, [wmo]: errText(e, at("argo.profileUnavailable")) })));
   };
 
   const toggle = (wmo: string, lat: number | null, lon: number | null) => {
@@ -126,19 +131,19 @@ export default function ArgoView() {
   return (
     <div style={{ fontSize: 12 }}>
       <div className="section-label" style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", marginBottom: 6 }}>
-        Argo 海洋剖面浮标
+        {t("argo.title")}
       </div>
 
       <label style={{ display: "block", fontSize: 10.5, color: "var(--text-3)", marginBottom: 6 }}>
-        海盆筛选
+        {t("argo.oceanFilter")}
         <select
-          aria-label="海盆筛选"
+          aria-label={t("argo.oceanFilter")}
           value={ocean}
           onChange={(e) => setOcean(e.target.value)}
           style={{ display: "block", width: "100%", marginTop: 3, fontSize: 10.5, padding: "3px 5px" }}
         >
-          <option value="">全部</option>
-          {OCEAN_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          <option value="">{t("argo.all")}</option>
+          {OCEAN_OPTIONS.map((v) => <option key={v} value={v}>{t(P6B_ARGO_OCEAN_KEY[v])}</option>)}
         </select>
       </label>
 
@@ -148,13 +153,13 @@ export default function ArgoView() {
         </div>
       )}
 
-      {loading && !data && <div style={{ fontSize: 11, color: "var(--text-3)" }}>加载 Argo 浮标…（上游 ERDDAP 较慢）</div>}
+      {loading && !data && <div style={{ fontSize: 11, color: "var(--text-3)" }}>{t("argo.loading")}</div>}
       {error && <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>{error}</div>}
 
       {data && !error && (
         <>
           <div style={{ fontSize: 10.5, color: "var(--text-2)", marginBottom: 5 }}>
-            活跃浮标 <strong>{data.count.toLocaleString("zh-CN")}</strong>
+            {t("argo.activeFloats")} <strong>{data.count.toLocaleString("zh-CN")}</strong>
           </div>
           <div style={{ maxHeight: 340, overflowY: "auto", border: "1px solid var(--border-2)" }}>
             {data.floats.map((f) => {
@@ -181,24 +186,24 @@ export default function ArgoView() {
                       {f.ocean ?? "—"} · {f.last_date ?? "—"} · {f.institution ?? "—"}
                     </span>
                     <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 9.5, color: "var(--text-2)" }}>
-                      {locatable ? `(${fmt(f.lat)}, ${fmt(f.lon)})` : "无坐标"}
+                      {locatable ? `(${fmt(f.lat)}, ${fmt(f.lon)})` : t("argo.noCoordinates")}
                     </span>
                   </button>
                   {isOpen && (
                     <div style={{ padding: "6px 8px 8px", background: "var(--bg-2, #10161f)", borderBottom: "1px solid var(--border-2)" }}>
                       {profileError[f.wmo] && <div style={{ fontSize: 10, color: "var(--critical)" }}>{profileError[f.wmo]}</div>}
-                      {!prof && !profileError[f.wmo] && <div style={{ fontSize: 10, color: "var(--text-3)" }}>正在加载剖面…</div>}
+                      {!prof && !profileError[f.wmo] && <div style={{ fontSize: 10, color: "var(--text-3)" }}>{t("argo.loadingProfile")}</div>}
                       {prof && (
                         <>
-                          <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>最近 {prof.count} 个剖面</div>
+                          <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>{t("argo.recentProfiles", { count: prof.count })}</div>
                           {prof.profiles.map((p) => (
                             <div key={p.dateTime} style={{ padding: "4px 0", borderTop: "1px solid var(--border-2)" }}>
                               <div style={{ fontSize: 9.5, color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>
                                 {p.dateTime} · ({fmt(p.lat)}, {fmt(p.lon)})
                               </div>
                               <div style={{ display: "flex", gap: 10, marginTop: 4, flexWrap: "wrap" }}>
-                                <ProfileChart points={p.points} field="temp" color="var(--high, #ff9d4d)" label="温度 temp" unit="°C" />
-                                <ProfileChart points={p.points} field="psal" color="var(--info, #4db8ff)" label="盐度 psal" unit="PSU" />
+                                <ProfileChart points={p.points} field="temp" color="var(--high, #ff9d4d)" label={t("argo.tempProfile")} unit="°C" tr={t} />
+                                <ProfileChart points={p.points} field="psal" color="var(--info, #4db8ff)" label={t("argo.psalProfile")} unit="PSU" tr={t} />
                               </div>
                             </div>
                           ))}
@@ -214,7 +219,7 @@ export default function ArgoView() {
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        {data?.attribution || "Argo 全球海洋观测计划（Argo Program）· 经 EMODnet Physics / Ifremer GDAC 分发"}
+        {data?.attribution || t("argo.attribution")}
       </div>
     </div>
   );

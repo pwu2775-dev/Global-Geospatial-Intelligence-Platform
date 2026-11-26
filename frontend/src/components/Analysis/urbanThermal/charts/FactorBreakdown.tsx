@@ -2,6 +2,7 @@
 
 import { useCatalog as usePanelCatalog } from "../../../../i18n/catalog";
 import { FACTOR_BREAKDOWN_TEXT } from "../../../../i18n/catalogs/factorBreakdownUi";
+import { P6B_URBAN_THERMAL_TEXT } from "../../../../i18n/catalogs/p6bAnalysisUrbanThermal";
 import { useState } from "react";
 import { divergingColor, formatHour, formatNumber, formatSigned, linearScale, niceTicks } from "../../../../utils/urbanThermal/chartScales";
 import type { ThermalResult } from "../../../../utils/urbanThermal/types";
@@ -10,10 +11,10 @@ import ChartFrame, { Tip, axisText } from "./ChartFrame";
 interface Props { result: ThermalResult; hour: number; selectedCell: number | null }
 
 const FACTORS = [
-  { key: "surface", label: "地表", why: "硬化地表与反照率使该格比区域均值更热；植被蒸散使其更凉" },
-  { key: "water", label: "水体", why: "临近水体、河道走廊的降温（或夜间保温）效应" },
-  { key: "anthro", label: "人为热", why: "道路、工业与人口活动带来的额外热源" },
-  { key: "terrain", label: "地形", why: "海拔差异造成的温度递减" },
+  { key: "surface", label: "factorSurfaceLabel", why: "factorSurfaceWhy" },
+  { key: "water", label: "factorWaterLabel", why: "factorWaterWhy" },
+  { key: "anthro", label: "factorAnthroLabel", why: "factorAnthroWhy" },
+  { key: "terrain", label: "factorTerrainLabel", why: "factorTerrainWhy" },
 ] as const;
 
 const ROW_H = 28;
@@ -21,12 +22,13 @@ const M = { l: 52, r: 44, t: 6, b: 22 };
 
 export default function FactorBreakdown({ result, hour, selectedCell }: Props) {
   const tx = usePanelCatalog(FACTOR_BREAKDOWN_TEXT, "factorBreakdownUi");
+  const tu = usePanelCatalog(P6B_URBAN_THERMAL_TEXT, "p6bAnalysisUrbanThermal");
   const [hover, setHover] = useState<number | null>(null);
   const valid = selectedCell != null && selectedCell >= 0 && selectedCell < result.nCells;
 
   if (!valid) {
     return (
-      <ChartFrame title={tx("factorContributionDecomposition")} table={{ head: ["项目"], rows: [["请先在地图上点选一个格子"]] }}>
+      <ChartFrame title={tx("factorContributionDecomposition")} table={{ head: [tu("factorItemColumn")], rows: [[tu("factorSelectCellHint")]] }}>
         {() => (
           <div style={{ padding: "26px 8px", textAlign: "center", fontSize: 11, color: "var(--ut-ink2)", lineHeight: 1.7 }}>
             {tx("factorContributionExplanation")}
@@ -39,15 +41,15 @@ export default function FactorBreakdown({ result, hour, selectedCell }: Props) {
   const cell = selectedCell as number;
   const vals = FACTORS.map((f) => result.contrib[f.key][hour][cell]);
   const total = result.anom[hour][cell];
-  const rows = [...FACTORS.map((f, i) => ({ ...f, v: vals[i] })), { key: "total", label: "合计异常", why: "四项之和 = 该格相对区域均值的温度异常", v: total }];
+  const rows = [...FACTORS.map((f, i) => ({ ...f, label: tu(f.label), why: tu(f.why), v: vals[i] })), { key: "total", label: tu("factorTotalLabel"), why: tu("factorTotalWhy"), v: total }];
   const table = {
-    head: ["项目", "贡献 °C"],
-    rows: [...rows.map((r) => [r.label, formatSigned(r.v, 2)]), ["绝对温度", `${formatNumber(result.temp[hour][cell], 1)}`]],
+    head: [tu("factorItemColumn"), tu("factorContributionColumn")],
+    rows: [...rows.map((r) => [r.label, formatSigned(r.v, 2)]), [tu("factorAbsoluteTemperature"), `${formatNumber(result.temp[hour][cell], 1)}`]],
   };
   return (
     <ChartFrame title={tx("factorContributionDecompositionCell", { v1: String(cell), v2: String(formatHour(hour)) })}
-      subtitle="相对区域均值的温度贡献（°C）：右侧暖、左侧冷" table={table}
-      footnote={`绝对温度 ${formatNumber(result.temp[hour][cell], 1)} °C = 区域均值 ${formatNumber(result.ta[hour], 1)} ${formatSigned(total, 2)}。各分量均已减去域内均值。`}>
+      subtitle={tu("factorSubtitle")} table={table}
+      footnote={tu("factorFootnote", { temp: formatNumber(result.temp[hour][cell], 1), mean: formatNumber(result.ta[hour], 1), anom: formatSigned(total, 2) })}>
       {(width) => {
         const W = Math.max(240, width);
         const maxAbs = Math.max(0.05, ...rows.map((r) => Math.abs(r.v)));
