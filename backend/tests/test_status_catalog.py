@@ -1,4 +1,5 @@
 """Source coverage, optional-source semantics and credentials safety."""
+import re
 import time
 import httpx
 from pathlib import Path
@@ -12,7 +13,10 @@ def test_every_catalog_source_has_a_real_frontend_consumer():
     consumers = (Path(__file__).resolve().parents[2] / "frontend/src/utils/serviceConsumers.ts").read_text(encoding="utf-8")
     names = [s[0] for s in status._services()] + [v[0] for v in KEY_STATUS_NAMES.values()]
     assert len({s[0] for s in ADDITIONAL_SERVICES}) == len(ADDITIONAL_SERVICES)
-    assert all(name in consumers for name in names)
+    # 前端登记表已按稳定 id 建索引（显示名走三语目录），这里按 id 核对每个信源都有真实消费方
+    registered = set(re.findall(r'^  "([a-z0-9.-]+)": \{', consumers, re.M))
+    missing = [name for name in names if STATUS_SOURCE_IDS.get(name) not in registered]
+    assert not missing, missing
 
 
 def test_status_source_ids_cover_every_probe_and_have_frontend_catalog_entries():
