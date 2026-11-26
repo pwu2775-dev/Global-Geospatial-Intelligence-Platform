@@ -5,6 +5,11 @@
  *
  * 与其它推演联动：可一键移交人员疏散推演与供水供电异常推演（灾害来源
  * source_kind="asteroid"，供给侧假设切换为撞击损毁比例区间）。
+ *
+ * 多语言：文案全部走 ASTEROID_PANEL_TEXT 三语目录；后端返回的原始字符串
+ * （disclaimer、notes、航空器/船舶 status、category 等）保留为数据不做中文
+ * 字符串匹配，已知枚举（基础设施 outage 类别、密度预设 id/note）用 id→译名
+ * 映射。数字随语言走 Intl。
  */
 
 import { useEffect, useState } from "react";
@@ -17,12 +22,26 @@ import {
 } from "../../store/asteroidStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
+import { useCatalog } from "../../i18n/catalog";
+import { useLanguage } from "../../i18n/createI18n";
+import {
+  ASTEROID_PANEL_TEXT, ASTEROID_INFRA_KEY,
+  ASTEROID_DENSITY_PRESETS, ASTEROID_DENSITY_NOTES,
+} from "../../i18n/catalogs/asteroidPanelUi";
 import { openUtilityFrom } from "./UtilityPanel";
 import { formatDistance, formatPeople, formatYield } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
 export default function AsteroidPanel() {
   const map = useMap();
+  const tx = useCatalog(ASTEROID_PANEL_TEXT, "asteroidPanel");
+  const language = useLanguage();
+
+  // 数字随语言走 Intl（中文保留千分位习惯，en/ja 用各自 locale）
+  const nInt = (v: number): string => v.toLocaleString(language === "zh-CN" ? "zh-CN" : language);
+  const nDec1 = (v: number): string =>
+    v.toLocaleString(language === "zh-CN" ? "zh-CN" : language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
   const {
     groundZero, setGroundZero, pickMode, setPickMode,
     params, setParams, result, setResult, loading, setLoading, error, setError,
@@ -37,8 +56,18 @@ export default function AsteroidPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** 密度预设译名/说明：已知 id → 三语；未知原样保留（是数据不是界面文案）。 */
+  const densityName = (id: string, fallbackZh: string): string =>
+    ASTEROID_DENSITY_PRESETS[id] ? (ASTEROID_DENSITY_PRESETS[id][language] || fallbackZh) : fallbackZh;
+  const densityNote = (zhNote: string): string =>
+    ASTEROID_DENSITY_NOTES[zhNote] ? (ASTEROID_DENSITY_NOTES[zhNote][language] || zhNote) : zhNote;
+
+  /** 直径随语言：中文 m/km 一致，en/ja 同用公制（数值走 Intl）。 */
+  const fmtDiameter = (v: number): string =>
+    v >= 1000 ? `${nDec1(v / 1000)} km` : `${nInt(v)} m`;
+
   const useMapCenter = () => {
-    if (!map) { setError("地图尚未就绪"); return; }
+    if (!map) { setError(tx("errorMapNotReady")); return; }
     const c = map.getCenter();
     setGroundZero({ lat: c.lat, lon: c.lng });
   };
@@ -53,7 +82,7 @@ export default function AsteroidPanel() {
   };
 
   const run = async () => {
-    if (!groundZero) { setError("请先选取撞击点位置"); return; }
+    if (!groundZero) { setError(tx("errorNoGroundZero")); return; }
     setLoading(true); setError("");
     try {
       const { data } = await apiClient.get("/simulation/asteroid/simulate", {
@@ -69,7 +98,7 @@ export default function AsteroidPanel() {
       setResult(data);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status === 400 ? "参数不合法：请检查天体参数。" : "推演服务暂不可达，请稍后重试。");
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 
@@ -86,59 +115,59 @@ export default function AsteroidPanel() {
   return (
     <div>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Crosshair size={12} strokeWidth={1.8} />撞击点位置
+        <Crosshair size={12} strokeWidth={1.8} />{tx("impactPoint")}
       </div>
       <div style={{ display: "flex", gap: 1, marginBottom: 6 }}>
         <button onClick={() => setPickMode(!pickMode)} style={segBtn(pickMode)}>
-          {pickMode ? "点击地图选取…" : "在地图上取点"}
+          {pickMode ? tx("pickingOnMap") : tx("pickOnMap")}
         </button>
-        <button onClick={useMapCenter} style={segBtn(false)}>用当前地图中心</button>
+        <button onClick={useMapCenter} style={segBtn(false)}>{tx("useMapCenter")}</button>
       </div>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "6px 10px", marginBottom: 4 }}>
         {groundZero ? (
-          <Row label="坐标" value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
+          <Row label={tx("labelCoordinates")} value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
         ) : (
           <div style={{ fontSize: 10.5, color: "var(--text-3)", lineHeight: 1.7 }}>
-            尚未选取撞击点。历史撞击/空爆事件只提供物理参数量级，落点由你指定。
+            {tx("emptyGroundZero")}
           </div>
         )}
       </div>
 
       {catalog.length > 0 && (
         <>
-          <div className="section-label" style={{ marginTop: 14 }}>历史事件参考</div>
+          <div className="section-label" style={{ marginTop: 14 }}>{tx("catalogSection")}</div>
           <select value="" onChange={(e) => applyCatalog(e.target.value)}
             style={{ width: "100%", marginTop: 6, padding: "5px 6px", fontSize: 11, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)" }}>
-            <option value="">选择历史撞击/空爆事件…</option>
+            <option value="">{tx("selectCatalogItem")}</option>
             {catalog.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}（Ø{c.diameter_m >= 1000 ? `${c.diameter_m / 1000} km` : `${c.diameter_m} m`}）</option>
+              <option key={c.id} value={c.id}>{tx("catalogOption", { name: c.name, size: fmtDiameter(c.diameter_m) })}</option>
             ))}
           </select>
         </>
       )}
 
       <div className="section-label" style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 5 }}>
-        <Orbit size={12} strokeWidth={1.8} />天体参数
+        <Orbit size={12} strokeWidth={1.8} />{tx("bodyParams")}
       </div>
       <div style={{ display: "flex", gap: 1, marginTop: 6 }}>
         {DENSITY_PRESETS.map((p) => (
-          <button key={p.id} title={p.note}
+          <button key={p.id} title={densityNote(p.note)}
             onClick={() => setParams({ densityKgM3: p.density_kg_m3 })}
             style={segBtn(Math.abs(params.densityKgM3 - p.density_kg_m3) < 1)}>
-            {p.name}
+            {densityName(p.id, p.name)}
           </button>
         ))}
       </div>
 
       {([
-        ["直径", "diameterM", 1, 2000, 1, (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} km` : `${v} m`)],
-        ["进入速度", "velocityKmS", 11, 72, 0.5, (v: number) => `${v} km/s`],
-        ["进入角（90=垂直）", "angleDeg", 15, 90, 1, (v: number) => `${v}°`],
-        ["来向方位角（0=正北飞来）", "approachAzimuthDeg", 0, 359, 1, (v: number) => `${v}°`],
-      ] as const).map(([label, key, min, max, step, fmt]) => (
+        ["diameterLabel", "diameterM", 1, 2000, 1, fmtDiameter],
+        ["entryVelocity", "velocityKmS", 11, 72, 0.5, (v: number) => `${nDec1(v)} km/s`],
+        ["entryAngle", "angleDeg", 15, 90, 1, (v: number) => `${nInt(v)}°`],
+        ["approachAzimuth", "approachAzimuthDeg", 0, 359, 1, (v: number) => `${nInt(v)}°`],
+      ] as const).map(([labelKey, key, min, max, step, fmt]) => (
         <div key={key}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-            <span>{label}</span>
+            <span>{tx(labelKey)}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{fmt(params[key] as number)}</span>
           </div>
           <input type="range" min={min} max={max} step={step} value={params[key] as number}
@@ -148,7 +177,7 @@ export default function AsteroidPanel() {
       ))}
       <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "var(--text-2)", marginTop: 8, cursor: "pointer" }}>
         <input type="checkbox" checked={params.oceanImpact} onChange={(e) => setParams({ oceanImpact: e.target.checked })} />
-        海洋撞击（计算撞击海啸环；是否海洋由你判断，后端不做海岸线检测）
+        {tx("oceanImpactLabel")}
       </label>
 
       <button onClick={run} disabled={loading || !groundZero}
@@ -158,64 +187,65 @@ export default function AsteroidPanel() {
           color: groundZero ? "var(--accent-hi)" : "var(--text-3)",
           cursor: groundZero && !loading ? "pointer" : "not-allowed",
         }}>
-        {loading ? "正在推演…" : "运行推演"}
+        {loading ? tx("running") : tx("runSimulation")}
       </button>
       {error && <Note text={error} />}
 
       {result && meta && sum && (
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+            <ArrowRight size={13} strokeWidth={1.8} />{tx("openEvacuation")}
           </button>
           <button onClick={() => openUtilityFrom("asteroid", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
+            <PlugZap size={13} strokeWidth={1.8} />{tx("openUtility")}
           </button>
           <ExportButton onClick={() => exportSimulationResult(
-            result, "小行星撞击推演", meta.impact_point.lat, meta.impact_point.lon)} />
+            result, tx("exportName"), meta.impact_point.lat, meta.impact_point.lon)} />
 
-          <Card title="总体评估">
-            <Row label="当量" value={formatYield(sum.yield_kt)} />
-            <Row label="质量" value={sum.mass_kg >= 1e9 ? `${(sum.mass_kg / 1e9).toFixed(2)} ×10⁹ kg` : `${(sum.mass_kg / 1e6).toFixed(2)} ×10⁶ kg`} />
-            <Row label="爆型" value={sum.burst === "air"
-              ? `空爆（高度约 ${formatDistance((sum.burst_height_m ?? 0) / 1000)}）`
-              : "触地撞击（成坑）"} />
-            <Row label="撞击地震震级" value={`Mw ${sum.seismic_mw}`} />
-            <Row label="尘柱顶高（估算）" value={`${formatDistance(sum.cloud.cloud_top_m / 1000)} · 云底 ${formatDistance(sum.cloud.cloud_base_m / 1000)}`}
+          <Card title={tx("overallAssessment")}>
+            <Row label={tx("yieldLabel")} value={formatYield(sum.yield_kt)} />
+            <Row label={tx("mass")} value={sum.mass_kg >= 1e9 ? `${nDec1(sum.mass_kg / 1e9).replace(/\.0$/, "")} ×10⁹ kg` : `${nDec1(sum.mass_kg / 1e6).replace(/\.0$/, "")} ×10⁶ kg`} />
+            <Row label={tx("burstType")} value={sum.burst === "air"
+              ? tx("airBurst", { height: formatDistance((sum.burst_height_m ?? 0) / 1000) })
+              : tx("surfaceImpact")} />
+            <Row label={tx("impactSeismic")} value={`Mw ${sum.seismic_mw}`} />
+            <Row label={tx("dustColumnTop")} value={`${formatDistance(sum.cloud.cloud_top_m / 1000)} · ${tx("cloudBaseTail", { base: formatDistance(sum.cloud.cloud_base_m / 1000) })}`}
               dim={sum.cloud.estimated} />
             {sum.crater && (
-              <Row label="终坑直径 / 深度" value={`${formatDistance(sum.crater.diameter_km)} / ${Math.round(sum.crater.depth_m)} m`} />
+              <Row label={tx("finalCrater")} value={`${formatDistance(sum.crater.diameter_km)} / ${nInt(sum.crater.depth_m)} m`} />
             )}
           </Card>
 
-          <Card title="人员伤亡估算">
-            <Row label="暴露人口" value={formatPeople(sum.casualties.exposed_population)} />
-            <Row label="死亡（量级）" value={formatPeople(sum.casualties.fatalities)} />
-            <Row label="受伤（量级）" value={formatPeople(sum.casualties.injuries)} />
-            <Note tone="info" text="按冲击波环带与聚落人口圆盘交叠分摊（OTA 伤亡率表），热辐射/海啸伤亡未叠加计入。" />
+          <Card title={tx("casualtiesCard")}>
+            <Row label={tx("exposedPopulation")} value={formatPeople(sum.casualties.exposed_population)} />
+            <Row label={tx("fatalities")} value={formatPeople(sum.casualties.fatalities)} />
+            <Row label={tx("injuries")} value={formatPeople(sum.casualties.injuries)} />
+            <Note tone="info" text={tx("casualtiesNote")} />
           </Card>
 
-          <Card title="基础设施毁伤">
+          <Card title={tx("infrastructureCard")}>
             {Object.entries(sum.infrastructure_outage).map(([key, v]) => (
-              <ListRow key={key} left={{ power: "电力", water: "供水", telecom: "通信" }[key] ?? key}
+              <ListRow key={key}
+                left={ASTEROID_INFRA_KEY[key] ? tx(ASTEROID_INFRA_KEY[key]) : key}
                 right={v.status}
-                sub={v.total_count > 0 ? ` · 严重毁损 ${v.destroyed_count}/${v.total_count}` : ""} />
+                sub={v.total_count > 0 ? tx("severeDestroyed", { d: nInt(v.destroyed_count), t: nInt(v.total_count) }) : ""} />
             ))}
           </Card>
 
-          <Card title="尘羽与航空影响">
+          <Card title={tx("dustAviationCard")}>
             {sum.dust_plume.enabled ? (
               <>
-                <Row label="尘羽下风向" value={`${Math.round(sum.dust_plume.downwind_bearing_deg ?? 0)}° · 风速 ${sum.dust_plume.wind_speed_kmh ?? "—"} km/h`} />
+                <Row label={tx("plumeDownwind")} value={`${nInt(sum.dust_plume.downwind_bearing_deg ?? 0)}° · ${tx("windSpeed", { v: nInt(sum.dust_plume.wind_speed_kmh ?? 0) })}`} />
                 {sum.dust_plume.contours.map((c) => (
                   <ListRow key={c.concentration_mg_m3}
                     left={`≥${c.concentration_mg_m3} mg/m³`}
-                    right={`顺风 ${formatDistance(c.length_km)}`}
-                    sub={` · 宽 ${formatDistance(c.width_km / 2)}`} />
+                    right={tx("downwindLength", { d: formatDistance(c.length_km) })}
+                    sub={tx("widthHalf", { w: formatDistance(c.width_km / 2) })} />
                 ))}
-                <Note tone="info" text="浓度分级借火山灰航空阈值（4/2/0.2 mg/m³）：高浓度禁飞、中等空域关闭、低浓度进近受限。羽流几何为量级示意，非 VAAC 灰云预报。" />
+                <Note tone="info" text={tx("aviationThresholdNote")} />
               </>
             ) : (
-              <Note tone="info" text="本次撞击未形成显著的区域性航空尘羽（空爆小当量或当量不足 100 kt）。" />
+              <Note tone="info" text={tx("noAviationPlume")} />
             )}
             <div style={{ marginTop: 6 }} />
             {sum.aviation.airports_total > 0 ? (
@@ -224,30 +254,30 @@ export default function AsteroidPanel() {
                   right={a.status} />
               ))
             ) : (
-              <Row label="范围内机场" value="未检索到（或机场信源不可用）" dim />
+              <Row label={tx("airportsInRange")} value={tx("airportsNotFound")} dim />
             )}
             {sum.aviation.aircraft_total > 0 && (
               <>
-                <Row label="范围内在空航空器（ADS-B 快照）" value={`${sum.aviation.aircraft_total} 架`} />
+                <Row label={tx("aircraftInRange")} value={tx("countAircraft", { n: nInt(sum.aviation.aircraft_total) })} />
                 {Object.entries(sum.aviation.aircraft_status_counts).map(([status, n]) => (
-                  <ListRow key={status} left={status} right={`${n} 架`} />
+                  <ListRow key={status} left={status} right={tx("countAircraft", { n: nInt(n) })} />
                 ))}
                 {sum.aviation.aircraft.filter((a) => a.status !== "正常").slice(0, 10).map((a) => (
                   <ListRow key={a.icao24}
                     left={a.callsign || a.icao24}
-                    sub={a.altitude_m != null ? ` · ${(a.altitude_m / 1000).toFixed(1)} km` : ""}
+                    sub={a.altitude_m != null ? ` · ${nDec1(a.altitude_m / 1000)} km` : ""}
                     right={a.status.length > 14 ? a.status.slice(0, 14) + "…" : a.status} />
                 ))}
               </>
             )}
           </Card>
 
-          <Card title="船舶毁伤（AIS 快照）">
+          <Card title={tx("marineCard")}>
             {sum.marine.ships_total > 0 ? (
               <>
-                <Row label={`评估范围 ${Math.round(sum.marine.radius_km)} km 内船舶`} value={`${sum.marine.ships_total} 艘`} />
+                <Row label={tx("shipsInRadius", { r: nInt(Math.round(sum.marine.radius_km)) })} value={tx("countShips", { n: nInt(sum.marine.ships_total) })} />
                 {Object.entries(sum.marine.ship_status_counts).map(([status, n]) => (
-                  <ListRow key={status} left={status} right={`${n} 艘`} />
+                  <ListRow key={status} left={status} right={tx("countShips", { n: nInt(n) })} />
                 ))}
                 {sum.marine.ships.filter((s) => s.status !== "正常").slice(0, 12).map((s) => (
                   <ListRow key={s.mmsi}
@@ -255,18 +285,18 @@ export default function AsteroidPanel() {
                     sub={s.type_name ? ` · ${s.type_name}` : ""}
                     right={s.status.length > 14 ? s.status.slice(0, 14) + "…" : s.status} />
                 ))}
-                <Note tone="info" text="船舶来自 AISStream 实时流（观测值非全量，近岸覆盖远好于远洋）；海啸波幅 0.5 m 起即构成威胁——浅水与港内还会进一步放大。状态为瞬间快照。" />
+                <Note tone="info" text={tx("marineNote")} />
               </>
             ) : (
-              <Note tone="info" text="评估范围内无 AIS 船舶（或 AIS 数据源不可用/未连接）。" />
+              <Note tone="info" text={tx("marineEmpty")} />
             )}
           </Card>
 
           {sum.affected_places.length > 0 && (
-            <Card title="受影响聚落">
+            <Card title={tx("placesCard")}>
               {sum.affected_places.slice(0, 20).map((p, i) => (
                 <ListRow key={`${p.name}-${i}`} left={p.name}
-                  sub={p.population_estimated ? " · 人口估算" : ""}
+                  sub={p.population_estimated ? tx("popEstimatedTag") : ""}
                   right={`${formatDistance(p.distance_km)} · ${formatPeople(p.population)}`} />
               ))}
             </Card>
@@ -294,9 +324,7 @@ export default function AsteroidPanel() {
         }}>
           <Orbit size={22} strokeWidth={1.6} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
-            动能换算 TNT 当量后套用核爆标度律（冲击波/热辐射），成坑按 Collins et al. (2005)
-            标度律；非铁质且直径小于 150 m 判定为高空空爆（通古斯/车里雅宾斯克型）。
-            兆吨级以上为超出适用范围的外推，仅量级示意。
+            {tx("idleDisclaimer")}
           </span>
         </div>
       )}

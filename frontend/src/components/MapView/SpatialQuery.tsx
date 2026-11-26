@@ -6,12 +6,20 @@
  * 缩放、平移、图层开关都会改变统计结果，因此 UI 上必须明确标注该口径与统计时的 zoom。
  *
  * 结果面板位于屏幕下方中部（左右侧栏之间）。
+ *
+ * 多语言：文案走 SPATIAL_QUERY_TEXT 三语目录（useCatalog 渲染期取词，模块顶层
+ * 绝不调用）；图层标签按 layerId 用 SPATIAL_QUERY_SOURCE_TEXT 映射，查不到
+ * 回退后端/图层原始字符串；数字与单位随语言（Intl）。
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
+import { useLanguage } from "../../i18n";
+import { formatNumber } from "../../i18n/format";
+import { useCatalog } from "../../i18n/catalog";
+import { SPATIAL_QUERY_TEXT, SPATIAL_QUERY_SOURCE_TEXT } from "../../i18n/catalogs/spatialQueryUi";
 import { styleReady } from "../../utils/styleReady";
 import {
   analyzeRegionPoints,
@@ -28,6 +36,7 @@ const HEAT_LYR = "ggip-query-heat-layer";
 
 // 可统计的当前已渲染图层：[layerId, 标签, 去重键]。
 // 同一业务实体由点/面双重渲染时按业务键跨图层去重，避免区域统计重复计数。
+// 中文标签仅作回退：界面显示走 SPATIAL_QUERY_SOURCE_TEXT 的 id→译名映射。
 const COUNT_LAYERS: [string, string, string, string?][] = [
   ["ggip-aircraft-layer", "民航航班", "icao24", "callsign"],
   ["ggip-mil-ac-layer", "军用航空器", "hex", "callsign"],
@@ -59,7 +68,12 @@ const HEAT_LAYERS = ["ggip-aircraft-layer", "ggip-mil-ac-layer", "ggip-ships-lay
 const NEARBY_THRESHOLD_KM = 25;
 const NEARBY_PAIR_LIMIT = 12;
 
-const SOURCE_LABEL: Record<string, string> = Object.fromEntries(COUNT_LAYERS.map(([, label]) => [label, label]));
+/** 图层 id → 当前语言标签；查不到目录时回退 COUNT_LAYERS 里的中文字符串。 */
+function sourceLabel(lang: ReturnType<typeof useLanguage>, layerId: string, zhLabel: string): string {
+  const row = SPATIAL_QUERY_SOURCE_TEXT[layerId];
+  if (!row) return zhLabel;
+  return row[lang] || row["zh-CN"];
+}
 
 const toRad = (x: number) => (x * Math.PI) / 180;
 function haversine(a: number[], b: number[]): number {
@@ -67,9 +81,6 @@ function haversine(a: number[], b: number[]): number {
   const dLat = toRad(b[1] - a[1]), dLng = toRad(b[0] - a[0]);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
-}
-function fmtArea(m2: number): string {
-  return m2 < 1e6 ? `${m2.toFixed(0)} m²` : `${(m2 / 1e6).toFixed(0)} km²`;
 }
 // 球面多边形面积（环路）
 function ringArea(pts: number[][]): number {
@@ -97,7 +108,7 @@ type Shape =
   | { type: "polygon"; pts: number[][] };
 
 interface Result {
-  counts: [string, number][]; total: number; area: number; heat: number;
+  counts: [string, string, number][]; total: number; area: number; heat: number;
   ac: { n: number; avgAlt: number; maxAlt: number; avgSpd: number } | null;
   shipBy: [string, number][];
   density: number;
@@ -116,6 +127,8 @@ export default function SpatialQuery() {
   const setQueryMode = useMapStore((s) => s.setQueryMode);
   const modeRef = useRef(queryMode); modeRef.current = queryMode;
   const pointQueryRequest = useMapStore((s) => s.pointQueryRequest);
+  const language = useLanguage();
+  const tx = useCatalog(SPATIAL_QUERY_TEXT, "spatialQuery");
 
   const [, setShape] = useState<Shape | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -215,7 +228,7 @@ export default function SpatialQuery() {
       const lid = f.layer.id;
       const def = COUNT_LAYERS.find(([id]) => id === lid); if (!def) continue;
       const [,, keyField, labelField] = def;
-      const normalized = spatialPointsFromFeature(f as GeoJSON.Feature, def[1], keyField, labelField);
+      const normalized = spatialPointsFromFeature(f as GeoJSON.Feature, lid, keyField, labelField);
       for (const point of normalized) {
         const coord = [point.lon, point.lat];
         if (!containsCoord(coord)) continue;
@@ -231,15 +244,15 @@ export default function SpatialQuery() {
           if (Number.isFinite(alt)) { altSum += alt; altN++; altMax = Math.max(altMax, alt); }
           if (Number.isFinite(vel)) { spdSum += vel * 3.6; spdN++; }
         } else if (lid === "ggip-ships-layer" || lid === "ggip-ships-layer-stopped") {
-          const type = String(p?.type_name || "未知"); shipByMap[type] = (shipByMap[type] || 0) + 1;
+          const type = String(p?.type_name || ""); shipByMap[type] = (shipByMap[type] || 0) + 1;
         }
       }
     }
 
-    const counts: [string, number][] = layersPresent
-      .map(([id, label]) => [label, seen[id]?.size ?? 0] as [string, number])
-      .filter(([, n]) => n > 0);
-    const total = counts.reduce((s2, [, n]) => s2 + n, 0);
+    const counts: [string, string, number][] = layersPresent
+      .map(([id, label]) => [id, label, seen[id]?.size ?? 0] as [string, string, number])
+      .filter(([, , n]) => n > 0);
+    const total = counts.reduce((s2, [, , n]) => s2 + n, 0);
     const ac = altN > 0 ? { n: altN, avgAlt: altSum / altN, maxAlt: altMax, avgSpd: spdN > 0 ? spdSum / spdN : 0 } : null;
     const shipBy = Object.entries(shipByMap).sort(([, a], [, b]) => b - a) as [string, number][];
     const density = area > 0 ? (total * 1e10) / area : 0;
@@ -307,7 +320,7 @@ export default function SpatialQuery() {
           if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 1e-6) pts.pop();
         }
         if (pts.length >= 3) runQuery({ type: "polygon", pts: [...pts] });
-        else setHint("至少需要 3 个顶点");
+        else setHint("hintTooFewVertices");
         pts.length = 0;
       };
       map.on("click", onClick); map.on("mousemove", onMoveP); map.on("dblclick", onDbl);
@@ -334,7 +347,7 @@ export default function SpatialQuery() {
       const s0 = start; start = null;
       const cur = [e.lngLat.lng, e.lngLat.lat];
       const d = Math.hypot(map.project(s0 as [number, number]).x - e.point.x, map.project(s0 as [number, number]).y - e.point.y);
-      if (d < 6) { setHint("拖动幅度太小,请重新按住并拖出选区"); return; }
+      if (d < 6) { setHint("hintTooSmallDrag"); return; }
       runQuery(mk(s0, cur));
     };
 
@@ -347,12 +360,17 @@ export default function SpatialQuery() {
     };
   }, [map, queryMode, drawShape, runQuery]);
 
-  // 切换/退出模式时更新提示
+  // 切换/退出模式时更新提示（存 catalog id，渲染期翻译）
   useEffect(() => {
-    setHint(queryMode === "rect" ? "在地图上按住并拖动框出矩形区域" : queryMode === "radius" ? "在地图上按住圆心并拖出半径" : queryMode === "polygon" ? "单击添加顶点，双击完成（≥3）" : "");
+    setHint(queryMode === "rect" ? "hintRect" : queryMode === "radius" ? "hintRadius" : queryMode === "polygon" ? "hintPolygon" : "");
   }, [queryMode]);
 
   if (queryMode === "off" && !result) return null;
+
+  const fmtArea = (m2: number): string =>
+    m2 < 1e6 ? `${formatNumber(m2, language)} m²` : `${formatNumber(m2 / 1e6, language)} km²`;
+  const fmtLength = (m: number): string =>
+    m >= 1000 ? `${formatNumber(m / 1000, language)} km` : `${formatNumber(m, language)} m`;
 
   return (
     <div style={{
@@ -363,85 +381,85 @@ export default function SpatialQuery() {
     }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderBottom: "1px solid var(--border)" }}>
         <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-hi)" }}>
-          可见要素统计 {queryMode === "rect" ? "· 矩形" : queryMode === "radius" ? "· 半径" : queryMode === "polygon" ? "· 多边形" : ""}
+          {tx("title")} {queryMode === "rect" ? tx("modeRect") : queryMode === "radius" ? tx("modeRadius") : queryMode === "polygon" ? tx("modePolygon") : ""}
         </span>
         <div style={{ display: "flex", gap: 8 }}>
-          {result && <span onClick={clearAll} style={{ fontSize: 10, color: "var(--text-dim)", cursor: "pointer" }}>清除</span>}
+          {result && <span onClick={clearAll} style={{ fontSize: 10, color: "var(--text-dim)", cursor: "pointer" }}>{tx("clear")}</span>}
           <span onClick={() => { setQueryMode("off"); }} style={{ fontSize: 12, color: "var(--text-dim)", cursor: "pointer", lineHeight: 1 }}>×</span>
         </div>
       </div>
 
       <div style={{ padding: "8px 10px" }}>
-        {!result && <div style={{ fontSize: 11, color: "var(--text-2)" }}>{hint}</div>}
+        {!result && <div style={{ fontSize: 11, color: "var(--text-2)" }}>{hint ? tx(hint) : ""}</div>}
         {result && (
           <>
             <div style={{ display: "flex", gap: 12, marginBottom: 6, fontSize: 11, flexWrap: "wrap" }}>
-              <span style={{ color: "var(--text-dim)" }}>合计 <b style={{ color: "var(--live)", fontFamily: "var(--font-mono)" }}>{result.total}</b></span>
-              <span style={{ color: "var(--text-dim)" }}>面积 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtArea(result.area)}</b></span>
-              <span style={{ color: "var(--text-dim)" }}>密度 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{result.density.toFixed(1)}</b>/万km²</span>
-              <span style={{ color: "var(--text-dim)" }}>周长 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{result.perimeter >= 1000 ? `${(result.perimeter / 1000).toFixed(1)}km` : `${result.perimeter.toFixed(0)}m`}</b></span>
+              <span style={{ color: "var(--text-dim)" }}>{tx("total")} <b style={{ color: "var(--live)", fontFamily: "var(--font-mono)" }}>{formatNumber(result.total, language)}</b></span>
+              <span style={{ color: "var(--text-dim)" }}>{tx("area")} <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtArea(result.area)}</b></span>
+              <span style={{ color: "var(--text-dim)" }}>{tx("density")} <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{result.density.toFixed(1)}</b>{tx("perTenThousandKm2")}</span>
+              <span style={{ color: "var(--text-dim)" }}>{tx("perimeter")} <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtLength(result.perimeter)}</b></span>
               {/* 统计口径依赖缩放级别，必须与数字一同展示 */}
-              <span style={{ color: "var(--text-dim)" }}>统计缩放 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{result.zoom.toFixed(1)}</b></span>
+              <span style={{ color: "var(--text-dim)" }}>{tx("statZoom")} <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{result.zoom.toFixed(1)}</b></span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1px 14px" }}>
-              {result.counts.map(([label, n]) => (
-                <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: 10, padding: "1px 0" }}>
-                  <span style={{ color: "var(--text-2)" }}>{label}</span>
-                  <span style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>{n}</span>
+              {result.counts.map(([layerId, zhLabel, n]) => (
+                <div key={layerId} style={{ display: "flex", justifyContent: "space-between", fontSize: 10, padding: "1px 0" }}>
+                  <span style={{ color: "var(--text-2)" }}>{sourceLabel(language, layerId, zhLabel)}</span>
+                  <span style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>{formatNumber(n, language)}</span>
                 </div>
               ))}
-              {result.counts.length === 0 && <span style={{ fontSize: 10, color: "var(--text-3)" }}>区内无可统计实体(请先开启相关图层)</span>}
+              {result.counts.length === 0 && <span style={{ fontSize: 10, color: "var(--text-3)" }}>{tx("noCountableEntities")}</span>}
             </div>
 
             {result.ac && (
               <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 10, color: "var(--text-2)" }}>
-                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>航班</span>
-                &nbsp; 平均高度 <b style={{ fontFamily: "var(--font-mono)" }}>{Math.round(result.ac.avgAlt).toLocaleString()}m</b>
-                &nbsp; 最高 <b style={{ fontFamily: "var(--font-mono)" }}>{Math.round(result.ac.maxAlt).toLocaleString()}m</b>
-                &nbsp; 平均地速 <b style={{ fontFamily: "var(--font-mono)" }}>{Math.round(result.ac.avgSpd)}km/h</b>
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>{tx("flights")}</span>
+                &nbsp; {tx("avgAltitude")} <b style={{ fontFamily: "var(--font-mono)" }}>{formatNumber(Math.round(result.ac.avgAlt), language)}m</b>
+                &nbsp; {tx("maxLabel")} <b style={{ fontFamily: "var(--font-mono)" }}>{formatNumber(Math.round(result.ac.maxAlt), language)}m</b>
+                &nbsp; {tx("avgGroundSpeed")} <b style={{ fontFamily: "var(--font-mono)" }}>{formatNumber(Math.round(result.ac.avgSpd), language)}km/h</b>
               </div>
             )}
             {result.shipBy.length > 0 && (
               <div style={{ marginTop: 4, fontSize: 10, color: "var(--text-2)" }}>
-                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>船舶构成</span>
-                &nbsp; {result.shipBy.map(([t, n]) => `${t} ${n}`).join(" · ")}
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>{tx("shipComposition")}</span>
+                &nbsp; {result.shipBy.map(([t, n]) => `${t || tx("emptyTypeName")} ${formatNumber(n, language)}`).join(" · ")}
               </div>
             )}
             {result.region.total > 0 && (
               <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>
-                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>区域画像</span>
-                <span> · 类型 {result.region.sourceCount} · 有效多样性 {result.region.diversity.toFixed(1)}</span>
-                {result.region.dominant && <span> · 主导 {SOURCE_LABEL[result.region.dominant.source]} {Math.round(result.region.dominant.share * 100)}%</span>}
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>{tx("regionProfile")}</span>
+                <span> · {tx("typeCount")} {formatNumber(result.region.sourceCount, language)} · {tx("effectiveDiversity")} {result.region.diversity.toFixed(1)}</span>
+                {result.region.dominant && <span> · {tx("dominant")} {sourceLabel(language, result.region.dominant.source, result.region.dominant.source)} {Math.round(result.region.dominant.share * 100)}%</span>}
                 <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
-                  重心离散：平均 {result.region.meanDistanceKm.toFixed(1)}km · 最远 {result.region.maxDistanceKm.toFixed(1)}km
+                  {tx("centroidSpread")}：{tx("meanDistance")} {result.region.meanDistanceKm.toFixed(1)}km · {tx("farthest")} {result.region.maxDistanceKm.toFixed(1)}km
                 </div>
                 <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
-                  象限（以选区中心）：西北 {result.region.quadrants.nw} · 东北 {result.region.quadrants.ne} · 西南 {result.region.quadrants.sw} · 东南 {result.region.quadrants.se}
+                  {tx("quadrantsTitle")}：{tx("quadrantNW")} {formatNumber(result.region.quadrants.nw, language)} · {tx("quadrantNE")} {formatNumber(result.region.quadrants.ne, language)} · {tx("quadrantSW")} {formatNumber(result.region.quadrants.sw, language)} · {tx("quadrantSE")} {formatNumber(result.region.quadrants.se, language)}
                 </div>
               </div>
             )}
 
             {result.links.totalWithinThreshold > 0 && (
               <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>
-                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>跨源邻近</span>
-                <span> · {NEARBY_THRESHOLD_KM}km 内 {result.links.totalWithinThreshold} 对</span>
+                <span style={{ color: "var(--accent-hi)", fontWeight: 700 }}>{tx("crossSourceProximity")}</span>
+                <span> · {tx("pairsWithinKm", { km: String(NEARBY_THRESHOLD_KM), n: formatNumber(result.links.totalWithinThreshold, language) })}</span>
                 <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
-                  {result.links.sourcePairCounts.slice(0, 3).map(([pair, count]) => `${pair} ${count}`).join(" · ")}
+                  {result.links.sourcePairCounts.slice(0, 3).map(([pair, count]) => `${pair} ${formatNumber(count, language)}`).join(" · ")}
                 </div>
                 <div style={{ marginTop: 2, color: "var(--text-dim)" }}>
-                  最近：{result.links.pairs.slice(0, 3).map((pair) => `${SOURCE_LABEL[pair.sourceA]}↔${SOURCE_LABEL[pair.sourceB]} ${pair.distanceKm.toFixed(1)}km`).join(" · ")}
-                  {result.links.totalWithinThreshold > result.links.pairs.length && `（仅列出最近 ${result.links.pairs.length} 对）`}
+                  {tx("closest")}：{result.links.pairs.slice(0, 3).map((pair) => `${sourceLabel(language, pair.sourceA, pair.sourceA)}↔${sourceLabel(language, pair.sourceB, pair.sourceB)} ${pair.distanceKm.toFixed(1)}km`).join(" · ")}
+                  {result.links.totalWithinThreshold > result.links.pairs.length && tx("onlyClosestPairs", { n: formatNumber(result.links.pairs.length, language) })}
                 </div>
-                <div style={{ marginTop: 2, fontSize: 9, color: "var(--text-faint)" }}>邻近仅表示空间距离关系，不代表事件因果、归因或风险结论。</div>
+                <div style={{ marginTop: 2, fontSize: 9, color: "var(--text-faint)" }}>{tx("proximityDisclaimer")}</div>
               </div>
             )}
 
-            {result.heat > 0 && <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>密度热力基于 {result.heat} 个航空/船舶目标</div>}
+            {result.heat > 0 && <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6 }}>{tx("heatBasis", { n: formatNumber(result.heat, language) })}</div>}
             {/* 固定口径说明：避免把「渲染要素统计」误读为「完整数据集空间分析」 */}
             <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--border-2)", fontSize: 9, lineHeight: 1.5, color: "var(--text-faint)" }}>
-              统计口径：仅计入当前缩放级别（Z{result.zoom.toFixed(1)}）下已加载并实际渲染的要素；<br />
-              放大、缩小或平移地图会改变统计结果；<br />
-              该结果不等于所选区域的完整数据集。
+              {tx("scopeLine1", { zoom: result.zoom.toFixed(1) })}<br />
+              {tx("scopeLine2")}<br />
+              {tx("scopeLine3")}
             </div>
           </>
         )}

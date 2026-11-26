@@ -112,6 +112,18 @@
 | 僵尸网络 C2 | Botnet C2 | ボットネット C2 | C2 不译 |
 | 制裁名单 | Sanctions list | 制裁リスト | |
 | 信源异常 | Source errors | ソース異常 | |
+| 标绘 / 战术标绘（面板） | Plot / Tactical plot (panel) | プロット / 戦術標定（パネル） | PlotPanel 三语化新增，ja 保留「戦術標定」 |
+| 要素 | Feature | フィーチャ | GeoJSON 惯例 |
+| 路径 | Path | 経路 | 标绘工具枚举 |
+| 选区 | Polygon | ポリゴン | 标绘工具枚举，意译为几何概念 |
+| 军标标签 | Symbol label | シンボルラベル | |
+| 敌我标识 | Affiliation | 敵味方識別 | 我方 Friend 友軍 / 敌方 Hostile 敵軍 / 中立 Neutral 中立 / 未知 Unknown 不明 |
+| 兵种 | Unit type | 兵種 | 步兵 Infantry 歩兵 / 装甲 Armor 装甲 / 炮兵 Artillery 砲兵 / 防空 Air defense 防空 / 侦察 Reconnaissance 偵察 / 陆航 Army aviation 陸上航空 / 工兵 Engineer 工兵 / 通信 Signal 通信 / 补给 Supply 補給 / 医疗 Medical 衛生 / 指挥所 Command post 指揮所 / 固定翼 Fixed-wing 固定翼 / 直升机 Helicopter ヘリコプター / 无人机 UAV UAV（無人機） / 水面舰艇 Surface vessel 水上艦 / 潜艇 Submarine 潜水艦 |
+| 规模（编制） | Echelon | 規模（編制） | 连 Company 中隊 / 营 Battalion 大隊 / 团 Regiment 連隊 / 旅 Brigade 旅団 / 师 Division 師団；不标 None 表記なし |
+| 箭头 / 虚线 | Arrow / Dashed | 矢印 / 破線 | 线样式开关 |
+| 填充（不透明度） | Fill (opacity) | 塗り（不透明度） | 选区样式 |
+| 撤销一点 | Undo point | 頂点を1つ戻す | |
+| 清除草稿 | Clear draft | 下書きを消去 | |
 
 ## 7. 遥感 / 生态 / 能源
 
@@ -398,3 +410,75 @@
 | 星际天体 | Interstellar object | 星間天体 | 双曲线轨道口径 |
 | 逃逸轨迹 | Escape trajectory | 脱出軌道 | |
 | 黄道面 / ICRF 赤道面 | Ecliptic plane / ICRF equatorial plane | 黄道面 / ICRF 赤道面 | |
+
+## 18. 小行星撞击与供水供电推演面板（asteroidPanelUi / utilityPanelUi 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 撞击点 / 落点 | Impact point | 衝突点 / 落下地点 | |
+| 近地天体（NEO） | Near-Earth object (NEO) | 地球接近天体（NEO） | 缩写三语一致 |
+| 冲击能量 / 动能 | Impact energy / Kinetic energy | 衝突エネルギー / 運動エネルギー | |
+| TNT 当量 | TNT equivalent (yield) | TNT 換算威力 | |
+| 陨石坑 / 终坑 | Crater / Final crater | クレーター / 最終クレーター | |
+| 空爆 | Airburst | 空中爆発 | |
+| 触地撞击 | Ground impact | 地表衝突 | |
+| 进入速度 | Entry velocity | 進入速度 | |
+| 进入角 | Entry angle | 進入角 | |
+| 来向方位角 | Approach azimuth | 進入方位角 | |
+| 冰质（彗星）/ 石质 / 铁质 | Icy (cometary) / Stony / Iron | 氷質（彗星）/ 石質 / 鉄質 | 密度预设枚举 |
+| 喷出物 | Ejecta | 噴出物 | |
+| 尘柱 / 尘羽 | Dust column / Dust plume | ダストコラム / ダストプルーム | |
+| 火山灰航空阈值 | Volcanic-ash aviation thresholds | 火山灰の航空しきい値 | VAAC 缩写保留 |
+| 撞击海啸 | Impact tsunami | 衝突津波 | |
+| 断电 / 停水 | Power outage / Water outage | 停電 / 断水 | 故障类型枚举 |
+| 整体停运假设 | Full-outage assumption | 全面停止仮定 | |
+| 损毁比例区间 | Damage-ratio interval | 損壊率区間 | |
+| 装机容量 | Installed capacity | 設備容量 | WRI 快照口径 |
+| 燃料构成 | Fuel mix | 燃料構成 | 燃料名保留为数据 |
+| 备用缓冲（备用发电机/水箱） | Backup buffer (backup generators / water tanks) | 予備バッファ（予備発電機/貯水槽） | |
+| 电力线 / 管线 / 电气化铁路 | Power line / Pipeline / Electrified rail | 送電線 / パイプライン / 電化鉄道 | |
+| 廊道 | Corridor | 回廊 | |
+| 牵引变电所供电臂 | Traction substation supply section | 変電所の饋電区間 | |
+| 通古斯 / 车里雅宾斯克型 | Tunguska / Chelyabinsk type | ツングースカ / チェリャビンスク型 | 事件名保留 |
+| Collins et al. (2005) 标度律 | Collins et al. (2005) scaling laws | Collins et al. (2005) のスケーリング則 | 文献名保留 |
+
+## 19. 空间查询面板（spatialQueryUi 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 可见要素统计 | Visible-feature statistics | 可視フィーチャ統計 | 基于已渲染要素的口径 |
+| 矩形框选 | Rectangle selection | 矩形選択 | |
+| 半径选 | Radius selection | 半径選択 | |
+| 多边形圈选 | Polygon selection | ポリゴン選択 | |
+| 统计缩放 | Stats at zoom | 統計ズーム | 统计时的 zoom 级别 |
+| 万km²（密度单位） | /10,000 km² | 万km² | 中文/日文沿用「万」，英文换算 |
+| 有效多样性 | Effective diversity | 実効多様性 | 逆 Simpson 指数 |
+| 重心离散 | Spread from centroid | 重心からのばらつき | |
+| 跨源邻近 | Cross-source proximity | ソース間近接 | |
+| 邻近仅表示空间距离关系 | Proximity only indicates spatial distance | 近接は空間的な距離関係を示すだけ | 诚实口径句 |
+| 船舶(航行) / 船舶(锚泊) | Vessels (underway) / (anchored) | 船舶（航行中）/（停泊中） | 图层枚举 id→译名 |
+| 民航航班 / 军用航空器 | Civil flights / Military aircraft | 民間航空機 / 軍用航空機 | |
+| 平均地速 | Avg ground speed | 平均対地速度 | 航空术语 |
+| 互联网中断 | Internet outages | インターネット遮断 | OONI 系枚举 |
+
+## 20. 陆路运输面板（transportPanelUi 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 陆路运输 | Land transport | 陸上交通 | 侧栏 tab「陆运」已有译名 Land |
+| 公路总里程 / 公路密度 | Total road length / Road density | 道路総延長 / 道路密度 | WDI 指标 |
+| 铺装公路占比 | Paved road share | 舗装道路比率 | |
+| 公路/铁路货运周转量 | Road/Rail freight (tonne-km) | 道路/鉄道貨物輸送量（トンキロ） | 周转量=tonne-km |
+| 铁路客运周转量 | Rail passenger transport (passenger-km) | 鉄道旅客輸送量（人キロ） | |
+| 航空载客量 / 航空货运周转量 | Air passengers / Air freight (tonne-km) | 航空旅客数 / 航空貨物輸送量（トンキロ） | |
+| 港口集装箱吞吐量 | Port container throughput (TEU) | 港コンテナ取扱量（TEU） | |
+| 缺失不补零 | Gaps are not zero-filled | 欠損はゼロ埋めしません | 诚实口径句，与第 14 期一致 |
+| 信源不可用 | Source unavailable | 情報源が利用できません | |
+| 覆盖以欧洲为主 | Coverage is mainly European | カバーは欧州が中心 | Eurostat 口径 |
+| 公共交通专题 | Public transit topic | 公共交通特集 | |
+| 铁路网叠加 | Railway network overlay | 鉄道網オーバーレイ | OpenRailwayMap 图层 |
+| 已返回线形 | Geometries returned | 取得形状数 | GTFS 线形 |
+| 已加载线路类型 | Loaded route types | 読み込み済みの路線タイプ | |
+| 轻轨/有轨电车 | Light rail / Tram | ライトレール／路面電車 | GTFS route_type 枚举 |
+| 单轨 | Monorail | モノレール | GTFS route_type 枚举 |
+| 大洲名（亚洲/欧洲/非洲等） | Asia / Europe / Africa … | アジア / ヨーロッパ / アフリカ … | 后端英文枚举 id→译名 |
