@@ -1,7 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { SERVICE_CONSUMERS } from "./serviceConsumers";
+import { localizedServiceConsumers, SERVICE_CONSUMERS, SERVICE_TOPOLOGY } from "./serviceConsumers";
+import { incompleteIds } from "../i18n/catalog";
+import { SERVICE_CONSUMER_TEXT } from "../i18n/catalogs/serviceConsumers";
+import { STATUS_SOURCE_NAMES } from "../i18n/catalogs/statusSources";
 
 describe("SERVICE_CONSUMERS", () => {
+  it("links every public source by its stable ID and supplies all three consumer labels", () => {
+    expect(Object.keys(SERVICE_TOPOLOGY).sort()).toEqual(
+      Object.keys(STATUS_SOURCE_NAMES).filter((id) => id !== "local-adsb" && id !== "local-ais").sort(),
+    );
+    expect(incompleteIds(SERVICE_CONSUMER_TEXT)).toEqual([]);
+    for (const [id, entry] of Object.entries(SERVICE_TOPOLOGY)) {
+      for (const language of ["en", "ja"] as const) {
+        const localized = localizedServiceConsumers({ id }, language);
+        expect(localized.map((consumer) => consumer.id), `${id}:${language}`).toEqual(entry.consumers.map((consumer) => consumer.id));
+      }
+    }
+  });
   it("every entry lists at least one downstream consumer", () => {
     for (const [name, consumers] of Object.entries(SERVICE_CONSUMERS)) {
       expect(consumers.length, `${name} should list at least one consumer`).toBeGreaterThan(0);

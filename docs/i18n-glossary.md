@@ -157,6 +157,8 @@
 
 ## 10. 维护约定
 
+科研设施日文目录保留 Deep Space Communications Complex 各站及 Qitai、Jiamusi、Kashi、Lenghu Saiteng 等站的英文名称。FAST、LOFAR、TESS、LAMOST 等沿用设施或项目缩写。
+
 1. 新增术语先在本表登记三语对照，再写进 `frontend/src/i18n/locales/*.ts`。
 2. 中文为基准：`zh-CN.ts` 是键的 truth source，英/日只写差异。
 3. 专有名词使用通行译名或机构自用名称。保留设施编号、数据集标识和产品缩写。
@@ -171,6 +173,8 @@
 | 种子岛宇宙中心 | Tanegashima Space Center | 種子島宇宙センター | [JAXA 设施介绍](https://www.jaxa.jp/about/centers/tnsc/index_j.html) |
 | 隼鸟 2 号 | Hayabusa2 | はやぶさ2 | [JAXA 发射记录](https://www.isas.jaxa.jp/missions/spacecraft/current/hayabusa2.html) |
 | 工具授权 | Tool permissions | ツールの権限 | 智能体授权矩阵 |
+| 昴星团望远镜 | Subaru Telescope | すばる望遠鏡 | [国立天文台](https://www.nao.ac.jp/research/telescope/subaru.html) |
+| 阿塔卡马大型毫米波／亚毫米波阵列 | ALMA | アルマ望遠鏡（ALMA） | [国立天文台](https://www.nao.ac.jp/research/telescope/alma.html) |
 | 地图聚焦 | Map focus | 地図フォーカス | 智能体地图推送 |
 | 建筑轮廓 | Building footprint | 建物の輪郭 | OSM 查询预设 |
 | 静海基地（阿波罗 11 号） | Tranquility Base · Apollo 11 | 静かの基地（アポロ11号） | [NASA 阿波罗着陆记录](https://nssdc.gsfc.nasa.gov/planetary/lunar/apolloland.html) |

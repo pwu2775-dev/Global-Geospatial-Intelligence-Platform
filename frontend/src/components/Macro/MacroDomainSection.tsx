@@ -8,6 +8,8 @@
  * 儿童死亡率）在卡片口径文案中标注"越低越好"，专题地图的渐变仍是低→高，读数时注意。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { MACRO_DOMAIN_SECTION_TEXT } from "../../i18n/catalogs/macroDomainSectionUi";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Biohazard, CircleDot, Cpu, MapPinned, Palette, RadioTower, WifiOff, X } from "lucide-react";
 import MacroSparkline from "./MacroSparkline";
@@ -54,6 +56,7 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
   /** 打开该指标的趋势页（工作台本地 trendIndicator state 由调用方持有）。 */
   onTrend: (indicatorId: string) => void;
 }) {
+  const tx = usePanelCatalog(MACRO_DOMAIN_SECTION_TEXT, "macroDomainSectionUi");
   const country = useMacroStore((s) => s.country);
   const setTrendIndicator = onTrend;
   const thematic = useThematicStore((s) => s[DOMAIN[domain]]);
@@ -98,12 +101,12 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
 
   return (
     <>
-      <div className="context"><div><h2>{DOMAIN_TITLE[domain]} · {country === "WLD" ? "全球" : "所选地区"}</h2>
+      <div className="context"><div><h2>{DOMAIN_TITLE[domain]} · {country === "WLD" ? tx("global") : tx("selectedRegion")}</h2>
         <p>{DOMAIN_NOTE[domain]}</p></div></div>
 
       {!domainIndicators.length && (
         <div className="macro-message" role="alert">
-          {error ? "指标目录暂不可用（目录请求失败），请刷新重试。" : "指标目录加载中…"}
+          {error ? tx("indexUnavailable") : tx("indexLoading")}
         </div>
       )}
 
@@ -118,9 +121,9 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setTrendIndicator(i.id); } }}>
               <div className="metric-label">{i.label}</div>
               <div className="metric-value">{formatMetric(m?.value, i.unit)}<small>{["%", "‰"].includes(m?.unit ?? i.unit) ? "" : m?.unit ?? i.unit}</small></div>
-              <div className="metric-bottom"><span>{m ? `${m.period ?? "无可用期"} · ${m.source}` : error ? "请求失败" : "加载中…"}</span>
+              <div className="metric-bottom"><span>{m ? `${m.period ?? "无可用期"} · ${m.source}` : error ? tx("requestFailed") : tx("loading")}</span>
                 <span className={m?.status === "failed" ? "change warn" : "change"}>
-                  {m?.status === "failed" ? "源不可用" : m?.status === "missing" ? "缺失" : "年度统计"}
+                  {m?.status === "failed" ? tx("sourceUnavailable") : m?.status === "missing" ? tx("missing") : "年度统计"}
                 </span></div>
               {(() => {
                 const sv = seriesMap[i.id];
@@ -130,9 +133,9 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
                 return <div style={{ margin: "4px 0 2px" }}><MacroSparkline values={sv} color="var(--accent-hi)" /></div>;
               })()}
               <button className="btn" style={{ marginTop: 6, width: "100%" }}
-                title={`在地图上按${i.label}给各国上色（专题地图，年份取其报告期）`}
+                title={tx("colorBy", { v1: String(i.label) })}
                 onClick={(e) => { e.stopPropagation(); paintMap(i.id, m?.period ?? null); }}>
-                <Palette size="1em" />{painted ? "已在地图上色" : "上色地图"}
+                <Palette size="1em" />{painted ? tx("alreadyColored") : "上色地图"}
               </button>
             </article>
           );
@@ -147,23 +150,23 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
           {thematicActive === DOMAIN[domain] ? (
             <>
               <span style={{ fontSize: 11 }}>
-                专题地图：{currentIndicator?.label ?? thematic.indicator} · {thematic.year}
+                {tx("message")}{currentIndicator?.label ?? thematic.indicator} · {thematic.year}
                 {currentMetric?.period ? `（该指标报告期 ${currentMetric.period}）` : ""}
               </span>
               <button className="btn" onClick={() => useThematicStore.setState({
                 mode: thematicMode === "fill" ? "circles" : "fill",
-              })}><CircleDot size="1em" />{thematicMode === "fill" ? "切圆点" : "切填色"}</button>
+              })}><CircleDot size="1em" />{thematicMode === "fill" ? "切圆点" : tx("messageFillColor")}</button>
               <button className="btn" onClick={() => useThematicStore.setState({ active: null })}>
-                <X size="1em" />清除上色</button>
+                <X size="1em" />{tx("messageClearColoring")}</button>
             </>
-          ) : <span style={{ fontSize: 11, color: "var(--muted)" }}>点击任意指标卡的「上色地图」，在国家边界上按该指标着色；点击国家选中，Shift＋点击加入对比。</span>}
+          ) : <span style={{ fontSize: 11, color: "var(--muted)" }}>{tx("messageClickOnTheColorMapButton")}</span>}
         </div>
         <div className="panel-footer" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           {EVENT_LAYERS[domain].length === 0 ? null : <span style={{ fontSize: 11, color: "var(--muted)" }}>事件图层（与指标并读）：</span>}
           {EVENT_LAYERS[domain].map(({ id, name, Icon }) => {
             const on = overlayActive.has(id);
             return (
-              <button key={id} className={`btn ${on ? "active" : ""}`} title={on ? "点击关闭该图层" : "点击开启该图层"}
+              <button key={id} className={`btn ${on ? "active" : ""}`} title={on ? tx("messageClickToCloseThisLayer") : tx("messageClickToOpenThisLayer")}
                 onClick={() => useMapStore.getState().toggleLayer(id)}>
                 <Icon size="1em" />{name}{on ? " · 已开" : ""}
               </button>

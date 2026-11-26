@@ -13,14 +13,15 @@
  *  · 维基按钮按条目存在性显示（部分设施无中/英文条目）。
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, MapPin } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
 import { LAUNCH_SITES, localizeLaunchSite } from "../../utils/launchSites";
 import { useI18n } from "../../i18n";
-import { RESEARCH_FACILITIES, type ResearchFacility } from "../../utils/researchSites";
+import { RESEARCH_FACILITIES, localizeResearchSite, type ResearchFacility } from "../../utils/researchSites";
+import { RESEARCH_SITE_KINDS } from "../../i18n/catalogs/researchSites";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
 import { fetchCurrentWeather } from "../../api/weather";
 import type { CurrentWeather } from "../../types";
@@ -65,6 +66,7 @@ function OrgLogo({ file, alt, title }: { file: string; alt: string; title: strin
 
 export default function ResearchSites() {
   const { language } = useI18n();
+  const sites = useMemo(() => RESEARCH_FACILITIES.map((site) => localizeResearchSite(site, language)), [language]);
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
   const requestSiteDetail = useSpaceUiStore((s) => s.requestSiteDetail);
@@ -75,7 +77,7 @@ export default function ResearchSites() {
   const [weatherErr, setWeatherErr] = useState(false);
   const [now, setNow] = useState(Date.now());
 
-  const fac = RESEARCH_FACILITIES.find((f) => f.id === activeId) ?? null;
+  const fac = sites.find((f) => f.id === activeId) ?? null;
   const detailRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -134,7 +136,7 @@ export default function ResearchSites() {
     return m && m !== "failed" ? (m.thumbnail || m.image || null) : null;
   };
 
-  const clock = fac && !fac.inOrbit && fac.timeZone ? cityClock(fac.timeZone, now) : null;
+  const clock = fac && !fac.inOrbit && fac.timeZone ? cityClock(fac.timeZone, now, language) : null;
 
   const renderGrid = (list: ResearchFacility[]) => (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
@@ -164,12 +166,12 @@ export default function ResearchSites() {
               padding: "8px 0 8px 9px",
             }}>
               <div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-1)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.name}</div>
-                <div style={{ fontSize: 9, color: "var(--text-2)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }}>{f.nameEn}</div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-1)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", overflowWrap: "anywhere" }}>{f.name}</div>
+                {f.name !== f.nameEn && <div style={{ fontSize: 9, color: "var(--text-2)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", overflowWrap: "anywhere", marginTop: 1 }}>{f.nameEn}</div>}
               </div>
               <div>
                 <div style={{ fontSize: 8.5, color: "var(--accent-hi)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", marginBottom: 3 }}>
-                  {f.inOrbit ? "在轨运行中" : f.kind}
+                  {RESEARCH_SITE_KINDS[f.kind][language]}
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                   <img src={`/media/macro/flag-${f.flag}.svg`} alt={f.country} title={f.country}
@@ -201,7 +203,7 @@ export default function ResearchSites() {
       </div>
 
       {/* ── 地面科研设施 ─────────────────────────────────────────────────── */}
-      {renderGrid(RESEARCH_FACILITIES.filter((f) => !f.inOrbit))}
+      {renderGrid(sites.filter((f) => !f.inOrbit))}
 
       {/* ── 在轨空间望远镜：无地面位置，不定位 ──────────────────────────── */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0 8px" }}>
@@ -209,7 +211,7 @@ export default function ResearchSites() {
         <span style={{ fontSize: 9.5, color: "var(--text-3)", flexShrink: 0 }}>在轨空间望远镜（无地面位置，不定位）</span>
         <div style={{ flex: 1, height: 1, background: "var(--border)" }} />
       </div>
-      {renderGrid(RESEARCH_FACILITIES.filter((f) => f.inOrbit))}
+      {renderGrid(sites.filter((f) => f.inOrbit))}
 
       {/* ── 详情：简介 / 关键参数 / 使用机构 / 台址时间与天气 / 定位与维基 ── */}
       {fac && (
@@ -224,7 +226,7 @@ export default function ResearchSites() {
                 }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, var(--bg-2) 0%, rgba(10,16,23,0.55) 42%, transparent 80%)" }} />
                 <div style={{ position: "absolute", left: 8, bottom: 4, fontSize: 12.5, fontWeight: 700, color: "var(--text-1)", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>
-                  {fac.name} · {fac.nameEn}
+                  {fac.name}{fac.name !== fac.nameEn && ` · ${fac.nameEn}`}
                 </div>
               </div>
             ) : null;
@@ -235,7 +237,7 @@ export default function ResearchSites() {
               <img src={`/media/macro/flag-${fac.flag}.svg`} alt={fac.country}
                 style={{ height: 12, outline: "1px solid rgba(255,255,255,0.25)" }}
                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-              <span>{fac.country} · {fac.kind}{fac.inOrbit ? " · 在轨运行中" : ""}</span>
+              <span>{fac.country} · {RESEARCH_SITE_KINDS[fac.kind][language]}</span>
             </div>
             <div style={{ color: "var(--text-1)" }}>{fac.spec}</div>
             <div>{fac.desc}</div>

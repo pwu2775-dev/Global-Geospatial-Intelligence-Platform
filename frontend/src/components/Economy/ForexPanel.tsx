@@ -1,3 +1,5 @@
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { FOREX_PANEL_TEXT } from "../../i18n/catalogs/forexPanelUi";
 import { useEffect, useState } from "react";
 import { getFxCatalog, getFxHistory, getFxLatest, type FxCatalog, type FxHistory, type FxLatest } from "../../api/forex";
 import FloatingPanel, { makePanelGeom } from "../Layout/FloatingPanel";
@@ -34,6 +36,7 @@ function explain(error: unknown): string {
   return typeof e.response?.data?.detail === "string" ? e.response.data.detail : e.message ?? "请求失败，请稍后刷新";
 }
 export default function ForexPanel({ onOpenKeys }: { onOpenKeys?: () => void } = {}) {
+  const tx = usePanelCatalog(FOREX_PANEL_TEXT, "forexPanelUi");
   const [state, setState] = useState<ForexState>(() => {
     const end = isoDay(new Date()), startDate = new Date(`${end}T00:00:00Z`); startDate.setUTCMonth(startDate.getUTCMonth() - 3);
     return { base: "USD", quote: "CNY", provider: "blended", amount: "1", search: "", period: "3m", start: isoDay(startDate), end, all: false };
@@ -70,5 +73,5 @@ export default function ForexPanel({ onOpenKeys }: { onOpenKeys?: () => void } =
     latestLoading: latestStatus.key !== latestKey || latestStatus.loading, historyLoading: historyStatus.key !== historyKey || historyStatus.loading,
     latestError: latestStatus.key === latestKey ? latestStatus.error : "", historyError: historyStatus.key === historyKey ? historyStatus.error : "", catalogError,
     refresh: () => setRefresh(n => n + 1) };
-  return <><ForexDashboard {...props} onExpand={() => setLarge(true)} onOpenKeys={onOpenKeys} />{!large && <div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} /></div>}{large && <FloatingPanel title="全球外汇 · 历史与参考汇率分析" ariaLabel="全球外汇完整分析" geom={geom} minW={540} minH={440} onClose={() => setLarge(false)}>{() => <><ForexDashboard {...props} large onOpenKeys={onOpenKeys} /><div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} large /></div></>}</FloatingPanel>}</>;
+  return <><ForexDashboard {...props} onExpand={() => setLarge(true)} onOpenKeys={onOpenKeys} />{!large && <div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} /></div>}{large && <FloatingPanel title={tx("globalForexHistoricalReferenceRates")} ariaLabel="全球外汇完整分析" geom={geom} minW={540} minH={440} onClose={() => setLarge(false)}>{() => <><ForexDashboard {...props} large onOpenKeys={onOpenKeys} /><div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} large /></div></>}</FloatingPanel>}</>;
 }

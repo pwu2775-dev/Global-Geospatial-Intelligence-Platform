@@ -7,6 +7,8 @@
  * 贸易流为按需加载（UN Comtrade preview 接口串行且较慢，首次约数十秒，之后服务端缓存 24h）。
  */
 
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { ECONOMY_PANEL_TEXT } from "../../i18n/catalogs/economyPanelUi";
 import { useEffect, useState } from "react";
 import apiClient from "../../api/client";
 import ForexPanel from "./ForexPanel";
@@ -53,6 +55,7 @@ export default function EconomyPanel({ onOpenKeys }: { onOpenKeys?: () => void }
 
 // ── 美国国债与联邦债务（免密钥）───────────────────────────────────────────────
 function TreasurySection() {
+  const tx = usePanelCatalog(ECONOMY_PANEL_TEXT, "economyPanelUi");
   const [rates, setRates] = useState<{ name: string; rate: number; date: string }[]>([]);
   const [debt, setDebt] = useState<{ total: number; date: string; change: number | null } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,14 +79,14 @@ function TreasurySection() {
   const shown = rates.filter((r) => KEY_ROWS.includes(r.name));
 
   return (
-    <Section title="美国国债 · 财政部" note="免密钥">
+    <Section title={tx("messageUsTreasuriesTreasuryDepartment")} note="免密钥">
       {loading && <Hint text="加载中…" />}
       {!loading && debt && (
         <div style={{
           padding: "8px 9px", marginBottom: 8,
           border: "1px solid var(--border-2)", background: "var(--bg-2, #10161f)",
         }}>
-          <div style={{ fontSize: 9.5, color: "var(--text-3)", letterSpacing: "0.06em" }}>联邦债务总额</div>
+          <div style={{ fontSize: 9.5, color: "var(--text-3)", letterSpacing: "0.06em" }}>{tx("messageTotalFederalDebt")}</div>
           <div style={{
             fontSize: 17, fontWeight: 700, fontFamily: "var(--font-mono)",
             color: "var(--accent-hi)", marginTop: 2,
@@ -108,6 +111,7 @@ function TreasurySection() {
 
 // ── FRED 宏观指标（需密钥）────────────────────────────────────────────────────
 function FredSection() {
+  const tx = usePanelCatalog(ECONOMY_PANEL_TEXT, "economyPanelUi");
   const [items, setItems] = useState<Indicator[]>([]);
   const [enabled, setEnabled] = useState(true);
   const [note, setNote] = useState("");
@@ -131,7 +135,7 @@ function FredSection() {
   }, {});
 
   return (
-    <Section title="美国宏观指标 · FRED" note={enabled ? "22 项" : "需密钥"}>
+    <Section title={tx("messageUsMacroIndicatorsFred")} note={enabled ? "22 项" : "需密钥"}>
       {loading && <Hint text="加载中…" />}
       {!loading && !enabled && <Hint text={note} />}
       {Object.entries(groups).map(([g, list]) => (
@@ -152,6 +156,7 @@ function FredSection() {
 
 // ── EIA 能源价格（需密钥）─────────────────────────────────────────────────────
 function EnergySection() {
+  const tx = usePanelCatalog(ECONOMY_PANEL_TEXT, "economyPanelUi");
   const [items, setItems] = useState<Indicator[]>([]);
   const [enabled, setEnabled] = useState(true);
   const [note, setNote] = useState("");
@@ -169,7 +174,7 @@ function EnergySection() {
   }, []);
 
   return (
-    <Section title="能源价格 · EIA" note={enabled ? "" : "需密钥"}>
+    <Section title={tx("messageEnergyPricesEia")} note={enabled ? "" : "需密钥"}>
       {loading && <Hint text="加载中…" />}
       {!loading && !enabled && <Hint text={note} />}
       {items.map((it) => (
@@ -182,6 +187,7 @@ function EnergySection() {
 
 // ── 世界银行（免密钥）─────────────────────────────────────────────────────────
 function WorldBankSection() {
+  const tx = usePanelCatalog(ECONOMY_PANEL_TEXT, "economyPanelUi");
   const [inds, setInds] = useState<{ id: string; name: string; unit: string }[]>([]);
   const [sel, setSel] = useState("NY.GDP.MKTP.CD");
   const [vals, setVals] = useState<WbValue[]>([]);
@@ -211,7 +217,7 @@ function WorldBankSection() {
   const max = vals.length ? Math.max(...vals.map((v) => Math.abs(v.value))) : 1;
 
   return (
-    <Section title="主要经济体 · 世界银行" note="免密钥">
+    <Section title={tx("messageMajorEconomiesWorldBank")} note="免密钥">
       <select value={sel} onChange={(e) => setSel(e.target.value)}
         style={{
           width: "100%", padding: "6px 8px", fontSize: 11, cursor: "pointer", marginBottom: 7,
@@ -234,6 +240,7 @@ function WorldBankSection() {
 
 // ── UN Comtrade 贸易流（免密钥，按需加载）─────────────────────────────────────
 function TradeSection() {
+  const tx = usePanelCatalog(ECONOMY_PANEL_TEXT, "economyPanelUi");
   const [cmds, setCmds] = useState<{ code: string; name: string }[]>([]);
   const [cmd, setCmd] = useState("27");
   const [flow, setFlow] = useState<"X" | "M">("X");
@@ -265,7 +272,7 @@ function TradeSection() {
   const max = vals.length ? Math.max(...vals.map((v) => v.value)) : 1;
 
   return (
-    <Section title="战略商品贸易流 · UN Comtrade" note="免密钥">
+    <Section title={tx("messageStrategicCommodityTradeFlowsUnComtrade")} note="免密钥">
       <select value={cmd} onChange={(e) => { setCmd(e.target.value); setLoaded(false); setVals([]); }}
         style={{
           width: "100%", padding: "6px 8px", fontSize: 11, cursor: "pointer", marginBottom: 6,
@@ -281,14 +288,14 @@ function TradeSection() {
             border: `1px solid ${flow === f ? "var(--accent)" : "var(--border-2)"}`,
             background: flow === f ? "var(--accent-dim)" : "transparent",
             color: flow === f ? "var(--accent-hi)" : "var(--text-2)",
-          }}>{f === "X" ? "出口" : "进口"}</button>
+          }}>{f === "X" ? tx("messageExports") : tx("messageImports")}</button>
         ))}
       </div>
       {!loaded && !loading && (
         <button onClick={load} style={{
           width: "100%", padding: "7px 8px", fontSize: 11, cursor: "pointer",
           background: "var(--accent-dim)", border: "1px solid var(--accent)", color: "var(--accent-hi)",
-        }}>查询 2023 年贸易额</button>
+        }}>{tx("messageQuery2023TradeAmount")}</button>
       )}
       {loading && <Hint text="查询中…（UN Comtrade 逐国查询，首次约需 30-60 秒，之后有缓存）" />}
       {loaded && !loading && vals.length === 0 && <Hint text="未取得数据，可能触发了接口速率限制，请稍后重试。" />}

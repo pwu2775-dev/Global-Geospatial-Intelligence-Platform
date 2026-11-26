@@ -8,6 +8,14 @@ function svc(name: string, category: string, status: Svc["status"]): Svc {
 }
 
 describe("buildFullTopologyLayout", () => {
+  it("keeps edge IDs when the displayed language and remote source name change", () => {
+    const source = { ...svc("Open-Meteo 气象", "weather", "up"), id: "open-meteo-weather" };
+    const en = buildFullTopologyLayout([source], "en");
+    const ja = buildFullTopologyLayout([{ ...source, name: "Renamed source" }], "ja");
+    expect(en.consumerRows.map(({ label }) => label)).toContain("Wind");
+    expect(ja.consumerRows.map(({ label }) => label)).toContain("風場");
+    expect(ja.edges.map(({ key }) => key)).toEqual(en.edges.map(({ key }) => key));
+  });
   it("connects new sources and dynamic receivers without treating unconfigured sources as outages", () => {
     const layout = buildFullTopologyLayout([
       svc("GeoNames 全球地名", "search", "unknown"),

@@ -1,3 +1,5 @@
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { NASDAQ_PANEL_TEXT } from "../../i18n/catalogs/nasdaqPanelUi";
 import { useEffect, useMemo, useState } from 'react';
 import apiClient from '../../api/client';
 import { MacroTrendChart } from '../Macro/MacroCharts';
@@ -11,6 +13,7 @@ interface NasdaqData {
 }
 
 export default function NasdaqPanel() {
+  const tx = usePanelCatalog(NASDAQ_PANEL_TEXT, "nasdaqPanelUi");
   const [data, setData] = useState<NasdaqData | null>(null);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -37,20 +40,20 @@ export default function NasdaqPanel() {
   return <section className="fx-root cl-root" style={{ padding: 10, borderBottom: '1px solid var(--border-2)' }}>
     <style>{CLIMATE_THEME_CSS}</style>
     <header style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-      <strong>纳斯达克综合指数</strong>
-      <button disabled={loading} onClick={() => setRefresh(n => n + 1)}>刷新</button>
+      <strong>{tx("nasdaqCompositeIndex")}</strong>
+      <button disabled={loading} onClick={() => setRefresh(n => n + 1)}>{tx("refresh")}</button>
     </header>
-    <p style={{ color: 'var(--text-2)' }}>NASDAQCOM · 每日收盘 · 非盘中实时行情</p>
-    {loading && <p role="status">加载中…</p>}
+    <p style={{ color: 'var(--text-2)' }}>{tx("nasdaqComDailyClose")}</p>
+    {loading && <p role="status">{tx("loading")}</p>}
     {error && <p role="alert">{error}</p>}
     {data && <>
-      <div style={{ fontSize: 22, fontFamily: 'var(--font-mono)' }}>{fmt(data.value)} <small>点</small></div>
-      <p>{data.date} 收盘{data.change != null && <> · {data.change >= 0 ? '+' : ''}{fmt(data.change)} 点 / {data.change_pct != null ? `${data.change_pct >= 0 ? '+' : ''}${fmt(data.change_pct)}%` : '—'}<br />较前一有效收盘日 {data.previous_date}</>}</p>
-      <label>历史范围 <select value={months} onChange={e => setMonths(Number(e.target.value))}>
-        <option value={1}>1 个月</option><option value={3}>3 个月</option><option value={12}>1 年</option><option value={60}>5 年</option>
+      <div style={{ fontSize: 22, fontFamily: 'var(--font-mono)' }}>{fmt(data.value)} <small>{tx("point")}</small></div>
+      <p>{data.date} {" " + tx("close")}{data.change != null && <> · {data.change >= 0 ? '+' : ''}{fmt(data.change)} {" " + tx("pointSlash") + " "} {data.change_pct != null ? `${data.change_pct >= 0 ? '+' : ''}${fmt(data.change_pct)}%` : '—'}<br />{tx("previousEffectiveClose") + " "} {data.previous_date}</>}</p>
+      <label>{tx("historyRange") + " "} <select value={months} onChange={e => setMonths(Number(e.target.value))}>
+        <option value={1}>{tx("oneMonth")}</option><option value={3}>{tx("threeMonths")}</option><option value={12}>{tx("oneYear")}</option><option value={60}>{tx("fiveYears")}</option>
       </select></label>
-      <MacroTrendChart times={times} values={values} label="纳斯达克综合指数" unit="点" source="Nasdaq, Inc. / FRED · 日收盘；缺失不补值" />
+      <MacroTrendChart times={times} values={values} label={tx("nasdaqCompositeIndex")} unit="点" source="Nasdaq, Inc. / FRED · 日收盘；缺失不补值" />
     </>}
-    <a href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener noreferrer">Nasdaq / FRED 来源与数据说明</a>
+    <a href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener noreferrer">{tx("nasdaqFredSourceDataNote")}</a>
   </section>;
 }

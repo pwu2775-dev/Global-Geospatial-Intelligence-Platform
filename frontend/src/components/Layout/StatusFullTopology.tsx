@@ -25,11 +25,11 @@ export default function StatusFullTopology({ services, onClose }: Props) {
   const { language } = useI18n();
   const t = useCatalog(TOPOLOGY_UI, "topology");
   const sep = language === "zh-CN" ? "、" : ", ";
-  const { rows, consumerRows, edges } = useMemo(() => buildFullTopologyLayout(services), [services]);
+  const { rows, consumerRows, edges } = useMemo(() => buildFullTopologyLayout(services, language), [services, language]);
   const [hovered, setHovered] = useState<{ kind: "source" | "consumer"; id: string } | null>(null);
   const highlighted = edges.filter((e) => hovered?.kind === "source"
-    ? rows[e.serviceRow].name === hovered.id
-    : hovered?.kind === "consumer" && consumerRows[e.consumerRow].label === hovered.id);
+    ? (rows[e.serviceRow].id ?? rows[e.serviceRow].name) === hovered.id
+    : hovered?.kind === "consumer" && (consumerRows[e.consumerRow].id ?? consumerRows[e.consumerRow].label) === hovered.id);
   const sourceRows = new Set(highlighted.map((e) => e.serviceRow));
   const targetRows = new Set(highlighted.map((e) => e.consumerRow));
   const highlightedKeys = new Set(highlighted.map((e) => e.key));
@@ -82,33 +82,38 @@ export default function StatusFullTopology({ services, onClose }: Props) {
             })}
           </svg>
 
-          {rows.map((s, i) => (
-            <div key={s.name} tabIndex={0} data-highlighted={sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name)}
+          {rows.map((s, i) => {
+            const id = s.id ?? s.name;
+            return (
+            <div key={id} tabIndex={0} data-highlighted={sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === id)}
               title={`${statusSourceName(s, language)}${s.error ? ` · ${statusSourceError(s, language)}` : ""}\n${t("consumers", { list: edges.filter((e) => e.serviceRow === i).map((e) => consumerRows[e.consumerRow].label).join(sep) || t("none") })}`}
-              onMouseEnter={() => setHovered({ kind: "source", id: s.name })} onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered({ kind: "source", id: s.name })} onBlur={() => setHovered(null)} style={{
+              onMouseEnter={() => setHovered({ kind: "source", id })} onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered({ kind: "source", id })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: 0, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,
               display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-1)",
-              background: sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name) ? "var(--accent-dim)" : "var(--bg-2)",
-              border: `1px solid ${sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name) ? "var(--accent)" : "var(--border-2)"}`,
-              opacity: !hovered || sourceRows.has(i) || (hovered.kind === "source" && hovered.id === s.name) ? 1 : 0.35,
+              background: sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === id) ? "var(--accent-dim)" : "var(--bg-2)",
+              border: `1px solid ${sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === id) ? "var(--accent)" : "var(--border-2)"}`,
+              opacity: !hovered || sourceRows.has(i) || (hovered.kind === "source" && hovered.id === id) ? 1 : 0.35,
               padding: "0 6px", overflow: "hidden",
             }}>
               <span style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: STATUS_COLOR[s.status] }} />
               <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{statusSourceName(s, language)}</span>
             </div>
-          ))}
+            );
+          })}
 
-          {consumerRows.map((c, i) => (
-            <div key={c.label} tabIndex={0} data-highlighted={targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label)}
+          {consumerRows.map((c, i) => {
+            const id = c.id ?? c.label;
+            return (
+            <div key={id} tabIndex={0} data-highlighted={targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === id)}
               title={`${c.label}\n${t("sources", { list: edges.filter((e) => e.consumerRow === i).map((e) => statusSourceName(rows[e.serviceRow], language)).join(sep) })}`}
-              onMouseEnter={() => setHovered({ kind: "consumer", id: c.label })} onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered({ kind: "consumer", id: c.label })} onBlur={() => setHovered(null)} style={{
+              onMouseEnter={() => setHovered({ kind: "consumer", id })} onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered({ kind: "consumer", id })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: COL_W + GAP_W, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,
               display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-1)",
-              background: targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label) ? "var(--accent-dim)" : "var(--bg-2)",
-              border: `1px solid ${targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label) ? "var(--accent)" : "var(--border-2)"}`,
-              opacity: !hovered || targetRows.has(i) || (hovered.kind === "consumer" && hovered.id === c.label) ? 1 : 0.35,
+              background: targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === id) ? "var(--accent-dim)" : "var(--bg-2)",
+              border: `1px solid ${targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === id) ? "var(--accent)" : "var(--border-2)"}`,
+              opacity: !hovered || targetRows.has(i) || (hovered.kind === "consumer" && hovered.id === id) ? 1 : 0.35,
               padding: "0 6px", overflow: "hidden",
             }}>
               <span style={{ fontSize: 8, color: "var(--text-3)", border: "1px solid var(--border-2)", padding: "0 3px", flexShrink: 0 }}>
@@ -116,7 +121,8 @@ export default function StatusFullTopology({ services, onClose }: Props) {
               </span>
               <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.label}</span>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

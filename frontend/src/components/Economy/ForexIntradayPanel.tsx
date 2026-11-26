@@ -1,8 +1,11 @@
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { FOREX_INTRADAY_PANEL_TEXT } from "../../i18n/catalogs/forexIntradayPanelUi";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getIntradayStatus, getIntradayQuote, getIntradaySeries, type IntradayStatus, type IntradayQuote, type IntradaySeries } from '../../api/forexIntraday';
 import { MacroTrendChart } from '../Macro/MacroCharts';
 
 export default function ForexIntradayPanel({ base, quote, onOpenKeys, large }: { base: string; quote: string; onOpenKeys?: () => void; large?: boolean }) {
+  const tx = usePanelCatalog(FOREX_INTRADAY_PANEL_TEXT, "forexIntradayPanelUi");
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<IntradayStatus | null>(null);
   const [data, setData] = useState<{ quote: IntradayQuote; series: IntradaySeries } | null>(null);
@@ -29,11 +32,11 @@ export default function ForexIntradayPanel({ base, quote, onOpenKeys, large }: {
     } catch { if (!controller.signal.aborted) setError('分钟行情不可用：请检查密钥、币对套餐支持或额度。未使用每日参考价代替。'); }
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
-  return <section className="fx-intraday"><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>分钟行情（可选） {open ? '收起' : '展开'}</button>{open && <>
-    <p className="fx-muted">Twelve Data · 按需请求，可能受市场休市、套餐覆盖与额度影响；再分发权限须由账户确认。当前币对 {base}/{quote}。</p>
-    {status && !status.configured && <p>配置 Twelve Data 密钥可用分钟行情。{onOpenKeys && <button type="button" onClick={onOpenKeys}>打开密钥管理</button>}</p>}
-    {status?.configured && <button type="button" disabled={busy || base === quote} onClick={load}>{busy ? '加载中…' : '手动加载报价与5分钟图'}</button>}
+  return <section className="fx-intraday"><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{tx("minuteQuotesOptional") + " "} {open ? tx("collapse") : tx("expand")}</button>{open && <>
+    <p className="fx-muted">{tx("twelveDataRequest") + " "} {base}/{quote}。</p>
+    {status && !status.configured && <p>{tx("configureTwelveDataKey")}{onOpenKeys && <button type="button" onClick={onOpenKeys}>{tx("openKeyManagement")}</button>}</p>}
+    {status?.configured && <button type="button" disabled={busy || base === quote} onClick={load}>{busy ? tx("loading") : tx("manualLoadQuotes")}</button>}
     {error && <p role="alert">{error}</p>}
-    {data && <><p>报价：{data.quote.rate ?? '—'} {quote} / 1 {base} · 上游时间：{data.quote.as_of ?? '未知'}（UTC）</p><MacroTrendChart times={chartTimes} values={chartValues} tickFormatter={time => time.replace("T", " ").slice(5, 16)} label={`${base}/${quote} 5分钟收盘价`} unit={`${quote} / 1 ${base}`} source="Twelve Data · UTC · 最多100根行情柱" large={large} /></>}
+    {data && <><p>{tx("quote")}{data.quote.rate ?? '—'} {quote} / 1 {base} {" " + tx("upstreamTime")}{data.quote.as_of ?? tx("unknown")}（UTC）</p><MacroTrendChart times={chartTimes} values={chartValues} tickFormatter={time => time.replace("T", " ").slice(5, 16)} label={tx("intervalClosePrice", { v1: String(base), v2: String(quote) })} unit={`${quote} / 1 ${base}`} source="Twelve Data · UTC · 最多100根行情柱" large={large} /></>}
   </>}</section>;
 }

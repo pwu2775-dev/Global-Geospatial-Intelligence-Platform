@@ -1,3 +1,5 @@
+import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { MACRO_DATA_VIEWS_TEXT } from "../../i18n/catalogs/macroDataViewsUi";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Bookmark, ChartSpline, Ship, Activity, X } from "lucide-react";
 import { FALLBACK_COUNTRIES, fetchMacroCompare, fetchMacroSeries, fetchMacroPorts, fetchMacroQuakes, type MacroCountry, type MacroIndicator, type MacroCompare, type MacroSeries, type MacroPort, type MacroQuake } from "../../api/macro";
@@ -19,6 +21,7 @@ export function useCompare(indicator: string, year: string, refresh: number, ena
 }
 
 export function CompareView({ countries, candidateCountries = countries, indicators, year, refresh }: { candidateCountries?: MacroCountry[]; countries: MacroCountry[]; indicators: MacroIndicator[]; year: string; refresh: number }) {
+  const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
   const [indicator, setIndicator] = useState("gdp"), codes = useMacroStore(s => s.compare), toggle = useMacroStore(s => s.toggleCompare);
   const { data, error, period } = useCompare(indicator, year, refresh, true);
   return <>
@@ -26,17 +29,18 @@ export function CompareView({ countries, candidateCountries = countries, indicat
     <section className="panel"><div className="compare-controls">
       <select className="select" aria-label="比较指标" value={indicator} onChange={e => setIndicator(e.target.value)}>{indicators.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
       {codes.map(code => countries.find(c => c.code === code) ?? { code, name: code, flag: null, lon: null, lat: null }).map(c => <button key={c.code} className="btn compare-chip active" aria-label={`移除比较${c.name}`} disabled={codes.length <= 2} onClick={() => toggle(c.code)}><Flag country={c} />{c.name}<X size="1em" /></button>)}
-      <select className="select" aria-label="加入比较地区" value="" disabled={codes.length >= 5} onChange={e => { if (e.target.value) toggle(e.target.value); }}><option value="">＋ 加入国家 / 地区</option>{candidateCountries.filter(c => c.code !== "WLD" && !codes.includes(c.code)).map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select><span className="hint">选择 2–5 个地区</span>
+      <select className="select" aria-label="加入比较地区" value="" disabled={codes.length >= 5} onChange={e => { if (e.target.value) toggle(e.target.value); }}><option value="">{tx("addCountryOrRegion")}</option>{candidateCountries.filter(c => c.code !== "WLD" && !codes.includes(c.code)).map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select><span className="hint">选择 2–5 个地区</span>
     </div>
     {error ? <div role="alert" className="macro-message">{error}</div> : !data ? <div className="macro-message">正在加载 {period} 年比较数据…</div> : <>
       <MacroCompareChart rows={data.rows} label={data.label} unit={data.unit} source={data.source} period={data.period} onSelectCountry={code => { useMacroStore.getState().setCountry(code); useMacroStore.getState().setPage("region"); }} />
-      <div className="panel-footer">{data.source} · {data.note} · 可选择 2–5 个对象</div>
+      <div className="panel-footer">{data.source} · {data.note} {" " + tx("selectableObjects")}</div>
     </>}
     </section>
   </>;
 }
 
 export function SeriesView({ country, indicators, refresh, compact = false, selectedPeriod, onSelectPeriod, selectedIndicator, onIndicatorChange, countries = FALLBACK_COUNTRIES, candidateCountries = countries, allowCompare = false }: { country: string; indicators: MacroIndicator[]; refresh: number; compact?: boolean; selectedPeriod?: string | null; onSelectPeriod?: (v: string) => void; selectedIndicator?: string; onIndicatorChange?: (v: string) => void; countries?: MacroCountry[]; candidateCountries?: MacroCountry[]; allowCompare?: boolean }) {
+  const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
   const [localIndicator, setLocalIndicator] = useState("gdp"), [start, setStart] = useState("2015"), [index, setIndex] = useState(false);
   const [comparisonCodes, setComparisonCodes] = useState<string[]>([]), [otherData, setOtherData] = useState<{ code: string; data: MacroSeries | null; error: string }[]>([]), [othersLoading, setOthersLoading] = useState(false);
   const indicator = selectedIndicator ?? localIndicator;
@@ -76,25 +80,25 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
   const selectedIndex = selectedPeriod ? times.indexOf(selectedPeriod) : last;
   const exportSeries = () => exportMacro(`GGIP-趋势-${indicator}`, [["地区", "代码", "报告期", "指标", "原始值", "单位", "来源", "状态", "口径"], ...[{ code: country, data, error: error || (data?.status === "failed" ? data.note : "") }, ...otherData].flatMap(row => times.map(t => { const pos = row.data?.time.indexOf(t) ?? -1; const v = pos >= 0 ? row.data?.values[pos] ?? null : null; return [name(row.code), row.code, t, row.data?.label ?? indicator, v, row.data?.unit ?? unit, row.data?.source ?? "World Bank WDI", row.error ? "failed" : v == null ? "missing" : "ok", row.error || row.data?.note || "缺失数据，不按零补齐"]; }))]);
   return <section className="panel">
-    <div className="panel-head"><div className="panel-title"><ChartSpline size="1.2em" />{compact ? "长期趋势" : "历史序列"}</div><span className="hint">{plotData?.source ?? "World Bank WDI"} · 年度</span></div>
+    <div className="panel-head"><div className="panel-title"><ChartSpline size="1.2em" />{compact ? tx("longTermTrend") : tx("historicalSeries")}</div><span className="hint">{plotData?.source ?? tx("worldBankWdi")} {" " + tx("annual")}</span></div>
     <div className="chart-wrap"><div style={{ display: "flex", gap: ".5em", flexWrap: "wrap", marginBottom: ".8em" }}>
-      <select className="select" aria-label={compact ? "概览趋势指标" : "趋势指标"} value={indicator} onChange={e => { setIndex(false); setIndicator(e.target.value); }}>{indicators.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
-      {!compact && <><select className="select" aria-label="趋势起始年份" value={start} onChange={e => setStart(e.target.value)}>{[1980, 1990, 2000, 2010, 2015, 2020].map(y => <option key={y}>{y}</option>)}</select><button className={`btn ${indexed ? "active" : ""}`} disabled={!canIndex || primaryLoading || othersLoading} title="所有有数据地区在同一正值报告期归一化" onClick={() => setIndex(!index)}>共同基期 = 100</button><button className="btn" disabled={!plotData || primaryLoading || othersLoading} onClick={exportSeries}>导出全部地区</button></>}
+      <select className="select" aria-label={compact ? tx("overviewTrendIndicators") : tx("trendIndicators")} value={indicator} onChange={e => { setIndex(false); setIndicator(e.target.value); }}>{indicators.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
+      {!compact && <><select className="select" aria-label={tx("trendStartYear")} value={start} onChange={e => setStart(e.target.value)}>{[1980, 1990, 2000, 2010, 2015, 2020].map(y => <option key={y}>{y}</option>)}</select><button className={`btn ${indexed ? "active" : ""}`} disabled={!canIndex || primaryLoading || othersLoading} title={tx("normalizePositivePeriod")} onClick={() => setIndex(!index)}>共同基期 = 100</button><button className="btn" disabled={!plotData || primaryLoading || othersLoading} onClick={exportSeries}>{tx("exportAllRegions")}</button></>}
     </div>
-    {allowCompare && <div className="compare-controls" aria-label="趋势地区对比">
-      <span className="hint">当前：{name(country)} · 最多同时 5 个地区</span>
-      <select className="select" aria-label="加入对比地区" value="" disabled={codes.split(",").filter(Boolean).length >= 4} onChange={e => { if (e.target.value) setComparisonCodes(previous => [...new Set([...previous.filter(code => code !== country), e.target.value])].slice(0, 4)); }}><option value="">＋ 加入国家 / 地区</option>{candidateCountries.filter(c => c.code !== country && !codes.split(",").includes(c.code)).map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select>
-      {codes.split(",").filter(Boolean).map(code => <button className="btn" key={code} aria-label={`移除${name(code)}`} onClick={() => setComparisonCodes(previous => previous.filter(item => item !== code))}><Flag country={countries.find(c => c.code === code) ?? { code, name: code, flag: null, lon: null, lat: null }} />{name(code)} <X size="1em" /></button>)}
-      {!!codes && <button className="btn" onClick={() => setComparisonCodes([])}>清空对比</button>}
+    {allowCompare && <div className="compare-controls" aria-label={tx("trendRegionComparison")}>
+      <span className="hint">{tx("current")}{name(country)} {" " + tx("maxRegions")}</span>
+      <select className="select" aria-label={tx("addComparisonRegion")} value="" disabled={codes.split(",").filter(Boolean).length >= 4} onChange={e => { if (e.target.value) setComparisonCodes(previous => [...new Set([...previous.filter(code => code !== country), e.target.value])].slice(0, 4)); }}><option value="">{tx("addCountryOrRegion")}</option>{candidateCountries.filter(c => c.code !== country && !codes.split(",").includes(c.code)).map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select>
+      {codes.split(",").filter(Boolean).map(code => <button className="btn" key={code} aria-label={tx("removeRegion", { v1: String(name(code)) })} onClick={() => setComparisonCodes(previous => previous.filter(item => item !== code))}><Flag country={countries.find(c => c.code === code) ?? { code, name: code, flag: null, lon: null, lat: null }} />{name(code)} <X size="1em" /></button>)}
+      {!!codes && <button className="btn" onClick={() => setComparisonCodes([])}>{tx("clearComparison")}</button>}
     </div>}
-    {primaryLoading && <div role="status" className="macro-message">正在加载当前地区…</div>}
-    {othersLoading && <div role="status" className="macro-message">正在加载对比地区…</div>}
+    {primaryLoading && <div role="status" className="macro-message">{tx("loadingCurrentRegion")}</div>}
+    {othersLoading && <div role="status" className="macro-message">{tx("loadingComparisonRegion")}</div>}
     {primaryFailed && <div role="alert">{name(country)}：{error || data?.note}</div>}
-    {otherData.filter(row => row.error || (row.data && row.data.unit !== unit)).map(row => <div key={row.code} role="alert">{name(row.code)}：{row.error || "单位不一致，未加入曲线"}</div>)}
-    {!plotData ? <div className="macro-message">{primaryFailed ? "暂无可用历史序列" : "正在加载历史序列…"}</div> : <>
-      <div className="chart-value"><strong>{selectedIndex < 0 ? selectedPeriod ? "所选期不在当前范围" : "暂无可用数据" : formatMetric(lines[0].values[selectedIndex], unit)}</strong><span>{name(country)} · {selectedIndex >= 0 ? `${times[selectedIndex]} · ${unit}` : unit}</span></div>
+    {otherData.filter(row => row.error || (row.data && row.data.unit !== unit)).map(row => <div key={row.code} role="alert">{name(row.code)}：{row.error || tx("unitMismatch")}</div>)}
+    {!plotData ? <div className="macro-message">{primaryFailed ? tx("noHistoricalSeriesAvailable") : tx("loadingHistoricalSeries")}</div> : <>
+      <div className="chart-value"><strong>{selectedIndex < 0 ? selectedPeriod ? tx("selectedPeriodOutOfRange") : tx("noDataAvailable") : formatMetric(lines[0].values[selectedIndex], unit)}</strong><span>{name(country)} · {selectedIndex >= 0 ? `${times[selectedIndex]} · ${unit}` : unit}</span></div>
       <MacroTrendChart key={`${country}-${indicator}-${start}-${indexed}-${codes}`} values={values} times={times} large={!compact} label={`${plotData.label}${indexed ? " · 共同基期指数" : ""}`} primaryName={name(country)} additionalSeries={additionalSeries} unit={indexed ? "指数" : unit} source={plotData.source} selectedPeriod={selectedPeriod} onSelectPeriod={onSelectPeriod} />
-      <div className="panel-footer">{indexed ? `所有有观测地区共同基期：${times[baseIndex]} = 100` : "同一指标按报告年对齐；悬停同时显示各地区读数，缺失期断线"} · {plotData.note}</div>
+      <div className="panel-footer">{indexed ? tx("commonBasePeriod", { v1: String(times[baseIndex]) }) : tx("sameIndicatorAlignByReportYear")} · {plotData.note}</div>
     </>}
     </div>
   </section>;
@@ -112,23 +116,25 @@ export function useMacroContext(refresh: number, enabled = true) {
 }
 
 export function ContextCards({ context, onLocate }: { context: ReturnType<typeof useMacroContext>; onLocate: (lon: number, lat: number) => void }) {
+  const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
   return <div className="lower" style={{ gridTemplateColumns: "1fr 1fr" }}>
-    <section className="panel"><div className="panel-head"><div className="panel-title"><Ship size="1.2em" />全球港口节点</div><span className="hint">PortWatch · 参考目录</span></div>
-      <div className="attention">{context.portError ? <p className="macro-error">港口目录暂不可用。</p> : !context.ports ? <p className="macro-message">正在加载港口节点…</p> : context.ports.slice(0, 4).map(p => <button className="region" key={p.id} onClick={() => onLocate(p.lon, p.lat)}><Ship size="1.15em" /><span className="region-body">{p.name}<small style={{ display: "block", color: "var(--muted)" }}>{p.country}</small></span><span>定位</span><ArrowUpRight size="1em" /></button>)}</div>
-      <div className="panel-footer">目录原始活动字段未声明统计期，仅提供地点定位；官方 TEU 指标在上方独立显示。</div>
+    <section className="panel"><div className="panel-head"><div className="panel-title"><Ship size="1.2em" />{tx("globalPortNodes")}</div><span className="hint">{tx("portWatchReferenceDirectory")}</span></div>
+      <div className="attention">{context.portError ? <p className="macro-error">{tx("portDirectoryNotAvailable")}</p> : !context.ports ? <p className="macro-message">{tx("loadingPortNodes")}</p> : context.ports.slice(0, 4).map(p => <button className="region" key={p.id} onClick={() => onLocate(p.lon, p.lat)}><Ship size="1.15em" /><span className="region-body">{p.name}<small style={{ display: "block", color: "var(--muted)" }}>{p.country}</small></span><span>{tx("location")}</span><ArrowUpRight size="1em" /></button>)}</div>
+      <div className="panel-footer">{tx("directoryOriginalActivityFieldNotDeclaredStatisticalPeriod")}</div>
     </section>
-    <section className="panel"><div className="panel-head"><div className="panel-title"><Activity size="1.2em" />全球事件背景</div><span className="hint">USGS · 近 24 小时 · M4+</span></div>
-      <div className="attention">{context.quakeError ? <p className="macro-error">地震事件暂不可用。</p> : !context.quakes ? <p className="macro-message">正在加载地震事件…</p> : context.quakes.length === 0 ? <p className="macro-message">本次查询没有符合条件的事件。</p> : context.quakes.slice(0, 4).map(q => <button className="region" key={q.id} onClick={() => onLocate(q.lon, q.lat)}><Activity size="1.1em" /><span className="region-body">{q.title}<small style={{ display: "block", color: "var(--muted)" }}>{q.time ? new Date(q.time).toLocaleString("zh-CN") : "时间未提供"}</small></span><ArrowUpRight size="1em" /></button>)}</div>
-      <div className="panel-footer">全球背景 · 点击定位；不将这些事件全部归属当前所选国家。</div>
+    <section className="panel"><div className="panel-head"><div className="panel-title"><Activity size="1.2em" />{tx("globalEventBackground")}</div><span className="hint">{tx("usgsRecent24HoursM4Plus")}</span></div>
+      <div className="attention">{context.quakeError ? <p className="macro-error">{tx("earthquakeEventsNotAvailable")}</p> : !context.quakes ? <p className="macro-message">{tx("loadingEarthquakeEvents")}</p> : context.quakes.length === 0 ? <p className="macro-message">{tx("noMatchingEventsForQuery")}</p> : context.quakes.slice(0, 4).map(q => <button className="region" key={q.id} onClick={() => onLocate(q.lon, q.lat)}><Activity size="1.1em" /><span className="region-body">{q.title}<small style={{ display: "block", color: "var(--muted)" }}>{q.time ? new Date(q.time).toLocaleString("zh-CN") : tx("timeNotProvided")}</small></span><ArrowUpRight size="1em" /></button>)}</div>
+      <div className="panel-footer">{tx("globalBackgroundClickToLocate")}</div>
     </section>
   </div>;
 }
 
 export function WatchView({ countries, onLocate }: { countries: MacroCountry[]; onLocate: (lon: number, lat: number, zoom?: number) => void }) {
+  const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
   const codes = useMacroStore(s => s.watch), current = useMacroStore(s => s.country), toggle = useMacroStore(s => s.toggleWatch);
   const open = (c: MacroCountry) => { useMacroStore.getState().setCountry(c.code); useMacroStore.getState().setPage("region"); };
-  return <><div className="context"><div><h2>我的关注</h2><p>关注列表保存在本地，可随时打开真实地区画像。</p></div><button className="btn primary" onClick={() => toggle(current)}><Bookmark size="1em" />{codes.includes(current) ? "取消当前关注" : "关注当前地区"}</button></div>
-    {!codes.length && <div className="macro-message">尚未添加关注地区。选择地区后点击「关注当前地区」。</div>}
-    <div className="macro-watch">{codes.map(code => { const c = countries.find(c => c.code === code); if (!c) return null; return <section key={code} className="panel watch-card"><h3><Flag country={c} />{c.name}<button className="btn icon-only" style={{ marginLeft: "auto" }} aria-label={`取消关注${c.name}`} onClick={() => toggle(code)}><X size="1em" /></button></h3><p>经济、运输与能源指标 · 独立报告期</p><button className="btn" onClick={() => open(c)}>打开画像 <ArrowUpRight size="1em" /></button><button className="btn" style={{ marginLeft: ".5em" }} disabled={c.lon == null || c.lat == null} title={c.lon == null || c.lat == null ? "信源未提供定位坐标" : "定位到信源提供的首都/参考坐标"} onClick={() => { if (c.lon != null && c.lat != null) onLocate(c.lon, c.lat, code === "WLD" ? 1 : 4); }}>定位地图</button></section>; })}</div>
+  return <><div className="context"><div><h2>{tx("myFavorites")}</h2><p>{tx("favoritesListSavedLocally")}</p></div><button className="btn primary" onClick={() => toggle(current)}><Bookmark size="1em" />{codes.includes(current) ? tx("unfavoriteCurrent") : tx("favoriteCurrentRegion")}</button></div>
+    {!codes.length && <div className="macro-message">{tx("noFavoriteRegionsAddedYet")}</div>}
+    <div className="macro-watch">{codes.map(code => { const c = countries.find(c => c.code === code); if (!c) return null; return <section key={code} className="panel watch-card"><h3><Flag country={c} />{c.name}<button className="btn icon-only" style={{ marginLeft: "auto" }} aria-label={tx("unfavoriteV1", { v1: String(c.name) })} onClick={() => toggle(code)}><X size="1em" /></button></h3><p>{tx("economicTransportEnergyIndicatorsIndependentReportPeriod")}</p><button className="btn" onClick={() => open(c)}>{tx("openProfile") + " "} <ArrowUpRight size="1em" /></button><button className="btn" style={{ marginLeft: ".5em" }} disabled={c.lon == null || c.lat == null} title={c.lon == null || c.lat == null ? tx("sourceDoesNotProvideCoordinates") : tx("locateToSourceProvidedCapitalReferenceCoordinates")} onClick={() => { if (c.lon != null && c.lat != null) onLocate(c.lon, c.lat, code === "WLD" ? 1 : 4); }}>{tx("locateMap")}</button></section>; })}</div>
   </>;
 }
