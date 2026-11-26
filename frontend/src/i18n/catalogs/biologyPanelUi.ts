@@ -1,7 +1,10 @@
 /**
- * 「生物」面板（GBIF 分类联想 / 详情 / 子树下钻）三语目录。
+ * 「生物」面板三语目录：GBIF 分类联想 / 详情 / 子树下钻（BIOLOGY_PANEL_TEXT 等），
+ * 以及子页「公民科学 · iNat」（BIOLOGY_INAT_TEXT）与「海洋 · OBIS」
+ * （BIOLOGY_OBIS_TEXT，含 WoRMS 学名状态卡）。
  * zh-CN 为基准；组件内用 useCatalog(TABLE, "biologyPanel") 渲染期取文案。
- * 后端原始内容（学名、俗名、许可、attribution 等）是数据，不走本表。
+ * 后端原始内容（学名、俗名、许可、AphiaID、attribution 等）是数据，不走本表；
+ * AphiaID / 分类 key 是标识符，按原样拼接，不做千分位。
  */
 
 import type { Trio } from "../catalog";
@@ -184,4 +187,120 @@ export const BIOLOGY_PRESET_TEXT: Record<string, Trio> = {
   "2420694": r("大白鲨", "Great white shark", "ホオジロザメ"),
   "2373932": r("金枪鱼属", "Tuna (genus Thunnus)", "マグロ属"),
   "2442225": r("绿海龟", "Green sea turtle", "アオウミガメ"),
+};
+
+/**
+ * 「公民科学 · iNaturalist」子面板（InatSubPanel）文案。
+ * 复用 BIOLOGY_PANEL_TEXT 的 imageBroken / noCoords；分级徽章与许可按记录自证。
+ */
+export const BIOLOGY_INAT_TEXT: Record<string, Trio> = {
+  headerDisclaimer: r(
+    "iNaturalist 是公民科学观测库（免密钥）：普通人拍照、社区复核鉴定。「研究级/待鉴定/非研究级」是 iNat 社区共识分级，不是官方权威结论，逐条随记录展示；受威胁物种返回的坐标是官方模糊化后的公开版（会标注「坐标已模糊」）；许可未选即「保留所有权利」，如实显示。覆盖有人类活动偏差，不代表完整分布。",
+    "iNaturalist is a citizen-science observation database (no API key needed): ordinary people take photos and the community reviews identifications. Research grade / needs ID / casual are iNat community-consensus grades, not an official authoritative determination, and are shown per record; coordinates returned for threatened species are the officially obscured public version (marked \"coordinates obscured\"); a record with no license chosen is shown as \"all rights reserved\". Coverage is biased toward human activity and does not represent a complete range.",
+    "iNaturalist は市民科学による観測データベースです（API キー不要）。一般の人が撮影し、コミュニティが同定をレビューします。「研究グレード／同定待ち／非研究グレード」は iNat のコミュニティ合意による区分であり、公式な権威判定ではありません。記録ごとに表示します。絶滅危惧種で返される座標は公式にぼかされた公開版です（「座標はぼかし済み」と表示）。ライセンス未選択の場合は「全権利留保」としてそのまま表示します。カバレッジは人間活動に偏っており、完全な分布を示すものではありません。",
+  ),
+  sectionSearch: r("观测检索", "Observation search", "観測検索"),
+  inputAriaScientific: r("物种学名（iNaturalist）", "Scientific name (iNaturalist)", "学名（iNaturalist）"),
+  inputPlaceholder: r("拉丁学名，如 Chelonia mydas", "Latin name, e.g. Chelonia mydas", "ラテン名（例：Chelonia mydas）"),
+  selectAriaGrade: r("鉴定分级筛选", "Identification grade filter", "同定グレード絞り込み"),
+  gradeAny: r("全部分级", "All grades", "すべてのグレード"),
+  gradeResearch: r("仅研究级", "Research grade only", "研究グレードのみ"),
+  gradeNeedsId: r("仅待鉴定", "Needs ID only", "同定待ちのみ"),
+  gradeCasual: r("仅非研究级", "Casual only", "非研究グレードのみ"),
+  btnSearch: r("检索", "Search", "検索"),
+  btnSearching: r("检索中…", "Searching…", "検索中…"),
+  errSearchUnavailable: r("iNaturalist 观测不可用", "iNaturalist observations unavailable", "iNaturalist の観測を利用できません"),
+  matchedCount: r("匹配观测：{{v}}", "Matching observations: {{v}}", "一致する観測：{{v}}"),
+  noMatch: r(
+    "上游确认该检索零命中（可能拼写不支持；iNat 覆盖人群偏差大，稀有种未必有观测）。",
+    "Upstream confirms zero hits for this search (the spelling may be unsupported; iNat coverage is heavily skewed and rare species may have no observations).",
+    "上流よりこの検索は該当ゼロです（表記が未対応の可能性があります。iNat は参加者の偏りが大きく、希少種は観測がない場合があります）。",
+  ),
+  badgeResearch: r("研究级", "Research grade", "研究グレード"),
+  badgeNeedsId: r("待鉴定", "Needs ID", "同定待ち"),
+  badgeCasual: r("非研究级", "Casual", "非研究グレード"),
+  badgeUnknown: r("未知分级", "Unknown grade", "不明なグレード"),
+  badgeTitle: r(
+    "iNaturalist 社区共识分级，不是官方权威鉴定",
+    "iNaturalist community-consensus grade, not an official authoritative identification",
+    "iNaturalist のコミュニティ合意による区分であり、公式な権威同定ではありません",
+  ),
+  captive: r("圈养/栽培", "Captive/cultivated", "飼育・栽培"),
+  contributorTitle: r("贡献者（许可：{{license}}）", "Contributor (license: {{license}})", "投稿者（ライセンス：{{license}}）"),
+  contributorLicense: r("@{{user}} · 许可：{{license}}", "@{{user}} · License: {{license}}", "@{{user}} ・ライセンス：{{license}}"),
+  licenseMissing: r("未标注许可（保留所有权利）", "License not stated (all rights reserved)", "ライセンス未記載（全権利留保）"),
+  identifications: r("鉴定 {{n}} 次", "{{n}} identifications", "同定 {{n}} 件"),
+  commonName: r("常用名：{{v}}", "Common name: {{v}}", "一般名：{{v}}"),
+  coordsFuzzy: r(
+    "坐标已模糊（{{reason}}，公开版坐标）",
+    "Coordinates obscured ({{reason}}; public coordinates)",
+    "座標はぼかし済み（{{reason}}、公開版の座標）",
+  ),
+  fuzzyReasonTaxon: r("物种保护策略", "taxon protection policy", "分類群の保護ポリシー"),
+  fuzzyReasonObserver: r("观察者隐私设置", "observer privacy setting", "観察者のプライバシー設定"),
+  fuzzyReasonPrecision: r("位置精度策略", "location accuracy policy", "位置精度ポリシー"),
+  photoAttribution: r("照片：{{v}}", "Photo: {{v}}", "写真：{{v}}"),
+  photoAlt: r("观测照片", "Observation photo", "観測写真"),
+  photoFailedShort: r("失败", "Failed", "失敗"),
+};
+
+/**
+ * 「海洋 · OBIS」子面板（ObisSubPanel）文案，含 WoRMS 学名状态卡。
+ * 复用 BIOLOGY_PANEL_TEXT 的 matchedCount / noCoords。
+ */
+export const BIOLOGY_OBIS_TEXT: Record<string, Trio> = {
+  headerDisclaimer: r(
+    "OBIS（Ocean Biodiversity Information System）是海洋观测记录的开放聚合库（WoRMS 学名后端），免密钥。海洋采样偏差极强：考察航线、近岸与贡献大国水域记录多，内陆与深海近空白——记录多≠物种多，不代表完整分布。缺失显示 —。",
+    "OBIS (Ocean Biodiversity Information System) is an open aggregation of marine observation records backed by WoRMS taxonomy, no API key needed. Marine sampling is heavily biased: survey routes, coastal waters and contributor nations dominate, while inland and deep-sea areas are close to empty — more records ≠ more species, and it does not represent a complete range. Missing values are shown as —.",
+    "OBIS（Ocean Biodiversity Information System）は海洋観測記録のオープンな集約データベースです（WoRMS の学名バックエンド、API キー不要）。海洋のサンプリングは極端に偏っており、調査航路・沿岸・主要寄与国の水域に記録が集中し、内陸や深海はほぼ空白です。記録が多い＝種が多い、ではなく、完全な分布を示すものではありません。欠損は — と表示します。",
+  ),
+  sectionSearch: r("出现记录检索", "Occurrence search", "出現記録の検索"),
+  inputAriaScientific: r("海洋物种学名", "Marine species scientific name", "海洋種の学名"),
+  inputPlaceholder: r("WoRMS 学名，如 Thunnus", "WoRMS name, e.g. Thunnus", "WoRMS 学名（例：Thunnus）"),
+  btnSearch: r("检索", "Search", "検索"),
+  btnSearching: r("检索中…", "Searching…", "検索中…"),
+  errOccUnavailable: r("OBIS 出现记录不可用", "OBIS occurrences unavailable", "OBIS の出現記録を利用できません"),
+  windowHint: r("· 本次取 {{from}}–{{to}}", "· rows {{from}}–{{to}}", "・今回取得 {{from}}–{{to}}"),
+  noMatch: r(
+    "上游确认该检索零命中（学名可能不在海洋名录内；WoRMS 为海洋类群，不含陆生全域）。",
+    "Upstream confirms zero hits for this search (the name may not be in the marine register; WoRMS covers marine taxa, not terrestrial ones).",
+    "上流よりこの検索は該当ゼロです（学名が海洋名録にない可能性があります。WoRMS は海洋分類群が対象で、陸生全域は含みません）。",
+  ),
+  aphiaMissingTitle: r("该记录缺少 AphiaID，无法验证", "This record has no AphiaID; it cannot be verified", "この記録には AphiaID がなく、検証できません"),
+  wormsExpandTitle: r(
+    "展开 WoRMS 学名状态（接受名/异名）",
+    "Expand WoRMS name status (accepted name / synonym)",
+    "WoRMS の学名ステータス（受理名・異名）を展開",
+  ),
+  flagsTitle: r(
+    "OBIS 质量提示（原样保留，负值等异常不修正）",
+    "OBIS quality flags (kept verbatim; anomalies such as negatives are not corrected)",
+    "OBIS の品質フラグ（原文のまま保持。負値などの異常は修正しません）",
+  ),
+  wormsLoading: r("WoRMS 查询中…", "Querying WoRMS…", "WoRMS を照会中…"),
+  wormsNotFound: r(
+    "WoRMS 无 AphiaID {{id}} 的记录（可能已合并或下架）。",
+    "WoRMS has no record for AphiaID {{id}} (it may have been merged or withdrawn).",
+    "WoRMS に AphiaID {{id}} の記録はありません（統合または取り下げの可能性があります）。",
+  ),
+  prevPage: r("上一页", "Previous", "前へ"),
+  nextPage: r("下一页", "Next", "次へ"),
+  errWormsUnavailable: r("WoRMS 记录不可用", "WoRMS record unavailable", "WoRMS の記録を利用できません"),
+  accepted: r("接受名", "Accepted name", "受理名"),
+  unaccepted: r("未接受（异名）", "Not accepted (synonym)", "非受理（異名）"),
+  statusTitle: r(
+    "WoRMS status：WoRMS 的分类学接受状态，不是物种受威胁等级",
+    "WoRMS status: taxonomic acceptance in WoRMS, not a threat category",
+    "WoRMS status：WoRMS の分類学的な受理状態であり、種の絶滅危惧区分ではありません",
+  ),
+  envMarine: r("海洋", "marine", "海洋"),
+  envBrackish: r("咸淡水", "brackish", "汽水"),
+  envFreshwater: r("淡水", "freshwater", "淡水"),
+  envTerrestrial: r("陆生", "terrestrial", "陸生"),
+  envExtinct: r("已灭绝", "extinct", "絶滅"),
+  unacceptReason: r("异名原因：{{v}}", "Reason not accepted: {{v}}", "異名の理由：{{v}}"),
+  validNameLabel: r("现行有效学名：", "Currently valid name: ", "現在有効な学名："),
+  aphiaIdLabel: r("(AphiaID {{id}})", "(AphiaID {{id}})", "（AphiaID {{id}}）"),
+  wormsPage: r("WoRMS 页面", "WoRMS page", "WoRMS ページ"),
+  wormsCacheNote: r("· 名录几无变化，缓存 1 天", "· register rarely changes; cached for 1 day", "・名録はほとんど変わらないため 1 日キャッシュ"),
 };

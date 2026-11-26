@@ -1,26 +1,44 @@
 /**
- * 搜索结果展示的两个纯函数：结果类型中文标签、关键词命中片段高亮。
+ * 搜索结果展示的两个纯函数：结果类型标签、关键词命中片段高亮。
  * 与匹配/排序逻辑无关，只管"怎么展示"，独立测试。
+ *
+ * 类型标签走「稳定 id + 三语目录」：数据里只存分组 id，渲染时按语言取名。
  */
 
+import { textOf } from "../i18n/catalog";
+import { SEARCH_RESULT_TYPE_TEXT } from "../i18n/catalogs/searchResultTypes";
+import type { Language } from "../i18n/types";
+
 const TYPE_GROUPS: Record<string, string> = {
-  country: "国家", state: "行政区", region: "行政区", province: "行政区",
-  city: "聚居地", town: "聚居地", village: "聚居地", hamlet: "聚居地", suburb: "聚居地",
-  aerodrome: "机场", airport: "机场",
-  water: "水域", sea: "水域", ocean: "水域", bay: "水域", river: "水域", lake: "水域", strait: "水域",
-  peak: "自然地物", mountain: "自然地物", natural: "自然地物", volcano: "自然地物", island: "自然地物",
-  road: "道路", highway: "道路", street: "道路", motorway: "道路",
-  administrative: "行政区", boundary: "行政区",
+  country: "country", state: "administrative", region: "administrative", province: "administrative",
+  city: "settlement", town: "settlement", village: "settlement", hamlet: "settlement", suburb: "settlement",
+  aerodrome: "airport", airport: "airport",
+  water: "water", sea: "water", ocean: "water", bay: "water", river: "water", lake: "water", strait: "water",
+  peak: "natural", mountain: "natural", natural: "natural", volcano: "natural", island: "natural",
+  road: "road", highway: "road", street: "road", motorway: "road",
+  administrative: "administrative", boundary: "administrative",
 };
 
-/** 把 Nominatim 的 place_type/category 归到一个粗粒度中文标签，供结果行展示。 */
-export function resultTypeLabel(placeType: string | null, category: string | null): string {
-  if (placeType && TYPE_GROUPS[placeType]) return TYPE_GROUPS[placeType];
+type TypeGroupId = "country" | "administrative" | "settlement" | "airport" | "water" | "natural" | "road" | "place";
+
+/** 把 Nominatim 的 place_type/category 归到一个稳定的粗粒度分组 id。 */
+export function resultTypeGroup(placeType: string | null, category: string | null): TypeGroupId {
+  if (placeType && TYPE_GROUPS[placeType]) return TYPE_GROUPS[placeType] as TypeGroupId;
   if (category) {
     const first = category.split("/")[0]?.toLowerCase();
-    if (first && TYPE_GROUPS[first]) return TYPE_GROUPS[first];
+    if (first && TYPE_GROUPS[first]) return TYPE_GROUPS[first] as TypeGroupId;
   }
-  return "地点";
+  return "place";
+}
+
+/** 按语言取结果类型标签；默认 zh-CN 与既有行为一致。 */
+export function resultTypeLabel(
+  placeType: string | null,
+  category: string | null,
+  language: Language = "zh-CN",
+): string {
+  const group = resultTypeGroup(placeType, category);
+  return textOf(language, SEARCH_RESULT_TYPE_TEXT[group], "searchResultType", group);
 }
 
 export interface HighlightSegment {

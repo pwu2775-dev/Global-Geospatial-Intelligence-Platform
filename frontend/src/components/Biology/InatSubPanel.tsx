@@ -9,19 +9,26 @@
  *     taxon_geoprivacy 任一标记即显「坐标已模糊」提示；
  *   · 许可来自贡献者自选：缺失为 null（保留所有权利），如实显示不冒充自由许可；
  *   · 公民科学覆盖有强人类活动偏差；缺失显示 `—`，无坐标显示「无坐标」，不写 0。
+ *
+ * 文案：三语走 i18n/catalogs/biologyPanelUi（BIOLOGY_INAT_TEXT，复用
+ * BIOLOGY_PANEL_TEXT 的缺失/图片失败文案）+ useCatalog 渲染期取文案，
+ * 模块顶层只放语言无关的结构常量；数字与日期走 Intl；学名保留拉丁名。
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   fetchInatObservations,
   type InatObservation, type InatObservationResponse, type InatQualityGrade,
 } from "../../api/inat";
+import { useCatalog } from "../../i18n/catalog";
+import { formatDateTime, formatNumber, useLanguage, type Language } from "../../i18n";
+import { BIOLOGY_INAT_TEXT, BIOLOGY_PANEL_TEXT } from "../../i18n/catalogs/biologyPanelUi";
 
 const MAX_ROWS = 20;
 
 /** 缺失（null/undefined/空串）→ `—`；0 照常显示。 */
 function text(v: string | number | null | undefined): string {
-  return v === null || v === undefined || v === "" ? "—": String(v);
+  return v === null || v === undefined || v === "" ? "—" : String(v);
 }
 
 function errText(e: unknown, fallback: string): string {
@@ -29,20 +36,27 @@ function errText(e: unknown, fallback: string): string {
   return err?.response?.data?.error || err?.message || fallback;
 }
 
-/** quality_grade → 徽章文案与色（分级自证，非权威）。 */
-function gradeBadge(grade: string | null): { label: string; color: string } {
-  switch (grade) {
-    case "research": return { label: "研究级", color: "var(--live)" };
-    case "needs_id": return { label: "待鉴定", color: "var(--text-3)" };
-    case "casual": return { label: "非研究级", color: "var(--amber)" };
-    default: return { label: "未知分级", color: "var(--text-3)" };
-  }
+/**
+ * 观测日期（iNat 给 `YYYY-MM-DD`）→ 本地日期文本。
+ * 按年月日重建本地日期，避免 `new Date("2026-10-12")` 当 UTC 造成跨时区差一天。
+ */
+function dateText(v: string | null | undefined, lang: Language): string {
+  if (!v) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v.trim());
+  if (!m) return v;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (!Number.isFinite(d.getTime())) return v;
+  return formatDateTime(d, lang, { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
-/** cc-by-nc → CC-BY-NC（显示用）；未选许可 → 未标注（保留所有权利）。 */
-function licenseLabel(code: string | null): string {
-  if (!code) return "未标注许可（保留所有权利）";
-  return code.toUpperCase();
+/** quality_grade → 徽章文案 id（渲染期查表）与色（分级自证，非权威）。 */
+function gradeBadge(grade: string | null): { id: string; color: string } {
+  switch (grade) {
+    case "research": return { id: "badgeResearch", color: "var(--live)" };
+    case "needs_id": return { id: "badgeNeedsId", color: "var(--text-3)" };
+    case "casual": return { id: "badgeCasual", color: "var(--amber)" };
+    default: return { id: "badgeUnknown", color: "var(--text-3)" };
+  }
 }
 
 /** 任一模糊化标记为真 → 提示坐标是公开版。 */
@@ -52,14 +66,19 @@ function coordObfuscated(r: InatObservation): boolean {
     || r.taxon_geoprivacy === "obscured" || r.taxon_geoprivacy === "private";
 }
 
-const GRADE_OPTIONS: { value: InatQualityGrade; label: string }[] = [
-  { value: "any", label: "全部分级" },
-  { value: "research", label: "仅研究级" },
-  { value: "needs_id", label: "仅待鉴定" },
-  { value: "casual", label: "仅非研究级" },
+/** 分级筛选选项：value 为上游参数，id 为文案键。 */
+const GRADE_OPTIONS: { value: InatQualityGrade; id: string }[] = [
+  { value: "any", id: "gradeAny" },
+  { value: "research", id: "gradeResearch" },
+  { value: "needs_id", id: "gradeNeedsId" },
+  { value: "casual", id: "gradeCasual" },
 ];
 
 export default function InatSubPanel() {
+  const tx = useCatalog(BIOLOGY_INAT_TEXT, "biologyPanel");
+  const txCommon = useCatalog(BIOLOGY_PANEL_TEXT, "biologyPanel");
+  const language = useLanguage();
+
   const [query, setQuery] = useState("");
   const [grade, setGrade] = useState<InatQualityGrade>("any");
   /** 加载失败的缩略图下标（逐张隐藏并回显占位，不冒充有效图）。 */
@@ -67,21 +86,22 @@ export default function InatSubPanel() {
   const [data, setData] = useState<InatObservationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const queryRef = useRef(""); queryRef.current = query;
-  const gradeRef = useRef(grade); gradeRef.current = grade;
 
-  const runSearch = useCallback(() => {
-    const name = queryRef.current.trim();
-    if (!name) return;
+  /** cc-by-nc → CC-BY-NC（显示用）；未选许可 → 未标注（保留所有权利）。 */
+  const licenseLabel = (code: string | null): string => code ? code.toUpperCase() : tx("licenseMissing");
+
+  const runSearch = useCallback((name: string, gradeValue: InatQualityGrade) => {
+    const q = name.trim();
+    if (!q) return;
     setLoading(true);
     setError(null);
     setData(null);
     setBrokenPhotos(new Set());
-    fetchInatObservations({ taxon_name: name, quality_grade: gradeRef.current, limit: MAX_ROWS })
+    fetchInatObservations({ taxon_name: q, quality_grade: gradeValue, limit: MAX_ROWS })
       .then((d) => setData(d))
-      .catch((e: unknown) => setError(errText(e, "iNaturalist 观测不可用")))
+      .catch((e: unknown) => setError(errText(e, tx("errSearchUnavailable"))))
       .finally(() => setLoading(false));
-  }, []);
+  }, [tx]);
 
   const rows = data?.results ?? [];
   const count = data?.count ?? null;
@@ -90,23 +110,20 @@ export default function InatSubPanel() {
     <div>
       {/* ── 页头口径 ── */}
       <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.7, marginTop: 10 }}>
-        iNaturalist 是公民科学观测库（免密钥）：普通人拍照、社区复核鉴定。
-        「研究级/待鉴定/非研究级」是 iNat 社区共识分级，**不是官方权威结论**，逐条随记录展示；
-        受威胁物种返回的坐标是官方模糊化后的公开版（会标注「坐标已模糊」）；
-        许可未选即「保留所有权利」，如实显示。覆盖有人类活动偏差，不代表完整分布。
+        {tx("headerDisclaimer")}
       </div>
 
       {/* ── 检索 ── */}
-      <div className="section-label" style={{ marginTop: 10 }}>观测检索</div>
+      <div className="section-label" style={{ marginTop: 10 }}>{tx("sectionSearch")}</div>
       <form
-        onSubmit={(e) => { e.preventDefault(); runSearch(); }}
+        onSubmit={(e) => { e.preventDefault(); runSearch(query, grade); }}
         style={{ display: "flex", gap: 4 }}
       >
         <input
-          aria-label="物种学名（iNaturalist）"
+          aria-label={tx("inputAriaScientific")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="拉丁学名，如 Chelonia mydas"
+          placeholder={tx("inputPlaceholder")}
           style={{
             flex: 1, minWidth: 0, fontSize: 10.5, padding: "4px 6px",
             background: "var(--bg-2)", color: "var(--text-1)",
@@ -114,7 +131,7 @@ export default function InatSubPanel() {
           }}
         />
         <select
-          aria-label="鉴定分级筛选"
+          aria-label={tx("selectAriaGrade")}
           value={grade}
           onChange={(e) => setGrade(e.target.value as InatQualityGrade)}
           style={{
@@ -124,7 +141,7 @@ export default function InatSubPanel() {
           }}
         >
           {GRADE_OPTIONS.map((g) => (
-            <option key={g.value} value={g.value}>{g.label}</option>
+            <option key={g.value} value={g.value}>{tx(g.id)}</option>
           ))}
         </select>
         <button
@@ -136,7 +153,7 @@ export default function InatSubPanel() {
             color: "var(--text-1)", cursor: "pointer",
           }}
         >
-          {loading ? "检索中…" : "检索"}
+          {loading ? tx("btnSearching") : tx("btnSearch")}
         </button>
       </form>
 
@@ -146,11 +163,13 @@ export default function InatSubPanel() {
 
       {data && !error && (
         <div style={{ marginTop: 6 }}>
-          <div style={{ fontSize: 10, color: "var(--text-2)" }}>匹配观测：{count == null ? "—" : count.toLocaleString()}</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)" }}>
+            {tx("matchedCount", { v: count == null ? "—" : formatNumber(count, language) })}
+          </div>
 
           {rows.length === 0 ? (
             <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 3, lineHeight: 1.6 }}>
-              上游确认该检索零命中（可能拼写不支持；iNat 覆盖人群偏差大，稀有种未必有观测）。
+              {tx("noMatch")}
             </div>
           ) : (
             <div style={{ marginTop: 3, border: "1px solid var(--border-2)" }}>
@@ -158,13 +177,14 @@ export default function InatSubPanel() {
                 const badge = gradeBadge(r.quality_grade);
                 const hasCoord = r.lat != null && r.lon != null;
                 const fuzzy = coordObfuscated(r);
+                const license = licenseLabel(r.license_code);
                 return (
                   <div key={r.id ?? `inat-${i}`} style={{ borderBottom: "1px solid var(--border-2)", padding: "4px 6px" }}>
                     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                       {r.photo_url && !brokenPhotos.has(i) && (
                         <img
                           src={r.photo_url}
-                          alt={r.scientific_name ?? "观测照片"}
+                          alt={r.scientific_name ?? tx("photoAlt")}
                           loading="lazy"
                           onError={() => setBrokenPhotos((prev) => new Set(prev).add(i))}
                           style={{
@@ -175,14 +195,14 @@ export default function InatSubPanel() {
                       )}
                       {r.photo_url && brokenPhotos.has(i) && (
                         <div
-                          title="图片加载失败"
+                          title={txCommon("imageBroken")}
                           style={{
                             width: 42, height: 42, flexShrink: 0, display: "flex",
                             alignItems: "center", justifyContent: "center",
                             border: "1px solid var(--border-2)", fontSize: 8, color: "var(--text-3)",
                           }}
                         >
-                          失败
+                          {tx("photoFailedShort")}
                         </div>
                       )}
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -191,41 +211,43 @@ export default function InatSubPanel() {
                             {text(r.scientific_name)}
                           </span>
                           <span
-                            title="iNaturalist 社区共识分级，不是官方权威鉴定"
+                            title={tx("badgeTitle")}
                             style={{
                               border: `1px solid ${badge.color}`, color: badge.color,
                               padding: "0 4px", fontSize: 9, lineHeight: 1.7, flexShrink: 0,
                             }}
                           >
-                            {badge.label}
+                            {tx(badge.id)}
                           </span>
                           {r.captive && (
-                            <span style={{ color: "var(--text-3)", fontSize: 9 }}>圈养/栽培</span>
+                            <span style={{ color: "var(--text-3)", fontSize: 9 }}>{tx("captive")}</span>
                           )}
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>
-                          <span>{text(r.observed_on)}</span>
-                          <span title={`贡献者（许可：${licenseLabel(r.license_code)}）`}>
-                            @{text(r.user_login)} · 许可：{licenseLabel(r.license_code)}
+                          <span>{dateText(r.observed_on, language)}</span>
+                          <span title={tx("contributorTitle", { license })}>
+                            {tx("contributorLicense", { user: text(r.user_login), license })}
                           </span>
                           {r.identifications_count != null && r.identifications_count > 0 && (
-                            <span>鉴定 {r.identifications_count} 次</span>
+                            <span>{tx("identifications", { n: formatNumber(r.identifications_count, language) })}</span>
                           )}
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>
-                          <span>
-                            {r.common_name ? `常用名：${r.common_name}` : (r.place_guess ? text(r.place_guess) : "常用名：—")}
-                          </span>
-                          <span>{hasCoord ? `${r.lat?.toFixed(4)}, ${r.lon?.toFixed(4)}` : "无坐标"}</span>
+                          <span>{tx("commonName", { v: r.common_name || text(r.place_guess) })}</span>
+                          <span>{hasCoord ? `${r.lat?.toFixed(4)}, ${r.lon?.toFixed(4)}` : txCommon("noCoords")}</span>
                           {fuzzy && (
                             <span style={{ color: "var(--amber)" }}>
-                              坐标已模糊（{r.taxon_geoprivacy === "obscured" || r.taxon_geoprivacy === "private" ? "物种保护策略" : r.geoprivacy ? "观察者隐私设置" : "位置精度策略"}，公开版坐标）
+                              {tx("coordsFuzzy", {
+                                reason: r.taxon_geoprivacy === "obscured" || r.taxon_geoprivacy === "private"
+                                  ? tx("fuzzyReasonTaxon")
+                                  : r.geoprivacy ? tx("fuzzyReasonObserver") : tx("fuzzyReasonPrecision"),
+                              })}
                             </span>
                           )}
                         </div>
                         {r.photo_attribution && (
                           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 1, overflowWrap: "anywhere" }}>
-                            照片：{r.photo_attribution}
+                            {tx("photoAttribution", { v: r.photo_attribution })}
                           </div>
                         )}
                       </div>

@@ -11,6 +11,7 @@ import { resultTypeLabel, highlightMatches } from "../../utils/searchResultForma
 import type { PlaceSearchResult } from "../../types";
 import { OHM_BASEMAP_ID, yearFromOhmDate } from "../../utils/openHistoricalMap";
 import { useI18n } from "../../i18n";
+import { formatDecimal } from "../../i18n/format";
 
 /** bbox 跨度小于此值（约 2.2 km）时按 POI 处理，飞过去而不是拉伸镜头去适配它。 */
 const TRIVIAL_BBOX_SPAN_DEG = 0.02;
@@ -46,7 +47,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
 }
 
 export default function SearchBox() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -337,7 +338,7 @@ export default function SearchBox() {
                   <HighlightedText text={place.display_name} query={query} />
                 </div>
                 <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2, letterSpacing: "0.04em" }}>
-                  {resultTypeLabel(place.place_type, place.category)} · {place.lat.toFixed(4)}, {place.lon.toFixed(4)}
+                  {resultTypeLabel(place.place_type, place.category, language)} · {formatDecimal(place.lat, language, 4)}, {formatDecimal(place.lon, language, 4)}
                   {place.source && (
                     <span
                       style={{
