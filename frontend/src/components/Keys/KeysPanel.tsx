@@ -11,6 +11,12 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 import apiClient from "../../api/client";
 import { getMaptilerFrontendKeySettings, maptilerKeyCount, resetMaptilerFrontendKeys, saveMaptilerFrontendKeys } from "../../utils/maptilerKeys";
+import { useCatalog } from "../../i18n/catalog";
+import { KEYS_UI } from "../../i18n/catalogs/keysPanel";
+
+type Catalog = (id: string, values?: Record<string, string | number>) => string;
+
+const wrapText: React.CSSProperties = { whiteSpace: "normal", lineHeight: 1.35, height: "auto", overflowWrap: "anywhere" };
 
 type KeyField = { name: string; label: string };
 type KeyHealth = { ok: boolean; detail: string; checked_at: number } | null;
@@ -21,21 +27,22 @@ type SourceStatus = {
   can_rotate: boolean; keys: KeyEntry[];
 };
 
-function originBadge(s: SourceStatus) {
-  if (s.origin === "user") return { text: `已配置 · 用户填写 · ${s.keys.length} 个密钥`, color: "var(--live)" };
-  if (s.origin === "env") return { text: "已配置 · 来自 .env", color: "var(--accent-hi)" };
-  return { text: "未配置", color: "var(--text-3)" };
+function originBadge(s: SourceStatus, t: Catalog) {
+  if (s.origin === "user") return { text: t("originUser", { n: s.keys.length }), color: "var(--live)" };
+  if (s.origin === "env") return { text: t("originEnv"), color: "var(--accent-hi)" };
+  return { text: t("originNone"), color: "var(--text-3)" };
 }
 
-function timeAgo(ts: number): string {
+function timeAgo(ts: number, t: Catalog): string {
   const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
-  if (s < 60) return `${s}秒前`;
-  if (s < 3600) return `${Math.round(s / 60)}分钟前`;
-  return `${Math.round(s / 3600)}小时前`;
+  if (s < 60) return t("secAgo", { n: s });
+  if (s < 3600) return t("minAgo", { n: Math.round(s / 60) });
+  return t("hourAgo", { n: Math.round(s / 3600) });
 }
 
 function HealthBadge({ h }: { h: KeyHealth }) {
-  if (!h) return <span style={{ fontSize: 9, color: "var(--text-3)" }}>尚未测试</span>;
+  const t = useCatalog(KEYS_UI, "keysPanel");
+  if (!h) return <span style={{ fontSize: 9, color: "var(--text-3)" }}>{t("notTested")}</span>;
   return (
     <span style={{
       display: "inline-flex", alignItems: "center", gap: 3, fontSize: 9,
@@ -43,17 +50,18 @@ function HealthBadge({ h }: { h: KeyHealth }) {
     }} title={h.detail}>
       {h.ok ? <CheckCircle2 size={11} strokeWidth={2} /> : <XCircle size={11} strokeWidth={2} />}
       {h.detail.length > 18 ? `${h.detail.slice(0, 18)}…` : h.detail}
-      <span style={{ color: "var(--text-3)" }}>· {timeAgo(h.checked_at)}</span>
+      <span style={{ color: "var(--text-3)" }}>· {timeAgo(h.checked_at, t)}</span>
     </span>
   );
 }
 
 function FrontendMaptilerKeySettings({ onChanged }: { onChanged: () => void }) {
+  const t = useCatalog(KEYS_UI, "keysPanel");
   const current = getMaptilerFrontendKeySettings();
   const [editing, setEditing] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [draft, setDraft] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"" | "save" | "reset">("");
 
   const beginEdit = () => {
     setDraft(current.keys.join(", "));
@@ -69,7 +77,7 @@ function FrontendMaptilerKeySettings({ onChanged }: { onChanged: () => void }) {
       setError("");
       onChanged();
     } catch {
-      setError("浏览器未允许本地存储，无法保存底图密钥。");
+      setError("save");
     }
   };
 
@@ -81,14 +89,14 @@ function FrontendMaptilerKeySettings({ onChanged }: { onChanged: () => void }) {
       setError("");
       onChanged();
     } catch {
-      setError("浏览器未允许本地存储，无法恢复构建配置。");
+      setError("reset");
     }
   };
 
   return (
     <div style={{ margin: "7px 0 9px", padding: "7px 8px", border: "1px solid var(--border-2)", background: "var(--bg-1, #0c0c0c)" }}>
-      <div style={{ fontSize: 9.5, color: "var(--text-2)", marginBottom: 5 }}>
-        前端底图密钥 · {current.source === "browser" ? "本浏览器覆盖配置" : "VITE_MAPTILER_API_KEY 构建配置"} · {current.keys.length} 把
+      <div style={{ fontSize: 9.5, color: "var(--text-2)", marginBottom: 5, overflowWrap: "anywhere", lineHeight: 1.45 }}>
+        {t("frontendLine", { source: current.source === "browser" ? t("sourceBrowser") : t("sourceBuild"), n: current.keys.length })}
       </div>
       {!editing ? (
         <>
@@ -104,37 +112,37 @@ function FrontendMaptilerKeySettings({ onChanged }: { onChanged: () => void }) {
           <div style={{ display: "flex", gap: 5 }}>
             {current.keys.length > 0 && <button type="button" onClick={() => setRevealed((value) => !value)}
               style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 7px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 9.5 }}>
-              {revealed ? <EyeOff size={11} /> : <Eye size={11} />}{revealed ? "隐藏" : "查看密钥"}
+              {revealed ? <EyeOff size={11} /> : <Eye size={11} />}{revealed ? t("hide") : t("showKeys")}
             </button>}
             <button type="button" onClick={beginEdit}
               style={{ flex: 1, padding: "4px 7px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 9.5 }}>
-              {current.keys.length ? "修改前端密钥" : "配置前端密钥"}
+              {current.keys.length ? t("editFrontend") : t("setFrontend")}
             </button>
             {current.overridden && <button type="button" onClick={reset}
               style={{ padding: "4px 7px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 9.5 }}>
-              恢复 .env
+              {t("restoreEnv")}
             </button>}
           </div>
         </>
       ) : (
         <>
           <div style={{ display: "flex", gap: 5 }}>
-            <input aria-label="MapTiler 前端密钥列表" type={revealed ? "text" : "password"} value={draft}
-              onChange={(event) => setDraft(event.target.value)} placeholder="密钥1, 密钥2（英文逗号分隔）"
+            <input aria-label={t("ariaList")} type={revealed ? "text" : "password"} value={draft}
+              onChange={(event) => setDraft(event.target.value)} placeholder={t("placeholder")}
               autoComplete="off" spellCheck={false}
               style={{ flex: 1, minWidth: 0, boxSizing: "border-box", padding: "5px 7px", fontSize: 10, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)" }} />
-            <button type="button" onClick={() => setRevealed((value) => !value)} aria-label={revealed ? "隐藏输入的密钥" : "显示输入的密钥"}
+            <button type="button" onClick={() => setRevealed((value) => !value)} aria-label={revealed ? t("ariaHideInput") : t("ariaShowInput")}
               style={{ display: "flex", alignItems: "center", padding: "0 6px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer" }}>
               {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
             </button>
           </div>
           <div style={{ fontSize: 8.5, color: "var(--text-3)", lineHeight: 1.5, marginTop: 4 }}>
-            保存后仅存于本浏览器，并优先于 VITE_MAPTILER_API_KEY；刷新页面后生效。客户端密钥会用于浏览器地图请求。
+            {t("browserHint")}
           </div>
-          {error && <div role="alert" style={{ color: "var(--red, #d05030)", fontSize: 9, marginTop: 4 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: "var(--red, #d05030)", fontSize: 9, marginTop: 4, overflowWrap: "anywhere", lineHeight: 1.45 }}>{error === "save" ? t("errSave") : t("errReset")}</div>}
           <div style={{ display: "flex", gap: 5, marginTop: 6 }}>
-            <button type="button" onClick={save} style={{ flex: 1, padding: "5px 7px", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)", cursor: "pointer", fontSize: 9.5 }}>保存并刷新页面生效</button>
-            <button type="button" onClick={() => { setEditing(false); setError(""); }} style={{ padding: "5px 8px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 9.5 }}>取消</button>
+            <button type="button" onClick={save} style={{ flex: 1, minWidth: 0, padding: "5px 7px", border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)", cursor: "pointer", fontSize: 9.5, ...wrapText }}>{t("saveReload")}</button>
+            <button type="button" onClick={() => { setEditing(false); setError(""); }} style={{ padding: "5px 8px", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 9.5, ...wrapText }}>{t("cancel")}</button>
           </div>
         </>
       )}
@@ -143,13 +151,14 @@ function FrontendMaptilerKeySettings({ onChanged }: { onChanged: () => void }) {
 }
 
 function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }) {
+  const t = useCatalog(KEYS_UI, "keysPanel");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<number | "active" | null>(null);
-  const [testMsg, setTestMsg] = useState<Record<number, string>>({});
-  const badge = originBadge(s);
+  const [testMsg, setTestMsg] = useState<Record<number, { ok: boolean; detail: string; requestFailed?: boolean }>>({});
+  const badge = originBadge(s, t);
   const frontendMaptilerKeys = s.id === "maptiler" ? maptilerKeyCount() : 0;
 
   const startEdit = () => {
@@ -207,10 +216,10 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
       const { data } = await apiClient.post(`/keys/${s.id}/test`, null, {
         params: index === null ? {} : { index },
       });
-      setTestMsg((m) => ({ ...m, [index ?? -1]: data.ok ? `正常：${data.detail}` : `失败：${data.detail}` }));
+      setTestMsg((m) => ({ ...m, [index ?? -1]: { ok: !!data.ok, detail: `${data.detail ?? ""}` } }));
       onChanged();
     } catch {
-      setTestMsg((m) => ({ ...m, [index ?? -1]: "测试请求失败" }));
+      setTestMsg((m) => ({ ...m, [index ?? -1]: { ok: false, detail: "", requestFailed: true } }));
     } finally {
       setTesting(null);
     }
@@ -226,14 +235,14 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
       >
         {open ? <ChevronDown size={13} strokeWidth={2} /> : <ChevronRight size={13} strokeWidth={2} />}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 12, color: "var(--text-1)", fontWeight: 600 }}>{s.name_zh}</div>
+          <div style={{ fontSize: 12, color: "var(--text-1)", fontWeight: 600, overflowWrap: "anywhere" }}>{s.name_zh}</div>
           {s.id === "maptiler" ? (
             <div style={{ fontSize: 9, lineHeight: 1.5, marginTop: 2 }}>
-              <div style={{ color: frontendMaptilerKeys ? "var(--live)" : "var(--text-3)" }}>
-                底图密钥：{frontendMaptilerKeys ? `已配置 · ${frontendMaptilerKeys} 把轮询` : "未配置"}
+              <div style={{ color: frontendMaptilerKeys ? "var(--live)" : "var(--text-3)", overflowWrap: "anywhere" }}>
+                {t("basemapKeys", { state: frontendMaptilerKeys ? t("basemapOn", { n: frontendMaptilerKeys }) : t("basemapOff") })}
               </div>
-              <div style={{ color: s.configured ? badge.color : "var(--text-3)" }}>
-                后端密钥（等高线/探针）：{s.configured ? badge.text : "未配置 · 可选"}
+              <div style={{ color: s.configured ? badge.color : "var(--text-3)", overflowWrap: "anywhere" }}>
+                {t("backendKeys", { state: s.configured ? badge.text : t("backendOff") })}
               </div>
             </div>
           ) : (
@@ -241,7 +250,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
           )}
         </div>
         <a href={s.docs_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
-           title="申请密钥" style={{ color: "var(--text-3)", display: "flex" }}>
+           title={t("applyDocs")} style={{ color: "var(--text-3)", display: "flex" }}>
           <ExternalLink size={12} strokeWidth={1.8} />
         </a>
       </div>
@@ -249,7 +258,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
       {open && (
         <div style={{ padding: "0 10px 10px", borderTop: "1px solid var(--border-2)" }}>
           {s.note && (
-            <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, margin: "8px 0" }}>{s.note}</div>
+            <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, margin: "8px 0", overflowWrap: "anywhere" }}>{s.note}</div>
           )}
           {s.id === "maptiler" && <FrontendMaptilerKeySettings onChanged={onChanged} />}
 
@@ -265,35 +274,39 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
                       <span style={{
                         width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
                         background: k.active ? "var(--live)" : "var(--border-strong, var(--border))",
-                      }} title={k.active ? "当前激活" : "备用"} />
+                      }} title={k.active ? t("active") : t("standby")} />
                     )}
-                    <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {Object.values(k.masked).filter(Boolean).join(" / ") || "（空）"}
+                    <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)", minWidth: 0, overflowWrap: "anywhere" }}>
+                      {Object.values(k.masked).filter(Boolean).join(" / ") || t("emptyKey")}
                     </span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                    <HealthBadge h={testMsg[k.index] ? { ok: testMsg[k.index].startsWith("正常"), detail: testMsg[k.index], checked_at: Date.now() / 1000 } : k.health} />
+                    <HealthBadge h={testMsg[k.index] ? {
+                      ok: testMsg[k.index].ok,
+                      detail: testMsg[k.index].requestFailed ? t("testFailRequest") : t(testMsg[k.index].ok ? "testOk" : "testFail", { detail: testMsg[k.index].detail }),
+                      checked_at: Date.now() / 1000,
+                    } : k.health} />
                     <button onClick={() => test(k.index)} disabled={testing !== null}
-                      style={{ fontSize: 9, padding: "2px 6px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}>
-                      {testing === k.index ? "测试中…" : "测试"}
+                      style={{ fontSize: 9, padding: "2px 6px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", ...wrapText }}>
+                      {testing === k.index ? t("testing") : t("test")}
                     </button>
                   </div>
                 </div>
               ))}
               <div style={{ display: "flex", gap: 4, marginTop: 8 }}>
-                <button onClick={startEdit} style={{ flex: 1, fontSize: 10, padding: "5px 0", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}>
-                  更改密钥
+                <button onClick={startEdit} style={{ flex: 1, minWidth: 0, fontSize: 10, padding: "5px 0", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", ...wrapText }}>
+                  {t("changeKeys")}
                 </button>
                 {s.can_rotate && (
-                  <button onClick={rotate} disabled={saving} title="手动切换到下一个密钥"
-                    style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, padding: "5px 8px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)" }}>
-                    <RefreshCw size={11} strokeWidth={1.8} />轮换
+                  <button onClick={rotate} disabled={saving} title={t("rotateTitle")}
+                    style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, padding: "5px 8px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", ...wrapText }}>
+                    <RefreshCw size={11} strokeWidth={1.8} />{t("rotate")}
                   </button>
                 )}
                 {s.origin === "user" && (
-                  <button onClick={clear} disabled={saving} title="清空并回退到 .env 配置"
-                    style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, padding: "5px 8px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)" }}>
-                    <Trash2 size={11} strokeWidth={1.8} />清空
+                  <button onClick={clear} disabled={saving} title={t("clearTitle")}
+                    style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, padding: "5px 8px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)", ...wrapText }}>
+                    <Trash2 size={11} strokeWidth={1.8} />{t("clear")}
                   </button>
                 )}
               </div>
@@ -305,7 +318,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
               width: "100%", marginTop: 8, fontSize: 10.5, padding: "6px 0", cursor: "pointer",
               border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)",
             }}>
-              填写密钥
+              {t("fillKeys")}
             </button>
           )}
 
@@ -328,7 +341,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
                     />
                   ))}
                   {rows.length > 1 && (
-                    <button onClick={() => removeRow(i)} title="删除这一组"
+                    <button onClick={() => removeRow(i)} title={t("removeRow")}
                       style={{ flexShrink: 0, padding: "5px 6px", cursor: "pointer", border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-3)" }}>
                       <Trash2 size={11} strokeWidth={1.8} />
                     </button>
@@ -338,21 +351,22 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
               <button onClick={addRow} style={{
                 display: "flex", alignItems: "center", gap: 4, fontSize: 9.5, padding: "4px 8px", cursor: "pointer",
                 border: "1px dashed var(--border-2)", background: "transparent", color: "var(--text-3)", marginBottom: 8,
+                maxWidth: "100%", ...wrapText,
               }}>
-                <Plus size={11} strokeWidth={1.8} />再加一个密钥（用于轮询）
+                <Plus size={11} strokeWidth={1.8} />{t("addKey")}
               </button>
               <div style={{ display: "flex", gap: 4 }}>
                 <button onClick={save} disabled={saving} style={{
                   flex: 1, fontSize: 10.5, padding: "6px 0", cursor: "pointer",
                   border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)", fontWeight: 700,
                 }}>
-                  {saving ? "保存中…" : "保存"}
+                  {saving ? t("saving") : t("save")}
                 </button>
                 <button onClick={() => setEditing(false)} disabled={saving} style={{
                   fontSize: 10.5, padding: "6px 12px", cursor: "pointer",
-                  border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)",
+                  border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", ...wrapText,
                 }}>
-                  取消
+                  {t("cancel")}
                 </button>
               </div>
             </div>
@@ -364,6 +378,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
 }
 
 export default function KeysPanel() {
+  const t = useCatalog(KEYS_UI, "keysPanel");
   const [sources, setSources] = useState<SourceStatus[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -380,7 +395,7 @@ export default function KeysPanel() {
   useEffect(() => { load(); }, []);
 
   if (!sources) {
-    return <div style={{ color: "var(--text-3)", fontSize: 11, padding: "12px 0" }}>加载信源密钥登记表…</div>;
+    return <div style={{ color: "var(--text-3)", fontSize: 11, padding: "12px 0", overflowWrap: "anywhere" }}>{t("loading")}</div>;
   }
 
   const configuredCount = sources.filter((s) => s.configured).length;
@@ -391,8 +406,8 @@ export default function KeysPanel() {
         display: "flex", justifyContent: "space-between", alignItems: "center",
         marginBottom: 10, fontSize: 10.5, color: "var(--text-3)",
       }}>
-        <span>{configuredCount} / {sources.length} 个信源已配置密钥</span>
-        <button onClick={load} disabled={refreshing} title="刷新"
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{t("summary", { done: configuredCount, total: sources.length })}</span>
+        <button onClick={load} disabled={refreshing} title={t("refresh")}
           style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer", border: "none", background: "transparent", color: "var(--text-3)" }}>
           <RefreshCw size={12} strokeWidth={1.8} />
         </button>
@@ -400,10 +415,8 @@ export default function KeysPanel() {
 
       {sources.map((s) => <SourceCard key={s.id} s={s} onChanged={load} />)}
 
-      <div style={{ fontSize: 9, lineHeight: 1.7, color: "var(--text-3)", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border-2)" }}>
-        已保存的密钥只显示脱敏预览，"更改密钥"需要重新整份填写。同一信源可填写多个密钥——
-        某个密钥请求返回鉴权失败/限流（401/403/429）时，后端会在下一次请求里自动切换到
-        下一个密钥重试；也可以手动点"轮换"立即切换。留空则回退使用根 .env 的静态配置。
+      <div style={{ fontSize: 9, lineHeight: 1.7, color: "var(--text-3)", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border-2)", overflowWrap: "anywhere" }}>
+        {t("footer")}
       </div>
     </div>
   );

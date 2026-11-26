@@ -68,7 +68,7 @@ export default function Header({ children }: { children?: ReactNode }) {
         </svg>
         <div>
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--accent-hi)", letterSpacing: "0.08em", lineHeight: 1 }}>GGIP</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.12em", marginTop: 1 }}>{t("common.appSubtitle")}</div>
+          <div className="header-product" style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.12em", marginTop: 1 }}>{t("common.appSubtitle")}</div>
         </div>
         <div style={{ width: 1, height: 24, background: "var(--border)", margin: "0 6px" }} />
         <div className="header-center" style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.06em", fontFamily: "var(--font-mono)" }}>
@@ -81,7 +81,7 @@ export default function Header({ children }: { children?: ReactNode }) {
 
       {children && <div className="header-city-slot">{children}</div>}
 
-      <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 11 }}>
+      <div className="header-tools" style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 11, minWidth: 0 }}>
         <PresetSwitcher />
         <div style={{ width: 1, height: 20, background: "var(--border)" }} />
         {aircraftStats && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{aircraftStats.total_online.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>{t("header.aircraftCount")}</span></div>}

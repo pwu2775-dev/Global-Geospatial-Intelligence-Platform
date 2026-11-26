@@ -8,23 +8,12 @@ import { X } from "lucide-react";
 import FadeModal from "../common/FadeModal";
 import { LanguageSelect } from "../common/LanguageSwitcher";
 import { useI18n } from "../../i18n";
-
-const SOURCE_GROUPS: { title: string; items: string[] }[] = [
-  { title: "地图与地理基础", items: ["MapTiler", "Esri", "CARTO", "NASA GIBS", "EOX Sentinel-2", "Esri Wayback 历史影像", "OpenHistoricalMap 历史地图", "OpenStreetMap / Overpass", "Natural Earth", "Nominatim", "天地图", "Bing Maps", "Mapterhorn / AWS 地形", "PROJ EGM96（三维高程基准）", "CesiumJS"] },
-  { title: "航空", items: ["OpenSky Network", "adsb.lol", "airplanes.live", "VATSIM", "LiveATC", "adsbdb"] },
-  { title: "海事", items: ["AISStream.io", "IMF PortWatch", "海图航标 (seamarks)"] },
-  { title: "气象与灾害", items: ["Open-Meteo", "RainViewer", "NWS", "GOES / Himawari 静止卫星 (NASA GIBS)", "GDACS", "ArcGIS Active Hurricanes", "NASA EONET", "NASA FIRMS", "Blitzortung 闪电", "USGS 地震", "Smithsonian 火山"] },
-  { title: "人道 / 冲突 / 情报", items: ["ACLED", "ReliefWeb", "WHO", "GDELT", "DeepStateMap", "台湾国防部通报 (Median Monitor)", "OONI", "NVD", "CISA KEV", "abuse.ch", "OFAC 制裁清单"] },
-  { title: "新闻 RSS", items: ["UN News", "半岛电视台", "Hacker News", "GDELT 主题筛选"] },
-  { title: "交通与能源", items: ["Digitraffic", "CityBikes", "OSRM 路由", "OSIRIS / OpenInfraMap 电网"] },
-  { title: "经济", items: ["FRED", "EIA", "美国财政部", "World Bank", "UN Comtrade", "Frankfurter 汇率"] },
-  { title: "航天与科研", items: ["CelesTrak", "The Space Devs", "JPL Horizons / SBDB / CNEOS", "NASA DE440 星历", "NASA DONKI / OMNI", "NOAA SWPC", "NASA PDS 重力场"] },
-  { title: "生物多样性", items: ["GBIF", "OBIS", "iNaturalist"] },
-  { title: "广播电视", items: ["Radio-Browser", "iptv-org", "Shoutcast", "KiwiSDR"] },
-];
+import { useCatalog } from "../../i18n/catalog";
+import { ABOUT_SOURCE_GROUPS, ABOUT_SOURCES } from "../../i18n/catalogs/aboutSources";
 
 export default function AboutModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useI18n();
+  const src = useCatalog(ABOUT_SOURCES, "aboutSources");
   return (
     <FadeModal open={open} onClose={onClose} maxWidth={560}>
       <div style={{
@@ -33,15 +22,15 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
       }}>
         <img src="/ggip-favicon.svg" alt="GGIP" width={48} height={48} style={{ flexShrink: 0 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text-1)", letterSpacing: "0.04em" }}>
-            GGIP · 全球地理情报平台
+          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text-1)", letterSpacing: "0.04em", overflowWrap: "anywhere", lineHeight: 1.35 }}>
+            GGIP · {t("common.appSubtitle")}
           </div>
-          <div style={{ fontSize: 10.5, color: "var(--text-3)", marginTop: 3, letterSpacing: "0.03em" }}>
+          <div style={{ fontSize: 10.5, color: "var(--text-3)", marginTop: 3, letterSpacing: "0.03em", overflowWrap: "anywhere" }}>
             Global Geospatial Intelligence Platform
           </div>
         </div>
         <LanguageSelect style={{ color: "var(--text-2)", borderColor: "var(--border-2)", fontSize: 10 }} />
-        <button onClick={onClose} title="关闭" style={{
+        <button onClick={onClose} title={t("common.close")} style={{
           flexShrink: 0, border: "none", background: "transparent", color: "var(--text-3)", cursor: "pointer",
           padding: 4, display: "flex",
         }}>
@@ -56,11 +45,11 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         <div className="section-label" style={{ marginBottom: 8 }}>{t("about.sourcesLabel")}</div>
-        {SOURCE_GROUPS.map((g) => (
+        {ABOUT_SOURCE_GROUPS.map((g) => (
             <div key={g.title} style={{ marginBottom: 9 }}>
-              <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 3 }}>{g.title}</div>
-              <div style={{ fontSize: 10.5, color: "var(--text-1)", lineHeight: 1.7 }}>
-                {g.items.join(" · ")}
+              <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 3, overflowWrap: "anywhere" }}>{src(g.title)}</div>
+              <div style={{ fontSize: 10.5, color: "var(--text-1)", lineHeight: 1.7, overflowWrap: "anywhere" }}>
+                {g.items.map((id) => src(id)).join(" · ")}
               </div>
             </div>
           ))}

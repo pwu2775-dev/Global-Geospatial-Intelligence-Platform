@@ -8,8 +8,10 @@ import type maplibregl from "maplibre-gl";
 import { useMapStore } from "../../store/mapStore";
 import { LAYER_ZH } from "../MapView/LayerPanel";
 import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
 import { localizedLayerName } from "../../i18n/layerNames";
-import { GROUP_COLOR, GROUP_ORDER, GROUP_ZH, layerGroupOf } from "../../utils/layerGroups";
+import { LAYER_PERF_UI } from "../../i18n/catalogs/layerPerf";
+import { GROUP_COLOR, GROUP_ORDER, groupLabel, layerGroupOf } from "../../utils/layerGroups";
 import { UNATTRIBUTED, createCostCollector, installPainterProbe, startRepaintDriver, type CostRow, type CostSnapshot } from "../../utils/layerCost";
 import { ownerOf } from "../../utils/layerOwnership";
 
@@ -43,29 +45,29 @@ export function useActiveLayerItems(snap: CostSnapshot | null): { items: LayerIt
       id: l.id, name: localizedLayerName(l.id, language, LAYER_ZH[l.id]?.name, l.name), group: layerGroupOf(l.id), cost: snap?.rows.get(l.id),
     }));
     return { items, total: available.length };
-  }, [available, activeIds, snap]);
+  }, [available, activeIds, snap, language]);
 }
 
 const fmtMs = (v: number) => (v >= 10 ? v.toFixed(1) : v.toFixed(2));
-const sourceNote = "耗时 = 主线程提交绘制命令的 CPU 时间（不含 GPU 实际执行），取最近 60 帧均值；P95 为其中较慢的 5% 帧，可视为该图层的延迟峰值。";
 
 function Summary({ snap, active, total }: { snap: CostSnapshot | null; active: number; total: number }) {
+  const t = useCatalog(LAYER_PERF_UI, "layerPerf");
   const mean = snap?.frameMeanMs ?? 0;
   const other = snap?.rows.get(UNATTRIBUTED)?.meanMs ?? 0;
   const ok = !!snap && snap.frames > 0;
-  const cells: [string, string, string?][] = [
-    ["图层", `${active}/${total || "—"}`],
-    ["整帧绘制", ok ? `${fmtMs(mean)} ms` : "—", ok ? `P95 ${fmtMs(snap!.frameP95Ms)}` : undefined],
-    ["帧率上限", ok && mean > 0 ? `${Math.min(999, Math.round(1000 / mean))} fps` : "—", "按绘制耗时估算"],
-    ["底图与其他", ok ? `${fmtMs(other)} ms` : "—", "地形/底图/合成"],
+  const cells: { id: string; k: string; v: string; sub?: string }[] = [
+    { id: "layers", k: t("layers"), v: `${active}/${total || "—"}` },
+    { id: "frame", k: t("frame"), v: ok ? `${fmtMs(mean)} ms` : "—", sub: ok ? `P95 ${fmtMs(snap!.frameP95Ms)}` : undefined },
+    { id: "cap", k: t("cap"), v: ok && mean > 0 ? `${Math.min(999, Math.round(1000 / mean))} fps` : "—", sub: t("capHint") },
+    { id: "other", k: t("other"), v: ok ? `${fmtMs(other)} ms` : "—", sub: t("otherHint") },
   ];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
-      {cells.map(([k, v, sub]) => (
-        <div key={k} style={{ border: "1px solid var(--border-2)", padding: "5px 7px", minWidth: 0 }}>
-          <div style={{ fontSize: 9, color: "var(--text-3)" }}>{k}</div>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1, var(--text-2))" }}>{v}</div>
-          {sub && <div style={{ fontSize: 8, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(72px, 1fr))", gap: 6 }}>
+      {cells.map((cell) => (
+        <div key={cell.id} style={{ border: "1px solid var(--border-2)", padding: "5px 7px", minWidth: 0 }}>
+          <div style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.35 }}>{cell.k}</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1, var(--text-2))", overflowWrap: "anywhere" }}>{cell.v}</div>
+          {cell.sub && <div style={{ fontSize: 8, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.35 }}>{cell.sub}</div>}
         </div>
       ))}
     </div>
@@ -73,6 +75,7 @@ function Summary({ snap, active, total }: { snap: CostSnapshot | null; active: n
 }
 
 function GroupBars({ items }: { items: LayerItem[] }) {
+  const { language } = useI18n();
   const by = new Map<string, { n: number; ms: number }>();
   for (const it of items) {
     const g = by.get(it.group) ?? { n: 0, ms: 0 };
@@ -84,14 +87,14 @@ function GroupBars({ items }: { items: LayerItem[] }) {
     <div>
       {sum > 0 && (
         <div style={{ display: "flex", height: 6, margin: "2px 0 5px", background: "var(--border-2)" }}>
-          {groups.map((g) => <div key={g} title={`${GROUP_ZH[g]} ${fmtMs(by.get(g)!.ms)} ms`} style={{ width: `${(by.get(g)!.ms / sum) * 100}%`, background: GROUP_COLOR[g] }} />)}
+          {groups.map((g) => <div key={g} title={`${groupLabel(g, language)} ${fmtMs(by.get(g)!.ms)} ms`} style={{ width: `${(by.get(g)!.ms / sum) * 100}%`, background: GROUP_COLOR[g] }} />)}
         </div>
       )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 10px" }}>
         {groups.map((g) => (
-          <span key={g} style={{ fontSize: 9, color: "var(--text-2)", whiteSpace: "nowrap" }}>
+          <span key={g} style={{ fontSize: 9, color: "var(--text-2)", overflowWrap: "anywhere", lineHeight: 1.4 }}>
             <span style={{ display: "inline-block", width: 7, height: 7, background: GROUP_COLOR[g], marginRight: 4 }} />
-            {GROUP_ZH[g]} {by.get(g)!.n}{by.get(g)!.ms > 0 ? ` · ${fmtMs(by.get(g)!.ms)} ms` : ""}
+            {groupLabel(g, language)} {by.get(g)!.n}{by.get(g)!.ms > 0 ? ` · ${fmtMs(by.get(g)!.ms)} ms` : ""}
           </span>
         ))}
       </div>
@@ -100,14 +103,16 @@ function GroupBars({ items }: { items: LayerItem[] }) {
 }
 
 function Row({ it, maxMs, frameMs }: { it: LayerItem; maxMs: number; frameMs: number }) {
+  const { language } = useI18n();
+  const t = useCatalog(LAYER_PERF_UI, "layerPerf");
   const c = it.cost;
   const has = !!c && c.samples > 0 && c.meanMs > 0;
   const color = GROUP_COLOR[it.group];
   return (
-    <div style={{ padding: "4px 0", borderBottom: "1px solid var(--border-2)" }} title={`${it.name} · ${GROUP_ZH[it.group]}\n${it.id}`}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <span style={{ width: 8, height: 8, flex: "none", background: color }} />
-        <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: "var(--text-1, var(--text-2))", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</span>
+    <div style={{ padding: "4px 0", borderBottom: "1px solid var(--border-2)" }} title={`${it.name} · ${groupLabel(it.group, language)}\n${it.id}`}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
+        <span style={{ width: 8, height: 8, flex: "none", marginTop: 3, background: color }} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: "var(--text-1, var(--text-2))", overflowWrap: "anywhere", lineHeight: 1.4 }}>{it.name}</span>
         <span style={{ fontSize: 10, color: has ? "var(--text-2)" : "var(--text-3)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
           {has ? `${fmtMs(c!.meanMs)} ms` : "—"}
         </span>
@@ -118,22 +123,25 @@ function Row({ it, maxMs, frameMs }: { it: LayerItem; maxMs: number; frameMs: nu
       <div style={{ height: 3, margin: "3px 0 0 14px", background: "var(--border-2)" }}>
         {has && <div style={{ height: "100%", width: `${Math.max(2, (c!.meanMs / maxMs) * 100)}%`, background: color, opacity: 0.85 }} />}
       </div>
-      {has && frameMs > 0 && <div style={{ fontSize: 8, color: "var(--text-3)", margin: "1px 0 0 14px" }}>占整帧 {Math.round((c!.meanMs / frameMs) * 100)}%</div>}
+      {has && frameMs > 0 && <div style={{ fontSize: 8, color: "var(--text-3)", margin: "1px 0 0 14px", overflowWrap: "anywhere" }}>{t("frameShare", { n: Math.round((c!.meanMs / frameMs) * 100) })}</div>}
     </div>
   );
 }
 
 /** 汇总 + 类型分布 + 逐图层列表。compact：弹窗里列表高度受限。 */
 export function LayerPerfBody({ state, compact = false }: { state: LayerPerfState; compact?: boolean }) {
+  const { language } = useI18n();
+  const t = useCatalog(LAYER_PERF_UI, "layerPerf");
   const { snap, supported } = state;
   const { items, total } = useActiveLayerItems(snap);
   const [sort, setSort] = useState<"cost" | "group">("cost");
   const sorted = useMemo(() => {
     const arr = [...items];
-    if (sort === "cost") arr.sort((a, b) => (b.cost?.meanMs ?? -1) - (a.cost?.meanMs ?? -1) || a.name.localeCompare(b.name, "zh"));
+    const collator = language === "zh-CN" ? "zh" : language;
+    if (sort === "cost") arr.sort((a, b) => (b.cost?.meanMs ?? -1) - (a.cost?.meanMs ?? -1) || a.name.localeCompare(b.name, collator));
     else arr.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || (b.cost?.meanMs ?? -1) - (a.cost?.meanMs ?? -1));
     return arr;
-  }, [items, sort]);
+  }, [items, sort, language]);
   const maxMs = Math.max(0.001, ...items.map((i) => i.cost?.meanMs ?? 0));
   const frameMs = snap?.frameMeanMs ?? 0;
   const ready = !!snap && snap.frames >= 3;
@@ -142,22 +150,23 @@ export function LayerPerfBody({ state, compact = false }: { state: LayerPerfStat
     <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0 }}>
       <Summary snap={snap} active={items.length} total={total} />
       <GroupBars items={items} />
-      {!supported && <div style={{ fontSize: 10, color: "var(--text-3)" }}>当前视图没有二维地图引擎（或引擎未就绪），无法采集绘制耗时；图层数量与类型仍然准确。</div>}
-      {supported && !ready && <div style={{ fontSize: 10, color: "var(--text-3)" }}>正在采样绘制耗时…</div>}
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 10, color: "var(--text-3)", flex: 1 }}>已开启 {items.length} 个图层</span>
+      {!supported && <div style={{ fontSize: 10, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.5 }}>{t("unsupported")}</div>}
+      {supported && !ready && <div style={{ fontSize: 10, color: "var(--text-3)", overflowWrap: "anywhere" }}>{t("sampling")}</div>}
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+        <span style={{ fontSize: 10, color: "var(--text-3)", flex: "1 1 120px", minWidth: 0, overflowWrap: "anywhere" }}>{t("enabled", { n: items.length })}</span>
         {(["cost", "group"] as const).map((k) => (
           <button key={k} onClick={() => setSort(k)} style={{
             fontSize: 9, padding: "2px 7px", cursor: "pointer", background: sort === k ? "var(--accent-dim)" : "transparent",
             color: sort === k ? "var(--accent-hi)" : "var(--text-2)", border: `1px solid ${sort === k ? "var(--accent)" : "var(--border-2)"}`,
-          }}>{k === "cost" ? "按耗时" : "按类型"}</button>
+            whiteSpace: "normal", lineHeight: 1.35, overflowWrap: "anywhere",
+          }}>{k === "cost" ? t("sortCost") : t("sortGroup")}</button>
         ))}
       </div>
       <div style={{ overflowY: "auto", maxHeight: compact ? "40vh" : undefined, minHeight: 0 }}>
-        {sorted.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", padding: "8px 0" }}>没有开启任何图层。</div>}
+        {sorted.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", padding: "8px 0", overflowWrap: "anywhere" }}>{t("none")}</div>}
         {sorted.map((it) => <Row key={it.id} it={it} maxMs={maxMs} frameMs={frameMs} />)}
       </div>
-      <div style={{ fontSize: 9, lineHeight: 1.5, color: "var(--text-3)" }}>{sourceNote} 粒子图层（风场/海流/海浪）为每次画布回调耗时；「—」表示该图层没有独立绘制（如纯 DOM/数据层）或尚无样本。</div>
+      <div style={{ fontSize: 9, lineHeight: 1.5, color: "var(--text-3)", overflowWrap: "anywhere" }}>{t("footnote")}</div>
     </div>
   );
 }
@@ -170,6 +179,7 @@ export function PerfPanel() {
 
 /** 状态栏：「图层 已开启/总数」，悬停弹出图层负载。 */
 export function LayerCountBadge() {
+  const t = useCatalog(LAYER_PERF_UI, "layerPerf");
   const available = useMapStore((s) => s.availableLayers);
   const activeIds = useMapStore((s) => s.activeLayerIds);
   const total = available.length;
@@ -193,9 +203,9 @@ export function LayerCountBadge() {
 
   return (
     <>
-      <span ref={ref} onMouseEnter={show} onMouseLeave={hide} aria-label="图层负载"
+      <span ref={ref} onMouseEnter={show} onMouseLeave={hide} aria-label={t("aria")}
         style={{ cursor: "default", color: open ? "var(--accent-hi)" : undefined }}>
-        <span style={{ color: "var(--text-3)" }}>图层 </span>
+        <span style={{ color: "var(--text-3)" }}>{t("layerWord")} </span>
         <span style={{ fontWeight: 600 }}>{total ? `${active}/${total}` : "—"}</span>
       </span>
       {open && rect && createPortal(
@@ -205,7 +215,7 @@ export function LayerCountBadge() {
           background: "var(--panel-bg, #0b1118)", border: "1px solid var(--border)", boxShadow: "0 8px 28px rgba(0,0,0,.55)",
           fontFamily: '"JetBrains Mono", "Cascadia Code", "Consolas", monospace',
         }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-1, var(--text-2))", marginBottom: 6 }}>图层负载 · 实时</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-1, var(--text-2))", marginBottom: 6, overflowWrap: "anywhere" }}>{t("tooltipTitle")}</div>
           <LayerPerfBody state={state} compact />
         </div>,
         document.body,

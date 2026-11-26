@@ -88,6 +88,23 @@ html, body, #root {
 :lang(ja), :lang(ja) body, :lang(ja) #root {
   font-family: var(--font-ja);
 }
+/* 英文产品名比中文长，顶栏左侧不能把统计带挤出去。 */
+:lang(en) .header-product, :lang(ja) .header-product {
+  max-width: 168px;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+/* 预设按钮在英文下更长：这一行自己横向滚动，不撑破顶栏。 */
+.header-tools > :first-child {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.header-tools > :first-child::-webkit-scrollbar { display: none; }
+:lang(en) .ggip-preset, :lang(ja) .ggip-preset {
+  font-size: 10px !important;
+  padding: 3px 5px !important;
+}
 
 /* ── MapLibre 样式覆盖 ─── */
 .maplibregl-map { background: #020a08; } /* 暗绿磷光底色 */

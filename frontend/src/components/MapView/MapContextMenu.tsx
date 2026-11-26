@@ -40,6 +40,8 @@ import { wgs84ToGcj02, wgs84ToBd09 } from "../../utils/chinaCoords";
 import { subscribeContextMenu } from "../../utils/contextMenuBus";
 import { useAppearanceStore } from "../../store/appearanceStore";
 import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { MAP_MENU_UI } from "../../i18n/catalogs/mapMenuLinks";
 
 interface MenuState { screenX: number; screenY: number; lon: number; lat: number; engine: "maplibre" | "cesium" }
 
@@ -47,47 +49,52 @@ const MENU_W = 200;
 const MENU_W_MODERN = 264;
 const SUBMENU_W = 190;
 
+const menuLabelStyle: React.CSSProperties = { flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.35 };
+
 function MenuAction({ icon: Icon, children, onClick, title, kbd }: { icon: LucideIcon; children: React.ReactNode; onClick: () => void; title?: string; kbd?: string }) {
-  return <button type="button" className="ggip-context-row" onClick={onClick} title={title} aria-keyshortcuts={kbd}>
-    <Icon className="ggip-context-icon" size={16} strokeWidth={1.6} aria-hidden="true" />{children}
+  return <button type="button" className="ggip-context-row" onClick={onClick} title={title} aria-keyshortcuts={kbd} style={{ height: "auto", alignItems: "flex-start" }}>
+    <Icon className="ggip-context-icon" size={16} strokeWidth={1.6} aria-hidden="true" />
+    <span style={menuLabelStyle}>{children}</span>
     {kbd && <kbd className="ggip-context-kbd" aria-hidden="true">{kbd}</kbd>}
   </button>;
 }
 
-// 搜索引擎直接搜文本坐标，不涉及地图坐标系，无需纠偏。
-const SEARCH_ENGINES: { name: string; icon: string; url: (q: string) => string }[] = [
-  { name: "谷歌", icon: "google.svg", url: (q) => `https://www.google.com/search?q=${q}` },
-  { name: "必应", icon: "bing.svg", url: (q) => `https://www.bing.com/search?q=${q}` },
-  { name: "百度", icon: "baidu.ico", url: (q) => `https://www.baidu.com/s?wd=${q}` },
-  { name: "Yandex", icon: "yandex.png", url: (q) => `https://yandex.com/search/?text=${q}` },
-  { name: "DuckDuckGo", icon: "duckduckgo.svg", url: (q) => `https://duckduckgo.com/?q=${q}` },
+// 搜索引擎直接搜文本坐标，不涉及地图坐标系，无需纠偏。名称在渲染时从目录取出。
+const SEARCH_ENGINES: { id: string; icon: string; url: (q: string) => string }[] = [
+  { id: "google", icon: "google.svg", url: (q) => `https://www.google.com/search?q=${q}` },
+  { id: "bing", icon: "bing.svg", url: (q) => `https://www.bing.com/search?q=${q}` },
+  { id: "baidu", icon: "baidu.ico", url: (q) => `https://www.baidu.com/s?wd=${q}` },
+  { id: "yandex", icon: "yandex.png", url: (q) => `https://yandex.com/search/?text=${q}` },
+  { id: "ddg", icon: "duckduckgo.svg", url: (q) => `https://duckduckgo.com/?q=${q}` },
 ];
 
 // 跳第三方地图必须按各家使用的坐标系纠偏，否则定位点会偏移几十到几百米：
 // 谷歌地图（国际版）直接用 WGS84；腾讯地图用 GCJ-02；百度地图用 BD-09。
-const EXTERNAL_MAPS: { name: string; icon: string; url: (lon: number, lat: number) => string }[] = [
-  { name: "谷歌地图", icon: "google-maps.png", url: (lon, lat) => `https://www.google.com/maps?q=${lat},${lon}` },
+// 标注标题在点击时传入，避免把文案冻在模块顶层。
+type MarkerLabels = { title: string; body: string };
+const EXTERNAL_MAPS: { id: string; icon: string; url: (lon: number, lat: number, labels: MarkerLabels) => string }[] = [
+  { id: "google", icon: "google-maps.png", url: (lon, lat) => `https://www.google.com/maps?q=${lat},${lon}` },
   {
-    name: "腾讯地图",
+    id: "tencent",
     icon: "tencent-maps.ico",
-    url: (lon, lat) => {
+    url: (lon, lat, labels) => {
       const [gLon, gLat] = wgs84ToGcj02(lon, lat);
-      return `https://apis.map.qq.com/uri/v1/marker?marker=coord:${gLat},${gLon};title:位置;addr:&referer=ggip`;
+      return `https://apis.map.qq.com/uri/v1/marker?marker=coord:${gLat},${gLon};title:${labels.title};addr:&referer=ggip`;
     },
   },
   {
-    name: "百度地图",
+    id: "baidu",
     icon: "baidu-maps.ico",
-    url: (lon, lat) => {
+    url: (lon, lat, labels) => {
       const [bLon, bLat] = wgs84ToBd09(lon, lat);
-      return `https://api.map.baidu.com/marker?location=${bLat},${bLon}&title=位置&content=经纬度&output=html&coord_type=bd09ll&src=ggip`;
+      return `https://api.map.baidu.com/marker?location=${bLat},${bLon}&title=${labels.title}&content=${labels.body}&output=html&coord_type=bd09ll&src=ggip`;
     },
   },
-  { name: "Apple 地图", icon: "apple-maps.png", url: (lon, lat) => `https://maps.apple.com/frame?center=${lat},${lon}` },
-  { name: "Google Earth", icon: "google-earth.ico", url: (lon, lat) => `https://earth.google.com/web/search/${lat},${lon}` },
-  { name: "OpenStreetMap", icon: "openstreetmap.svg", url: (lon, lat) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}` },
-  { name: "OpenHistoricalMap", icon: "openhistoricalmap.svg", url: (lon, lat) => ohmWebUrl(lon, lat, useMapStore.getState().historicalMapYear, 12) },
-  { name: "Yandex 地图", icon: "yandex-maps.svg", url: (lon, lat) => `https://yandex.com/maps/?ll=${lon}%2C${lat}&z=16` },
+  { id: "apple", icon: "apple-maps.png", url: (lon, lat) => `https://maps.apple.com/frame?center=${lat},${lon}` },
+  { id: "earth", icon: "google-earth.ico", url: (lon, lat) => `https://earth.google.com/web/search/${lat},${lon}` },
+  { id: "osm", icon: "openstreetmap.svg", url: (lon, lat) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}` },
+  { id: "ohm", icon: "openhistoricalmap.svg", url: (lon, lat) => ohmWebUrl(lon, lat, useMapStore.getState().historicalMapYear, 12) },
+  { id: "yandex", icon: "yandex-maps.svg", url: (lon, lat) => `https://yandex.com/maps/?ll=${lon}%2C${lat}&z=16` },
 ];
 
 function ServiceIcon({ file }: { file: string }) {
@@ -116,7 +123,7 @@ function SubmenuRow({
     <div className={`ggip-context-branch${opensLeft ? " opens-left" : ""}`} onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <button type="button" className="ggip-context-row" aria-expanded={open} onClick={open ? onLeave : onEnter} aria-keyshortcuts={kbd}>
         <Icon className="ggip-context-icon" size={16} strokeWidth={1.6} aria-hidden="true" />
-        <span>{label}</span>
+        <span style={menuLabelStyle}>{label}</span>
         {kbd && <kbd className="ggip-context-kbd ggip-context-kbd--sub" aria-hidden="true">{kbd}</kbd>}
         {opensLeft ? <ChevronLeft className="ggip-context-arrow" size={13} aria-hidden="true" /> : <ChevronRight className="ggip-context-arrow" size={13} aria-hidden="true" />}
       </button>
@@ -136,6 +143,7 @@ function SubmenuRow({
 export default function MapContextMenu() {
   // tc：context-menu 专用 t（组件内已有局部变量 t 表示按键），避免命名冲突
   const { t: tc } = useI18n();
+  const link = useCatalog(MAP_MENU_UI, "mapMenu");
   const map = useMap();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [showCoords, setShowCoords] = useState(false);
@@ -304,18 +312,18 @@ export default function MapContextMenu() {
           <SubmenuRow label={tc("ctx.searchHere")} icon={Search} kbd="S" open={hoverSub === "search"} opensLeft={opensLeft}
             onEnter={() => setHoverSub("search")} onLeave={() => setHoverSub(null)}>
             {SEARCH_ENGINES.map((eng) => (
-              <button type="button" key={eng.name} className="ggip-context-row"
+              <button type="button" key={eng.id} className="ggip-context-row" style={{ height: "auto", alignItems: "flex-start" }}
                 onClick={() => act(() => window.open(eng.url(searchQuery), "_blank", "noopener,noreferrer"))}>
-                <ServiceIcon file={eng.icon} /><span>{eng.name}{tc("ctx.searchSuffix")}</span>
+                <ServiceIcon file={eng.icon} /><span style={menuLabelStyle}>{link(`eng.${eng.id}`)}</span>
               </button>
             ))}
           </SubmenuRow>
           <SubmenuRow label={tc("ctx.openInMaps")} icon={MapIcon} kbd="O" open={hoverSub === "openin"} opensLeft={opensLeft}
             onEnter={() => setHoverSub("openin")} onLeave={() => setHoverSub(null)}>
             {EXTERNAL_MAPS.map((m) => (
-              <button type="button" key={m.name} className="ggip-context-row"
-                onClick={() => act(() => window.open(m.url(lon, lat), "_blank", "noopener,noreferrer"))}>
-                <ServiceIcon file={m.icon} /><span>{m.name}</span>
+              <button type="button" key={m.id} className="ggip-context-row" style={{ height: "auto", alignItems: "flex-start" }}
+                onClick={() => act(() => window.open(m.url(lon, lat, { title: link("markerTitle"), body: link("markerBody") }), "_blank", "noopener,noreferrer"))}>
+                <ServiceIcon file={m.icon} /><span style={menuLabelStyle}>{link(`map.${m.id}`)}</span>
               </button>
             ))}
           </SubmenuRow>
@@ -367,18 +375,18 @@ export default function MapContextMenu() {
       <SubmenuRow label={tc("ctx.searchHere")} icon={Search} open={hoverSub === "search"} opensLeft={opensLeft}
         onEnter={() => setHoverSub("search")} onLeave={() => setHoverSub(null)}>
         {SEARCH_ENGINES.map((eng) => (
-          <button type="button" key={eng.name} className="ggip-context-row"
+          <button type="button" key={eng.id} className="ggip-context-row" style={{ height: "auto", alignItems: "flex-start" }}
             onClick={() => act(() => window.open(eng.url(searchQuery), "_blank", "noopener,noreferrer"))}>
-            <ServiceIcon file={eng.icon} /><span>{eng.name}{tc("ctx.searchSuffix")}</span>
+            <ServiceIcon file={eng.icon} /><span style={menuLabelStyle}>{link(`eng.${eng.id}`)}</span>
           </button>
         ))}
       </SubmenuRow>
       <SubmenuRow label={tc("ctx.openInMaps")} icon={MapIcon} open={hoverSub === "openin"} opensLeft={opensLeft}
         onEnter={() => setHoverSub("openin")} onLeave={() => setHoverSub(null)}>
         {EXTERNAL_MAPS.map((m) => (
-          <button type="button" key={m.name} className="ggip-context-row"
-            onClick={() => act(() => window.open(m.url(lon, lat), "_blank", "noopener,noreferrer"))}>
-            <ServiceIcon file={m.icon} /><span>{m.name}</span>
+          <button type="button" key={m.id} className="ggip-context-row" style={{ height: "auto", alignItems: "flex-start" }}
+            onClick={() => act(() => window.open(m.url(lon, lat, { title: link("markerTitle"), body: link("markerBody") }), "_blank", "noopener,noreferrer"))}>
+            <ServiceIcon file={m.icon} /><span style={menuLabelStyle}>{link(`map.${m.id}`)}</span>
           </button>
         ))}
       </SubmenuRow>

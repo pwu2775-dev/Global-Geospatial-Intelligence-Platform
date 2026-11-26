@@ -5,6 +5,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useMapStore } from "../../store/mapStore";
+import { useCatalog } from "../../i18n/catalog";
+import { BANNER } from "../../i18n/catalogs/banner";
 
 export const LAYER_WARN_THRESHOLD = 30;
 export const LAYER_WARN_AUTO_CLOSE_MS = 10_000;
@@ -24,6 +26,7 @@ export default function LayerLoadBanner() {
   const over = count >= LAYER_WARN_THRESHOLD;
   const [visible, setVisible] = useState(false);
   const [hover, setHover] = useState(false);
+  const t = useCatalog(BANNER, "banner");
   // 本轮「超过阈值」是否已经提示过；回落到阈值以下才重置。
   const shown = useRef(false);
 
@@ -49,12 +52,13 @@ export default function LayerLoadBanner() {
         right: "calc(var(--right-panel-w, 0px) + 14px)", transition: "right 0.18s ease",
         background: "var(--bg-1)", border: "1px solid var(--accent-warm, #d8a840)", borderLeftWidth: 3,
         borderRadius: "var(--ui-r, 0px)", boxShadow: "var(--shadow)", fontSize: 11, lineHeight: 1.6, color: "var(--text-2)",
+        minWidth: 0, overflowWrap: "break-word",
       }}
     >
-      <div style={{ fontWeight: 700, color: "var(--text-1)", marginBottom: 2 }}>已同时开启 {count} 个图层</div>
-      图层过多可能在部分设备上造成严重卡顿或性能问题，建议按需开启图层。
+      <div style={{ fontWeight: 700, color: "var(--text-1)", marginBottom: 2, minWidth: 0, overflowWrap: "break-word" }}>{t("title", { n: count })}</div>
+      {t("body")}
       {hover && (
-        <button type="button" aria-label="关闭提示" title="关闭" onClick={() => setVisible(false)}
+        <button type="button" aria-label={t("dismiss")} title={t("close")} onClick={() => setVisible(false)}
           style={{ position: "absolute", top: 4, right: 4, width: 20, height: 20, lineHeight: "18px", padding: 0, cursor: "pointer",
             background: "transparent", border: "none", color: "var(--text-3)", fontSize: 15 }}>×</button>
       )}

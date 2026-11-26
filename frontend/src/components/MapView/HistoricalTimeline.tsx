@@ -7,6 +7,8 @@ import { useMapStore } from "../../store/mapStore";
 import {
   OHM_BASEMAP_ID, OHM_SLIDER_STEPS, OHM_YEAR_MAX, OHM_YEAR_MIN, OHM_YEAR_PRESETS, sliderToYear, yearToSlider,
 } from "../../utils/openHistoricalMap";
+import { useCatalog } from "../../i18n/catalog";
+import { HISTORICAL } from "../../i18n/catalogs/historical";
 
 const stepBtn: React.CSSProperties = {
   width: 30, padding: "3px 0", fontSize: 10, cursor: "pointer", fontFamily: "var(--font-mono)",
@@ -18,6 +20,7 @@ export default function HistoricalTimeline() {
   const year = useMapStore((s) => s.historicalMapYear);
   const setYear = useMapStore((s) => s.setHistoricalMapYear);
   const [draft, setDraft] = useState(String(year));
+  const t = useCatalog(HISTORICAL, "historical");
   useEffect(() => setDraft(String(year)), [year]);
   if (!active) return null;
 
@@ -28,17 +31,17 @@ export default function HistoricalTimeline() {
   };
 
   return (
-    <div role="group" aria-label="历史时间轴" className="ggip-ohm-timeline"
+    <div role="group" aria-label={t("timeline")} className="ggip-ohm-timeline"
       style={{
         position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: 34, zIndex: 3,
-        width: "min(640px, calc(100% - 520px))", minWidth: 380, padding: "8px 12px 6px",
+        width: "min(640px, calc(100% - 520px))", minWidth: 0, padding: "8px 12px 6px",
         background: "var(--bg-1)", border: "1px solid var(--border)", boxShadow: "var(--shadow)",
       }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <button type="button" aria-label="时间轴减少 10 年" style={stepBtn} onClick={() => apply(year - 10)}>−10</button>
-        <button type="button" aria-label="时间轴减少 1 年" style={stepBtn} onClick={() => apply(year - 1)}>−1</button>
-        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-          <input type="range" aria-label="时间轴" min={0} max={OHM_SLIDER_STEPS} step={1} value={yearToSlider(year)}
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
+        <button type="button" aria-label={t("tlDec", { n: 10 })} style={stepBtn} onClick={() => apply(year - 10)}>−10</button>
+        <button type="button" aria-label={t("tlDec", { n: 1 })} style={stepBtn} onClick={() => apply(year - 1)}>−1</button>
+        <div style={{ position: "relative", flex: "1 1 160px", minWidth: 0 }}>
+          <input type="range" aria-label={t("tlSlider")} min={0} max={OHM_SLIDER_STEPS} step={1} value={yearToSlider(year)}
             onChange={(e) => apply(sliderToYear(Number(e.target.value)))}
             style={{ width: "100%", margin: 0, cursor: "pointer", accentColor: "var(--accent, #44ff88)" }} />
           <div aria-hidden style={{ position: "relative", height: 14, fontSize: 9, color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>
@@ -48,20 +51,20 @@ export default function HistoricalTimeline() {
             ))}
           </div>
         </div>
-        <button type="button" aria-label="时间轴增加 1 年" style={stepBtn} onClick={() => apply(year + 1)}>+1</button>
-        <button type="button" aria-label="时间轴增加 10 年" style={stepBtn} onClick={() => apply(year + 10)}>+10</button>
-        <label style={{ display: "flex", alignItems: "baseline", gap: 3, fontSize: 10, color: "var(--text-3)", flexShrink: 0 }}>
-          公元
-          <input aria-label="时间轴年份" type="text" inputMode="numeric" value={draft}
+        <button type="button" aria-label={t("tlInc", { n: 1 })} style={stepBtn} onClick={() => apply(year + 1)}>+1</button>
+        <button type="button" aria-label={t("tlInc", { n: 10 })} style={stepBtn} onClick={() => apply(year + 10)}>+10</button>
+        <label style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 3, fontSize: 10, color: "var(--text-3)", minWidth: 0 }}>
+          {t("ce")}
+          <input aria-label={t("tlYear")} type="text" inputMode="numeric" value={draft}
             onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, "").slice(0, 4))}
             onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
             style={{ width: 50, textAlign: "center", fontSize: 15, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--accent-hi)",
               background: "transparent", border: "none", borderBottom: "1px solid var(--border-2)", outline: "none" }} />
-          年
+          {t("yearSuffix")}
         </label>
       </div>
-      <div style={{ textAlign: "center", fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>
-        OpenHistoricalMap · 范围 {OHM_YEAR_MIN}–{OHM_YEAR_MAX} 年 · 越靠右刻度越细 · 覆盖随地区和年代而异
+      <div style={{ textAlign: "center", fontSize: 9, color: "var(--text-3)", marginTop: 1, minWidth: 0, overflowWrap: "break-word" }}>
+        {t("caption", { min: OHM_YEAR_MIN, max: OHM_YEAR_MAX })}
       </div>
     </div>
   );

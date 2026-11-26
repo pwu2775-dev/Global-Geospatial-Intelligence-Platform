@@ -6,6 +6,7 @@ import { useMapStore } from "../../store/mapStore";
 import { LAYER_ZH } from "../MapView/LayerPanel";
 import { useI18n } from "../../i18n";
 import { localizedLayerName } from "../../i18n/layerNames";
+import { localizedLayerDesc } from "../../i18n/catalogs/layerDesc";
 import BarRanking, { type BarItem } from "./charts/BarRanking";
 import { StatusLine, fmtNum } from "./charts/common";
 
@@ -99,7 +100,7 @@ export default function Atmosphere() {
 
       <div className="section-label" style={{ marginTop: 14 }}>卫星与遥感图层</div>
       <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 4 }}>与图层面板同步；温度/降水/云量/气压同一时间只能开一个</div>
-      {SATELLITE_LAYER_IDS.map((id) => <Toggle key={id} id={id} label={localizedLayerName(id, language, LAYER_ZH[id]?.name, id)} desc={LAYER_ZH[id]?.desc} />)}
+      {SATELLITE_LAYER_IDS.map((id) => <Toggle key={id} id={id} label={localizedLayerName(id, language, LAYER_ZH[id]?.name, id)} desc={localizedLayerDesc(id, language, LAYER_ZH[id]?.desc)} />)}
     </div>
   );
 }

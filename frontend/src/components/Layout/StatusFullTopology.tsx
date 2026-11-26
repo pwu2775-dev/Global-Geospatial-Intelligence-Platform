@@ -7,19 +7,23 @@
 import { useMemo, useState } from "react";
 import { STATUS_COLOR, type Svc } from "../../utils/statusCategories";
 import { buildFullTopologyLayout } from "../../utils/fullTopologyLayout";
+import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { TOPOLOGY_UI } from "../../i18n/catalogs/visibleChrome";
 
 const ROW_H = 22;
 const COL_W = 230;
 const GAP_W = 260;
 const TOTAL_W = COL_W * 2 + GAP_W;
-const KIND_ZH: Record<string, string> = { layer: "图层", basemap: "底图", panel: "面板", tool: "工具" };
-
 interface Props {
   services: Svc[];
   onClose: () => void;
 }
 
 export default function StatusFullTopology({ services, onClose }: Props) {
+  const { language } = useI18n();
+  const t = useCatalog(TOPOLOGY_UI, "topology");
+  const sep = language === "zh-CN" ? "、" : ", ";
   const { rows, consumerRows, edges } = useMemo(() => buildFullTopologyLayout(services), [services]);
   const [hovered, setHovered] = useState<{ kind: "source" | "consumer"; id: string } | null>(null);
   const highlighted = edges.filter((e) => hovered?.kind === "source"
@@ -46,17 +50,16 @@ export default function StatusFullTopology({ services, onClose }: Props) {
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)" }}>完整拓扑 — 信源 → 具体消费方</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)", minWidth: 0 }}>{t("title")}</div>
           <button
             onClick={onClose}
-            style={{ background: "transparent", border: "1px solid var(--border-2)", color: "var(--text-2)", cursor: "pointer", padding: "3px 10px", fontSize: 11 }}
+            style={{ background: "transparent", border: "1px solid var(--border-2)", color: "var(--text-2)", cursor: "pointer", padding: "3px 10px", fontSize: 11, flexShrink: 0 }}
           >
-            关闭 ✕
+            {t("close")}
           </button>
         </div>
-        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 10 }}>
-          左：每个外部信源（圆点按实时状态着色）；右：已核实的具体图层/底图/面板/工具。
-          悬停或聚焦任一节点，高亮它的信源/消费方和连线；移开恢复全部连线。圆点始终保留服务状态颜色。
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 10, lineHeight: 1.5 }}>
+          {t("help")}
         </div>
         <div style={{ position: "relative", width: TOTAL_W, height }}>
           <svg width={TOTAL_W} height={height} style={{ position: "absolute", top: 0, left: 0, pointerEvents: "none" }}>
@@ -80,7 +83,7 @@ export default function StatusFullTopology({ services, onClose }: Props) {
 
           {rows.map((s, i) => (
             <div key={s.name} tabIndex={0} data-highlighted={sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name)}
-              title={`${s.name}${s.error ? ` · ${s.error}` : ""}\n消费方：${edges.filter((e) => e.serviceRow === i).map((e) => consumerRows[e.consumerRow].label).join("、") || "暂无登记"}`}
+              title={`${s.name}${s.error ? ` · ${s.error}` : ""}\n${t("consumers", { list: edges.filter((e) => e.serviceRow === i).map((e) => consumerRows[e.consumerRow].label).join(sep) || t("none") })}`}
               onMouseEnter={() => setHovered({ kind: "source", id: s.name })} onMouseLeave={() => setHovered(null)}
               onFocus={() => setHovered({ kind: "source", id: s.name })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: 0, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,
@@ -97,7 +100,7 @@ export default function StatusFullTopology({ services, onClose }: Props) {
 
           {consumerRows.map((c, i) => (
             <div key={c.label} tabIndex={0} data-highlighted={targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label)}
-              title={`${c.label}\n信源：${edges.filter((e) => e.consumerRow === i).map((e) => rows[e.serviceRow].name).join("、")}`}
+              title={`${c.label}\n${t("sources", { list: edges.filter((e) => e.consumerRow === i).map((e) => rows[e.serviceRow].name).join(sep) })}`}
               onMouseEnter={() => setHovered({ kind: "consumer", id: c.label })} onMouseLeave={() => setHovered(null)}
               onFocus={() => setHovered({ kind: "consumer", id: c.label })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: COL_W + GAP_W, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,
@@ -108,7 +111,7 @@ export default function StatusFullTopology({ services, onClose }: Props) {
               padding: "0 6px", overflow: "hidden",
             }}>
               <span style={{ fontSize: 8, color: "var(--text-3)", border: "1px solid var(--border-2)", padding: "0 3px", flexShrink: 0 }}>
-                {KIND_ZH[c.kind]}
+                {t(`kind_${c.kind}`)}
               </span>
               <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.label}</span>
             </div>

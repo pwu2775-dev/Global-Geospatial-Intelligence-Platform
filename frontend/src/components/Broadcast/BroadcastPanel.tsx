@@ -9,19 +9,18 @@ import apiClient from "../../api/client";
 import { useBroadcastStore, type NowPlaying } from "../../store/broadcastStore";
 import type { RadioStation, TvChannel, TvCountry } from "../../types";
 import HFTab from "./HFTab";
+import { useCatalog } from "../../i18n/catalog";
+import { BROADCAST_UI } from "../../i18n/catalogs/broadcastPanel";
 
 type Mode = "radio" | "tv" | "hf";
+type RadioError = { kind: "api"; text: string } | { kind: "timeout" } | { kind: "fail" };
 
-const MODE_ZH: Record<Mode, string> = { radio: "广播电台", tv: "电视直播", hf: "短波" };
+const RADIO_COUNTRY_CODES = ["", "CN", "US", "GB", "JP", "DE", "FR", "RU", "KR"];
 
-// 电台常用国家快捷筛选
-const RADIO_COUNTRIES = [
-  { code: "", name: "全球" }, { code: "CN", name: "中国" }, { code: "US", name: "美国" },
-  { code: "GB", name: "英国" }, { code: "JP", name: "日本" }, { code: "DE", name: "德国" },
-  { code: "FR", name: "法国" }, { code: "RU", name: "俄罗斯" }, { code: "KR", name: "韩国" },
-];
+const wrap: React.CSSProperties = { overflowWrap: "anywhere", lineHeight: 1.4 };
 
 export default function BroadcastPanel() {
+  const t = useCatalog(BROADCAST_UI, "broadcastPanel");
   const [mode, setMode] = useState<Mode>("radio");
 
   return (
@@ -37,7 +36,8 @@ export default function BroadcastPanel() {
             border: `1px solid ${mode === m ? "var(--accent)" : "var(--border-2)"}`,
             background: mode === m ? "var(--accent-dim)" : "transparent",
             color: mode === m ? "var(--accent-hi)" : "var(--text-2)",
-          }}>{MODE_ZH[m]}</button>
+            whiteSpace: "normal", lineHeight: 1.35, overflowWrap: "anywhere",
+          }}>{t(`mode.${m}`)}</button>
         ))}
       </div>
       {mode === "radio" ? <RadioTab /> : mode === "tv" ? <TvTab /> : <HFTab />}
@@ -47,6 +47,7 @@ export default function BroadcastPanel() {
 
 // ── 收藏夹（可展开菜单，置于面板顶部）────────────────────────────────────────
 function FavoritesMenu() {
+  const t = useCatalog(BROADCAST_UI, "broadcastPanel");
   const favorites = useBroadcastStore((s) => s.favorites);
   const play = useBroadcastStore((s) => s.play);
   const toggleFavorite = useBroadcastStore((s) => s.toggleFavorite);
@@ -65,14 +66,14 @@ function FavoritesMenu() {
         <svg width="12" height="12" viewBox="0 0 16 16" fill="var(--amber)" stroke="var(--amber)" strokeWidth="1">
           <path d="M8 1.7 L10 6 L14.5 6.3 L11 9.3 L12.2 13.8 L8 11.2 L3.8 13.8 L5 9.3 L1.5 6.3 L6 6 Z" />
         </svg>
-        <span style={{ flex: 1, fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--text-2)" }}>收藏</span>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--text-2)", ...wrap }}>{t("favorites")}</span>
         <span style={{ fontSize: 9, color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{favorites.length}</span>
       </div>
       {open && (
         <div style={{ padding: "0 6px 6px" }}>
           {favorites.length === 0
-            ? <div style={{ fontSize: 9.5, color: "var(--text-3)", padding: "4px 3px 6px", lineHeight: 1.6 }}>
-                暂无收藏。播放节目时点击 ☆ 或播放器里的星标即可加入。
+            ? <div style={{ fontSize: 9.5, color: "var(--text-3)", padding: "4px 3px 6px", lineHeight: 1.6, overflowWrap: "anywhere" }}>
+                {t("favoritesEmpty")}
               </div>
             : favorites.map((f) => (
               <MediaRow
@@ -80,7 +81,7 @@ function FavoritesMenu() {
                 active={!!nowUrl && nowUrl === f.url}
                 logo={f.favicon}
                 title={f.name}
-                sub={[f.kind === "tv" ? "电视" : "电台", f.meta].filter(Boolean).join(" · ")}
+                sub={[f.kind === "tv" ? t("kindTv") : t("kindRadio"), f.meta].filter(Boolean).join(" · ")}
                 fav
                 square={f.kind === "tv"}
                 onPlay={() => play(f)}
@@ -95,6 +96,7 @@ function FavoritesMenu() {
 
 // ── 电台 ──────────────────────────────────────────────────────────────────────
 function RadioTab() {
+  const t = useCatalog(BROADCAST_UI, "broadcastPanel");
   const play = useBroadcastStore((s) => s.play);
   const nowUrl = useBroadcastStore((s) => s.now?.url);
   const favorites = useBroadcastStore((s) => s.favorites);
@@ -103,7 +105,7 @@ function RadioTab() {
   const [country, setCountry] = useState("");
   const [list, setList] = useState<RadioStation[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<RadioError | null>(null);
   const seq = useRef(0);
   const request = useRef<AbortController | null>(null);
 
@@ -124,8 +126,8 @@ function RadioTab() {
     } catch (failure: any) {
       if (id === seq.current && !controller.signal.aborted) {
         const detail = failure?.response?.data?.detail;
-        setError(typeof detail === "string" ? detail : failure?.code === "ECONNABORTED" ?
-          "广播目录请求超时，请重试。" : "广播目录加载失败，请检查后端或信源连接后重试。");
+        setError(typeof detail === "string" ? { kind: "api", text: detail } : failure?.code === "ECONNABORTED" ?
+          { kind: "timeout" } : { kind: "fail" });
       }
     } finally {
       if (id === seq.current) setLoading(false);
@@ -144,18 +146,18 @@ function RadioTab() {
 
   return (
     <>
-      <SearchRow value={q} onChange={setQ} onSubmit={load} placeholder="搜索电台名称…" />
+      <SearchRow value={q} onChange={setQ} onSubmit={load} placeholder={t("radioPlaceholder")} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "8px 0 10px" }}>
-        {RADIO_COUNTRIES.map((c) => (
-          <button key={c.code} onClick={() => setCountry(c.code)} style={chip(country === c.code)}>{c.name}</button>
+        {RADIO_COUNTRY_CODES.map((code) => (
+          <button key={code || "world"} onClick={() => setCountry(code)} style={{ ...chip(country === code), ...wrap }}>{t(code ? `country.${code}` : "country.world")}</button>
         ))}
       </div>
-      {loading && <Hint text="检索中…" />}
-      {!loading && error && <div role="alert" style={{ fontSize: 11, color: "var(--text-2)", lineHeight: 1.7 }}>
-        <div>{error}</div>
-        <button onClick={load} style={{ ...chip(false), marginTop: 8 }}>重试</button>
+      {loading && <Hint text={t("searching")} />}
+      {!loading && error && <div role="alert" style={{ fontSize: 11, color: "var(--text-2)", lineHeight: 1.7, overflowWrap: "anywhere" }}>
+        <div>{error.kind === "api" ? error.text : error.kind === "timeout" ? t("radioTimeout") : t("radioFail")}</div>
+        <button onClick={load} style={{ ...chip(false), marginTop: 8, ...wrap }}>{t("retry")}</button>
       </div>}
-      {!loading && !error && list.length === 0 && <Hint text="无结果，换个关键词或国家试试。" />}
+      {!loading && !error && list.length === 0 && <Hint text={t("radioEmpty")} />}
       <div>
         {list.map((s) => (
           <MediaRow
@@ -176,6 +178,7 @@ function RadioTab() {
 
 // ── 电视 ──────────────────────────────────────────────────────────────────────
 function TvTab() {
+  const t = useCatalog(BROADCAST_UI, "broadcastPanel");
   const play = useBroadcastStore((s) => s.play);
   const nowUrl = useBroadcastStore((s) => s.now?.url);
   const favorites = useBroadcastStore((s) => s.favorites);
@@ -218,21 +221,21 @@ function TvTab() {
 
   return (
     <>
-      <SearchRow value={q} onChange={setQ} onSubmit={search} placeholder="搜索频道名称（全球）…" />
+      <SearchRow value={q} onChange={setQ} onSubmit={search} placeholder={t("tvPlaceholder")} />
       <div style={{ margin: "8px 0 10px" }}>
         <select value={code} onChange={(e) => { setCode(e.target.value); if (e.target.value) loadByCountry(e.target.value); }}
           style={{
             width: "100%", padding: "6px 8px", fontSize: 11, cursor: "pointer",
             background: "var(--bg-2, #10161f)", color: "var(--text-1)", border: "1px solid var(--border-2)",
           }}>
-          <option value="">选择国家/地区…</option>
+          <option value="">{t("tvCountryPlaceholder")}</option>
           {countries.map((c) => (
-            <option key={c.code} value={c.code}>{c.flag ? c.flag + " " : ""}{c.name}（{c.count}）</option>
+            <option key={c.code} value={c.code}>{c.flag ? c.flag + " " : ""}{c.name}{t("countParen", { n: c.count })}</option>
           ))}
         </select>
       </div>
-      {loading && <Hint text="加载中…" />}
-      {!loading && list.length === 0 && <Hint text="选择国家或搜索频道以查看可播放的电视直播。" />}
+      {loading && <Hint text={t("tvLoading")} />}
+      {!loading && list.length === 0 && <Hint text={t("tvEmpty")} />}
       <div>
         {list.map((c) => (
           <MediaRow
@@ -243,7 +246,7 @@ function TvTab() {
             sub={[
               (c.categories ?? []).slice(0, 2).join(" / "),
               c.source === "free-tv" ? "Free-TV" : null,
-              c.restricted ? "可能受限" : null,
+              c.restricted ? t("restricted") : null,
             ].filter(Boolean).join(" · ")}
             fav={favUrls.has(c.url)}
             onPlay={() => play(toNP(c))}
@@ -260,6 +263,7 @@ function TvTab() {
 function SearchRow({ value, onChange, onSubmit, placeholder }: {
   value: string; onChange: (v: string) => void; onSubmit: () => void; placeholder: string;
 }) {
+  const t = useCatalog(BROADCAST_UI, "broadcastPanel");
   return (
     <div style={{ display: "flex", gap: 6 }}>
       <input
@@ -271,7 +275,7 @@ function SearchRow({ value, onChange, onSubmit, placeholder }: {
           color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
         }}
       />
-      <button onClick={onSubmit} title="搜索" style={{
+      <button onClick={onSubmit} title={t("search")} style={{
         padding: "0 11px", cursor: "pointer", background: "var(--accent-dim)",
         border: "1px solid var(--accent)", color: "var(--accent-hi)",
       }}>
@@ -285,6 +289,7 @@ function MediaRow({ active, logo, title, sub, onPlay, onToggleFav, fav, square }
   active: boolean; logo?: string | null; title: string; sub?: string;
   onPlay: () => void; onToggleFav?: () => void; fav?: boolean; square?: boolean;
 }) {
+  const t = useCatalog(BROADCAST_UI, "broadcastPanel");
   return (
     <div onClick={onPlay} style={{
       display: "flex", alignItems: "center", gap: 9, padding: "7px 4px", cursor: "pointer",
@@ -300,14 +305,12 @@ function MediaRow({ active, logo, title, sub, onPlay, onToggleFav, fav, square }
           : <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--text-3)" strokeWidth="1.2"><circle cx="8" cy="8" r="6" /></svg>}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 11.5, color: active ? "var(--accent-hi)" : "var(--text-1)", fontWeight: active ? 700 : 500,
-          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</div>
-        {sub && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1,
-          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>}
+        <div style={{ fontSize: 11.5, color: active ? "var(--accent-hi)" : "var(--text-1)", fontWeight: active ? 700 : 500, ...wrap }}>{title}</div>
+        {sub && <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, ...wrap }}>{sub}</div>}
       </div>
       {/* 收藏（星标） */}
       {onToggleFav && (
-        <button onClick={(e) => { e.stopPropagation(); onToggleFav(); }} title={fav ? "取消收藏" : "加入收藏"}
+        <button onClick={(e) => { e.stopPropagation(); onToggleFav(); }} title={fav ? t("favOn") : t("favOff")}
           style={{ flexShrink: 0, background: "transparent", border: "none", cursor: "pointer", padding: 2,
             color: fav ? "var(--amber)" : "var(--text-3)", display: "flex" }}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.2">
@@ -323,7 +326,7 @@ function MediaRow({ active, logo, title, sub, onPlay, onToggleFav, fav, square }
 }
 
 const Hint = ({ text }: { text: string }) => (
-  <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 2px", lineHeight: 1.6 }}>{text}</div>
+  <div style={{ fontSize: 10, color: "var(--text-3)", padding: "10px 2px", lineHeight: 1.6, overflowWrap: "anywhere" }}>{text}</div>
 );
 
 const chip = (active: boolean): React.CSSProperties => ({

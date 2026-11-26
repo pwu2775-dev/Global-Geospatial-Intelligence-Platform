@@ -17,20 +17,21 @@ const MAX_ENTRIES = 300;
 export type SettingsGroupId = "appearance" | "map" | "layout" | "workspace" | "data";
 
 export interface GroupDef {
-  id: SettingsGroupId; label: string; hint: string; exact: string[]; prefixes: string[]; optional?: boolean;
+  id: SettingsGroupId; exact: string[]; prefixes: string[]; optional?: boolean;
 }
 
+/** label / hint 不放在这里：显示文案在 i18n/catalogs/settingsUi.ts，按分组 id 取。键名白名单保持不变。 */
 export const SETTINGS_GROUPS: GroupDef[] = [
-  { id: "appearance", label: "外观", hint: "界面风格、主题、强调色、字体、界面语言、缩放、动效与三维视效开关",
+  { id: "appearance",
     exact: ["ggip-appearance", "ggip-solar-bloom", "ggip-locale"], prefixes: [] },
-  { id: "map", label: "地图与图层", hint: "底图与历史年份、开启的图层、图层分组折叠、分层设色、云图、闪电窗口、街景与推演设置",
+  { id: "map",
     exact: ["ggip-map-settings", "ggip-layers-view", "ggip-layerpanel-collapsed", "ggip-hypso", "ggip-taiwan-adiz",
       "ggip-lightning-window", "ggip-streetview", "ggip-simulation-settings", "ggip-geosat"], prefixes: ["ggip-geosat-"] },
-  { id: "layout", label: "布局与城市栏", hint: "侧栏与详情面板宽度、三维图层面板开合、顶栏关注城市",
+  { id: "layout",
     exact: ["ggip-sidebar-w", "ggip-detail-w", "ggip-cesium-layers", "ggip-city-watch"], prefixes: [] },
-  { id: "workspace", label: "工作区偏好", hint: "太阳系工作区开关与单位、宏观经济关注、广播播放器与收藏",
+  { id: "workspace",
     exact: ["ggip-macro-settings", "ggip-broadcast"], prefixes: ["ggip-solar-"] },
-  { id: "data", label: "我的数据（可选）", hint: "图钉、战术标绘与导入的图层——这是你的内容而不是设置，默认不导出",
+  { id: "data",
     exact: ["ggip-user-pins", "ggip-user-plot", "ggip-user-import"], prefixes: [], optional: true },
 ];
 
@@ -115,32 +116,38 @@ export interface ParsedSettings {
   /** 导入时又被清洗掉的疑似密钥项数。 */
   redacted: number;
 }
-export type ParseResult = { ok: true; parsed: ParsedSettings } | { ok: false; error: string };
+export type SettingsErrorCode =
+  | "too_large" | "bad_json" | "bad_schema" | "version_new"
+  | "missing_entries" | "too_many" | "empty";
+
+export type ParseResult =
+  | { ok: true; parsed: ParsedSettings }
+  | { ok: false; error: SettingsErrorCode; version?: number };
 
 export function parseSettings(text: string): ParseResult {
-  if (text.length > MAX_BUNDLE_BYTES) return { ok: false, error: "文件过大（超过 12 MB），不像是 GGIP 设置文件" };
+  if (text.length > MAX_BUNDLE_BYTES) return { ok: false, error: "too_large" };
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { return { ok: false, error: "不是有效的 JSON 文件" }; }
+  try { raw = JSON.parse(text); } catch { return { ok: false, error: "bad_json" }; }
   const o = raw as Partial<SettingsBundle> | null;
-  if (!o || typeof o !== "object" || o.schema !== SETTINGS_SCHEMA) return { ok: false, error: "这不是 GGIP 导出的设置文件（缺少 schema 标记）" };
+  if (!o || typeof o !== "object" || o.schema !== SETTINGS_SCHEMA) return { ok: false, error: "bad_schema" };
   if (typeof o.version !== "number" || o.version > SETTINGS_VERSION) {
-    return { ok: false, error: `设置文件版本（${String(o.version)}）比当前程序支持的（${SETTINGS_VERSION}）新，请先升级 GGIP` };
+    return { ok: false, error: "version_new", version: typeof o.version === "number" ? o.version : undefined };
   }
-  if (!Array.isArray(o.entries)) return { ok: false, error: "设置文件缺少 entries 列表" };
-  if (o.entries.length > MAX_ENTRIES) return { ok: false, error: "设置项过多，文件可能已损坏" };
+  if (!Array.isArray(o.entries)) return { ok: false, error: "missing_entries" };
+  if (o.entries.length > MAX_ENTRIES) return { ok: false, error: "too_many" };
 
   const stats: ScrubStats = { redacted: 0 };
   const entries: BundleEntry[] = [];
   const ignored: string[] = [];
   const counts: Partial<Record<SettingsGroupId, number>> = {};
   for (const e of o.entries as BundleEntry[]) {
-    if (!e || typeof e.key !== "string") { ignored.push("(无效项)"); continue; }
+    if (!e || typeof e.key !== "string") { ignored.push("(invalid)"); continue; }
     const group = groupOfKey(e.key);
     if (!group) { ignored.push(e.key); continue; }
     entries.push({ key: e.key, value: scrubValue(e.value, stats), ...(e.raw ? { raw: true } : {}) });
     counts[group.id] = (counts[group.id] ?? 0) + 1;
   }
-  if (!entries.length) return { ok: false, error: "文件里没有可应用的设置项" };
+  if (!entries.length) return { ok: false, error: "empty" };
   const bundle: SettingsBundle = {
     schema: SETTINGS_SCHEMA, version: o.version, app: "GGIP", exportedAt: typeof o.exportedAt === "string" ? o.exportedAt : "",
     groups: SETTINGS_GROUPS.filter((g) => counts[g.id]).map((g) => g.id), redacted: stats.redacted, entries,

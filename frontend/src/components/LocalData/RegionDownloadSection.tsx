@@ -14,14 +14,17 @@ import apiClient from "../../api/client";
 import { useLocalDataStore, type RegionRequest } from "../../store/localDataStore";
 import { useRegionExportStore } from "../../store/regionExportStore";
 import { roadDetailNote } from "../../utils/regionRoads";
+import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { REGION_UI } from "../../i18n/catalogs/visibleChrome";
 
 const MAX_SPAN_DEG = 3.0;
 
-const DATA_TYPES: { id: RegionRequest["data_type"]; label: string; hint: string }[] = [
-  { id: "admin", label: "行政区划边界", hint: "Overpass · GeoJSON" },
-  { id: "admin_tdt", label: "行政区划边界（天地图）", hint: "仅中国境内 · 官方口径 · GeoJSON" },
-  { id: "roads", label: "路网", hint: "Overpass · GeoJSON" },
-  { id: "elevation", label: "高程网格", hint: "Open-Meteo · ASCII Grid" },
+const DATA_TYPES: { id: RegionRequest["data_type"]; labelId: string; hintId: string }[] = [
+  { id: "admin", labelId: "admin", hintId: "adminHint" },
+  { id: "admin_tdt", labelId: "adminTdt", hintId: "adminTdtHint" },
+  { id: "roads", labelId: "roads", hintId: "roadsHint" },
+  { id: "elevation", labelId: "elevation", hintId: "elevationHint" },
 ];
 
 interface PlaceHit {
@@ -45,6 +48,8 @@ const inputStyle: CSSProperties = {
 
 export default function RegionDownloadSection() {
   const createRegion = useLocalDataStore((s) => s.createRegion);
+  const { language } = useI18n();
+  const t = useCatalog(REGION_UI, "regionDownload");
 
   const mapBbox = useRegionExportStore((s) => s.bbox);
   const mapPolygon = useRegionExportStore((s) => s.polygon);
@@ -123,18 +128,18 @@ export default function RegionDownloadSection() {
   return (
     <div style={{ border: "1px solid var(--border-2)", padding: 8, marginBottom: 10 }}>
       <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: "var(--text-2)", marginBottom: 6 }}>
-        按区域下载
+        {t("title")}
       </div>
 
       <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
         <input
-          type="text" value={query} placeholder="搜索地名（如：深圳市）"
+          type="text" value={query} placeholder={t("placeholder")}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") void search(); }}
           style={inputStyle}
         />
-        <button aria-label="搜索地名" style={btn(true)} disabled={searching || !query.trim()} onClick={() => void search()}>
-          {searching ? "搜索中…" : "搜索"}
+        <button aria-label={t("searchAria")} style={btn(true)} disabled={searching || !query.trim()} onClick={() => void search()}>
+          {searching ? t("searching") : t("search")}
         </button>
       </div>
 
@@ -156,52 +161,52 @@ export default function RegionDownloadSection() {
       )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
-        <button aria-label="在地图上框选区域" style={btn()} onClick={() => setDrawMode("rect")}>在地图上框选</button>
+        <button aria-label={t("drawAria")} style={btn()} onClick={() => setDrawMode("rect")}>{t("draw")}</button>
         {selection && (
-          <button aria-label="清除选区" style={btn()} onClick={() => { setPicked(null); setDrawMode("off"); }}>清除选区</button>
+          <button aria-label={t("clearAria")} style={btn()} onClick={() => { setPicked(null); setDrawMode("off"); }}>{t("clear")}</button>
         )}
       </div>
 
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.7, marginBottom: 6 }}>
         {selection ? (
           <>
-            当前选区：{selection.place ? `${selection.place} · ` : ""}{fmtBbox(selection.bbox)}
-            {selection.polygon ? "（多边形，高程按形状裁切）" : ""}
-            <br />跨度 {span.toFixed(2)}°
+            {t("current", { place: selection.place ? `${selection.place} · ` : "", bbox: fmtBbox(selection.bbox) })}
+            {selection.polygon ? t("polygon") : ""}
+            <br />{t("span", { n: span.toFixed(2) })}
           </>
         ) : (
-          "尚未选择区域：搜索地名，或点「在地图上框选」后在地图上拖出矩形（侧栏可折叠）"
+          t("empty")
         )}
       </div>
       {selection && !tooBig && types.includes("roads") && (
-        <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 6, lineHeight: 1.6 }}>路网：{roadDetailNote(span)}</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: 6, lineHeight: 1.6 }}>{t("roadsPrefix", { note: roadDetailNote(span, language) })}</div>
       )}
       {tooBig && (
         <div role="alert" style={{ fontSize: 10, color: "var(--amber)", marginBottom: 6, lineHeight: 1.6 }}>
-          选区跨度 {span.toFixed(2)}° 超过 {MAX_SPAN_DEG}° 上限（Overpass 与高程接口的共同限制），请缩小范围后重试。
+          {t("tooBig", { span: span.toFixed(2), max: MAX_SPAN_DEG })}
         </div>
       )}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
-        {DATA_TYPES.map((t) => (
-          <label key={t.id} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: "var(--text-2)", cursor: "pointer" }}>
+        {DATA_TYPES.map((item) => (
+          <label key={item.id} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: "var(--text-2)", cursor: "pointer", minWidth: 0 }}>
             <input
-              type="checkbox" checked={types.includes(t.id)} aria-label={t.label}
-              onChange={() => toggleType(t.id)}
+              type="checkbox" checked={types.includes(item.id)} aria-label={t(item.labelId)}
+              onChange={() => toggleType(item.id)}
             />
-            {t.label}
-            <span style={{ color: "var(--text-3)" }}>· {t.hint}</span>
+            {t(item.labelId)}
+            <span style={{ color: "var(--text-3)" }}>· {t(item.hintId)}</span>
           </label>
         ))}
       </div>
 
       <button
-        aria-label="按选区下载到本地" style={btn(true)} disabled={!canSubmit} onClick={() => void submit()}
+        aria-label={t("submitAria")} style={btn(true)} disabled={!canSubmit} onClick={() => void submit()}
       >
-        {creating ? "已提交，正在取数…" : `下载所选 ${types.length} 类到本地`}
+        {creating ? t("submitting") : t("submit", { n: types.length })}
       </button>
       <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
-        取数在服务端进行，逐类各自一份；完成后出现在下方「区域数据」里，可检查更新、重新生成或删除。
+        {t("footnote")}
       </div>
     </div>
   );

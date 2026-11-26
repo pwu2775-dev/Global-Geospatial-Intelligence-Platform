@@ -5,6 +5,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { allCoordFormats } from "../../utils/coordinateFormat";
+import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { COORD_UI } from "../../i18n/catalogs/visibleChrome";
 
 const rowStyle: React.CSSProperties = {
   display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -19,6 +22,8 @@ const btnStyle: React.CSSProperties = {
 };
 
 export default function CoordCopyList({ lat, lon }: { lat: number; lon: number }) {
+  const { language } = useI18n();
+  const t = useCatalog(COORD_UI, "coord");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -41,20 +46,20 @@ export default function CoordCopyList({ lat, lon }: { lat: number; lon: number }
 
   return (
     <div>
-      {allCoordFormats(lat, lon).map((f) => (
+      {allCoordFormats(lat, lon, language).map((f) => (
         <div key={f.key} style={rowStyle}>
-          <span style={{ color: "var(--text-dim)", fontSize: 10, flexShrink: 0, width: 52 }}>{f.label}</span>
+          <span style={{ color: "var(--text-dim)", fontSize: 10, flexShrink: 0, minWidth: 0 }}>{f.label}</span>
           <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.value}>
             {f.value}
           </span>
-          <button type="button" aria-label={`复制${f.label}坐标`} style={{
+          <button type="button" aria-label={t("copyAria", { label: f.label })} style={{
             ...btnStyle,
             ...(copiedKey === f.key ? {
               color: "var(--accent-hi)", background: "var(--accent-dim)",
               borderColor: "var(--accent-hi)", boxShadow: "inset 0 0 0 1px var(--accent-dim)",
             } : {}),
           }} onClick={() => copy(f.key, f.value)}>
-            {copiedKey === f.key ? "已复制" : "复制"}
+            {copiedKey === f.key ? t("copied") : t("copy")}
           </button>
         </div>
       ))}

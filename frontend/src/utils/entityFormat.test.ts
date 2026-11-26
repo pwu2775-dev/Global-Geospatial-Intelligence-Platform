@@ -167,6 +167,12 @@ describe("ageText", () => {
     expect(ageText(ago(-60), now)).toBe("刚刚");
   });
 
+  it("英文和日文按传入语言切换，不改中文口径", () => {
+    expect(ageText(ago(5 * 60 + 30), now, "en")).toBe("5 min ago");
+    expect(ageText(ago(3), now, "ja")).toBe("たった今");
+    expect(ageText(ago(2 * 86400), now, "ja")).toBe("2 日前");
+  });
+
   it("非法输入返回破折号且不抛异常", () => {
     expect(() => ageText("garbage", now)).not.toThrow();
     expect(ageText("garbage", now)).toBe(DASH);

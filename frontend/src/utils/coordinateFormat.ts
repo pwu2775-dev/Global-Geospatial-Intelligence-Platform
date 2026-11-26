@@ -7,6 +7,10 @@
 
 import * as mgrs from "mgrs";
 import { latLonToUTM, utmLatBand, utmZone } from "./utm";
+import type { Language } from "../i18n/types";
+import { currentLanguage } from "../i18n/store";
+import { textOf } from "../i18n/catalog";
+import { COORD_UI } from "../i18n/catalogs/visibleChrome";
 
 export interface CoordFormat {
   key: string;
@@ -60,14 +64,16 @@ export function formatUTM(lat: number, lon: number): string | null {
   return `${zone}${band} ${Math.round(easting)}E ${Math.round(northing)}N`;
 }
 
-/** 一次性给出全部格式，供 UI 逐行展示 + 各自复制。 */
-export function allCoordFormats(lat: number, lon: number): CoordFormat[] {
+/** 一次性给出全部格式，供 UI 逐行展示 + 各自复制。标签随界面语言。 */
+export function allCoordFormats(lat: number, lon: number, lang: Language = currentLanguage()): CoordFormat[] {
   const mgrsVal = formatMGRS(lat, lon);
   const utmVal = formatUTM(lat, lon);
+  const polar = textOf(lang, COORD_UI.polar, "coord", "polar");
+  const label = (id: "dd" | "dms" | "mgrs" | "utm") => textOf(lang, COORD_UI[id], "coord", id);
   return [
-    { key: "dd", label: "十进制度", value: formatDD(lat, lon) },
-    { key: "dms", label: "度分秒", value: formatDMS(lat, lon) },
-    { key: "mgrs", label: "MGRS", value: mgrsVal ?? "—（极区不支持）" },
-    { key: "utm", label: "UTM", value: utmVal ?? "—（极区不支持）" },
+    { key: "dd", label: label("dd"), value: formatDD(lat, lon) },
+    { key: "dms", label: label("dms"), value: formatDMS(lat, lon) },
+    { key: "mgrs", label: label("mgrs"), value: mgrsVal ?? polar },
+    { key: "utm", label: label("utm"), value: utmVal ?? polar },
   ];
 }

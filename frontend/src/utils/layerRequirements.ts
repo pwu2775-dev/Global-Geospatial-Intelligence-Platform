@@ -5,6 +5,11 @@
  * 这里把散落在各图层组件里的条件集中登记，供图层面板做事前提示。
  */
 
+import { fill, textOf } from "../i18n/catalog";
+import { LAYER_REQ, LAYER_REQ_CRED } from "../i18n/catalogs/layerReq";
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 /** 前端环境变量形式的凭据依赖。 */
 export type EnvKey = "VITE_MAPTILER_API_KEY" | "VITE_OPENWEATHER_API_KEY" | "VITE_MAPILLARY_API_KEY";
 
@@ -75,30 +80,38 @@ function hasEnv(name: EnvKey): boolean {
  * @param projection 当前投影
  * @param envHas 密钥探测函数；默认读 import.meta.env，测试可注入以摆脱本机 .env 影响
  */
+function reqText(id: string, lang: Language, values?: Record<string, string | number>): string {
+  const raw = textOf(lang, LAYER_REQ[id], "layerReq", id);
+  return values ? fill(raw, values) : raw;
+}
+
 export function requirementNotices(
   layerId: string,
   zoom: number,
   projection: string,
-  envHas: (name: EnvKey) => boolean = hasEnv,
+  envHas?: (name: EnvKey) => boolean,
+  lang: Language = currentLanguage(),
 ): RequirementNotice[] {
+  const probe = envHas ?? hasEnv;
   const req = LAYER_REQUIREMENTS[layerId];
   if (!req) return [];
   const out: RequirementNotice[] = [];
 
-  if (req.requiresEnvKey && !envHas(req.requiresEnvKey)) {
-    out.push({ level: "blocked", text: `未配置 ${req.requiresEnvKey}，该图层无数据` });
+  if (req.requiresEnvKey && !probe(req.requiresEnvKey)) {
+    out.push({ level: "blocked", text: reqText("noEnv", lang, { key: req.requiresEnvKey }) });
   }
-  if (req.degradesWithoutEnvKey && !envHas(req.degradesWithoutEnvKey)) {
-    out.push({ level: "degraded", text: "未配置 OpenWeather 密钥，当前为后端插值场而非实测栅格" });
+  if (req.degradesWithoutEnvKey && !probe(req.degradesWithoutEnvKey)) {
+    out.push({ level: "degraded", text: reqText("openweather", lang) });
   }
   if (req.requiresServerCredential) {
-    out.push({ level: "degraded", text: `需服务端配置 ${req.requiresServerCredential}，未配置时为空` });
+    const name = textOf(lang, LAYER_REQ_CRED[req.requiresServerCredential], "layerReqCred", req.requiresServerCredential, req.requiresServerCredential);
+    out.push({ level: "degraded", text: reqText("server", lang, { name }) });
   }
   if (req.degradesOutsideGlobe && projection !== "globe") {
-    out.push({ level: "degraded", text: "当前为平面投影，显示 2D 位置，无真实高度" });
+    out.push({ level: "degraded", text: reqText("flat", lang) });
   }
   if (req.minZoom != null && zoom < req.minZoom) {
-    out.push({ level: "blocked", text: `需放大到 ${req.minZoom} 级以上才加载（当前 ${zoom.toFixed(1)}）` });
+    out.push({ level: "blocked", text: reqText("zoom", lang, { min: req.minZoom, zoom: zoom.toFixed(1) }) });
   }
   return out;
 }

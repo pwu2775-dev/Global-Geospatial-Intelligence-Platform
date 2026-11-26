@@ -8,6 +8,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import apiClient from "../../api/client";
 import type { HFReceiver } from "../MapView/HFReceiverLayer";
+import { useCatalog } from "../../i18n/catalog";
+import { HF_UI } from "../../i18n/catalogs/visibleChrome";
 
 interface BandItem { name: string; freq: number; mode: string; }
 interface BandGroup { group: string; items: BandItem[]; }
@@ -20,6 +22,7 @@ function tuneUrl(rx: HFReceiver, freq: number, mode: string) {
 }
 
 export default function HFTab() {
+  const t = useCatalog(HF_UI, "hf");
   const [bands, setBands] = useState<BandGroup[]>([]);
   const [freq, setFreq] = useState(10000);
   const [mode, setMode] = useState("am");
@@ -69,13 +72,13 @@ export default function HFTab() {
   return (
     <>
       {/* 频率选择 */}
-      <div className="section-label">调谐频率</div>
+      <div className="section-label">{t("freq")}</div>
       <select onChange={(e) => pickPreset(e.target.value)} defaultValue=""
         style={{
           width: "100%", padding: "6px 8px", fontSize: 11, cursor: "pointer", marginBottom: 7,
           background: "var(--bg-2, #10161f)", color: "var(--text-1)", border: "1px solid var(--border-2)",
         }}>
-        <option value="">常用频率速查…</option>
+        <option value="">{t("presets")}</option>
         {bands.map((g) => (
           <optgroup key={g.group} label={g.group}>
             {g.items.map((it) => (
@@ -109,10 +112,10 @@ export default function HFTab() {
 
       {/* 接收站检索 */}
       <div className="section-label" style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>接收站</span>
+        <span>{t("receivers")}</span>
         <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{list.length}/{total}</span>
       </div>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="按地点/名称筛选，如 Japan、Berlin…"
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("filter")}
         style={{
           width: "100%", padding: "7px 9px", fontSize: 11, marginBottom: 6,
           background: "var(--bg-2, #10161f)", color: "var(--text-1)",
@@ -123,17 +126,17 @@ export default function HFTab() {
         fontSize: 10, color: "var(--text-2)", marginBottom: 8,
       }}>
         <input type="checkbox" checked={availOnly} onChange={(e) => setAvailOnly(e.target.checked)} />
-        仅显示有空位的接收站
+        {t("available")}
       </label>
 
-      {loading && <Hint text="加载中…" />}
-      {!loading && list.length === 0 && <Hint text="没有匹配的接收站。" />}
+      {loading && <Hint text={t("loading")} />}
+      {!loading && list.length === 0 && <Hint text={t("empty")} />}
 
       {list.slice(0, 200).map((r) => {
         const ok = inBand(r);
         return (
           <div key={r.id} onClick={() => window.open(tuneUrl(r, freq, mode), "_blank", "noopener")}
-            title={`在新标签页打开 ${r.loc || r.name} 并调谐到 ${freq} kHz ${mode.toUpperCase()}`}
+            title={t("openTitle", { name: r.loc || r.name, freq, mode: mode.toUpperCase() })}
             style={{
               display: "flex", alignItems: "center", gap: 9, padding: "7px 4px", cursor: "pointer",
               borderBottom: "1px solid var(--border-2)", opacity: r.full ? 0.5 : 1,
@@ -153,8 +156,8 @@ export default function HFTab() {
               }}>
                 {[
                   r.antenna || null,
-                  `信噪比 ${r.snr}dB`,
-                  !ok ? `不覆盖 ${freq}kHz` : null,
+                  t("snr", { n: r.snr }),
+                  !ok ? t("outOfBand", { freq }) : null,
                 ].filter(Boolean).join(" · ")}
               </div>
             </div>
@@ -172,8 +175,7 @@ export default function HFTab() {
       })}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        KiwiSDR 音频由各接收站自身的客户端（WebSocket）传输，无法接入本平台内置播放器，
-        因此点击将在新标签页打开该站并自动调谐到所选频率。数字为当前在线人数／总容量。
+        {t("footnote")}
       </div>
     </>
   );

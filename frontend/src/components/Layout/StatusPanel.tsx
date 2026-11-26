@@ -4,36 +4,35 @@ import { useState } from "react";
 import StatusServiceList from "./StatusServiceList";
 import StatusTopology from "./StatusTopology";
 import { PerfPanel } from "./LayerPerf";
+import { useCatalog } from "../../i18n/catalog";
+import { STATUS_TABS } from "../../i18n/catalogs/visibleChrome";
 
 type SubTab = "list" | "topology" | "perf";
 
-const SUB_TABS: { id: SubTab; label: string }[] = [
-  { id: "list", label: "信源列表" },
-  { id: "topology", label: "状态拓扑" },
-  { id: "perf", label: "性能" },
-];
+const SUB_TAB_IDS: SubTab[] = ["list", "topology", "perf"];
 
 export default function StatusPanel() {
   const [sub, setSub] = useState<SubTab>("list");
+  const label = useCatalog(STATUS_TABS, "statusTabs");
 
   return (
     <div>
       <div style={{ display: "flex", gap: 1, marginBottom: 12 }}>
-        {SUB_TABS.map((t) => {
-          const active = sub === t.id;
+        {SUB_TAB_IDS.map((id) => {
+          const active = sub === id;
           return (
             <button
-              key={t.id}
-              onClick={() => setSub(t.id)}
+              key={id}
+              onClick={() => setSub(id)}
               style={{
-                flex: 1, padding: "6px 0", fontSize: 11, cursor: "pointer",
+                flex: 1, minWidth: 0, padding: "6px 2px", fontSize: 11, cursor: "pointer",
                 background: active ? "var(--accent-dim)" : "transparent",
                 color: active ? "var(--accent-hi)" : "var(--text-2)",
                 border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
-                fontWeight: active ? 700 : 400,
+                fontWeight: active ? 700 : 400, lineHeight: 1.25, whiteSpace: "normal",
               }}
             >
-              {t.label}
+              {label(id)}
             </button>
           );
         })}

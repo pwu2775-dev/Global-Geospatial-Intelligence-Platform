@@ -7,6 +7,7 @@ import { LAYER_ZH } from "../MapView/LayerPanel";
 import { freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
 import { LayerCountBadge } from "./LayerPerf";
 import { useI18n } from "../../i18n";
+import { localizedLayerName } from "../../i18n/layerNames";
 import { formatTime } from "../../i18n/format";
 
 export default function StatusBar() {
@@ -75,7 +76,7 @@ export default function StatusBar() {
         {failing.length > 0 && (
           <>
             <span
-              title={`${t("status.sourceError")}：\n${failing.map(([id, s]) => `· ${LAYER_ZH[id]?.name ?? id}：${s.message ?? t("common.loading")}`).join("\n")}`}
+              title={`${t("status.sourceError")}：\n${failing.map(([id, s]) => `· ${localizedLayerName(id, language, LAYER_ZH[id]?.name, id)}：${s.message ?? t("common.loading")}`).join("\n")}`}
               style={{
                 display: "flex", alignItems: "center", gap: 5, cursor: "help",
                 color: "var(--critical)", fontWeight: 600, letterSpacing: "0.04em",

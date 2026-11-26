@@ -88,6 +88,13 @@ describe("requirementNotices", () => {
     expect(n[0].level).toBe("degraded");
   });
 
+  it("英文提示不再使用中文句式", () => {
+    const n = requirementNotices("infrastructure-buildings", 12, "mercator", noKeys, "en");
+    expect(n[0].text).toBe("Zoom in past level 15 to load (now 12.0)");
+    const cred = requirementNotices("conflict-events", 5, "mercator", noKeys, "ja");
+    expect(cred[0].text).toContain("ACLED 認証情報");
+  });
+
   it("球面投影下三维图层无提示", () => {
     expect(requirementNotices("space-satellites", 5, "globe", noKeys)).toEqual([]);
     expect(requirementNotices("aircraft", 5, "globe", noKeys)).toEqual([]);

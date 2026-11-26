@@ -14,7 +14,7 @@ const HAS_MAPTILER_KEY = hasAnyMaptilerKey();
 const BASEMAPS = basemapCatalog(HAS_MAPTILER_KEY);
 
 import { useI18n } from "../../i18n";
-import { localizedBasemapName } from "../../i18n/basemapNames";
+import { localizedBasemapName, localizedBasemapNote } from "../../i18n/basemapNames";
 /** Wayback 批次选择——发布批次列表 + 上一批/下一批步进，出现在"历史影像·Wayback"下方。 */
 function WaybackReleasePicker() {
   const { releases, loading, error } = useWaybackReleases();
@@ -149,8 +149,9 @@ export default function BaseMapSwitcher() {
                 fontSize: 9, lineHeight: 1.4, fontWeight: 400,
                 color: active ? "var(--text-2)" : "var(--text-3)",
                 letterSpacing: "0.01em",
+                overflowWrap: "anywhere",
               }}>
-                {bm.note}
+                {localizedBasemapNote(bm.id, language, bm.note)}
               </span>
             </span>
             <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, marginLeft: 8 }}>

@@ -13,21 +13,39 @@
 
 import { useEffect, useState } from "react";
 import { JulianDate, LabelCollection, PrimitiveCollection, type Viewer } from "cesium";
+import { currentLanguage, useLanguageStore } from "../i18n/store";
 
+/** 简体界面的汉字栈。 */
 export const CJK_SANS = '"Noto Sans SC Variable","PingFang SC","Microsoft YaHei UI","Microsoft YaHei"';
+/**
+ * 日文界面把 Noto Sans JP 放在最前，避免汉字落到简体字形（Han 统一）。
+ * 调用时读当前语言，canvas / Cesium 重绘才会换栈。
+ */
+export function cjkStack(): string {
+  if (currentLanguage() === "ja") {
+    return '"Noto Sans JP Variable","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans SC Variable","PingFang SC","Microsoft YaHei UI"';
+  }
+  return CJK_SANS;
+}
+
 export const UI_SANS = `${CJK_SANS},sans-serif`;
-const WEB_FACE = '"Noto Sans SC Variable"';
+
+function webFace(): string {
+  return currentLanguage() === "ja" ? '"Noto Sans JP Variable"' : '"Noto Sans SC Variable"';
+}
 
 /** 同步轮次：奇数时字体串末尾多一个空格。字体串内容不变，但字符串不同，Cesium 才会重新生成字形。 */
 let epoch = 0;
-/** ui("600 12px") → '600 12px "Noto Sans SC Variable",…,sans-serif'。 */
-export const ui = (spec: string): string => `${spec} ${UI_SANS}${epoch % 2 ? " " : ""}`;
+/** ui("600 12px") → 当前语言的字体栈。日文为 Noto Sans JP 优先。 */
+export const ui = (spec: string): string => `${spec} ${cjkStack()},sans-serif${epoch % 2 ? " " : ""}`;
 
 const toggled = (font: string): string => (font.endsWith(" ") ? font.trimEnd() : `${font} `);
 
 /** 网页字体分片加载完成的次数；canvas 图表把它放进 effect 依赖里，字体到位后重画。 */
 export function useFontsVersion(): number {
   const [v, setV] = useState(0);
+  const language = useLanguageStore((s) => s.language);
+  useEffect(() => { setV((n) => n + 1); }, [language]);
   useEffect(() => {
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     if (!fonts?.addEventListener) return;
@@ -93,8 +111,9 @@ export function installCjkFontSync(viewer: Viewer): () => void {
       for (const t of fresh) attempted.add(t);
       const joined = fresh.join("");
       // 只在确有分片缺失时才等待加载（check 返回 false 表示用到的字符还有未加载的分片）
-      if (!document.fonts.check(`400 12px ${WEB_FACE}`, joined)) {
-        await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 12px ${WEB_FACE}`, joined).catch(() => [])));
+      const face = webFace();
+      if (!document.fonts.check(`400 12px ${face}`, joined)) {
+        await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 12px ${face}`, joined).catch(() => [])));
       }
       if (disposed || viewer.isDestroyed()) return;
       epoch++;
@@ -106,5 +125,11 @@ export function installCjkFontSync(viewer: Viewer): () => void {
 
   const timer = window.setInterval(() => { void run(); }, 2000);
   const first = window.setTimeout(() => { void run(); }, 600);
-  return () => { disposed = true; window.clearInterval(timer); window.clearTimeout(first); };
+  const unsub = useLanguageStore.subscribe((state, prev) => {
+    if (state.language === prev.language) return;
+    epoch++;
+    lastSig = "";
+    void run();
+  });
+  return () => { disposed = true; unsub(); window.clearInterval(timer); window.clearTimeout(first); };
 }

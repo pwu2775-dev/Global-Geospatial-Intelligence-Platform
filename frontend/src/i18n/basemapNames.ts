@@ -1,15 +1,18 @@
 /**
- * 底图目录的多语言名称映射。
+ * 底图目录的多语言名称与说明。
  *
- * 与 layerNames.ts 同一策略：中文（含说明）仍以 utils/basemapCatalog.ts 为唯一来源，
- * 英 / 日只登记「与中文不同」的名称，缺条目自动回退中文（即保留原名）。
- * 说明（note）暂只保留中文基准，见 README「已知未翻译范围」。
+ * 中文名称仍以 utils/basemapCatalog.ts 为唯一来源；英 / 日缺名称时回退中文。
+ * 说明的三语在 catalogs/basemapNotes.ts。目录的 note 字段保持中文。
+ * 说明在渲染时用 localizedBasemapNote(id, lang, bm.note)，不要直接画目录里的中文 note。
  */
 
 import type { Language } from "./types";
+import { textOf } from "./catalog";
+import { BASEMAP_NOTES } from "./catalogs/basemapNotes";
 
 const EN: Record<string, string> = {
   OHM: "OpenHistoricalMap · historical",
+  openhistoricalmap: "OpenHistoricalMap · historical",
   "protomaps-dark": "Protomaps Dark · fallback vector",
   "protomaps-light": "Protomaps Light · fallback vector",
   "satellite-global-hd": "Global HD satellite · EOX + Esri",
@@ -25,8 +28,9 @@ const EN: Record<string, string> = {
 
 const JA: Record<string, string> = {
   OHM: "OpenHistoricalMap · 歴史地図",
-  "protomaps-dark": "Protomaps Dark · フォールバック矢量",
-  "protomaps-light": "Protomaps Light · フォールバック矢量",
+  openhistoricalmap: "OpenHistoricalMap · 歴史地図",
+  "protomaps-dark": "Protomaps Dark · フォールバックベクター",
+  "protomaps-light": "Protomaps Light · フォールバックベクター",
   "satellite-global-hd": "全球高解像度衛星 · EOX + Esri",
   "esri-satellite": "Esri World Imagery · 高解像度衛星",
   "gibs-truecolor": "NASA GIBS · VIIRS トゥルーカラー",
@@ -43,4 +47,10 @@ export function localizedBasemapName(id: string, lang: Language, zhName: string)
   if (lang === "en") return EN[id] ?? zhName;
   if (lang === "ja") return JA[id] ?? zhName;
   return zhName;
+}
+
+/** 取底图说明。zh-CN 用传入的中文，不警告；英 / 日缺失时回退中文并在开发环境警告一次。 */
+export function localizedBasemapNote(id: string, lang: Language, zhNote: string): string {
+  if (lang === "zh-CN") return zhNote;
+  return textOf(lang, BASEMAP_NOTES[id], "basemapNote", id, zhNote);
 }

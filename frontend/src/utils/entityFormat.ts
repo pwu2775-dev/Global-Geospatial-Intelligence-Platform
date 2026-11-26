@@ -11,6 +11,9 @@
  * - 所有函数均为纯函数，对任何输入都不抛异常。
  */
 
+import { currentLanguage } from "../i18n/store";
+import type { Language } from "../i18n/types";
+
 /** 缺失值占位符，全项目唯一写法。 */
 export const DASH = "—";
 
@@ -190,25 +193,42 @@ export function observedAt(input: string | number | Date | null | undefined): st
 }
 
 /**
- * 观测时间的相对展示（中文）。
+ * 观测时间的相对展示。
  * 口径：< 10 秒为「刚刚」；< 60 秒为「N 秒前」；< 60 分为「N 分钟前」；
  * < 24 小时为「N 小时前」；其余为「N 天前」。
  * 时间戳晚于 now（时钟漂移）按「刚刚」处理。输入缺失或非法返回 DASH。
+ * 中文措辞保持原样（测试锁定）；en/ja 在调用时按当前界面语言取。
  */
 export function ageText(
   input: string | number | Date | null | undefined,
   now: number = Date.now(),
+  lang: Language = currentLanguage(),
 ): string {
   const t = parseTime(input);
   if (t === null) return DASH;
   const seconds = Math.floor((now - t) / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (lang === "en") {
+    if (seconds < 10) return "Just now";
+    if (seconds < 60) return `${seconds} sec ago`;
+    if (minutes < 60) return `${minutes} min ago`;
+    if (hours < 24) return `${hours} hr ago`;
+    return days === 1 ? "1 day ago" : `${days} days ago`;
+  }
+  if (lang === "ja") {
+    if (seconds < 10) return "たった今";
+    if (seconds < 60) return `${seconds} 秒前`;
+    if (minutes < 60) return `${minutes} 分前`;
+    if (hours < 24) return `${hours} 時間前`;
+    return `${days} 日前`;
+  }
   if (seconds < 10) return "刚刚";
   if (seconds < 60) return `${seconds} 秒前`;
-  const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} 分钟前`;
-  const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} 小时前`;
-  return `${Math.floor(hours / 24)} 天前`;
+  return `${days} 天前`;
 }
 
 /** 数据新鲜度分档。 */

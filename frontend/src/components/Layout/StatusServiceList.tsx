@@ -8,11 +8,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePolling } from "../../hooks/usePolling";
-import { STATUS_COLOR, STATUS_LABEL, CAT_ZH, type Svc, type StatusResp } from "../../utils/statusCategories";
+import { STATUS_COLOR, STATUS_LABEL, type Svc, type StatusResp } from "../../utils/statusCategories";
+import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { formatTime } from "../../i18n/format";
+import { STATUS_UI } from "../../i18n/catalogs/statusChrome";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
 export default function StatusServiceList() {
+  const { language } = useI18n();
+  const t = useCatalog(STATUS_UI, "statusChrome");
   const [services, setServices] = useState<Svc[]>([]);
   const [summary, setSummary] = useState<StatusResp["summary"] | null>(null);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
@@ -59,60 +65,69 @@ export default function StatusServiceList() {
   // 切走这个子页面时关掉还没跑完的连接，避免残留连接持续推送到已卸载的组件
   useEffect(() => () => esRef.current?.close(), []);
 
+  const statusText = (status: string) => (STATUS_UI[`st.${status}`] ? t(`st.${status}`) : STATUS_LABEL[status] || status);
+  const categoryText = (id: string) => (STATUS_UI[`cat.${id}`] ? t(`cat.${id}`) : id);
+  const tiles = [
+    { id: "up", value: summary?.up, color: "var(--live)" },
+    { id: "slow", value: summary?.slow, color: "var(--elevated)" },
+    { id: "down", value: summary?.down, color: "var(--critical)" },
+    { id: "unknown", value: summary ? summary.unknown ?? 0 : undefined, color: "var(--text-3)" },
+  ] as const;
+
   return (
     <div>
       {/* 汇总 */}
       <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-        {([["正常", summary?.up, "var(--live)"], ["缓慢", summary?.slow, "var(--elevated)"], ["中断", summary?.down, "var(--critical)"], ["未检测", summary ? summary.unknown ?? 0 : undefined, "var(--text-3)"]] as const).map(([l, v, c]) => (
-          <div key={l} style={{ flex: 1, border: "1px solid var(--border)", background: "var(--bg-2)", padding: "6px 4px", textAlign: "center" }}>
-            <div style={{ fontSize: 16, fontWeight: 700, color: c, fontFamily: "var(--font-mono)" }}>{v ?? "—"}</div>
-            <div style={{ fontSize: 9, color: "var(--text-3)" }}>{l}</div>
+        {tiles.map((tile) => (
+          <div key={tile.id} style={{ flex: 1, minWidth: 0, border: "1px solid var(--border)", background: "var(--bg-2)", padding: "6px 4px", textAlign: "center" }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: tile.color, fontFamily: "var(--font-mono)" }}>{tile.value ?? "—"}</div>
+            <div style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.35 }}>{statusText(tile.id)}</div>
           </div>
         ))}
       </div>
 
-      <div className="section-label" style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>外部服务</span>
-        <span style={{ cursor: "pointer", color: streaming ? "var(--text-3)" : "var(--accent-cyan)" }} onClick={load}>
-          {streaming ? "检测中…" : "刷新"}
+      <div className="section-label" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{t("external")}</span>
+        <span style={{ cursor: "pointer", color: streaming ? "var(--text-3)" : "var(--accent-cyan)", flexShrink: 0 }} onClick={load}>
+          {streaming ? t("checking") : t("refresh")}
         </span>
       </div>
 
       {services.map((s) => (
         <div key={s.name} style={{
-          display: "flex", alignItems: "center", gap: 8,
+          display: "flex", alignItems: "flex-start", gap: 8,
           padding: "6px 0", borderBottom: "1px solid var(--border-2)",
         }}>
           <span style={{
-            width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
+            width: 7, height: 7, borderRadius: "50%", flexShrink: 0, marginTop: 4,
             background: STATUS_COLOR[s.status], boxShadow: s.status === "up" ? `0 0 4px ${STATUS_COLOR[s.status]}` : "none",
           }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 11, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
-            <div style={{ fontSize: 9, color: "var(--text-3)" }}>{CAT_ZH[s.category] ?? s.category}</div>
+            <div style={{ fontSize: 11, color: "var(--text-1)", overflowWrap: "anywhere", lineHeight: 1.4 }}>{s.name}</div>
+            <div style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere" }}>{categoryText(s.category)}</div>
           </div>
-          <div style={{ textAlign: "right", flexShrink: 0 }}>
-            <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: STATUS_COLOR[s.status], fontWeight: 600 }}>
-              {s.latency_ms != null ? `${s.latency_ms}ms` : STATUS_LABEL[s.status]}
+          <div style={{ textAlign: "right", flex: "0 1 46%", minWidth: 0 }}>
+            <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: STATUS_COLOR[s.status], fontWeight: 600, overflowWrap: "anywhere" }}>
+              {s.latency_ms != null ? `${s.latency_ms}ms` : statusText(s.status)}
             </div>
-            <div title={s.error} style={{ fontSize: 9, color: "var(--text-3)", maxWidth: 120 }}>
-              {s.http ? `HTTP ${s.http}` : (s.error || STATUS_LABEL[s.status])}
+            <div title={s.error} style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.4 }}>
+              {s.http ? `HTTP ${s.http}` : (s.error || statusText(s.status))}
             </div>
           </div>
         </div>
       ))}
 
-      <div style={{ fontSize: 10, color: streaming ? "var(--accent-cyan)" : "var(--text-3)", textAlign: "center", padding: "8px 0 2px" }}>
+      <div style={{ fontSize: 10, color: streaming ? "var(--accent-cyan)" : "var(--text-3)", textAlign: "center", padding: "8px 0 2px", overflowWrap: "anywhere" }}>
         {streaming
-          ? `正在加载…（已 ${services.length} 项）`
+          ? t("loading", { n: services.length })
           : services.length > 0
-            ? "加载完成"
-            : "尚未检测"}
+            ? t("loaded")
+            : t("notYet")}
       </div>
 
       {!streaming && checkedAt != null && (
-        <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, textAlign: "right" }}>
-          更新于 {new Date(checkedAt * 1000).toLocaleTimeString("zh-CN", { hour12: false })} · 每 15s 刷新
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, textAlign: "right", overflowWrap: "anywhere" }}>
+          {t("updated", { time: formatTime(checkedAt * 1000, language) })}
         </div>
       )}
     </div>

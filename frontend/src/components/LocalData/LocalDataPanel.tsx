@@ -14,6 +14,13 @@ import { safeUrl } from "../../utils/html";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import RegionDownloadSection from "./RegionDownloadSection";
 import type { DatasetGroup, DatasetProgress, DatasetState, LocalDataset } from "../../utils/globalClimate/types";
+import { fill, textOf, useCatalog } from "../../i18n/catalog";
+import { useI18n } from "../../i18n";
+import { localeTag } from "../../i18n/format";
+import type { Language } from "../../i18n";
+import { LOCAL_DATA } from "../../i18n/catalogs/localData";
+
+type Catalog = (id: string, values?: Record<string, string | number>) => string;
 
 export function formatBytes(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -24,62 +31,69 @@ export function formatBytes(n: number | null | undefined): string {
   return `${v.toFixed(v >= 100 ? 0 : 1)} ${u[i]}`;
 }
 
-export function relativeTime(iso: string, now = Date.now()): string {
+export function relativeTime(iso: string, now = Date.now(), lang: Language = "zh-CN"): string {
   const diff = now - new Date(iso).getTime();
   if (!Number.isFinite(diff)) return "";
   const s = Math.max(0, Math.floor(diff / 1000));
-  if (s < 60) return "刚刚";
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
-  return `${Math.floor(s / 86400)} 天前`;
+  const say = (id: string, n?: number) => {
+    const raw = textOf(lang, LOCAL_DATA[id], "localData", id);
+    return n == null ? raw : fill(raw, { n });
+  };
+  if (s < 60) return say("justNow");
+  if (s < 3600) return say("minutesAgo", Math.floor(s / 60));
+  if (s < 86400) return say("hoursAgo", Math.floor(s / 3600));
+  return say("daysAgo", Math.floor(s / 86400));
 }
 
-function localTime(iso: string): string {
+function localTime(iso: string, lang: Language): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(localeTag(lang), { hour12: false });
 }
 
-const STATE_META: Record<DatasetState, { label: string; color: string }> = {
-  absent: { label: "未下载", color: "var(--text-3)" },
-  ready: { label: "已就绪", color: "var(--normal)" },
-  downloading: { label: "下载中", color: "var(--accent-hi, #60a5fa)" },
-  building: { label: "构建中", color: "var(--amber)" },
-  error: { label: "出错", color: "var(--critical)" },
+const STATE_COLOR: Record<DatasetState, string> = {
+  absent: "var(--text-3)",
+  ready: "var(--normal)",
+  downloading: "var(--accent-hi, #60a5fa)",
+  building: "var(--amber)",
+  error: "var(--critical)",
 };
 
 const btn = (primary = false, danger = false): CSSProperties => ({
   padding: "4px 9px", fontSize: 10.5, cursor: "pointer", background: primary ? "var(--accent-dim)" : "transparent",
   color: danger ? "var(--critical)" : primary ? "var(--accent-hi)" : "var(--text-2)",
   border: `1px solid ${danger ? "#f8717166" : "var(--border-2)"}`,
+  whiteSpace: "normal", lineHeight: 1.35, height: "auto", overflowWrap: "anywhere", textAlign: "center",
 });
 
 function Row({ k, children }: { k: string; children: ReactNode }) {
   return (
-    <div style={{ display: "flex", gap: 6, fontSize: 10, lineHeight: 1.5 }}>
-      <span style={{ width: 58, flexShrink: 0, color: "var(--text-3)" }}>{k}</span>
-      <span style={{ flex: 1, minWidth: 0, color: "var(--text-2)", overflowWrap: "anywhere" }}>{children}</span>
+    <div style={{ display: "flex", gap: 6, fontSize: 10, lineHeight: 1.45, alignItems: "flex-start" }}>
+      <span style={{ flex: "0 0 8.2em", maxWidth: "48%", minWidth: 0, color: "var(--text-3)", overflowWrap: "anywhere" }}>{k}</span>
+      <span style={{ flex: "1 1 auto", minWidth: 0, color: "var(--text-2)", overflowWrap: "anywhere" }}>{children}</span>
     </div>
   );
 }
 
 function UpdateStatus({ d }: { d: LocalDataset }) {
+  const t = useCatalog(LOCAL_DATA, "localData");
   if (!d.exists) return <span style={{ color: "var(--text-3)" }}>—</span>;
-  if (d.update_available === true) return <span data-testid="upd-true" style={{ color: "var(--amber)" }}>有可用更新</span>;
-  if (d.update_available === false) return <span data-testid="upd-false" style={{ color: "var(--normal)" }}>已是最新</span>;
-  return <span data-testid="upd-null" style={{ color: "var(--text-3)" }}>未检查</span>;
+  if (d.update_available === true) return <span data-testid="upd-true" style={{ color: "var(--amber)" }}>{t("updTrue")}</span>;
+  if (d.update_available === false) return <span data-testid="upd-false" style={{ color: "var(--normal)" }}>{t("updFalse")}</span>;
+  return <span data-testid="upd-null" style={{ color: "var(--text-3)" }}>{t("updNull")}</span>;
 }
 
 function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: DatasetState }) {
+  const t = useCatalog(LOCAL_DATA, "localData");
   const building = state === "building" || p?.phase === "build";
   const frac = p?.fraction;
   return (
     <div style={{ marginTop: 6 }}>
       {building ? (
-        <div style={{ fontSize: 10.5, color: "var(--amber)" }}>正在构建索引{p?.message ? `：${p.message}` : "…"}</div>
+        <div style={{ fontSize: 10.5, color: "var(--amber)", overflowWrap: "anywhere" }}>{p?.message ? t("buildingIndexMsg", { msg: p.message }) : t("buildingIndexEllipsis")}</div>
       ) : (
         <>
           <div
-            role="progressbar" aria-label="下载进度"
+            role="progressbar" aria-label={t("progressAria")}
             aria-valuemin={0} aria-valuemax={100}
             aria-valuenow={frac != null ? Math.round(frac * 100) : undefined}
             style={{ height: 6, background: "var(--border-2)", position: "relative", overflow: "hidden" }}
@@ -90,10 +104,10 @@ function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: Data
               opacity: frac != null ? 1 : 0.6,
             }} />
           </div>
-          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2 }}>
+          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2, overflowWrap: "anywhere" }}>
             {frac != null
-              ? `${(frac * 100).toFixed(0)}%（${formatBytes(p?.bytes_done)} / ${formatBytes(p?.bytes_total)}）`
-              : `已下载 ${formatBytes(p?.bytes_done ?? 0)}（总大小未知）`}
+              ? t("percentLine", { pct: (frac * 100).toFixed(0), done: formatBytes(p?.bytes_done), total: formatBytes(p?.bytes_total) })
+              : t("downloadedUnknown", { size: formatBytes(p?.bytes_done ?? 0) })}
           </div>
         </>
       )}
@@ -106,21 +120,25 @@ function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: Data
  * 所以这里显示后端给的分阶段说明，而不是一个永远 0% 的进度条。
  */
 function RegionProgress({ p, state }: { p: DatasetProgress | undefined; state: DatasetState }) {
+  const t = useCatalog(LOCAL_DATA, "localData");
   return (
-    <div style={{ marginTop: 6, fontSize: 10.5, color: state === "building" ? "var(--amber)" : "var(--accent-hi, #60a5fa)" }}>
-      {p?.message || (state === "building" ? "正在构建索引…" : "正在取数…")}
+    <div style={{ marginTop: 6, fontSize: 10.5, color: state === "building" ? "var(--amber)" : "var(--accent-hi, #60a5fa)", overflowWrap: "anywhere" }}>
+      {p?.message || (state === "building" ? t("buildingIndexEllipsis") : t("regionFetching"))}
     </div>
   );
 }
 
 function DatasetCard({ d }: { d: LocalDataset }) {
+  const { language } = useI18n();
+  const t = useCatalog(LOCAL_DATA, "localData");
   const progress = useLocalDataStore((s) => s.progress[d.id]);
   const checking = useLocalDataStore((s) => !!s.checking[d.id]);
   const err = useLocalDataStore((s) => s.itemError[d.id]);
   const { download, check, remove } = useLocalDataStore.getState();
   const [confirmDel, setConfirmDel] = useState(false);
   const busy = d.state === "downloading" || d.state === "building";
-  const meta = STATE_META[d.state] ?? STATE_META.absent;
+  const metaColor = STATE_COLOR[d.state] ?? STATE_COLOR.absent;
+  const metaLabel = t(`state.${d.state in STATE_COLOR ? d.state : "absent"}`);
   const big = d.id === "ibtracs";
   // 区域数据集是"按选区从上游派生"的，没有整份上游文件可"更新"，只能按当前上游重新生成
   const isRegion = d.derived === true;
@@ -137,33 +155,34 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", minWidth: 0, overflowWrap: "anywhere" }}>{d.name}</span>
         <span data-testid="state-badge" style={{
-          fontSize: 9.5, padding: "1px 6px", border: `1px solid ${meta.color}`, color: meta.color, flexShrink: 0,
-        }}>{meta.label}</span>
+          fontSize: 9.5, padding: "1px 6px", border: `1px solid ${metaColor}`, color: metaColor,
+          flex: "0 1 auto", maxWidth: "46%", overflowWrap: "anywhere", lineHeight: 1.35, textAlign: "center",
+        }}>{metaLabel}</span>
       </div>
       {d.description && <div style={{ fontSize: 10, color: "var(--text-3)", margin: "3px 0 5px", overflowWrap: "anywhere" }}>{d.description}</div>}
       {big && !d.exists && (
-        <div style={{ fontSize: 10, color: "var(--amber)", marginBottom: 5 }}>
-          下载量级大(约 {d.approx_download_mb} MB)，首次构建索引需要几分钟，请保持面板打开。
+        <div style={{ fontSize: 10, color: "var(--amber)", marginBottom: 5, overflowWrap: "anywhere", lineHeight: 1.5 }}>
+          {t("bigWarn", { mb: d.approx_download_mb })}
         </div>
       )}
-      <Row k="来源">
+      <Row k={t("kSource")}>
         {link ? <a href={link} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{d.source_name}</a> : d.source_name}
       </Row>
-      <Row k="许可">{d.license_note || "—"}</Row>
+      <Row k={t("kLicense")}>{d.license_note || "—"}</Row>
       {isRegion && d.bbox && (
-        <Row k="选区">{d.bbox.map((v) => Number(v).toFixed(3)).join(", ")}</Row>
+        <Row k={t("kBbox")}>{d.bbox.map((v) => Number(v).toFixed(3)).join(", ")}</Row>
       )}
-      <Row k="大小">{d.exists ? formatBytes(d.size_bytes) : "—"}</Row>
-      <Row k={d.id === "ibtracs" ? "风暴数" : isRegion && d.data_type === "elevation" ? "网格点" : "记录数"}>
-        {d.exists && d.records != null ? d.records.toLocaleString("zh-CN") : "—"}
+      <Row k={t("kSize")}>{d.exists ? formatBytes(d.size_bytes) : "—"}</Row>
+      <Row k={d.id === "ibtracs" ? t("kStorms") : isRegion && d.data_type === "elevation" ? t("kGrid") : t("kRecords")}>
+        {d.exists && d.records != null ? d.records.toLocaleString(localeTag(language)) : "—"}
       </Row>
-      <Row k="本地更新">
-        {d.exists && d.fetched_at ? `${localTime(d.fetched_at)}（${relativeTime(d.fetched_at)}）` : "—"}
+      <Row k={t("kLocal")}>
+        {d.exists && d.fetched_at ? t("timePair", { time: localTime(d.fetched_at, language), rel: relativeTime(d.fetched_at, Date.now(), language) }) : "—"}
       </Row>
-      <Row k="更新状态"><UpdateStatus d={d} /></Row>
-      <Row k="上次检查">{d.last_checked_at ? `${localTime(d.last_checked_at)}（${relativeTime(d.last_checked_at)}）` : "从未检查"}</Row>
+      <Row k={t("kStatus")}><UpdateStatus d={d} /></Row>
+      <Row k={t("kChecked")}>{d.last_checked_at ? t("timePair", { time: localTime(d.last_checked_at, language), rel: relativeTime(d.last_checked_at, Date.now(), language) }) : t("neverChecked")}</Row>
       {isRegion && d.exists && d.warning && (
-        <div role="note" style={{ fontSize: 9.5, color: "var(--amber)", marginTop: 4, lineHeight: 1.6 }}>注意：{d.warning}</div>
+        <div role="note" style={{ fontSize: 9.5, color: "var(--amber)", marginTop: 4, lineHeight: 1.6, overflowWrap: "anywhere" }}>{t("notePrefix", { text: d.warning })}</div>
       )}
       {isRegion && d.exists && d.update_available === null && d.update_reason && (
         // 派生数据无法判断更新时的原因要如实展示，不能只留一个"未检查"让人以为是没点
@@ -177,26 +196,26 @@ function DatasetCard({ d }: { d: LocalDataset }) {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
         {!d.exists && (
-          <button aria-label={`下载 ${d.name}`} disabled={busy} style={btn(true)} onClick={() => download(d.id)}>
-            {busy ? "下载中…" : isRegion ? "生成到本地" : `下载（约 ${d.approx_download_mb} MB）`}
+          <button aria-label={t("ariaDownload", { name: d.name })} disabled={busy} style={btn(true)} onClick={() => download(d.id)}>
+            {busy ? t("downloadBusy") : isRegion ? t("generateLocal") : t("downloadAbout", { mb: d.approx_download_mb })}
           </button>
         )}
         {d.exists && (
-          <button aria-label={`更新 ${d.name}`} disabled={busy} style={btn(d.update_available === true)} onClick={() => download(d.id)}>
-            {isRegion ? "重新生成" : "更新"}
+          <button aria-label={t("ariaUpdate", { name: d.name })} disabled={busy} style={btn(d.update_available === true)} onClick={() => download(d.id)}>
+            {isRegion ? t("regenerate") : t("update")}
           </button>
         )}
-        <button aria-label={`检查 ${d.name} 更新`} disabled={busy || checking || !d.exists} style={btn()} onClick={() => check(d.id)}>
-          {checking ? "检查中…" : "检查更新"}
+        <button aria-label={t("ariaCheck", { name: d.name })} disabled={busy || checking || !d.exists} style={btn()} onClick={() => check(d.id)}>
+          {checking ? t("checking") : t("checkUpdates")}
         </button>
         {d.exists && !confirmDel && (
-          <button aria-label={`删除 ${d.name}`} disabled={busy} style={btn(false, true)} onClick={() => setConfirmDel(true)}>删除</button>
+          <button aria-label={t("ariaDelete", { name: d.name })} disabled={busy} style={btn(false, true)} onClick={() => setConfirmDel(true)}>{t("delete")}</button>
         )}
         {d.exists && confirmDel && (
           <>
-            <span style={{ fontSize: 10.5, color: "var(--critical)", alignSelf: "center" }}>确认删除本地数据？</span>
-            <button aria-label={`确认删除 ${d.name}`} style={btn(false, true)} onClick={() => { setConfirmDel(false); remove(d.id); }}>确认</button>
-            <button aria-label="取消删除" style={btn()} onClick={() => setConfirmDel(false)}>取消</button>
+            <span style={{ fontSize: 10.5, color: "var(--critical)", alignSelf: "center", overflowWrap: "anywhere" }}>{t("confirmAsk")}</span>
+            <button aria-label={t("ariaConfirmDelete", { name: d.name })} style={btn(false, true)} onClick={() => { setConfirmDel(false); remove(d.id); }}>{t("confirm")}</button>
+            <button aria-label={t("ariaCancelDelete")} style={btn()} onClick={() => setConfirmDel(false)}>{t("cancel")}</button>
           </>
         )}
       </div>
@@ -214,19 +233,19 @@ function DatasetCard({ d }: { d: LocalDataset }) {
 const KEY_CHECKERS: Record<string, () => boolean> = { maptiler: hasAnyMaptilerKey };
 const KEY_SOURCE_ENV: Record<string, string> = { maptiler: "VITE_MAPTILER_API_KEY" };
 
-function onlineKeyState(d: LocalDataset): { label: string; color: string; hint: string } {
+function onlineKeyState(d: LocalDataset, t: Catalog): { label: string; color: string; hint: string } {
   const check = d.key_source ? KEY_CHECKERS[d.key_source] : undefined;
-  if (!check) return { label: "需服务端配置密钥", color: "var(--text-3)", hint: "" };
+  if (!check) return { label: t("keyServer"), color: "var(--text-3)", hint: "" };
   const env = d.key_source ? KEY_SOURCE_ENV[d.key_source] : undefined;
   if (check()) {
     return {
-      label: "密钥已配置", color: "var(--normal)",
-      hint: "已配置不代表当前一定可用；某把密钥失效或额度耗尽时，地图会自动回退到免密钥底图",
+      label: t("keyOn"), color: "var(--normal)",
+      hint: t("keyOnHint"),
     };
   }
   return {
-    label: "密钥未配置", color: "var(--amber)",
-    hint: env ? `未配置 ${env} 时这块底图在底图切换器中不可用` : "未配置密钥时这块底图在底图切换器中不可用",
+    label: t("keyOff"), color: "var(--amber)",
+    hint: env ? t("keyOffEnv", { env }) : t("keyOffPlain"),
   };
 }
 
@@ -236,7 +255,8 @@ function onlineKeyState(d: LocalDataset): { label: string; color: string; hint: 
  * 给一个必然失败的下载按钮正是本次要修掉的问题。
  */
 function OnlineCard({ d, onGoKeys }: { d: LocalDataset; onGoKeys?: () => void }) {
-  const st = onlineKeyState(d);
+  const t = useCatalog(LOCAL_DATA, "localData");
+  const st = onlineKeyState(d, t);
   const link = safeUrl(d.source_url) !== "#" ? d.source_url : null;
   return (
     <div
@@ -250,43 +270,37 @@ function OnlineCard({ d, onGoKeys }: { d: LocalDataset; onGoKeys?: () => void })
         <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", minWidth: 0, overflowWrap: "anywhere" }}>{d.name}</span>
         <span data-testid="state-badge" style={{
           fontSize: 9.5, padding: "1px 6px", border: "1px solid var(--accent-hi, #60a5fa)",
-          color: "var(--accent-hi, #60a5fa)", flexShrink: 0,
-        }}>在线底图</span>
+          color: "var(--accent-hi, #60a5fa)", flex: "0 1 auto", maxWidth: "46%", overflowWrap: "anywhere", lineHeight: 1.35, textAlign: "center",
+        }}>{t("onlineBadge")}</span>
       </div>
       {d.description && <div style={{ fontSize: 10, color: "var(--text-3)", margin: "3px 0 5px", overflowWrap: "anywhere" }}>{d.description}</div>}
-      <Row k="来源">
+      <Row k={t("kSource")}>
         {link ? <a href={link} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{d.source_name}</a> : d.source_name}
       </Row>
-      <Row k="许可">{d.license_note || "—"}</Row>
-      <Row k="密钥">
+      <Row k={t("kLicense")}>{d.license_note || "—"}</Row>
+      <Row k={t("kKey")}>
         <span data-testid="key-state" style={{ color: st.color }}>{st.label}</span>
       </Row>
       {st.hint && (
-        <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6 }}>{st.hint}</div>
+        <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6, overflowWrap: "anywhere" }}>{st.hint}</div>
       )}
-      <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6 }}>
-        瓦片由浏览器按需逐块取用，不存在“整份下载”，故此处不提供下载按钮。
+      <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 5, lineHeight: 1.6, overflowWrap: "anywhere" }}>
+        {t("onlineNote")}
       </div>
       {onGoKeys && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
-          <button aria-label={`打开密钥设置（${d.name}）`} style={btn(true)} onClick={onGoKeys}>打开密钥设置</button>
+          <button aria-label={t("ariaOpenKeys", { name: d.name })} style={btn(true)} onClick={onGoKeys}>{t("openKeys")}</button>
         </div>
       )}
     </div>
   );
 }
 
-const ALL_GROUPS: { key: DatasetGroup; title: string }[] = [
-  { key: "typhoon", title: "台风" },
-  { key: "climate", title: "气候" },
-  { key: "biology", title: "生物" },
-  { key: "space", title: "航天" },
-  { key: "base", title: "基础数据" },
-  { key: "region", title: "区域数据（按选区生成）" },
-  { key: "online", title: "在线底图（需密钥）" },
-];
+const ALL_GROUPS: DatasetGroup[] = ["typhoon", "climate", "biology", "space", "base", "region", "online"];
 
 export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } = {}) {
+  const { t: tr } = useI18n();
+  const t = useCatalog(LOCAL_DATA, "localData");
   const datasets = useLocalDataStore((s) => s.datasets);
   const loading = useLocalDataStore((s) => s.loading);
   const error = useLocalDataStore((s) => s.error);
@@ -316,7 +330,7 @@ export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } =
   const ready = downloadable.filter((d) => d.exists).length;
   const total = downloadable.reduce((a, d) => a + (d.exists ? d.size_bytes ?? 0 : 0), 0);
 
-  const activeGroups = ALL_GROUPS.filter((g) => filteredDatasets.some((d) => d.group === g.key));
+  const activeGroups = ALL_GROUPS.filter((g) => filteredDatasets.some((d) => d.group === g));
 
   return (
     <div>
@@ -327,37 +341,37 @@ export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } =
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索数据集名/来源/描述..."
+            placeholder={t("searchPlaceholder")}
             style={{
               flex: 1, padding: "6px 10px", fontSize: 10.5,
               border: "1px solid var(--border-2)", borderRadius: 4, background: "var(--bg-3)",
               color: "var(--text-1)",
             }}
           />
-          <button aria-label="清空搜索" style={btn()} onClick={() => setSearchQuery("")} title="清空搜索">
+          <button aria-label={tr("layers.clearSearch")} style={btn()} onClick={() => setSearchQuery("")} title={tr("layers.clearSearch")}>
             ×
           </button>
         </div>
-        <div style={{ fontSize: 11, color: "var(--text-2)" }} data-testid="summary">
-          已就绪 <strong>{ready}/{downloadable.length}</strong> · 总占用 <strong>{formatBytes(total)}</strong>
-          {onlineCount > 0 && <> · 在线底图 <strong>{onlineCount}</strong>（不占本地空间）</>}
+        <div style={{ fontSize: 11, color: "var(--text-2)", overflowWrap: "anywhere", lineHeight: 1.5 }} data-testid="summary">
+          {t("readyWord")} <strong>{ready}/{downloadable.length}</strong> · {t("totalWord")} <strong>{formatBytes(total)}</strong>
+          {onlineCount > 0 && <> · {t("onlineWord")} <strong>{onlineCount}</strong>{t("noLocalParen")}</>}
         </div>
         <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-          <button aria-label="检查全部更新" disabled={checkingAny || ready === 0} style={btn(true)} onClick={() => checkAll()}>
-            {checkingAny ? "检查中…" : "检查全部更新"}
+          <button aria-label={t("ariaCheckAll")} disabled={checkingAny || ready === 0} style={btn(true)} onClick={() => checkAll()}>
+            {checkingAny ? t("checkAllBusy") : t("checkAll")}
           </button>
-          <button aria-label="刷新" disabled={loading} style={btn()} onClick={() => load()}>{loading ? "刷新中…" : "刷新"}</button>
+          <button aria-label={t("ariaRefresh")} disabled={loading} style={btn()} onClick={() => load()}>{loading ? t("refreshBusy") : t("refresh")}</button>
         </div>
       </div>
       {error && <div role="alert" style={{ fontSize: 11, color: "var(--critical)", marginBottom: 8, overflowWrap: "anywhere" }}>{error}</div>}
-      {!error && loading && filteredDatasets.length === 0 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>加载中…</div>}
+      {!error && loading && filteredDatasets.length === 0 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>{t("loading")}</div>}
       {activeGroups.map((g) => {
-        const items = filteredDatasets.filter((d) => d.group === g.key);
+        const items = filteredDatasets.filter((d) => d.group === g);
         if (!items.length) return null;
         return (
-          <div key={g.key} style={{ marginBottom: 12 }}>
+          <div key={g} style={{ marginBottom: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 6 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: "var(--text-2)" }}>{g.title}</span>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: "var(--text-2)", overflowWrap: "anywhere" }}>{t(`group.${g}`)}</span>
             </div>
             {items.map((d) => (d.kind === "online"
               ? <OnlineCard key={d.id} d={d} onGoKeys={onGoKeys} />

@@ -42,7 +42,9 @@ import { useUIStore } from "../../store/uiStore";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import { useMacroStore } from "../../store/macroStore";
 import { useAppearanceStore } from "../../store/appearanceStore";
-import { useI18n } from "../../i18n";
+import { formatTime, useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { SIDEBAR_UI } from "../../i18n/catalogs/sidebarChrome";
 import { BasemapSummary, LayersSubTabs, readLayersView, writeLayersView, type LayersView } from "./LayersTabViews";
 import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW, railWidth } from "../../utils/sidebarWidth";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
@@ -52,7 +54,10 @@ const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 // 会被 MapView.tsx 的运行时回退逻辑自动改投到 esri-satellite，此处不做实时探测。
 const GE_SAT_BM = hasAnyMaptilerKey() ? "maptiler-satellite" : "esri-satellite";
 
+const sideWrap: React.CSSProperties = { minWidth: 0, whiteSpace: "normal" };
+
 function GoogleEarthButton() {
+  const c = useCatalog(SIDEBAR_UI, "sidebarChrome");
   const projection = useMapStore((s) => s.projection);
   const setProjection = useMapStore((s) => s.setProjection);
   const activeBasemapId = useMapStore((s) => s.activeBasemapId);
@@ -94,20 +99,21 @@ function GoogleEarthButton() {
         fontWeight: 700, fontSize: 12, letterSpacing: "0.04em",
         transition: "all 0.12s",
       }}
-      title="一键切换：三维地球 + 卫星影像 + 三维地形 + 大气/星空/晨昏线"
+      title={c("geTitle")}
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
         <circle cx="12" cy="12" r="9" />
         <ellipse cx="12" cy="12" rx="9" ry="3.6" />
         <path d="M12 3 C7 7 7 17 12 21 C17 17 17 7 12 3 Z" />
       </svg>
-      <span>{active ? "退出谷歌地球模式" : "谷歌地球模式"}</span>
+      <span style={sideWrap}>{active ? c("geExit") : c("geEnter")}</span>
     </button>
   );
 }
 
 // ── 进入 Cesium 三维工作区（原型）：以当前视角交接 ───────────────────────────────
 function EnterCesiumButton() {
+  const c = useCatalog(SIDEBAR_UI, "sidebarChrome");
   const enter = () => {
     const s = useMapStore.getState();
     useEngineStore.getState().setEngine("cesium", {
@@ -117,13 +123,13 @@ function EnterCesiumButton() {
   return (
     <button
       onClick={enter}
-      title="切换到 Cesium 三维工作区（原型，仅底图与已接入图层）"
+      title={c("cesiumTitle")}
       style={{
         marginTop: 6, width: "100%", padding: "7px 8px", cursor: "pointer", fontSize: 11,
         border: "1px dashed var(--accent)", background: "transparent", color: "var(--accent-hi)",
-        letterSpacing: "0.02em",
+        letterSpacing: "0.02em", ...sideWrap,
       }}
-    >三维 Cesium（原型）</button>
+    >{c("cesium")}</button>
   );
 }
 
@@ -131,9 +137,10 @@ function EnterCesiumButton() {
 function ProjectionToggle() {
   const projection = useMapStore((s) => s.projection);
   const setProjection = useMapStore((s) => s.setProjection);
+  const c = useCatalog(SIDEBAR_UI, "sidebarChrome");
   const OPTS: { id: "mercator" | "globe"; name: string; desc: string }[] = [
-    { id: "mercator", name: "平面地图", desc: "墨卡托投影" },
-    { id: "globe", name: "三维地球", desc: "球体 + 大气层" },
+    { id: "mercator", name: c("projMercator"), desc: c("projMercatorDesc") },
+    { id: "globe", name: c("projGlobe"), desc: c("projGlobeDesc") },
   ];
   return (
     <div style={{ display: "flex", gap: 1 }}>
@@ -151,11 +158,11 @@ function ProjectionToggle() {
               color: active ? "var(--accent-hi)" : "var(--text-2)",
               fontWeight: active ? 700 : 400, fontSize: 11, letterSpacing: "0.02em",
               display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
-              transition: "all 0.1s",
+              transition: "all 0.1s", ...sideWrap,
             }}
           >
-            <span>{o.name}</span>
-            <span style={{ fontSize: 8, color: active ? "var(--accent)" : "var(--text-3)" }}>{o.desc}</span>
+            <span style={{ ...sideWrap, textAlign: "center" }}>{o.name}</span>
+            <span style={{ fontSize: 8, color: active ? "var(--accent)" : "var(--text-3)", ...sideWrap, textAlign: "center" }}>{o.desc}</span>
           </button>
         );
       })}
@@ -175,6 +182,7 @@ function altColor(a: number, ground: boolean): string {
 }
 
 function AircraftPanel() {
+  const c = useCatalog(SIDEBAR_UI, "sidebarChrome");
   const aircraft = useDataStore((s) => s.aircraft);
   const truncated = useDataStore((s) => s.aircraftTruncated);
   const matched = useDataStore((s) => s.aircraftMatched);
@@ -192,13 +200,14 @@ function AircraftPanel() {
   // "你搜的目标飞出视野了"两种情况。
   if (!activeLayerIds.has("aircraft")) {
     return (
-      <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.8, paddingTop: 4 }}>
-        航班图层未开启。
+      <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.8, paddingTop: 4, ...sideWrap }}>
+        {c("acOff")}
         <div style={{ marginTop: 10 }}>
           <button onClick={() => toggleLayer("aircraft")} style={{
             padding: "6px 12px", cursor: "pointer", fontSize: 11,
             border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)",
-          }}>启用航班图层</button>
+            ...sideWrap,
+          }}>{c("acEnable")}</button>
         </div>
       </div>
     );
@@ -209,7 +218,7 @@ function AircraftPanel() {
   const avg = alts.length ? Math.round(alts.reduce((s, v) => s + v, 0) / alts.length) : 0;
   const max = alts.length ? Math.round(Math.max(...alts)) : 0;
   const byCountry: Record<string, number> = {};
-  for (const a of aircraft) { const c = a.origin_country || "未知"; byCountry[c] = (byCountry[c] || 0) + 1; }
+  for (const a of aircraft) { const country = a.origin_country || c("unknown"); byCountry[country] = (byCountry[country] || 0) + 1; }
 
   const ql = q.trim().toLowerCase();
   const list = (ql
@@ -231,9 +240,9 @@ function AircraftPanel() {
   };
 
   const cards: [string, string, string][] = [
-    ["视野内航班", aircraft.length.toLocaleString(), "架"],
-    ["平均高度", avg.toLocaleString(), "m"],
-    ["最高高度", max.toLocaleString(), "m"],
+    [c("inView"), aircraft.length.toLocaleString(), c("unitAircraft")],
+    [c("avgAlt"), avg.toLocaleString(), c("unitMeter")],
+    [c("maxAlt"), max.toLocaleString(), c("unitMeter")],
   ];
 
   return (
@@ -241,7 +250,7 @@ function AircraftPanel() {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 12 }}>
         {cards.map(([label, val, unit]) => (
           <div key={label} style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
-            <div className="section-label" style={{ marginBottom: 4 }}>{label}</div>
+            <div className="section-label" style={{ marginBottom: 4, ...sideWrap }}>{label}</div>
             <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 15, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
               {val}<span style={{ fontSize: 8, color: "var(--text-3)", fontWeight: 400, marginLeft: 2 }}>{unit}</span>
             </div>
@@ -252,16 +261,15 @@ function AircraftPanel() {
       {truncated && (
         <div style={{
           fontSize: 9, lineHeight: 1.5, color: "var(--elevated)",
-          borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 10,
+          borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 10, ...sideWrap,
         }}>
-          当前视野密度过高，已达显示上限——实际约 {matched?.toLocaleString() ?? "更多"} 架，
-          仅加载前 {aircraft.length.toLocaleString()} 架，非完整目标集合。
+          {c("acTruncated", { matched: matched?.toLocaleString() ?? c("more"), shown: aircraft.length.toLocaleString() })}
         </div>
       )}
 
       {aircraft.length > 0 && (
         <>
-          <div className="section-label">按注册国分布</div>
+          <div className="section-label" style={sideWrap}>{c("byCountry")}</div>
           <div style={{ marginBottom: 12 }}>
             {Object.entries(byCountry).sort(([, a], [, b]) => b - a).slice(0, 8).map(([country, count]) => (
               <div key={country} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px solid var(--border-2)", fontSize: 11 }}>
@@ -274,18 +282,16 @@ function AircraftPanel() {
       )}
 
       <div className="section-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span>航班列表 · 当前视野</span><span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{list.length}</span>
+        <span style={sideWrap}>{c("flightList")}</span><span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{list.length}</span>
       </div>
       <input
-        value={q} onChange={(e) => setQ(e.target.value)} placeholder="按呼号 / ICAO24 过滤…"
+        value={q} onChange={(e) => setQ(e.target.value)} placeholder={c("acFilter")}
         style={{ width: "100%", boxSizing: "border-box", padding: "6px 8px", margin: "6px 0 4px", fontSize: 11,
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }}
       />
       {list.length === 0 && (
-        <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7, padding: "8px 2px" }}>
-          {ql
-            ? `未找到匹配「${q}」的目标——可能已飞出当前视野，或已降落/信号丢失。清空筛选词可查看视野内全部目标。`
-            : "当前视野内暂无航班数据。请移动/放大到有航班的区域。"}
+        <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7, padding: "8px 2px", ...sideWrap }}>
+          {ql ? c("acNoMatch", { q }) : c("acEmpty")}
         </div>
       )}
       <div>
@@ -299,17 +305,17 @@ function AircraftPanel() {
               <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {a.callsign?.trim() || a.icao24.toUpperCase()}
               </div>
-              <div style={{ fontSize: 9, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.origin_country || "未知"}</div>
+              <div style={{ fontSize: 9, color: "var(--text-3)", minWidth: 0, whiteSpace: "normal" }}>{a.origin_country || c("unknown")}</div>
             </div>
             <div style={{ textAlign: "right", fontFamily: "var(--font-mono)", flexShrink: 0 }}>
-              <div style={{ fontSize: 10.5, color: "var(--text-2)" }}>{a.on_ground ? "地面" : `${Math.round(a.altitude ?? 0).toLocaleString()}m`}</div>
+              <div style={{ fontSize: 10.5, color: "var(--text-2)", ...sideWrap }}>{a.on_ground ? c("onGround") : `${Math.round(a.altitude ?? 0).toLocaleString()}${c("unitMeter")}`}</div>
               <div style={{ fontSize: 9, color: "var(--text-3)" }}>{a.velocity != null ? `${Math.round(a.velocity * 3.6)}km/h` : "—"}</div>
             </div>
           </div>
         ))}
       </div>
-      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        数据为当前地图视野内实时 ADS-B（adsb.lol）。点击任一航班可飞至并查看详情。
+      <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6, ...sideWrap }}>
+        {c("acFoot")}
       </div>
     </div>
   );
@@ -317,105 +323,105 @@ function AircraftPanel() {
 
 type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "transport" | "weather" | "bio" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
 
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+const TABS: { id: Tab; icon: LucideIcon }[] = [
   {
-    id: "layers", label: "图层",
+    id: "layers",
     icon: Layers,
   },
   {
-    id: "search", label: "搜索",
+    id: "search",
     icon: Search,
   },
   {
-    id: "osm", label: "OSM",
+    id: "osm",
     icon: Map,
   },
   {
-    id: "aircraft", label: "航空",
+    id: "aircraft",
     icon: Plane,
   },
   {
-    id: "ships", label: "海事",
+    id: "ships",
     icon: Ship,
   },
   {
-    id: "transport", label: "陆运",
+    id: "transport",
     icon: Truck,
   },
   {
-    id: "weather", label: "气候",
+    id: "weather",
     icon: CloudSun,
   },
   {
-    id: "bio", label: "生物",
+    id: "bio",
     icon: Leaf,
   },
   {
-    id: "broadcast", label: "广电",
+    id: "broadcast",
     icon: RadioTower,
   },
   {
-    id: "cctv", label: "监控",
+    id: "cctv",
     icon: Cctv,
   },
   {
-    id: "macro", label: "宏观",
+    id: "macro",
     icon: Globe2,
   },
   {
-    id: "economy", label: "经济",
+    id: "economy",
     icon: TrendingUp,
   },
   {
-    id: "production", label: "生产",
+    id: "production",
     icon: Factory,
   },
   {
-    id: "power", label: "能源",
+    id: "power",
     icon: Zap,
   },
   {
-    id: "sanctions", label: "制裁",
+    id: "sanctions",
     icon: Shield,
   },
   {
-    id: "recon", label: "情报",
+    id: "recon",
     icon: Radar,
   },
   {
-    id: "analysis", label: "分析",
+    id: "analysis",
     icon: FlaskConical,
   },
   {
-    id: "simulation", label: "模拟",
+    id: "simulation",
     icon: Radiation,
   },
   {
-    id: "space", label: "航天",
+    id: "space",
     icon: Rocket,
   },
   {
-    id: "feed", label: "动态",
+    id: "feed",
     icon: Bell,
   },
   {
-    id: "status", label: "状态",
+    id: "status",
     icon: Activity,
   },
   {
-    id: "localdata", label: "本地数据",
+    id: "localdata",
     icon: Database,
   },
   {
-    id: "keys", label: "密钥",
+    id: "keys",
     icon: KeyRound,
   },
   {
-    id: "agent", label: "智能体",
+    id: "agent",
     icon: Bot,
   },
   {
-    id: "appearance", label: "外观",
+    id: "appearance",
     icon: Palette,
   },
 ];
@@ -435,7 +441,8 @@ const RAIL_GROUPS: Tab[][] = [
 export default function Sidebar() {
   // 图层总表在侧栏挂载时就拉取（状态页「性能」、状态栏图层数都依赖它，不能等到打开图层标签才有）
   useMapLayers();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const c = useCatalog(SIDEBAR_UI, "sidebarChrome");
   const macroOpen = useMacroStore(s => s.open);
   const [collapsed,  setCollapsed]  = useState(false);
   // 图层标签的子视图（只在战术终端 / HUD 浮层风格下出现；经典风格保持原单页布局）
@@ -517,7 +524,7 @@ export default function Sidebar() {
   );
   const viewModeBlock = (
     <div style={{ marginTop: 16 }}>
-      <div className="section-label">视图模式</div>
+      <div className="section-label" style={sideWrap}>{c("viewMode")}</div>
       <ProjectionToggle />
       <EnterCesiumButton />
       <EnterSolarSystemButton />
@@ -525,20 +532,20 @@ export default function Sidebar() {
   );
   const basemapBlock = (
     <div style={{ marginTop: 16 }}>
-      <div className="section-label">底图</div>
+      <div className="section-label" style={sideWrap}>{c("basemap")}</div>
       <BaseMapSwitcher />
     </div>
   );
   const displayBlock = (
     <div style={{ marginTop: 16 }}>
-      <div className="section-label">显示</div>
+      <div className="section-label" style={sideWrap}>{c("display")}</div>
       <label style={{
         display: "flex", alignItems: "center", justifyContent: "space-between",
         cursor: "pointer", gap: 10, padding: "6px 0",
       }}>
-        <div>
-          <div style={{ fontSize: 12, color: "var(--text-1)" }}>比例尺</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>右下角专业比例尺</div>
+        <div style={sideWrap}>
+          <div style={{ fontSize: 12, color: "var(--text-1)", ...sideWrap }}>{c("scale")}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, ...sideWrap }}>{c("scaleHint")}</div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
           <input type="checkbox" checked={showScaleBar} onChange={() => setShowScaleBar(!showScaleBar)} />
@@ -549,10 +556,10 @@ export default function Sidebar() {
         display: "flex", alignItems: "center", justifyContent: "space-between",
         cursor: "pointer", gap: 10, padding: "6px 0",
       }}>
-        <div>
-          <div style={{ fontSize: 12, color: "var(--text-1)" }}>启用更大缩放等级</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>
-            超出瓦片真实分辨率后继续放大（清晰度会下降）
+        <div style={sideWrap}>
+          <div style={{ fontSize: 12, color: "var(--text-1)", ...sideWrap }}>{c("maxZoom")}</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, ...sideWrap }}>
+            {c("maxZoomHint")}
           </div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
@@ -573,7 +580,7 @@ export default function Sidebar() {
       style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}
     >
       <tab.icon size={15} strokeWidth={1.5} absoluteStrokeWidth />
-      <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{t(`sidebar.tabs.${tab.id}`)}</span>
+      <span style={{ fontSize: 8, letterSpacing: "0.04em", lineHeight: 1.15, textAlign: "center", maxWidth: "100%", ...sideWrap }}>{t(`sidebar.tabs.${tab.id}`)}</span>
     </button>
   );
 
@@ -591,7 +598,8 @@ export default function Sidebar() {
 
   const tabBtnStyle = (active: boolean): React.CSSProperties => ({
     width: STRIP_W,
-    height: 44,
+    height: "auto",
+    minHeight: 44,
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
@@ -605,7 +613,7 @@ export default function Sidebar() {
     cursor: "pointer",
     color: active && !collapsed ? "var(--accent-hi)" : "var(--text-3)",
     transition: "all 0.12s",
-    padding: 0,
+    padding: "3px 1px",
   });
 
   return (
@@ -637,7 +645,7 @@ export default function Sidebar() {
           onClick={() => setAboutOpen(true)}
           title={t("sidebar.about")}
           style={{
-            width: "100%", height: 40, border: "none", background: "transparent", cursor: "pointer",
+            width: "100%", minHeight: 40, height: "auto", padding: "4px 1px", border: "none", background: "transparent", cursor: "pointer",
             color: "var(--text-3)", borderTop: "1px solid var(--border)",
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2,
           }}
@@ -645,7 +653,7 @@ export default function Sidebar() {
           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-3)"; }}
         >
           <Info size={14} strokeWidth={1.5} absoluteStrokeWidth />
-          <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{t("sidebar.about")}</span>
+          <span style={{ fontSize: 8, letterSpacing: "0.04em", lineHeight: 1.15, textAlign: "center", maxWidth: "100%", ...sideWrap }}>{t("sidebar.about")}</span>
         </button>
 
         {/* 返回登录页 */}
@@ -653,7 +661,7 @@ export default function Sidebar() {
           onClick={() => setView("landing")}
           title={t("sidebar.home")}
           style={{
-            width: "100%", height: 40, border: "none", background: "transparent", cursor: "pointer",
+            width: "100%", minHeight: 40, height: "auto", padding: "4px 1px", border: "none", background: "transparent", cursor: "pointer",
             color: "var(--text-3)", borderTop: "1px solid var(--border)",
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2,
           }}
@@ -661,7 +669,7 @@ export default function Sidebar() {
           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-3)"; }}
         >
           <Home size={14} strokeWidth={1.5} absoluteStrokeWidth />
-          <span style={{ fontSize: 8, letterSpacing: "0.04em" }}>{t("sidebar.home")}</span>
+          <span style={{ fontSize: 8, letterSpacing: "0.04em", lineHeight: 1.15, textAlign: "center", maxWidth: "100%", ...sideWrap }}>{t("sidebar.home")}</span>
         </button>
 
         {/* 折叠按钮 */}
@@ -744,7 +752,7 @@ export default function Sidebar() {
                   <div style={{ marginTop: -4 }}>
                     {viewModeBlock}
                     <div style={{ marginTop: 16 }}>
-                      <div className="section-label">快捷模式</div>
+                      <div className="section-label" style={sideWrap}>{c("quickMode")}</div>
                       <GoogleEarthButton />
                     </div>
                     {basemapBlock}
@@ -767,33 +775,32 @@ export default function Sidebar() {
                   <>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 14 }}>
                       <div style={{ border: "1px solid var(--border)", padding: "8px 10px", background: "var(--bg-2)" }}>
-                        <div className="section-label" style={{ marginBottom: 4 }}>在线船舶</div>
+                        <div className="section-label" style={{ marginBottom: 4, ...sideWrap }}>{c("shipsOnline")}</div>
                         <div style={{ fontFamily: "var(--font-mono)", fontSize: 16, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
-                          {shipStats.total.toLocaleString()}<span style={{ fontSize: 9, color: "var(--text-3)", fontWeight: 400, marginLeft: 2 }}>艘</span>
+                          {shipStats.total.toLocaleString()}<span style={{ fontSize: 9, color: "var(--text-3)", fontWeight: 400, marginLeft: 2 }}>{c("unitShip")}</span>
                         </div>
                       </div>
                       <div style={{ border: "1px solid var(--border)", padding: "8px 10px", background: "var(--bg-2)" }}>
-                        <div className="section-label" style={{ marginBottom: 4 }}>AIS 连接</div>
-                        <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: shipStats.connected ? "var(--live)" : "var(--red)", lineHeight: 1.1 }}>
-                          {shipStats.connected ? "● 在线" : "○ 离线"}
+                        <div className="section-label" style={{ marginBottom: 4, ...sideWrap }}>{c("aisLink")}</div>
+                        <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: shipStats.connected ? "var(--live)" : "var(--red)", lineHeight: 1.1, ...sideWrap }}>
+                          {shipStats.connected ? c("aisOn") : c("aisOff")}
                         </div>
                       </div>
                     </div>
 
-                    <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: shipsTruncated ? 4 : 12 }}>
-                      当前视野已加载 {ships.length.toLocaleString()} 艘
+                    <div style={{ fontSize: 10, color: "var(--text-3)", marginBottom: shipsTruncated ? 4 : 12, ...sideWrap }}>
+                      {c("shipsLoaded", { n: ships.length.toLocaleString() })}
                     </div>
                     {shipsTruncated && (
                       <div style={{
                         fontSize: 9, lineHeight: 1.5, color: "var(--elevated)",
-                        borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 12,
+                        borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 12, ...sideWrap,
                       }}>
-                        当前视野密度过高，已达显示上限——实际约 {shipsMatched?.toLocaleString() ?? "更多"} 艘，
-                        仅加载前 {ships.length.toLocaleString()} 艘，非完整目标集合。
+                        {c("shipsTruncated", { matched: shipsMatched?.toLocaleString() ?? c("more"), shown: ships.length.toLocaleString() })}
                       </div>
                     )}
 
-                    <div className="section-label">按类型分布</div>
+                    <div className="section-label" style={sideWrap}>{c("byType")}</div>
                     {Object.entries(shipStats.by_type)
                       .sort(([, a], [, b]) => (b as number) - (a as number))
                       .map(([type, count]) => (
@@ -803,11 +810,11 @@ export default function Sidebar() {
                         </div>
                       ))}
                     <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, textAlign: "right" }}>
-                      {new Date(shipStats.updated_at * 1000).toLocaleTimeString("zh-CN", { hour12: false })}
+                      {formatTime(shipStats.updated_at * 1000, language)}
                     </div>
                   </>
                 ) : (
-                  <div style={{ color: "var(--text-3)", fontSize: 11, paddingTop: 4 }}>请启用船舶图层以获取数据。</div>
+                  <div style={{ color: "var(--text-3)", fontSize: 11, paddingTop: 4, ...sideWrap }}>{c("shipsNeedLayer")}</div>
                 )}
               </div>
               } />
@@ -852,7 +859,7 @@ export default function Sidebar() {
           <div
             onMouseDown={startResize}
             onDoubleClick={() => setUserPanelW(null)}
-            title="拖动调整面板宽度，双击恢复默认宽度"
+            title={c("resizeTitle")}
             style={{
               position: "absolute", top: 0, right: 0, bottom: 0, width: 6,
               cursor: "ew-resize", zIndex: 5,
@@ -866,7 +873,7 @@ export default function Sidebar() {
       )}
 
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "35vw", top: "30vh", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850 }}>正在加载宏观工作台…</div>}>
+      {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "35vw", top: "30vh", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850, ...sideWrap }}>{c("macroLoading")}</div>}>
         <MacroWorkspace onNavigate={tab => { useMacroStore.getState().setOpen(false); setActiveTab(tab); setCollapsed(false); }} />
       </Suspense>}
     </div>
