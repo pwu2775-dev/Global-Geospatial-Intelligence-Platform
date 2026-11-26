@@ -1,6 +1,7 @@
 /** Japan PLATEAU and Central-European OSM2World 3D Tiles overlays. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNotice } from "../../hooks/useNotice";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
@@ -107,11 +108,7 @@ export default function Tiles3DLayer() {
     if (map) removeDeckLayerGroup(map, GROUP_KEY);
   }, [map]);
 
-  return failure ? (
-    <div style={{
-      position: "absolute", left: "50%", bottom: 54, transform: "translateX(-50%)", zIndex: 16,
-      padding: "5px 9px", fontSize: 10, color: "var(--warn, #ffb23b)",
-      background: "var(--bg-1)", border: "1px solid var(--border-strong)", pointerEvents: "none",
-    }}>{failure}</div>
-  ) : null;
+  // 加载失败提示统一走右下角通知横幅
+  useNotice("tiles3d-failure", failure, { tone: "warn" });
+  return null;
 }

@@ -1,6 +1,7 @@
 /** Heavy map workspace, loaded only after desktop users enter the map. */
 
 import { useState } from "react";
+import NoticeStack from "../Notifications/NoticeStack";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import ErrorBoundary from "../common/ErrorBoundary";
@@ -284,6 +285,7 @@ export default function MapWorkspace() {
         <StatusBar />
         <ReplayTimeline />
         <LayerLoadBanner />
+        <NoticeStack />
       </div>
     </MapContext.Provider>
   );
