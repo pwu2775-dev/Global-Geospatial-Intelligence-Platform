@@ -18,7 +18,8 @@ import { ExternalLink, History, MapPin } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
-import { LAUNCH_SITES, type LaunchSite } from "../../utils/launchSites";
+import { LAUNCH_SITES, localizeLaunchSite, type LaunchSite } from "../../utils/launchSites";
+import { useI18n } from "../../i18n";
 import { RECOVERY_SITES, type RecoverySite } from "../../utils/recoverySites";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
 import { fetchCurrentWeather } from "../../api/weather";
@@ -93,6 +94,8 @@ function LogoImg({ file, alt, title }: { file: string; alt: string; title: strin
 }
 
 export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | null } = {}) {
+  const { language } = useI18n();
+  const sites = useMemo(() => LAUNCH_SITES.map((site) => localizeLaunchSite(site, language)), [language]);
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
   const clearSiteFocus = useSpaceUiStore((s) => s.clearSiteFocus);
@@ -107,7 +110,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
   const [weatherErr, setWeatherErr] = useState(false);
   const [now, setNow] = useState(Date.now());
 
-  const site = LAUNCH_SITES.find((s) => s.id === activeId) ?? null;
+  const site = sites.find((s) => s.id === activeId) ?? null;
   const recSite = RECOVERY_SITES.find((r) => r.id === activeRecId) ?? null;
   const detailRef = useRef<HTMLDivElement | null>(null);
   const recDetailRef = useRef<HTMLDivElement | null>(null);
@@ -240,7 +243,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
 
   const recClock = recSite ? cityClock(recSite.timeZone, now) : null;
 
-  const clock = site ? cityClock(site.timeZone, now) : null;
+  const clock = site ? cityClock(site.timeZone, now, language) : null;
 
   const renderLaunchList = (feats: LaunchFeature[], kind: "upcoming" | "previous") => {
     if (!feats.length) {
@@ -275,7 +278,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
 
       {/* ── 卡片墙：左侧信息区压暗、右侧照片保持清晰（单侧淡化）───────────── */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-        {LAUNCH_SITES.map((s) => {
+        {sites.map((s) => {
           const bg = bgOf(s);
           const sel = activeId === s.id;
           return (
@@ -305,7 +308,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
               }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
-                  <div style={{ fontSize: 9, color: "var(--text-2)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }}>{s.nameEn}</div>
+                  {s.name !== s.nameEn && <div style={{ fontSize: 9, color: "var(--text-2)", textShadow: "0 1px 3px rgba(0,0,0,0.9)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }}>{s.nameEn}</div>}
                 </div>
                 <div>
                   <img src={`/media/macro/flag-${s.flag}.svg`} alt={s.country} title={s.country}
@@ -341,7 +344,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
                 }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, var(--bg-2) 0%, rgba(10,16,23,0.55) 42%, transparent 80%)" }} />
                 <div style={{ position: "absolute", left: 8, bottom: 4, fontSize: 12.5, fontWeight: 700, color: "var(--text-1)", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>
-                  {site.name} · {site.nameEn}
+                  {site.name}{site.name !== site.nameEn && ` · ${site.nameEn}`}
                 </div>
               </div>
             ) : null;

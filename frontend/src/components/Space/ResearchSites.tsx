@@ -18,7 +18,8 @@ import { ExternalLink, MapPin } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
-import { LAUNCH_SITES } from "../../utils/launchSites";
+import { LAUNCH_SITES, localizeLaunchSite } from "../../utils/launchSites";
+import { useI18n } from "../../i18n";
 import { RESEARCH_FACILITIES, type ResearchFacility } from "../../utils/researchSites";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
 import { fetchCurrentWeather } from "../../api/weather";
@@ -63,6 +64,7 @@ function OrgLogo({ file, alt, title }: { file: string; alt: string; title: strin
 }
 
 export default function ResearchSites() {
+  const { language } = useI18n();
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
   const requestSiteDetail = useSpaceUiStore((s) => s.requestSiteDetail);
@@ -280,8 +282,9 @@ export default function ResearchSites() {
             )}
             {/* 在轨望远镜：跳到「发射场/回收场」页签并展开发射它的发射场详情 */}
             {fac.launchSiteId && (() => {
-              const s = LAUNCH_SITES.find((x) => x.id === fac.launchSiteId);
-              if (!s) return null;
+              const entry = LAUNCH_SITES.find((x) => x.id === fac.launchSiteId);
+              if (!entry) return null;
+              const s = localizeLaunchSite(entry, language);
               return (
                 <button onClick={() => requestSiteDetail(s.id)}
                   title={`切换到发射场页签并展开 ${s.name} 的详情`}

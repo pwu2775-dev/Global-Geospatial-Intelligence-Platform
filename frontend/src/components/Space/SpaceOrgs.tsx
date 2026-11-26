@@ -15,7 +15,8 @@ import { Building2, ExternalLink, MapPin } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { SPACE_ORGS, type SpaceOrg } from "../../utils/spaceOrgs";
-import { LAUNCH_SITES } from "../../utils/launchSites";
+import { LAUNCH_SITES, localizeLaunchSite } from "../../utils/launchSites";
+import { useI18n } from "../../i18n";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
 import { fetchCurrentWeather } from "../../api/weather";
 import type { CurrentWeather } from "../../types";
@@ -82,6 +83,7 @@ function OrgLogo({ file, alt, title }: { file: string; alt: string; title: strin
 }
 
 export default function SpaceOrgs() {
+  const { language } = useI18n();
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
 
@@ -173,7 +175,7 @@ export default function SpaceOrgs() {
     const s = LAUNCH_SITES.find((x) => x.id === siteId);
     if (!s) return;
     flyTo(s.lat, s.lon, 9);
-    setSearchMarker({ lat: s.lat, lon: s.lon, label: s.name });
+    setSearchMarker({ lat: s.lat, lon: s.lon, label: localizeLaunchSite(s, language).name });
   };
 
   const bgOf = (o: SpaceOrg): { src: string; curated: boolean } | null => {
@@ -355,8 +357,9 @@ export default function SpaceOrgs() {
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap", margin: "2px 0 8px" }}>
               <span style={{ fontSize: 9, color: "var(--text-3)", alignSelf: "center" }}>所属发射场：</span>
               {org.siteIds.map((id) => {
-                const s = LAUNCH_SITES.find((x) => x.id === id);
-                if (!s) return null;
+                const entry = LAUNCH_SITES.find((x) => x.id === id);
+                if (!entry) return null;
+                const s = localizeLaunchSite(entry, language);
                 return (
                   <button key={id} onClick={() => locateSite(id)} title={`${s.name} · ${s.nameEn}`}
                     style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 8px", cursor: "pointer",

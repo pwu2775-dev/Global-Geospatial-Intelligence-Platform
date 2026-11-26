@@ -1,7 +1,7 @@
 # GGIP 多语言术语表（i18n Glossary）
 
 界面支持三种语言：**简体中文（zh-CN，基准语言）**、**English（en）**、**日本語（ja）**。
-中文是所有翻译键的唯一定义处（`frontend/src/i18n/locales/zh-CN.ts`），英/日缺失的键运行时回退中文。
+通用翻译键以 `frontend/src/i18n/locales/zh-CN.ts` 为基准。按实体 ID 维护的三语目录在 `frontend/src/i18n/catalogs/`。通用文案缺失时回退中文并在开发环境告警。
 
 本表用于维护一致性，尤其是**带专业含义的术语**（军标、气象、天文、航空、海事）。
 规则：**拿不准就保留英文原名或缩写**，不要按字面臆造译名；新增译法先登记在此再改语言包。
@@ -149,11 +149,25 @@
 - `C2`（僵尸网络命令控制）
 - `Skew-T`、`LOD1`
 - 第三方数据源名（OpenStreetMap、NASA GIBS、GDELT、KiwiSDR、Tianditu、National Geomatics Center of China …）保留原名；国土地理院英文使用 Geospatial Information Authority of Japan。
+- `Rocket Lab Launch Complex 1` 的日文目录保留项目原有英文设施名。
+- `QWeather`、`SASClouds` 用于密钥面板的英日信源标题，保留提供方标识。
 - 图层 id、状态码、API 端点：不翻译，界面翻译靠 id → 键映射
 
 ## 10. 维护约定
 
 1. 新增术语先在本表登记三语对照，再写进 `frontend/src/i18n/locales/*.ts`。
 2. 中文为基准：`zh-CN.ts` 是键的 truth source，英/日只写差异。
-3. 专有名词（数据源、卫星名、机构名）保留原名，不音译、不意译。
+3. 专有名词使用通行译名或机构自用名称。保留设施编号、数据集标识和产品缩写。
 4. 拿不准的专业术语保留英文并在此表「未定」区记录，等确认后再补译名。
+
+## 11. 第 5 期新增目录术语
+
+| 中文 | English | 日本語 | 依据 |
+| --- | --- | --- | --- |
+| 拜科努尔航天发射场 | Baikonur Cosmodrome | バイコヌール宇宙基地 | [JAXA 国际空间站 FAQ](https://humans-in-space.jaxa.jp/faq/detail/000448.html) |
+| 肯尼迪航天中心 LC-39A | Kennedy Space Center LC-39A | ケネディ宇宙センター LC-39A | [JAXA 国际空间站 FAQ](https://humans-in-space.jaxa.jp/faq/detail/000448.html)、[NASA 发射台历史](https://www.nasa.gov/news-release/nasa-signs-agreement-with-spacex-for-use-of-historic-launch-pad-2/) |
+| 种子岛宇宙中心 | Tanegashima Space Center | 種子島宇宙センター | [JAXA 设施介绍](https://www.jaxa.jp/about/centers/tnsc/index_j.html) |
+| 隼鸟 2 号 | Hayabusa2 | はやぶさ2 | [JAXA 发射记录](https://www.isas.jaxa.jp/missions/spacecraft/current/hayabusa2.html) |
+| 工具授权 | Tool permissions | ツールの権限 | 智能体授权矩阵 |
+| 地图聚焦 | Map focus | 地図フォーカス | 智能体地图推送 |
+| 建筑轮廓 | Building footprint | 建物の輪郭 | OSM 查询预设 |

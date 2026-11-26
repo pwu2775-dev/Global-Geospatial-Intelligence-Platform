@@ -832,13 +832,13 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 2. 新建 `frontend/src/i18n/locales/<code>.ts`，声明为 `DeepPartial<Translation>`，按需填写译文
 3. 在 `frontend/src/i18n/engine.ts` 的 `DICTS` 里登记；`frontend/src/i18n/format.ts` 的 `LOCALE_TAG` 补映射
 4. 若该语言需要专门字体，在 `frontend/src/styles/index.css` 加 `:lang(<code>)` 字体栈并引入字体包
-5. 跑 `npx tsc --noEmit`、`npx vitest run`，并在 `docs/i18n-glossary.md` 补术语
+5. 在 `frontend/` 下跑 `npm run typecheck`、`npm test`，并在 `docs/i18n-glossary.md` 补术语
 
 **术语表**：`docs/i18n-glossary.md` —— 三种语言对照，专业术语（军标、气象、天文、航空、海事）拿不准时保留英文原名或缩写并登记在该表的「未定」区。
 
-**硬编码扫描**：`npm run i18n:scan`（`frontend/scripts/scan-i18n.mjs`）扫描源码中的中文 / 英文硬编码字符串（含 JSX 文本，也可能包含样式或其他非界面字符串），辅助定位待审项目；`--json` 输出机器可读清单。
+**硬编码扫描**使用 `npm run i18n:scan`，加 `-- --json` 可导出机器可读清单。扫描包括 JSX 文本及部分样式或其他代码字符串。在 `frontend/` 下运行 `node scripts/audit-i18n-browser.mjs` 可用仓库本地已有的 Puppeteer 安装，在 1920×1080 的 Chrome 中逐标签重载并采样文本、无障碍属性与溢出。用 `--firefox` 抽查首页、地图和外观，`--matrix` 检查语言、风格和主题组合，`--settings` 验证切换、刷新与设置导入导出。报告默认写入 `output/perf/i18n-phase5/`。
 
-**当前覆盖和限制**：首页、数据源页、地图公共界面及部分设置已有三语；地图工具栏和底图来源已补译。各业务面板、详情及部分数据表仍有大量硬编码，覆盖尚未完成；具体以扫描和逐面板实测为准。
+**当前覆盖和限制**包括首页、数据源页、地图公共界面、工具栏与底图归属、外观、密钥、智能体、OSM 查询和航天发射场目录。其它业务面板、详情及部分数据表仍有待迁移文案。日文审计同时检查中文词库完全匹配与无假名的简体字形，完全匹配列表也会包含中日同形的术语。
 
 ---
 
