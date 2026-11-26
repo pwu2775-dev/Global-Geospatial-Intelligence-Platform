@@ -11,8 +11,10 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 import apiClient from "../../api/client";
 import { getMaptilerFrontendKeySettings, maptilerKeyCount, resetMaptilerFrontendKeys, saveMaptilerFrontendKeys } from "../../utils/maptilerKeys";
-import { useCatalog } from "../../i18n/catalog";
+import { useI18n } from "../../i18n";
+import { textOf, useCatalog } from "../../i18n/catalog";
 import { KEYS_UI } from "../../i18n/catalogs/keysPanel";
+import { KEY_SOURCE_TEXT } from "../../i18n/catalogs/keySources";
 
 type Catalog = (id: string, values?: Record<string, string | number>) => string;
 
@@ -151,7 +153,10 @@ function FrontendMaptilerKeySettings({ onChanged }: { onChanged: () => void }) {
 }
 
 function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }) {
+  const { language } = useI18n();
   const t = useCatalog(KEYS_UI, "keysPanel");
+  const sourceText = (id: string, original: string) =>
+    language === "zh-CN" ? original : textOf(language, KEY_SOURCE_TEXT[id], "keySource", id, original);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<Record<string, string>[]>([]);
@@ -235,7 +240,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
       >
         {open ? <ChevronDown size={13} strokeWidth={2} /> : <ChevronRight size={13} strokeWidth={2} />}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 12, color: "var(--text-1)", fontWeight: 600, overflowWrap: "anywhere" }}>{s.name_zh}</div>
+          <div style={{ fontSize: 12, color: "var(--text-1)", fontWeight: 600, overflowWrap: "anywhere" }}>{sourceText(s.id, s.name_zh)}</div>
           {s.id === "maptiler" ? (
             <div style={{ fontSize: 9, lineHeight: 1.5, marginTop: 2 }}>
               <div style={{ color: frontendMaptilerKeys ? "var(--live)" : "var(--text-3)", overflowWrap: "anywhere" }}>
@@ -258,7 +263,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
       {open && (
         <div style={{ padding: "0 10px 10px", borderTop: "1px solid var(--border-2)" }}>
           {s.note && (
-            <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, margin: "8px 0", overflowWrap: "anywhere" }}>{s.note}</div>
+            <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, margin: "8px 0", overflowWrap: "anywhere" }}>{sourceText(`${s.id}.note`, s.note)}</div>
           )}
           {s.id === "maptiler" && <FrontendMaptilerKeySettings onChanged={onChanged} />}
 
@@ -330,7 +335,7 @@ function SourceCard({ s, onChanged }: { s: SourceStatus; onChanged: () => void }
                     <input
                       key={f.name}
                       type="text"
-                      placeholder={f.label}
+                      placeholder={sourceText(KEY_SOURCE_TEXT[`field.${s.id}.${f.name}`] ? `field.${s.id}.${f.name}` : `field.${f.name}`, f.label)}
                       value={row[f.name] ?? ""}
                       onChange={(e) => setField(i, f.name, e.target.value)}
                       style={{
