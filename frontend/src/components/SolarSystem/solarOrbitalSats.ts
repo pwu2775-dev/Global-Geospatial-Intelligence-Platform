@@ -14,14 +14,28 @@ import { hermiteState, inclinationDeg, parseTle, rangeOf, speedOf, tleState, typ
 import { CRAFT_MODELS, earthSatId, planetOrbiterId, registerEyesModel } from "./solarTextures";
 import { bodyPole } from "./solarRotation";
 import { ui } from "../../utils/fonts";
+import { textOf } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { SOLAR_SAT_TEXT, SOLAR_BODY_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
 
 const UNIT_KM = AU_KM / 100_000_000; // 一个场景单位 = 1.496 km
 export const SAT_KIND_COLOR: Record<string, string> = {
   station: "#ffd166", observatory: "#9ecbff", earth: "#7ee787", weather: "#ffb454", science: "#c4a7ff", orbiter: "#ffb454",
 };
-export const SAT_KIND_LABEL: Record<string, string> = {
-  station: "空间站", observatory: "空间天文台", earth: "对地观测", weather: "气象卫星", science: "科学卫星", orbiter: "行星轨道器",
+const SAT_KIND_KEY: Record<string, string> = {
+  station: "kindStation", observatory: "kindObservatory", earth: "kindEarth", weather: "kindWeather", science: "kindScience", orbiter: "kindOrbiter",
 };
+export const SAT_KIND_LABEL: Record<string, string> = new Proxy({} as Record<string, string>, {
+  get(_, prop: string) {
+    const k = SAT_KIND_KEY[prop];
+    return k ? textOf(currentLanguage(), SOLAR_SAT_TEXT[k], "solarSystemWorkspace", k, prop) : prop;
+  },
+});
 
 export interface OrbitalSat {
   id: number;
@@ -45,13 +59,14 @@ export interface EarthSatApi { norad: number; name: string; en: string; agency: 
 export interface OrbiterApi { id: number; name: string; agency: string; period_h?: number; inertial?: InertialSample[] }
 
 export function satsFromEarthApi(items: EarthSatApi[]): OrbitalSat[] {
+  const earthName = textOf(currentLanguage(), SOLAR_BODY_TEXT["399"], "solarSystemWorkspace", "399");
   const out: OrbitalSat[] = [];
   for (const it of items) {
     const body: TleBody | null = parseTle(it.tle[0], it.tle[1]);
     if (!body) continue;
     const id = earthSatId(it.norad);
     registerEyesModel(id, it.model);
-    out.push({ id, name: it.name, en: it.en, agency: it.agency, country: it.country, kind: it.kind, parentId: 399, parentName: "地球",
+    out.push({ id, name: it.name, en: it.en, agency: it.agency, country: it.country, kind: it.kind, parentId: 399, parentName: earthName,
       source: "NORAD TLE · SGP4", periodMin: body.periodMin, meanInclinationDeg: body.inclinationDeg, state: ms => tleState(body, ms), hasModel: Boolean(it.model) });
   }
   return out;
@@ -63,7 +78,7 @@ export function satsFromOrbiterApi(items: OrbiterApi[], parentId: number, parent
     if (!it.inertial || it.inertial.length < 10) continue;
     const samples = it.inertial;
     const id = planetOrbiterId(it.id);
-    out.push({ id, name: it.name, agency: it.agency, kind: "orbiter", parentId, parentName, source: "JPL Horizons 星历",
+    out.push({ id, name: it.name, agency: it.agency, kind: "orbiter", parentId, parentName, source: `JPL Horizons ${it.id}（${textOf(currentLanguage(), P6C_SOLAR_DATA.ephemeris, "p6cSolarData", "ephemeris")}）`,
       periodMin: (it.period_h ?? 2) * 60, state: ms => hermiteState(samples, ms), hasModel: Boolean(CRAFT_MODELS[id]) });
   }
   return out;

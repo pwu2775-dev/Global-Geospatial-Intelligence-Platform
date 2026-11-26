@@ -9,6 +9,14 @@ import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { useCameraViewerStore, type CameraTarget } from "../../store/cameraViewerStore";
 import { parseCctvFeatureCollection, filterCameras, type CameraFeature, type CameraKind } from "../../utils/cameraFilter";
+import { useCatalog, textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_SURVEILLANCE } from "../../i18n/catalogs/p6cSurveillance";
+import { FEATURE_LAYERS_TEXT } from "../../i18n/catalogs/featureLayersUi";
+import { ACTIVITY_TEXT } from "../../i18n/catalogs/activity";
+import { LAUNCH_ANALYTICS_TEXT } from "../../i18n/catalogs/launchAnalyticsUi";
+import { DETAIL } from "../../i18n/catalogs/detail";
+import { LAUNCH_ARCHIVE_TEXT } from "../../i18n/catalogs/launchArchiveUi";
 
 const LIST_CAP = 200;
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
@@ -30,13 +38,19 @@ function safeImgSrc(u: string | null | undefined): string | undefined {
   return /^https?:\/\//i.test(u) ? u : undefined;
 }
 
-const KIND_TABS: { id: "all" | CameraKind; label: string }[] = [
-  { id: "live", label: "直播" },
-  { id: "snapshot", label: "快照" },
-  { id: "all", label: "全部" },
+const KIND_TABS: { id: "all" | CameraKind; labelId: string }[] = [
+  { id: "live", labelId: "kindLive" },
+  { id: "snapshot", labelId: "snapshotWord" },
+  { id: "all", labelId: "filter.all" },
 ];
 
 export default function CctvPanel() {
+  const t = useCatalog(P6C_SURVEILLANCE, "p6cSurveillance");
+  const featureText = useCatalog(FEATURE_LAYERS_TEXT, "featureLayers");
+  const activityText = useCatalog(ACTIVITY_TEXT, "activity");
+  const launchText = useCatalog(LAUNCH_ANALYTICS_TEXT, "launchAnalytics");
+  const detailText = useCatalog(DETAIL, "detail");
+  const archiveText = useCatalog(LAUNCH_ARCHIVE_TEXT, "launchArchive");
   const flyTo = useMapStore((s) => s.flyTo);
   const openViewerStore = useCameraViewerStore((s) => s.open);
   // 复用地点搜索的地图图钉标记（同一个 mapStore 字段/同一个视觉样式）——飞过去后
@@ -64,13 +78,13 @@ export default function CctvPanel() {
     setLiveLoading(true); setLiveError("");
     apiClient.get("/osint/cctv/live")
       .then((r) => { if (!cancelled) setLiveCameras(parseCctvFeatureCollection(r.data)); })
-      .catch(() => { if (!cancelled) setLiveError("直播摄像头加载失败，请稍后重试"); })
+      .catch(() => { if (!cancelled) setLiveError(textOf(currentLanguage(), P6C_SURVEILLANCE.liveLoadFailed, "p6cSurveillance", "liveLoadFailed")); })
       .finally(() => { if (!cancelled) setLiveLoading(false); });
 
     setFullLoading(true); setFullError("");
     apiClient.get("/osint/cctv")
       .then((r) => { if (!cancelled) setFullCameras(parseCctvFeatureCollection(r.data)); })
-      .catch(() => { if (!cancelled) setFullError("快照摄像头加载失败——部分交通局接口超时或不可达，可稍后重试"); })
+      .catch(() => { if (!cancelled) setFullError(textOf(currentLanguage(), P6C_SURVEILLANCE.snapshotLoadFailed, "p6cSurveillance", "snapshotLoadFailed")); })
       .finally(() => { if (!cancelled) setFullLoading(false); });
 
     return () => { cancelled = true; };
@@ -131,18 +145,18 @@ export default function CctvPanel() {
   return (
     <div style={{ fontSize: 12 }}>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
-        交通局静态快照摄像头 + 经核实的公开直播摄像头，点击列表项定位并预览。
+        {t("intro")}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 12 }}>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
-          <div className="section-label" style={{ marginBottom: 4 }}>直播源</div>
+          <div className="section-label" style={{ marginBottom: 4 }}>{t("liveSourceCount")}</div>
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--critical)", lineHeight: 1 }}>
             {liveCount}
           </div>
         </div>
         <div style={{ border: "1px solid var(--border)", padding: "7px 8px", background: "var(--bg-2)" }}>
-          <div className="section-label" style={{ marginBottom: 4 }}>静态快照源</div>
+          <div className="section-label" style={{ marginBottom: 4 }}>{t("snapshotSourceCount")}</div>
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--accent-hi)", lineHeight: 1 }}>
             {snapshotCount.toLocaleString()}
           </div>
@@ -150,15 +164,20 @@ export default function CctvPanel() {
       </div>
 
       <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
-        {KIND_TABS.map((t) => {
-          const sel = kind === t.id;
+        {KIND_TABS.map((tab) => {
+          const sel = kind === tab.id;
+          const label = tab.labelId === "snapshotWord"
+            ? launchText(tab.labelId)
+            : tab.labelId === "filter.all"
+              ? activityText(tab.labelId)
+              : t(tab.labelId);
           return (
-            <button key={t.id} onClick={() => setKind(t.id)} style={{
+            <button key={tab.id} onClick={() => setKind(tab.id)} style={{
               flex: 1, padding: "6px 4px", cursor: "pointer", fontSize: 11, fontWeight: sel ? 700 : 400,
               border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
               background: sel ? "var(--accent-dim)" : "transparent",
               color: sel ? "var(--accent-hi)" : "var(--text-3)",
-            }}>{t.label}</button>
+            }}>{label}</button>
           );
         })}
       </div>
@@ -170,7 +189,7 @@ export default function CctvPanel() {
             border: `1px solid ${source === "" ? "var(--accent)" : "var(--border-2)"}`,
             background: source === "" ? "var(--accent-dim)" : "transparent",
             color: source === "" ? "var(--accent-hi)" : "var(--text-3)",
-          }}>全部来源</button>
+          }}>{t("allSources")}</button>
           {sources.map(([s, count]) => {
             const sel = source === s;
             return (
@@ -187,20 +206,20 @@ export default function CctvPanel() {
 
       <input
         value={query} onChange={(e) => setQuery(e.target.value)}
-        placeholder="按名称 / 城市 / 来源 / 国家过滤…"
+        placeholder={t("searchPlaceholder")}
         style={{
           width: "100%", boxSizing: "border-box", padding: "6px 8px", marginBottom: 8, fontSize: 11,
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
         }}
       />
 
-      {loading && <div style={{ color: "var(--text-3)", fontSize: 11 }}>加载中…</div>}
+      {loading && <div style={{ color: "var(--text-3)", fontSize: 11 }}>{detailText("loading")}</div>}
       {error && <div style={{ color: "var(--red)", fontSize: 11 }}>{error}</div>}
 
       {!loading && !error && (
         <>
           <div className="section-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-            <span>结果</span>
+            <span>{archiveText("result")}</span>
             <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{filtered.length.toLocaleString()}</span>
           </div>
 
@@ -209,14 +228,13 @@ export default function CctvPanel() {
               fontSize: 9, lineHeight: 1.5, color: "var(--elevated)",
               borderLeft: "2px solid var(--elevated)", paddingLeft: 6, marginBottom: 8,
             }}>
-              命中 {filtered.length.toLocaleString()} 条，已达显示上限，仅列出前 {LIST_CAP} 条——
-              用检索词或来源筛选缩小范围查看其余结果。
+              {t("truncatedNote", { matched: filtered.length.toLocaleString(), shown: LIST_CAP })}
             </div>
           )}
 
           {list.length === 0 && (
             <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7, padding: "8px 2px" }}>
-              未找到匹配的摄像头。
+              {t("noMatches")}
             </div>
           )}
 
@@ -264,39 +282,39 @@ export default function CctvPanel() {
                           style={{ width: "100%", maxHeight: 150, objectFit: "cover", border: "1px solid var(--border)" }}
                         />
                       ) : (
-                        <div style={{ fontSize: 10, color: "var(--text-3)" }}>该摄像头暂无可用画面。</div>
+                        <div style={{ fontSize: 10, color: "var(--text-3)" }}>{t("noFrame")}</div>
                       )}
 
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6 }}>
                         <button
-                          aria-label={`放大查看 ${c.name}`}
+                          aria-label={t("enlargeAria", { name: c.name })}
                           style={actionBtn(true)}
                           onClick={() => openViewer(c)}
                         >
-                          {c.kind === "live" ? "窗口化播放" : "放大查看"}
+                          {c.kind === "live" ? featureText("playInWindow") : t("enlargeView")}
                         </button>
                         {c.kind === "snapshot" && safeImgSrc(c.feed_url) && (
                           // 走服务端代理：跨域直链加 download 会被浏览器忽略（变成跳转打开），
                           // 而多数快照 CDN 不发 CORS 头，浏览器内 fetch 取 blob 也做不到
                           <a
-                            aria-label={`下载 ${c.name} 当前画面`}
+                            aria-label={t("downloadAria", { name: c.name })}
                             href={`${API}/osint/cctv/snapshot?cam=${encodeURIComponent(c.id)}&url=${encodeURIComponent(c.feed_url as string)}&download=1`}
                             download
                             style={{ ...actionBtn(), textDecoration: "none", display: "inline-block" }}
                           >
-                            下载当前画面
+                            {t("downloadCurrent")}
                           </a>
                         )}
                       </div>
 
                       {c.kind === "live" && (
                         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-                          直播画面归属原始信源(YouTube 官方嵌入)·非本平台运营
+                          {featureText("liveSourceNote")}
                         </div>
                       )}
                       {c.kind === "snapshot" && (
                         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4, lineHeight: 1.5 }}>
-                          窗口内可下载与查看历史影像——每次查看/下载都会为本平台留存一帧。
+                          {t("snapshotHistoryNote")}
                         </div>
                       )}
                     </div>
@@ -309,8 +327,7 @@ export default function CctvPanel() {
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 10, lineHeight: 1.6 }}>
-        快照源来自各地交通局公开接口(TfL/WSDOT/LTA/NDW/THB/NZTA/ODOT/MiDrive/香港运输署/Caltrans/澳洲NSW/安大略511/DriveBC/卡尔加里)，5 分钟缓存；
-        直播源为人工核实的公开摄像头(EarthCam 等)，不使用未经同意公开的私人监控源。
+        {t("sourceFooter")}
       </div>
     </div>
   );

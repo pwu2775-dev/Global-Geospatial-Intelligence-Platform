@@ -7,10 +7,21 @@ import { useEffect, useMemo, useState } from "react";
 import apiClient from "../../api/client";
 import { SITE_KIND_COLOR, landingAgencyName, landingSiteKind, landingSiteName, sitesOf, type SiteBody, type SiteKind } from "../SolarSystem/solarLandingSites";
 import { formatNumber, useLanguage } from "../../i18n";
+import { fill, textOf, useCatalog } from "../../i18n/catalog";
+import { P6C_SPACE } from "../../i18n/catalogs/p6cSpace";
+import { SOLAR_BODY_TEXT, SOLAR_CATALOG_TEXT, SOLAR_VOYAGER_TEXT, SOLAR_WS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { SPATIAL_QUERY_TEXT } from "../../i18n/catalogs/spatialQueryUi";
 import { loadOrbiters, orbiterAt, type OrbiterFix, type OrbiterTrack } from "../SolarSystem/solarOrbiters";
 import { openSolarView, useSolarLinkStore, type DeepBody } from "../../store/solarLinkStore";
 
-const BODY_LABEL: Record<DeepBody, string> = { moon: "月球", mars: "火星", space: "深空探测器" };
+const BODY_LABEL_ID: Record<DeepBody, string> = { moon: "301", mars: "499", space: "bodySpace" };
+
+function bodyLabel(language: Parameters<typeof textOf>[0], body: DeepBody): string {
+  const id = BODY_LABEL_ID[body];
+  return id === "bodySpace"
+    ? textOf(language, P6C_SPACE[id], "p6cSpace", id)
+    : textOf(language, SOLAR_BODY_TEXT[id], "solarSystemWorkspace", id);
+}
 const RADIUS_KM = { moon: 1737.4, mars: 3389.5 } as const;
 const AU_KM = 149_597_870.7;
 const KIND_ORDER: SiteKind[] = ["crewed", "rover", "lander", "sample", "crash", "impact"];
@@ -43,18 +54,19 @@ const fmtLonLat = (lon: number, lat: number) => `${Math.abs(lat).toFixed(2)}°${
 
 function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunches: (q: string) => void }) {
   const language = useLanguage();
+  const tx = useCatalog(P6C_SPACE, "p6cSpace");
   const [orbiters, setOrbiters] = useState<OrbiterTrack[]>([]);
   const [orbError, setOrbError] = useState("");
   const [fixes, setFixes] = useState<Record<number, OrbiterFix | null>>({});
   const [kind, setKind] = useState<SiteKind | "">("");
   const sites = useMemo(() => sitesOf(body), [body]);
-  const planet = BODY_LABEL[body];
+  const planet = bodyLabel(language, body);
 
   useEffect(() => {
     const c = new AbortController();
     setOrbiters([]); setOrbError("");
     loadOrbiters(body, c.signal).then(rows => { if (!c.signal.aborted) setOrbiters(rows); })
-      .catch(() => { if (!c.signal.aborted) setOrbError("轨道器星历暂不可用（JPL Horizons）。"); });
+      .catch(() => { if (!c.signal.aborted) setOrbError("orbitersUnavailable"); });
     return () => c.abort();
   }, [body]);
 
@@ -79,17 +91,17 @@ function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunch
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 10 }}>
-        <Tile label="着陆 / 撞击点" value={sites.length} />
-        <Tile label="任务成功" value={sites.length - failed} hint="含巡视与采样返回" />
-        <Tile label="在线轨道器" value={orbiters.length} hint="Horizons 星历" />
+        <Tile label={tx("landingTile")} value={sites.length} />
+        <Tile label={tx("successTile")} value={sites.length - failed} hint={tx("successHint")} />
+        <Tile label={tx("orbitersTile")} value={orbiters.length} hint={tx("horizonsEphemeris")} />
       </div>
       <button onClick={() => openSolarView({ mode: body })} style={{
         width: "100%", padding: "8px", marginBottom: 10, cursor: "pointer", fontSize: 12, border: "1px dashed var(--accent)", background: "transparent", color: "var(--accent-hi)",
-      }}>进入{planet}表面（叠加地名、着陆点与轨道器）</button>
+      }}>{tx("enterSurface", { name: planet })}</button>
 
-      <div className="section-label" style={{ marginBottom: 6 }}>轨道器 · 星下点实时位置</div>
-      {orbError && <div style={{ color: "var(--red)", fontSize: 11 }}>{orbError}</div>}
-      {!orbError && orbiters.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 6 }}>载入中…</div>}
+      <div className="section-label" style={{ marginBottom: 6 }}>{tx("orbitTrackTitle")}</div>
+      {orbError && <div style={{ color: "var(--red)", fontSize: 11 }}>{tx("orbitersUnavailable")}</div>}
+      {!orbError && orbiters.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 6 }}>{tx("loadingLong")}</div>}
       <div style={{ marginBottom: 10 }}>
         {orbiters.map(o => {
           const fix = fixes[o.id];
@@ -109,7 +121,7 @@ function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunch
         })}
       </div>
 
-      <div className="section-label" style={{ marginBottom: 6 }}>着陆点统计</div>
+      <div className="section-label" style={{ marginBottom: 6 }}>{tx("landingStats")}</div>
       <div style={{ marginBottom: 8 }}>
         {byAgency.map(([agency, n]) => (
           <div key={agency} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, padding: "2px 0" }}>
@@ -120,7 +132,7 @@ function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunch
         ))}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 8 }}>
-        <button onClick={() => setKind("")} style={{ fontSize: 10, padding: "2px 8px", cursor: "pointer", border: `1px solid ${kind === "" ? "var(--accent)" : "var(--border-2)"}`, background: kind === "" ? "var(--accent-dim)" : "transparent", color: kind === "" ? "var(--accent-hi)" : "var(--text-3)" }}>全部 ({sites.length})</button>
+        <button onClick={() => setKind("")} style={{ fontSize: 10, padding: "2px 8px", cursor: "pointer", border: `1px solid ${kind === "" ? "var(--accent)" : "var(--border-2)"}`, background: kind === "" ? "var(--accent-dim)" : "transparent", color: kind === "" ? "var(--accent-hi)" : "var(--text-3)" }}>{tx("filterAll", { n: sites.length })}</button>
         {byKind.map(([k, n]) => (
           <button key={k} onClick={() => setKind(kind === k ? "" : k)} style={{ fontSize: 10, padding: "2px 8px", cursor: "pointer", border: `1px solid ${kind === k ? SITE_KIND_COLOR[k] : "var(--border-2)"}`, background: "transparent", color: kind === k ? SITE_KIND_COLOR[k] : "var(--text-3)" }}>{landingSiteKind(k, language)} ({formatNumber(n, language)})</button>
         ))}
@@ -143,6 +155,8 @@ interface LaunchFeatureLite { properties: { id: string; name: string; net: strin
 
 /** 近期发射里前往月球 / 火星的任务：与面板「即将发射」同一接口（后端缓存 30 分钟）。 */
 function LaunchLink({ body, onOpenLaunches }: { body: DeepBody; onOpenLaunches: (q: string) => void }) {
+  const language = useLanguage();
+  const tx = useCatalog(P6C_SPACE, "p6cSpace");
   const [rows, setRows] = useState<LaunchFeatureLite["properties"][] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -156,19 +170,19 @@ function LaunchLink({ body, onOpenLaunches }: { body: DeepBody; onOpenLaunches: 
   return (
     <div style={{ marginTop: 12 }}>
       <div className="section-label" style={{ marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span>未来 30 天相关发射</span>
+        <span>{tx("launchesNext30")}</span>
         {body === "mars" && (
           <button onClick={() => openSolarView({ mode: "space", epochMs: Date.now(), dynamics: { origin: 399, target: 499 } })}
-            title="在太阳系工作区打开地球→火星发射窗口猪排图"
-            style={{ fontSize: 9, padding: "1px 6px", cursor: "pointer", background: "transparent", color: "var(--accent-hi)", border: "1px solid var(--border-2)" }}>看发射窗口</button>
+            title={tx("windowTitle")}
+            style={{ fontSize: 9, padding: "1px 6px", cursor: "pointer", background: "transparent", color: "var(--accent-hi)", border: "1px solid var(--border-2)" }}>{tx("viewWindow")}</button>
         )}
       </div>
-      {rows === null && <div style={{ fontSize: 11, color: "var(--text-3)" }}>载入中…</div>}
-      {rows !== null && hits.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>窗口内没有前往{BODY_LABEL[body]}的发射记录。</div>}
+      {rows === null && <div style={{ fontSize: 11, color: "var(--text-3)" }}>{tx("loadingLong")}</div>}
+      {rows !== null && hits.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>{tx("noLaunchToBody", { body: bodyLabel(language, body) })}</div>}
       {hits.map(p => (
         <div key={p.id} onClick={() => onOpenLaunches(p.mission_name || p.name)} style={{ padding: "5px 2px", borderBottom: "1px solid var(--border-2)", cursor: "pointer" }}>
           <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600 }}>{p.name}</div>
-          <div style={{ fontSize: 9, color: "var(--text-3)" }}>{[p.provider, p.net ? new Date(p.net).toLocaleDateString("zh-CN") : "时间待定"].filter(Boolean).join(" · ")} · 点击在发射时间线中查看</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)" }}>{[p.provider, p.net ? new Date(p.net).toLocaleDateString("zh-CN") : tx("timeTbd")].filter(Boolean).join(" · ")} {tx("launchTimelineHint")}</div>
         </div>
       ))}
     </div>
@@ -178,6 +192,12 @@ function LaunchLink({ body, onOpenLaunches }: { body: DeepBody; onOpenLaunches: 
 interface DeepCraft { id: number; name: string; sunAu: number; earthAu: number | null }
 
 function SpaceSection({ onOpenLaunches }: { onOpenLaunches: (q: string) => void }) {
+  const language = useLanguage();
+  const tx = useCatalog(P6C_SPACE, "p6cSpace");
+  const txSolar = useCatalog(SOLAR_WS_TEXT, "solarSystemWorkspace");
+  const txCatalog = useCatalog(SOLAR_CATALOG_TEXT, "solarSystemWorkspace");
+  const txVoyager = useCatalog(SOLAR_VOYAGER_TEXT, "solarSystemWorkspace");
+  const txSpatial = useCatalog(SPATIAL_QUERY_TEXT, "spatialQuery");
   const [crafts, setCrafts] = useState<DeepCraft[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -194,7 +214,7 @@ function SpaceSection({ onOpenLaunches }: { onOpenLaunches: (q: string) => void 
           const p = s.position_au!;
           return { id: s.id, name: s.name, sunAu: Math.hypot(p[0], p[1], p[2]), earthAu: earth ? Math.hypot(p[0] - earth[0], p[1] - earth[1], p[2] - earth[2]) : null };
         }).sort((a, b) => b.sunAu - a.sunAu));
-      } catch { if (!c.signal.aborted) setError("深空探测器位置暂不可用（JPL Horizons 限流或离线）。"); }
+      } catch { if (!c.signal.aborted) setError("craftsUnavailable"); }
     })();
     return () => c.abort();
   }, []);
@@ -202,19 +222,24 @@ function SpaceSection({ onOpenLaunches }: { onOpenLaunches: (q: string) => void 
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 10 }}>
-        <Tile label="在册深空探测器" value={crafts?.length ?? "—"} hint="Horizons 有星历者" />
-        <Tile label="最远" value={farthest ? `${farthest.sunAu.toFixed(1)} AU` : "—"} hint={farthest?.name} />
+        <Tile label={tx("craftTile")} value={crafts?.length ?? "—"} hint={tx("craftHint")} />
+        <Tile label={txSpatial("farthest")} value={farthest ? `${farthest.sunAu.toFixed(1)} AU` : "—"} hint={farthest?.name} />
       </div>
-      <button onClick={() => openSolarView({ mode: "space" })} style={{ width: "100%", padding: "8px", marginBottom: 10, cursor: "pointer", fontSize: 12, border: "1px dashed var(--accent)", background: "transparent", color: "var(--accent-hi)" }}>进入太阳系全景</button>
-      {error && <div style={{ color: "var(--red)", fontSize: 11 }}>{error}</div>}
-      {!error && crafts === null && <div style={{ fontSize: 11, color: "var(--text-3)" }}>载入中…</div>}
+      <button onClick={() => openSolarView({ mode: "space" })} style={{ width: "100%", padding: "8px", marginBottom: 10, cursor: "pointer", fontSize: 12, border: "1px dashed var(--accent)", background: "transparent", color: "var(--accent-hi)" }}>{tx("enterOverview", { name: txSolar("presetAll") })}</button>
+      {error && <div style={{ color: "var(--red)", fontSize: 11 }}>{tx("craftsUnavailable")}</div>}
+      {!error && crafts === null && <div style={{ fontSize: 11, color: "var(--text-3)" }}>{tx("loadingLong")}</div>}
       {crafts?.map(c => (
         <div key={c.id} onClick={() => openSolarView({ mode: "space", target: c.id })} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 2px", borderBottom: "1px solid var(--border-2)", cursor: "pointer" }}>
           <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#67e8f9", flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0, fontSize: 11.5, fontWeight: 600, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.name}</div>
           <div style={{ ...mono, textAlign: "right", fontSize: 10, color: "var(--text-2)", lineHeight: 1.5 }}>
-            <div>日心 {c.sunAu.toFixed(c.sunAu < 10 ? 3 : 1)} AU</div>
-            <div style={{ color: "var(--text-3)" }}>{c.earthAu !== null ? `地球 ${c.earthAu.toFixed(c.earthAu < 10 ? 3 : 1)} AU · 光行 ${((c.earthAu * AU_KM) / 299792.458 / 3600).toFixed(1)} h` : ""}</div>
+            <div>{fill(tx("craftSunAu"), { label: txCatalog("heliocentricShort"), v: c.sunAu.toFixed(c.sunAu < 10 ? 3 : 1) })}</div>
+            <div style={{ color: "var(--text-3)" }}>{c.earthAu !== null ? fill(tx("craftEarthAu"), {
+              label: textOf(language, SOLAR_BODY_TEXT["399"], "solarSystemWorkspace", "399"),
+              v: c.earthAu.toFixed(c.earthAu < 10 ? 3 : 1),
+              light: txVoyager("lightTimeLabel"),
+              h: ((c.earthAu * AU_KM) / 299792.458 / 3600).toFixed(1),
+            }) : ""}</div>
           </div>
         </div>
       ))}
@@ -224,6 +249,8 @@ function SpaceSection({ onOpenLaunches }: { onOpenLaunches: (q: string) => void 
 }
 
 export default function DeepSpaceTab({ onOpenLaunches }: { onOpenLaunches: (query: string) => void }) {
+  const language = useLanguage();
+  const tx = useCatalog(P6C_SPACE, "p6cSpace");
   const requested = useSolarLinkStore(s => s.deepBody);
   const clear = useSolarLinkStore(s => s.setDeepBody);
   const [body, setBody] = useState<DeepBody>("moon");
@@ -231,14 +258,14 @@ export default function DeepSpaceTab({ onOpenLaunches }: { onOpenLaunches: (quer
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 8 }}>
-        与太阳系工作区联动：这里的轨道器、着陆点和探测器都能一键跳进月球 / 火星表面或太阳系全景并自动定位；在那边的详情卡也能回到本页签。
+        {tx("deepIntro")}
       </div>
       <div style={{ display: "flex", gap: 4, marginBottom: 10 }}>
-        {(["moon", "mars", "space"] as DeepBody[]).map(b => <Pill key={b} on={body === b} onClick={() => setBody(b)}>{BODY_LABEL[b]}</Pill>)}
+        {(["moon", "mars", "space"] as DeepBody[]).map(b => <Pill key={b} on={body === b} onClick={() => setBody(b)}>{bodyLabel(language, b)}</Pill>)}
       </div>
       {body === "space" ? <SpaceSection onOpenLaunches={onOpenLaunches} /> : <SurfaceSection key={body} body={body} onOpenLaunches={onOpenLaunches} />}
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 12, lineHeight: 1.6 }}>
-        数据：JPL Horizons（星下点 / 日心位置，星历计算值而非遥测）· 着陆点据各任务公布位置整理 · 发射来自 Launch Library 2。中国的天问一号、鹊桥等不在 Horizons 收录范围内。
+        {tx("deepFootnote")}
       </div>
     </div>
   );

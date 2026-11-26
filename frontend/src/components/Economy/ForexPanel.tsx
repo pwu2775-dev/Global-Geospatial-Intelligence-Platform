@@ -1,5 +1,7 @@
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { FOREX_PANEL_TEXT } from "../../i18n/catalogs/forexPanelUi";
+import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
+import { currentLanguage } from "../../i18n/store";
 import { useEffect, useState } from "react";
 import { getFxCatalog, getFxHistory, getFxLatest, type FxCatalog, type FxHistory, type FxLatest } from "../../api/forex";
 import FloatingPanel, { makePanelGeom } from "../Layout/FloatingPanel";
@@ -19,8 +21,8 @@ export function fxRange(state: ForexState): { start: string; end: string } {
 /** Bounded requests retain every source snapshot; no resampling or forward filling. */
 export async function loadFxHistory(base: string, quote: string, provider: string, start: string, end: string, signal: AbortSignal): Promise<FxHistory> {
   const from = Date.parse(`${start}T00:00:00Z`), until = Date.parse(`${end}T00:00:00Z`);
-  if (!Number.isFinite(from) || !Number.isFinite(until) || until < from) throw new Error("请选择有效且顺序正确的日期范围");
-  if (until - from > 366 * 5 * 86400000) throw new Error("单次分析最多支持五年，请缩小日期范围");
+  if (!Number.isFinite(from) || !Number.isFinite(until) || until < from) throw new Error(textOf(currentLanguage(), P6C_MISC.forexInvalidRange, "p6cMisc", "forexInvalidRange"));
+  if (until - from > 366 * 5 * 86400000) throw new Error(textOf(currentLanguage(), P6C_MISC.forexRangeTooLong, "p6cMisc", "forexRangeTooLong"));
   const windows: FxHistory[] = [];
   for (let cursor = from; cursor <= until; cursor += 366 * 86400000) {
     signal.throwIfAborted();
@@ -33,10 +35,11 @@ export async function loadFxHistory(base: string, quote: string, provider: strin
 }
 function explain(error: unknown): string {
   const e = error as { response?: { data?: { detail?: unknown } }; message?: string };
-  return typeof e.response?.data?.detail === "string" ? e.response.data.detail : e.message ?? "请求失败，请稍后刷新";
+  return typeof e.response?.data?.detail === "string" ? e.response.data.detail : e.message ?? textOf(currentLanguage(), P6C_MISC.forexRequestFailed, "p6cMisc", "forexRequestFailed");
 }
 export default function ForexPanel({ onOpenKeys }: { onOpenKeys?: () => void } = {}) {
   const tx = usePanelCatalog(FOREX_PANEL_TEXT, "forexPanelUi");
+  const miscTx = usePanelCatalog(P6C_MISC, "p6cMisc");
   const [state, setState] = useState<ForexState>(() => {
     const end = isoDay(new Date()), startDate = new Date(`${end}T00:00:00Z`); startDate.setUTCMonth(startDate.getUTCMonth() - 3);
     return { base: "USD", quote: "CNY", provider: "blended", amount: "1", search: "", period: "3m", start: isoDay(startDate), end, all: false };
@@ -73,5 +76,5 @@ export default function ForexPanel({ onOpenKeys }: { onOpenKeys?: () => void } =
     latestLoading: latestStatus.key !== latestKey || latestStatus.loading, historyLoading: historyStatus.key !== historyKey || historyStatus.loading,
     latestError: latestStatus.key === latestKey ? latestStatus.error : "", historyError: historyStatus.key === historyKey ? historyStatus.error : "", catalogError,
     refresh: () => setRefresh(n => n + 1) };
-  return <><ForexDashboard {...props} onExpand={() => setLarge(true)} onOpenKeys={onOpenKeys} />{!large && <div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} /></div>}{large && <FloatingPanel title={tx("globalForexHistoricalReferenceRates")} ariaLabel="全球外汇完整分析" geom={geom} minW={540} minH={440} onClose={() => setLarge(false)}>{() => <><ForexDashboard {...props} large onOpenKeys={onOpenKeys} /><div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} large /></div></>}</FloatingPanel>}</>;
+  return <><ForexDashboard {...props} onExpand={() => setLarge(true)} onOpenKeys={onOpenKeys} />{!large && <div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} /></div>}{large && <FloatingPanel title={tx("globalForexHistoricalReferenceRates")} ariaLabel={miscTx("forexFullAnalysisAria")} geom={geom} minW={540} minH={440} onClose={() => setLarge(false)}>{() => <><ForexDashboard {...props} large onOpenKeys={onOpenKeys} /><div className="fx-root cl-root"><ForexIntradayPanel base={state.base} quote={state.quote} onOpenKeys={onOpenKeys} large /></div></>}</FloatingPanel>}</>;
 }

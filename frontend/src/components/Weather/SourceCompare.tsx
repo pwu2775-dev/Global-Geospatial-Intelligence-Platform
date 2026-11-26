@@ -12,11 +12,14 @@ import {
   type WeatherSourceComparison,
   type WeatherSourceReading,
 } from "../../api/weatherSources";
+import { textOf, useCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
 
-const STATUS_ZH: Record<WeatherSourceReading["status"], string> = {
-  ok: "可用",
-  missing_key: "未配置密钥",
-  error: "不可用",
+const STATUS_KEYS: Record<WeatherSourceReading["status"], string> = {
+  ok: "sourceCompareOk",
+  missing_key: "sourceCompareMissingKey",
+  error: "sourceCompareError",
 };
 
 const STATUS_COLOR: Record<WeatherSourceReading["status"], string> = {
@@ -36,6 +39,7 @@ function fmtTime(iso: string | null): string {
 }
 
 function SourceCard({ r }: { r: WeatherSourceReading }) {
+  const tx = useCatalog(P6C_MISC, "p6cMisc");
   const ok = r.status === "ok";
   return (
     <div style={{
@@ -47,7 +51,7 @@ function SourceCard({ r }: { r: WeatherSourceReading }) {
         <span style={{
           fontSize: 9, padding: "1px 5px", border: "1px solid currentColor",
           color: STATUS_COLOR[r.status], whiteSpace: "nowrap",
-        }}>{STATUS_ZH[r.status]}</span>
+        }}>{tx(STATUS_KEYS[r.status])}</span>
       </div>
 
       {ok ? (
@@ -59,9 +63,9 @@ function SourceCard({ r }: { r: WeatherSourceReading }) {
             <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{r.condition || "—"}</span>
           </div>
           <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.6, fontFamily: "var(--font-mono)" }}>
-            体感 {val(r.feels_like_c, "°C")} · 湿度 {val(r.humidity_pct, "%", 0)} · 风 {val(r.wind_speed_ms, "m/s")}
+            {tx("sourceCompareFeels", { feels: val(r.feels_like_c, "°C"), humidity: val(r.humidity_pct, "%", 0), wind: val(r.wind_speed_ms, "m/s") })}
             <br />
-            气压 {val(r.pressure_hpa, "hPa", 0)} · 降水 {val(r.precip_mm, "mm")} · 观测 {fmtTime(r.observed_at)}
+            {tx("sourceComparePressure", { pressure: val(r.pressure_hpa, "hPa", 0), precip: val(r.precip_mm, "mm"), observed: fmtTime(r.observed_at) })}
           </div>
         </>
       ) : (
@@ -70,7 +74,7 @@ function SourceCard({ r }: { r: WeatherSourceReading }) {
 
       {r.status === "missing_key" && (
         <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 3 }}>
-          在「设置 → 密钥」中配置后刷新即可启用
+          {tx("sourceCompareKeyHint")}
         </div>
       )}
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 4, lineHeight: 1.5 }}>
@@ -79,7 +83,7 @@ function SourceCard({ r }: { r: WeatherSourceReading }) {
       </div>
       {ok && Object.keys(r.capabilities || {}).length > 0 && (
         <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.5 }}>
-          能力：{Object.entries(r.capabilities).map(([k, v]) => `${k}=${v}`).join(" · ")}
+          {tx("sourceCompareCapabilities")}{Object.entries(r.capabilities).map(([k, v]) => `${k}=${v}`).join(" · ")}
         </div>
       )}
     </div>
@@ -87,6 +91,7 @@ function SourceCard({ r }: { r: WeatherSourceReading }) {
 }
 
 export default function SourceCompare({ lat, lon }: { lat: number; lon: number }) {
+  const tx = useCatalog(P6C_MISC, "p6cMisc");
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<WeatherSourceComparison | null>(null);
   const [loading, setLoading] = useState(false);
@@ -104,7 +109,7 @@ export default function SourceCompare({ lat, lon }: { lat: number; lon: number }
       .then((v) => { if (!controller.signal.aborted) setData(v); })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
-        setError(e instanceof Error ? e.message : "多源校验请求失败");
+        setError(e instanceof Error ? e.message : textOf(currentLanguage(), P6C_MISC.sourceCompareFallbackError, "p6cMisc", "sourceCompareFallbackError"));
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -121,22 +126,22 @@ export default function SourceCompare({ lat, lon }: { lat: number; lon: number }
           color: "var(--text-1)", fontSize: 11, fontWeight: 700, textAlign: "left",
         }}
       >
-        <span>多源实况校验{data ? ` · ${data.ok_count}/${data.sources.length} 可用` : ""}</span>
+        <span>{tx("sourceCompareTitle")}{data ? tx("sourceCompareCount", { ok: data.ok_count, total: data.sources.length }) : ""}</span>
         <span style={{ color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>{open ? "−" : "+"}</span>
       </button>
 
       {open && (
         <div style={{ marginTop: 6 }}>
-          {loading && <div style={{ fontSize: 10, color: "var(--text-muted)" }}>正在并发查询各数据源…</div>}
-          {error && <div style={{ fontSize: 10, color: "#d9736a" }}>请求失败：{error}</div>}
+          {loading && <div style={{ fontSize: 10, color: "var(--text-muted)" }}>{tx("sourceCompareLoading")}</div>}
+          {error && <div style={{ fontSize: 10, color: "#d9736a" }}>{tx("sourceCompareErrorPrefix")}{error}</div>}
           {data && !loading && (
             <>
               <div style={{ fontSize: 10, color: "var(--text-dim)", marginBottom: 5, lineHeight: 1.5 }}>
-                可用 {data.ok_count}/{data.sources.length} · 温度最大偏差{" "}
+                {tx("sourceCompareSummary", { ok: data.ok_count, total: data.sources.length })} {" "}
                 <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>
                   {data.temp_spread_c != null ? `${data.temp_spread_c.toFixed(1)} °C` : "—"}
                 </span>
-                {data.temp_spread_c == null && "（少于两家可用，不计算偏差）"}
+                {data.temp_spread_c == null && tx("sourceCompareSpreadNote")}
               </div>
               {data.sources.map((r) => <SourceCard key={r.id} r={r} />)}
               <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.55, marginTop: 4 }}>
@@ -150,7 +155,7 @@ export default function SourceCompare({ lat, lon }: { lat: number; lon: number }
                   color: "var(--text-dim)", fontSize: 10, padding: "3px 8px", cursor: "pointer",
                 }}
               >
-                重新查询（缓存 {Math.round(data.cache_ttl_s / 60)} 分钟）
+                {tx("sourceCompareRecheck", { n: Math.round(data.cache_ttl_s / 60) })}
               </button>
             </>
           )}

@@ -1,5 +1,7 @@
-import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { textOf, useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { NASDAQ_PANEL_TEXT } from "../../i18n/catalogs/nasdaqPanelUi";
+import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
+import { currentLanguage } from "../../i18n/store";
 import { useEffect, useMemo, useState } from 'react';
 import apiClient from '../../api/client';
 import { MacroTrendChart } from '../Macro/MacroCharts';
@@ -14,6 +16,7 @@ interface NasdaqData {
 
 export default function NasdaqPanel() {
   const tx = usePanelCatalog(NASDAQ_PANEL_TEXT, "nasdaqPanelUi");
+  const miscTx = usePanelCatalog(P6C_MISC, "p6cMisc");
   const [data, setData] = useState<NasdaqData | null>(null);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -24,7 +27,7 @@ export default function NasdaqPanel() {
     setLoading(true); setError(''); setData(null);
     apiClient.get<NasdaqData>('/economy/nasdaq', { signal: controller.signal })
       .then(r => { if (!controller.signal.aborted) setData(r.data); })
-      .catch(() => { if (!controller.signal.aborted) setError('收盘数据暂不可用，请重试'); })
+      .catch(() => { if (!controller.signal.aborted) setError(textOf(currentLanguage(), P6C_MISC.nasdaqLoadError, "p6cMisc", "nasdaqLoadError")); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [refresh]);
@@ -52,7 +55,7 @@ export default function NasdaqPanel() {
       <label>{tx("historyRange") + " "} <select value={months} onChange={e => setMonths(Number(e.target.value))}>
         <option value={1}>{tx("oneMonth")}</option><option value={3}>{tx("threeMonths")}</option><option value={12}>{tx("oneYear")}</option><option value={60}>{tx("fiveYears")}</option>
       </select></label>
-      <MacroTrendChart times={times} values={values} label={tx("nasdaqCompositeIndex")} unit="点" source="Nasdaq, Inc. / FRED · 日收盘；缺失不补值" />
+      <MacroTrendChart times={times} values={values} label={tx("nasdaqCompositeIndex")} unit={miscTx("nasdaqPoint")} source={miscTx("nasdaqSource")} />
     </>}
     <a href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener noreferrer">{tx("nasdaqFredSourceDataNote")}</a>
   </section>;

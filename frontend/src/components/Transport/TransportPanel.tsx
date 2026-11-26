@@ -30,11 +30,12 @@ import "../Production/production.css";
 import apiClient from "../../api/client";
 import type { ThematicData } from "../../store/thematicStore";
 import { useThematicStore, type ThematicDomain } from "../../store/thematicStore";
-import { useCatalog, type Trio } from "../../i18n/catalog";
+import { textOf, useCatalog, type Trio } from "../../i18n/catalog";
 import { useLanguage } from "../../i18n";
 import {
   TRANSPORT_PANEL_TEXT, TRANSPORT_METRIC_TEXT, CONTINENT_TEXT,
 } from "../../i18n/catalogs/transportPanelUi";
+import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
 
 const DOMAIN: ThematicDomain = "transport";
 
@@ -43,13 +44,13 @@ type Tx = (id: string, values?: Record<string, string | number>) => string;
 // 陆运指标：[id, 中文回退名]（与后端 macro.INDICATORS 一一对应）。
 // 界面显示按 id 走 TRANSPORT_METRIC_TEXT，查不到回退中文名。
 const METRICS: [string, string][] = [
-  ["road_length", "公路总里程"],
-  ["road_paved_pct", "铺装公路占比"],
-  ["road_freight", "公路货运周转量"],
-  ["road_density", "公路密度"],
-  ["rail_length", "铁路线路长度"],
-  ["rail_passengers", "铁路客运周转量"],
-  ["rail_freight", "铁路货运周转量"],
+  ["road_length", "transportMetricRoadLength"],
+  ["road_paved_pct", "transportMetricRoadPavedPct"],
+  ["road_freight", "transportMetricRoadFreight"],
+  ["road_density", "transportMetricRoadDensity"],
+  ["rail_length", "transportMetricRailLength"],
+  ["rail_passengers", "transportMetricRailPassengers"],
+  ["rail_freight", "transportMetricRailFreight"],
 ];
 
 const control: React.CSSProperties = {
@@ -61,10 +62,10 @@ type EuroMetric = { id: string; label: string; unit: string; dataset: string; st
 type EuroData = { source: string; note: string; metrics: EuroMetric[] };
 
 /** 指标 id → 当前语言名；查不到目录回退中文字符串。 */
-function metricLabel(language: "zh-CN" | "en" | "ja", id: string, zhFallback: string): string {
+function metricLabel(language: "zh-CN" | "en" | "ja", id: string, fallbackKey: string): string {
   const row = TRANSPORT_METRIC_TEXT[id] as Trio | undefined;
-  if (!row) return zhFallback;
-  return row[language] || row["zh-CN"];
+  if (row) return row[language] || row["zh-CN"];
+  return textOf(language, P6C_MISC[fallbackKey], "p6cMisc", fallbackKey);
 }
 
 /** 后端大洲英文 id → 当前语言名；未知大洲回退原 id。 */
@@ -129,6 +130,7 @@ export default function TransportPanel() {
 
 function TransportDashboard({view}: {view: Exclude<View, "transit">}) {
   const tx = useCatalog(TRANSPORT_PANEL_TEXT, "transportPanel");
+  const miscTx = useCatalog(P6C_MISC, "p6cMisc");
   const language = useLanguage();
   const [countries, setCountries] = useState<MacroCountry[]>(FALLBACK_COUNTRIES);
   const [continent, setContinent] = useState("");
@@ -243,7 +245,7 @@ function TransportDashboard({view}: {view: Exclude<View, "transit">}) {
     <div style={{marginTop:14,borderTop:"1px solid var(--border-2)",paddingTop:10}}><strong>{indicatorLabel} · {global ? tx("nationalDistribution") : tx("historicalTrend")}</strong>
       {loading && (global ? !(indicator in distributions) : !(indicator in series)) && <p role="status">{tx("loadingData")}</p>}
       {global && distribution && <><p style={{color:"var(--text-3)"}}>{tx("sameReportYear")} · {tx("economiesWithRecords", {ok: rows.filter(r => r.value != null).length, total: rows.length})}</p><CompactComparison key={`${country}-${continent}-${year}-${indicator}`} rows={rows} label={distribution.label} unit={distribution.unit} source={distribution.source} period={year} onSelectCountry={code => setCountry(code)} tx={tx} language={language}/></>}
-      {!global && data && data.values.some(v => v != null) && <><MacroTrendChart times={data.time} values={data.values} label={data.label} unit={data.unit} source={data.source}/><p style={{color:"var(--text-3)"}}>{data.note}</p><button style={control} onClick={() => exportMacro(`GGIP-陆运-${country}-${indicator}`, [[tx("csvHeaderPeriod"), tx("csvHeaderRawValue"), tx("csvHeaderUnit"), tx("csvHeaderSource"), tx("csvHeaderScope")], ...data.time.map((t,i) => [t,data.values[i],data.unit,data.source,data.note])])}>{tx("exportYearlyCsv")}</button></>}
+      {!global && data && data.values.some(v => v != null) && <><MacroTrendChart times={data.time} values={data.values} label={data.label} unit={data.unit} source={data.source}/><p style={{color:"var(--text-3)"}}>{data.note}</p><button style={control} onClick={() => exportMacro(miscTx("transportCsvFilename", { country, indicator }), [[tx("csvHeaderPeriod"), tx("csvHeaderRawValue"), tx("csvHeaderUnit"), tx("csvHeaderSource"), tx("csvHeaderScope")], ...data.time.map((t,i) => [t,data.values[i],data.unit,data.source,data.note])])}>{tx("exportYearlyCsv")}</button></>}
       {(global ? distribution === null : data === null) && <p role="alert">{tx("indicatorSourceUnavailable")}</p>}
       {!global && data && !data.values.some(v => v != null) && <p>{tx("noValidRecords")}</p>}
     </div>

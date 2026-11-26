@@ -4,7 +4,7 @@
  */
 import { GRATICULE_STEPS } from "./solarGraticule";
 import { useCatalog } from "../../i18n/catalog";
-import { SOLAR_CHROME_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { SOLAR_CHROME_TEXT, SOLAR_WS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 export interface SurfaceView {
   lon: number;
@@ -109,11 +109,12 @@ export function SurfaceEphemeris({
   observer: { lat: number; lon: number } | null;
 }) {
   const t = useCatalog(SOLAR_CHROME_TEXT, "solarSystemWorkspace");
+  const wt = useCatalog(SOLAR_WS_TEXT, "solarSystemWorkspace");
   const dist = helio ? Math.hypot(...helio.position_au) : null;
   return (
     <aside className="solar-surface-info" aria-label={t("ariaEphemeris", { body: bodyName })}>
       <strong>{t("currentUtc", { body: bodyName })}</strong>
-      <p>{t("heliocentric")} {dist != null ? `${dist.toFixed(3)} AU` : "—"}{helio ? ` · ${helio.center === "barycenter" ? "系统质心" : "天体中心"}` : ""}</p>
+      <p>{t("heliocentric")} {dist != null ? `${dist.toFixed(3)} AU` : "—"}{helio ? ` · ${helio.center === "barycenter" ? wt("barycenter") : wt("bodyCenter")}` : ""}</p>
       {helio && <p>X {helio.position_au[0].toFixed(4)} · Y {helio.position_au[1].toFixed(4)} · Z {helio.position_au[2].toFixed(4)} AU</p>}
       {helioError && <p role="alert">{helioError}</p>}
       {sky ? <>

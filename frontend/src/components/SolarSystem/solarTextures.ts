@@ -4,6 +4,12 @@
  * 比例约定：1 AU = SCALE(1e8) 场景单位 → 1 km = 1e8 / AU_KM 场景单位。
  */
 import apiClient from "../../api/client";
+import { textOf } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
 
 const AU_KM = 149_597_870.7;
 export const kmToUnits = (km: number) => (km * 100_000_000) / AU_KM;
@@ -39,9 +45,9 @@ export type ModelSource = "nasa3d" | "eyes" | "esa";
 export interface CraftModel { file: string; scale: number; size: number; source: ModelSource }
 const model = (file: string, source: ModelSource, size: number, scale = 1): CraftModel => ({ file, scale, size, source });
 export const MODEL_SOURCE_LABEL: Record<ModelSource, string> = {
-  nasa3d: "NASA 3D Resources（公有领域）",
+  get nasa3d() { return textOf(currentLanguage(), P6C_SOLAR_DATA.solarTexturesPublicDomain, "p6cSolarData", "solarTexturesPublicDomain"); },
   eyes: "NASA Eyes on the Solar System · Courtesy NASA/JPL-Caltech",
-  esa: "ESA SciFleet 官方模型 · Courtesy ESA",
+  get esa() { return textOf(currentLanguage(), P6C_SOLAR_DATA.solarTexturesEsa, "p6cSolarData", "solarTexturesEsa"); },
 };
 export const CRAFT_MODELS: Record<number, CraftModel> = {
   [-31]: model("voyager.glb", "nasa3d", 17), [-32]: model("voyager.glb", "nasa3d", 17),

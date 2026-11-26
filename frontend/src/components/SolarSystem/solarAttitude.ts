@@ -8,6 +8,9 @@
  * 没有登记的模型保持默认朝向。这是「任务姿态规则」的可视化，不是遥测姿态。
  */
 import { Cartesian3, Matrix3, Quaternion } from "cesium";
+import { textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
 
 /** earth/sun：日心系里朝向地球 / 太阳；nadir：朝向母星质心（星下点方向）；velocity：沿轨道速度方向。 */
 export type PointTarget = "earth" | "sun" | "nadir" | "velocity";
@@ -17,22 +20,34 @@ export interface AxisRule { axis: [number, number, number]; to: PointTarget }
 export interface AttitudeSpec { primary: AxisRule; secondary: AxisRule; note: string }
 
 const spec = (primary: AxisRule, secondary: AxisRule, note: string): AttitudeSpec => ({ primary, secondary, note });
+const attitudeNote = (key: string) => textOf(currentLanguage(), P6C_SOLAR_DATA[key], "p6cSolarData", key);
+const ATTITUDE_IDS = [-31, -32, -23, -24, -98, -96, -170, -211, -61, -255, -49, -28, -159];
 
-export const ATTITUDE: Record<number, AttitudeSpec> = {
-  [-31]: spec({ axis: [0, -1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "高增益天线对准地球"),
-  [-32]: spec({ axis: [0, -1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "高增益天线对准地球"),
-  [-23]: spec({ axis: [0, 0, -1], to: "earth" }, { axis: [0, 1, 0], to: "sun" }, "自旋稳定，天线盘对准地球"),
-  [-24]: spec({ axis: [0, 0, -1], to: "earth" }, { axis: [0, 1, 0], to: "sun" }, "自旋稳定，天线盘对准地球"),
-  [-98]: spec({ axis: [0, 1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "巡航段天线盘对准地球"),
-  [-96]: spec({ axis: [0, 0, -1], to: "sun" }, { axis: [1, 0, 0], to: "earth" }, "热防护罩始终朝向太阳"),
-  [-170]: spec({ axis: [0, -1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "遮阳板朝向太阳，望远镜背向太阳"),
-  [-211]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
-  [-61]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [-1, 0, 0], to: "earth" }, "太阳能板面对准太阳"),
-  [-255]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
-  [-49]: spec({ axis: [0, 0, 1], to: "sun" }, { axis: [0, 1, 0], to: "earth" }, "太阳能板面对准太阳"),
-  [-28]: spec({ axis: [1, 0, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
-  [-159]: spec({ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "太阳能板面对准太阳"),
-};
+export const ATTITUDE: Record<number, AttitudeSpec> = new Proxy({} as Record<number, AttitudeSpec>, {
+  get(_, prop: string) {
+    const id = Number(prop);
+    const map: Record<number, [AxisRule, AxisRule, string]> = {
+      [-31]: [{ axis: [0, -1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "solarAttitudeHga"],
+      [-32]: [{ axis: [0, -1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "solarAttitudeHga"],
+      [-23]: [{ axis: [0, 0, -1], to: "earth" }, { axis: [0, 1, 0], to: "sun" }, "solarAttitudeSpin"],
+      [-24]: [{ axis: [0, 0, -1], to: "earth" }, { axis: [0, 1, 0], to: "sun" }, "solarAttitudeSpin"],
+      [-98]: [{ axis: [0, 1, 0], to: "earth" }, { axis: [0, 0, 1], to: "sun" }, "solarAttitudeCruise"],
+      [-96]: [{ axis: [0, 0, -1], to: "sun" }, { axis: [1, 0, 0], to: "earth" }, "solarAttitudeHeatShield"],
+      [-170]: [{ axis: [0, -1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "solarAttitudeSunshield"],
+      [-211]: [{ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "solarAttitudeSolarArray"],
+      [-61]: [{ axis: [0, 1, 0], to: "sun" }, { axis: [-1, 0, 0], to: "earth" }, "solarAttitudeSolarArray"],
+      [-255]: [{ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "solarAttitudeSolarArray"],
+      [-49]: [{ axis: [0, 0, 1], to: "sun" }, { axis: [0, 1, 0], to: "earth" }, "solarAttitudeSolarArray"],
+      [-28]: [{ axis: [1, 0, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "solarAttitudeSolarArray"],
+      [-159]: [{ axis: [0, 1, 0], to: "sun" }, { axis: [0, 0, 1], to: "earth" }, "solarAttitudeSolarArray"],
+    };
+    const m = map[id];
+    return m ? spec(m[0], m[1], attitudeNote(m[2])) : undefined;
+  },
+  has(_, prop: string) { return ATTITUDE_IDS.includes(Number(prop)); },
+  ownKeys() { return ATTITUDE_IDS.map(String); },
+  getOwnPropertyDescriptor(_, prop) { return ATTITUDE_IDS.includes(Number(prop)) ? { configurable: true, enumerable: true } : undefined; },
+});
 
 /** glTF（Y 向上）→ Cesium 模型局部系（Z 向上）：x→x, y→z, z→−y。 */
 const fromGltf = (a: [number, number, number]) => new Cartesian3(a[0], -a[2], a[1]);
@@ -83,7 +98,11 @@ export function attitudeQuaternion(rule: AttitudeSpec, craft: Cartesian3, earth:
  * 主轴 −Y → 星下点、副轴 +Z → 速度；个别模型（空间站桁架垂直于飞行方向）的轴向单独登记。
  * 这是「标称姿态」的可视化：天文台的科学指向、太阳翼与高增益天线的万向节转动不在此建模。
  */
-const NADIR_VELOCITY = spec({ axis: [0, -1, 0], to: "nadir" }, { axis: [0, 0, 1], to: "velocity" }, "标称姿态：对地面朝星下点，沿轨道飞行");
+const NADIR_VELOCITY: AttitudeSpec = {
+  primary: { axis: [0, -1, 0], to: "nadir" },
+  secondary: { axis: [0, 0, 1], to: "velocity" },
+  get note() { return attitudeNote("solarAttitudeNadir"); },
+};
 const SAT_ATTITUDE_BY_MODEL: Record<string, AttitudeSpec> = {
   // 空间站：桁架（模型 X 轴，约 109 m）垂直于轨道面，舱段轴（Z）沿飞行方向，−Y 朝地
   "iss.glb": NADIR_VELOCITY,

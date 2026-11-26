@@ -11,10 +11,20 @@ import {
 } from "../../store/broadcastStore";
 import apiClient from "../../api/client";
 import { resolveUnlessCancelled } from "../../utils/asyncCancellation";
+import { useCatalog, textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_BROADCAST } from "../../i18n/catalogs/p6cBroadcast";
+import { BROADCAST_UI } from "../../i18n/catalogs/broadcastPanel";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
+import { EVACUATION_PANEL_TEXT } from "../../i18n/catalogs/evacuationPanelUi";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export default function MediaPlayer() {
+  const t = useCatalog(P6C_BROADCAST, "p6cBroadcast");
+  const broadcastText = useCatalog(BROADCAST_UI, "broadcastPanel");
+  const layout = useCatalog(P6A_LAYOUT, "p6aLayout");
+  const simText = useCatalog(EVACUATION_PANEL_TEXT, "evacuationPanelUi");
   const now = useBroadcastStore((s) => s.now);
   const stop = useBroadcastStore((s) => s.stop);
   const volume = useBroadcastStore((s) => s.volume);
@@ -64,7 +74,7 @@ export default function MediaPlayer() {
           if (r.data?.url) url = r.data.url;
         } catch { /* 用原地址兜底 */ }
       }
-      if (cancelled || !url) { if (!url) { setStatus("error"); setErrMsg("无可用流地址"); } return; }
+      if (cancelled || !url) { if (!url) { setStatus("error"); setErrMsg(textOf(currentLanguage(), P6C_BROADCAST.noStreamUrl, "p6cBroadcast", "noStreamUrl")); } return; }
 
       // HLS(.m3u8) 无论电台/电视都走 hls.js（部分电台如 BBC 也是 HLS 音频流）
       const isHls = /\.m3u8(\?|$)/i.test(url);
@@ -81,15 +91,20 @@ export default function MediaPlayer() {
             hls.attachMedia(el);   // 可挂载到 <audio> 或 <video>
             hls.on(HlsMod.Events.MANIFEST_PARSED, () => { if (!cancelled) el.play().catch(() => {}); });
             hls.on(HlsMod.Events.ERROR, (_e, data) => {
-              if (data.fatal) { setStatus("error"); setErrMsg(now.kind === "tv" ? "视频流无法加载（可能受地域/防盗链限制）" : "音频流无法加载"); }
+              if (data.fatal) {
+                setStatus("error");
+                setErrMsg(now.kind === "tv"
+                  ? textOf(currentLanguage(), P6C_BROADCAST.videoLoadFailed, "p6cBroadcast", "videoLoadFailed")
+                  : textOf(currentLanguage(), P6C_BROADCAST.audioLoadFailed, "p6cBroadcast", "audioLoadFailed"));
+              }
             });
           } else if (el.canPlayType("application/vnd.apple.mpegurl")) {
             el.src = url; el.play().catch(() => {});
           } else {
-            setStatus("error"); setErrMsg("浏览器不支持 HLS 播放");
+            setStatus("error"); setErrMsg(textOf(currentLanguage(), P6C_BROADCAST.hlsUnsupported, "p6cBroadcast", "hlsUnsupported"));
           }
         } catch {
-          setStatus("error"); setErrMsg("播放器初始化失败");
+          setStatus("error"); setErrMsg(textOf(currentLanguage(), P6C_BROADCAST.playerInitFailed, "p6cBroadcast", "playerInitFailed"));
         }
       } else {
         el.src = url;
@@ -248,14 +263,14 @@ export default function MediaPlayer() {
         <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: "var(--text-1)", fontWeight: 600,
           whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{now.name}</span>
         {/* 图钉：锁定位置与大小 */}
-        <button onMouseDown={stopBubble} onClick={togglePin} title={pinned ? "已锁定（点击解锁）" : "锁定位置与大小"}
+        <button onMouseDown={stopBubble} onClick={togglePin} title={pinned ? t("pinLockedTitle") : t("pinUnlockTitle")}
           style={{ ...iconBtn, color: pinned ? "var(--live, #44ff88)" : "var(--text-2)",
             borderColor: pinned ? "var(--live, #44ff88)" : "var(--border-2, var(--border))" }}>
           {pinned
             ? <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M9.5 1.5 L14.5 6.5 L11.5 7 L9 12 L4 7 L9 4.5 Z M6 10 L1.5 14.5" stroke="currentColor" strokeWidth="1" /></svg>
             : <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M10 2 L14 6 L11 6.5 L8.5 11 L5 7.5 L9.5 5 Z M6 10 L2 14" /></svg>}
         </button>
-        <button onMouseDown={stopBubble} onClick={stop} title="停止" style={iconBtn}>
+        <button onMouseDown={stopBubble} onClick={stop} title={t("stopTitle")} style={iconBtn}>
           <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 3 L13 13 M13 3 L3 13" /></svg>
         </button>
       </div>
@@ -292,7 +307,7 @@ export default function MediaPlayer() {
               </div>
               <div style={{ fontSize: font, lineHeight: 1.35, color: status === "error" ? "var(--red, #ff5a5a)" : "var(--text-3)",
                 whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {status === "error" ? errMsg : status === "loading" ? "缓冲中…" : `电台${now.meta ? " · " + now.meta : ""}`}
+                {status === "error" ? errMsg : status === "loading" ? t("buffering") : t("radioLabel", { meta: now.meta ? ` · ${now.meta}` : "" })}
               </div>
             </div>
           );
@@ -302,7 +317,7 @@ export default function MediaPlayer() {
           <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: 10, color: status === "error" ? "#ffb4b4" : "#ffffff",
             background: "rgba(0,0,0,0.35)", textAlign: "center", padding: 10 }}>
-            {status === "error" ? errMsg : "缓冲中…"}
+            {status === "error" ? errMsg : t("buffering")}
           </div>
         )}
       </div>
@@ -310,20 +325,20 @@ export default function MediaPlayer() {
       {/* 控制条：左=播放/收藏，中=时间线(右端为直播)，右=音量/主页 */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", flexShrink: 0,
         borderTop: "1px solid var(--border-2, var(--border))" }}>
-        <button onClick={togglePlay} title={status === "playing" ? "暂停" : "播放"} style={iconBtn}>
+        <button onClick={togglePlay} title={status === "playing" ? simText("pause") : simText("play")} style={iconBtn}>
           {status === "playing"
             ? <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="2" width="4" height="12" /><rect x="9" y="2" width="4" height="12" /></svg>
             : <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2 L13 8 L4 14 Z" /></svg>}
         </button>
         {/* 收藏 */}
-        <button onClick={() => toggleFavorite(now)} title={fav ? "取消收藏" : "加入收藏"} style={{ ...iconBtn, color: fav ? "var(--amber)" : "var(--text-2)", borderColor: fav ? "var(--amber)" : "var(--border-2, var(--border))" }}>
+        <button onClick={() => toggleFavorite(now)} title={fav ? broadcastText("favOn") : broadcastText("favOff")} style={{ ...iconBtn, color: fav ? "var(--amber)" : "var(--text-2)", borderColor: fav ? "var(--amber)" : "var(--border-2, var(--border))" }}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.2">
             <path d="M8 1.7 L10 6 L14.5 6.3 L11 9.3 L12.2 13.8 L8 11.2 L3.8 13.8 L5 9.3 L1.5 6.3 L6 6 Z" />
           </svg>
         </button>
 
         {/* 播放时间线（右端=实时；有 DVR 窗口时可拖动定位） */}
-        <div onMouseDown={onTimelineDown} title={tl.seekable ? "拖动定位（右端为直播）" : "直播中"}
+        <div onMouseDown={onTimelineDown} title={tl.seekable ? t("seekTitle") : t("liveTitle")}
           style={{ flex: 1, position: "relative", height: 16, display: "flex", alignItems: "center", cursor: tl.seekable ? "pointer" : "default" }}>
           <div style={{ position: "absolute", left: 0, right: 0, height: 4, borderRadius: 2, background: "var(--control-track)" }} />
           <div style={{ position: "absolute", left: 0, width: `${frac * 100}%`, height: 4, borderRadius: 2, background: "var(--live, #44ff88)" }} />
@@ -340,7 +355,7 @@ export default function MediaPlayer() {
           </span>
         )}
         {/* 直播徽标：亮=已在直播边缘；暗=落后，点击回到直播 */}
-        <button onClick={goLive} title={atLive ? "直播中" : "回到直播"} disabled={atLive}
+        <button onClick={goLive} title={atLive ? t("liveTitle") : t("backToLive")} disabled={atLive}
           style={{ display: "flex", alignItems: "center", gap: 3, flexShrink: 0, background: "transparent", border: "none",
             cursor: atLive ? "default" : "pointer", padding: "0 2px", color: atLive ? "var(--critical)" : "var(--text-3)" }}>
           <span style={{ width: 6, height: 6, borderRadius: "50%", background: atLive ? "var(--critical)" : "var(--text-3)" }} />
@@ -348,7 +363,7 @@ export default function MediaPlayer() {
         </button>
 
         {/* 音量（移到右侧） */}
-        <button onClick={toggleMute} title={muted ? "取消静音" : "静音"} style={{ ...iconBtn, width: 22, height: 22 }}>
+        <button onClick={toggleMute} title={muted ? t("unmuteTitle") : t("muteTitle")} style={{ ...iconBtn, width: 22, height: 22 }}>
           {muted
             ? <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M2 6 H4 L7 3 V13 L4 10 H2 Z" fill="currentColor" stroke="none" /><path d="M10 6 L14 10 M14 6 L10 10" /></svg>
             : <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M2 6 H4 L7 3 V13 L4 10 H2 Z" fill="currentColor" stroke="none" /><path d="M10 5 Q12.5 8 10 11 M12 3.5 Q15.5 8 12 12.5" /></svg>}
@@ -357,7 +372,7 @@ export default function MediaPlayer() {
           onChange={(e) => setVolume(Number(e.target.value))}
           style={{ width: 66, flexShrink: 0, accentColor: "var(--live, #44ff88)", height: 3 }} />
         {now.homepage && (
-          <a href={now.homepage} target="_blank" rel="noreferrer" title="节目主页" style={{ color: "var(--text-3)", display: "flex", flexShrink: 0 }}>
+          <a href={now.homepage} target="_blank" rel="noreferrer" title={t("homepageTitle")} style={{ color: "var(--text-3)", display: "flex", flexShrink: 0 }}>
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M6 3 H3 V13 H13 V10 M9 3 H13 V7 M13 3 L7 9" /></svg>
           </a>
         )}
@@ -365,7 +380,7 @@ export default function MediaPlayer() {
 
       {/* 右下角缩放手柄（锁定时隐藏） */}
       {!pinned && (
-        <div onMouseDown={startResize} title="拖动改变大小" style={{
+        <div onMouseDown={startResize} title={layout("commonResize")} style={{
           position: "absolute", right: 0, bottom: 0, width: 16, height: 16, cursor: "nwse-resize", zIndex: 2,
         }}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--text-3)" strokeWidth="1.1">

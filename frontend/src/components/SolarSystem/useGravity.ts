@@ -5,6 +5,12 @@ import type { Viewer } from "cesium";
 import apiClient from "../../api/client";
 import { decodeGravity, renderGravityCanvas, type GravityGrid, type GravityKind } from "./solarGravity";
 import { installDustLayer, type DustLayerControl } from "./solarMarsDustLayer";
+import { textOf } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
 
 export interface GravityState { enabled: boolean; kind: GravityKind; opacity: number }
 export const DEFAULT_GRAVITY: GravityState = { enabled: false, kind: "freeair", opacity: 0.7 };
@@ -25,7 +31,7 @@ export function useGravity(opt: { active: boolean; body: "moon" | "mars" | null;
     setStatus("loading"); setError(null);
     apiClient.get(`/space/solar-system/gravity/${opt.body}`, { params: { kind: opt.state.kind }, timeout: 120000 })
       .then((r) => { if (!alive) return; const g = decodeGravity(r.data); cache.current.set(key, g); setGrid(g); setStatus("ready"); })
-      .catch((e) => { if (!alive) return; setStatus("error"); setError(e?.response?.data?.error ?? "重力场暂不可用"); });
+      .catch((e) => { if (!alive) return; setStatus("error"); setError(e?.response?.data?.error ?? textOf(currentLanguage(), P6C_SOLAR_DATA.useGravityError, "p6cSolarData", "useGravityError")); });
     return () => { alive = false; };
   }, [opt.active, opt.body, opt.state.kind]);
 

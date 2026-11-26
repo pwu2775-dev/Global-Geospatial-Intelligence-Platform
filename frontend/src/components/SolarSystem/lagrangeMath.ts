@@ -17,16 +17,29 @@ export interface LagrangeSystem {
   trojans: string;
 }
 
+import { textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
+const tr = (key: string, fallback: string) => textOf(currentLanguage(), P6C_SOLAR_DATA[key], "p6cSolarData", key, fallback);
+
+const makeSystem = (s: { key: string; labelKey: string; primaryId: number; secondaryId: number; gm1: number; gm2: number; trojansKey?: string; trojans?: string }): LagrangeSystem => {
+  const o: any = { key: s.key, primaryId: s.primaryId, secondaryId: s.secondaryId, gm1: s.gm1, gm2: s.gm2 };
+  Object.defineProperty(o, "label", { get: () => tr(s.labelKey, s.labelKey), enumerable: true });
+  Object.defineProperty(o, "trojans", { get: () => s.trojansKey ? tr(s.trojansKey, s.trojansKey) : (s.trojans ?? ""), enumerable: true });
+  return o as LagrangeSystem;
+};
+
 export const SYSTEMS: LagrangeSystem[] = [
-  { key: "sun-mercury", label: "日–水", primaryId: 10, secondaryId: 199, gm1: GM.sun, gm2: GM.mercury, trojans: "未发现" },
-  { key: "sun-venus", label: "日–金", primaryId: 10, secondaryId: 299, gm1: GM.sun, gm2: GM.venus, trojans: "1（2013 ND15）" },
-  { key: "sun-earth", label: "日–地", primaryId: 10, secondaryId: 399, gm1: GM.sun, gm2: GM.earthMoon, trojans: "2（2010 TK7、2020 XL5）" },
-  { key: "sun-mars", label: "日–火", primaryId: 10, secondaryId: 499, gm1: GM.sun, gm2: GM.mars, trojans: "约 17（以 L5 为主）" },
-  { key: "sun-jupiter", label: "日–木", primaryId: 10, secondaryId: 599, gm1: GM.sun, gm2: GM.jupiter, trojans: "约 1.5 万（露西号探访中）" },
-  { key: "sun-saturn", label: "日–土", primaryId: 10, secondaryId: 699, gm1: GM.sun, gm2: GM.saturn, trojans: "1（2019 UO14，暂时性）" },
-  { key: "sun-uranus", label: "日–天王", primaryId: 10, secondaryId: 799, gm1: GM.sun, gm2: GM.uranus, trojans: "2（2011 QF99、2014 YX49）" },
-  { key: "sun-neptune", label: "日–海王", primaryId: 10, secondaryId: 899, gm1: GM.sun, gm2: GM.neptune, trojans: "约 30" },
-  { key: "earth-moon", label: "地–月", primaryId: 399, secondaryId: 301, gm1: GM.earth, gm2: GM.moon, trojans: "无（L4/L5 仅有尘埃云的争议观测）" },
+  makeSystem({ key: "sun-mercury", labelKey: "lagrangeSunMercury", primaryId: 10, secondaryId: 199, gm1: GM.sun, gm2: GM.mercury, trojansKey: "lagrangeNoneFound" }),
+  makeSystem({ key: "sun-venus", labelKey: "lagrangeSunVenus", primaryId: 10, secondaryId: 299, gm1: GM.sun, gm2: GM.venus, trojansKey: "lagrangeSunVenusTrojans" }),
+  makeSystem({ key: "sun-earth", labelKey: "lagrangeSunEarth", primaryId: 10, secondaryId: 399, gm1: GM.sun, gm2: GM.earthMoon, trojansKey: "lagrangeSunEarthTrojans" }),
+  makeSystem({ key: "sun-mars", labelKey: "lagrangeSunMars", primaryId: 10, secondaryId: 499, gm1: GM.sun, gm2: GM.mars, trojansKey: "lagrangeSunMarsTrojans" }),
+  makeSystem({ key: "sun-jupiter", labelKey: "lagrangeSunJupiter", primaryId: 10, secondaryId: 599, gm1: GM.sun, gm2: GM.jupiter, trojansKey: "lagrangeSunJupiterTrojans" }),
+  makeSystem({ key: "sun-saturn", labelKey: "lagrangeSunSaturn", primaryId: 10, secondaryId: 699, gm1: GM.sun, gm2: GM.saturn, trojansKey: "lagrangeSunSaturnTrojans" }),
+  makeSystem({ key: "sun-uranus", labelKey: "lagrangeSunUranus", primaryId: 10, secondaryId: 799, gm1: GM.sun, gm2: GM.uranus, trojansKey: "lagrangeSunUranusTrojans" }),
+  makeSystem({ key: "sun-neptune", labelKey: "lagrangeSunNeptune", primaryId: 10, secondaryId: 899, gm1: GM.sun, gm2: GM.neptune, trojansKey: "lagrangeSunNeptuneTrojans" }),
+  makeSystem({ key: "earth-moon", labelKey: "lagrangeEarthMoon", primaryId: 399, secondaryId: 301, gm1: GM.earth, gm2: GM.moon, trojansKey: "lagrangeEarthMoonTrojans" }),
 ];
 
 export const massRatio = (gm1: number, gm2: number) => gm2 / (gm1 + gm2);

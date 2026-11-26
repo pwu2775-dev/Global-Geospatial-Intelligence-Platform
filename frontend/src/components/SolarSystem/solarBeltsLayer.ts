@@ -17,6 +17,12 @@ import { raDecToUnit } from "./solarSky";
 import { elementOrbitAu, elementPositionAu, type OrbitElements } from "./solarKepler";
 import { HALLEY_EVENTS, tailVector } from "./halleyMath";
 import { ui } from "../../utils/fonts";
+import { textOf, fill } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
 
 export interface BeltsData { asteroids: Float32Array; tnos: Float32Array }
 export interface BeltsVisibility { asteroids: boolean; kuiper: boolean; oort: boolean; halley: boolean }
@@ -68,18 +74,18 @@ export function installBeltsLayer(viewer: Viewer, opt: { scale: number; jd: () =
         distanceDisplayCondition: new DistanceDisplayCondition(0, au * S * 60) },
     }) });
   };
-  ring(30, "#38bdf8", "柯伊伯带内缘 30 AU（海王星）", "kuiper");
-  ring(50, "#38bdf8", "柯伊伯带外缘 50 AU", "kuiper");
-  ring(121.6, "#fbbf24", "日球层顶 ≈ 120 AU（旅行者 1 号 2012 年穿越）", "kuiper", true);
-  ring(OORT.innerMin, "#93c5fd", "内奥尔特云（希尔斯云）内缘 ≈ 2,000 AU", "oort");
-  ring(OORT.innerMax, "#a5b4fc", "内 / 外奥尔特云分界 ≈ 20,000 AU", "oort");
-  ring(OORT.outerMax, "#c4b5fd", "外奥尔特云外缘 ≈ 100,000 AU（1.6 光年）", "oort");
-  ring(OORT.sunHill, "#f472b6", "太阳在银河潮汐下的希尔球 ≈ 1 pc（20 万 AU）", "oort", true);
+  ring(30, "#38bdf8", "", "kuiper");
+  ring(50, "#38bdf8", textOf(currentLanguage(), P6C_SOLAR_DATA.beltsKuiperOuter, "p6cSolarData", "beltsKuiperOuter"), "kuiper");
+  ring(121.6, "#fbbf24", textOf(currentLanguage(), P6C_SOLAR_DATA.beltsHeliopause, "p6cSolarData", "beltsHeliopause"), "kuiper", true);
+  ring(OORT.innerMin, "#93c5fd", textOf(currentLanguage(), P6C_SOLAR_DATA.beltsOortInner, "p6cSolarData", "beltsOortInner"), "oort");
+  ring(OORT.innerMax, "#a5b4fc", textOf(currentLanguage(), P6C_SOLAR_DATA.beltsOortDivide, "p6cSolarData", "beltsOortDivide"), "oort");
+  ring(OORT.outerMax, "#c4b5fd", textOf(currentLanguage(), P6C_SOLAR_DATA.beltsOortOuter, "p6cSolarData", "beltsOortOuter"), "oort");
+  ring(OORT.sunHill, "#f472b6", textOf(currentLanguage(), P6C_SOLAR_DATA.beltsSunHill, "p6cSolarData", "beltsSunHill"), "oort", true);
   const px = raDecToUnit(217.4289, -62.6795);
   entities.push({ group: "oort", e: viewer.entities.add({
     position: new Cartesian3(px[0] * OORT.proxima * S, px[1] * OORT.proxima * S, px[2] * OORT.proxima * S),
     point: { pixelSize: 6, color: Color.fromCssColorString("#fca5a5") },
-    label: { text: "比邻星 4.25 光年（26.9 万 AU）", font: ui("11px"), fillColor: Color.fromCssColorString("#fca5a5"), outlineColor: Color.BLACK,
+    label: { text: textOf(currentLanguage(), P6C_SOLAR_DATA.beltsProxima, "p6cSolarData", "beltsProxima"), font: ui("11px"), fillColor: Color.fromCssColorString("#fca5a5"), outlineColor: Color.BLACK,
       outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, -8) },
   }) });
 
@@ -109,15 +115,15 @@ export function installBeltsLayer(viewer: Viewer, opt: { scale: number; jd: () =
     if (!p) { hTail.show = false; return; }
     const pos = new Cartesian3(p[0] * S, p[1] * S, p[2] * S);
     hDot.position = pos; hText.position = pos;
-    const text = `哈雷彗星 · ${Math.hypot(...p).toFixed(2)} AU`;
+    const text = fill(textOf(currentLanguage(), P6C_SOLAR_DATA.beltsHalleyLabel, "p6cSolarData", "beltsHalleyLabel"), { dist: Math.hypot(...p).toFixed(2) });
     if (hText.text !== text) hText.text = text;
     const t = tailVector(p);
     hTail.show = !!t;
     if (t) hTail.positions = [pos, new Cartesian3((p[0] + t[0]) * S, (p[1] + t[1]) * S, (p[2] + t[2]) * S)];
   };
-  const hPeri = viewer.entities.add({ label: { text: `近日点 0.57 AU（${fmtD(HALLEY_EVENTS.lastPerihelion)} · 下次 ${fmtD(HALLEY_EVENTS.nextPerihelion)}）`, font: ui("11px"),
+  const hPeri = viewer.entities.add({ label: { text: fill(textOf(currentLanguage(), P6C_SOLAR_DATA.beltsHalleyPerihelion, "p6cSolarData", "beltsHalleyPerihelion"), { last: fmtD(HALLEY_EVENTS.lastPerihelion), next: fmtD(HALLEY_EVENTS.nextPerihelion) }), font: ui("11px"),
     fillColor: hc, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, 10), distanceDisplayCondition: new DistanceDisplayCondition(0, 2500 * S) }, point: { pixelSize: 4, color: hc } });
-  const hAph = viewer.entities.add({ label: { text: `远日点 35 AU（${fmtD(HALLEY_EVENTS.aphelion)} 已过，正在返回）`, font: ui("11px"),
+  const hAph = viewer.entities.add({ label: { text: fill(textOf(currentLanguage(), P6C_SOLAR_DATA.beltsHalleyAphelion, "p6cSolarData", "beltsHalleyAphelion"), { date: fmtD(HALLEY_EVENTS.aphelion) }), font: ui("11px"),
     fillColor: hc, outlineColor: Color.BLACK, outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, 10), distanceDisplayCondition: new DistanceDisplayCondition(0, 2500 * S) }, point: { pixelSize: 4, color: hc } });
   hEntities.push(hOrbit, hPeri, hAph);
   const setHalley = (el: OrbitElements | null) => {

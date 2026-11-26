@@ -8,7 +8,7 @@
 import { bodyPole } from "./solarRotation";
 import type { Language } from "../../i18n/types";
 import { textOf } from "../../i18n/catalog";
-import { SOLAR_AXIS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { SOLAR_AXIS_TEXT, SOLAR_BODY_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 export type AxisBody = "moon" | "mars";
 export interface AxisInfo {
@@ -21,9 +21,9 @@ export interface AxisInfo {
 
 const BODY_ID: Record<AxisBody, number> = { moon: 301, mars: 499 };
 const OBLIQUITY_J2000 = 23.4392911; // 黄赤交角，度
-const PUBLISHED: Record<AxisBody, { name: string; toOrbitDeg: number; orbitRef: string }> = {
-  mars: { name: "火星", toOrbitDeg: 25.19, orbitRef: "相对公转轨道面" },
-  moon: { name: "月球", toOrbitDeg: 6.68, orbitRef: "相对月球轨道面" },
+const PUBLISHED: Record<AxisBody, { toOrbitDeg: number; refKey: string }> = {
+  mars: { toOrbitDeg: 25.19, refKey: "refOrbit" },
+  moon: { toOrbitDeg: 6.68, refKey: "refMoonOrbit" },
 };
 
 /** 北极与黄道北极（ICRF 中为 (0, −sin ε, cos ε)）的夹角，度。 */
@@ -38,13 +38,12 @@ export function axisInfo(body: AxisBody, language: Language = "zh-CN"): AxisInfo
   const pole = bodyPole(BODY_ID[body]);
   const toEclipticDeg = body === "moon" ? MOON_TO_ECLIPTIC_DEG : pole ? angleToEclipticDeg(pole) : NaN;
   const pub = PUBLISHED[body];
-  const nameKey = body === "mars" ? "axisBodyMars" : "axisBodyMoon";
-  const refKey = body === "mars" ? "refOrbit" : "refMoonOrbit";
+  const bodyKey = String(BODY_ID[body]);
   return {
     body,
-    name: textOf(language, SOLAR_AXIS_TEXT[nameKey], "solarSystemWorkspace", nameKey, pub.name),
+    name: textOf(language, SOLAR_BODY_TEXT[bodyKey], "solarSystemWorkspace", bodyKey),
     toOrbitDeg: pub.toOrbitDeg,
-    orbitRef: textOf(language, SOLAR_AXIS_TEXT[refKey], "solarSystemWorkspace", refKey, pub.orbitRef),
+    orbitRef: textOf(language, SOLAR_AXIS_TEXT[pub.refKey], "solarSystemWorkspace", pub.refKey),
     toEclipticDeg,
   };
 }
@@ -57,5 +56,5 @@ export function axisNorthLabel(a: AxisInfo, language: Language = "zh-CN"): strin
     .replace("{{ecl}}", a.toEclipticDeg.toFixed(2));
 }
 export function axisSouthLabel(language: Language = "zh-CN"): string {
-  return textOf(language, SOLAR_AXIS_TEXT.southLabel, "solarSystemWorkspace", "southLabel", "南极");
+  return textOf(language, SOLAR_AXIS_TEXT.southLabel, "solarSystemWorkspace", "southLabel");
 }

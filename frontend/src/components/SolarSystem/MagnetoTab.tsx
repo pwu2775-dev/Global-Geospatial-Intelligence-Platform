@@ -5,6 +5,8 @@
 
 import { useMemo } from "react";
 import { GEO_RE, geoExposures, type MagnetoState } from "../../utils/magnetosphere";
+import { useCatalog } from "../../i18n/catalog";
+import { P6C_SOLAR_UI } from "../../i18n/catalogs/p6cSolarUi";
 
 const fmt = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
 const utc = (ms: number) => new Date(ms).toISOString().slice(5, 16).replace("T", " ");
@@ -12,6 +14,7 @@ const utc = (ms: number) => new Date(ms).toISOString().slice(5, 16).replace("T",
 export default function MagnetoTab({ series, now, epochMs, seek }: {
   series: MagnetoState[]; now: MagnetoState | null; epochMs: number; seek: (ms: number) => void;
 }) {
+  const t = useCatalog(P6C_SOLAR_UI, "p6cSolarUi");
   const span = useMemo(() => series.filter((s) => Math.abs(s.time - epochMs) <= 5 * 86_400_000), [series, Math.floor(epochMs / 3_600_000)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const exposures = useMemo(() => geoExposures(series), [series]);
   const W = 340, H = 150, L = 28, R = 8, T = 8, B = 18, pw = W - L - R, ph = H - T - B;
@@ -32,13 +35,13 @@ export default function MagnetoTab({ series, now, epochMs, seek }: {
   return (
     <div>
       <dl className="solar-dust-readout">
-        <div><dt>磁层顶日下点</dt><dd>{fmt(now?.r0)} Re<small>{now?.geoExposed ? "已压入 GEO 以内" : now?.r0 != null ? `GEO 在 ${GEO_RE} Re` : "缺测"}</small></dd></div>
-        <div><dt>弓激波</dt><dd>{fmt(now?.bowShock)} Re</dd></div>
-        <div><dt>等离子体层顶 Lpp</dt><dd>{fmt(now?.lpp)}<small>前 24 小时最大 Kp {fmt(now?.kpMax24)}</small></dd></div>
-        <div><dt>太阳风</dt><dd>{fmt(now?.v, 0)} km/s<small>n {fmt(now?.n)} cm⁻³ · Bz {fmt(now?.bz)} nT · 动压 {fmt(now?.dp, 2)} nPa</small></dd></div>
+        <div><dt>{t("magnetopauseSubsolar")}</dt><dd>{fmt(now?.r0)} Re<small>{now?.geoExposed ? t("insideGeo") : now?.r0 != null ? t("geoAt", { v: GEO_RE }) : t("missing")}</small></dd></div>
+        <div><dt>{t("bowShock")}</dt><dd>{fmt(now?.bowShock)} Re</dd></div>
+        <div><dt>{t("plasmapause")}</dt><dd>{fmt(now?.lpp)}<small>{t("kpMax24", { v: fmt(now?.kpMax24) })}</small></dd></div>
+        <div><dt>{t("solarWind")}</dt><dd>{fmt(now?.v, 0)} km/s<small>n {fmt(now?.n)} cm⁻³ · Bz {fmt(now?.bz)} nT · {t("dynamicPressure", { v: fmt(now?.dp, 2) })}</small></dd></div>
       </dl>
       {span.length > 1 && (
-        <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="磁层顶与等离子体层顶随时间" style={{ marginTop: 8 }}>
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={t("magnetoChartAria")} style={{ marginTop: 8 }}>
           <rect x={L} y={T} width={pw} height={ph} fill="none" stroke="var(--solar-hair, #333)" />
           <line x1={L} x2={L + pw} y1={Y(GEO_RE)} y2={Y(GEO_RE)} stroke="#cbd5e1" strokeDasharray="3 3" strokeWidth={0.8} />
           <text x={L + pw - 2} y={Y(GEO_RE) - 2} fontSize={7.5} fill="#cbd5e1" textAnchor="end">GEO 6.6 Re</text>
@@ -50,21 +53,21 @@ export default function MagnetoTab({ series, now, epochMs, seek }: {
           <text x={L + pw} y={H - 4} fontSize={7.5} fill="var(--text-3)" textAnchor="end">{utc(t1)}</text>
         </svg>
       )}
-      <div className="solar-dyn-key"><i style={{ background: "#67e8f9" }} />磁层顶 r0（Re） <i style={{ background: "#f8fafc" }} />等离子体层顶 Lpp <i style={{ background: "#fbbf24" }} />当前时刻</div>
-      <h4 className="solar-dyn-h">磁层顶压入 GEO 的时段（本窗口）</h4>
-      {exposures.length === 0 && <p className="solar-dust-hint">本窗口没有出现（或太阳风缺测）。</p>}
+      <div className="solar-dyn-key"><i style={{ background: "#67e8f9" }} />{t("legendMagnetopause")} <i style={{ background: "#f8fafc" }} />{t("plasmapause")} <i style={{ background: "#fbbf24" }} />{t("currentTime")}</div>
+      <h4 className="solar-dyn-h">{t("exposureHeading")}</h4>
+      {exposures.length === 0 && <p className="solar-dust-hint">{t("noExposure")}</p>}
       {exposures.map((e) => (
         <div key={e.start} className="solar-dyn-mission">
           <button className="solar-dyn-link" onClick={() => seek(e.start)}>{utc(e.start)}</button>
-          <span>至 {utc(e.end + 3_600_000)} · 最小 {e.minR0.toFixed(1)} Re</span>
+          <span>{t("exposureRow", { end: utc(e.end + 3_600_000), v: e.minR0.toFixed(1) })}</span>
           <span />
         </div>
       ))}
       <p className="solar-dust-hint">
-        磁层顶按 Shue et al. 1998（太阳风动压与 Bz 驱动），弓激波按 Farris &amp; Russell 1994 日下点比例（马赫数取典型 8）、圆锥曲线外形；
-        等离子体层顶按 Carpenter &amp; Anderson 1992（Lpp = 5.6 − 0.46·前 24 小时最大 Kp），外辐射带内缘大致在这里；辐射带为偶极场线示意，
-        内带 L≈1.2–2.5、外带 L≈3–7，不是粒子通量模型。磁层顶压入 GEO 时，地球静止轨道卫星会直接暴露在太阳风中。
-        太阳风取 OMNI2（已校时到地球弓激波前）与 SWPC 实时值，缺测的小时不插值。拉近地球即可看到三维磁层。
+        {t("modelHint1")}
+        {t("modelHint2")}
+        {t("modelHint3")}
+        {t("modelHint4")}
       </p>
     </div>
   );

@@ -1,6 +1,9 @@
 /** 选中的转移轨道：一条折线 + 出发/到达端点标注（ICRF，AU → 场景单位）。 */
 import { Cartesian2, Cartesian3, Color, LabelStyle, Material, PolylineCollection, type Entity, type Viewer } from "cesium";
 import { ui } from "../../utils/fonts";
+import { textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
 
 export interface TransferControl { set: (t: { points_au: number[][]; label: string } | null) => void; destroy: () => void }
 
@@ -19,7 +22,7 @@ export function installTransferLayer(viewer: Viewer, scale: number): TransferCon
           label: { text, font: ui("11px"), fillColor: Color.fromCssColorString("#5dff9a"), outlineColor: Color.BLACK, outlineWidth: 2,
             style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(10, -10) },
         });
-        ends = [mk(pts[0], `出发 · ${t.label}`), mk(pts[pts.length - 1], "到达")];
+        ends = [mk(pts[0], fill(textOf(currentLanguage(), P6C_SOLAR_DATA.solarTransferDepart, "p6cSolarData", "solarTransferDepart"), { label: t.label })), mk(pts[pts.length - 1], textOf(currentLanguage(), P6C_SOLAR_DATA.solarTransferArrive, "p6cSolarData", "solarTransferArrive"))];
       }
       viewer.scene.requestRender();
     },

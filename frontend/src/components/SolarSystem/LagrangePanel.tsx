@@ -9,6 +9,10 @@ import {
   ROUTH_MU, SYSTEMS, collinearPoints, jacobi, jacobiGrid, lagrangePoints, massRatio, placePoints, systemStats, type Vec3,
 } from "./lagrangeMath";
 import { ui, useFontsVersion } from "../../utils/fonts";
+import { fill, textOf, useCatalog } from "../../i18n/catalog";
+import { P6C_SOLAR_UI } from "../../i18n/catalogs/p6cSolarUi";
+import { SOLAR_TOOLS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { currentLanguage } from "../../i18n/store";
 
 const AU_KM = 149_597_870.7;
 /** 场景里驻留在日地 L1 / L2 的航天器（Horizons 编号）。 */
@@ -18,10 +22,11 @@ export const L_POINT_CRAFT: { id: number; name: string; point: 0 | 1 }[] = [
 ];
 const LEVEL_COLORS = ["#f87171", "#fb923c", "#facc15", "#4ade80"];
 
-const km = (v: number) => (v >= 1e7 ? `${(v / AU_KM).toFixed(3)} AU` : v >= 1e6 ? `${(v / 1e6).toFixed(3)} 百万 km` : `${Math.round(v).toLocaleString("zh-CN")} km`);
+const km = (v: number) => (v >= 1e7 ? `${(v / AU_KM).toFixed(3)} AU` : v >= 1e6 ? fill(textOf(currentLanguage(), SOLAR_TOOLS_TEXT.millionKm, "solarSystemWorkspace", "millionKm"), { v: (v / 1e6).toFixed(3) }) : `${Math.round(v).toLocaleString("zh-CN")} km`);
 const sci = (v: number) => { const e = Math.floor(Math.log10(v)); return `${(v / 10 ** e).toFixed(3)}×10${e < 0 ? "⁻" : ""}${String(Math.abs(e)).split("").map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[+d]).join("")}`; };
 
 function ZeroVelocityChart({ mu, near }: { mu: number; near: boolean }) {
+  const t = useCatalog(P6C_SOLAR_UI, "p6cSolarUi");
   const ref = useRef<HTMLCanvasElement>(null);
   const fontsVersion = useFontsVersion();
   const W = 260;
@@ -55,7 +60,7 @@ function ZeroVelocityChart({ mu, near }: { mu: number; near: boolean }) {
       ctx.fillStyle = "#f8fafc"; ctx.fillRect(a - 2, b - 2, 4, 4); ctx.fillText(`L${i + 1}`, a + 4, b - 4);
     });
   }, [mu, near, fontsVersion]);
-  return <canvas ref={ref} style={{ width: W, height: W, display: "block", margin: "4px auto", borderRadius: 4 }} aria-label="零速度曲线" />;
+  return <canvas ref={ref} style={{ width: W, height: W, display: "block", margin: "4px auto", borderRadius: 4 }} aria-label={t("zeroVelocityAria")} />;
 }
 
 export function LagrangePanel({ system, onSystem, positionAu, windSpeed, onSelectCraft, onClose }: {
@@ -63,6 +68,7 @@ export function LagrangePanel({ system, onSystem, positionAu, windSpeed, onSelec
   positionAu: (id: number) => Vec3 | undefined; windSpeed: number | null;
   onSelectCraft: (id: number) => void; onClose: () => void;
 }) {
+  const t = useCatalog(P6C_SOLAR_UI, "p6cSolarUi");
   const sys = SYSTEMS.find((s) => s.key === system) ?? SYSTEMS[2];
   const [near, setNear] = useState(true);
   const [tick, setTick] = useState(0);
@@ -86,51 +92,51 @@ export function LagrangePanel({ system, onSystem, positionAu, windSpeed, onSelec
   const lead = st && windSpeed ? (st.l1 / windSpeed) / 60 : null;
   const [x1] = collinearPoints(mu);
   return (
-    <aside className="solar-popover solar-dust-panel solar-lagrange-panel" aria-label="拉格朗日点">
-      <header><strong>拉格朗日点与希尔球</strong><button onClick={onClose} aria-label="关闭拉格朗日点">✕</button></header>
-      <div className="solar-dust-seg" role="radiogroup" aria-label="三体系统" style={{ gridTemplateColumns: "repeat(5, 1fr)" }}>
+    <aside className="solar-popover solar-dust-panel solar-lagrange-panel" aria-label={t("panelAria")}>
+      <header><strong>{t("lagrangeTitle")}</strong><button onClick={onClose} aria-label={t("closeAria")}>✕</button></header>
+      <div className="solar-dust-seg" role="radiogroup" aria-label={t("systemsAria")} style={{ gridTemplateColumns: "repeat(5, 1fr)" }}>
         {SYSTEMS.map((s) => (
           <button key={s.key} role="radio" aria-checked={s.key === sys.key} className={s.key === sys.key ? "is-on" : ""} onClick={() => onSystem(s.key)}>{s.label}</button>
         ))}
       </div>
       <dl className="solar-dust-readout">
-        <div><dt>质量参数 μ</dt><dd>{sci(mu)}<small>m₂/(m₁+m₂)</small></dd></div>
-        <div><dt>两体距离</dt><dd>{rKm ? km(rKm) : "—"}<small>瞬时</small></dd></div>
-        <div><dt>希尔半径</dt><dd>{st ? km(st.hill) : "—"}<small>r·(μ/3)^⅓</small></dd></div>
-        <div><dt>L1 / L2 距次天体</dt><dd>{st ? `${km(st.l1)} / ${km(st.l2)}` : "—"}</dd></div>
-        <div><dt>L3 距主天体</dt><dd>{st ? km(st.l3) : "—"}<small>在主天体另一侧</small></dd></div>
-        <div><dt>L4 / L5 稳定性</dt><dd>{mu < ROUTH_MU ? "线性稳定" : "不稳定"}<small>Routh：μ &lt; {ROUTH_MU.toFixed(5)}</small></dd></div>
-        <div><dt>已知特洛伊天体</dt><dd style={{ fontSize: 11 }}>{sys.trojans}</dd></div>
+        <div><dt>{t("massParam")}</dt><dd>{sci(mu)}<small>m₂/(m₁+m₂)</small></dd></div>
+        <div><dt>{t("bodyDistance")}</dt><dd>{rKm ? km(rKm) : "—"}<small>{t("instant")}</small></dd></div>
+        <div><dt>{t("hillRadius")}</dt><dd>{st ? km(st.hill) : "—"}<small>r·(μ/3)^⅓</small></dd></div>
+        <div><dt>{t("l12ToSecondary")}</dt><dd>{st ? `${km(st.l1)} / ${km(st.l2)}` : "—"}</dd></div>
+        <div><dt>{t("l3ToPrimary")}</dt><dd>{st ? km(st.l3) : "—"}<small>{t("otherSidePrimary")}</small></dd></div>
+        <div><dt>{t("l45Stability")}</dt><dd>{mu < ROUTH_MU ? t("linearlyStable") : t("unstable")}<small>Routh：μ &lt; {ROUTH_MU.toFixed(5)}</small></dd></div>
+        <div><dt>{t("knownTrojans")}</dt><dd style={{ fontSize: 11 }}>{sys.trojans}</dd></div>
       </dl>
-      <h4 className="solar-dyn-h">零速度曲线（旋转系）</h4>
-      <div className="solar-dust-seg" role="radiogroup" aria-label="零速度曲线范围" style={{ gridTemplateColumns: "1fr 1fr" }}>
-        <button role="radio" aria-checked={near} className={near ? "is-on" : ""} onClick={() => setNear(true)}>次天体附近（±4 r_H）</button>
-        <button role="radio" aria-checked={!near} className={!near ? "is-on" : ""} onClick={() => setNear(false)}>全局</button>
+      <h4 className="solar-dyn-h">{t("zeroVelocityHeading")}</h4>
+      <div className="solar-dust-seg" role="radiogroup" aria-label={t("zeroVelocityRangeAria")} style={{ gridTemplateColumns: "1fr 1fr" }}>
+        <button role="radio" aria-checked={near} className={near ? "is-on" : ""} onClick={() => setNear(true)}>{t("nearSecondary")}</button>
+        <button role="radio" aria-checked={!near} className={!near ? "is-on" : ""} onClick={() => setNear(false)}>{t("globalView")}</button>
       </div>
       <ZeroVelocityChart mu={mu} near={near} />
       <p className="solar-dust-hint">
         {["C(L1)", "C(L2)", "C(L3)", "C(L4)"].map((t, i) => <span key={t} style={{ color: LEVEL_COLORS[i], marginRight: 8 }}>{t}</span>)}
-        灰底为雅可比常数取 C(L1) 时的禁行区：能量低于此值的小天体被困在主或次天体周围，能量升到 C(L1) 才能从 L1 颈口穿过（{sys.label} 的 L1 在旋转系 x = {x1.toFixed(5)}）。
+        {t("forbiddenHint", { system: sys.label, x: x1.toFixed(5) })}
       </p>
       {sys.key === "sun-earth" && (
         <>
-          <h4 className="solar-dyn-h">L1 / L2 上的航天器（Horizons 星历）</h4>
+          <h4 className="solar-dyn-h">{t("craftHeading")}</h4>
           {craft.map((c) => (
             <div key={c.id} className="solar-dyn-mission">
               <button className="solar-dyn-link" onClick={() => onSelectCraft(c.id)} disabled={c.dev == null}>{c.name}</button>
-              <span>L{c.point + 1} · 距地 {c.fromEarth ? km(c.fromEarth) : "—"}</span>
-              <span style={{ fontFamily: "var(--solar-mono)" }}>{c.dev == null ? "无星历" : `偏离 ${km(c.dev)}`}</span>
+              <span>{t("craftDistance", { point: c.point + 1, distance: c.fromEarth ? km(c.fromEarth) : "—" })}</span>
+              <span style={{ fontFamily: "var(--solar-mono)" }}>{c.dev == null ? t("noEphemeris") : t("deviation", { distance: km(c.dev) })}</span>
             </div>
           ))}
           <p className="solar-dust-hint">
-            L1 预警提前量：太阳风从 L1 走到地球约需 {lead ? `${lead.toFixed(0)} 分钟` : "—"}{windSpeed ? `（按实测 ${Math.round(windSpeed)} km/s）` : "（暂无太阳风实测）"}。
-            SOHO、ACE、DSCOVR 在这里测的太阳风就是地图「极光边界」「短波吸收」与航空空间天气卡的上游数据。
-            航天器沿数十万公里的晕轨道 / 李萨如轨道绕 L 点运动，偏离值即轨道振幅量级。
+            {t("l1Lead", { lead: lead ? t("minutes", { n: lead.toFixed(0) }) : "—", detail: windSpeed ? t("leadMeasured", { n: Math.round(windSpeed) }) : t("leadMissing") })}
+            {t("windUpstreamHint")}
+            {t("haloHint")}
           </p>
         </>
       )}
       <p className="solar-dust-hint">
-        圆型限制性三体近似：忽略偏心率与其他天体摄动，L 点随瞬时距离缩放；轨道面取黄道面近似（水星倾角 7°、月球 5°）。GM 取 DE440；日–地系统次天体用地月合计质量。
+        {t("approxHint")}
       </p>
     </aside>
   );

@@ -9,7 +9,7 @@ import { eventName, formatAu } from "./solarFormat";
 import { SOLAR_STORIES, storyTitle, storyNote, type SolarStory } from "./solarStories";
 import { useLanguage } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
-import { SOLAR_CATALOG_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { SOLAR_CATALOG_TEXT, SOLAR_BELTS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 import VoyagerHero from "./VoyagerHero";
 
 export interface SolarCatalogProps {
@@ -57,6 +57,7 @@ export default function SolarCatalog(props: SolarCatalogProps) {
   const [leaving, setLeaving] = useState(false);
   // hooks 必须在早期 return 之前调用（目录关闭时提前返回 null）。
   const t = useCatalog(SOLAR_CATALOG_TEXT, "solarSystemWorkspace");
+  const belts = useCatalog(SOLAR_BELTS_TEXT, "solarSystemWorkspace");
   const language = useLanguage();
   useEffect(() => {
     if (props.open) { setRendered(true); setLeaving(false); return; }
@@ -107,7 +108,7 @@ export default function SolarCatalog(props: SolarCatalogProps) {
   // 卫星按母星分组，读起来是「木星系 / 土星系」而不是一长串名字。
   const moonGroups: [string, CatalogEntry[]][] = [];
   for (const entry of moons) {
-    const key = entry.parent ?? "其他";
+    const key = entry.parent ?? belts("classOther");
     const group = moonGroups.find(g => g[0] === key);
     if (group) group[1].push(entry); else moonGroups.push([key, [entry]]);
   }

@@ -11,9 +11,23 @@ import type { Language } from "../../i18n/types";
 import { orbiterAt, type OrbiterTrack } from "./solarOrbiters";
 import { axisNorthLabel, axisSouthLabel, type AxisInfo } from "./solarAxis";
 import { ui } from "../../utils/fonts";
+import { textOf } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
+import { SOLAR_SURFACE_LAYERS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+
 
 export type NameKind = "m" | "c" | "r" | "v" | "t";
-export const NAME_KIND_LABEL: Record<NameKind, string> = { m: "海 · 平原 · 盆地", c: "撞击坑", r: "山脉 · 山峰", v: "峡谷 · 谷地 · 沟槽", t: "高地 · 台地" };
+const NAME_KIND_KEY: Record<NameKind, string> = { m: "kindM", c: "kindC", r: "kindR", v: "kindV", t: "kindT" };
+export const NAME_KIND_LABEL: Record<NameKind, string> = new Proxy({} as Record<NameKind, string>, {
+  get(_, prop: string) {
+    const k = NAME_KIND_KEY[prop as NameKind];
+    return k ? textOf(currentLanguage(), SOLAR_SURFACE_LAYERS_TEXT[k], "solarSystemWorkspace", k, prop) : prop;
+  },
+});
 const NAME_KIND_COLOR: Record<NameKind, string> = { m: "#ffe9a8", c: "#d7e3f4", r: "#f3b48f", v: "#9ed0ff", t: "#cfe8c0" };
 export const NAME_KINDS: NameKind[] = ["m", "c", "r", "v", "t"];
 
@@ -230,7 +244,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
     const north = new Cartesian3(0, 0, tip), south = new Cartesian3(0, 0, -tip);
     const color = Color.fromCssColorString("#8fe3ff");
     entities.push(viewer.entities.add({
-      id: "sf-axis", name: "自转轴",
+      id: "sf-axis", name: textOf(currentLanguage(), P6C_SOLAR_DATA.solarSurfaceAxis, "p6cSolarData", "solarSurfaceAxis"),
       polyline: { positions: [south, north], width: 2.2, arcType: ArcType.NONE, material: new PolylineDashMaterialProperty({ color: color.withAlpha(0.92), gapColor: Color.TRANSPARENT, dashLength: 16 }) },
     }));
     const end = (id: string, at: Cartesian3, text: string, up: number) => {

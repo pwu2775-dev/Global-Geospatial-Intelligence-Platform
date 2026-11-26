@@ -13,11 +13,11 @@ export const SIM_MAX_MS = Date.UTC(2050, 11, 31, 23, 59, 59);
 
 export interface RateOption { value: number; label: string }
 export const RATE_OPTIONS: RateOption[] = [
-  { value: 1, label: "实时 1×" },
-  { value: 60, label: "1 分钟 / 秒" },
-  { value: 3600, label: "1 小时 / 秒" },
-  { value: 86400, label: "1 天 / 秒" },
-  { value: 2592000, label: "30 天 / 秒" },
+  { value: 1, label: "rateRealtime" },
+  { value: 60, label: "rateMinute" },
+  { value: 3600, label: "rateHour" },
+  { value: 86400, label: "rateDay" },
+  { value: 2592000, label: "rate30Days" },
 ];
 
 export function clampSim(ms: number): number {
@@ -38,21 +38,15 @@ export function simDate(ms: number): string {
 export function simClock(ms: number): string {
   return new Date(ms).toISOString().slice(11, 19);
 }
+
 export function rateLabel(rate: number, language: Language = "zh-CN"): string {
   const found = RATE_OPTIONS.find(o => Math.abs(o.value) === Math.abs(rate));
   if (!found) return `${rate}×`;
-  const key = RATE_TEXT_KEYS[found.value];
-  const label = key ? textOf(language, SOLAR_CLOCK_TEXT[key], "solarSystemWorkspace", key, found.label) : found.label;
-  return rate < 0 ? `${textOf(language, SOLAR_CLOCK_TEXT.replay, "solarSystemWorkspace", "replay", "倒放")} · ${label}` : label;
+  const label = textOf(language, SOLAR_CLOCK_TEXT[found.label], "solarSystemWorkspace", found.label);
+  return rate < 0
+    ? `${textOf(language, SOLAR_CLOCK_TEXT.replay, "solarSystemWorkspace", "replay")} · ${label}`
+    : label;
 }
-
-const RATE_TEXT_KEYS: Record<number, string> = {
-  1: "rateRealtime",
-  60: "rateMinute",
-  3600: "rateHour",
-  86400: "rateDay",
-  2592000: "rate30Days",
-};
 
 export interface SolarClock {
   epochRef: React.MutableRefObject<number>;

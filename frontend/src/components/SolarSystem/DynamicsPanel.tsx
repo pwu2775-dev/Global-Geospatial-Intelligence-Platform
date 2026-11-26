@@ -12,7 +12,7 @@ import { useI18n } from "../../i18n";
 import { SOLAR_DYNAMICS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 import { bodyName } from "./solarFormat";
 import {
-  PLANET_OPTIONS, axisIndex, colorRange, contourLevels, contourSegments, defaultDepartureRange, fmtDate, fmtNum, planetName, rampColor, rampCss,
+  PLANET_IDS, axisIndex, colorRange, contourLevels, contourSegments, defaultDepartureRange, fmtDate, fmtNum, planetName, rampColor, rampCss,
   type Grid,
 } from "./dynamicsMath";
 
@@ -296,11 +296,11 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
         <div>
           <div className="solar-dyn-row">
             <select aria-label={tx("fromPlanet")} value={origin} onChange={(e) => swapPlanets(Number(e.target.value), target)}>
-              {PLANET_OPTIONS.map(([id]) => <option key={id} value={id} disabled={id === target}>{bodyName(id, language, planetName(id))}</option>)}
+              {PLANET_IDS.map((id) => <option key={id} value={id} disabled={id === target}>{bodyName(id, language, planetName(id))}</option>)}
             </select>
             <span>→</span>
             <select aria-label={tx("toPlanet")} value={target} onChange={(e) => swapPlanets(origin, Number(e.target.value))}>
-              {PLANET_OPTIONS.map(([id]) => <option key={id} value={id} disabled={id === origin}>{bodyName(id, language, planetName(id))}</option>)}
+              {PLANET_IDS.map((id) => <option key={id} value={id} disabled={id === origin}>{bodyName(id, language, planetName(id))}</option>)}
             </select>
             <button onClick={() => shift(-1)} title={tx("rangePrev")}>◀</button>
             <button onClick={() => setRange(defaultDepartureRange(origin, target, epochMs))} title={tx("rangeCenter")}>{tx("btnNow")}</button>

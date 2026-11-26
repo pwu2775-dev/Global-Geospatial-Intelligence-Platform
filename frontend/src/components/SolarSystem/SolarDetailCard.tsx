@@ -10,7 +10,7 @@ import { describeSeparation } from "./SolarTools";
 import { AU_KM } from "./solarKepler";
 import { useLanguage } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
-import { SOLAR_DETAIL_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { SOLAR_DETAIL_TEXT, SOLAR_WS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 const TYPE_KEY: Record<string, string> = {
   planet: "typePlanet", moon: "typeMoon", dwarf: "typeDwarf", asteroid: "typeAsteroid",
@@ -86,6 +86,7 @@ function useCraftElements(bodyId: string | null) {
 export default function SolarDetailCard({ bodyId, onClose, onSurface, visualNote, units = "au", liveRange, onMeasure }: SolarDetailCardProps) {
   const language = useLanguage();
   const t = useCatalog(SOLAR_DETAIL_TEXT, "solarSystemWorkspace");
+  const ws = useCatalog(SOLAR_WS_TEXT, "solarSystemWorkspace");
   const { detail, error, retry } = useBodyDetail(bodyId);
   const craftElements = useCraftElements(bodyId);
   const rows: string[] = [];
@@ -112,7 +113,7 @@ export default function SolarDetailCard({ bodyId, onClose, onSurface, visualNote
   return (
     <aside className="solar-detail-card" aria-label={t("ariaCard")}>
       <button className="solar-detail-close" onClick={onClose} aria-label={t("ariaClose")}>✕</button>
-      {error ? <p role="alert">{t("loadError")}<button className="solar-inline-retry" onClick={retry}>重试</button></p> : !detail ? <p>{t("loading")}</p> : <>
+      {error ? <p role="alert">{t("loadError")}<button className="solar-inline-retry" onClick={retry}>{ws("retry")}</button></p> : !detail ? <p>{t("loading")}</p> : <>
         <h3>{detail.name}</h3>
         {detail.en && <small>{detail.en}</small>}
         {liveRange && /^-?\d+$/.test(bodyId) && <LiveRange id={Number(bodyId)} units={units} liveRange={liveRange} />}

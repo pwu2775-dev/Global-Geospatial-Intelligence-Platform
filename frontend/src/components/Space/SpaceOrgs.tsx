@@ -17,6 +17,9 @@ import { useMapStore } from "../../store/mapStore";
 import { SPACE_ORGS, localizeSpaceOrg, type SpaceOrg } from "../../utils/spaceOrgs";
 import { LAUNCH_SITES, localizeLaunchSite } from "../../utils/launchSites";
 import { useI18n } from "../../i18n";
+import { fill, textOf, useCatalog } from "../../i18n/catalog";
+import { P6C_SPACE } from "../../i18n/catalogs/p6cSpace";
+import { LAUNCH_SITES_UI_TEXT } from "../../i18n/catalogs/launchSitesUi";
 import { SPACE_ORG_KINDS } from "../../i18n/catalogs/spaceOrgs";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
 import { fetchCurrentWeather } from "../../api/weather";
@@ -41,13 +44,16 @@ const STATUS_COLOR: Record<string, string> = {
   "In Flight": "var(--info)", Success: "var(--info)", Failure: "var(--critical)", "Partial Failure": "var(--high)",
 };
 
-function badge(net: string | null, kind: "upcoming" | "previous"): { text: string; color: string } {
+function badge(net: string | null, kind: "upcoming" | "previous", language: Parameters<typeof textOf>[0]): { text: string; color: string } {
   if (!net) return { text: "TBD", color: "var(--text-3)" };
   const d = new Date(net);
   if (Number.isNaN(d.getTime())) return { text: "TBD", color: "var(--text-3)" };
   const diffH = Math.abs(d.getTime() - Date.now()) / 3_600_000;
-  const unit = diffH < 24 ? `${Math.max(1, Math.round(diffH))} 小时` : `${Math.floor(diffH / 24)} 天`;
-  return { text: kind === "upcoming" ? `T- ${unit}` : `${unit}前`, color: "var(--text-2)" };
+  const text = (id: string) => textOf(language, LAUNCH_SITES_UI_TEXT[id], "launchSites", id);
+  const unit = diffH < 24
+    ? fill(text("hoursUnit"), { n: Math.max(1, Math.round(diffH)) })
+    : fill(text("daysUnit"), { n: Math.floor(diffH / 24) });
+  return { text: kind === "upcoming" ? `T- ${unit}` : fill(text("beforeAgo"), { unit }), color: "var(--text-2)" };
 }
 
 /** 维基 REST summary 直连（浏览器 TLS 指纹可达），失败回落 后端代理。 */
@@ -85,6 +91,8 @@ function OrgLogo({ file, alt, title }: { file: string; alt: string; title: strin
 
 export default function SpaceOrgs() {
   const { language } = useI18n();
+  const tx = useCatalog(P6C_SPACE, "p6cSpace");
+  const txSite = useCatalog(LAUNCH_SITES_UI_TEXT, "launchSites");
   const orgs = useMemo(() => SPACE_ORGS.map((org) => localizeSpaceOrg(org, language)), [language]);
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
@@ -129,7 +137,7 @@ export default function SpaceOrgs() {
     };
     Promise.all([load("upcoming"), load("previous")])
       .then(([up, prev]) => { if (!cancelled) setLaunches({ upcoming: up, previous: prev }); })
-      .catch(() => { if (!cancelled) setLaunchError("发射计划加载失败（Launch Library 2 免费层限流较严），稍后重试"); });
+      .catch(() => { if (!cancelled) setLaunchError("errLaunches"); });
     return () => { cancelled = true; };
   }, []);
 
@@ -210,12 +218,12 @@ export default function SpaceOrgs() {
   const renderLaunchList = (feats: LaunchFeature[], kind: "upcoming" | "previous") => {
     if (!feats.length) {
       return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 0" }}>
-        {kind === "upcoming" ? "未来 30 天内暂无该机构承办的发射" : "过去 30 天内暂无该机构承办的发射"}
+        {kind === "upcoming" ? tx("orgNoUpcoming") : tx("orgNoPast")}
       </div>;
     }
     return feats.map((f) => {
       const p = f.properties;
-      const b = badge(p.net, kind);
+      const b = badge(p.net, kind, language);
       const color = (p.status_abbrev && STATUS_COLOR[p.status_abbrev]) ?? "var(--text-3)";
       return (
         <div key={p.id ?? p.name} style={{ display: "flex", alignItems: "center", gap: 7, padding: "3px 0" }}>
@@ -235,7 +243,7 @@ export default function SpaceOrgs() {
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 8 }}>
-        全球主要航天机构与企业：点击卡片查看机构简介、总部当地时间/天气、承办的发射计划，并可定位总部与所属发射场。
+        {tx("orgIntro")}
       </div>
 
       {/* ── 卡片墙：与发射场分区同一套单侧淡化设计 ─────────────────────────── */}
@@ -292,7 +300,7 @@ export default function SpaceOrgs() {
         })}
       </div>
 
-      {launchError && <div style={{ color: "var(--red)", fontSize: 10, marginTop: 8 }}>{launchError}</div>}
+      {launchError && <div style={{ color: "var(--red)", fontSize: 10, marginTop: 8 }}>{txSite(launchError)}</div>}
 
       {/* ── 详情：简介 / 总部时间与天气 / 承办发射 / 定位与维基 ─────────────── */}
       {org && (
@@ -329,16 +337,16 @@ export default function SpaceOrgs() {
             <div>{org.desc}</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "8px 0" }}>
               <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                <div className="section-label" style={{ marginBottom: 3 }}>总部当地时间</div>
+                <div className="section-label" style={{ marginBottom: 3 }}>{tx("orgHqLocalTime")}</div>
                 <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
                   {clock?.time ?? "—"}
                 </div>
                 <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>{clock?.date}</div>
               </div>
               <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                <div className="section-label" style={{ marginBottom: 3 }}>总部当前天气</div>
-                {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>天气源暂不可用</div>}
-                {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>加载中…</div>}
+                <div className="section-label" style={{ marginBottom: 3 }}>{tx("orgHqWeather")}</div>
+                {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{txSite("weatherUnavailable")}</div>}
+                {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{txSite("loadingShort")}</div>}
                 {weather && (
                   <div style={{ fontSize: 10.5, color: "var(--text-1)", lineHeight: 1.6 }}>
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
@@ -346,7 +354,7 @@ export default function SpaceOrgs() {
                     </span>
                     <span style={{ marginLeft: 5 }}>{weatherLabel(weather.weather_code, language)}</span>
                     <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>
-                      风 {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m)} km/h` : "—"} · 云量 {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover)}%` : "—"}
+                      {txSite("wind")} {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m)} km/h` : "—"} · {txSite("cloudCover")} {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover)}%` : "—"}
                     </div>
                   </div>
                 )}
@@ -357,7 +365,7 @@ export default function SpaceOrgs() {
           {/* 关联发射场定位 chips */}
           {org.siteIds.length > 0 && (
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap", margin: "2px 0 8px" }}>
-              <span style={{ fontSize: 9, color: "var(--text-3)", alignSelf: "center" }}>所属发射场：</span>
+              <span style={{ fontSize: 9, color: "var(--text-3)", alignSelf: "center" }}>{tx("orgSitesLabel")}</span>
               {org.siteIds.map((id) => {
                 const entry = LAUNCH_SITES.find((x) => x.id === id);
                 if (!entry) return null;
@@ -373,21 +381,21 @@ export default function SpaceOrgs() {
             </div>
           )}
 
-          <div className="section-label" style={{ marginBottom: 3 }}>承办 · 未来发射（30 天内）</div>
+          <div className="section-label" style={{ marginBottom: 3 }}>{tx("orgUpcomingTitle")}</div>
           {renderLaunchList(byOrg.up, "upcoming")}
-          <div className="section-label" style={{ margin: "8px 0 3px" }}>承办 · 历史发射（30 天内）</div>
+          <div className="section-label" style={{ margin: "8px 0 3px" }}>{tx("orgPastTitle")}</div>
           {renderLaunchList(byOrg.prev, "previous")}
 
           <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
             <button onClick={() => locateHq(org)}
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
                 border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
-              <Building2 size={12} strokeWidth={1.8} />定位总部（{org.hqName}）
+              <Building2 size={12} strokeWidth={1.8} />{tx("orgLocateHq", { name: org.hqName })}
             </button>
             <a href={`https://zh.wikipedia.org/wiki/${encodeURIComponent(org.wikiZh)}`} target="_blank" rel="noopener noreferrer"
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
                 border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-              中文维基 <ExternalLink size={11} />
+              {txSite("zhWiki")} <ExternalLink size={11} />
             </a>
             <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(org.wikiEn)}`} target="_blank" rel="noopener noreferrer"
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
@@ -397,8 +405,7 @@ export default function SpaceOrgs() {
           </div>
 
           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-            总部坐标为公开地址的近似位置；承办发射按 LL2 的 launch service provider 匹配（30 分钟缓存，
-            JPL 等不直接承办发射的机构可能长期为空）；照片/Logo 来自 Wikipedia/Wikimedia Commons，版权归属原始权利人。
+            {tx("orgFootnote")}
           </div>
         </div>
       )}

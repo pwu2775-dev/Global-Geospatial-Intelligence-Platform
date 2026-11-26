@@ -19,6 +19,14 @@ import { parkerLine } from "./helioParker";
 import { follow, newFollow } from "./solarFollow";
 import type { HelioEvent } from "../../store/spaceWeatherStore";
 import { ui } from "../../utils/fonts";
+import { textOf, fill } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
+import { SOLAR_HELIO_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+
 
 /** CME 显示到前沿越过 2 AU（覆盖水星到火星；更远处 DBM 的一维近似也越不可靠，且几十个慢 CME 会叠成一团）。 */
 export const MAX_AU = 2;
@@ -158,13 +166,13 @@ export function installHelioLayer(viewer: Viewer, opt: HelioLayerOptions): Helio
     const strong = /^[X]/i.test(e.class ?? "");
     const color = Color.fromCssColorString(strong ? "#ff5a36" : "#ffd166");
     flareEntities.set(e.id, [viewer.entities.add({
-      id: `helio-flare-${e.id}`, name: `耀斑 ${e.class ?? ""}`,
+      id: `helio-flare-${e.id}`, name: fill(textOf(currentLanguage(), P6C_SOLAR_DATA.helioFlareName, "p6cSolarData", "helioFlareName"), { class: e.class ?? "" }),
       show: new CallbackProperty(shown, false) as never,
       position: tip,
       polyline: { arcType: ArcType.NONE, positions: [Cartesian3.ZERO, tip], width: strong ? 3 : 2, material: color },
       point: { pixelSize: strong ? 8 : 6, color },
       label: {
-        text: `${e.class ?? "耀斑"} ${e.source_location ?? ""}`, font: ui("11px"), fillColor: color, outlineColor: Color.BLACK,
+        text: `${e.class ?? textOf(currentLanguage(), SOLAR_HELIO_TEXT.kindFlr, "solarSystemWorkspace", "kindFlr")} ${e.source_location ?? ""}`, font: ui("11px"), fillColor: color, outlineColor: Color.BLACK,
         outlineWidth: 2, style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(8, 0), horizontalOrigin: HorizontalOrigin.LEFT,
         scaleByDistance: new NearFarScalar(S * 0.5, 1, S * 60, 0.6),
       },

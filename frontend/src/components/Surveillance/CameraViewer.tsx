@@ -15,6 +15,13 @@
 import { useCallback, useEffect, useState } from "react";
 import FloatingPanel, { makePanelGeom } from "../Layout/FloatingPanel";
 import { useCameraViewerStore } from "../../store/cameraViewerStore";
+import { useCatalog, textOf, fill } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_SURVEILLANCE } from "../../i18n/catalogs/p6cSurveillance";
+import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
+import { CLIMATE_TRENDS_UI } from "../../i18n/catalogs/climateTrendsUi";
+import { STATUS_UI } from "../../i18n/catalogs/statusChrome";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -56,6 +63,15 @@ function toSgtInputValue(iso: string): string {
 }
 
 export default function CameraViewer() {
+  const t = useCatalog(P6C_SURVEILLANCE, "p6cSurveillance");
+  const mapText = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
+  const layout = useCatalog(P6A_LAYOUT, "p6aLayout");
+  const climateText = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
+  const statusText = useCatalog(STATUS_UI, "statusChrome");
+  const tx = (id: string, values?: Record<string, string | number>) => {
+    const s = textOf(currentLanguage(), P6C_SURVEILLANCE[id], "p6cSurveillance", id);
+    return values ? fill(s, values) : s;
+  };
   const target = useCameraViewerStore((s) => s.target);
   const close = useCameraViewerStore((s) => s.close);
 
@@ -93,7 +109,7 @@ export default function CameraViewer() {
     void loadHistory(target.cam, target.source);
 
     if (target.kind === "live") { setSrc(""); return; }
-    if (!target.feed_url) { setSrc(""); setError("该摄像头没有可用的画面地址"); return; }
+    if (!target.feed_url) { setSrc(""); setError(tx("noFeedUrl")); return; }
     setSrc(`${API}/osint/cctv/snapshot?cam=${encodeURIComponent(target.cam)}&url=${encodeURIComponent(target.feed_url)}`);
     setLoading(true);
   }, [target, loadHistory]);
@@ -103,7 +119,10 @@ export default function CameraViewer() {
   const onFrame = (f: HistoryFrame) => {
     setError("");
     setSrc(`${API}/osint/cctv/history/frame?cam=${encodeURIComponent(target.cam)}&file=${encodeURIComponent(f.file)}`);
-    setShownLabel(`${fmtTime(f.t)}（${f.origin === "upstream" ? "上游历史" : "本平台存档"}）`);
+    setShownLabel(tx("frameLabel", {
+      time: fmtTime(f.t),
+      origin: tx(f.origin === "upstream" ? "upstreamHistory" : "platformArchive"),
+    }));
   };
 
   const onPickUpstream = () => {
@@ -114,7 +133,7 @@ export default function CameraViewer() {
     setSrc(`${API}/osint/cctv/history/upstream?cam=${encodeURIComponent(target.cam)}`
       + `&at=${encodeURIComponent(iso)}&lat=${target.lat}&lon=${target.lon}`);
     setLoading(true);
-    setShownLabel(`上游历史 · ${at}（新加坡时间）`);
+    setShownLabel(tx("upstreamPickedLabel", { time: at }));
     void loadHistory(target.cam, target.source);
   };
 
@@ -122,8 +141,8 @@ export default function CameraViewer() {
 
   return (
     <FloatingPanel
-      title={`监控画面 · ${target.name}`}
-      ariaLabel="监控画面查看器"
+      title={t("viewerTitle", { name: target.name })}
+      ariaLabel={mapText("cameraViewerLabel")}
       geom={GEOM}
       minW={420}
       minH={340}
@@ -131,13 +150,13 @@ export default function CameraViewer() {
       meta={
         <>
           <div>
-            来源：<span style={{ color: "var(--text-1)" }}>{target.source || "—"}</span>
-            　城市：<span style={{ color: "var(--text-1)" }}>{target.city || "—"}</span>
-            　经纬度：<span style={{ fontFamily: "var(--font-mono)" }}>
+            {climateText("sourceLabel")}<span style={{ color: "var(--text-1)" }}>{target.source || "—"}</span>
+            {t("cityLabel")}<span style={{ color: "var(--text-1)" }}>{target.city || "—"}</span>
+            {layout("commonCoordinates")}<span style={{ fontFamily: "var(--font-mono)" }}>
               {Math.abs(target.lat).toFixed(4)}°{target.lat >= 0 ? "N" : "S"}{" "}
               {Math.abs(target.lon).toFixed(4)}°{target.lon >= 0 ? "E" : "W"}</span>
           </div>
-          {shownLabel && <div>当前显示：<span style={{ fontFamily: "var(--font-mono)" }}>{shownLabel}</span></div>}
+          {shownLabel && <div>{t("currentDisplay")}<span style={{ fontFamily: "var(--font-mono)" }}>{shownLabel}</span></div>}
         </>
       }
     >
@@ -146,7 +165,7 @@ export default function CameraViewer() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
             {target.kind === "snapshot" && target.feed_url && (
               <button
-                style={btn()} aria-label="刷新当前画面"
+                style={btn()} aria-label={t("refreshAria")}
                 onClick={() => {
                   setError(""); setShownLabel("");
                   setSrc(`${API}/osint/cctv/snapshot?cam=${encodeURIComponent(target.cam)}`
@@ -154,16 +173,16 @@ export default function CameraViewer() {
                   setLoading(true);
                   void loadHistory(target.cam, target.source);
                 }}
-              >刷新</button>
+              >{statusText("refresh")}</button>
             )}
             {canDownload && (
               // 代理端点带 Content-Disposition，浏览器会直接落盘（跨域直链做不到这点）
-              <a href={downloadUrl} download aria-label="下载当前画面" style={{ ...btn(true), textDecoration: "none", display: "inline-block" }}>
-                下载当前画面
+              <a href={downloadUrl} download aria-label={t("downloadCurrent")} style={{ ...btn(true), textDecoration: "none", display: "inline-block" }}>
+                {t("downloadCurrent")}
               </a>
             )}
-            {!canDownload && !isLive && <span style={{ fontSize: 10, color: "var(--text-3)", alignSelf: "center" }}>暂无可下载画面</span>}
-            {isLive && <span style={{ fontSize: 10, color: "var(--text-3)", alignSelf: "center" }}>直播画面归属原始信源，不提供下载与历史</span>}
+            {!canDownload && !isLive && <span style={{ fontSize: 10, color: "var(--text-3)", alignSelf: "center" }}>{t("noDownloadable")}</span>}
+            {isLive && <span style={{ fontSize: 10, color: "var(--text-3)", alignSelf: "center" }}>{t("liveNoDownload")}</span>}
           </div>
 
           <div style={{
@@ -187,14 +206,14 @@ export default function CameraViewer() {
                   // 明明刚存下一帧却告诉用户"还没有存档"。
                   void loadHistory(target.cam, target.source);
                 }}
-                onError={() => { setLoading(false); setError("画面加载失败：上游不可达或该时刻没有可用影像"); }}
+                onError={() => { setLoading(false); setError(tx("imageLoadFailed")); }}
                 // 用 width/height 100% + object-fit: contain，而不是 maxWidth/maxHeight：
                 // 后者只能限制、不能放大，小尺寸来源（如香港运输署 320×240）在大窗口里
                 // 会缩成一小块。contain 保证完整画面可见且不变形，窗口缩放时自动跟随。
                 style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
               />
             ) : (
-              <div style={{ fontSize: 11, color: "var(--text-3)" }}>{loading ? "正在取画面…" : "该摄像头暂无可用画面。"}</div>
+              <div style={{ fontSize: 11, color: "var(--text-3)" }}>{loading ? t("fetchingImage") : t("noFrame")}</div>
             )}
           </div>
 
@@ -203,7 +222,7 @@ export default function CameraViewer() {
           {!isLive && (
             <div style={{ flexShrink: 0, borderTop: "1px solid var(--border-2)", paddingTop: 7 }}>
               <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-2)", marginBottom: 4 }}>
-                历史影像 <span style={{ color: "var(--text-3)", fontWeight: 400 }}>（{frames.length} 帧）</span>
+                {t("historyImages")} <span style={{ color: "var(--text-3)", fontWeight: 400 }}>{t("frameCount", { n: frames.length })}</span>
               </div>
               {nativeNote && (
                 <div style={{ fontSize: 9.5, color: nativeHistory ? "var(--normal)" : "var(--text-3)", lineHeight: 1.6, marginBottom: 5 }}>
@@ -214,18 +233,18 @@ export default function CameraViewer() {
               {nativeHistory && (
                 <div style={{ display: "flex", gap: 4, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
                   <input
-                    type="datetime-local" value={at} aria-label="选择历史时刻"
+                    type="datetime-local" value={at} aria-label={t("pickTimeAria")}
                     onChange={(e) => setAt(e.target.value)}
                     style={{ padding: "4px 6px", fontSize: 10.5, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)" }}
                   />
-                  <button style={btn(true)} aria-label="取该时刻画面" onClick={onPickUpstream}>取该时刻画面</button>
-                  <span style={{ fontSize: 9, color: "var(--text-3)" }}>按新加坡时间</span>
+                  <button style={btn(true)} aria-label={t("pickAtButton")} onClick={onPickUpstream}>{t("pickAtButton")}</button>
+                  <span style={{ fontSize: 9, color: "var(--text-3)" }}>{t("singaporeTime")}</span>
                 </div>
               )}
 
               {frames.length === 0 ? (
                 <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6 }}>
-                  本平台还没有这台相机的存档——每次放大查看或下载都会自动留存一帧，历史由此累积。
+                  {t("noArchiveNote")}
                 </div>
               ) : (
                 <div style={{ maxHeight: 120, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
@@ -240,8 +259,8 @@ export default function CameraViewer() {
                     >
                       <span style={{ fontFamily: "var(--font-mono)" }}>{fmtTime(f.t)}</span>
                       <span style={{ color: "var(--text-3)" }}>
-                        {f.origin === "upstream" ? "上游历史" : "本平台存档"} · {fmtBytes(f.bytes)}
-                        {f.present ? "" : " · 文件已不在磁盘"}
+                        {f.origin === "upstream" ? t("upstreamHistory") : t("platformArchive")} · {fmtBytes(f.bytes)}
+                        {f.present ? "" : t("fileMissingSuffix")}
                       </span>
                     </button>
                   ))}

@@ -50,7 +50,7 @@ export function storyById(id: string): SolarStory | undefined {
 
 export function storyTitle(story: SolarStory, language: Language): string {
   const row = SOLAR_STORY_TEXT[story.title];
-  return row ? textOf(language, row, "solarSystemWorkspace", `story:${story.title}`) : story.title;
+  return row ? textOf(language, row, "solarSystemWorkspace", `story:${story.title}`) : "";
 }
 
 export function storyNote(story: SolarStory, language: Language): string {

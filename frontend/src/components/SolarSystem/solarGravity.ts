@@ -2,11 +2,22 @@
 
 import { sampleGrid } from "./solarMarsDust";
 import type { FeatureName } from "./solarSurfaceOverlay";
+import { textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
 
 export type GravityKind = "freeair" | "geoid";
 export const GRAVITY_KINDS: { id: GravityKind; label: string; unit: string; hint: string }[] = [
-  { id: "freeair", label: "自由空气异常", unit: "mGal", hint: "地表下质量多（盆地下的质量瘤、火山）为正，质量亏缺为负" },
-  { id: "geoid", label: "大地水准面", unit: "m", hint: "等势面相对参考椭球的起伏（月面 / 火面的「海平面」）" },
+  {
+    id: "freeair", unit: "mGal",
+    get label() { return textOf(currentLanguage(), P6C_SOLAR_DATA.gravityFreeAir, "p6cSolarData", "gravityFreeAir"); },
+    get hint() { return textOf(currentLanguage(), P6C_SOLAR_DATA.gravityFreeAirHint, "p6cSolarData", "gravityFreeAirHint"); },
+  },
+  {
+    id: "geoid", unit: "m",
+    get label() { return textOf(currentLanguage(), P6C_SOLAR_DATA.gravityGeoid, "p6cSolarData", "gravityGeoid"); },
+    get hint() { return textOf(currentLanguage(), P6C_SOLAR_DATA.gravityGeoidHint, "p6cSolarData", "gravityGeoidHint"); },
+  },
 ];
 
 export interface GravityPeak { lat: number; lon: number; value: number }

@@ -6,6 +6,12 @@
 import { CustomHeightmapTerrainProvider, Ellipsoid, GeographicTilingScheme, HeightmapTerrainData } from "cesium";
 import apiClient from "../../api/client";
 import { geoTileRect } from "../../utils/cesium/terrariumTerrain";
+import { textOf, fill } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
 
 export const BODY_TERRAIN_EXAGGERATION = 1;
 export const BODY_TERRAIN_MAX_LEVEL = 6;
@@ -115,14 +121,14 @@ export function loadBodyElevation(body: "moon" | "mars"): Promise<ElevationGrid>
   const hit = cache.get(body);
   if (hit) return hit;
   const pending = fetch(terrainUrl(body, true))
-    .then((res) => { if (!res.ok) throw new Error(`高程说明 ${res.status}`); return res.json() as Promise<TerrainMeta>; })
+    .then((res) => { if (!res.ok) throw new Error(fill(textOf(currentLanguage(), P6C_SOLAR_DATA.bodyTerrainMetaError, "p6cSolarData", "bodyTerrainMetaError"), { status: String(res.status) })); return res.json() as Promise<TerrainMeta>; })
     .then(async (meta) => {
-      if (meta.dtype !== "float32" || meta.endian !== "little" || meta.body !== body) throw new Error("高程网格格式不符");
+      if (meta.dtype !== "float32" || meta.endian !== "little" || meta.body !== body) throw new Error(textOf(currentLanguage(), P6C_SOLAR_DATA.bodyTerrainFormatError, "p6cSolarData", "bodyTerrainFormatError"));
       const bytes = meta.width * meta.height * 4;
       const res = await fetch(terrainUrl(body));
-      if (!res.ok) throw new Error(`高程网格 ${res.status}`);
+      if (!res.ok) throw new Error(fill(textOf(currentLanguage(), P6C_SOLAR_DATA.bodyTerrainGridError, "p6cSolarData", "bodyTerrainGridError"), { status: String(res.status) }));
       const buffer = await res.arrayBuffer();
-      if (buffer.byteLength !== bytes) throw new Error(`高程网格长度 ${buffer.byteLength}，应为 ${bytes}`);
+      if (buffer.byteLength !== bytes) throw new Error(fill(textOf(currentLanguage(), P6C_SOLAR_DATA.bodyTerrainLengthError, "p6cSolarData", "bodyTerrainLengthError"), { got: String(buffer.byteLength), expected: String(bytes) }));
       return {
         body,
         width: meta.width,

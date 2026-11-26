@@ -6,6 +6,12 @@ import apiClient from "../../api/client";
 import { decodeF32 } from "./beltsMath";
 import { installBeltsLayer, type BeltsLayerControl, type BeltsVisibility } from "./solarBeltsLayer";
 import { jdFromMs, type OrbitElements } from "./solarKepler";
+import { textOf } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
 
 export interface BeltsResponse {
   source: string; fetched: number;
@@ -36,7 +42,7 @@ export function useBelts(opt: { vis: BeltsVisibility; mode: string; getViewer: (
       .then((r) => { if (!alive) return; setData({ raw: r.data, asteroids: decodeF32(r.data.asteroids.sample), tnos: decodeF32(r.data.tnos.data) }); setStatus("ready"); })
       .catch((e) => {
         if (!alive) return;
-        setStatus("error"); setError(e?.response?.data?.error ?? "小天体带数据暂不可用");
+        setStatus("error"); setError(e?.response?.data?.error ?? textOf(currentLanguage(), P6C_SOLAR_DATA.useBeltsError, "p6cSolarData", "useBeltsError"));
         setTimeout(() => alive && setRetry((n) => n + 1), 30000);
       });
     return () => { alive = false; };

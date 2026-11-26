@@ -2,6 +2,12 @@
 import { Cartesian3, Color, Matrix4, PointPrimitiveCollection, type Viewer } from "cesium";
 import { skyRadius } from "./solarSky";
 import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, starStyle } from "../../utils/cesium/starCatalog";
+import { textOf, fill } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
+
 
 /** radius：天球半径。太阳系全景用 skyRadius（盖过所有轨道）；月球 / 火星表面模式的远裁剪面只有 5e8 米，必须用旧的 8 倍相机距离。 */
 export function installSolarStarfield(viewer: Viewer, onError: () => void, cameraDistance: () => number = () => Cartesian3.magnitude(viewer.camera.positionWC), radiusOf: (distance: number) => number = skyRadius): () => void {
@@ -16,7 +22,7 @@ export function installSolarStarfield(viewer: Viewer, onError: () => void, camer
   const controller = new AbortController();
   let alive = true;
   fetch(CATALOG_URL, {signal: controller.signal}).then(response => {
-    if (!response.ok) throw new Error(`星表 HTTP ${response.status}`);
+    if (!response.ok) throw new Error(fill(textOf(currentLanguage(), P6C_SOLAR_DATA.solarStarfieldHttp, "p6cSolarData", "solarStarfieldHttp"), { status: String(response.status) }));
     return response.arrayBuffer();
   }).then(buffer => {
     if (!alive || viewer.isDestroyed()) return;

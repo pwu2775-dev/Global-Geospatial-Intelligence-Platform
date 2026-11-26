@@ -1,3 +1,7 @@
+import { textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { SOLAR_BODY_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+
 /** 天体动力学面板的纯函数：等值线（marching squares）、色标、网格查询、格式化。 */
 
 export type Grid = (number | null)[][];
@@ -79,10 +83,12 @@ export function axisIndex(axis: number[], ms: number): number | null {
 export const fmtDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const fmtNum = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
 
-export const PLANET_OPTIONS: [number, string][] = [
-  [199, "水星"], [299, "金星"], [399, "地球"], [499, "火星"], [599, "木星"], [699, "土星"], [799, "天王星"], [899, "海王星"],
-];
-export const planetName = (id: number) => PLANET_OPTIONS.find(([k]) => k === id)?.[1] ?? String(id);
+/** 可选行星（NAIF id）；显示名在渲染时按当前语言取。 */
+export const PLANET_IDS: readonly number[] = [199, 299, 399, 499, 599, 699, 799, 899];
+export const planetName = (id: number) => {
+  const k = String(id);
+  return SOLAR_BODY_TEXT[k] ? textOf(currentLanguage(), SOLAR_BODY_TEXT[k], "solarSystemWorkspace", k, k) : String(id);
+};
 
 /** 公转周期（天）与会合周期（天），与后端同一公式，用于默认出发范围。 */
 const A_AU: Record<number, number> = { 199: 0.387, 299: 0.723, 399: 1, 499: 1.524, 599: 5.203, 699: 9.537, 799: 19.19, 899: 30.07 };

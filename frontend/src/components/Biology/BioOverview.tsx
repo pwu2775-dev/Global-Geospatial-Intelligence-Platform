@@ -22,6 +22,9 @@ import { type BioSubTab } from "./BioTabs";
 import { fetchBioStats, type BioStatsResponse } from "../../api/bio";
 import { BIO_TAXON_PRESETS, useBioStore } from "../../store/bioStore";
 import { useMapStore } from "../../store/mapStore";
+import { fill, textOf, useCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
 
 const DENSITY_LAYER_ID = "bio-gbif-density";
 
@@ -29,39 +32,45 @@ const SOURCES: { id: BioSubTab; icon: typeof Leaf; title: string; desc: string; 
   {
     id: "gbif",
     icon: Leaf,
-    title: "分类 · GBIF",
-    desc: "物种分类树 + IUCN 徽章 + 出现记录分面统计",
-    hint: "分类来自 GBIF backbone，非权威名录",
+    title: "bioSourceGbifTitle",
+    desc: "bioSourceGbifDesc",
+    hint: "bioSourceGbifHint",
   },
   {
     id: "obis",
     icon: Waves,
-    title: "海洋 · OBIS",
-    desc: "海洋物种出现记录 + WoRMS 学名验证",
-    hint: "海洋采样偏差强，记录多 ≠ 物种多",
+    title: "bioSourceObisTitle",
+    desc: "bioSourceObisDesc",
+    hint: "bioSourceObisHint",
   },
   {
     id: "inat",
     icon: Users,
-    title: "公民科学 · iNaturalist",
-    desc: "社区共识分级观测记录",
-    hint: "社区共识分级，非专家鉴定",
+    title: "bioSourceInatTitle",
+    desc: "bioSourceInatDesc",
+    hint: "bioSourceInatHint",
   },
 ];
 
 /** 大数按中文习惯缩写（万亿/亿/万）；缺失/失败 → `—`。 */
+function bigNumber(id: string, value: number): string {
+  const raw = textOf(currentLanguage(), P6C_MISC[id], "p6cMisc", id);
+  return fill(raw, { value: value.toFixed(2) });
+}
+
 function fmtBig(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const a = Math.abs(v);
-  if (a >= 1e12) return `${(v / 1e12).toFixed(2)} 万亿`;
-  if (a >= 1e8) return `${(v / 1e8).toFixed(2)} 亿`;
-  if (a >= 1e4) return `${(v / 1e4).toFixed(2)} 万`;
+  if (a >= 1e12) return bigNumber("bioBigTrillion", v / 1e12);
+  if (a >= 1e8) return bigNumber("bioBigHundredMillion", v / 1e8);
+  if (a >= 1e4) return bigNumber("bioBigTenThousand", v / 1e4);
   return v.toLocaleString("zh-CN");
 }
 
 const MAX_TAXA = 10;
 
 export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab) => void }) {
+  const tx = useCatalog(P6C_MISC, "p6cMisc");
   const densityActive = useMapStore((s) => s.activeLayerIds.has(DENSITY_LAYER_ID));
   const toggleLayer = useMapStore((s) => s.toggleLayer);
 
@@ -72,7 +81,7 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
     let alive = true;
     fetchBioStats()
       .then((d) => { if (alive) { if (d.error) { setStats(null); setStatsError(d.error); } else setStats(d); } })
-      .catch(() => { if (alive) { setStats(null); setStatsError("生物统计暂不可用"); } });
+      .catch(() => { if (alive) { setStats(null); setStatsError(textOf(currentLanguage(), P6C_MISC.bioStatsUnavailable, "p6cMisc", "bioStatsUnavailable")); } });
     return () => { alive = false; };
   }, []);
 
@@ -90,20 +99,19 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
   return (
     <div style={{ color: "var(--text-1)" }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Leaf size={12} strokeWidth={1.8} />生物多样性概览
+        <Leaf size={12} strokeWidth={1.8} />{tx("bioOverviewTitle")}
       </div>
       <div style={{ fontSize: 9.5, lineHeight: 1.65, color: "var(--text-3)", marginTop: 4 }}>
-        三大开放生物数据源：GBIF 分类 / OBIS 海洋观测 / iNaturalist 公民科学。均为开放观测/分类聚合库，
-        覆盖有地理与机构偏差，不代表某物种完整分布，也不代表「某地没有该物种」。
+        {tx("bioDisclaimer")}
       </div>
 
       {/* ── 全局统计 KPI ─────────────────────────────────────────────── */}
-      <div className="section-label" style={{ marginTop: 12 }}>全局概览统计</div>
+      <div className="section-label" style={{ marginTop: 12 }}>{tx("bioGlobalStats")}</div>
       {statsError && (
         <div role="alert" style={{ fontSize: 10, color: "var(--critical)", marginTop: 4 }}>{statsError}</div>
       )}
       {!stats && !statsError && (
-        <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4 }}>正在加载全局统计…</div>
+        <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4 }}>{tx("bioLoadingStats")}</div>
       )}
       {stats && (
         <>
@@ -115,7 +123,7 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
                 </div>
                 <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 2, lineHeight: 1.4 }}>
                   {c.label}
-                  {c.status === "failed" ? "（源不可用）" : c.unit ? ` · ${c.unit}` : ""}
+                  {c.status === "failed" ? tx("bioSourceUnavailable") : c.unit ? ` · ${c.unit}` : ""}
                 </div>
               </div>
             ))}
@@ -123,10 +131,10 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
 
           {/* 类群分布柱状图（iNat 13 大类群，观测数降序） */}
           <div style={{ fontSize: 8.5, color: "var(--text-3)", margin: "7px 0 3px" }}>
-            观测记录按生物类群分布（iNaturalist，前 {MAX_TAXA} 类群）
+            {tx("bioTaxaTitle", { n: MAX_TAXA })}
           </div>
           {taxa.length === 0 ? (
-            <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>类群分布数据暂不可用</div>
+            <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("bioTaxaUnavailable")}</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               {taxa.map((t) => {
@@ -167,26 +175,26 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
           >
             <s.icon size={16} strokeWidth={1.6} style={{ color: "var(--accent-hi)", flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700 }}>{s.title}</div>
-              <div style={{ fontSize: 9.5, color: "var(--text-2)", marginTop: 1 }}>{s.desc}</div>
-              <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 1 }}>{s.hint}</div>
+              <div style={{ fontSize: 11.5, fontWeight: 700 }}>{tx(s.title)}</div>
+              <div style={{ fontSize: 9.5, color: "var(--text-2)", marginTop: 1 }}>{tx(s.desc)}</div>
+              <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 1 }}>{tx(s.hint)}</div>
             </div>
-            <span style={{ flexShrink: 0, fontSize: 9.5, color: "var(--text-3)" }}>进入 ›</span>
+            <span style={{ flexShrink: 0, fontSize: 9.5, color: "var(--text-3)" }}>{tx("bioEnter")}</span>
           </button>
         ))}
       </div>
 
       {/* ── 热门分类快捷入口 ─────────────────────────────────────────── */}
-      <div className="section-label" style={{ marginTop: 14 }}>热门分类快捷入口</div>
+      <div className="section-label" style={{ marginTop: 14 }}>{tx("bioPresetsTitle")}</div>
       <div style={{ fontSize: 8.5, color: "var(--text-3)", marginBottom: 4, lineHeight: 1.5 }}>
-        点击直接打开分类详情：IUCN 徽章 / 物种图片 / 分布统计都在详情卡内。
+        {tx("bioPresetsHint")}
       </div>
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
         {BIO_TAXON_PRESETS.map((p) => (
           <button
             key={p.key}
             type="button"
-            title={`GBIF usage key ${p.key}（${p.scientific}）`}
+            title={tx("bioPresetTitleTpl", { key: p.key, scientific: p.scientific })}
             onClick={() => openPreset(p.key, p.scientific)}
             style={{
               font: "inherit", fontSize: 9.5, padding: "3px 8px", cursor: "pointer",
@@ -199,12 +207,12 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
       </div>
 
       {/* ── 地图联动引导 ─────────────────────────────────────────────── */}
-      <div className="section-label" style={{ marginTop: 14 }}>地图联动</div>
+      <div className="section-label" style={{ marginTop: 14 }}>{tx("bioMapSync")}</div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "7px 0" }}>
         <div>
-          <div style={{ fontSize: 11, color: "var(--text-1)" }}>GBIF 观测密度图层</div>
+          <div style={{ fontSize: 11, color: "var(--text-1)" }}>{tx("bioDensityLayer")}</div>
           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 1 }}>
-            栅格瓦片显示全球物种观测密度；面板选中分类后按该分类参数化。
+            {tx("bioDensityHint")}
           </div>
         </div>
         <div className="toggle-switch" style={{ flexShrink: 0 }}>
@@ -212,14 +220,18 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
             type="checkbox"
             checked={densityActive}
             onChange={() => toggleLayer(DENSITY_LAYER_ID)}
-            aria-label="切换 GBIF 观测密度图层"
+            aria-label={tx("bioDensityToggleAria")}
           />
           <span className="toggle-slider" />
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 5, padding: "7px 0", fontSize: 9.5, color: "var(--text-2)", lineHeight: 1.6 }}>
         <MapPinned size={13} strokeWidth={1.6} style={{ color: "var(--accent-hi)", flexShrink: 0, marginTop: 1 }} />
-        <span>在地图上<b>右键任意位置</b> →「查询附近物种 · GBIF」，可查看该点周边约 50 km 的观测记录。</span>
+        <span>
+          {tx("bioMapHintPrefix")}
+          <b>{tx("bioMapHintBold")}</b>
+          {tx("bioMapHintSuffix")}
+        </span>
       </div>
     </div>
   );

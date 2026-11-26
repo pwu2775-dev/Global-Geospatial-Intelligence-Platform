@@ -20,6 +20,9 @@ import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
 import { LAUNCH_SITES, localizeLaunchSite } from "../../utils/launchSites";
 import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { P6C_SPACE } from "../../i18n/catalogs/p6cSpace";
+import { LAUNCH_SITES_UI_TEXT } from "../../i18n/catalogs/launchSitesUi";
 import { RESEARCH_FACILITIES, localizeResearchSite, type ResearchFacility } from "../../utils/researchSites";
 import { RESEARCH_SITE_KINDS } from "../../i18n/catalogs/researchSites";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
@@ -66,6 +69,8 @@ function OrgLogo({ file, alt, title }: { file: string; alt: string; title: strin
 
 export default function ResearchSites() {
   const { language } = useI18n();
+  const tx = useCatalog(P6C_SPACE, "p6cSpace");
+  const txSite = useCatalog(LAUNCH_SITES_UI_TEXT, "launchSites");
   const sites = useMemo(() => RESEARCH_FACILITIES.map((site) => localizeResearchSite(site, language)), [language]);
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
@@ -127,7 +132,7 @@ export default function ResearchSites() {
       return;
     }
     flyTo(f.lat, f.lon, 8);
-    setSearchMarker({ lat: f.lat, lon: f.lon, label: `${f.name}（科研设施）` });
+    setSearchMarker({ lat: f.lat, lon: f.lon, label: tx("facilityMarker", { name: f.name }) });
   };
 
   const bgOf = (f: ResearchFacility): string | null => {
@@ -197,9 +202,7 @@ export default function ResearchSites() {
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 8 }}>
-        全球航天天文科研设施：射电阵列/单体射电/深空网测控站/光学天文台（清单与坐标取自
-        项目半静态图层预设表，与地图「射电望远镜/天文台」图层同源），以及运行中的在轨空间望远镜。
-        点击卡片查看简介与关键参数；地面设施可定位到台址，在轨望远镜无地面位置、不提供定位。
+        {tx("facilityIntro")}
       </div>
 
       {/* ── 地面科研设施 ─────────────────────────────────────────────────── */}
@@ -208,7 +211,7 @@ export default function ResearchSites() {
       {/* ── 在轨空间望远镜：无地面位置，不定位 ──────────────────────────── */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0 8px" }}>
         <div style={{ flex: 1, height: 1, background: "var(--border)" }} />
-        <span style={{ fontSize: 9.5, color: "var(--text-3)", flexShrink: 0 }}>在轨空间望远镜（无地面位置，不定位）</span>
+        <span style={{ fontSize: 9.5, color: "var(--text-3)", flexShrink: 0 }}>{tx("facilityOrbitLabel")}</span>
         <div style={{ flex: 1, height: 1, background: "var(--border)" }} />
       </div>
       {renderGrid(sites.filter((f) => f.inOrbit))}
@@ -242,22 +245,22 @@ export default function ResearchSites() {
             <div style={{ color: "var(--text-1)" }}>{fac.spec}</div>
             <div>{fac.desc}</div>
             <div style={{ marginTop: 6 }}>
-              <span style={{ color: "var(--text-3)", fontSize: 9.5 }}>使用机构：</span>
+              <span style={{ color: "var(--text-3)", fontSize: 9.5 }}>{tx("facilityUsersLabel")}</span>
               <span style={{ color: "var(--text-1)" }}>{fac.operators}</span>
             </div>
             {!fac.inOrbit && (
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "8px 0" }}>
                 <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                  <div className="section-label" style={{ marginBottom: 3 }}>台址当地时间</div>
+                  <div className="section-label" style={{ marginBottom: 3 }}>{tx("facilityLocalTime")}</div>
                   <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
                     {clock?.time ?? "—"}
                   </div>
                   <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>{clock?.date}</div>
                 </div>
                 <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                  <div className="section-label" style={{ marginBottom: 3 }}>台址当前天气</div>
-                  {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>天气源暂不可用</div>}
-                  {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>加载中…</div>}
+                  <div className="section-label" style={{ marginBottom: 3 }}>{tx("facilityWeather")}</div>
+                  {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{txSite("weatherUnavailable")}</div>}
+                  {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{txSite("loadingShort")}</div>}
                   {weather && (
                     <div style={{ fontSize: 10.5, color: "var(--text-1)", lineHeight: 1.6 }}>
                       <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
@@ -265,7 +268,7 @@ export default function ResearchSites() {
                       </span>
                       <span style={{ marginLeft: 5 }}>{weatherLabel(weather.weather_code)}</span>
                       <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>
-                        风 {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m)} km/h` : "—"} · 云量 {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover)}%` : "—"}
+                        {txSite("wind")} {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m)} km/h` : "—"} · {txSite("cloudCover")} {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover)}%` : "—"}
                       </div>
                     </div>
                   )}
@@ -276,10 +279,10 @@ export default function ResearchSites() {
 
           <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
             {!fac.inOrbit && fac.lat != null && fac.lon != null && (
-              <button onClick={() => { flyTo(fac.lat!, fac.lon!, 9); setSearchMarker({ lat: fac.lat!, lon: fac.lon!, label: `${fac.name}（科研设施）` }); }}
+              <button onClick={() => { flyTo(fac.lat!, fac.lon!, 9); setSearchMarker({ lat: fac.lat!, lon: fac.lon!, label: tx("facilityMarker", { name: fac.name }) }); }}
                 style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
                   border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
-                <MapPin size={12} strokeWidth={1.8} />在地图上定位台址
+                <MapPin size={12} strokeWidth={1.8} />{tx("facilityLocate")}
               </button>
             )}
             {/* 在轨望远镜：跳到「发射场/回收场」页签并展开发射它的发射场详情 */}
@@ -289,10 +292,10 @@ export default function ResearchSites() {
               const s = localizeLaunchSite(entry, language);
               return (
                 <button onClick={() => requestSiteDetail(s.id)}
-                  title={`切换到发射场页签并展开 ${s.name} 的详情`}
+                  title={tx("facilitySwitchTitle", { name: s.name })}
                   style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
                     border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-                  发射场详情 · {s.name}
+                  {tx("facilityLaunchDetail", { name: s.name })}
                 </button>
               );
             })()}
@@ -300,7 +303,7 @@ export default function ResearchSites() {
               <a href={`https://zh.wikipedia.org/wiki/${encodeURIComponent(fac.wikiZh)}`} target="_blank" rel="noopener noreferrer"
                 style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
                   border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-                中文维基 <ExternalLink size={11} />
+                {txSite("zhWiki")} <ExternalLink size={11} />
               </a>
             )}
             {fac.wikiEn && (
@@ -313,9 +316,7 @@ export default function ResearchSites() {
           </div>
 
           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-            设施清单与坐标取自项目半静态图层预设表（与地图「射电望远镜/天文台」图层同源）；
-            坐标为台址近似位置；关键参数为公开资料的定性概括；背景图来自
-            Wikipedia/Wikimedia Commons，版权归属原始权利人，仅作识别用途。
+            {tx("facilityFootnote")}
           </div>
         </div>
       )}

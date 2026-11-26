@@ -9,6 +9,9 @@ import { footpointHeeqLon, lonSeparation } from "./helioParker";
 import { verify, type VerifyStats } from "./helioVerify";
 import { cmeAxis } from "./solarHelioLayer";
 import type { HelioEvent } from "../../store/spaceWeatherStore";
+import { textOf } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
+import { SOLAR_BODY_TEXT, SOLAR_DYNAMICS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 /** DONKI/ENLIL 目标名 → 太阳系工作区天体 id（不在工作区里的目标如 STEREO A 映射为 null）。 */
 export const TARGET_IDS: Record<string, number | null> = {
@@ -16,11 +19,20 @@ export const TARGET_IDS: Record<string, number | null> = {
   "Parker Solar Probe": -96, Juno: -61, Lucy: -49, Psyche: -255, BepiColombo: -121, "Solar Orbiter": -144,
   "Europa Clipper": -159, JUICE: -28, "STEREO A": null, "STEREO B": null, Messenger: null, Dawn: null,
 };
-export const TARGET_ZH: Record<string, string> = {
-  Earth: "地球", Mercury: "水星", Venus: "金星", Mars: "火星", Jupiter: "木星", Saturn: "土星",
-  "Parker Solar Probe": "帕克太阳探测器", Juno: "朱诺号", Lucy: "露西号", Psyche: "Psyche", BepiColombo: "贝皮可伦坡号",
-  "Solar Orbiter": "太阳轨道器", "Europa Clipper": "欧罗巴快船", JUICE: "JUICE", "STEREO A": "STEREO-A", "STEREO B": "STEREO-B",
+const TARGET_ZH_KEYS: Record<string, string> = {
+  Earth: "399", Mercury: "199", Venus: "299", Mars: "499", Jupiter: "599", Saturn: "699",
+  "Parker Solar Probe": "craftParker", Juno: "craftJuno", Lucy: "craftLucy", BepiColombo: "craftBepiColombo",
+  "Solar Orbiter": "craftSolarOrbiter", "Europa Clipper": "craftEuropaClipper",
 };
+export const TARGET_ZH: Record<string, string> = new Proxy({} as Record<string, string>, {
+  get(_, prop: string) {
+    const key = TARGET_ZH_KEYS[prop];
+    if (!key) return prop;
+    if (/^\d+$/.test(key)) return textOf(currentLanguage(), SOLAR_BODY_TEXT[key], "solarSystemWorkspace", key, prop);
+    return textOf(currentLanguage(), SOLAR_DYNAMICS_TEXT[key], "solarSystemWorkspace", key, prop);
+  },
+  has(_, prop: string) { return prop in TARGET_ZH_KEYS; },
+});
 const H = 3_600_000;
 
 export interface ArrivalRow {

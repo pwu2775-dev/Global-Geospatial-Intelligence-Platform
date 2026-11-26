@@ -3,17 +3,20 @@
 
 import FloatingPanel, { makePanelGeom } from "../Layout/FloatingPanel";
 import { useAstroStore } from "../../store/astroStore";
+import { useCatalog } from "../../i18n/catalog";
+import { P6C_SPACE } from "../../i18n/catalogs/p6cSpace";
 import AstroTopic from "./AstroTopic";
 
 const geom = makePanelGeom(1080, 760, 45);
 
 export default function AstroWorkspace() {
   const open = useAstroStore((s) => s.open);
+  const tx = useCatalog(P6C_SPACE, "p6cSpace");
   if (!open) return null;
   return (
     <FloatingPanel
-      title="天文观测工作台 · 官方日月事件 / 时序统计 / 台址光污染"
-      ariaLabel="天文观测工作区"
+      title={tx("astroPanelTitle")}
+      ariaLabel={tx("astroPanelAria")}
       geom={geom}
       minW={520}
       minH={460}

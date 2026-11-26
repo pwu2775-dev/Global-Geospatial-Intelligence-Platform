@@ -12,9 +12,11 @@ import {
   type WeatherAlert,
   type WeatherAlertsResponse,
 } from "../../api/weatherAlerts";
+import { useCatalog } from "../../i18n/catalog";
+import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
 
-const SEVERITY_ZH: Record<string, string> = {
-  extreme: "特别重大", severe: "严重", moderate: "较重", minor: "一般", unknown: "未知",
+const SEVERITY_KEYS: Record<string, string> = {
+  extreme: "alertSeverityExtreme", severe: "alertSeveritySevere", moderate: "alertSeverityModerate", minor: "alertSeverityMinor", unknown: "alertSeverityUnknown",
 };
 
 const LEVEL_COLOR: Record<string, string> = {
@@ -40,12 +42,13 @@ function Line({ label, value }: { label: string; value: string | null }) {
   if (!value) return null;
   return (
     <div style={{ fontSize: 10, lineHeight: 1.6, color: "var(--text-2)", marginTop: 2 }}>
-      <span style={{ color: "var(--text-faint)" }}>{label}：</span>{value}
+      <span style={{ color: "var(--text-faint)" }}>{label}</span>{value}
     </div>
   );
 }
 
 function AlertCard({ a }: { a: WeatherAlert }) {
+  const tx = useCatalog(P6C_MISC, "p6cMisc");
   const [expanded, setExpanded] = useState(false);
   const color = levelColor(a);
   const period = [fmtTime(a.effective_at || a.issued_at), fmtTime(a.expire_at)]
@@ -62,11 +65,11 @@ function AlertCard({ a }: { a: WeatherAlert }) {
           {a.headline}
         </span>
         <span style={{ fontSize: 9, color, border: "1px solid currentColor", padding: "0 4px", whiteSpace: "nowrap" }}>
-          {SEVERITY_ZH[a.severity || ""] || (a.color ? a.color : "预警")}
+          {SEVERITY_KEYS[a.severity || ""] ? tx(SEVERITY_KEYS[a.severity || ""]) : (a.color ? a.color : tx("alertFallback"))}
         </span>
       </div>
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 3, lineHeight: 1.5 }}>
-        {[a.sender, a.event, a.source_name, a.message_type === "cancel" ? "已取消" : null]
+        {[a.sender, a.event, a.source_name, a.message_type === "cancel" ? tx("alertCancelled") : null]
           .filter(Boolean).join(" · ")}
       </div>
       {period && (
@@ -81,11 +84,11 @@ function AlertCard({ a }: { a: WeatherAlert }) {
       )}
       {expanded && (
         <>
-          <Line label="防御指南" value={a.instruction} />
-          <Line label="触发标准" value={a.criteria} />
-          <Line label="紧迫 / 确定性" value={[a.urgency, a.certainty].filter(Boolean).join(" / ") || null} />
-          <Line label="发布时刻" value={fmtTime(a.issued_at)} />
-          <Line label="事件生效" value={fmtTime(a.onset_at)} />
+          <Line label={tx("alertDefenseGuideLabel")} value={a.instruction} />
+          <Line label={tx("alertCriteriaLabel")} value={a.criteria} />
+          <Line label={tx("alertUrgencyLabel")} value={[a.urgency, a.certainty].filter(Boolean).join(" / ") || null} />
+          <Line label={tx("alertIssuedLabel")} value={fmtTime(a.issued_at)} />
+          <Line label={tx("alertOnsetLabel")} value={fmtTime(a.onset_at)} />
           <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.5, marginTop: 4 }}>
             {a.attribution}
           </div>
@@ -99,13 +102,14 @@ function AlertCard({ a }: { a: WeatherAlert }) {
           color: "var(--text-dim)", fontSize: 9, padding: "2px 7px", cursor: "pointer",
         }}
       >
-        {expanded ? "收起" : "详情 / 归属"}
+        {expanded ? tx("alertCollapse") : tx("alertDetails")}
       </button>
     </div>
   );
 }
 
 export default function WeatherAlerts({ lat, lon }: { lat: number; lon: number }) {
+  const tx = useCatalog(P6C_MISC, "p6cMisc");
   const [data, setData] = useState<WeatherAlertsResponse | null>(null);
 
   useEffect(() => {
@@ -122,11 +126,11 @@ export default function WeatherAlerts({ lat, lon }: { lat: number; lon: number }
   return (
     <div style={{ marginTop: 12 }}>
       <div className="section-label" style={{ marginTop: 12, marginBottom: 6 }}>
-        官方气象预警 · {data.alerts.length}
+        {tx("alertHeading", { n: data.alerts.length })}
       </div>
       {data.alerts.map((a) => <AlertCard key={a.id} a={a} />)}
       <div style={{ fontSize: 9, color: "var(--text-faint)", lineHeight: 1.55 }}>
-        {data.notes[0]}；数据来自 {data.sources.filter((s) => s.status === "ok").map((s) => s.name).join(" / ") || "已配置预警源"}
+        {data.notes[0]}{tx("alertDataSource", { sources: data.sources.filter((s) => s.status === "ok").map((s) => s.name).join(" / ") || tx("alertNoConfiguredSource") })}
       </div>
     </div>
   );

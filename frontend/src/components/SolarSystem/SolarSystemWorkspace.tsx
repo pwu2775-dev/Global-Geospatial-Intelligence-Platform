@@ -71,6 +71,7 @@ import { ConstantProperty, DirectionalLight, DistanceDisplayCondition } from "ce
 import { ui, installCjkFontSync } from "../../utils/fonts";
 import { useCatalog, textOf } from "../../i18n/catalog";
 import { SOLAR_WS_TEXT, SOLAR_BODY_TEXT, SURFACE_BODY_TEXT, SURFACE_NOTE_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { BODY_TEXT } from "../../i18n/catalogs/astroTopicUi";
 
 const SURFACE_CLEARANCE_M = 30;
 const SCALE = 100_000_000;
@@ -90,7 +91,8 @@ const button: React.CSSProperties = {background:"var(--bg-2)",border:"1px solid 
 export default function SolarSystemWorkspace() {
  const language = useLanguage();
  const ws = useCatalog(SOLAR_WS_TEXT, "solarSystemWorkspace");
- const surfaceName = (mode: "moon" | "mars") => textOf(language, SURFACE_BODY_TEXT[mode], "solarSystemWorkspace", `surface:${mode}`, mode === "moon" ? "月球" : "火星");
+  const surfaceName = (mode: "moon" | "mars") => textOf(language, SURFACE_BODY_TEXT[mode], "solarSystemWorkspace", `surface:${mode}`, SURFACE_BODY_TEXT[mode]["zh-CN"]);
+  const skyName = (mode: "moon" | "mars") => textOf("zh-CN", mode === "moon" ? BODY_TEXT.moon : BODY_TEXT.mars, "astroTopicUi", mode);
  const surfaceNote = (mode: "moon" | "mars") => textOf(language, SURFACE_NOTE_TEXT[mode], "solarSystemWorkspace", `surfaceNote:${mode}`);
  const canvas = useRef<HTMLDivElement>(null);
  const credits = useRef<HTMLSpanElement>(null);
@@ -548,7 +550,7 @@ useEffect(() => {
      apiClient.get<{ latitude: number; longitude: number; bodies: SkyFix[] }>("/space/astro/planets", { params: { lat: place.latitude, lon: place.longitude } })
        .then(r => {
          if (stop) return;
-         setSky(r.data.bodies.find(b => b.name === (mode === "moon" ? "月亮" : "火星")) ?? null);
+          setSky(r.data.bodies.find(b => b.name === skyName(mode)) ?? null);
          setObserver({ lat: r.data.latitude, lon: r.data.longitude });
          setSkyError("");
        })
@@ -1122,7 +1124,7 @@ useEffect(() => {
   {!chromeHidden && !catalogOpen && <div className="solar-data-status" aria-label={ws("ariaPanel")}>
    {mode==="space" && <><span className="solar-source-note">DE440 · {snapshot?ws("statusBodies",{n:snapshot.bodies.length}):ws("statusEphemLoading")} · {ws("statusElements",{n:elementBodies.length})} · {craftLoading?ws("statusCraftLoading"):ws("statusCraft",{n:craft.length})} · {ws("statusEph")}</span>
    {inspecting && visualNote && <span>{visualNote}</span>}</>}
-   {(renderError||error||surfaceError||eventError||starError||orbitError||craftError||eventLocating) && <div role="status" className="solar-status-notice">{renderError || (mode!=="space"?surfaceError:error) || eventError || (starError?ws("statusNoticeStar"):orbitError||craftError) || ws("statusLocating")}<button onClick={renderError||surfaceError?reloadScene:()=>setRefresh(n=>n+1)}>重试</button></div>}
+    {(renderError||error||surfaceError||eventError||starError||orbitError||craftError||eventLocating) && <div role="status" className="solar-status-notice">{renderError || (mode!=="space"?surfaceError:error) || eventError || (starError?ws("statusNoticeStar"):orbitError||craftError) || ws("statusLocating")}<button onClick={renderError||surfaceError?reloadScene:()=>setRefresh(n=>n+1)}>{ws("retry")}</button></div>}
   </div>}
   {chromeHidden && <button className="solar-ui-restore" onClick={()=>setChromeHidden(false)}>{ws("btnShowUi")}</button>}
   {detailId && !catalogOpen && !chromeHidden && !panelOpen && mode==="space" && satCtl.current?.has(Number(detailId)) && <SolarSatCard sat={satCtl.current.sat(Number(detailId))!} info={()=>satCtl.current?.info(Number(detailId))} units={units} onClose={()=>setDetailId(null)} onFocusParent={()=>{const sat=satCtl.current?.sat(Number(detailId));const parent=sat?findBody(sat.parentId):undefined;if(parent)focus(parent);}} onSurface={(()=>{const sat=satCtl.current?.sat(Number(detailId));return sat?.parentId===301?()=>switchMode("moon"):sat?.parentId===499?()=>switchMode("mars"):undefined;})()} />}

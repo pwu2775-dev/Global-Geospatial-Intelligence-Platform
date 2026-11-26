@@ -6,6 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Viewer } from "cesium";
 import { dustPickKey, fetchDustMap, fetchDustMeta, makeMapCache, pickDustSource, renderDustCanvas, type DustMap, type DustMeta, type DustPick, type DustSourceChoice } from "./solarMarsDust";
 import { installDustLayer, type DustLayerControl } from "./solarMarsDustLayer";
+import { textOf } from "../../i18n/catalog";
+
+import { currentLanguage } from "../../i18n/store";
+
+import { SOLAR_MARS_DUST_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+
 
 export interface MarsDustState { enabled: boolean; opacity: number; source: DustSourceChoice }
 export const DEFAULT_DUST: MarsDustState = { enabled: false, opacity: 0.7, source: "auto" };
@@ -19,7 +25,7 @@ export interface MarsDust {
 
 const errMsg = (e: unknown) => {
   const r = e as { response?: { data?: { detail?: string } }; message?: string };
-  return r?.response?.data?.detail ?? r?.message ?? "沙尘数据暂时不可用";
+  return r?.response?.data?.detail ?? r?.message ?? textOf(currentLanguage(), SOLAR_MARS_DUST_TEXT.errFallback, "solarSystemWorkspace", "errFallback");
 };
 
 export function useMarsDust(opts: { active: boolean; getViewer: () => Viewer | null; ms: number; state: MarsDustState; resetKey: string }): MarsDust {

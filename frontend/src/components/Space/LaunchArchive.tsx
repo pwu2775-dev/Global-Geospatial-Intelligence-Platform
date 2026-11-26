@@ -21,6 +21,7 @@ import { useI18n } from "../../i18n/createI18n";
 import {
   ARCHIVE_SITE_TEXT, LAUNCH_ARCHIVE_TEXT, OUTCOME_TEXT,
 } from "../../i18n/catalogs/launchArchiveUi";
+import { P6C_SPACE } from "../../i18n/catalogs/p6cSpace";
 
 export interface ArchiveLaunch {
   id: string; date_utc: string; year: number; cospar: string;
@@ -147,6 +148,7 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
   const tx = useCatalog(LAUNCH_ARCHIVE_TEXT, "launchArchive");
   const txOutcome = useCatalog(OUTCOME_TEXT, "launchArchive");
+  const txSpace = useCatalog(P6C_SPACE, "p6cSpace");
   const { language } = useI18n();
 
   /** 已知枚举/发射场 → 当前语言译名；未知原样返回。 */
@@ -420,7 +422,7 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
         {tx("footerSource", {
           source: meta?.source ?? "mcval.org / Zenodo", license: meta?.license ?? "CC BY 4.0",
           images: num(meta?.images), snapshot: meta?.snapshot_date ?? "—",
-          updateCmd: meta?.update_command ?? "更新脚本", mediaCmd: meta?.media_command ?? "图片索引脚本",
+          updateCmd: meta?.update_command ?? txSpace("archiveUpdateFallback"), mediaCmd: meta?.media_command ?? txSpace("archiveMediaFallback"),
         })}
       </div>
     </div>

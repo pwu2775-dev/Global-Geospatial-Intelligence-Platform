@@ -5,15 +5,24 @@
 import apiClient from "../../api/client";
 import { textOf } from "../../i18n/catalog";
 import type { Language } from "../../i18n/types";
-import { SOLAR_MARS_TIME_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { currentLanguage } from "../../i18n/store";
+import { SOLAR_MARS_DUST_TEXT, SOLAR_MARS_TIME_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { P6C_SOLAR_DATA } from "../../i18n/catalogs/p6cSolarData";
 import { marsDate, soyFromLs, type MarsDate } from "./solarMarsTime";
 
 export type Scenario = "clim" | "cold" | "warm";
-export const SCENARIO_LABEL: Record<Scenario, string> = { clim: "气候平均", cold: "冷（少尘）", warm: "暖（多尘）" };
+export const SCENARIO_LABEL: Record<Scenario, string> = {
+  get clim() { return textOf(currentLanguage(), SOLAR_MARS_DUST_TEXT.scenarioClim, "solarSystemWorkspace", "scenarioClim"); },
+  get cold() { return textOf(currentLanguage(), P6C_SOLAR_DATA.marsDustCold, "p6cSolarData", "marsDustCold"); },
+  get warm() { return textOf(currentLanguage(), P6C_SOLAR_DATA.marsDustWarm, "p6cSolarData", "marsDustWarm"); },
+} as Record<Scenario, string>;
 /** 选择：auto = 有观测重建的时间段用观测，否则用气候平均；其余强制某个情景。 */
 export type DustSourceChoice = "auto" | Scenario;
 export const SOURCE_CHOICES: Array<{ id: DustSourceChoice; label: string }> = [
-  { id: "auto", label: "观测重建" }, { id: "cold", label: "冷情景" }, { id: "clim", label: "气候平均" }, { id: "warm", label: "暖情景" },
+  { id: "auto", get label() { return textOf(currentLanguage(), P6C_SOLAR_DATA.obsLabel, "p6cSolarData", "obsLabel"); } },
+  { id: "cold", get label() { return textOf(currentLanguage(), P6C_SOLAR_DATA.marsDustColdScenario, "p6cSolarData", "marsDustColdScenario"); } },
+  { id: "clim", get label() { return textOf(currentLanguage(), SOLAR_MARS_DUST_TEXT.scenarioClim, "solarSystemWorkspace", "scenarioClim"); } },
+  { id: "warm", get label() { return textOf(currentLanguage(), P6C_SOLAR_DATA.marsDustWarmScenario, "p6cSolarData", "marsDustWarmScenario"); } },
 ];
 
 export interface DustMeta {
