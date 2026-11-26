@@ -5,6 +5,11 @@
  *  - 供水管网 infrastructure-water（water 瓦片）
  * 数据 © OpenStreetMap (ODbL) · 渲染 OpenInfraMap (CC-BY)。瓦片自带分级细化。
  * 稳定订阅 + 幂等协调；点击弹窗。
+ *
+ * 多语言：弹窗的类别、字段名、枚举取值、口径单位与空态说明全部走
+ * INFRA_EXTRA_TEXT 三语目录。弹窗在点击时才拼装，取词因此发生在渲染期：
+ * 组件 useCatalog 得到 tx，点击处理器读 ref 里的最新值。模块顶层零翻译调用。
+ * OSM 原始属性（name / operator / 未收录的取值）一律原样显示，属后端数据。
  */
 
 import { useEffect, useRef, useCallback } from "react";
@@ -15,6 +20,11 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { useCatalog } from "../../i18n/catalog";
+import { formatNumber, useI18n, type Language } from "../../i18n";
+import {
+  INFRA_CAT_KEY, INFRA_EXTRA_TEXT, INFRA_LOC_KEY, INFRA_SUB_KEY, INFRA_TYPE_KEY, INFRA_USE_KEY,
+} from "../../i18n/catalogs/infraExtraLayersUi";
 
 const ATTR = "© OpenStreetMap (ODbL) · OpenInfraMap (CC-BY)";
 const tiles = (theme: string) => `https://openinframap.org/map/${theme}/{z}/{x}/{y}.pbf`;
@@ -74,34 +84,70 @@ const DEFS: ThemeDef[] = [
 export const INFRA_EXTRA_PICK_LAYERS = DEFS.flatMap((d) => d.pick);
 const POPUP_OWNER = "infra-extra";
 
-// ── 弹窗文案表：按真实瓦片属性键整理（实测 OpenInfraMap 瓦片 schema，2026-11）──
-// 可点击图层 → 中文类别
-const PICK_CAT: Record<string, string> = {
-  "oim-petro-pipe": "油气管道",
-  "oim-petro-well": "油井/油气设施",
-  "oim-tel-line": "通信线路",
-  "oim-tel-dc": "通信设施/数据中心",
-  "oim-water-line": "供水/排水管网",
-  "oim-water-pt": "水库/水塘设施",
-};
-const LOC_ZH: Record<string, string> = {
-  underground: "地下", underwater: "水下", above_ground: "地面",
-};
-const SUB_ZH: Record<string, string> = {
-  water: "水", gas: "燃气", oil: "石油", petroleum: "石油",
-  sewage: "污水", hot_water: "热水", steam: "蒸汽",
-};
-const TYPE_ZH: Record<string, string> = {
-  reservoir: "水库/水塘", exchange: "电话交换局", pipeline: "管道",
-  tank: "储罐", manhole: "检修井", valve: "阀门", well: "井",
-};
-const USE_ZH: Record<string, string> = {
-  transmission: "输送干线", distribution: "配送网", supply: "供水",
-  discharge: "排放", abstraction: "取水",
-};
+// ── 弹窗文案：按真实瓦片属性键整理（实测 OpenInfraMap 瓦片 schema，2026-11）──
+// 枚举映射（图层 id → 类别、location/substance/type/usage 取值 → 文案键）放在
+// i18n/catalogs/infraExtraLayersUi.ts，与目录一起收口并由守门测试校验。
+
+/** 弹窗取词函数（与 useCatalog 返回值同签名）。 */
+export type InfraPopupText = (id: string, values?: Record<string, string | number>) => string;
+
+/** 弹窗上下文：t 为当前语言的取词函数，lang 供 Intl 数字格式。 */
+export interface InfraPopupContext {
+  t: InfraPopupText;
+  lang: Language;
+}
+
+/** 枚举取值取词：未收录的取值原样返回（OSM 世界可写，不能吞掉）。 */
+function enumOf(t: InfraPopupText, keys: Record<string, string>, raw: unknown): unknown {
+  if (raw === undefined || raw === null || raw === "") return raw;
+  const s = String(raw);
+  const key = keys[s] ?? keys[s.toLowerCase()];
+  return key ? t(key) : raw;
+}
+
+/**
+ * 拼装点击弹窗 HTML（纯函数：数据进、HTML 出，零副作用）。
+ * ctx 由调用方在渲染期取词后传入；省略时调用方应保证外面已有兜底。
+ */
+export function buildInfraExtraPopup(p: any, layerId: string, ctx: InfraPopupContext): string {
+  const { t, lang } = ctx;
+  // 类别按被点中的图层（而非固定文案）；名称缺失时用类别兜底——
+  // OpenInfraMap 不少要素（水库/信号塔等）只有类别没有名字。
+  const catKey = INFRA_CAT_KEY[layerId];
+  const cat = catKey ? t(catKey) : t("infraFacility");
+  const title = p.name || p.name_zh || p.name_en || cat;
+  const dia = p.diameter;
+  const diaText = dia
+    ? t("millimeterUnit", {
+        v: Number.isFinite(Number(dia)) ? formatNumber(Number(dia), lang) : String(dia),
+      })
+    : null;
+  const rows = [
+    [t("rowCategory"), cat],
+    [t("rowOperator"), p.operator],
+    [t("rowNameEn"), p.name_en && p.name_en !== p.name ? p.name_en : null],
+    [t("rowLocation"), enumOf(t, INFRA_LOC_KEY, p.location)],
+    [t("rowSubstance"), enumOf(t, INFRA_SUB_KEY, p.substance)],
+    [t("rowType"), enumOf(t, INFRA_TYPE_KEY, p.type)],
+    [t("rowUsage"), enumOf(t, INFRA_USE_KEY, p.usage)],
+    [t("rowDiameter"), diaText],
+  ].filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .map(([k, v]) => row(k, String(v))).join("");
+  // 属性极少的要素（如只有 type=reservoir 的水塘点）如实说明，而非空弹窗
+  const emptyNote = rows
+    ? ""
+    : `<div style="font-size:10px;color:var(--text-3);margin-top:4px">${esc(t("emptyNote"))}</div>`;
+  return `<div class="ggip-popup-inner"><div class="popup-title">${esc(title)}</div>${rows}${emptyNote}`
+    + `<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`;
+}
 
 export default function InfraExtraLayers() {
   const map = useMap();
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 给出新的 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(INFRA_EXTRA_TEXT, "infraExtra");
+  const { language } = useI18n();
+  const ctxRef = useRef<InfraPopupContext>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
   const activeIds = useMapStore((s) => s.activeLayerIds);
   const idsRef = useRef(activeIds); idsRef.current = activeIds;
   const reconcile = useCallback(() => {
@@ -139,28 +185,8 @@ export default function InfraExtraLayers() {
       if (!feats.length) return;
       const f = feats[0];
       const p = f.properties as any;
-      // 类别按被点中的图层（而非固定文案）；名称缺失时用类别兜底——
-      // OpenInfraMap 不少要素（水库/信号塔等）只有类别没有名字。
-      const cat = PICK_CAT[f.layer.id] ?? "基础设施";
-      const title = p.name || p.name_zh || p.name_en || cat;
-      const rows = [
-        ["类别", cat],
-        ["运营方", p.operator],
-        ["名称(英文)", p.name_en && p.name_en !== p.name ? p.name_en : null],
-        ["敷设方式", LOC_ZH[p.location] ?? p.location],
-        ["介质", SUB_ZH[p.substance] ?? p.substance],
-        ["类型", TYPE_ZH[p.type] ?? p.type],
-        ["用途", USE_ZH[p.usage] ?? p.usage],
-        ["口径", p.diameter ? `${p.diameter} mm` : null],
-      ].filter(([, v]) => v !== undefined && v !== null && v !== "")
-        .map(([k, v]) => row(k, String(v))).join("");
-      // 属性极少的要素（如只有 type=reservoir 的水塘点）如实说明，而非空弹窗
-      const emptyNote = rows
-        ? ""
-        : `<div style="font-size:10px;color:var(--text-3);margin-top:4px">OSM 中该要素未标注更多属性（仅位置与类别）。</div>`;
-      showSharedPopup(map, e.lngLat,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(title)}</div>${rows}${emptyNote}<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`,
-        POPUP_OWNER, { offset: 8, maxWidth: "260px" });
+      const html = buildInfraExtraPopup(p, f.layer.id, ctxRef.current);
+      showSharedPopup(map, e.lngLat, html, POPUP_OWNER, { offset: 8, maxWidth: "260px" });
     };
     map.on("click", onClick);
 

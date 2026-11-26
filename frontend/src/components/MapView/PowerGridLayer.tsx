@@ -5,9 +5,14 @@
  *  - 变电站：点 + 面，按电压着色
  *  - 电厂：点 + 面 + 机组，按燃料类型分色
  *  - 瓦片自带分级细化(LOD)：低缩放只出高压主干，放大渐显全部（无需手动分级）
- *  - 点击 → 中文弹窗（名称/电压/燃料/装机/频率）
+ *  - 点击 → 三语弹窗（名称/电压/燃料/装机/频率）
  * 三个独立开关：energy-grid-lines / energy-grid-substations / energy-grid-plants。
  * 稳定订阅 + 幂等协调。
+ *
+ * 多语言：弹窗标题、字段名、单位、燃料取值与数据来源注记全部走 POWER_GRID_TEXT 三语目录。
+ * 弹窗在点击时才拼装，取词发生在渲染期（组件 useCatalog，点击处理器读 ref 里的最新值），
+ * 模块顶层零翻译调用。图层名走 id → 译名映射（i18n/layerNames + LAYER_ZH）；
+ * 数值走 Intl（formatNumber），单位符号保留 kV / Hz / MW。
  */
 
 import { useEffect, useRef, useCallback } from "react";
@@ -18,10 +23,36 @@ import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { useCatalog } from "../../i18n/catalog";
+import { formatNumber, useI18n, type Language } from "../../i18n";
+import { localizedLayerName } from "../../i18n/layerNames";
+import { LAYER_ZH } from "../../i18n/catalogs/layerZh";
+import { POWER_FUEL_KEY, POWER_GRID_TEXT, POWER_TITLE_LAYER } from "../../i18n/catalogs/powerGridLayerUi";
 
 const SRC = "ggip-oim-power";
 const TILES = "https://openinframap.org/map/power/{z}/{x}/{y}.pbf";
-const ATTR = "电力数据 © OpenStreetMap 贡献者 (ODbL) · 渲染 OpenInfraMap (CC-BY)";
+
+/** 与 useCatalog 返回值同签名；只在渲染期 / 事件里调用，模块顶层不调用。 */
+type LayerText = (id: string, values?: Record<string, string | number>) => string;
+
+/** 点击时的取词上下文：语言切换后 ref 指向新的 tx 与 lang。 */
+interface PopupCtx {
+  t: LayerText;
+  lang: Language;
+}
+
+/** 数值读数走 Intl；非纯数值（如 "380000 / 110000"）原样返回。 */
+function numeric(v: unknown, lang: Language): string {
+  const s = String(v).trim();
+  if (!s) return String(v);
+  const n = Number(s);
+  return Number.isFinite(n) ? formatNumber(n, lang) : s;
+}
+
+/** 弹窗标题取图层译名：中文取 LAYER_ZH，英 / 日取 layerNames 的 id → 译名映射。 */
+function layerTitle(id: string, c: PopupCtx): string {
+  return localizedLayerName(id, c.lang, LAYER_ZH[id]?.name, c.t("powerFacility"));
+}
 
 // 图层 id
 const L_LINE = "oim-power-line";
@@ -66,15 +97,9 @@ const FUEL_COLOR: any = [
   "#8a909a",
 ];
 
-const FUEL_ZH: Record<string, string> = {
-  coal: "燃煤", gas: "燃气", oil: "燃油", diesel: "柴油", nuclear: "核能",
-  hydro: "水力", solar: "光伏", wind: "风力", biomass: "生物质", waste: "垃圾发电",
-  geothermal: "地热", battery: "储能电池", tidal: "潮汐", wave: "波浪",
-};
-
-function ensureSource(map: maplibregl.Map) {
+function ensureSource(map: maplibregl.Map, attribution: string) {
   if (!map.getSource(SRC))
-    map.addSource(SRC, { type: "vector", tiles: [TILES], maxzoom: 17, attribution: ATTR } as any);
+    map.addSource(SRC, { type: "vector", tiles: [TILES], maxzoom: 17, attribution } as any);
 }
 
 export default function PowerGridLayer() {
@@ -84,11 +109,17 @@ export default function PowerGridLayer() {
   const onPlants = useMapStore((s) => s.activeLayerIds.has("energy-grid-plants"));
   const ref = useRef({ onLines, onSubs, onPlants });
   ref.current = { onLines, onSubs, onPlants };
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(POWER_GRID_TEXT, "powerGridLayer");
+  const { language } = useI18n();
+  const ctxRef = useRef<PopupCtx>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
   const reconcile = useCallback(() => {
     if (!map || !styleReady(map)) return;
     const { onLines: l, onSubs: s, onPlants: p } = ref.current;
     const anyOn = l || s || p;
-    if (anyOn) ensureSource(map);
+    // 来源注记随语言取词；切换语言后重新开关图层即可刷新（source 只在首次创建时写入）。
+    if (anyOn) ensureSource(map, ctxRef.current.t("attribution"));
 
     // ── 输电线 ──
     if (l && !map.getLayer(L_LINE)) {
@@ -177,33 +208,41 @@ export default function PowerGridLayer() {
       const f = feats[0];
       const pr = f.properties as any;
       const sl = (f as any).sourceLayer as string;
-      const name = pr.name || "未命名";
+      // 取词上下文在点击那一刻读取，语言切换后无需重建监听器
+      const c = ctxRef.current;
+      const name = pr.name || c.t("unnamed");
       const rows: string[] = [];
-      let title = "电力设施";
+      let title = layerTitle(POWER_TITLE_LAYER.plant, c);
 
       if (sl === "power_line") {
-        title = "输电线路";
-        const v = [pr.voltage, pr.voltage_2, pr.voltage_3].filter((x: any) => x != null && x !== "").join(" / ");
-        if (v) rows.push(row("电压", `${v} kV`));
+        title = layerTitle(POWER_TITLE_LAYER.line, c);
+        const volts = [pr.voltage, pr.voltage_2, pr.voltage_3]
+          .filter((x: any) => x != null && x !== "")
+          .map((x: any) => numeric(x, c.lang))
+          .join(" / ");
+        if (volts) rows.push(row(c.t("voltage"), c.t("kilovoltUnit", { v: volts })));
         if (pr.frequency != null && pr.frequency !== "")
-          rows.push(row("频率", pr.frequency === "0" ? "直流(HVDC)" : `${pr.frequency} Hz`));
-        if (pr.ref) rows.push(row("编号", pr.ref));
+          rows.push(row(c.t("frequency"), pr.frequency === "0"
+            ? c.t("hvdc")
+            : c.t("hertzUnit", { v: numeric(pr.frequency, c.lang) })));
+        if (pr.ref) rows.push(row(c.t("ref"), pr.ref));
       } else if (sl === "power_substation" || sl === "power_substation_point") {
-        title = "变电站";
+        title = layerTitle(POWER_TITLE_LAYER.substation, c);
         if (pr.voltage != null && pr.voltage !== "")
-          rows.push(row("电压", `${pr.voltage} kV`));
-        if (pr.substation) rows.push(row("类型", pr.substation));
+          rows.push(row(c.t("voltage"), c.t("kilovoltUnit", { v: numeric(pr.voltage, c.lang) })));
+        if (pr.substation) rows.push(row(c.t("type"), pr.substation));
       } else {
-        title = "发电厂";
-        const fuel = FUEL_ZH[pr.source] || pr.source;
-        if (fuel) rows.push(row("燃料/类型", fuel));
+        title = layerTitle(POWER_TITLE_LAYER.plant, c);
+        const fuelKey = POWER_FUEL_KEY[pr.source];
+        const fuel = fuelKey ? c.t(fuelKey) : pr.source;
+        if (fuel) rows.push(row(c.t("fuelType"), fuel));
         if (pr.output != null && pr.output !== "")
-          rows.push(row("装机容量", `${pr.output} MW`));
+          rows.push(row(c.t("capacity"), c.t("megawattUnit", { v: numeric(pr.output, c.lang) })));
       }
 
       showSharedPopup(map, e.lngLat,
         `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>` +
-          row("设施", title) +
+          row(c.t("rowFacility"), title) +
           rows.join("") +
           `<div style="font-size:9px;color:var(--text-3);margin-top:6px">OpenInfraMap · OSM</div></div>`,
         POPUP_OWNER, { offset: 8, maxWidth: "260px" });
