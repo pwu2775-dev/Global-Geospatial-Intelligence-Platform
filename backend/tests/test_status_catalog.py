@@ -5,6 +5,7 @@ from pathlib import Path
 
 from app.api.v1 import status
 from app.services.status_catalog import ADDITIONAL_SERVICES, KEY_STATUS_NAMES
+from app.services.status_ids import STATUS_SOURCE_IDS
 
 
 def test_every_catalog_source_has_a_real_frontend_consumer():
@@ -12,6 +13,14 @@ def test_every_catalog_source_has_a_real_frontend_consumer():
     names = [s[0] for s in status._services()] + [v[0] for v in KEY_STATUS_NAMES.values()]
     assert len({s[0] for s in ADDITIONAL_SERVICES}) == len(ADDITIONAL_SERVICES)
     assert all(name in consumers for name in names)
+
+
+def test_status_source_ids_cover_every_probe_and_have_frontend_catalog_entries():
+    catalog = (Path(__file__).resolve().parents[2] / "frontend/src/i18n/catalogs/statusSources.ts").read_text(encoding="utf-8")
+    names = [s[0] for s in status._services()] + [v[0] for v in KEY_STATUS_NAMES.values()]
+    assert set(names) <= STATUS_SOURCE_IDS.keys()
+    assert len(set(STATUS_SOURCE_IDS.values())) == len(STATUS_SOURCE_IDS)
+    assert all(f'"{source_id}": r(' in catalog for source_id in STATUS_SOURCE_IDS.values())
 
 
 async def test_unconfigured_source_does_not_make_network_requests(monkeypatch):

@@ -575,6 +575,7 @@ export default function Sidebar() {
       key={tab.id}
       title={t(`sidebar.tabs.${tab.id}`)}
       className="ggip-rail-btn"
+      data-tab-id={tab.id}
       data-active={(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id) || undefined}
       onClick={() => handleTabClick(tab.id)}
       style={tabBtnStyle(tab.id === "macro" ? macroOpen : !collapsed && activeTab === tab.id)}

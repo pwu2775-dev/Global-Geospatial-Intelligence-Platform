@@ -11,8 +11,9 @@ import { usePolling } from "../../hooks/usePolling";
 import { STATUS_COLOR, STATUS_LABEL, type Svc, type StatusResp } from "../../utils/statusCategories";
 import { useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
-import { formatTime } from "../../i18n/format";
+import { formatNumber, formatTime } from "../../i18n/format";
 import { STATUS_UI } from "../../i18n/catalogs/statusChrome";
+import { statusSourceError, statusSourceName } from "../../i18n/statusNames";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -40,8 +41,9 @@ export default function StatusServiceList() {
     es.onmessage = (e) => {
       try {
         const svc: Svc = JSON.parse(e.data);
-        received.add(svc.name);
-        byName.current.set(svc.name, svc);
+        const id = svc.id ?? svc.name;
+        received.add(id);
+        byName.current.set(id, svc);
         setServices(Array.from(byName.current.values()));
       } catch { /* 单条解析失败跳过，不中断整体流 */ }
     };
@@ -80,7 +82,7 @@ export default function StatusServiceList() {
       <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
         {tiles.map((tile) => (
           <div key={tile.id} style={{ flex: 1, minWidth: 0, border: "1px solid var(--border)", background: "var(--bg-2)", padding: "6px 4px", textAlign: "center" }}>
-            <div style={{ fontSize: 16, fontWeight: 700, color: tile.color, fontFamily: "var(--font-mono)" }}>{tile.value ?? "—"}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: tile.color, fontFamily: "var(--font-mono)" }}>{tile.value == null ? "—" : formatNumber(tile.value, language)}</div>
             <div style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.35 }}>{statusText(tile.id)}</div>
           </div>
         ))}
@@ -94,7 +96,7 @@ export default function StatusServiceList() {
       </div>
 
       {services.map((s) => (
-        <div key={s.name} style={{
+        <div key={s.id ?? s.name} style={{
           display: "flex", alignItems: "flex-start", gap: 8,
           padding: "6px 0", borderBottom: "1px solid var(--border-2)",
         }}>
@@ -103,15 +105,15 @@ export default function StatusServiceList() {
             background: STATUS_COLOR[s.status], boxShadow: s.status === "up" ? `0 0 4px ${STATUS_COLOR[s.status]}` : "none",
           }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 11, color: "var(--text-1)", overflowWrap: "anywhere", lineHeight: 1.4 }}>{s.name}</div>
+            <div style={{ fontSize: 11, color: "var(--text-1)", overflowWrap: "anywhere", lineHeight: 1.4 }}>{statusSourceName(s, language)}</div>
             <div style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere" }}>{categoryText(s.category)}</div>
           </div>
           <div style={{ textAlign: "right", flex: "0 1 46%", minWidth: 0 }}>
             <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: STATUS_COLOR[s.status], fontWeight: 600, overflowWrap: "anywhere" }}>
-              {s.latency_ms != null ? `${s.latency_ms}ms` : statusText(s.status)}
+              {s.latency_ms != null ? `${formatNumber(s.latency_ms, language)}ms` : statusText(s.status)}
             </div>
-            <div title={s.error} style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.4 }}>
-              {s.http ? `HTTP ${s.http}` : (s.error || statusText(s.status))}
+            <div title={statusSourceError(s, language)} style={{ fontSize: 9, color: "var(--text-3)", overflowWrap: "anywhere", lineHeight: 1.4 }}>
+              {s.http ? `HTTP ${s.http}` : (statusSourceError(s, language) || statusText(s.status))}
             </div>
           </div>
         </div>
@@ -119,7 +121,7 @@ export default function StatusServiceList() {
 
       <div style={{ fontSize: 10, color: streaming ? "var(--accent-cyan)" : "var(--text-3)", textAlign: "center", padding: "8px 0 2px", overflowWrap: "anywhere" }}>
         {streaming
-          ? t("loading", { n: services.length })
+          ? t("loading", { n: formatNumber(services.length, language) })
           : services.length > 0
             ? t("loaded")
             : t("notYet")}

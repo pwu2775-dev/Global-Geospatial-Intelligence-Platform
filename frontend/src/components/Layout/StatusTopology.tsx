@@ -13,6 +13,7 @@ import { DEPENDENCIES, resolveDependencyStatus, type DependencyEntry } from "../
 import { activeMaptilerKey, hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import StatusFullTopology from "./StatusFullTopology";
 import { useI18n } from "../../i18n";
+import { statusSourceError, statusSourceName } from "../../i18n/statusNames";
 import { useCatalog } from "../../i18n/catalog";
 import { formatTime } from "../../i18n/format";
 import { STATUS_UI } from "../../i18n/catalogs/statusChrome";
@@ -66,8 +67,9 @@ export default function StatusTopology() {
       setEverConnected(true);
       try {
         const svc: Svc = JSON.parse(e.data);
-        received.add(svc.name);
-        byName.current.set(svc.name, svc);
+        const id = svc.id ?? svc.name;
+        received.add(id);
+        byName.current.set(id, svc);
         setServices(Array.from(byName.current.values()));
       } catch { /* */ }
     };
@@ -108,7 +110,7 @@ export default function StatusTopology() {
     const match = services.find((s) => s.name === dep.statusServiceName);
     if (!match) return t("noteNotProbed");
     if (match.latency_ms != null) return `${match.latency_ms}ms`;
-    return match.error ?? "";
+    return statusSourceError(match, language) ?? "";
   };
 
   return (
@@ -176,13 +178,13 @@ export default function StatusTopology() {
         <div style={{ marginTop: 10, borderTop: "1px dashed var(--border-2)", paddingTop: 8 }}>
           <div className="section-label" style={{ overflowWrap: "anywhere" }}>{categoryText(openCatSummary.category)}</div>
           {openCatSummary.services.map((s) => (
-            <div key={s.name} style={{
+            <div key={s.id ?? s.name} style={{
               display: "flex", alignItems: "flex-start", gap: 8,
               padding: "5px 0", borderBottom: "1px solid var(--border-2)",
             }}>
               <span style={{ width: 7, height: 7, borderRadius: "50%", flexShrink: 0, marginTop: 4, background: STATUS_COLOR[s.status] }} />
               <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: "var(--text-1)", overflowWrap: "anywhere", lineHeight: 1.4 }}>
-                {s.name}
+                {statusSourceName(s, language)}
               </span>
               <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: STATUS_COLOR[s.status], flexShrink: 0, overflowWrap: "anywhere" }}>
                 {s.latency_ms != null ? `${s.latency_ms}ms` : statusText(s.status)}

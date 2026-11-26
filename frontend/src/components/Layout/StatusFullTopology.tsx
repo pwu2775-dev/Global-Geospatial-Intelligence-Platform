@@ -10,6 +10,7 @@ import { buildFullTopologyLayout } from "../../utils/fullTopologyLayout";
 import { useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { TOPOLOGY_UI } from "../../i18n/catalogs/visibleChrome";
+import { statusSourceError, statusSourceName } from "../../i18n/statusNames";
 
 const ROW_H = 22;
 const COL_W = 230;
@@ -83,7 +84,7 @@ export default function StatusFullTopology({ services, onClose }: Props) {
 
           {rows.map((s, i) => (
             <div key={s.name} tabIndex={0} data-highlighted={sourceRows.has(i) || (hovered?.kind === "source" && hovered.id === s.name)}
-              title={`${s.name}${s.error ? ` · ${s.error}` : ""}\n${t("consumers", { list: edges.filter((e) => e.serviceRow === i).map((e) => consumerRows[e.consumerRow].label).join(sep) || t("none") })}`}
+              title={`${statusSourceName(s, language)}${s.error ? ` · ${statusSourceError(s, language)}` : ""}\n${t("consumers", { list: edges.filter((e) => e.serviceRow === i).map((e) => consumerRows[e.consumerRow].label).join(sep) || t("none") })}`}
               onMouseEnter={() => setHovered({ kind: "source", id: s.name })} onMouseLeave={() => setHovered(null)}
               onFocus={() => setHovered({ kind: "source", id: s.name })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: 0, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,
@@ -94,13 +95,13 @@ export default function StatusFullTopology({ services, onClose }: Props) {
               padding: "0 6px", overflow: "hidden",
             }}>
               <span style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: STATUS_COLOR[s.status] }} />
-              <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</span>
+              <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{statusSourceName(s, language)}</span>
             </div>
           ))}
 
           {consumerRows.map((c, i) => (
             <div key={c.label} tabIndex={0} data-highlighted={targetRows.has(i) || (hovered?.kind === "consumer" && hovered.id === c.label)}
-              title={`${c.label}\n${t("sources", { list: edges.filter((e) => e.consumerRow === i).map((e) => rows[e.serviceRow].name).join(sep) })}`}
+              title={`${c.label}\n${t("sources", { list: edges.filter((e) => e.consumerRow === i).map((e) => statusSourceName(rows[e.serviceRow], language)).join(sep) })}`}
               onMouseEnter={() => setHovered({ kind: "consumer", id: c.label })} onMouseLeave={() => setHovered(null)}
               onFocus={() => setHovered({ kind: "consumer", id: c.label })} onBlur={() => setHovered(null)} style={{
               position: "absolute", left: COL_W + GAP_W, top: i * ROW_H, width: COL_W - 10, height: ROW_H - 2,

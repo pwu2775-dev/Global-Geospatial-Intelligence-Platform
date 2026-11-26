@@ -11,6 +11,7 @@ const firefox = process.argv.includes("--firefox");
 const matrix = process.argv.includes("--matrix");
 const settings = process.argv.includes("--settings");
 const localeFilter = process.env.GGIP_I18N_LANGUAGE;
+const selectedViews = process.env.GGIP_I18N_TABS?.split(",").map(Number);
 const output = resolve(process.env.GGIP_I18N_OUTPUT ?? "../output/perf/i18n-phase5");
 const base = process.env.GGIP_I18N_URL ?? "http://localhost:5173/";
 const han = /\p{Script=Han}/u;
@@ -71,12 +72,20 @@ async function fresh(language, uiStyle, theme, map) {
       }, version: 1 }));
     }
   }, { language, uiStyle, theme, matrix });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".ggipl-btn", { visible: true });
-  if (!map) return;
-  await page.$eval(".ggipl-btn", (button) => button.click());
-  await page.waitForSelector(".ggip-rail-btn", { visible: true, timeout: 60000 });
-  await delay(700);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    try {
+      await page.waitForSelector(".ggipl-btn", { visible: true, timeout: 15000 });
+      if (!map) return;
+      await page.$eval(".ggipl-btn", (button) => button.click());
+      await page.waitForSelector(".ggip-rail-btn", { visible: true, timeout: 20000 });
+      await delay(700);
+      return;
+    } catch (error) {
+      if (attempt) throw error;
+      await page.evaluate(() => localStorage.setItem("ggip-ui-settings", JSON.stringify({ state: { view: "landing" }, version: 1 })));
+    }
+  }
 }
 
 async function capture(language, uiStyle, theme, view, screenshot = false) {
@@ -144,6 +153,7 @@ async function capture(language, uiStyle, theme, view, screenshot = false) {
   assert.equal(row.viewport.join("x"), "1920x1080");
   assert.equal(row.themeApplied, theme);
   assert.equal(row.style ?? "classic", uiStyle);
+  if (matrix && view === "map") assert.equal(row.watchedCities, 6);
   runs.push(row);
   console.log(`${language}/${uiStyle}/${theme} ${view}: exact=${exact.length} simplified=${suspect.length} Han=${englishHan.length} overflow=${row.overflow.length}`);
   const mode = firefox ? "firefox" : matrix ? "chrome-matrix" : "chrome-tabs";
@@ -231,12 +241,13 @@ try {
     }
     await fresh(language, uiStyle, theme, true);
     await capture(language, uiStyle, theme, "map", true);
-    const labels = await page.$$eval(".ggip-rail-btn", (buttons) => buttons.map((button) => button.title));
+    const labels = await page.$$eval(".ggip-rail-btn", (buttons) => buttons.map((button) => ({ title: button.title, id: button.dataset.tabId })));
     if (!labels.length) throw new Error("Could not enumerate the sidebar");
     const appearance = { "zh-CN": "外观", en: "Appearance", ja: "外観" }[language];
-    if (!labels.includes(appearance)) throw new Error(`Appearance tab missing for ${language}`);
-    for (const [index, label] of labels.entries()) {
-      if ((firefox || matrix) && label !== appearance && (!matrix || ![0, 16, 20, 21, 22].includes(index))) continue;
+    if (!labels.some(({ title }) => title === appearance)) throw new Error(`Appearance tab missing for ${language}`);
+    for (const [index, { title: label, id } ] of labels.entries()) {
+      if (selectedViews && !selectedViews.includes(index)) continue;
+      if ((firefox || matrix) && label !== appearance && (!matrix || !["production", "status", "localdata"].includes(id))) continue;
       await fresh(language, uiStyle, theme, true);
       const tabs = await page.$$(".ggip-rail-btn");
       if ((await tabs[index].evaluate((button) => button.title)) !== label) throw new Error(`Sidebar order changed at ${index}`);

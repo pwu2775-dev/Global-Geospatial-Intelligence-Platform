@@ -1,8 +1,9 @@
 /** /status/services 响应的共享类型 + 分类聚合逻辑（供列表视图与拓扑视图复用，避免定义漂移）。 */
 
 export interface Svc {
+  id?: string; label_id?: string; label_values?: Record<string, string>;
   name: string; category: string; status: "up" | "slow" | "down" | "unknown";
-  http: number | null; latency_ms: number | null; error?: string;
+  http: number | null; latency_ms: number | null; error?: string; error_code?: string;
 }
 
 export interface StatusResp {

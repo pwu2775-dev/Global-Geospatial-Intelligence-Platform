@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from app.services.aisstream import ais_service
 from app.services.key_store import KEY_SOURCES, TEST_FUNCS, key_store
 from app.services.status_catalog import ADDITIONAL_SERVICES, KEY_STATUS_NAMES
+from app.services.status_ids import STATUS_SOURCE_IDS
 from app.services import local_receivers
 
 router = APIRouter(prefix="/status", tags=["status"])
@@ -140,14 +141,21 @@ def _services() -> list[tuple[str, str, str, str]]:
     return svc + ADDITIONAL_SERVICES
 
 
-def _unknown(name: str, category: str, note: str) -> dict:
+def _public_status(result: dict) -> dict:
+    source_id = STATUS_SOURCE_IDS.get(result["name"])
+    return {**result, "id": source_id} if source_id else result
+
+
+def _unknown(name: str, category: str, note: str, error_code: str) -> dict:
     return {"name": name, "category": category, "status": "unknown",
-            "http": None, "latency_ms": None, "error": note}
+            "http": None, "latency_ms": None, "error": note, "error_code": error_code}
 
 
 async def _key_probe(source_id: str, name: str, category: str) -> dict:
     if not key_store.is_configured(source_id):
-        return _unknown(name, category, "未配置（前端独立密钥不在此探测范围）" if source_id in {"maptiler", "mapillary", "openweather"} else "未配置")
+        frontend_key = source_id in {"maptiler", "mapillary", "openweather"}
+        return _unknown(name, category, "未配置（前端独立密钥不在此探测范围）" if frontend_key else "未配置",
+                        "frontendKey" if frontend_key else "unconfigured")
     credentials = {f.name: key_store.active_value(source_id, f.name) for f in KEY_SOURCES[source_id].fields}
     fingerprint = hashlib.sha256(json.dumps(credentials, sort_keys=True).encode()).hexdigest()
     cache_key = f"key:{source_id}:{fingerprint}"
@@ -164,6 +172,7 @@ async def _key_probe(source_id: str, name: str, category: str) -> dict:
                   "http": None, "latency_ms": elapsed}
         if not ok:
             result["error"] = "鉴权或数据请求失败"
+            result["error_code"] = "probeFailed"
     except Exception as exc:  # noqa: BLE001
         result = {"name": name, "category": category, "status": "down",
                   "http": None, "latency_ms": None, "error": type(exc).__name__}
@@ -177,20 +186,28 @@ def _extra_status_tasks(probe_names: set[str]):
 
 
 def _internal_statuses() -> list[dict]:
-    results = [{"name": "AIS 数据流 (AISStream)", "category": "internal",
-                "status": "up" if ais_service.connected else "down", "http": None, "latency_ms": None}]
+    results = [_public_status({"name": "AIS 数据流 (AISStream)", "category": "internal",
+                               "status": "up" if ais_service.connected else "down", "http": None, "latency_ms": None})]
     # 只读已有接收快照；打开状态面板不会擅自连接未启用的局域网接收机。
     for receiver in local_receivers.list_receivers():
-        name = f"本地 {'ADS-B' if receiver['kind'] == 'adsb' else 'AIS'} · {receiver['name']} [{receiver['id']}]"
+        adsb = receiver["kind"] == "adsb"
+        name = f"本地 {'ADS-B' if adsb else 'AIS'} · {receiver['name']} [{receiver['id']}]"
+        identity = {
+            "id": f"receiver:{receiver['id']}",
+            "label_id": "local-adsb" if adsb else "local-ais",
+            "label_values": {"name": receiver["name"], "id": receiver["id"]},
+        }
         cached = local_receivers._results.get(receiver["id"])
         if not receiver["enabled"] or not cached:
-            results.append(_unknown(name, "receiver", "已停用" if not receiver["enabled"] else "尚未接收数据"))
+            disabled = not receiver["enabled"]
+            results.append({**_unknown(name, "receiver", "已停用" if disabled else "尚未接收数据",
+                                       "disabled" if disabled else "noData"), **identity})
             continue
         value = local_receivers.fresh_result(cached[1])
         state = value.get("state")
         result = {"name": name, "category": "receiver", "status": "up" if state == "connected" else "slow" if state == "stale" else "down",
                   "http": None, "latency_ms": None}
-        results.append(result)
+        results.append({**result, **identity})
     return results
 
 
@@ -251,7 +268,7 @@ async def service_status():
     internal = _internal_statuses()
 
     payload = {
-        "services": list(results) + internal,
+        "services": [_public_status(result) for result in results] + internal,
         "summary": _summary(list(results) + internal),
         "checked_at": now,
     }
@@ -270,7 +287,7 @@ async def _service_status_stream():
         specs = _services()
         tasks = [asyncio.create_task(coro) for coro in [*(_probe(client, *s) for s in specs), *_extra_status_tasks({s[0] for s in specs})]]
         for coro in asyncio.as_completed(tasks):
-            result = await coro
+            result = _public_status(await coro)
             results.append(result)
             yield f"data: {json.dumps(result)}\n\n"
 
