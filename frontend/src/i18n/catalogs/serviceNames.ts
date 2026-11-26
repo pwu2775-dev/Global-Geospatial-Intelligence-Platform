@@ -49,7 +49,7 @@ export const SERVICE_NAME_TEXT = {
   "esri-world-imagery": r("Esri 世界影像", "Esri World Imagery", "Esri ワールドイメージ"),
   "eox-sentinel-cloudless": r("EOX Sentinel-2 无云底图", "EOX Sentinel-2 cloudless basemap", "EOX Sentinel-2 雲なしベースマップ"),
   "gsi-basemap": r("日本国土地理院底图", "GSI Japan basemap", "国土地理院 ベースマップ"),
-  "airplanes-live": r("airplanes.live 全量 ADS-B", "airplanes.live full ADS-B", "airplanes.live 全量 ADS-B"),
+  "airplanes-live": r("airplanes.live 全量ADS-B", "airplanes.live full ADS-B", "airplanes.live 全量 ADS-B"),
   "vatsim-network": r("VATSIM 网络数据", "VATSIM network data", "VATSIM ネットワークデータ"),
   "liveatc": r("LiveATC 音频流", "LiveATC audio streams", "LiveATC 音声ストリーム"),
   "radio-browser": r("Radio-Browser 电台目录", "Radio-Browser station directory", "Radio-Browser 局ディレクトリ"),

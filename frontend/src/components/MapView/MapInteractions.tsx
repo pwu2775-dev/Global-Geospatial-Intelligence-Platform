@@ -749,15 +749,24 @@ export default function MapInteractions() {
       backdropFilter: "blur(20px)", padding: "7px 14px",
       fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text)",
       display: "flex", alignItems: "center", gap: 12, whiteSpace: "nowrap",
+      // 英 / 日文案比中文长，单行条最宽只占视口；超出部分由读数与手势提示各自
+      // text-overflow: ellipsis 收尾，整条不再把地图挤出横向滚动。
+      maxWidth: "calc(100vw - 24px)", overflow: "hidden",
     }}>
-      <span style={{ color: "var(--live)", fontWeight: 700 }}>{LABEL}</span>
-      <span>{readout}</span>
-      <span style={{ fontSize: 9, color: "var(--text-3)", borderLeft: "1px solid var(--border-2)", paddingLeft: 10 }}>
+      <span style={{ color: "var(--live)", fontWeight: 700, flexShrink: 0 }}>{LABEL}</span>
+      <span title={readout} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{readout}</span>
+      <span
+        title={tx("gestureHint")}
+        style={{
+          fontSize: 9, color: "var(--text-3)", borderLeft: "1px solid var(--border-2)", paddingLeft: 10,
+          minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
+        }}
+      >
         {tx("gestureHint")}
       </span>
 
       {measureMode === "crowd" && (
-        <span style={{ display: "flex", gap: 4 }}>
+        <span style={{ display: "flex", gap: 4, flexShrink: 0 }}>
           {([["densitySparse", 0.25], ["densityMedium", 1], ["densityDense", 3]] as [string, number][]).map(([key, d]) => (
             <button
               key={d}
@@ -769,7 +778,7 @@ export default function MapInteractions() {
         </span>
       )}
       {measureMode === "route" && (
-        <span style={{ display: "flex", gap: 4 }}>
+        <span style={{ display: "flex", gap: 4, flexShrink: 0 }}>
           {([["profileDriving", "driving"], ["profileWalking", "walking"], ["profileCycling", "cycling"]] as [string, typeof profile][]).map(([key, p]) => (
             <button key={p} onClick={() => setProfile(p)} style={chip(profile === p)}>{tx(key)}</button>
           ))}
@@ -795,6 +804,7 @@ export default function MapInteractions() {
             style={{
               border: "1px solid var(--live)", background: "var(--accent-dim)", color: "var(--live)",
               fontSize: 11, padding: "2px 8px", cursor: "pointer", fontFamily: "var(--font-mono)",
+              flexShrink: 0,
             }}
           >{tx("saveAsPlot")}</button>
         ) : null;
@@ -806,7 +816,7 @@ export default function MapInteractions() {
           style={{
             border: "1px solid var(--border-strong)", background: "transparent",
             color: "var(--text-dim)", fontSize: 11, padding: "2px 8px", cursor: "pointer",
-            fontFamily: "var(--font-mono)",
+            fontFamily: "var(--font-mono)", flexShrink: 0,
           }}
         >{tx("clear")}</button>
       )}
