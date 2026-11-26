@@ -5,6 +5,7 @@ import { Activity, RefreshCw } from "lucide-react";
 import { fetchMacroLive, fetchMacroLiveFeed, type MacroLiveFeedResponse, type MacroLiveResponse } from "../../api/macroLive";
 import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
+import { useLanguage } from "../../i18n";
 
 type Bbox = [number, number, number, number];
 type RangeMode = "global" | "viewport" | "custom";
@@ -18,35 +19,28 @@ interface LivePoint {
 
 const MAX_BUFFER_SECONDS = 30 * 60;
 const MAX_BUFFER_POINTS = 180;
-const rangeLabels: Record<RangeMode, string> = { global: "全球", viewport: "当前视口", custom: "自定义" };
+const rangeLabelKeys: Record<RangeMode, string> = { global: "global", viewport: "currentViewport", custom: "customRange" };
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const clock = (seconds: number) => {
   const d = new Date(seconds * 1000);
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 };
-const numberText = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("zh-CN");
+const numberText = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString();
 /** 计数值（航班/船舶/事件次数）按整数滚动显示。 */
-const countNumberText = (value: number | null) => value == null ? "—" : Math.round(value).toLocaleString("zh-CN");
+const countNumberText = (value: number | null) => value == null ? "—" : Math.round(value).toLocaleString();
 /** 日级指标保留小数（指数、利率、油价）。 */
 const dailyNumberText = (value: number | null) =>
-  value == null ? "—" : value.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
+  value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
 /**
- * 超大数值的紧凑写法：≥1 万亿用「万亿」、≥1 亿用「亿」，避免小数仓把数字撑出卡片。
- * 精确值仍通过 title 提示保留（见 daily 卡片）。
+ * 超大数值的紧凑写法：≥1 万亿用「万亿/T」、≥1 亿用「亿/B」，避免小数仓把数字撑出卡片。
+ * 精确值仍通过 title 提示保留（见 daily 卡片）。语言后缀由调用方注入（compactNumberText）。
  */
-const compactNumberText = (value: number | null) => {
-  if (value == null) return "—";
-  const abs = Math.abs(value);
-  if (abs >= 1e12) return `${(value / 1e12).toLocaleString("zh-CN", { maximumFractionDigits: 2 })} 万亿`;
-  if (abs >= 1e8) return `${(value / 1e8).toLocaleString("zh-CN", { maximumFractionDigits: 2 })} 亿`;
-  return dailyNumberText(value);
-};
 
 /** 精确值文本（tooltip / 无障碍用）。 */
 const exactNumberText = (value: number | null) =>
-  value == null ? "—" : value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+  value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 /** 数字滚动时长（毫秒）。 */
 const ROLL_MS = 620;
@@ -207,14 +201,14 @@ function parseCustom(values: { minLon: string; minLat: string; maxLon: string; m
 
 const bboxKey = (bbox?: Bbox) => bbox ? bbox.map(v => v.toFixed(4)).join(",") : "global";
 
-/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前（无法解析返回 —）。 */
-function timeAgo(ts: number | null | undefined, nowMs = Date.now()): string {
+/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前（无法解析返回 —）。三语按 catalog 取词。 */
+function timeAgo(ts: number | null | undefined, tx: (id: string, values?: Record<string, string | number>) => string, nowMs = Date.now()): string {
   if (ts == null || !Number.isFinite(ts)) return "—";
   const diff = Math.max(0, nowMs / 1000 - ts);
-  if (diff < 60) return "刚刚";
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
-  return `${Math.floor(diff / 86400)} 天前`;
+  if (diff < 60) return tx("justNow");
+  if (diff < 3600) return tx("minutesAgoV1", { v1: Math.floor(diff / 60) });
+  if (diff < 86400) return tx("hoursAgoV1", { v1: Math.floor(diff / 3600) });
+  return tx("daysAgoV1", { v1: Math.floor(diff / 86400) });
 }
 
 /** 情报流类目配色（与卡片主题一致，仅用于小徽标）。 */
@@ -246,17 +240,25 @@ const METRIC_COLOR: Record<string, string> = {
   kev: "#d98a8a",          // 砖红：KEV
 };
 
-/** 源状态文案（throttled 是「被限流」，不是「没有事件」）。 */
-const FEED_SOURCE_STATUS: Record<string, string> = {
-  ok: "正常",
-  empty: "无新条目",
-  failed: "失败",
-  throttled: "限流",
-  unconfigured: "未配置",
+/** 源状态文案（throttled 是「被限流」，不是「没有事件」）。键在渲染期经 catalog 取词。 */
+const FEED_SOURCE_STATUS_KEYS: Record<string, string> = {
+  ok: "sourceOk",
+  empty: "sourceEmpty",
+  failed: "sourceFailed",
+  throttled: "sourceThrottled",
+  unconfigured: "sourceUnconfigured",
 };
 
 export default function MacroLiveSection({ active = true }: { active?: boolean }) {
   const tx = usePanelCatalog(MACRO_LIVE_SECTION_TEXT, "macroLiveSectionUi");
+  const language = useLanguage();
+  const compactNumberText = (value: number | null) => {
+    if (value == null) return "—";
+    const abs = Math.abs(value);
+    if (abs >= 1e12) return `${(value / 1e12).toLocaleString(language, { maximumFractionDigits: 2 })} ${tx("trillion")}`;
+    if (abs >= 1e8) return `${(value / 1e8).toLocaleString(language, { maximumFractionDigits: 2 })} ${tx("hundredMillion")}`;
+    return dailyNumberText(value);
+  };
   const longitude = useMapStore(s => s.longitude);
   const latitude = useMapStore(s => s.latitude);
   const zoom = useMapStore(s => s.zoom);
@@ -385,7 +387,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
 
     <div style={{ display: "flex", flexWrap: "wrap", gap: ".55em", alignItems: "center", marginBottom: ".65em" }}>
       <div role="group" aria-label={tx("rangeSwitch")} style={{ display: "flex", gap: 2 }}>
-        {(Object.keys(rangeLabels) as RangeMode[]).map(id => <button key={id} className={`btn ${mode === id ? "active" : ""}`} aria-pressed={mode === id} onClick={() => setMode(id)}>{rangeLabels[id]}</button>)}
+        {(Object.keys(rangeLabelKeys) as RangeMode[]).map(id => <button key={id} className={`btn ${mode === id ? "active" : ""}`} aria-pressed={mode === id} onClick={() => setMode(id)}>{tx(rangeLabelKeys[id])}</button>)}
       </div>
       <label style={{ fontSize: ".75em", color: "var(--muted)" }}>{tx("samplingInterval")}
         <select className="select" aria-label={tx("samplingInterval")} value={interval} onChange={e => setIntervalMs(Number(e.target.value) as IntervalMs)} style={{ marginLeft: ".45em" }}>
@@ -401,14 +403,14 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
 
     {mode === "custom" && <div style={{ display: "flex", flexWrap: "wrap", gap: ".5em", alignItems: "center", marginBottom: ".6em" }}>
       {([
-        ["minLon", "最小经度", -180, 180],
-        ["minLat", "最小纬度", -90, 90],
-        ["maxLon", "最大经度", -180, 180],
-        ["maxLat", "最大纬度", -90, 90],
-      ] as const).map(([key, label, min, max]) => <label key={key} style={{ fontSize: ".72em", color: "var(--muted)" }}>{label}
+        ["minLon", "minLon", -180, 180],
+        ["minLat", "minLat", -90, 90],
+        ["maxLon", "maxLon", -180, 180],
+        ["maxLat", "maxLat", -90, 90],
+      ] as const).map(([key, labelKey, min, max]) => { const label = tx(labelKey); return <label key={key} style={{ fontSize: ".72em", color: "var(--muted)" }}>{label}
         <input aria-label={label} type="number" min={min} max={max} step="any" value={custom[key]} onChange={e => updateCustom(key, e.target.value)} style={{ width: "5.5em", marginLeft: ".35em", background: "var(--raised)", border: "1px solid var(--line)", padding: ".35em .4em" }} />
-      </label>)}
-      {!customBbox && <span role="status" style={{ color: "var(--gold)", fontSize: ".7em" }}>请输入有效范围：西 &lt; 东、南 &lt; 北，经度 ±180、纬度 ±90。</span>}
+      </label>; })}
+      {!customBbox && <span role="status" style={{ color: "var(--gold)", fontSize: ".7em" }}>{tx("invalidRange")}</span>}
     </div>}
 
     {mode === "viewport" && !viewport && <p role="status" style={{ color: "var(--gold)", fontSize: ".75em" }}>{tx("viewportError")}</p>}
@@ -420,7 +422,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
 
     {data && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: ".55em", marginBottom: ".8em" }}>
       {data.counts.map(c => {
-        const unavailable = c.value == null ? c.status === "failed" ? "不可用" : c.status === "unconfigured" ? "未配置" : null : null;
+        const unavailable = c.value == null ? c.status === "failed" ? tx("statusUnavailable") : c.status === "unconfigured" ? tx("sourceUnconfigured") : null : null;
         return <article className="panel" data-testid={`macro-live-card-${c.id}`} key={c.id} style={{ padding: ".7em .8em", minWidth: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: ".35em", alignItems: "baseline" }}>
             <span style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{c.label}</span>
@@ -441,14 +443,14 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
     </div>}
 
     <p data-testid="macro-live-buffer" data-points={buffer.length} style={{ margin: ".1em 0 .7em", color: "var(--faint)", fontSize: ".65em" }}>
-      {tx("miniTrendSampling")}{buffer.length} 个采样点 · 最近 30 分钟）；观测值非全量，受站网覆盖影响，缺失点不连线。
+      {tx("miniTrendSampling")}{buffer.length}{tx("samplingPointsSuffix")}
     </p>
 
     {data && data.daily.length > 0 && <section className="panel" data-testid="macro-live-daily">
       <div className="panel-head"><div className="panel-title">{tx("dailyMetrics")}</div><span className="hint">{tx("dailyLatestValues")}</span></div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: ".55em", padding: ".55em .65em" }}>
         {data.daily.map(d => {
-          const unavailable = d.value == null ? d.status === "failed" ? "不可用" : d.status === "unconfigured" ? "未配置" : null : null;
+          const unavailable = d.value == null ? d.status === "failed" ? tx("statusUnavailable") : d.status === "unconfigured" ? tx("sourceUnconfigured") : null : null;
           return (
             <article className="panel" data-testid={`macro-live-daily-${d.id}`} key={d.id} style={{ padding: ".65em .7em", minWidth: 0 }}>
               <div style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{d.label}</div>
@@ -482,7 +484,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
               <option value={72}>{tx("threeDays")}</option>
             </select>
           </label>
-          <span className="hint">{feed ? `更新于 ${clock(feed.generated_at)}` : feedLoading ? tx("loading") : "—"}</span>
+          <span className="hint">{feed ? tx("feedUpdatedAt", { v1: clock(feed.generated_at) }) : feedLoading ? tx("loading") : "—"}</span>
         </div>
       </div>
 
@@ -494,7 +496,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
         {(feed?.categories ?? []).map(c => (
           <button key={c.id} className={`btn ${feedCategory === c.id ? "active" : ""}`}
             aria-pressed={feedCategory === c.id} onClick={() => setFeedCategory(c.id)}
-            data-testid={`macro-feed-cat-${c.id}`} title={`${c.label}（${c.count} 条）`}>
+            data-testid={`macro-feed-cat-${c.id}`} title={tx("feedCatTitle", { v1: String(c.label), v2: c.count })}>
             <span style={{ width: ".5em", height: ".5em", borderRadius: "50%", background: FEED_CATEGORY_COLOR[c.id] ?? "var(--muted)", display: "inline-block", marginRight: ".35em" }} />
             {c.label} ({c.count})
           </button>
@@ -510,7 +512,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
           <article key={it.id} data-testid={`macro-feed-item-${it.id}`}
             style={{ display: "flex", gap: ".5em", alignItems: "flex-start", padding: ".34em 0", borderBottom: "1px solid rgba(255,255,255,.045)" }}>
             <span style={{ fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: ".66em", color: "var(--faint)", whiteSpace: "nowrap", minWidth: "4.6em", paddingTop: ".15em" }}
-              title={it.time ?? undefined}>{timeAgo(it.time_ts, (feed.generated_at ?? Date.now() / 1000) * 1000)}</span>
+              title={it.time ?? undefined}>{timeAgo(it.time_ts, tx, (feed.generated_at ?? Date.now() / 1000) * 1000)}</span>
             <span style={{ fontSize: ".62em", fontWeight: 600, color: FEED_CATEGORY_COLOR[it.category] ?? "var(--muted)", border: `1px solid ${FEED_CATEGORY_COLOR[it.category] ?? "var(--line)"}`, padding: "0 .3em", whiteSpace: "nowrap", marginTop: ".12em" }}>
               {feed.categories.find(c => c.id === it.category)?.label ?? it.category}
             </span>
@@ -536,7 +538,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
 
       {feed && <div style={{ padding: ".25em .7em .55em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.5 }}>
         <div data-testid="macro-feed-sources">
-          {tx("sourceStatus")}{feed.sources.map(s => `${s.name} ${FEED_SOURCE_STATUS[s.status] ?? s.status}${s.status === "ok" ? `(${s.count})` : ""}`).join(" · ")}
+          {tx("sourceStatus")}{feed.sources.map(s => `${s.name} ${FEED_SOURCE_STATUS_KEYS[s.status] ? tx(FEED_SOURCE_STATUS_KEYS[s.status]) : s.status}${s.status === "ok" ? `(${s.count})` : ""}`).join(" · ")}
         </div>
         <div style={{ marginTop: ".15em" }}>{feed.note}</div>
       </div>}

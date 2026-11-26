@@ -7,6 +7,9 @@
  *     点不动也落不了图，界面逐行标出「无坐标」，绝不回退成 0,0。
  *   · 三个条件全空时后端直接返回空集合并带 `note`，前端连请求都不发，先给引导语。
  *   · 上游下载失败是「暂不可用」，与「没有匹配的代码」是两回事，不能混为一谈。
+ *
+ * 三语化：后端 name / code / country / note 属于数据，保留原文；
+ * 数字用 Intl.NumberFormat 按语言分组；可见文案走 MARITIME_UI 目录。
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -14,12 +17,9 @@ import {
   searchLocode, type LocodeCoverage, type LocodeEntry, type LocodeFunctionFacet,
 } from "../../api/locode";
 import { useMapStore } from "../../store/mapStore";
-
-/** 功能中文名兜底：响应里的 `functions` 自带 label，这里只防个别功能键缺 facet。 */
-const FUNCTION_ZH: Record<string, string> = {
-  port: "港口", rail: "铁路场站", road: "公路场站", airport: "机场", post: "邮局",
-  inland: "多式联运/内陆清关", pipeline: "管道", border: "边境口岸", unknown: "功能未标明",
-};
+import { useI18n } from "../../i18n/createI18n";
+import { useCatalog } from "../../i18n/catalog";
+import { MARITIME_UI, LOCODE_FN_KEY } from "../../i18n/catalogs/maritimeUi";
 
 const PAGE = 50;
 
@@ -30,6 +30,10 @@ const ctlStyle: React.CSSProperties = {
 };
 
 export default function LocodeSearch() {
+  const { language } = useI18n();
+  const t = useCatalog(MARITIME_UI, "maritime");
+  const nf = new Intl.NumberFormat(language === "en" ? "en" : language === "ja" ? "ja-JP" : "zh-CN");
+
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
   const [fn, setFn] = useState("");
@@ -48,8 +52,8 @@ export default function LocodeSearch() {
 
   // 250ms 去抖：连续敲键只发最后一次
   useEffect(() => {
-    const t = setTimeout(() => setQ(qInput.trim()), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setQ(qInput.trim()), 250);
+    return () => clearTimeout(timer);
   }, [qInput]);
 
   const active = Boolean(q || fn || country);
@@ -84,7 +88,13 @@ export default function LocodeSearch() {
     return () => ctl.abort();
   }, [active, q, fn, country]);
 
-  const labelOf = (id: string) => functions.find((f) => f.id === id)?.label ?? FUNCTION_ZH[id] ?? id;
+  // 后端 facet.label 优先，缺 facet 时用三语兜底表；未知键回退 id。
+  const labelOf = (id: string) => {
+    const label = functions.find((f) => f.id === id)?.label;
+    if (label) return label;
+    const key = LOCODE_FN_KEY[id];
+    return key ? t(key) : id;
+  };
 
   const loadMore = () => {
     const mine = seq.current;
@@ -98,62 +108,66 @@ export default function LocodeSearch() {
   const canMore = state === "ok" && entries.length > 0 && entries.length < total;
   const totalCoord = coverage ? coverage.with_coords + coverage.without_coords : 0;
   const coverageText = coverage && totalCoord > 0
-    ? `数据：UNECE UN/LOCODE · 本表约 ${Math.round((coverage.with_coords / totalCoord) * 10)} 成条目带坐标`
-      + `（${coverage.with_coords.toLocaleString()} / ${totalCoord.toLocaleString()}），`
-      + "机场类仅约三分之一带坐标，无坐标的条目不能落图"
+    ? t("coverageText", {
+        // zh 用「成」（0-10），en/ja 用百分比
+        tenths: Math.round((coverage.with_coords / totalCoord) * 10),
+        percent: Math.round((coverage.with_coords / totalCoord) * 100),
+        withCoords: nf.format(coverage.with_coords),
+        total: nf.format(totalCoord),
+      })
     : "";
 
   return (
     <div style={{ fontSize: 12, marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-      <div className="section-label" style={{ marginBottom: 6 }}>UN/LOCODE 全球贸易地点代码</div>
+      <div className="section-label" style={{ marginBottom: 6 }}>{t("locodeTitle")}</div>
 
       <input
         value={qInput} onChange={(e) => setQInput(e.target.value)}
-        placeholder="代码 / 名称 / IATA（如 HKHKG、Shanghai、PVG）"
-        aria-label="LOCODE 关键词"
+        placeholder={t("locodePlaceholder")}
+        aria-label={t("locodeKeywordAria")}
         style={{ ...ctlStyle, width: "100%", padding: "6px 8px", marginBottom: 6 }}
       />
 
       <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
         <select
           value={fn} onChange={(e) => setFn(e.target.value)}
-          aria-label="功能" style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
+          aria-label={t("functionAria")} style={{ ...ctlStyle, flex: 1, minWidth: 0 }}
         >
-          <option value="">全部功能</option>
+          <option value="">{t("allFunctions")}</option>
           {functions.map((f) => (
-            <option key={f.id} value={f.id}>{f.label} ({f.count.toLocaleString()})</option>
+            <option key={f.id} value={f.id}>{labelOf(f.id)} ({nf.format(f.count)})</option>
           ))}
         </select>
         <input
           value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())}
-          maxLength={2} placeholder="国家码" aria-label="国家代码"
+          maxLength={2} placeholder={t("countryPlaceholder")} aria-label={t("countryAria")}
           style={{ ...ctlStyle, width: 84, flexShrink: 0 }}
         />
       </div>
 
       {state === "idle" && (
         <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>
-          输入关键词、选择功能或填写国家代码开始检索
+          {t("idleGuide")}
         </div>
       )}
       {state === "error" && (
         <div style={{ fontSize: 11, color: "var(--critical)", lineHeight: 1.7 }}>
-          UN/LOCODE 暂不可用：可能是上游下载失败或网络受限；这不表示没有匹配的代码。
+          {t("locodeUnavailable")}
         </div>
       )}
       {state === "loading" && (
-        <div style={{ fontSize: 10, color: "var(--text-3)" }}>检索中…</div>
+        <div style={{ fontSize: 10, color: "var(--text-3)" }}>{t("searching")}</div>
       )}
 
       {state === "ok" && entries.length === 0 && (
         note
           ? <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.7 }}>{note}</div>
-          : <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>没有匹配的代码</div>
+          : <div style={{ fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>{t("noMatchingCodes")}</div>
       )}
 
       {state === "ok" && entries.length > 0 && (
         <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 4 }}>
-          共 {total.toLocaleString()} 条，已显示 {entries.length.toLocaleString()} 条
+          {t("resultCount", { total: nf.format(total), shown: nf.format(entries.length) })}
         </div>
       )}
 
@@ -163,7 +177,7 @@ export default function LocodeSearch() {
           <button
             key={e.code} type="button" disabled={!locatable}
             onClick={locatable ? () => useMapStore.getState().flyTo(e.lat as number, e.lon as number, 7) : undefined}
-            title={locatable ? "在地图上定位" : "上游未给该条目坐标，无法定位"}
+            title={locatable ? t("locateOnMap") : t("noCoordsFromUpstream")}
             style={{
               display: "flex", gap: 8, alignItems: "center", width: "100%", textAlign: "left",
               padding: "6px 2px", font: "inherit", fontSize: 11,
@@ -177,12 +191,12 @@ export default function LocodeSearch() {
                 {e.name || e.name_ascii || e.location}
               </span>
               <span style={{ display: "block", fontSize: 9, color: "var(--text-3)" }}>
-                {e.functions.length ? e.functions.map(labelOf).join(" · ") : "功能未标明"}
+                {e.functions.length ? e.functions.map(labelOf).join(" · ") : t("functionUnknown")}
                 {e.iata ? ` · IATA ${e.iata}` : ""}
               </span>
             </span>
             <span style={{ flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-2)" }}>{e.country}</span>
-            {!locatable && <span style={{ flexShrink: 0, fontSize: 9, color: "var(--text-3)" }}>无坐标</span>}
+            {!locatable && <span style={{ flexShrink: 0, fontSize: 9, color: "var(--text-3)" }}>{t("noCoords")}</span>}
           </button>
         );
       })}
@@ -196,15 +210,15 @@ export default function LocodeSearch() {
             color: "var(--text-2)", border: "1px solid var(--border-2)",
           }}
         >
-          {more ? "加载中…" : `显示更多（还有 ${(total - entries.length).toLocaleString()} 条）`}
+          {more ? t("loadingMore") : t("loadMore", { n: nf.format(total - entries.length) })}
         </button>
       )}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
         {coverageText && <div style={{ marginBottom: 3 }}>{coverageText}</div>}
         {note && state === "ok" && entries.length > 0 && <div style={{ marginBottom: 3 }}>{note}</div>}
-        {source === "local" && <div>已从本地数据集读取</div>}
-        {source === "upstream" && <div>来自上游（可在「本地数据」面板下载 UN/LOCODE 以加速）</div>}
+        {source === "local" && <div>{t("sourceLocal")}</div>}
+        {source === "upstream" && <div>{t("sourceUpstream")}</div>}
       </div>
     </div>
   );

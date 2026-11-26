@@ -9,6 +9,9 @@ import {
 } from "../../store/streetviewStore";
 import { activeMapillaryKey } from "../../utils/mapillaryKeys";
 import { resolveUnlessCancelled } from "../../utils/asyncCancellation";
+import { useI18n } from "../../i18n/createI18n";
+import { useCatalog } from "../../i18n/catalog";
+import { STREETVIEW_UI } from "../../i18n/catalogs/streetviewUi";
 
 const ACTIVE_IMAGE = "ggip-mapillary-image-active";
 // 免密钥的 CARTO 暗色底图——小地图只是给用户一个"我现在在哪片区域"的粗略
@@ -121,6 +124,12 @@ async function fetchDateVariants(lng: number, lat: number): Promise<DateVariant[
 
 export default function StreetviewPanel() {
   const map = useMap();
+  const { language } = useI18n();
+  const t = useCatalog(STREETVIEW_UI, "streetview");
+  const locale = language === "en" ? "en" : language === "ja" ? "ja-JP" : "zh-CN";
+  const dtf = new Intl.DateTimeFormat(locale);
+  const nf = new Intl.NumberFormat(locale);
+  const fmtDate = (ms: number) => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(ms);
   const openImageId = useStreetviewStore((s) => s.openImageId);
   const { panelX, panelY, panelW, panelH } = useStreetviewStore();
   const setPanelPos = useStreetviewStore((s) => s.setPanelPos);
@@ -389,9 +398,9 @@ export default function StreetviewPanel() {
         style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 10px",
           borderBottom: "1px solid var(--border)", cursor: fullscreen ? "default" : "move", userSelect: "none" }}
       >
-        <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: "var(--text-1)" }}>街景查看器</span>
-        <button type="button" aria-label={showInfo ? "隐藏影像详情" : "显示影像详情"}
-          title={showInfo ? "隐藏影像详情" : "显示影像详情（拍摄者/日期/同地点历史版本）"}
+        <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: "var(--text-1)" }}>{t("title")}</span>
+        <button type="button" aria-label={showInfo ? t("hideInfo") : t("showInfo")}
+          title={showInfo ? t("hideInfo") : t("showInfoTitle")}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => setShowInfo((v) => !v)}
           style={{ ...headerBtn, color: showInfo ? "var(--live, #44ff88)" : "var(--text-2)",
@@ -402,8 +411,8 @@ export default function StreetviewPanel() {
             <circle cx="8" cy="4.9" r="0.9" fill="currentColor" stroke="none" />
           </svg>
         </button>
-        <button type="button" aria-label={showMinimap ? "关闭小地图" : "开启小地图"}
-          title={showMinimap ? "关闭小地图" : "开启小地图"}
+        <button type="button" aria-label={showMinimap ? t("hideMinimap") : t("showMinimap")}
+          title={showMinimap ? t("hideMinimap") : t("showMinimap")}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => setShowMinimap(!showMinimap)}
           style={{ ...headerBtn, color: showMinimap ? "var(--live, #44ff88)" : "var(--text-2)",
@@ -413,8 +422,8 @@ export default function StreetviewPanel() {
             <path d="M6 2.5 L6 12 M10 4 L10 13.5" />
           </svg>
         </button>
-        <button type="button" aria-label={downloadState === "error" ? "下载失败，点击重试" : "下载当前街景图片"}
-          title={downloadState === "error" ? "下载失败，点击重试" : "下载当前街景图片"}
+        <button type="button" aria-label={downloadState === "error" ? t("downloadFailedRetry") : t("downloadImage")}
+          title={downloadState === "error" ? t("downloadFailedRetry") : t("downloadImage")}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={handleDownload}
           disabled={downloadState === "loading"}
@@ -424,7 +433,7 @@ export default function StreetviewPanel() {
             <path d="M8 2 V10 M4.5 6.5 L8 10 L11.5 6.5 M3 13 H13" />
           </svg>
         </button>
-        <button type="button" aria-label={fullscreen ? "退出全屏" : "全屏查看"} title={fullscreen ? "退出全屏" : "全屏查看"}
+        <button type="button" aria-label={fullscreen ? t("exitFullscreen") : t("enterFullscreen")} title={fullscreen ? t("exitFullscreen") : t("enterFullscreen")}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={toggleFullscreen}
           style={headerBtn}>
@@ -432,7 +441,7 @@ export default function StreetviewPanel() {
             ? <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 2 V6 H2 M10 2 V6 H14 M6 14 V10 H2 M10 14 V10 H14" /></svg>
             : <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M2 6 V2 H6 M10 2 H14 V6 M14 10 V14 H10 M6 14 H2 V10" /></svg>}
         </button>
-        <button type="button" aria-label="关闭街景查看器" onMouseDown={(e) => e.stopPropagation()} onClick={() => useStreetviewStore.getState().close()} style={{ padding: 0, border: 0, background: "transparent", color: "var(--text-dim)", fontSize: 18, lineHeight: 1, cursor: "pointer" }}>×</button>
+        <button type="button" aria-label={t("closeViewer")} onMouseDown={(e) => e.stopPropagation()} onClick={() => useStreetviewStore.getState().close()} style={{ padding: 0, border: 0, background: "transparent", color: "var(--text-dim)", fontSize: 18, lineHeight: 1, cursor: "pointer" }}>×</button>
       </div>
       <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: "relative" }}>
         <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
@@ -451,22 +460,22 @@ export default function StreetviewPanel() {
             pointerEvents: "auto",
           }}>
             {!meta ? (
-              <div style={{ color: "var(--text-3)" }}>正在加载影像详情…</div>
+              <div style={{ color: "var(--text-3)" }}>{t("loadingInfo")}</div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                <div>拍摄者：<span style={{ color: "var(--text-1)", fontWeight: 600 }}>{meta.creatorUsername || "未知"}</span></div>
-                <div>拍摄时间：<span style={{ color: "var(--text-1)", fontWeight: 600 }}>
-                  {meta.capturedAt ? new Date(meta.capturedAt).toLocaleString() : "未知"}
+                <div>{t("creator")}<span style={{ color: "var(--text-1)", fontWeight: 600 }}>{meta.creatorUsername || t("unknown")}</span></div>
+                <div>{t("capturedAt")}<span style={{ color: "var(--text-1)", fontWeight: 600 }}>
+                  {meta.capturedAt ? dtf.format(meta.capturedAt) : t("unknown")}
                 </span></div>
                 {meta.width && meta.height && (
-                  <div>分辨率：<span style={{ color: "var(--text-1)", fontWeight: 600 }}>{meta.width}×{meta.height}</span></div>
+                  <div>{t("resolution")}<span style={{ color: "var(--text-1)", fontWeight: 600 }}>{nf.format(meta.width)}×{nf.format(meta.height)}</span></div>
                 )}
                 <div style={{ color: "var(--text-3)", fontSize: 9, fontFamily: "var(--font-mono)" }}>{currentId}</div>
               </div>
             )}
             {variants && variants.length > 1 && (
               <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-                <div style={{ color: "var(--text-3)", marginBottom: 5 }}>同一地点·不同日期（{variants.length}）</div>
+                <div style={{ color: "var(--text-3)", marginBottom: 5 }}>{t("dateVariants", { n: variants.length })}</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                   {variants.map((v) => {
                     const active = v.id === currentId;
@@ -474,7 +483,7 @@ export default function StreetviewPanel() {
                       <button key={v.id} type="button"
                         disabled={active}
                         onClick={() => useStreetviewStore.getState().open(v.id)}
-                        title={new Date(v.capturedAt).toLocaleString()}
+                        title={fmtDate(v.capturedAt)}
                         style={{
                           padding: "3px 6px", fontSize: 9.5, fontFamily: "var(--font-mono)",
                           border: `1px solid ${active ? "var(--live, #44ff88)" : "var(--border-2, var(--border))"}`,
@@ -499,7 +508,7 @@ export default function StreetviewPanel() {
       {!fullscreen && (
         <div
           onMouseDown={startResize}
-          title="拖动改变大小"
+          title={t("dragResize")}
           style={{ flexShrink: 0, height: 13, display: "flex", alignItems: "center", justifyContent: "flex-end",
             padding: "0 3px", borderTop: "1px solid var(--border)", cursor: "nwse-resize" }}
         >

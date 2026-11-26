@@ -1,4 +1,5 @@
 import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { useI18n } from "../../i18n";
 import { MACRO_DATA_VIEWS_TEXT } from "../../i18n/catalogs/macroDataViewsUi";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Bookmark, ChartSpline, Ship, Activity, X } from "lucide-react";
@@ -7,14 +8,16 @@ import { useMacroStore } from "../../store/macroStore";
 import { Flag, formatMetric, exportMacro } from "./macroUi";
 import { MacroCompareChart, MacroTrendChart } from "./MacroCharts";
 
-export function useCompare(indicator: string, year: string, refresh: number, enabled: boolean) {
+export function useCompare(indicator: string, year: string, refresh: number, enabled: boolean, tx?: (id: string, values?: Record<string, string | number>) => string) {
   const codes = useMacroStore(s => s.compare).join(",");
   const [data, setData] = useState<MacroCompare | null>(null), [error, setError] = useState("");
-  const period = data?.period ?? (year === "latest" ? data ? "无共同可用期" : "解析共同期…" : year);
+  const fallbackTx = (id: string) => MACRO_DATA_VIEWS_TEXT[id]?.["zh-CN"] ?? id;
+  const t = tx ?? fallbackTx;
+  const period = data?.period ?? (year === "latest" ? data ? t("noCommonPeriod") : t("parsingCommonPeriodShort") : year);
   useEffect(() => {
     if (!enabled) return;
     const c = new AbortController(); setData(null); setError("");
-    fetchMacroCompare(codes.split(","), indicator, year, c.signal).then(d => { if (!c.signal.aborted) setData(d); }).catch(() => { if (!c.signal.aborted) setError("比较数据暂不可用，请重试。"); });
+    fetchMacroCompare(codes.split(","), indicator, year, c.signal).then(d => { if (!c.signal.aborted) setData(d); }).catch(() => { if (!c.signal.aborted) setError(t("compareDataUnavailable")); });
     return () => c.abort();
   }, [codes, indicator, year, refresh, enabled]);
   return { data, error, period };
@@ -23,15 +26,15 @@ export function useCompare(indicator: string, year: string, refresh: number, ena
 export function CompareView({ countries, candidateCountries = countries, indicators, year, refresh }: { candidateCountries?: MacroCountry[]; countries: MacroCountry[]; indicators: MacroIndicator[]; year: string; refresh: number }) {
   const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
   const [indicator, setIndicator] = useState("gdp"), codes = useMacroStore(s => s.compare), toggle = useMacroStore(s => s.toggleCompare);
-  const { data, error, period } = useCompare(indicator, year, refresh, true);
+  const { data, error, period } = useCompare(indicator, year, refresh, true, tx);
   return <>
-    <div className="context"><div><h2>地区比较</h2><p>同一指标 · 共同报告期 {period} · 缺失值保留为空</p></div><button className="btn primary" disabled={!data} onClick={() => data && exportMacro(`GGIP-比较-${indicator}-${period}`, [["地区", "指标", "原始值", "单位", "报告期", "来源", "状态", "口径"], ...data.rows.map(r => [r.name, data.label, r.value, data.unit, r.period, data.source, r.status, data.note])])}><ArrowUpRight size="1em" />导出比较表</button></div>
+    <div className="context"><div><h2>{tx("regionComparison")}</h2><p>{tx("sameIndicatorCommonPeriod", { v1: period })}</p></div><button className="btn primary" disabled={!data} onClick={() => data && exportMacro(`${tx("ggipCompareExport")}-${indicator}-${period}`, [[tx("csvRegion"), tx("csvIndicator"), tx("csvRawValue"), tx("csvUnit"), tx("csvPeriod"), tx("csvSource"), tx("csvStatus"), tx("csvScope")], ...data.rows.map(r => [r.name, data.label, r.value, data.unit, r.period, data.source, r.status, data.note])])}><ArrowUpRight size="1em" />{tx("exportComparisonTable")}</button></div>
     <section className="panel"><div className="compare-controls">
-      <select className="select" aria-label="比较指标" value={indicator} onChange={e => setIndicator(e.target.value)}>{indicators.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
-      {codes.map(code => countries.find(c => c.code === code) ?? { code, name: code, flag: null, lon: null, lat: null }).map(c => <button key={c.code} className="btn compare-chip active" aria-label={`移除比较${c.name}`} disabled={codes.length <= 2} onClick={() => toggle(c.code)}><Flag country={c} />{c.name}<X size="1em" /></button>)}
-      <select className="select" aria-label="加入比较地区" value="" disabled={codes.length >= 5} onChange={e => { if (e.target.value) toggle(e.target.value); }}><option value="">{tx("addCountryOrRegion")}</option>{candidateCountries.filter(c => c.code !== "WLD" && !codes.includes(c.code)).map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select><span className="hint">选择 2–5 个地区</span>
+      <select className="select" aria-label={tx("compareIndicators")} value={indicator} onChange={e => setIndicator(e.target.value)}>{indicators.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
+      {codes.map(code => countries.find(c => c.code === code) ?? { code, name: code, flag: null, lon: null, lat: null }).map(c => <button key={c.code} className="btn compare-chip active" aria-label={tx("removeCompareV1", { v1: String(c.name) })} disabled={codes.length <= 2} onClick={() => toggle(c.code)}><Flag country={c} />{c.name}<X size="1em" /></button>)}
+      <select className="select" aria-label={tx("addCompareRegion")} value="" disabled={codes.length >= 5} onChange={e => { if (e.target.value) toggle(e.target.value); }}><option value="">{tx("addCountryOrRegion")}</option>{candidateCountries.filter(c => c.code !== "WLD" && !codes.includes(c.code)).map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select><span className="hint">{tx("chooseRegions2to5")}</span>
     </div>
-    {error ? <div role="alert" className="macro-message">{error}</div> : !data ? <div className="macro-message">正在加载 {period} 年比较数据…</div> : <>
+    {error ? <div role="alert" className="macro-message">{error}</div> : !data ? <div className="macro-message">{tx("loadingCompareDataV1", { v1: period })}</div> : <>
       <MacroCompareChart rows={data.rows} label={data.label} unit={data.unit} source={data.source} period={data.period} onSelectCountry={code => { useMacroStore.getState().setCountry(code); useMacroStore.getState().setPage("region"); }} />
       <div className="panel-footer">{data.source} · {data.note} {" " + tx("selectableObjects")}</div>
     </>}
@@ -50,7 +53,7 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
   const name = (code: string) => countries.find(c => c.code === code)?.name ?? code;
   useEffect(() => {
     const c = new AbortController(); setData(null); setError(""); setPrimaryLoading(true);
-    fetchMacroSeries(country, indicator, Number(start), new Date().getUTCFullYear(), c.signal).then(d => { if (!c.signal.aborted) setData(d); }).catch(() => { if (!c.signal.aborted) setError("当前地区历史序列暂不可用。"); }).finally(() => { if (!c.signal.aborted) setPrimaryLoading(false); });
+    fetchMacroSeries(country, indicator, Number(start), new Date().getUTCFullYear(), c.signal).then(d => { if (!c.signal.aborted) setData(d); }).catch(() => { if (!c.signal.aborted) setError(tx("currentRegionHistoryUnavailable")); }).finally(() => { if (!c.signal.aborted) setPrimaryLoading(false); });
     return () => c.abort();
   }, [country, indicator, start, refresh]);
   useEffect(() => {
@@ -58,8 +61,8 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
     if (!codes) { setOthersLoading(false); return () => c.abort(); }
     setOthersLoading(true);
     Promise.all(codes.split(",").map(async code => {
-      try { const d = await fetchMacroSeries(code, indicator, Number(start), new Date().getUTCFullYear(), c.signal); return { code, data: d, error: d.status === "failed" ? d.note || "信源暂不可用" : "" }; }
-      catch { return { code, data: null, error: "序列请求失败" }; }
+      try { const d = await fetchMacroSeries(code, indicator, Number(start), new Date().getUTCFullYear(), c.signal); return { code, data: d, error: d.status === "failed" ? d.note || tx("sourceUnavailableBrief") : "" }; }
+      catch { return { code, data: null, error: tx("seriesRequestFailed") }; }
     })).then(rows => { if (!c.signal.aborted) { setOtherData(rows); setOthersLoading(false); } });
     return () => c.abort();
   }, [codes, indicator, start, refresh]);
@@ -78,12 +81,12 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
   const additionalSeries = useMemo(() => transformed.slice(1).map((line, i) => ({ code: line.code, name: name(line.code), values: line.values, color: ["#d28a21", "#b660cc", "#13a0a0", "#dc6173"][i % 4] })), [transformed, countries]);
   let last = -1; lines[0].values.forEach((v, i) => { if (v != null) last = i; });
   const selectedIndex = selectedPeriod ? times.indexOf(selectedPeriod) : last;
-  const exportSeries = () => exportMacro(`GGIP-趋势-${indicator}`, [["地区", "代码", "报告期", "指标", "原始值", "单位", "来源", "状态", "口径"], ...[{ code: country, data, error: error || (data?.status === "failed" ? data.note : "") }, ...otherData].flatMap(row => times.map(t => { const pos = row.data?.time.indexOf(t) ?? -1; const v = pos >= 0 ? row.data?.values[pos] ?? null : null; return [name(row.code), row.code, t, row.data?.label ?? indicator, v, row.data?.unit ?? unit, row.data?.source ?? "World Bank WDI", row.error ? "failed" : v == null ? "missing" : "ok", row.error || row.data?.note || "缺失数据，不按零补齐"]; }))]);
+  const exportSeries = () => exportMacro(`${tx("ggipTrendExport")}-${indicator}`, [[tx("csvRegion"), tx("csvCode"), tx("csvPeriod"), tx("csvIndicator"), tx("csvRawValue"), tx("csvUnit"), tx("csvSource"), tx("csvStatus"), tx("csvScope")], ...[{ code: country, data, error: error || (data?.status === "failed" ? data.note : "") }, ...otherData].flatMap(row => times.map(t => { const pos = row.data?.time.indexOf(t) ?? -1; const v = pos >= 0 ? row.data?.values[pos] ?? null : null; return [name(row.code), row.code, t, row.data?.label ?? indicator, v, row.data?.unit ?? unit, row.data?.source ?? "World Bank WDI", row.error ? "failed" : v == null ? "missing" : "ok", row.error || row.data?.note || tx("missingNoZeroFill")]; }))]);
   return <section className="panel">
     <div className="panel-head"><div className="panel-title"><ChartSpline size="1.2em" />{compact ? tx("longTermTrend") : tx("historicalSeries")}</div><span className="hint">{plotData?.source ?? tx("worldBankWdi")} {" " + tx("annual")}</span></div>
     <div className="chart-wrap"><div style={{ display: "flex", gap: ".5em", flexWrap: "wrap", marginBottom: ".8em" }}>
       <select className="select" aria-label={compact ? tx("overviewTrendIndicators") : tx("trendIndicators")} value={indicator} onChange={e => { setIndex(false); setIndicator(e.target.value); }}>{indicators.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
-      {!compact && <><select className="select" aria-label={tx("trendStartYear")} value={start} onChange={e => setStart(e.target.value)}>{[1980, 1990, 2000, 2010, 2015, 2020].map(y => <option key={y}>{y}</option>)}</select><button className={`btn ${indexed ? "active" : ""}`} disabled={!canIndex || primaryLoading || othersLoading} title={tx("normalizePositivePeriod")} onClick={() => setIndex(!index)}>共同基期 = 100</button><button className="btn" disabled={!plotData || primaryLoading || othersLoading} onClick={exportSeries}>{tx("exportAllRegions")}</button></>}
+      {!compact && <><select className="select" aria-label={tx("trendStartYear")} value={start} onChange={e => setStart(e.target.value)}>{[1980, 1990, 2000, 2010, 2015, 2020].map(y => <option key={y}>{y}</option>)}</select><button className={`btn ${indexed ? "active" : ""}`} disabled={!canIndex || primaryLoading || othersLoading} title={tx("normalizePositivePeriod")} onClick={() => setIndex(!index)}>{tx("commonBase100")}</button><button className="btn" disabled={!plotData || primaryLoading || othersLoading} onClick={exportSeries}>{tx("exportAllRegions")}</button></>}
     </div>
     {allowCompare && <div className="compare-controls" aria-label={tx("trendRegionComparison")}>
       <span className="hint">{tx("current")}{name(country)} {" " + tx("maxRegions")}</span>
@@ -97,7 +100,7 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
     {otherData.filter(row => row.error || (row.data && row.data.unit !== unit)).map(row => <div key={row.code} role="alert">{name(row.code)}：{row.error || tx("unitMismatch")}</div>)}
     {!plotData ? <div className="macro-message">{primaryFailed ? tx("noHistoricalSeriesAvailable") : tx("loadingHistoricalSeries")}</div> : <>
       <div className="chart-value"><strong>{selectedIndex < 0 ? selectedPeriod ? tx("selectedPeriodOutOfRange") : tx("noDataAvailable") : formatMetric(lines[0].values[selectedIndex], unit)}</strong><span>{name(country)} · {selectedIndex >= 0 ? `${times[selectedIndex]} · ${unit}` : unit}</span></div>
-      <MacroTrendChart key={`${country}-${indicator}-${start}-${indexed}-${codes}`} values={values} times={times} large={!compact} label={`${plotData.label}${indexed ? " · 共同基期指数" : ""}`} primaryName={name(country)} additionalSeries={additionalSeries} unit={indexed ? "指数" : unit} source={plotData.source} selectedPeriod={selectedPeriod} onSelectPeriod={onSelectPeriod} />
+      <MacroTrendChart key={`${country}-${indicator}-${start}-${indexed}-${codes}`} values={values} times={times} large={!compact} label={`${plotData.label}${indexed ? tx("commonBaseIndexSuffix") : ""}`} primaryName={name(country)} additionalSeries={additionalSeries} unit={indexed ? tx("index") : unit} source={plotData.source} selectedPeriod={selectedPeriod} onSelectPeriod={onSelectPeriod} />
       <div className="panel-footer">{indexed ? tx("commonBasePeriod", { v1: String(times[baseIndex]) }) : tx("sameIndicatorAlignByReportYear")} · {plotData.note}</div>
     </>}
     </div>
@@ -117,13 +120,14 @@ export function useMacroContext(refresh: number, enabled = true) {
 
 export function ContextCards({ context, onLocate }: { context: ReturnType<typeof useMacroContext>; onLocate: (lon: number, lat: number) => void }) {
   const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
+  const { language } = useI18n();
   return <div className="lower" style={{ gridTemplateColumns: "1fr 1fr" }}>
     <section className="panel"><div className="panel-head"><div className="panel-title"><Ship size="1.2em" />{tx("globalPortNodes")}</div><span className="hint">{tx("portWatchReferenceDirectory")}</span></div>
       <div className="attention">{context.portError ? <p className="macro-error">{tx("portDirectoryNotAvailable")}</p> : !context.ports ? <p className="macro-message">{tx("loadingPortNodes")}</p> : context.ports.slice(0, 4).map(p => <button className="region" key={p.id} onClick={() => onLocate(p.lon, p.lat)}><Ship size="1.15em" /><span className="region-body">{p.name}<small style={{ display: "block", color: "var(--muted)" }}>{p.country}</small></span><span>{tx("location")}</span><ArrowUpRight size="1em" /></button>)}</div>
       <div className="panel-footer">{tx("directoryOriginalActivityFieldNotDeclaredStatisticalPeriod")}</div>
     </section>
     <section className="panel"><div className="panel-head"><div className="panel-title"><Activity size="1.2em" />{tx("globalEventBackground")}</div><span className="hint">{tx("usgsRecent24HoursM4Plus")}</span></div>
-      <div className="attention">{context.quakeError ? <p className="macro-error">{tx("earthquakeEventsNotAvailable")}</p> : !context.quakes ? <p className="macro-message">{tx("loadingEarthquakeEvents")}</p> : context.quakes.length === 0 ? <p className="macro-message">{tx("noMatchingEventsForQuery")}</p> : context.quakes.slice(0, 4).map(q => <button className="region" key={q.id} onClick={() => onLocate(q.lon, q.lat)}><Activity size="1.1em" /><span className="region-body">{q.title}<small style={{ display: "block", color: "var(--muted)" }}>{q.time ? new Date(q.time).toLocaleString("zh-CN") : tx("timeNotProvided")}</small></span><ArrowUpRight size="1em" /></button>)}</div>
+      <div className="attention">{context.quakeError ? <p className="macro-error">{tx("earthquakeEventsNotAvailable")}</p> : !context.quakes ? <p className="macro-message">{tx("loadingEarthquakeEvents")}</p> : context.quakes.length === 0 ? <p className="macro-message">{tx("noMatchingEventsForQuery")}</p> : context.quakes.slice(0, 4).map(q => <button className="region" key={q.id} onClick={() => onLocate(q.lon, q.lat)}><Activity size="1.1em" /><span className="region-body">{q.title}<small style={{ display: "block", color: "var(--muted)" }}>{q.time ? new Date(q.time).toLocaleString(language) : tx("timeNotProvided")}</small></span><ArrowUpRight size="1em" /></button>)}</div>
       <div className="panel-footer">{tx("globalBackgroundClickToLocate")}</div>
     </section>
   </div>;

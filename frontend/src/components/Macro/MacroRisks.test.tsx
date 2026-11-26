@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import MacroRisks, { riskExportRows, riskReport } from "./MacroRisks";
 import { fetchMacroRisks, type MacroRiskSnapshot } from "../../api/macroRisks";
+import { MACRO_RISKS_TEXT } from "../../i18n/catalogs/macroRisksUi";
 vi.mock("../../api/macroRisks", () => ({ fetchMacroRisks: vi.fn() }));
 const fixture: MacroRiskSnapshot = { country: "CHN", days: 7, generatedAt: "2026-10-13T00:00:00Z", window: { start: "2026-10-06", end: "2026-10-13" }, events: [], sources: [{ id: "acled", name: "ACLED", category: "war", sourceKind: "research", status: "unconfigured", count: null, updatedAt: null, period: "7 days", scope: "country", limitations: ["凭据未配置"] }], categories: [{ id: "war", label: "战争与地区冲突", count: null, officialCount: null, newsCount: null, severities: {}, updatedAt: null, coverage: "unavailable" }, { id: "natural", label: "自然灾害", count: 0, officialCount: 0, newsCount: 0, severities: {}, updatedAt: null, coverage: "complete" }], analysis: { timeBins: [], limitations: ["数据不代表完整风险"], note: "新闻是线索" } };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -43,10 +44,11 @@ describe("MacroRisks", () => {
     expect(rows[0]).toContain("scope");
     expect(rows.some(row => row.includes("unconfigured") && row.includes(null))).toBe(true);
     expect(rows.some(row => row.includes("global-context") && row.includes("official") && row.includes("5.1"))).toBe(true);
-    expect(riskReport(fixture)).toContain("CHN");
-    expect(riskReport(fixture)).toContain("数量未知");
-    expect(riskReport(fixture)).toContain("数据不代表完整风险");
-    const report = riskReport(withContext);
-    expect(report.indexOf("未知国家背景")).toBeGreaterThan(report.indexOf("## 全球背景"));
+    const zh = (id: string, values?: Record<string, string | number>) => { let out = (MACRO_RISKS_TEXT[id]?.["zh-CN"] ?? id); if (values) for (const [k, v] of Object.entries(values)) out = out.split(`{{${k}}}`).join(String(v)); return out; };
+    expect(riskReport(fixture, zh)).toContain("CHN");
+    expect(riskReport(fixture, zh)).toContain(zh("countUnknown"));
+    expect(riskReport(fixture, zh)).toContain("数据不代表完整风险");
+    const report = riskReport(withContext, zh);
+    expect(report.indexOf("未知国家背景")).toBeGreaterThan(report.indexOf(zh("reportGlobalContext")));
   });
 });
