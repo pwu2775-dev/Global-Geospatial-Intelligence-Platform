@@ -23,7 +23,7 @@ export interface GroupDef {
 /** label / hint 不放在这里：显示文案在 i18n/catalogs/settingsUi.ts，按分组 id 取。键名白名单保持不变。 */
 export const SETTINGS_GROUPS: GroupDef[] = [
   { id: "appearance",
-    exact: ["ggip-appearance", "ggip-solar-bloom", "ggip-locale"], prefixes: [] },
+    exact: ["ggip-appearance", "ggip-solar-bloom", "ggip-locale", "ggip-sound"], prefixes: [] },
   { id: "map",
     exact: ["ggip-map-settings", "ggip-layers-view", "ggip-layerpanel-collapsed", "ggip-hypso", "ggip-taiwan-adiz",
       "ggip-lightning-window", "ggip-streetview", "ggip-simulation-settings", "ggip-geosat"], prefixes: ["ggip-geosat-"] },

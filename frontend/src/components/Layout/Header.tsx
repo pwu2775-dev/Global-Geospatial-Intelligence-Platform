@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import PresetSwitcher from "./PresetSwitcher";
+import AlertBell from "./AlertBell";
 import { ageText, freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
 import { useI18n } from "../../i18n";
 
@@ -83,6 +84,7 @@ export default function Header({ children }: { children?: ReactNode }) {
 
       <div className="header-tools" style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 11, minWidth: 0 }}>
         <PresetSwitcher />
+        <AlertBell />
         <div style={{ width: 1, height: 20, background: "var(--border)" }} />
         {aircraftStats && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{aircraftStats.total_online.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>{t("header.aircraftCount")}</span></div>}
         {shipStats && shipStats.total > 0 && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{shipStats.total.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>{t("header.shipCount")}</span></div>}

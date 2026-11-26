@@ -1,6 +1,7 @@
 /** OSM 红绿灯位置（road-signals）：仅位置，绝不暗示实时相位。 */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNotice } from "../../hooks/useNotice";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
@@ -118,6 +119,7 @@ export default function TrafficSignalsLayer() {
     try { if (map.getSource(SRC)) map.removeSource(SRC); } catch { /* style reset */ }
   }, [map]);
 
-  if (!active || !error) return null;
-  return <div style={{ position: "absolute", left: "50%", bottom: 54, transform: "translateX(-50%)", zIndex: 16, padding: "5px 9px", fontSize: 10, color: "var(--live, #ff5050)", background: "var(--bg-1)", border: "1px solid var(--border-strong)", pointerEvents: "none" }}>{error}</div>;
+  // Overpass 查询失败等错误统一走右下角通知横幅
+  useNotice("traffic-signals-error", active && error ? error : null, { tone: "error" });
+  return null;
 }

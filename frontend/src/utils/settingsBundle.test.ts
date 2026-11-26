@@ -105,3 +105,11 @@ describe("导出 / 导入", () => {
     expect(parseSettings(JSON.stringify({ schema: SETTINGS_SCHEMA, version: 1, entries: [{ key: "evil", value: 1 }] }))).toMatchObject({ ok: false });
   });
 });
+
+
+describe("提示音设置", () => {
+  it("ggip-sound 属于外观分组，可导出", () => {
+    expect(groupOfKey("ggip-sound")?.id).toBe("appearance");
+    expect(groupOfKey("ggip-alerts-seen")).toBeNull();
+  });
+});

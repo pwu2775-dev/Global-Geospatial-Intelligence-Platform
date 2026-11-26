@@ -1,5 +1,6 @@
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { installSoundUnlock } from "./utils/sound";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 import { I18nProvider } from "./i18n";
 import { applySolarShareLink } from "./utils/solarShare";
@@ -19,6 +20,9 @@ applySolarShareLink();
 
 // 根级兜底：任何未被下层边界拦住的渲染异常都在此收敛为故障卡片，
 // 而不是整页白屏（此前无任何边界，一个图层组件抛错即卸载整棵树）。
+// 提示音需要用户手势解锁音频；首次点击/按键时完成
+installSoundUnlock();
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <ErrorBoundary label="应用根">
     <I18nProvider>
