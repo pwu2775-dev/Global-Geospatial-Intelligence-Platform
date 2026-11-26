@@ -45,7 +45,18 @@ import { downloadCsv } from "../../utils/launchStats";
 import { usePolling } from "../../hooks/usePolling";
 import { useMapStore } from "../../store/mapStore";
 import { ASTRO_TABS, useAstroStore } from "../../store/astroStore";
+import { useCatalog } from "../../i18n/catalog";
+import {
+  ASTRO_TOPIC_TEXT, BODY_KIND_TEXT, BODY_KIND_ZH_TO_ID, BODY_TEXT, BODY_ZH_TO_ID,
+  LP_CLASS_ID_TO_ZH, LP_CLASS_TEXT, LP_CLASS_ZH_TO_ID, MOON_PHASE_TEXT,
+  WEEKDAY_TEXT,
+} from "../../i18n/catalogs/astroTopicUi";
+import { useI18n } from "../../i18n/createI18n";
 import "./astroTopic.css";
+
+/** 已知中文枚举 → id（仅匹配已知集合，未知返回 null 由调用方原样显示）。 */
+const enumId = (table: Record<string, string>, v: string | null | undefined): string | null =>
+  v == null ? null : table[v] ?? null;
 
 interface LightPollutionPoint {
   available: boolean;
@@ -108,13 +119,14 @@ interface PlanetsResponse {
 }
 
 const CLASS_COLORS: Record<string, string> = {
-  "原始暗夜": "var(--ut-s3)",
-  "乡村暗区": "var(--ut-s1)",
-  "县域辉光": "var(--ut-s4)",
-  "城市近郊辉光": "var(--ut-s2)",
-  "城市核心亮区": "#b0452f",
+  pristine: "var(--ut-s3)",
+  rural: "var(--ut-s1)",
+  county: "var(--ut-s4)",
+  suburban: "var(--ut-s2)",
+  urbanCore: "#b0452f",
 };
-const CLASS_ORDER = ["原始暗夜", "乡村暗区", "县域辉光", "城市近郊辉光", "城市核心亮区"];
+/** 光污染等级的稳定 id 顺序（展示名渲染期经 LP_CLASS_TEXT 按语言解析）。 */
+const CLASS_ORDER = ["pristine", "rural", "county", "suburban", "urbanCore"];
 
 /** MET 按请求的 UTC 偏移返回 ISO 时间，直接取墙上时钟 HH:mm 即为本地时间。 */
 const evtTime = (e: CelestialEvent | null | undefined): string | null =>
@@ -149,6 +161,20 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub?: string
 }
 
 export default function AstroTopic() {
+  const tx = useCatalog(ASTRO_TOPIC_TEXT, "astroTopic");
+  const txCls = useCatalog(LP_CLASS_TEXT, "astroTopic");
+  const txPhase = useCatalog(MOON_PHASE_TEXT, "astroTopic");
+  const txWeekday = useCatalog(WEEKDAY_TEXT, "astroTopic");
+  const txBody = useCatalog(BODY_TEXT, "astroTopic");
+  const txKind = useCatalog(BODY_KIND_TEXT, "astroTopic");
+  const { language } = useI18n();
+  const localeOf = () => language;
+  /** 已知中文枚举 → 当前语言译名；未知原样返回。 */
+  const enumText = (txOf: (id: string) => string, zhTable: Record<string, string>, v: string | null | undefined): string => {
+    const id = enumId(zhTable, v);
+    return id ? txOf(id) : (v ?? "");
+  };
+
   const latitude = useMapStore((s) => s.latitude);
   const longitude = useMapStore((s) => s.longitude);
   const flyTo = useMapStore((s) => s.flyTo);
@@ -172,7 +198,7 @@ export default function AstroTopic() {
   const [planetSortAlt, setPlanetSortAlt] = useState(true);
   const [sitesCache, setSitesCache] = useState<Record<string, SitesResponse>>({});
   const [sitesLoading, setSitesLoading] = useState(false);
-  const [sitesError, setSitesError] = useState("");
+  const [sitesError, setSitesError] = useState(false);
 
   // 视野中心变化（含首次）→ 600ms 防抖，与 AstroSection 的口径一致
   useEffect(() => {
@@ -199,7 +225,7 @@ export default function AstroTopic() {
     })
       .then((r) => { if (!controller.signal.aborted) setLp(r.data); })
       .catch(() => {
-        if (!controller.signal.aborted) setLp({ available: false, note: "光污染数据暂时不可用" });
+        if (!controller.signal.aborted) setLp({ available: false, note: "" });
       });
     // 观星天气修正：168h 逐小时云量（后端本就在请求的变量，无新增上游）+
     // 空气质量沙尘（透明度参考）。失败时云量列/指数修正自动缺省，不补 0。
@@ -220,7 +246,7 @@ export default function AstroTopic() {
   useEffect(() => {
     if (tab !== "sites" || sitesCache[siteKind]) return;
     const controller = new AbortController();
-    setSitesLoading(true); setSitesError("");
+    setSitesLoading(true); setSitesError(false);
     apiClient.get<SitesResponse>("/space/astro/light-pollution/sites", {
       params: { kind: siteKind }, signal: controller.signal, timeout: 60000,
     })
@@ -228,7 +254,7 @@ export default function AstroTopic() {
         if (!controller.signal.aborted) setSitesCache((prev) => ({ ...prev, [siteKind]: r.data }));
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSitesError("台址光污染统计暂不可用（NASA GIBS 上游或代理波动），请稍后重试");
+        if (!controller.signal.aborted) setSitesError(true);
       })
       .finally(() => { if (!controller.signal.aborted) setSitesLoading(false); });
     return () => controller.abort();
@@ -245,10 +271,7 @@ export default function AstroTopic() {
       .then((r) => { if (!controller.signal.aborted) setPlanets(r.data); })
       .catch((e: unknown) => {
         if (!controller.signal.aborted)
-          setPlanetsError(errText(
-            e,
-            "行星视位置暂不可用（本地星历文件缺失或 skyfield 未安装）。请到「本地数据」页「航天」分组下载「JPL DE440 行星星历」（约 114MB），下载后本分区立即恢复；其余功能不受影响。",
-          ));
+          setPlanetsError(errText(e, "") || tx("planetsErrorFallback"));
       })
       .finally(() => { if (!controller.signal.aborted) setPlanetsLoading(false); });
     return () => controller.abort();
@@ -306,43 +329,43 @@ export default function AstroTopic() {
   }, [planets]);
 
   const officialEvents: { label: string; e: CelestialEvent | null }[] = astro ? [
-    { label: "日出", e: astro.sun?.sunrise ?? null },
-    { label: "日落", e: astro.sun?.sunset ?? null },
-    { label: "太阳中天", e: astro.sun?.solarnoon ?? null },
-    { label: "太阳子夜", e: astro.sun?.solarmidnight ?? null },
-    { label: "月出", e: astro.moon?.moonrise ?? null },
-    { label: "月落", e: astro.moon?.moonset ?? null },
-    { label: "月亮中天", e: astro.moon?.high_moon ?? null },
-    { label: "月亮下中天", e: astro.moon?.low_moon ?? null },
+    { label: tx("evSunrise"), e: astro.sun?.sunrise ?? null },
+    { label: tx("evSunset"), e: astro.sun?.sunset ?? null },
+    { label: tx("evSolarNoon"), e: astro.sun?.solarnoon ?? null },
+    { label: tx("evSolarMidnight"), e: astro.sun?.solarmidnight ?? null },
+    { label: tx("evMoonrise"), e: astro.moon?.moonrise ?? null },
+    { label: tx("evMoonset"), e: astro.moon?.moonset ?? null },
+    { label: tx("evHighMoon"), e: astro.moon?.high_moon ?? null },
+    { label: tx("evLowMoon"), e: astro.moon?.low_moon ?? null },
   ] : [];
 
   const exportSeries = () => {
-    const head = ["日期", "星期", "日出", "日落", "日长(h)", "天文昏影终", "天文晨影始", "暗窗(h)", "夜间云量(%)", "月照(%)", "月相", "宜观星"];
+    const head = [tx("hDate"), tx("hWeekday"), tx("hSunrise"), tx("hSunset"), tx("hDaylightH"), tx("hAstroDuskEnd"), tx("hAstroDawnStart"), tx("hDarkWindowH"), tx("hNightCloudPct"), tx("hMoonIllumPct"), tx("hMoonPhase"), tx("hGoodNight")];
     const rows = series.map((r) => [
-      r.date, r.weekday, r.sunrise, r.sunset, r.daylightHours,
-      r.astroDusk, r.astroDawn, r.darkHours, r.nightCloud, r.illumination, r.phase,
-      isGoodStargazingNight(r) ? "是" : "",
+      r.date, txWeekday(r.weekdayId), r.sunrise, r.sunset, r.daylightHours,
+      r.astroDusk, r.astroDawn, r.darkHours, r.nightCloud, r.illumination, txPhase(r.phaseId),
+      isGoodStargazingNight(r) ? tx("yes") : "",
     ]);
     downloadCsv(astroCsv(head, rows, [
-      `GGIP 天文时序导出 · 视野中心 ${center?.lat.toFixed(4)}, ${center?.lon.toFixed(4)}`,
-      "数据源：GGIP 本地天文历算（±2 分钟级）+ Open-Meteo 逐小时云量（暗窗均值，覆盖 168 小时）",
-      "宜观星 = 有天文暗窗 ∩ 月照 ≤25% ∩ 暗窗云量 ≤30%",
-      "缺失值导出为空，不按零填充",
+      tx("csvSeriesMeta1", { c: center ? `${center.lat.toFixed(4)}, ${center.lon.toFixed(4)}` : "" }),
+      tx("csvSeriesMeta2"),
+      tx("csvSeriesMeta3"),
+      tx("csvMissingEmpty"),
     ]), `ggip-astro-series-${days}d.csv`);
   };
 
   const exportSites = () => {
     if (!siteData) return;
-    const head = ["台址", "类型", "国家/地区", "海拔", "纬度", "经度", "亮度(0-255)", "等级", "Bortle", "观星指数", "可用"];
+    const siteHead = [tx("hSite"), tx("hType"), tx("countryRegion"), tx("altitude"), tx("latitudeCol"), tx("longitudeCol"), tx("luminanceCol"), tx("csvColClass"), tx("hBortle"), tx("hStargazing"), tx("hAvailableCol")];
     const rows = siteRows.map((s) => [
       s.name, s.kind, s.country, s.alt, s.lat, s.lon, s.luminance,
-      s.class, s.bortle, stargazingScore(s.bortle, moon.illumination), s.available ? "是" : "否",
+      enumText(txCls, LP_CLASS_ZH_TO_ID, s.class), s.bortle, stargazingScore(s.bortle, moon.illumination), s.available ? tx("yes") : tx("no"),
     ]);
-    downloadCsv(astroCsv(head, rows, [
-      "GGIP 全球地面天文科研台址光污染统计导出",
-      `数据源：${siteData.source}`,
+    downloadCsv(astroCsv(siteHead, rows, [
+      tx("csvSitesMeta1"),
+      tx("csvSitesMetaSource", { src: siteData.source }),
       siteData.note,
-      "观星指数同时计入导出时刻的月照；不可用台址导出为空值",
+      tx("csvSitesMeta4"),
     ]), `ggip-observatory-light-pollution-${siteKind}.csv`);
   };
 
@@ -354,23 +377,27 @@ export default function AstroTopic() {
   const locatePlanet = (b: PlanetBody) => {
     if (!b.subpoint) return;
     flyTo(b.subpoint.lat, b.subpoint.lon, 5);
-    setSearchMarker({ lat: b.subpoint.lat, lon: b.subpoint.lon, label: `${b.name} 星下点` });
+    setSearchMarker({ lat: b.subpoint.lat, lon: b.subpoint.lon, label: `${enumText(txBody, BODY_ZH_TO_ID, b.name)} ${tx("subpointLabel")}` });
   };
 
   const exportPlanets = () => {
     if (!planets) return;
-    const head = ["天体", "分类", "口径", "赤经", "赤纬(°)", "高度(°)", "方位(°)", "照亮(%)", "视星等", "距地(AU)", "当前可见", "星下点纬", "星下点经"];
+    const head = [
+      tx("hBody"), tx("csvTypeCol"), tx("csvCenterScopeCol"), tx("hRa"), tx("csvDecCol"), tx("csvAltCol"), tx("csvAzCol"),
+      tx("hIllum"), tx("hMag"), tx("csvDistCol"), tx("csvVisibleNowCol"), tx("csvSubLatCol"), tx("csvSubLonCol"),
+    ];
     const rows = planets.bodies.map((b) => [
-      b.name, b.kind, b.center === "body" ? "行星本体" : "系统质心",
+      enumText(txBody, BODY_ZH_TO_ID, b.name), enumText(txKind, BODY_KIND_ZH_TO_ID, b.kind),
+      b.center === "body" ? tx("centerBody") : tx("centerBary"),
       raHm(b.ra_deg), b.dec_deg, b.alt_deg, b.az_deg, b.illum_pct, b.mag,
-      b.dist_au, b.visible ? "是" : "否", b.subpoint?.lat ?? null, b.subpoint?.lon ?? null,
+      b.dist_au, b.visible ? tx("yes") : tx("no"), b.subpoint?.lat ?? null, b.subpoint?.lon ?? null,
     ]);
     downloadCsv(astroCsv(head, rows, [
-      `GGIP 行星天象导出 · 观测点 ${planets.latitude.toFixed(4)}, ${planets.longitude.toFixed(4)}`,
-      `数据源：${planets.source}`,
+      tx("csvPlanetsMeta1", { c: `${planets.latitude.toFixed(4)}, ${planets.longitude.toFixed(4)}` }),
+      tx("csvSitesMetaSource", { src: planets.source }),
       planets.ephemeris.note,
       planets.note,
-      "缺失值导出为空，不按零填充",
+      tx("csvMissingEmpty"),
     ]), "ggip-planet-positions.csv");
   };
 
@@ -380,30 +407,34 @@ export default function AstroTopic() {
       <div className="at-toolbar"><SubTabs tabs={ASTRO_TABS} value={tab} onChange={setTab} /></div>
       <div className="at-note" style={{ display: "flex", alignItems: "center", gap: 5 }}>
         <MoonStar size={12} strokeWidth={1.8} />
-        分析对象：当前视野中心 {center ? `${center.lat.toFixed(2)}°, ${center.lon.toFixed(2)}°` : "定位中…"}；移动地图后自动重算。
+        {tx("analysisTarget", { coords: center ? `${center.lat.toFixed(2)}°, ${center.lon.toFixed(2)}°` : tx("locating") })}
       </div>
 
       {/* ── 今日天象 ─────────────────────────────────────────────────────── */}
       {tab === "today" && (
         <>
           <div className="at-kpis">
-            <Kpi label="月相" value={moon.phase} sub={`照亮 ${moon.illumination}% · 月龄 ${moon.age} 天`} />
-            <Kpi label="日出 / 日落" value={`${show(tw?.sunrise)} / ${show(tw?.sunset)}`} sub={`日长 ${show(daylightHours)} h · 本地历算`} />
-            <Kpi label="光污染" value={lp?.available ? show(lp.class) : "—"} sub={lp?.available ? `${show(lp.bortle)} · 亮度 ${show(lp.luminance)}` : (lp?.note ?? "采样中…")} />
+            <Kpi label={tx("kpiMoonPhase")} value={txPhase(moon.phaseId)} sub={tx("subIllumAge", { illum: moon.illumination, age: moon.age })} />
+            <Kpi label={tx("kpiSunriseSunset")} value={`${show(tw?.sunrise)} / ${show(tw?.sunset)}`} sub={tx("subDaylight", { h: show(daylightHours) })} />
             <Kpi
-              label="观星指数"
+              label={tx("kpiLightPollution")}
+              value={lp?.available ? enumText(txCls, LP_CLASS_ZH_TO_ID, lp.class) : "—"}
+              sub={lp?.available ? `${show(lp.bortle)} · ${tx("hBrightness")} ${show(lp.luminance)}` : (lp?.note || tx("lpUnavailable"))}
+            />
+            <Kpi
+              label={tx("kpiStargazing")}
               value={score != null ? `${score} / 5` : "—"}
               sub={darkHours != null
-                ? `今晚暗窗 ${darkHours} h · 暗窗云量 ${tonightCloud != null ? `${tonightCloud}%` : "未知"}`
-                : "今晚无天文暗窗"}
+                ? tx("subTonightDark", { h: darkHours, cloud: tonightCloud != null ? `${tonightCloud}%` : tx("cloudUnknown") })
+                : tx("noDarkTonight")}
             />
           </div>
 
-          <div className="at-section-title">官方日月事件 · {astro?.date ?? "—"}</div>
+          <div className="at-section-title">{tx("officialEventsTitle", { date: astro?.date ?? "—" })}</div>
           {astro ? (
             <div className="at-table-wrap">
               <table className="at-table">
-                <thead><tr><th>事件</th><th>时间</th><th className="num">方位</th><th className="num">高度</th><th>可见性</th></tr></thead>
+                <thead><tr><th>{tx("hEvent")}</th><th>{tx("hTime")}</th><th className="num">{tx("hAzimuth")}</th><th className="num">{tx("hElevation")}</th><th>{tx("hVisibility")}</th></tr></thead>
                 <tbody>
                   {officialEvents.map(({ label, e }) => (
                     <tr key={label} className={!e ? "at-row-off" : undefined}>
@@ -411,32 +442,32 @@ export default function AstroTopic() {
                       <td className="num">{show(evtTime(e))}</td>
                       <td className="num">{show(deg(e?.azimuth))}</td>
                       <td className="num">{show(deg(e?.elevation))}</td>
-                      <td>{e ? (e.visible === false ? "不可见" : e.visible ? "可见" : "—") : "无此事件"}</td>
+                      <td>{e ? (e.visible === false ? tx("visInvisible") : e.visible ? tx("visVisible") : "—") : tx("visMissing")}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <div className="at-empty">官方日月事件暂不可用（MET Norway 上游或代理波动）。下方本地历算不受影响。</div>
+            <div className="at-empty">{tx("officialUnavailable")}</div>
           )}
           {astro && (
             <div className="at-note" style={{ marginTop: 4 }}>
-              {astro.attribution}；时间按 {astro.offset} 显示。官方月相 {show(astro.moon?.phase_name)}
+              {astro.attribution}{tx("timePerOffset", { offset: astro.offset })}{tx("officialMoonPhase")} {show(astro.moon?.phase_name)}
               {astro.moon?.phase_deg != null ? ` · ${Math.round(astro.moon.phase_deg)}°` : ""}
               {astro.status === "partial" ? ` · ${astro.note}` : ""}
             </div>
           )}
 
-          <div className="at-section-title">本地晨昏蒙影（±2 分钟级）</div>
+          <div className="at-section-title">{tx("twilightTitle")}</div>
           <div className="at-table-wrap">
             <table className="at-table">
-              <thead><tr><th>阶段</th><th>晨影始</th><th>昏影终</th></tr></thead>
+              <thead><tr><th>{tx("hStage")}</th><th>{tx("hDawn")}</th><th>{tx("hDusk")}</th></tr></thead>
               <tbody>
                 {[
-                  ["民用（−6°）", tw?.civilDawn, tw?.civilDusk],
-                  ["航海（−12°）", tw?.nauticalDawn, tw?.nauticalDusk],
-                  ["天文（−18°）", tw?.astroDawn, tw?.astroDusk],
+                  [tx("stageCivil"), tw?.civilDawn, tw?.civilDusk],
+                  [tx("stageNautical"), tw?.nauticalDawn, tw?.nauticalDusk],
+                  [tx("stageAstro"), tw?.astroDawn, tw?.astroDusk],
                 ].map(([label, dawn, dusk]) => (
                   <tr key={String(label)}>
                     <td>{label}</td><td className="num">{show(dawn as string | null)}</td><td className="num">{show(dusk as string | null)}</td>
@@ -447,20 +478,20 @@ export default function AstroTopic() {
           </div>
           <div className="at-note" style={{ marginTop: 4 }}>
             {tw?.noAstronomicalDark
-              ? "当前纬度/季节无天文黑夜（高纬夏季），暗窗不适用。"
-              : `今晚天文暗窗：${show(darkHours)} h（天文昏影终 → 次日天文晨影始）。`}
-            {lp?.available ? ` 光污染：${lp.class}（${lp.bortle}），Black Marble 2016 调色估算、非现场测量。` : ""}
+              ? tx("noAstroDark")
+              : tx("tonightWindow", { h: show(darkHours) })}
+            {lp?.available ? tx("lpLine", { cls: enumText(txCls, LP_CLASS_ZH_TO_ID, lp.class), bortle: show(lp.bortle) }) : ""}
             {tonightCloud != null
-              ? ` 暗窗内夜间均云量 ${tonightCloud}%（Open-Meteo 逐小时预报），观星指数已计入该天气因子。`
-              : " 暗窗云量暂不可用（预报未覆盖或上游波动），指数未计入天气。"}
-            {dust != null ? ` 透明度参考：沙尘气溶胶 ${dust} µg/m³（空气质量 API）。` : ""}
+              ? tx("cloudLine", { c: tonightCloud })
+              : tx("cloudUnavailableLine")}
+            {dust != null ? tx("dustLine", { d: dust }) : ""}
           </div>
 
-          <div className="at-section-title">未来主相位（本地历算）</div>
+          <div className="at-section-title">{tx("futurePhasesTitle")}</div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {phases.map((p) => (
               <span key={p.phase} className="at-chip">
-                {p.phase} · {p.date.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" })}
+                {txPhase(p.phaseId)} · {p.date.toLocaleDateString(localeOf(), { month: "numeric", day: "numeric" })}
               </span>
             ))}
           </div>
@@ -472,63 +503,67 @@ export default function AstroTopic() {
         <>
           <div className="at-toolbar">
             <button onClick={() => setPlanetSortAlt((v) => !v)} aria-pressed={planetSortAlt}>
-              {planetSortAlt ? "高度 高→低" : "默认行星序"}
+              {planetSortAlt ? tx("sortAltHigh") : tx("sortPlanetDefault")}
             </button>
-            <EnterSolarSystemButton variant="toolbar" label="在太阳系中查看" />
-            <button onClick={exportPlanets} disabled={!planets} style={{ marginLeft: "auto" }}>导出 CSV</button>
+            <EnterSolarSystemButton variant="toolbar" label={tx("viewInSolarSystem")} />
+            <button onClick={exportPlanets} disabled={!planets} style={{ marginLeft: "auto" }}>{tx("exportCsv")}</button>
           </div>
 
-          {planetsLoading && <div className="at-empty" role="status">正在本地计算行星视位置…（DE440 星历，约百毫秒）</div>}
+          {planetsLoading && <div className="at-empty" role="status">{tx("planetsLoading")}</div>}
           {planetsError && <div className="at-alert" role="alert">{planetsError}</div>}
 
           {planets && (
             <>
               <div className="at-kpis">
-                <Kpi label="当前可见" value={`${planetStats.visibleCount} / ${planets.bodies.length}`} sub="地平线以上天体数" />
-                <Kpi label="最高天体" value={planetStats.highest ? planetStats.highest.name : "—"} sub={planetStats.highest ? `高度 ${planetStats.highest.alt}°` : "无"} />
-                <Kpi label="最亮可见" value={planetStats.brightest ? planetStats.brightest.name : "—"} sub={planetStats.brightest ? `视星等 ${planetStats.brightest.mag}` : "—"} />
-                <Kpi label="星历" value={`DE440`} sub={`本体段 ${planets.ephemeris.body_centers}/10 · 本地离线`} />
+                <Kpi label={tx("kpiVisibleNow")} value={`${planetStats.visibleCount} / ${planets.bodies.length}`} sub={tx("subAboveHorizon")} />
+                <Kpi label={tx("kpiHighest")} value={planetStats.highest ? enumText(txBody, BODY_ZH_TO_ID, planetStats.highest.name) : "—"} sub={planetStats.highest ? tx("subAltitude", { alt: planetStats.highest.alt }) : tx("none")} />
+                <Kpi label={tx("kpiBrightest")} value={planetStats.brightest ? enumText(txBody, BODY_ZH_TO_ID, planetStats.brightest.name) : "—"} sub={planetStats.brightest ? tx("subMagnitude", { mag: planetStats.brightest.mag }) : "—"} />
+                <Kpi label={tx("kpiEphemeris")} value={`DE440`} sub={tx("subBodyCenters", { n: planets.ephemeris.body_centers })} />
               </div>
 
-              <div className="at-section-title">行星视位置（点击行定位星下点）</div>
+              <div className="at-section-title">{tx("planetsTitle")}</div>
               <div className="at-table-wrap">
                 <table className="at-table">
                   <thead>
                     <tr>
-                      <th>天体</th><th>赤经</th><th className="num">赤纬</th>
-                      <th className="num">高度</th><th className="num">方位</th>
-                      <th className="num">照亮 %</th><th className="num">星等</th>
-                      <th className="num">距地 AU</th><th>可见</th>
+                      <th>{tx("hBody")}</th><th>{tx("hRa")}</th><th className="num">{tx("hDec")}</th>
+                      <th className="num">{tx("hElevation")}</th><th className="num">{tx("hAzimuth")}</th>
+                      <th className="num">{tx("hIllum")}</th><th className="num">{tx("hMag")}</th>
+                      <th className="num">{tx("hDistAu")}</th><th>{tx("hVisible")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {planetRows.map((b) => (
-                      <tr
-                        key={b.id}
-                        className={`at-clickable ${b.visible ? "" : "at-row-off"}`}
-                        onClick={() => locatePlanet(b)}
-                        title={b.subpoint
-                          ? `${b.name} · ${b.center === "body" ? "行星本体" : "系统质心口径"} · 星下点 ${b.subpoint.lat}, ${b.subpoint.lon}`
-                          : b.name}
-                      >
-                        <td>{b.name}{b.center === "barycenter" && <span className="at-chip" style={{ marginLeft: 4 }}>质心</span>}</td>
-                        <td className="num">{raHm(b.ra_deg)}</td>
-                        <td className="num">{b.dec_deg.toFixed(1)}°</td>
-                        <td className={`num ${b.visible ? "at-cell-good" : ""}`}>{b.alt_deg.toFixed(1)}°</td>
-                        <td className="num">{b.az_deg.toFixed(0)}°</td>
-                        <td className="num">{show(b.illum_pct)}</td>
-                        <td className="num">{show(b.mag)}</td>
-                        <td className="num">{b.dist_au.toFixed(2)}</td>
-                        <td>{b.visible ? "是" : "否"}</td>
-                      </tr>
-                    ))}
+                    {planetRows.map((b) => {
+                      const bName = enumText(txBody, BODY_ZH_TO_ID, b.name);
+                      const bCenter = b.center === "body" ? tx("centerBody") : tx("centerBary");
+                      return (
+                        <tr
+                          key={b.id}
+                          className={`at-clickable ${b.visible ? "" : "at-row-off"}`}
+                          onClick={() => locatePlanet(b)}
+                          title={b.subpoint
+                            ? `${bName} · ${bCenter} · ${tx("subpointLabel")} ${b.subpoint.lat}, ${b.subpoint.lon}`
+                            : bName}
+                        >
+                          <td>{bName}{b.center === "barycenter" && <span className="at-chip" style={{ marginLeft: 4 }}>{tx("chipBary")}</span>}</td>
+                          <td className="num">{raHm(b.ra_deg)}</td>
+                          <td className="num">{b.dec_deg.toFixed(1)}°</td>
+                          <td className={`num ${b.visible ? "at-cell-good" : ""}`}>{b.alt_deg.toFixed(1)}°</td>
+                          <td className="num">{b.az_deg.toFixed(0)}°</td>
+                          <td className="num">{show(b.illum_pct)}</td>
+                          <td className="num">{show(b.mag)}</td>
+                          <td className="num">{b.dist_au.toFixed(2)}</td>
+                          <td>{b.visible ? tx("yes") : tx("no")}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
               <div className="at-note" style={{ marginTop: 4 }}>
-                {planets.source} · 观测点 {planets.latitude.toFixed(2)}°, {planets.longitude.toFixed(2)}° ·
-                计算于 {planets.generated_at.slice(11, 19)} UTC。{planets.ephemeris.note}
-                {planets.note} 点击行飞往星下点（天体正对地面的位置）。
+                {planets.source} · {tx("obsPoint", { lat: planets.latitude.toFixed(2), lon: planets.longitude.toFixed(2) })} ·
+                {tx("computedAt", { t: planets.generated_at.slice(11, 19) })}。{planets.ephemeris.note}
+                {planets.note} {tx("clickRowSubpoint")}
               </div>
             </>
           )}
@@ -540,40 +575,40 @@ export default function AstroTopic() {
         <>
           <div className="at-toolbar">
             {[7, 14, 30].map((d) => (
-              <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>未来 {d} 天</button>
+              <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{tx("nextDays", { d })}</button>
             ))}
-            <button onClick={exportSeries} disabled={series.length === 0} style={{ marginLeft: "auto" }}>导出 CSV</button>
+            <button onClick={exportSeries} disabled={series.length === 0} style={{ marginLeft: "auto" }}>{tx("exportCsv")}</button>
           </div>
           <div className="at-kpis">
-            <Kpi label="平均暗窗" value={`${show(stats.meanDarkHours)} h`} sub={`${stats.days} 天均值`} />
-            <Kpi label="最长暗窗" value={`${show(stats.maxDarkHours)} h`} sub="逐日最大值" />
-            <Kpi label="宜观星夜晚" value={`${stats.goodNights} 天`} sub="月照 ≤25% ∩ 云量 ≤30%" />
-            <Kpi label="平均夜间云量" value={stats.meanNightCloud != null ? `${stats.meanNightCloud}%` : "—"} sub={stats.newMoonDays ? `新月窗口 ${stats.newMoonDays} 天` : "云量未知不计入"} />
-            <Kpi label="平均日长" value={`${show(stats.meanDaylightHours)} h`} sub={`无天文夜 ${stats.noDarkNights} 天`} />
+            <Kpi label={tx("kpiMeanDark")} value={`${show(stats.meanDarkHours)} h`} sub={tx("subDaysMean", { n: stats.days })} />
+            <Kpi label={tx("kpiMaxDark")} value={`${show(stats.maxDarkHours)} h`} sub={tx("subDailyMax")} />
+            <Kpi label={tx("kpiGoodNights")} value={tx("subGoodNights", { n: stats.goodNights })} sub={tx("subGoodCriteria")} />
+            <Kpi label={tx("kpiMeanNightCloud")} value={stats.meanNightCloud != null ? `${stats.meanNightCloud}%` : "—"} sub={stats.newMoonDays ? tx("subNewMoonWindow", { n: stats.newMoonDays }) : tx("subCloudExcluded")} />
+            <Kpi label={tx("kpiMeanDaylight")} value={`${show(stats.meanDaylightHours)} h`} sub={tx("subNoDarkNights", { n: stats.noDarkNights })} />
           </div>
 
-          <div className="at-section-title">月照比例曲线（%）</div>
+          <div className="at-section-title">{tx("illumCurveTitle")}</div>
           <div className="at-chart">
             {series.length > 0 && (
               <MacroTrendChart
                 times={series.map((r) => r.date)}
                 values={series.map((r) => r.illumination)}
-                label={`未来 ${days} 天月照比例`}
+                label={tx("chartIllumLabel", { d: days })}
                 unit="%"
-                source="GGIP 本地天文历算 · 月相线性模型"
+                source={tx("chartIllumSource")}
                 smooth
               />
             )}
           </div>
 
-          <div className="at-section-title">逐日天文时间表（表格与 CSV 同源，绿色行为宜观星夜晚）</div>
+          <div className="at-section-title">{tx("dailyTitle")}</div>
           <div className="at-table-wrap">
             <table className="at-table">
               <thead>
                 <tr>
-                  <th>日期</th><th>星期</th><th>日出</th><th>日落</th><th className="num">日长 h</th>
-                  <th>天文昏影终</th><th>天文晨影始</th><th className="num">暗窗 h</th>
-                  <th className="num">夜间云量 %</th><th className="num">月照 %</th><th>月相</th>
+                  <th>{tx("hDate")}</th><th>{tx("hWeekday")}</th><th>{tx("hSunrise")}</th><th>{tx("hSunset")}</th><th className="num">{tx("hDaylightH")}</th>
+                  <th>{tx("hAstroDuskEnd")}</th><th>{tx("hAstroDawnStart")}</th><th className="num">{tx("hDarkWindowH")}</th>
+                  <th className="num">{tx("hNightCloudPct")}</th><th className="num">{tx("hMoonIllumPct")}</th><th>{tx("hMoonPhase")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -581,9 +616,9 @@ export default function AstroTopic() {
                   <tr
                     key={r.date}
                     className={`${r.darkHours == null ? "at-row-off" : ""} ${isGoodStargazingNight(r) ? "at-row-good" : ""}`}
-                    title={isGoodStargazingNight(r) ? "新月窗口 + 暗窗云量 ≤30%：适合观星" : undefined}
+                    title={isGoodStargazingNight(r) ? tx("rowGoodTitle") : undefined}
                   >
-                    <td>{r.date}</td><td>{r.weekday}</td>
+                    <td>{r.date}</td><td>{txWeekday(r.weekdayId)}</td>
                     <td className="num">{show(r.sunrise)}</td><td className="num">{show(r.sunset)}</td>
                     <td className="num">{show(r.daylightHours)}</td>
                     <td className="num">{show(r.astroDusk)}</td><td className="num">{show(r.astroDawn)}</td>
@@ -592,17 +627,14 @@ export default function AstroTopic() {
                       {r.nightCloud == null ? "—" : r.nightCloud}
                     </td>
                     <td className={`num ${r.illumination <= 25 ? "at-cell-good" : r.illumination >= 75 ? "at-cell-warn" : ""}`}>{r.illumination}</td>
-                    <td>{r.phase}</td>
+                    <td>{txPhase(r.phaseId)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <div className="at-note">
-            日出日落与晨昏蒙影为 GGIP 本地天文历算（±2 分钟级，标准折射近似），月照为线性月相模型；
-            夜间云量为 Open-Meteo 逐小时预报在暗窗内的均值（时区已按地点换算，预报仅覆盖 168 小时，
-            未覆盖的夜记为空值而非 0%）；「宜观星」= 有暗窗 ∩ 月照 ≤25% ∩ 云量 ≤30%。
-            与官方 MET Norway 事件口径不同，数值差异属正常。
+            {tx("seriesNote")}
           </div>
         </>
       )}
@@ -611,57 +643,57 @@ export default function AstroTopic() {
       {tab === "sites" && (
         <>
           <div className="at-toolbar">
-            {([["all", "全部"], ["optical", "光学"], ["radio", "射电/深空网"]] as const).map(([k, label]) => (
+            {([["all", tx("kindAll")], ["optical", tx("kindOptical")], ["radio", tx("kindRadio")]] as const).map(([k, label]) => (
               <button key={k} aria-pressed={siteKind === k} onClick={() => setSiteKind(k)}>{label}</button>
             ))}
             <button onClick={() => setSortAsc((v) => !v)} aria-pressed={!sortAsc}>
-              {sortAsc ? "暗 → 亮" : "亮 → 暗"}
+              {sortAsc ? tx("sortDarkToBright") : tx("sortBrightToDark")}
             </button>
-            <button onClick={exportSites} disabled={!siteData} style={{ marginLeft: "auto" }}>导出 CSV</button>
+            <button onClick={exportSites} disabled={!siteData} style={{ marginLeft: "auto" }}>{tx("exportCsv")}</button>
           </div>
 
-          {sitesLoading && <div className="at-empty" role="status">正在并发采样全球台址夜光亮度…（首次约需数秒，之后 6 小时命中缓存）</div>}
-          {sitesError && <div className="at-alert" role="alert">{sitesError}</div>}
+          {sitesLoading && <div className="at-empty" role="status">{tx("sitesLoading")}</div>}
+          {sitesError && <div className="at-alert" role="alert">{tx("sitesError")}</div>}
 
           {siteData && (
             <>
               <div className="at-kpis">
-                <Kpi label="台址总数" value={String(siteData.summary.total)} sub={`可用 ${siteData.summary.available} · 不可用 ${siteData.summary.unavailable}`} />
-                <Kpi label="原始暗夜" value={String(siteData.summary.pristine_count)} sub="B1–2 暗夜台址" />
-                <Kpi label="平均亮度" value={show(siteData.summary.mean_luminance)} sub="0–255 调色灰度" />
-                <Kpi label="最暗台址" value={show(siteData.summary.darkest?.luminance)} sub={siteData.summary.darkest?.name ?? "—"} />
+                <Kpi label={tx("kpiTotalSites")} value={String(siteData.summary.total)} sub={tx("subAvailCounts", { a: siteData.summary.available, u: siteData.summary.unavailable })} />
+                <Kpi label={tx("kpiPristine")} value={String(siteData.summary.pristine_count)} sub={tx("subPristine")} />
+                <Kpi label={tx("kpiMeanLuminance")} value={show(siteData.summary.mean_luminance)} sub={tx("subColorGray")} />
+                <Kpi label={tx("kpiDarkest")} value={show(siteData.summary.darkest?.luminance)} sub={siteData.summary.darkest?.name ?? "—"} />
               </div>
 
-              <div className="at-section-title">光污染等级分布</div>
+              <div className="at-section-title">{tx("classDistTitle")}</div>
               <div className="at-bar">
                 {CLASS_ORDER.map((c) => {
-                  const n = siteData.summary.by_class[c] ?? 0;
+                  const n = siteData.summary.by_class[LP_CLASS_ID_TO_ZH[c]] ?? 0;
                   if (!n) return null;
-                  return <span key={c} style={{ width: `${n / siteData.summary.available * 100}%`, background: CLASS_COLORS[c] }} title={`${c}：${n} 处`} />;
+                  return <span key={c} style={{ width: `${n / siteData.summary.available * 100}%`, background: CLASS_COLORS[c] }} title={tx("classCountTitle", { cls: txCls(c), n })} />;
                 })}
               </div>
               <div className="at-legend">
-                {CLASS_ORDER.filter((c) => siteData.summary.by_class[c]).map((c) => (
-                  <span key={c}><i style={{ background: CLASS_COLORS[c] }} />{c} {siteData.summary.by_class[c]}</span>
+                {CLASS_ORDER.filter((c) => siteData.summary.by_class[LP_CLASS_ID_TO_ZH[c]]).map((c) => (
+                  <span key={c}><i style={{ background: CLASS_COLORS[c] }} />{txCls(c)} {siteData.summary.by_class[LP_CLASS_ID_TO_ZH[c]]}</span>
                 ))}
               </div>
 
-              <div className="at-section-title">台址对比表（点击行定位台址）</div>
+              <div className="at-section-title">{tx("compareTitle")}</div>
               <div className="at-table-wrap">
                 <table className="at-table">
                   <thead>
                     <tr>
-                      <th>台址</th><th>类型</th><th className="num">亮度</th>
-                      <th>等级</th><th>Bortle</th><th className="num">观星</th>
+                      <th>{tx("hSite")}</th><th>{tx("hType")}</th><th className="num">{tx("hBrightness")}</th>
+                      <th>{tx("hClass")}</th><th>{tx("hBortle")}</th><th className="num">{tx("hStargazing")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {siteRows.map((s) => (
-                      <tr key={s.id} className={`at-clickable ${s.available ? "" : "at-row-off"}`} onClick={() => locate(s)} title={s.available ? `${s.name} · ${s.country ?? ""} · ${s.lat}, ${s.lon}` : (s.note ?? "数据不可用")}>
+                      <tr key={s.id} className={`at-clickable ${s.available ? "" : "at-row-off"}`} onClick={() => locate(s)} title={s.available ? `${s.name} · ${s.country ?? ""} · ${s.lat}, ${s.lon}` : (s.note ?? tx("dataUnavailable"))}>
                         <td>{s.name}</td>
-                        <td className="at-cell-dim">{s.kind === "光学天文台" ? "光学" : "射电/DSN"}</td>
+                        <td className="at-cell-dim">{s.kind === "光学天文台" ? tx("typeOptical") : tx("typeRadioDsn")}</td>
                         <td className="num">{show(s.luminance)}</td>
-                        <td className={s.class === "原始暗夜" ? "at-cell-good" : s.class === "城市核心亮区" ? "at-cell-bad" : ""}>{show(s.class)}</td>
+                        <td className={s.class === "原始暗夜" ? "at-cell-good" : s.class === "城市核心亮区" ? "at-cell-bad" : ""}>{enumText(txCls, LP_CLASS_ZH_TO_ID, s.class)}</td>
                         <td>{show(s.bortle)}</td>
                         <td className="num">{show(stargazingScore(s.bortle, moon.illumination))}</td>
                       </tr>
@@ -670,8 +702,8 @@ export default function AstroTopic() {
                 </table>
               </div>
               <div className="at-note" style={{ marginTop: 4 }}>
-                {siteData.source} · 生成于 {siteData.generated_at.slice(0, 19).replace("T", " ")} UTC{siteData.cached ? "（缓存）" : ""}。
-                {siteData.note} 观星指数按导出时刻月照 {moon.illumination}% 与台址 Bortle 估算，仅作横向比较。
+                {siteData.source} · {tx("generatedAtUtc", { t: siteData.generated_at.slice(0, 19).replace("T", " ") })}{siteData.cached ? tx("cachedSuffix") : ""}。
+                {siteData.note} {tx("sitesScoreNote", { illum: moon.illumination })}
               </div>
             </>
           )}
@@ -679,12 +711,7 @@ export default function AstroTopic() {
       )}
 
       <div className="at-foot">
-        数据来源：官方日月事件 © MET Norway / Yr（Sunrise 3.0，CC BY 4.0 / NLOD）；
-        光污染 NASA GIBS / VIIRS Black Marble 2016 年度合成（调色估算、非现场测量、非实时灯光）；
-        月相与晨昏蒙影为 GGIP 本地天文历算（±2 分钟级）；行星视位置为 NASA/JPL DE440 星历
-        本地计算（skyfield，公有领域，火星~冥王星为系统质心口径）；夜间云量与沙尘参考 Open-Meteo
-        Forecast / Air Quality API（免费，逐小时模式预报）；台址清单与地图「射电望远镜/天文台」图层、
-        航天面板「科研」分区同源于半静态预设表，坐标为近似位置。各源口径不同，数值差异属正常。
+        {tx("foot")}
       </div>
     </div>
   );

@@ -17,6 +17,9 @@
  * 有坐标的记录点击 flyTo 地图定位，无坐标不飞。选中的分类写入 bioStore，
  * 供「GBIF 观测密度」瓦片图层参数化（图层独立于本面板开关）。
  * 完整的按国家/时间/区域筛选仍在分析面板「生物多样性观测」。
+ *
+ * 文案：三语走 i18n/catalogs/biologyPanelUi + useCatalog（渲染期取文案，
+ * 模块顶层只放语言无关的结构常量）；后端原始内容（学名/俗名/许可等）是数据。
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -25,11 +28,17 @@ import {
   fetchBioSuggest, fetchBioTaxonDetail, fetchBioChildren,
   fetchBioRedlist, fetchBioTaxonMedia, fetchBioFacets,
   type BioFacetKind, type BioFacetResponse, type BioMediaResponse, type BioRedlistResponse,
-  type BioSuggestion, type BioTaxon, type BioTaxonDetailResponse, type BioChildrenResponse,
+  type BioSuggestion, type BioTaxonDetailResponse, type BioChildrenResponse,
 } from "../../api/bio";
 import { fetchGbifSearch, type GbifSearchResponse } from "../../api/naturalObservations";
 import { useBioStore, BIO_TAXON_PRESETS } from "../../store/bioStore";
 import { useMapStore } from "../../store/mapStore";
+import { useCatalog } from "../../i18n/catalog";
+import { formatNumber } from "../../i18n";
+import {
+  BIOLOGY_PANEL_TEXT, BIOLOGY_CHAIN_TEXT, BIOLOGY_IUCN_TEXT, BIOLOGY_IUCN_COLOR,
+  BIOLOGY_MONTH_TEXT, BIOLOGY_PRESET_TEXT,
+} from "../../i18n/catalogs/biologyPanelUi";
 
 /** 俗名最多展示条数（其余折叠成一句计数）。 */
 const MAX_VERNACULAR = 8;
@@ -39,31 +48,6 @@ const MAX_OCC_SHOWN = 20;
 const MAX_MEDIA_SHOWN = 2;
 /** 分面桶最多展示条数（国家/年份取 Top10）。 */
 const MAX_FACET_SHOWN = 10;
-
-/** IUCN 受威胁等级徽章样式（经 GBIF 中转的官方红名录分类）。 */
-const IUCN_BADGE: Record<string, { label: string; color: string }> = {
-  LEAST_CONCERN: { label: "无危（LC）", color: "var(--live)" },
-  NEAR_THREATENED: { label: "近危（NT）", color: "var(--live)" },
-  VULNERABLE: { label: "易危（VU）", color: "var(--amber)" },
-  ENDANGERED: { label: "濒危（EN）", color: "var(--amber)" },
-  CRITICALLY_ENDANGERED: { label: "极危（CR）", color: "var(--critical)" },
-  EXTINCT_IN_THE_WILD: { label: "野外灭绝（EW）", color: "var(--critical)" },
-  EXTINCT: { label: "已灭绝（EX）", color: "var(--critical)" },
-  DATA_DEFICIENT: { label: "数据不足（DD）", color: "var(--text-3)" },
-  NOT_EVALUATED: { label: "未评估（NE）", color: "var(--text-3)" },
-};
-
-/** 月份分面 1..12 → 「1月」；缺失 → 未知。 */
-const MONTH_ZH: Record<string, string> = {
-  "1": "1月", "2": "2月", "3": "3月", "4": "4月", "5": "5月", "6": "6月",
-  "7": "7月", "8": "8月", "9": "9月", "10": "10月", "11": "11月", "12": "12月",
-};
-
-const FACET_KINDS: { kind: BioFacetKind; label: string }[] = [
-  { kind: "country", label: "国家 Top10" },
-  { kind: "year", label: "按年份" },
-  { kind: "month", label: "按月份" },
-];
 
 interface TrailNode {
   key: number;
@@ -91,13 +75,8 @@ function nodeLabel(s: KeyedSuggestion): string {
   return s.scientificName || s.canonicalName || String(s.key);
 }
 
-/** 分类链固定七级：缺失显示 `—`，不省略、不补 0。 */
+/** 分类链固定七级：缺失显示 `—`，不省略、不补 0。id → 译名随语言查表。 */
 const CHAIN_FIELDS = ["kingdom", "phylum", "class", "order", "family", "genus", "species"] as const;
-type ChainField = (typeof CHAIN_FIELDS)[number];
-
-function chainOf(taxon: BioTaxon): [ChainField, string][] {
-  return CHAIN_FIELDS.map((field) => [field, text(taxon[field])]);
-}
 
 const btnBase = {
   font: "inherit",
@@ -108,6 +87,12 @@ const btnBase = {
 } as const;
 
 export default function BiologyPanel() {
+  const tx = useCatalog(BIOLOGY_PANEL_TEXT, "biologyPanel");
+  const txChain = useCatalog(BIOLOGY_CHAIN_TEXT, "biologyPanel");
+  const txIucn = useCatalog(BIOLOGY_IUCN_TEXT, "biologyPanel");
+  const txMonth = useCatalog(BIOLOGY_MONTH_TEXT, "biologyPanel");
+  const txPreset = useCatalog(BIOLOGY_PRESET_TEXT, "biologyPanel");
+
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<BioSuggestion[] | null>(null);
   const [suggestLoading, setSuggestLoading] = useState(false);
@@ -144,6 +129,8 @@ export default function BiologyPanel() {
   const currentKey = trail.length ? trail[trail.length - 1].key : null;
   const keyRef = useRef<number | null>(null);
   const trailRef = useRef(trail); trailRef.current = trail;
+  /** 异步错误回调取当前语言的兜底文案（语言切换后不残留旧语种）。 */
+  const txRef = useRef(tx); txRef.current = tx;
 
   // 选中分类（或下钻到子分类）后拉详情、IUCN 评级与物种图片；同时清掉上一级的缓存。
   useEffect(() => {
@@ -181,7 +168,7 @@ export default function BiologyPanel() {
     fetchBioTaxonDetail(currentKey)
       .then((d) => { if (alive) setDetail(d); })
       .catch((e: unknown) => {
-        if (alive) setDetailError(errText(e, "GBIF 分类详情不可用"));
+        if (alive) setDetailError(errText(e, txRef.current("errDetailUnavailable")));
       })
       .finally(() => { if (alive) setDetailLoading(false); });
 
@@ -189,7 +176,7 @@ export default function BiologyPanel() {
     fetchBioRedlist(currentKey)
       .then((d) => { if (alive && keyRef.current === currentKey) setRedlist(d); })
       .catch((e: unknown) => {
-        if (alive && keyRef.current === currentKey) setRedlistError(errText(e, "GBIF 红色名录等级不可用"));
+        if (alive && keyRef.current === currentKey) setRedlistError(errText(e, txRef.current("errRedlistUnavailable")));
       });
 
     // 物种图片（无图片是正常空，不是错误）
@@ -199,7 +186,7 @@ export default function BiologyPanel() {
         if (alive && keyRef.current === currentKey) setMedia(d);
       })
       .catch((e: unknown) => {
-        if (alive && keyRef.current === currentKey) setMediaError(errText(e, "GBIF 物种图片不可用"));
+        if (alive && keyRef.current === currentKey) setMediaError(errText(e, txRef.current("errMediaUnavailable")));
       })
       .finally(() => {
         if (alive && keyRef.current === currentKey) setMediaLoading(false);
@@ -210,7 +197,7 @@ export default function BiologyPanel() {
   const runSuggest = () => {
     const q = query.trim();
     if (!q) {
-      setSuggestError("请输入关键词");
+      setSuggestError(tx("errEnterKeyword"));
       setSuggestions(null);
       return;
     }
@@ -225,7 +212,7 @@ export default function BiologyPanel() {
       })
       .catch((e: unknown) => {
         setSuggestions(null);
-        setSuggestError(errText(e, "GBIF 分类联想不可用"));
+        setSuggestError(errText(e, tx("errSuggestUnavailable")));
       })
       .finally(() => setSuggestLoading(false));
   };
@@ -258,7 +245,7 @@ export default function BiologyPanel() {
       .catch((e: unknown) => {
         if (keyRef.current !== key) return;
         setChildrenData(null);
-        setChildrenError(errText(e, "GBIF 分类子树不可用"));
+        setChildrenError(errText(e, tx("errChildrenUnavailable")));
       })
       .finally(() => {
         if (keyRef.current === key) setChildrenLoading(false);
@@ -279,7 +266,7 @@ export default function BiologyPanel() {
       .catch((e: unknown) => {
         if (keyRef.current !== key) return;
         setOccurrences(null);
-        setOccError(errText(e, "GBIF 出现记录不可用"));
+        setOccError(errText(e, tx("errOccUnavailable")));
       })
       .finally(() => {
         if (keyRef.current === key) setOccLoading(false);
@@ -309,7 +296,7 @@ export default function BiologyPanel() {
       .catch((e: unknown) => {
         if (keyRef.current !== key) return;
         setFacetData(null);
-        setFacetError(errText(e, "GBIF 分面统计不可用"));
+        setFacetError(errText(e, tx("errFacetUnavailable")));
       })
       .finally(() => {
         if (keyRef.current === key) setFacetLoading(false);
@@ -320,7 +307,9 @@ export default function BiologyPanel() {
   const skippedSuggestions = (suggestions?.length ?? 0) - usableSuggestions.length;
 
   const taxon = detail?.taxon ?? null;
-  const chain = taxon ? chainOf(taxon) : [];
+  const chain: [string, string][] = taxon
+    ? CHAIN_FIELDS.map((field) => [txChain(field), text(taxon[field])])
+    : [];
   const statusText = taxon ? text(taxon.status ?? taxon.taxonomicStatus) : "—";
   const higherValues = taxon?.higherClassificationMap
     ? Object.values(taxon.higherClassificationMap).filter((v) => typeof v === "string" && v.trim() !== "")
@@ -330,38 +319,44 @@ export default function BiologyPanel() {
   const usableChildren = (childrenData?.children ?? []).filter(isKeyed);
   const skippedChildren = (childrenData?.children.length ?? 0) - usableChildren.length;
 
-  const redlistBadge = redlist?.code != null && redlist.category != null
-    ? IUCN_BADGE[redlist.category]
-    : undefined;
+  const redlistCategory = redlist?.code != null && redlist.category != null ? redlist.category : null;
+  const redlistBadgeLabel = redlistCategory != null ? txIucn(redlistCategory) : undefined;
+  const redlistBadgeColor = redlistCategory != null ? BIOLOGY_IUCN_COLOR[redlistCategory] : undefined;
   const shownMedia = (media?.media ?? []).slice(0, MAX_MEDIA_SHOWN);
   const facetRows = facetData?.counts ?? [];
   const facetMax = facetRows.reduce(
-    (m, r) => Math.max(m, typeof r.count === "number" && Number.isFinite(r.count) ? r.count : 0), 0);
+    (m, row) => Math.max(m, typeof row.count === "number" && Number.isFinite(row.count) ? row.count : 0), 0);
   const facetSample = facetData?.sample_count ?? null;
   const facetSampleText = facetSample == null || facetSample === -1
-    ? "分母样本未精确计数（GBIF）"
-    : `${facetSample.toLocaleString()} 条记录参与统计`;
+    ? tx("facetSampleInexact")
+    : tx("facetSampleCount", { n: formatNumber(facetSample) });
+
+  const facetKinds: { kind: BioFacetKind; label: string }[] = [
+    { kind: "country", label: tx("facetCountry") },
+    { kind: "year", label: tx("facetYear") },
+    { kind: "month", label: tx("facetMonth") },
+  ];
 
   return (
     <div style={{ color: "var(--text-1)" }}>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Leaf size={12} strokeWidth={1.8} />生物多样性（GBIF）
+        <Leaf size={12} strokeWidth={1.8} />{tx("headerBiodiversityGbif")}
       </div>
       <div style={{ fontSize: 9.5, lineHeight: 1.65, color: "var(--text-3)", marginTop: 4 }}>
-        开放观测/分类聚合库，分类来自 GBIF backbone，非权威名录；不代表某物种完整分布，也不代表「某地没有该物种」；俗名来自多方来源，可能不权威。
+        {tx("headerDisclaimer")}
       </div>
 
       {/* ── 分类联想搜索 ─────────────────────────────────────────────── */}
-      <div className="section-label" style={{ marginTop: 12 }}>分类联想</div>
+      <div className="section-label" style={{ marginTop: 12 }}>{tx("sectionSuggest")}</div>
       <form
         onSubmit={(e) => { e.preventDefault(); runSuggest(); }}
         style={{ display: "flex", gap: 4 }}
       >
         <input
-          aria-label="物种关键词"
+          aria-label={tx("inputAriaSpeciesKeyword")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="学名/俗名，如 Panthera tigris"
+          placeholder={tx("inputPlaceholderSpecies")}
           style={{
             flex: 1, minWidth: 0, fontSize: 10.5, padding: "4px 6px",
             background: "var(--bg-2)", color: "var(--text-1)",
@@ -373,32 +368,32 @@ export default function BiologyPanel() {
           disabled={suggestLoading}
           style={{ ...btnBase, fontSize: 10, padding: "4px 9px" }}
         >
-          {suggestLoading ? "联想中…" : "联想"}
+          {suggestLoading ? tx("btnSuggesting") : tx("btnSuggest")}
         </button>
       </form>
 
       {/* 快捷入口：预置实测稳定的 GBIF usage key，一键打开分类详情（不用先联想） */}
       {currentKey === null && (
         <div style={{ marginTop: 6 }}>
-          <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>热门分类快捷入口</div>
+          <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>{tx("presetsTitle")}</div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {BIO_TAXON_PRESETS.map((p) => (
               <button
                 key={p.key}
                 type="button"
-                title={`GBIF usage key ${p.key}（${p.scientific}）`}
+                title={tx("presetTitleTpl", { key: p.key, scientific: p.scientific })}
                 onClick={() => {
                   setQuery(p.scientific);
                   setTrail([{ key: p.key, label: p.scientific }]);
                 }}
                 style={{ ...btnBase, fontSize: 9.5, padding: "2px 7px" }}
               >
-                {p.label}
+                {txPreset(String(p.key))}
               </button>
             ))}
           </div>
           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 3, lineHeight: 1.5 }}>
-            点击直接打开分类详情：IUCN 徽章 / 物种图片 / 分布统计都在详情卡内。
+            {tx("presetsHint")}
           </div>
         </div>
       )}
@@ -411,21 +406,21 @@ export default function BiologyPanel() {
 
       {suggestFallback && suggestions !== null && suggestions.length > 0 && !suggestError && (
         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6 }}>
-          学名联想无命中：以下候选来自 GBIF 俗名/全文检索回退（前缀匹配，顺序不代表常用度）。
+          {tx("fallbackNotice")}
         </div>
       )}
 
       {suggestions !== null && !suggestError && (
         suggestions.length === 0 ? (
-          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>未匹配到分类</div>
+          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{tx("noMatch")}</div>
         ) : usableSuggestions.length === 0 ? (
           <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>
-            返回的候选分类缺少 key，无法展开详情
+            {tx("noKeyCandidates")}
           </div>
         ) : (
           <div style={{ marginTop: 6 }}>
             <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-              候选分类（{usableSuggestions.length}）
+              {tx("candidatesCount", { n: formatNumber(usableSuggestions.length) })}
             </div>
             <div style={{ maxHeight: 240, overflowY: "auto", border: "1px solid var(--border-2)" }}>
               {usableSuggestions.map((s) => (
@@ -454,7 +449,7 @@ export default function BiologyPanel() {
             </div>
             {skippedSuggestions > 0 && (
               <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-                {skippedSuggestions} 条候选缺少分类 key，无法展开
+                {tx("skippedCandidates", { n: formatNumber(skippedSuggestions) })}
               </div>
             )}
           </div>
@@ -464,7 +459,7 @@ export default function BiologyPanel() {
       {/* ── 分类详情（含面包屑）──────────────────────────────────────── */}
       {trail.length > 0 && (
         <div style={{ marginTop: 14 }}>
-          <div className="section-label">分类详情</div>
+          <div className="section-label">{tx("sectionDetail")}</div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", marginBottom: 6 }}>
             {trail.length > 1 && (
@@ -473,7 +468,7 @@ export default function BiologyPanel() {
                 onClick={goUp}
                 style={{ ...btnBase, fontSize: 9.5, padding: "1px 5px" }}
               >
-                ← 返回上级
+                {tx("backToParent")}
               </button>
             )}
             {trail.map((n, i) => (
@@ -500,7 +495,7 @@ export default function BiologyPanel() {
 
           <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 9px" }}>
             {detailLoading && (
-              <div style={{ fontSize: 10, color: "var(--text-3)" }}>正在加载分类详情…</div>
+              <div style={{ fontSize: 10, color: "var(--text-3)" }}>{tx("detailLoading")}</div>
             )}
             {detailError && (
               <div role="alert" style={{ fontSize: 10.5, color: "var(--critical)" }}>{detailError}</div>
@@ -514,23 +509,27 @@ export default function BiologyPanel() {
                       {text(taxon.scientificName || taxon.canonicalName)}
                     </div>
                     <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 2 }}>
-                      规范名 {text(taxon.canonicalName)} · 阶元 {text(taxon.rank)} · 状态 {statusText}
+                      {tx("canonicalLine", {
+                        name: text(taxon.canonicalName),
+                        rank: text(taxon.rank),
+                        status: statusText,
+                      })}
                     </div>
                     {redlist && (
                       <div style={{ marginTop: 3, fontSize: 9.5, lineHeight: 1.7 }}>
-                        {redlistBadge ? (
+                        {redlistBadgeLabel != null && redlistBadgeColor != null ? (
                           <span
-                            title="IUCN 红色名录受威胁等级（经 GBIF 中转官方红名录）"
+                            title={tx("iucnBadgeTitle")}
                             style={{
-                              display: "inline-block", border: `1px solid ${redlistBadge.color}`,
-                              color: redlistBadge.color, padding: "0 5px", fontWeight: 600, lineHeight: 1.7,
+                              display: "inline-block", border: `1px solid ${redlistBadgeColor}`,
+                              color: redlistBadgeColor, padding: "0 5px", fontWeight: 600, lineHeight: 1.7,
                             }}
                           >
-                            IUCN {redlistBadge.label}
+                            {"IUCN "}{redlistBadgeLabel}
                           </span>
                         ) : (
                           <span style={{ color: "var(--text-3)" }}>
-                            IUCN 评级：未收录（多数类群未被评估，缺失≠无危）
+                            {tx("iucnNotListed")}
                           </span>
                         )}
                       </div>
@@ -544,7 +543,7 @@ export default function BiologyPanel() {
                   <button
                     type="button"
                     onClick={clearSelection}
-                    aria-label="关闭分类详情"
+                    aria-label={tx("closeDetailAria")}
                     style={{ ...btnBase, fontSize: 10, lineHeight: 1, padding: "1px 5px", flexShrink: 0 }}
                   >
                     ×
@@ -568,21 +567,21 @@ export default function BiologyPanel() {
                   marginTop: 6, fontSize: 9.5, lineHeight: 1.7,
                   color: "var(--text-2)", overflowWrap: "anywhere",
                 }}>
-                  <div>作者：{text(taxon.authorship)}</div>
-                  <div>发表：{text(taxon.publishedIn)}</div>
-                  <div>下级分类数：{text(taxon.numDescendants)}</div>
-                  {taxon.nameType && <div>名称类型：{text(taxon.nameType)}</div>}
+                  <div>{tx("authorLine", { v: text(taxon.authorship) })}</div>
+                  <div>{tx("publishedLine", { v: text(taxon.publishedIn) })}</div>
+                  <div>{tx("descendantsLine", { v: text(taxon.numDescendants) })}</div>
+                  {taxon.nameType && <div>{tx("nameTypeLine", { v: text(taxon.nameType) })}</div>}
                 </div>
 
                 {higherValues.length > 0 && (
                   <div style={{ marginTop: 6, fontSize: 9, color: "var(--text-3)", lineHeight: 1.6 }}>
-                    backbone 上级分类：{higherValues.join(" · ")}
+                    {tx("backboneHigher", { v: higherValues.join(" · ") })}
                   </div>
                 )}
 
                 <div style={{ marginTop: 7 }}>
                   <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-                    俗名（来自多方来源，可能不权威）
+                    {tx("vernacularTitle")}
                   </div>
                   {shownVernaculars.length > 0 ? (
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
@@ -595,30 +594,30 @@ export default function BiologyPanel() {
                             padding: "1px 5px", lineHeight: 1.5,
                           }}
                         >
-                          {v.name}{v.language ? `（${v.language}）` : ""}{v.preferred ? " · 首选" : ""}
+                          {v.name}{v.language ? `（${v.language}）` : ""}{v.preferred ? tx("preferredTag") : ""}
                         </span>
                       ))}
                       {vernaculars.length > shownVernaculars.length && (
                         <span style={{ fontSize: 9, color: "var(--text-3)" }}>
-                          还有 {vernaculars.length - shownVernaculars.length} 条
+                          {tx("moreVernaculars", { n: formatNumber(vernaculars.length - shownVernaculars.length) })}
                         </span>
                       )}
                     </div>
                   ) : (
-                    <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>未获取到俗名记录</div>
+                    <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("noVernaculars")}</div>
                   )}
                 </div>
 
                 {/* 物种图片（B）：许可/署名随条目展示，缺失如实标注 */}
                 <div style={{ marginTop: 8 }}>
                   <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-                    物种图片（版权与许可出自各发布方）
+                    {tx("mediaTitle")}
                   </div>
                   {mediaError && (
                     <div role="alert" style={{ fontSize: 10, color: "var(--critical)" }}>{mediaError}</div>
                   )}
                   {!mediaError && mediaLoading && (
-                    <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>正在加载物种图片…</div>
+                    <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("mediaLoading")}</div>
                   )}
                   {!mediaError && !mediaLoading && shownMedia.length > 0 && (
                     <>
@@ -627,7 +626,7 @@ export default function BiologyPanel() {
                           <div key={m.identifier ?? i} style={{ maxWidth: 150 }}>
                             <img
                               src={m.identifier ?? undefined}
-                              alt={m.title ?? "物种图片"}
+                              alt={m.title ?? tx("imageAlt")}
                               loading="lazy"
                               onError={() => setBrokenMedia((prev) => new Set(prev).add(i))}
                               style={{
@@ -642,19 +641,19 @@ export default function BiologyPanel() {
                                 display: "flex", alignItems: "center", justifyContent: "center",
                                 fontSize: 9.5, color: "var(--text-3)",
                               }}>
-                                图片加载失败
+                                {tx("imageBroken")}
                               </div>
                             )}
                             <div style={{
                               fontSize: 8.5, color: "var(--text-3)", marginTop: 2,
                               lineHeight: 1.5, overflowWrap: "anywhere",
                             }}>
-                              {m.license ? `许可：${m.license}` : "许可：发布方未标注"}
+                              {m.license ? tx("licenseLine", { v: m.license }) : tx("licenseMissing")}
                               {m.creator ? ` · ${m.creator}` : ""}
                               {m.references ? (
                                 <>
                                   {" · "}
-                                  <a href={m.references} target="_blank" rel="noreferrer" style={{ color: "var(--accent-hi)" }}>来源页</a>
+                                  <a href={m.references} target="_blank" rel="noreferrer" style={{ color: "var(--accent-hi)" }}>{tx("sourcePage")}</a>
                                 </>
                               ) : null}
                             </div>
@@ -663,13 +662,13 @@ export default function BiologyPanel() {
                       </div>
                       {(media?.media.length ?? 0) > shownMedia.length && (
                         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>
-                          还有 {(media?.media.length ?? 0) - shownMedia.length} 张图片未展示
+                          {tx("moreMedia", { n: formatNumber((media?.media.length ?? 0) - shownMedia.length) })}
                         </div>
                       )}
                     </>
                   )}
                   {!mediaError && !mediaLoading && shownMedia.length === 0 && (
-                    <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>上游确认该分类暂无图片记录</div>
+                    <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("noMedia")}</div>
                   )}
                 </div>
 
@@ -683,10 +682,10 @@ export default function BiologyPanel() {
                       borderColor: "var(--accent)", background: "var(--accent-dim)", color: "var(--text-2)",
                     }}
                   >
-                    {occLoading ? "查询中…" : "查询出现记录"}
+                    {occLoading ? tx("btnQuerying") : tx("btnQueryOccurrences")}
                   </button>
                   <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3, lineHeight: 1.6 }}>
-                    该分类下的 GBIF 观测聚合记录（前 {MAX_OCC_SHOWN} 条）。记录多寡反映采样强度，不代表该物种的完整分布或「某地没有该物种」；完整筛选见分析面板 / 生物多样性观测。
+                    {tx("occHint", { n: formatNumber(MAX_OCC_SHOWN) })}
                   </div>
 
                   {occError && (
@@ -698,42 +697,43 @@ export default function BiologyPanel() {
                   {occurrences && !occError && (
                     <div style={{ marginTop: 5, fontSize: 9.5, color: "var(--text-2)" }}>
                       <div>
-                        匹配记录：
-                        {occurrences.count === -1 || occurrences.count == null
-                          ? "未精确计数（GBIF）"
-                          : occurrences.count.toLocaleString()}
-                        {occurrences.endOfRecords ? " · 已到末页" : ""}
+                        {tx("matchedCount", {
+                          v: occurrences.count === -1 || occurrences.count == null
+                            ? tx("countInexact")
+                            : formatNumber(occurrences.count),
+                        })}
+                        {occurrences.endOfRecords ? ` · ${tx("endOfRecords")}` : ""}
                       </div>
                       {occurrences.results.length === 0 ? (
                         <div style={{ color: "var(--text-3)", marginTop: 2 }}>
-                          上游确认该查询下暂无观测记录
+                          {tx("noOccurrences")}
                         </div>
                       ) : (
                         <div style={{ marginTop: 3, border: "1px solid var(--border-2)" }}>
-                          {occurrences.results.slice(0, MAX_OCC_SHOWN).map((r, i) => {
-                            const hasCoord = r.lat != null && r.lon != null;
-                            const row = (
+                          {occurrences.results.slice(0, MAX_OCC_SHOWN).map((row, i) => {
+                            const hasCoord = row.lat != null && row.lon != null;
+                            const cells = (
                               <>
-                                <span style={{ color: "var(--text-1)" }}>{text(r.scientificName)}</span>
-                                <span style={{ color: "var(--text-3)" }}>{text(r.country)}</span>
-                                <span style={{ color: "var(--text-3)" }}>{text(r.eventDate)}</span>
+                                <span style={{ color: "var(--text-1)" }}>{text(row.scientificName)}</span>
+                                <span style={{ color: "var(--text-3)" }}>{text(row.country)}</span>
+                                <span style={{ color: "var(--text-3)" }}>{text(row.eventDate)}</span>
                                 <span style={{ color: "var(--text-3)" }}>
                                   {hasCoord
-                                    ? `${(r.lat as number).toFixed(4)}, ${(r.lon as number).toFixed(4)}`
-                                    : "无坐标"}
+                                    ? `${(row.lat as number).toFixed(4)}, ${(row.lon as number).toFixed(4)}`
+                                    : tx("noCoords")}
                                 </span>
                               </>
                             );
                             // 有坐标 → 点击 flyTo 地图定位（0,0 是合法坐标照常飞）；无坐标 → 不飞
                             return hasCoord ? (
                               <div
-                                key={r.key ?? `occ-${i}`}
+                                key={row.key ?? `occ-${i}`}
                                 role="button"
                                 tabIndex={0}
-                                title="点击在地图定位该记录"
+                                title={tx("locateTitle")}
                                 onClick={() => {
-                                  const lat = r.lat as number;
-                                  const lon = r.lon as number;
+                                  const lat = row.lat as number;
+                                  const lon = row.lon as number;
                                   useMapStore.getState().flyTo(lat, lon, 10);
                                 }}
                                 style={{
@@ -742,17 +742,17 @@ export default function BiologyPanel() {
                                   cursor: "pointer",
                                 }}
                               >
-                                {row}
+                                {cells}
                               </div>
                             ) : (
                               <div
-                                key={r.key ?? `occ-${i}`}
+                                key={row.key ?? `occ-${i}`}
                                 style={{
                                   display: "flex", gap: 6, flexWrap: "wrap",
                                   padding: "3px 6px", borderBottom: "1px solid var(--border-2)",
                                 }}
                               >
-                                {row}
+                                {cells}
                               </div>
                             );
                           })}
@@ -760,7 +760,7 @@ export default function BiologyPanel() {
                       )}
                       {occurrences.results.length > MAX_OCC_SHOWN && (
                         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 3 }}>
-                          仅显示前 {MAX_OCC_SHOWN} 条，完整列表与筛选见分析面板 / 生物多样性观测
+                          {tx("occTruncated", { n: formatNumber(MAX_OCC_SHOWN) })}
                         </div>
                       )}
                       {occurrences.attribution && (
@@ -772,9 +772,9 @@ export default function BiologyPanel() {
 
                 {/* 分布统计（C）：出现记录分面——反映采样强度而非物种数量 */}
                 <div style={{ marginTop: 9 }}>
-                  <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>分布统计（出现记录分面）</div>
+                  <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>{tx("facetTitle")}</div>
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                    {FACET_KINDS.map((f) => (
+                    {facetKinds.map((f) => (
                       <button
                         key={f.kind}
                         type="button"
@@ -801,37 +801,37 @@ export default function BiologyPanel() {
                   {facetData && !facetError && (
                     facetRows.length === 0 ? (
                       <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4 }}>
-                        上游确认该维度下暂无记录分面
+                        {tx("noFacets")}
                       </div>
                     ) : (
                       <div style={{ marginTop: 4 }}>
-                        {facetRows.slice(0, MAX_FACET_SHOWN).map((r, i) => {
-                          const count = typeof r.count === "number" && Number.isFinite(r.count) ? r.count : null;
+                        {facetRows.slice(0, MAX_FACET_SHOWN).map((row, i) => {
+                          const count = typeof row.count === "number" && Number.isFinite(row.count) ? row.count : null;
                           const pct = count != null && facetMax > 0
                             ? Math.max(2, Math.round((count / facetMax) * 100)) : 2;
-                          const label = facetKind === "month" && r.name != null && MONTH_ZH[r.name]
-                            ? MONTH_ZH[r.name]
-                            : (r.name ?? "未知");
+                          const monthLabel = facetKind === "month" && row.name != null && BIOLOGY_MONTH_TEXT[row.name]
+                            ? txMonth(row.name)
+                            : (row.name ?? tx("facetUnknown"));
                           return (
                             <div
-                              key={`${r.name ?? "none"}-${i}`}
+                              key={`${row.name ?? "none"}-${i}`}
                               style={{ display: "flex", alignItems: "center", gap: 5, padding: "1.5px 0", fontSize: 9.5 }}
                             >
                               <span style={{
                                 width: 46, color: "var(--text-2)", flexShrink: 0,
                                 overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                              }}>{label}</span>
+                              }}>{monthLabel}</span>
                               <span style={{ flex: 1, minWidth: 40, background: "var(--bg-1)", border: "1px solid var(--border-2)" }}>
                                 <span style={{ display: "block", width: `${pct}%`, minWidth: 2, background: "var(--accent-dim)", height: 8 }} />
                               </span>
                               <span style={{ width: 74, textAlign: "right", color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>
-                                {count == null ? "—" : count.toLocaleString()}
+                                {count == null ? "—" : formatNumber(count)}
                               </span>
                             </div>
                           );
                         })}
                         <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4, lineHeight: 1.6 }}>
-                          {facetSampleText}。分面反映采样强度（哪国记录多、哪月观测密受数据覆盖与调查习惯影响），不代表物种个体数量或真实分布。
+                          {facetSampleText}。{tx("facetNote")}
                         </div>
                       </div>
                     )
@@ -845,7 +845,7 @@ export default function BiologyPanel() {
                     disabled={childrenLoading}
                     style={{ ...btnBase, fontSize: 10, padding: "3px 8px" }}
                   >
-                    {childrenLoading ? "加载中…" : "查看下级分类"}
+                    {childrenLoading ? tx("btnChildrenLoading") : tx("btnChildren")}
                   </button>
 
                   {childrenError && (
@@ -858,7 +858,7 @@ export default function BiologyPanel() {
                     usableChildren.length > 0 ? (
                       <div style={{ marginTop: 6 }}>
                         <div style={{ fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
-                          下级分类（{usableChildren.length}）
+                          {tx("childrenCount", { n: formatNumber(usableChildren.length) })}
                         </div>
                         <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border-2)" }}>
                           {usableChildren.map((c) => (
@@ -884,14 +884,14 @@ export default function BiologyPanel() {
                         </div>
                         {skippedChildren > 0 && (
                           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 4 }}>
-                            {skippedChildren} 条下级分类缺少 key，无法下钻
+                            {tx("skippedChildren", { n: formatNumber(skippedChildren) })}
                           </div>
                         )}
                       </div>
                     ) : (
                       <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 5 }}>
-                        未获取到下级分类
-                        {skippedChildren > 0 ? `（${skippedChildren} 条缺少 key）` : ""}
+                        {tx("noChildren")}
+                        {skippedChildren > 0 ? tx("noChildrenSkipped", { n: formatNumber(skippedChildren) }) : ""}
                       </div>
                     )
                   )}

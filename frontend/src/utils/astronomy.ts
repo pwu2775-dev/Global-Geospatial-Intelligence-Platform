@@ -7,14 +7,19 @@ const NEW_MOON_EPOCH = Date.UTC(2000, 0, 6, 18, 14, 0);
 const SYNODIC = 29.530588853;
 
 const PHASE_NAMES = ["新月", "娥眉月", "上弦月", "盈凸月", "满月", "亏凸月", "下弦月", "残月"];
+/** 与 PHASE_NAMES 一一对应的稳定相位 id（渲染期经 i18n catalog 按语言解析）。 */
+export const PHASE_IDS = ["new", "waxingCrescent", "firstQuarter", "waxingGibbous", "full", "waningGibbous", "lastQuarter", "waningCrescent"] as const;
+export type MoonPhaseId = (typeof PHASE_IDS)[number];
 
 export interface MoonInfo {
   /** 月龄（0–29.53 天，临近合朔时归零以抵消线性模型残差） */
   age: number;
   /** 被照亮比例 0–100 */
   illumination: number;
-  /** 八相名称 */
+  /** 八相名称（中文基准，兼容既有中文消费者） */
   phase: string;
+  /** 稳定相位 id（与 catalog MOON_PHASE_TEXT 对应，供多语言渲染） */
+  phaseId: MoonPhaseId;
 }
 
 export function moonPhase(date: Date): MoonInfo {
@@ -24,7 +29,7 @@ export function moonPhase(date: Date): MoonInfo {
   const idx = Math.floor((frac * 8 + 0.5) % 8);
   // 线性模型在数百个周期后残留 ±0.2 天漂移：接近下一合朔（照亮极低）时月龄归零
   const displayAge = illumination <= 3 && age > SYNODIC - 1 ? 0 : Math.round(age * 10) / 10;
-  return { age: displayAge, illumination, phase: PHASE_NAMES[idx] };
+  return { age: displayAge, illumination, phase: PHASE_NAMES[idx], phaseId: PHASE_IDS[idx] };
 }
 
 // ── 太阳事件（Wikipedia「Sunrise equation」标准实现，±2 分钟级）─────────────
@@ -136,8 +141,10 @@ export function moonSubpoint(date: Date): Subpoint {
 // ── 未来月相预报与照亮序列 ────────────────────────────────────────────────────
 
 export interface PhaseForecast {
-  /** 相位名（新月/上弦/满月/下弦） */
+  /** 相位名（新月/上弦/满月/下弦，中文基准） */
   phase: string;
+  /** 稳定相位 id（与 catalog MOON_PHASE_TEXT 对应） */
+  phaseId: MoonPhaseId;
   /** 时刻（本地 Date） */
   date: Date;
 }
@@ -155,7 +162,7 @@ export function nextMoonPhases(date: Date, num = 4): PhaseForecast[] {
     t += stepMs;
     const cur = moonPhase(new Date(t)).phase;
     if (cur !== prevPhase) {
-      if (MAIN_PHASES.has(cur)) out.push({ phase: cur, date: new Date(t - stepMs / 2) });
+      if (MAIN_PHASES.has(cur)) out.push({ phase: cur, phaseId: moonPhase(new Date(t)).phaseId, date: new Date(t - stepMs / 2) });
       prevPhase = cur;
     }
   }

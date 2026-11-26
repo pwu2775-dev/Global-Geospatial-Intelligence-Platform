@@ -126,6 +126,19 @@
 | 海底光缆 | Submarine cable | 海底ケーブル | |
 | 核电站 | Nuclear power plant | 原子力発電所 | |
 | 太阳能电站 | Solar power plant | 太陽光発電所 | |
+| 生物多样性 | Biodiversity | 生物多様性 | 生物面板 |
+| 物种 / 学名 | Species / Scientific name | 種 / 学名 | 学名保留拉丁名 |
+| 俗名 | Vernacular name | 俗名 | |
+| 分类联想 | Taxon suggest | 分類連想 | GBIF 面板 |
+| 阶元（界门纲目科属种） | Rank (kingdom/phylum/class/order/family/genus/species) | 階級（界・門・綱・目・科・属・種） | GBIF 分类链 |
+| 规范名 | Canonical name | 正基準名 | |
+| 下级分类 | Subordinate taxa | 下位分類 | |
+| 出现记录 | Occurrence records | 出現記録 | |
+| 栖息地 | Habitat | 生息地 | |
+| 入侵种 | Invasive species | 外来侵入種 | |
+| 物候 | Phenology | フェノロジー | |
+| IUCN 红色名录 | IUCN Red List | IUCN レッドリスト | 等级：低懸念 LC／準絶滅危惧 NT／危急 VU／絶滅危惧 EN／近絶滅 CR／野生絶滅 EW／絶滅 EX／データ不足 DD／未評価 NE |
+| 采样强度 | Sampling effort | サンプリング強度 | 分面口径 |
 
 ## 8. 灾害推演
 
@@ -178,3 +191,73 @@
 | 地图聚焦 | Map focus | 地図フォーカス | 智能体地图推送 |
 | 建筑轮廓 | Building footprint | 建物の輪郭 | OSM 查询预设 |
 | 静海基地（阿波罗 11 号） | Tranquility Base · Apollo 11 | 静かの基地（アポロ11号） | [NASA 阿波罗着陆记录](https://nssdc.gsfc.nasa.gov/planetary/lunar/apolloland.html) |
+
+## 12. 核打击推演面板（第 6 期新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 爆心 / 爆心位置 | Ground zero | 爆心 | |
+| 当量 | Yield | 威力 | 核当量 |
+| 千吨 / 兆吨 | kiloton (kt) / megaton (Mt) | キロトン / メガトン | 缩写三语一致 |
+| 空中起爆 / 接触地爆 | Air burst / Surface burst | 空中爆発 / 地表爆発 | |
+| 起爆高度 | Burst height | 起爆高度 | |
+| 冲击波超压 | Blast overpressure | 爆風過圧 | psi 缩写保留 |
+| 火球 | Fireball | 火球 | |
+| 蘑菇云 / 爆云 | Mushroom cloud | 爆雲 / キノコ雲 | 面板用「爆云」 |
+| 云底 / 云顶 / 云冠 / 菌柄 | Cloud base / top / cap / stem | 雲底 / 雲頂 / キャップ / ステム | |
+| 弹坑 | Crater | クレーター | |
+| 热辐射 | Thermal radiation | 熱放射 | |
+| 一/二/三度烧伤 | First-/second-/third-degree burns | 一度/二度/三度熱傷 | 日文用「熱傷」（医学标准） |
+| 早期核辐射 | Initial nuclear radiation | 初期核放射線 | |
+| 放射性沉降 / 落尘 | Radioactive fallout | 放射性降下物（フォールアウト） | |
+| 剂量率 | Dose rate | 線量率 | |
+| 裂变份额 / 聚变份额 | Fission fraction / Fusion fraction | 核分裂割合 / 核融合割合 | |
+| Way-Wigner 衰减规律 | Way-Wigner decay rule | Way-Wigner 減衰則 | 专有名保留 |
+| 下风向 / 羽流 | Downwind / Plume | 風下 / プルーム | |
+| 大气透过率 | Atmospheric transmissivity | 大気透過率 | |
+| 地形通视 / 地形遮蔽 | Terrain line-of-sight / Terrain shielding | 地形通視 / 地形遮蔽 | |
+| 估计死亡 / 估计受伤 | Estimated fatalities / injuries | 推定死亡者 / 推定負傷者 | |
+| 次生火灾风险 | Secondary fire risk | 二次火災リスク | |
+| 毁伤等级：全毁/严重破坏/中度破坏/轻度破坏/玻璃破损/完好 | Total destruction / Severe / Moderate / Light damage / Broken glass / Intact | 全壊 / 重大損壊 / 中程度の損壊 / 軽度の損壊 / ガラス破損 / 無損傷 | 后端枚举 id→译名映射 |
+| 暴露人口 | Exposed population | 暴露人口 | |
+
+## 13. 详情面板台风分支（detailPanelUi）
+
+后端 /osint/cyclones 下发的 catname / basin_zh / dir_zh 为中文；前端改用枚举 id（category 等级代码、basin 海域代码、dir_deg 角度）查 `frontend/src/i18n/catalogs/detailPanelUi.ts` 取名，查不到 id 回退后端原文。
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 热带气旋 | Tropical cyclone | 熱帯低気圧 | 代码 TC 兜底项 |
+| 热带低压 | Tropical depression | 熱帯低気圧（TD） | 代码 TD；日文加 TD 缩写与 TC 项区分 |
+| 热带风暴 | Tropical storm | 熱帯嵐 | 代码 TS |
+| 一级～五级飓风 | Category 1–5 hurricane | カテゴリー1～5 ハリケーン | Saffir-Simpson 1–5 |
+| 西北太平洋 | NW Pacific | 北西太平洋 | 海域代码 WP |
+| 东北太平洋 | NE Pacific | 北東太平洋 | EP |
+| 中太平洋 | Central Pacific | 中部太平洋 | CP |
+| 北大西洋 | North Atlantic | 北大西洋 | NA / AL |
+| 北印度洋 | North Indian Ocean | 北インド洋 | NI / IO |
+| 南印度洋 | South Indian Ocean | 南インド洋 | SI |
+| 南太平洋 | South Pacific | 南太平洋 | SP |
+| 南大西洋 | South Atlantic | 南大西洋 | SA |
+| 十六方位（北～北北西） | N / NNE / NE / ENE / E / ESE / SE / SSE / S / SSW / SW / WSW / W / WNW / NW / NNW | 北 / 北北東 / 北東 / 東北東 / 東 / 東南東 / 南東 / 南南東 / 南 / 南南西 / 南西 / 西南西 / 西 / 西北西 / 北西 / 北北西 | 与后端 _COMPASS16 同角度分档（dir_deg → 22.5° 一档） |
+
+## 13. 天文观测工作台（AstroTopic 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 暗窗 | Dark window | 暗窩 | 天文夜内无晨昏蒙影干扰的观测时段；「窩」为日语字形取舍：日语天文圈惯用「ダークタイム」，此处选汉字「暗窩」保持表意一致 |
+| 晨昏蒙影 | Twilight | 薄明 | 民用/航海/天文薄明 = civil/nautical/astronomical twilight |
+| 天文昏影终 / 天文晨影始 | Astronomical dusk end / dawn start | 天文薄明終 / 天文薄明始 | |
+| 观星指数 | Stargazing index | 観星指数 | |
+| 宜观星（夜） | Good stargazing night | 観星適夜 | 组合条件口径：暗窗 ∩ 月照 ≤25% ∩ 云量 ≤30% |
+| 新月窗口 | New-moon window | 新月期間 | |
+| 原始暗夜 / 乡村暗区 / 县域辉光 / 城市近郊辉光 / 城市核心亮区 | Pristine dark sky / Rural dark zone / County glow / Suburban glow / Urban core bright zone | 原始暗夜 / 農村暗域 / 町域グロー / 市郊グロー / 都市中心明域 | 光污染五级后端中文枚举 → 稳定 id 映射（pristine/rural/county/suburban/urbanCore） |
+| 星下点 | Subpoint | 星下点 | 天体正对地面的地理位置 |
+| 系统质心 / 行星本体 | System barycenter / Planet body | 系重心 / 惑星本体 | DE440 星历两种中心口径；日语「重心」取天力学惯用 |
+| 视星等 / 星等 | Apparent magnitude | 視等級 / 等級 | |
+| 赤经 / 赤纬 | RA / Dec（赤経 / 赤緯） | 赤経 / 赤緯 | en 用天文缩写 RA/Dec |
+| 月龄 | Moon age | 月齢 | |
+| 娥眉月 / 盈凸月 / 亏凸月 / 残月 | Waxing Crescent / Waxing Gibbous / Waning Gibbous / Waning Crescent | 三日月 / 十三夜月 / 寝待月 / 有明月 | 日文月相采用传统和名（旧历月名），天文圈通用 |
+| 太阳中天 / 太阳子夜 / 月亮中天 / 月亮下中天 | Solar noon / Solar midnight / Moon transit / Moon lower transit | 太陽中天 / 太陽真夜中 / 月中天 / 月下中天 | |
+| 沙尘气溶胶 | Dust aerosol | ダストエアロゾル | Open-Meteo Air Quality 透明度参考 |
+| 深空网 | DSN (Deep Space Network) | DSN（深宇宙ネットワーク） | 台址类型「射电/深空网」缩写保留英文 |

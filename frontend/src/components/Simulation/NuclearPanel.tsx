@@ -4,6 +4,10 @@
  * 界面上必须始终能看出**哪些数字是实测、哪些是模型估计**：气象/高程/OSM 人口
  * 任一信源不可用时都要显式标出，人口缺 population 标签时的按等级估算也要标出。
  * 把估算值和实测值混在一起展示，是这类推演最容易误导人的地方。
+ *
+ * 多语言：文案全部走 NUCLEAR_PANEL_TEXT 三语目录；后端返回的原始字符串
+ * （武器名、来源、disclaimer、说明）保留为数据不做中文字符串匹配，
+ * 已知枚举（毁伤等级、信源键）用 id→译名映射。数字/方位/人数按语言走 Intl。
  */
 
 import { useEffect, useState } from "react";
@@ -12,6 +16,11 @@ import apiClient from "../../api/client";
 import { useMap } from "../MapView/MapView";
 import { useSimulationStore, type BurstType, type Weapon } from "../../store/simulationStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
+import { useCatalog } from "../../i18n/catalog";
+import { useLanguage } from "../../i18n/createI18n";
+import {
+  NUCLEAR_PANEL_TEXT, DAMAGE_SEVERITY_KEY,
+} from "../../i18n/catalogs/nuclearPanelUi";
 import {
   EFFECT_COLOR, EFFECT_LABEL, EFFECT_ORDER,
   bearingToCompass, buildExportFilename, falloutDoseRateAtHour, formatDistance, formatPeople, formatYield,
@@ -57,17 +66,16 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-const DAMAGE_COLOR: Record<string, string> = {
-  全毁: "#ff3b30", 严重破坏: "#ff8c2b", 中度破坏: "#ffd166",
-  轻度破坏: "#8fd0ff", 玻璃破损: "#9db3c4", 完好: "#5fbf7a",
-};
-
-const SOURCE_ZH: Record<string, string> = {
-  weather: "气象", elevation: "高程", population: "人口/设施", terrain_shielding: "地形通视",
-};
+/** 毁伤等级：已知中文枚举 → 译名映射；未知值原样保留（是数据不是界面文案）。 */
+function damageSeverityName(tx: (id: string) => string, severity: string): string {
+  const key = DAMAGE_SEVERITY_KEY[severity];
+  return key ? tx(key) : severity;
+}
 
 export default function NuclearPanel() {
   const map = useMap();
+  const tx = useCatalog(NUCLEAR_PANEL_TEXT, "nuclearPanelUi");
+  const language = useLanguage();
   const {
     groundZero, setGroundZero, pickMode, setPickMode,
     weaponId, setWeaponId, yieldKt, setYieldKt, burst, setBurst,
@@ -82,6 +90,26 @@ export default function NuclearPanel() {
   // 纯前端计算不需要重新推演，故不放进 simulationStore
   const [falloutHours, setFalloutHours] = useState(1);
 
+  // 数字分组随语言（en/ja 千分位、ja 万亿习惯由 Intl 决定）
+  const nInt = (v: number | string): string => (typeof v === "string" ? v : String(v)).replace(/\B(?=(\d{3})+(?!\d))/g, language === "zh-CN" ? "," : ",");
+  const nDec = (v: number | string, digits: number): string => {
+    const num = typeof v === "string" ? Number(v) : v;
+    if (!Number.isFinite(num)) return String(v);
+    return num.toLocaleString(language === "zh-CN" ? "zh-CN" : language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  };
+  // 方位译名：八方位 id → 各语言译名（中文与原 bearingToCompass 一致）
+  const COMPASS_KEY: Record<string, [string, string, string]> = {
+    北: ["北", "N", "北"], 东北: ["东北", "NE", "北東"], 东: ["东", "E", "東"],
+    东南: ["东南", "SE", "南東"], 南: ["南", "S", "南"], 西南: ["西南", "SW", "南西"],
+    西: ["西", "W", "西"], 西北: ["西北", "NW", "北西"],
+  };
+  const compass = (deg: number): string => {
+    const zh = bearingToCompass(deg);
+    const row = COMPASS_KEY[zh];
+    if (!row) return zh;
+    return language === "zh-CN" ? row[0] : language === "en" ? row[1] : row[2];
+  };
+
   // 参考库一次性加载；失败不阻塞——仍可直接手输当量推演
   useEffect(() => {
     if (weapons.length) return;
@@ -94,13 +122,13 @@ export default function NuclearPanel() {
   const effectiveYield = selected ? selected.yield_kt : yieldKt;
 
   const useMapCenter = () => {
-    if (!map) { setError("地图尚未就绪"); return; }
+    if (!map) { setError(tx("errorMapNotReady")); return; }
     const c = map.getCenter();
     setGroundZero({ lat: c.lat, lon: c.lng });
   };
 
   const run = async () => {
-    if (!groundZero) { setError("请先选取爆心位置"); return; }
+    if (!groundZero) { setError(tx("errorNoGroundZero")); return; }
     setLoading(true); setError("");
     try {
       const { data } = await apiClient.get("/simulation/nuclear", {
@@ -120,8 +148,8 @@ export default function NuclearPanel() {
     } catch (err: any) {
       setResult(null);
       setError(err?.response?.status === 400
-        ? "参数不合法：请检查当量与爆心坐标。"
-        : "推演服务暂不可达，请稍后重试（未把失败当作无影响结果）。");
+        ? tx("errorInvalidParams")
+        : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 
@@ -139,7 +167,7 @@ export default function NuclearPanel() {
   const exportJson = () => {
     if (!result) return;
     const exportedAt = new Date().toISOString();
-    const payload = { exported_at: exportedAt, export_source: "GGIP 核打击推演", ...result };
+    const payload = { exported_at: exportedAt, export_source: tx("exportSourceName"), ...result };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -151,31 +179,55 @@ export default function NuclearPanel() {
     URL.revokeObjectURL(a.href);
   };
 
+  const burstOptions: [BurstType, string][] = [
+    ["air", tx("airBurst")], ["surface", tx("surfaceBurst")],
+  ];
+  // 效应大类开关标签随语言（目录键与 utils/nuclearSim 的 EffectKind 一一对应）
+  const effectLabel: Record<string, string> = {
+    fallout: tx("effectFallout"), thermal: tx("effectThermal"),
+    overpressure: tx("effectOverpressure"), radiation: tx("effectRadiation"),
+    fireball: tx("effectFireball"), crater: tx("effectCrater"),
+  };
+  const sourceName = (key: string): string => {
+    const map2: Record<string, string> = {
+      weather: tx("sourceWeather"), elevation: tx("sourceElevation"),
+      population: tx("sourcePopulation"), terrain_shielding: tx("sourceTerrainShielding"),
+    };
+    return map2[key] ?? key;
+  };
+  const burnDegreeLabel = (degree: number): string =>
+    degree === 1 ? tx("burnDegree1") : degree === 2 ? tx("burnDegree2") : degree === 3 ? tx("burnDegree3") : "";
+  // 经过时间：分钟/小时随语言
+  const elapsedText = (hours: number): string =>
+    hours < 1
+      ? `${nInt(Math.round(hours * 60))} ${tx("minutesUnit")}`
+      : `${hours} ${tx("hoursUnit")}`;
+
   return (
     <div>
       {/* ── 爆心 ── */}
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Crosshair size={12} strokeWidth={1.8} />爆心位置
+        <Crosshair size={12} strokeWidth={1.8} />{tx("groundZeroLocation")}
       </div>
       <div style={{ display: "flex", gap: 1, marginBottom: 6 }}>
         <button onClick={() => setPickMode(!pickMode)} style={segBtn(pickMode)}>
-          {pickMode ? "点击地图选取…" : "在地图上取点"}
+          {pickMode ? tx("pickingOnMap") : tx("pickOnMap")}
         </button>
-        <button onClick={useMapCenter} style={segBtn(false)}>用当前地图中心</button>
+        <button onClick={useMapCenter} style={segBtn(false)}>{tx("useMapCenter")}</button>
       </div>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "6px 10px", marginBottom: 4 }}>
         {groundZero ? (
-          <Row label="坐标" value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
+          <Row label={tx("labelCoordinates")} value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
         ) : (
           <div style={{ fontSize: 10.5, color: "var(--text-3)", lineHeight: 1.7 }}>
-            尚未选取爆心。取点后将拉取该位置的实时气象、地形高程与周边人口/设施用于综合推演。
+            {tx("emptyGroundZero")}
           </div>
         )}
-        {meta?.elevation_m != null && <Row label="地面高程" value={`${meta.elevation_m.toFixed(0)} m`} />}
+        {meta?.elevation_m != null && <Row label={tx("groundElevation")} value={`${nInt(meta.elevation_m.toFixed(0))} m`} />}
       </div>
 
       {/* ── 当量 ── */}
-      <div className="section-label" style={{ marginTop: 14 }}>当量来源</div>
+      <div className="section-label" style={{ marginTop: 14 }}>{tx("yieldSource")}</div>
       <select
         value={weaponId ?? ""}
         onChange={(e) => (e.target.value ? setWeaponId(e.target.value) : setWeaponId(null))}
@@ -184,7 +236,7 @@ export default function NuclearPanel() {
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
         }}
       >
-        <option value="">自定义当量</option>
+        <option value="">{tx("customYield")}</option>
         {weapons.map((w) => (
           <option key={w.id} value={w.id}>
             {w.name} · {w.country} · {formatYield(w.yield_kt)}
@@ -193,14 +245,14 @@ export default function NuclearPanel() {
       </select>
       {selected ? (
         <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, marginTop: 5 }}>
-          {selected.category} · 裂变份额 {(selected.fission_fraction * 100).toFixed(0)}%
+          {selected.category} · {tx("fissionShare")} {nInt((selected.fission_fraction * 100).toFixed(0))}%
           {selected.note ? ` · ${selected.note}` : ""}
-          <div style={{ marginTop: 2 }}>资料来源：{selected.source}</div>
+          <div style={{ marginTop: 2 }}>{tx("dataSourceLine", { source: selected.source })}</div>
         </div>
       ) : (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-            <span>当量</span>
+            <span>{tx("yield")}</span>
             <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{formatYield(yieldKt)}</span>
           </div>
           {/* 对数刻度：核当量跨 5 个数量级，线性滑块在低当量端完全不可用 */}
@@ -217,16 +269,16 @@ export default function NuclearPanel() {
       )}
 
       {/* ── 起爆方式 ── */}
-      <div className="section-label" style={{ marginTop: 14 }}>起爆方式</div>
+      <div className="section-label" style={{ marginTop: 14 }}>{tx("burstMode")}</div>
       <div style={{ display: "flex", gap: 1 }}>
-        {([["air", "空中起爆"], ["surface", "接触地爆"]] as [BurstType, string][]).map(([id, label]) => (
+        {burstOptions.map(([id, label]) => (
           <button key={id} onClick={() => setBurst(id)} style={segBtn(burst === id)}>{label}</button>
         ))}
       </div>
       <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, marginTop: 5 }}>
         {burst === "air"
-          ? `最优起爆高度约 ${meta ? meta.optimum_burst_height_m.toFixed(0) : Math.round(60 * Math.cbrt(effectiveYield))} m（对 5 psi 覆盖面积最大）；火球不触地，基本无局地放射性沉降。`
-          : "火球触地卷起大量土壤，形成弹坑与显著的下风向放射性沉降；同当量下冲击波作用半径反而小于最优高度空爆。"}
+          ? tx("airBurstHint", { height: `${nInt(meta ? meta.optimum_burst_height_m.toFixed(0) : String(Math.round(60 * Math.cbrt(effectiveYield))))} m` })
+          : tx("surfaceBurstHint")}
       </div>
 
       {burst === "air" && (() => {
@@ -236,9 +288,11 @@ export default function NuclearPanel() {
         return (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-              <span>空爆高度（可自定义）</span>
+              <span>{tx("burstHeightLabel")}</span>
               <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>
-                {burstHeightM == null ? `${Math.round(optimum)} m（最优）` : `${current} m`}
+                {burstHeightM == null
+                  ? tx("optimumHeight", { h: `${nInt(Math.round(optimum))} m` })
+                  : `${nInt(current)} m`}
               </span>
             </div>
             <input
@@ -248,11 +302,11 @@ export default function NuclearPanel() {
             />
             {burstHeightM != null && (
               <button onClick={() => setBurstHeightM(null)} style={{ ...segBtn(false), fontSize: 9, padding: "3px 6px", marginTop: 4 }}>
-                恢复最优高度
+                {tx("restoreOptimal")}
               </button>
             )}
             <div style={{ fontSize: 9, color: "var(--text-3)", lineHeight: 1.6, marginTop: 4 }}>
-              若爆心周边地形最高点达到或超过此高度，火球会直接触及地表，推演会自动降级为等效接触地爆。
+              {tx("terrainObstructHint")}
             </div>
           </>
         );
@@ -260,11 +314,11 @@ export default function NuclearPanel() {
 
       {/* ── 气象 ── */}
       <div className="section-label" style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 5 }}>
-        <Wind size={12} strokeWidth={1.8} />气象条件
+        <Wind size={12} strokeWidth={1.8} />{tx("weatherConditions")}
       </div>
       <div style={{ display: "flex", gap: 1 }}>
-        <button onClick={() => setUseHistorical(false)} style={segBtn(!useHistorical)}>实时</button>
-        <button onClick={() => setUseHistorical(true)} style={segBtn(useHistorical)}>历史</button>
+        <button onClick={() => setUseHistorical(false)} style={segBtn(!useHistorical)}>{tx("realtime")}</button>
+        <button onClick={() => setUseHistorical(true)} style={segBtn(useHistorical)}>{tx("historical")}</button>
       </div>
       {useHistorical && (
         <input
@@ -284,11 +338,11 @@ export default function NuclearPanel() {
           color: groundZero ? "var(--accent-hi)" : "var(--text-3)",
           cursor: groundZero && !loading ? "pointer" : "not-allowed",
         }}>
-        {loading ? "正在推演…" : "运行推演"}
+        {loading ? tx("running") : tx("runSimulation")}
       </button>
       {loading && (
         <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, marginTop: 6 }}>
-          需要综合气象、地形起伏、人口与设施等多个信源，人口密集区域可能需要一分钟左右，请耐心等待。
+          {tx("loadingHint")}
         </div>
       )}
       {error && <Note text={error} />}
@@ -300,56 +354,62 @@ export default function NuclearPanel() {
             ...segBtn(false), width: "100%", marginTop: 14, display: "flex",
             alignItems: "center", justifyContent: "center", gap: 6,
           }}>
-            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+            <ArrowRight size={13} strokeWidth={1.8} />{tx("openEvacuation")}
           </button>
           <button onClick={exportJson} style={{
             ...segBtn(false), width: "100%", marginTop: 14, display: "flex",
             alignItems: "center", justifyContent: "center", gap: 6,
           }}>
-            <Download size={13} strokeWidth={1.8} />导出完整数据（JSON）
+            <Download size={13} strokeWidth={1.8} />{tx("exportJson")}
           </button>
           {meta.degraded && (
-            <Note text={`部分信源不可用：${Object.entries(meta.sources)
-              .filter(([, v]) => v !== "ok" && v !== "skipped")
-              .map(([k]) => SOURCE_ZH[k] ?? k).join("、")}。效应环仍按物理模型算出，但对应的综合评估项已降级或缺失。`} />
+            <Note text={tx("degradedSources", {
+              sources: Object.entries(meta.sources)
+                .filter(([, v]) => v !== "ok" && v !== "skipped")
+                .map(([k]) => sourceName(k))
+                .join(language === "ja" ? "、" : language === "en" ? ", " : "、"),
+            })} />
           )}
           {meta.terrain_obstructs_burst && (
-            <Note text={`设定的空爆高度 ${meta.burst_height_m.toFixed(0)} m 低于爆心周边地形最高点（相对高差约 ${meta.peak_terrain_relief_m?.toFixed(0)} m），火球会直接触及地表——本次推演已按等效接触地爆计算（弹坑、放射性沉降均已计入）。`} />
+            <Note text={tx("terrainObstructedNote", {
+              height: `${nInt(meta.burst_height_m.toFixed(0))} m`,
+              relief: `${nDec(meta.peak_terrain_relief_m ?? 0, 0)} m`,
+            })} />
           )}
 
-          <Card title="总体评估">
-            <Row label="当量" value={formatYield(meta.yield_kt)} />
-            <Row label="裂变份额" value={`${(meta.fission_fraction * 100).toFixed(0)}%`} />
-            <Row label="最大效应半径" value={formatDistance(result.max_radius_km)} />
-            <Row label="暴露人口" value={`${formatPeople(sum.casualties.exposed_population)} 人`} />
-            <Row label="估计死亡" value={`${formatPeople(sum.casualties.fatalities)} 人`} />
-            <Row label="估计受伤" value={`${formatPeople(sum.casualties.injuries)} 人`} />
-            <Row label="次生火灾风险" value={`${sum.fire_risk.level}（${sum.fire_risk.score}）`} />
+          <Card title={tx("overallAssessment")}>
+            <Row label={tx("yield")} value={formatYield(meta.yield_kt)} />
+            <Row label={tx("fissionShare")} value={`${nInt((meta.fission_fraction * 100).toFixed(0))}%`} />
+            <Row label={tx("maxEffectRadius")} value={formatDistance(result.max_radius_km)} />
+            <Row label={tx("exposedPopulation")} value={tx("peopleCount", { n: formatPeople(sum.casualties.exposed_population) })} />
+            <Row label={tx("estimatedFatalities")} value={tx("peopleCount", { n: formatPeople(sum.casualties.fatalities) })} />
+            <Row label={tx("estimatedInjuries")} value={tx("peopleCount", { n: formatPeople(sum.casualties.injuries) })} />
+            <Row label={tx("fireRisk")} value={`${sum.fire_risk.level}（${nInt(sum.fire_risk.score)}）`} />
           </Card>
 
-          <Card title="爆云估算">
-            <Row label="云底（地面以上）" value={formatDistance(sum.cloud.cloud_base_m / 1000)} />
-            <Row label="云顶（地面以上）" value={formatDistance(sum.cloud.cloud_top_m / 1000)} />
-            <Row label="云冠半径" value={formatDistance(sum.cloud.cap_radius_m / 1000)} />
-            <Row label="菌柄半径" value={formatDistance(sum.cloud.stem_radius_m / 1000)} />
+          <Card title={tx("cloudEstimates")}>
+            <Row label={tx("cloudBase")} value={formatDistance(sum.cloud.cloud_base_m / 1000)} />
+            <Row label={tx("cloudTop")} value={formatDistance(sum.cloud.cloud_top_m / 1000)} />
+            <Row label={tx("capRadius")} value={formatDistance(sum.cloud.cap_radius_m / 1000)} />
+            <Row label={tx("stemRadius")} value={formatDistance(sum.cloud.stem_radius_m / 1000)} />
             {meta.elevation_m != null && (
-              <Row label="估算云顶海拔" value={formatDistance((sum.cloud.cloud_top_m + meta.elevation_m) / 1000)} />
+              <Row label={tx("cloudTopAltitude")} value={formatDistance((sum.cloud.cloud_top_m + meta.elevation_m) / 1000)} />
             )}
-            <Note tone="info" text={`${sum.cloud.source}。爆云尺度受大气稳定度、对流层顶、起爆环境和观测时刻显著影响，仅用于量级可视化。`} />
+            <Note tone="info" text={tx("cloudSourceNote", { source: sum.cloud.source })} />
           </Card>
 
-          <Card title="实测气象输入">
-            <Row label="观测时刻" value={meta.weather.observed_at ?? "—"} dim={meta.sources.weather !== "ok"} />
-            <Row label="气温 / 湿度" value={`${meta.weather.temperature_c.toFixed(1)} °C / ${meta.weather.humidity.toFixed(0)}%`} />
-            <Row label="云量 / 降水" value={`${meta.weather.cloud_cover.toFixed(0)}% / ${meta.weather.precipitation.toFixed(1)} mm`} />
-            <Row label="风速 / 来向" value={`${meta.weather.wind_speed_kmh.toFixed(0)} km/h / ${bearingToCompass(meta.weather.wind_from_deg)}风`} />
-            <Row label="下风向（羽流指向）" value={`${bearingToCompass(meta.downwind_bearing)}（${meta.downwind_bearing.toFixed(0)}°）`} />
-            <Row label="热辐射大气透过率" value={`${(meta.visibility_factor * 100).toFixed(0)}%`} />
-            {meta.sources.weather !== "ok" && <Note text="气象信源不可达，以上为温带内陆缺省假设值，热辐射与沉降羽流据此计算，仅供参考。" />}
+          <Card title={tx("weatherInput")}>
+            <Row label={tx("observedAt")} value={meta.weather.observed_at ?? "—"} dim={meta.sources.weather !== "ok"} />
+            <Row label={tx("tempHumidity")} value={`${nDec(meta.weather.temperature_c, 1)} °C / ${nInt(meta.weather.humidity.toFixed(0))}%`} />
+            <Row label={tx("cloudPrecip")} value={`${nInt(meta.weather.cloud_cover.toFixed(0))}% / ${nDec(meta.weather.precipitation, 1)} mm`} />
+            <Row label={tx("windSpeedDir")} value={`${nInt(meta.weather.wind_speed_kmh.toFixed(0))} km/h / ${tx("windFrom", { dir: compass(meta.weather.wind_from_deg) })}`} />
+            <Row label={tx("downwindPlume")} value={`${compass(meta.downwind_bearing)}（${nInt(meta.downwind_bearing.toFixed(0))}°）`} />
+            <Row label={tx("thermalTransmissivity")} value={`${nInt((meta.visibility_factor * 100).toFixed(0))}%`} />
+            {meta.sources.weather !== "ok" && <Note text={tx("weatherUnavailableNote")} />}
           </Card>
 
           {/* 后端 summary 按半径升序（由内向外）给出，正好是"最严重在前"的阅读顺序 */}
-          <Card title="冲击波超压环">
+          <Card title={tx("overpressureRings")}>
             {sum.overpressure.map((o) => (
               <Row key={o.psi} label={`${o.psi} psi`} value={formatDistance(o.radius_km)} />
             ))}
@@ -358,63 +418,69 @@ export default function NuclearPanel() {
             </div>
           </Card>
 
-          <Card title="热辐射与核辐射">
+          <Card title={tx("thermalRadiation")}>
             {sum.thermal.map((t) => (
-              <Row key={t.degree} label={`${["", "一", "二", "三"][t.degree]}度烧伤`} value={formatDistance(t.radius_km)} />
+              <Row key={t.degree} label={burnDegreeLabel(t.degree)} value={formatDistance(t.radius_km)} />
             ))}
             {sum.radiation.map((r) => (
-              <Row key={r.rem} label={`早期核辐射 ${r.rem} rem`} value={formatDistance(r.radius_km)} />
+              <Row key={r.rem} label={tx("radiationRing", { rem: r.rem })} value={formatDistance(r.radius_km)} />
             ))}
-            <Row label="火球" value={formatDistance(sum.fireball.radius_km)} />
+            <Row label={tx("fireball")} value={formatDistance(sum.fireball.radius_km)} />
             {sum.crater.radius_km > 0 && (
-              <Row label="弹坑" value={`半径 ${formatDistance(sum.crater.radius_km)} · 深 ${sum.crater.depth_m.toFixed(0)} m`} />
+              <Row label={tx("crater")} value={tx("craterValue", {
+                r: formatDistance(sum.crater.radius_km),
+                d: `${nInt(sum.crater.depth_m.toFixed(0))} m`,
+              })} />
             )}
-            <Note tone="info" text="热辐射需直视才致伤，山体与建筑遮蔽后不会造成烧伤；效应圈本身是理想化的同心圆，未按地形改形，但下方人口/设施暴露评估已按地形通视对被地形挡住的目标做了折算。" />
+            <Note tone="info" text={tx("thermalNote")} />
           </Card>
 
           {sum.fallout.length > 0 ? (
-            <Card title="放射性沉降">
+            <Card title={tx("fallout")}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "0 0 3px" }}>
-                <span>起爆后经过</span>
+                <span>{tx("elapsedSinceBurst")}</span>
                 <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>
-                  H+{falloutHours < 1 ? `${Math.round(falloutHours * 60)} 分钟` : `${falloutHours} 小时`}
+                  H+{elapsedText(falloutHours)}
                 </span>
               </div>
               <input type="range" min={0.25} max={72} step={0.25} value={falloutHours}
                 onChange={(e) => setFalloutHours(Number(e.target.value))}
                 style={{ width: "100%", accentColor: "var(--accent, #44ff88)", marginBottom: 8 }} />
-              {sum.fallout.map((f) => (
-                <Row key={f.dose_rate} label={`范围边界（H+1 时 ${f.dose_rate} rad/h）`}
-                  value={`当前 ${falloutDoseRateAtHour(f.dose_rate, falloutHours).toFixed(falloutDoseRateAtHour(f.dose_rate, falloutHours) < 10 ? 1 : 0)} rad/h`} />
-              ))}
+              {sum.fallout.map((f) => {
+                const now = falloutDoseRateAtHour(f.dose_rate, falloutHours);
+                return (
+                  <Row key={f.dose_rate} label={tx("falloutRing", { dose: f.dose_rate })}
+                    value={tx("currentDose", { rate: now.toFixed(now < 10 ? 1 : 0) })} />
+                );
+              })}
               <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 6, lineHeight: 1.6 }}>
-                羽流指向{bearingToCompass(meta.downwind_bearing)}，由爆心实测风速 {meta.weather.wind_speed_kmh.toFixed(0)} km/h 拉伸。
-                强度只取决于裂变当量（{formatYield(meta.yield_kt * meta.fission_fraction)}），聚变份额几乎不产生沉降。
-                剂量率按 Way-Wigner 经验衰减规律（t 的 -1.2 次方）随时间下降，但每个环所覆盖的地理范围本身
-                是按 H+1 时刻的强度反解出来的，不随本进度条重新变形——这是模型的简化。
+                {tx("falloutNote", {
+                  dir: compass(meta.downwind_bearing),
+                  wind: nInt(meta.weather.wind_speed_kmh.toFixed(0)),
+                  fissionYield: formatYield(meta.yield_kt * meta.fission_fraction),
+                })}
               </div>
             </Card>
           ) : (
-            <Card title="放射性沉降">
+            <Card title={tx("fallout")}>
               <div style={{ fontSize: 10.5, color: "var(--text-3)", lineHeight: 1.7 }}>
-                空中起爆火球不触地，裂变产物随高空气流扩散为全球本底，不形成显著局地沉降热点。
-                切换到「接触地爆」可推演下风向沉降羽流。
+                {tx("falloutEmpty")}
               </div>
             </Card>
           )}
 
           {sum.casualties.zones.some((z) => z.population > 0) && (
-            <Card title="分环人口暴露">
+            <Card title={tx("zoneExposure")}>
               {sum.casualties.zones.filter((z) => z.population > 0).map((z) => (
-                <Row key={z.psi} label={`≥${z.psi} psi 带`}
-                  value={`${formatPeople(z.population)} 人 · 死 ${formatPeople(z.fatalities)}`} />
+                <Row key={z.psi} label={tx("zoneBand", { psi: z.psi })}
+                  value={tx("peopleCountDead", { n: formatPeople(z.population), d: formatPeople(z.fatalities) })} />
               ))}
-              <Note text="人口按 OSM 聚落点还原成均匀密度圆盘后与各环求交分摊；缺 population 标签的聚落按等级取典型量级估算，非实测。地形通视遮蔽的聚落已按折算后的暴露人口计入，见下方聚落清单。" />
+              <Note text={tx("zoneNote")} />
             </Card>
           )}
 
           {sum.places.length > 0 && (
-            <Card title={`范围内聚落（${sum.places.length}）`}>
+            <Card title={tx("placesCard", { count: nInt(sum.places.length) })}>
               {sum.places.slice(0, 25).map((p, i) => (
                 <div key={`${p.name}-${i}`} style={{
                   display: "flex", justifyContent: "space-between", gap: 8,
@@ -422,11 +488,11 @@ export default function NuclearPanel() {
                 }}>
                   <span style={{ color: "var(--text-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {p.name}
-                    {p.terrain_shielded && <span style={{ color: DAMAGE_COLOR["轻度破坏"], marginLeft: 5, fontSize: 9 }}>地形遮蔽</span>}
-                    {p.population_estimated && <span style={{ color: "var(--text-3)", marginLeft: 5, fontSize: 9 }}>估算</span>}
+                    {p.terrain_shielded && <span style={{ color: "#8fd0ff", marginLeft: 5, fontSize: 9 }}>{tx("terrainShielded")}</span>}
+                    {p.population_estimated && <span style={{ color: "var(--text-3)", marginLeft: 5, fontSize: 9 }}>{tx("estimatedTag")}</span>}
                   </span>
                   <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)", flexShrink: 0 }}>
-                    {formatPeople(p.population_exposed)}/{formatPeople(p.population)} 人
+                    {tx("placesValue", { exposed: formatPeople(p.population_exposed), total: formatPeople(p.population) })}
                   </span>
                 </div>
               ))}
@@ -434,7 +500,7 @@ export default function NuclearPanel() {
           )}
 
           {sum.facilities.length > 0 && (
-            <Card title={`范围内关键设施（${sum.facility_count}）`}>
+            <Card title={tx("facilitiesCard", { count: nInt(sum.facility_count) })}>
               {sum.facilities.slice(0, 25).map((f, i) => (
                 <div key={`${f.name}-${i}`} style={{
                   display: "flex", justifyContent: "space-between", gap: 8,
@@ -442,11 +508,14 @@ export default function NuclearPanel() {
                 }}>
                   <span style={{ color: "var(--text-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     <span style={{ color: "var(--text-3)", marginRight: 5 }}>{f.category}</span>{f.name}
-                    {f.terrain_shielded && <span style={{ color: "var(--text-3)", marginLeft: 5, fontSize: 9 }}>（地形遮蔽）</span>}
+                    {f.terrain_shielded && <span style={{ color: "var(--text-3)", marginLeft: 5, fontSize: 9 }}>（{tx("terrainShielded")}）</span>}
                   </span>
                   <span style={{ display: "flex", alignItems: "baseline", gap: 6, flexShrink: 0 }}>
-                    <span style={{ fontSize: 9.5, fontWeight: 700, color: DAMAGE_COLOR[f.damage_severity] ?? "var(--text-2)" }}>
-                      {f.damage_severity}
+                    <span style={{
+                      fontSize: 9.5, fontWeight: 700,
+                      color: ({ 全毁: "#ff3b30", 严重破坏: "#ff8c2b", 中度破坏: "#ffd166", 轻度破坏: "#8fd0ff", 玻璃破损: "#9db3c4", 完好: "#5fbf7a" } as Record<string, string>)[f.damage_severity] ?? "var(--text-2)",
+                    }}>
+                      {damageSeverityName(tx, f.damage_severity)}
                     </span>
                     <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>
                       {formatDistance(f.distance_km)}
@@ -456,36 +525,39 @@ export default function NuclearPanel() {
               ))}
               {sum.facility_count > 25 && (
                 <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>
-                  仅列出最近 25 项，共 {sum.facility_count} 项。
+                  {tx("facilitiesLimit", { count: nInt(sum.facility_count) })}
                 </div>
               )}
-              <Note text="毁伤等级按设施所在超压环换算；若沿途被地形挡住会降半档，绕射与二次效应未做精确力学建模，量级参考用。" />
+              <Note text={tx("facilitiesNote")} />
             </Card>
           )}
 
           {(sum.infrastructure_outage.power.total_count > 0
             || sum.infrastructure_outage.water.total_count > 0
             || sum.infrastructure_outage.telecom.total_count > 0) && (
-            <Card title="关键基础设施中断评估">
-              {([["power", "电力"], ["water", "供水"], ["telecom", "通信"]] as const).map(([key, label]) => {
+            <Card title={tx("infraOutage")}>
+              {(["power", "water", "telecom"] as const).map((key) => {
+                const label = key === "power" ? tx("infraPower") : key === "water" ? tx("infraWater") : tx("infraTelecom");
                 const o = sum.infrastructure_outage[key];
                 return (
                   <Row key={key} label={label}
-                    value={o.total_count === 0 ? "范围内无数据" : `${o.status}（毁 ${o.destroyed_count}/${o.total_count}）`}
+                    value={o.total_count === 0
+                      ? tx("infraNoData")
+                      : tx("infraValue", { status: o.status, destroyed: nInt(o.destroyed_count), total: nInt(o.total_count) })}
                     dim={o.total_count === 0} />
                 );
               })}
-              <Note text="取范围内该类设施中毁伤最严重的一处代表整体状态——关心的是最坏情况下这片区域会不会断，不是设施平均健康度；未建模电网/管网冗余路径与备用电源，量级参考用。" />
+              <Note text={tx("infraNote")} />
             </Card>
           )}
 
           {/* ── 图层显示开关 ── */}
-          <div className="section-label" style={{ marginTop: 14 }}>图层显示</div>
+          <div className="section-label" style={{ marginTop: 14 }}>{tx("layerDisplay")}</div>
           <div style={{ borderBottom: "1px solid var(--border-2)", marginBottom: 7, paddingBottom: 5 }}>
             <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "5px 0" }}>
               <div>
-                <div style={{ fontSize: 11.5, color: "var(--text-1)" }}>范围文字</div>
-                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>关键圈常显，放大后补充次级阈值</div>
+                <div style={{ fontSize: 11.5, color: "var(--text-1)" }}>{tx("showLabels")}</div>
+                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>{tx("showLabelsDesc")}</div>
               </div>
               <div className="toggle-switch" style={{ flexShrink: 0 }}>
                 <input type="checkbox" checked={showEffectLabels} onChange={(e) => setShowEffectLabels(e.target.checked)} />
@@ -494,8 +566,8 @@ export default function NuclearPanel() {
             </label>
             <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, padding: "5px 0" }}>
               <div>
-                <div style={{ fontSize: 11.5, color: "var(--text-1)" }}>爆云高度</div>
-                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>按真实米制海拔竖立的抽象三维线框</div>
+                <div style={{ fontSize: 11.5, color: "var(--text-1)" }}>{tx("showCloud")}</div>
+                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1 }}>{tx("showCloudDesc")}</div>
               </div>
               <div className="toggle-switch" style={{ flexShrink: 0 }}>
                 <input type="checkbox" checked={showCloudHeight} onChange={(e) => setShowCloudHeight(e.target.checked)} />
@@ -512,7 +584,7 @@ export default function NuclearPanel() {
                   border: `1px solid ${on ? EFFECT_COLOR[kind] : "var(--border-2)"}`,
                   background: on ? "var(--bg-active, rgba(255,255,255,0.05))" : "transparent",
                   color: on ? EFFECT_COLOR[kind] : "var(--text-3)",
-                }}>{EFFECT_LABEL[kind]}</button>
+                }}>{effectLabel[kind] ?? EFFECT_LABEL[kind]}</button>
               );
             })}
           </div>
@@ -536,9 +608,7 @@ export default function NuclearPanel() {
         }}>
           <Radiation size={22} strokeWidth={1.6} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
-            基于公开出版的核武器<b>效应</b>标度律（Glasstone &amp; Dolan 1977、OTA 1979），
-            用于后果评估与防灾研究的量级估算，不含任何武器设计信息。推演会结合爆心的
-            实时/历史气象、地形高程与周边人口、关键设施分布综合给出结果。
+            {tx("idleDisclaimer")}
           </span>
         </div>
       )}

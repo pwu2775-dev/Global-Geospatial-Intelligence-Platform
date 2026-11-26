@@ -25,6 +25,7 @@ import { useEngineStore } from "../../store/engineStore";
 import { formatDecimal, formatNumber, localeTag, useI18n, type Language } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { DETAIL } from "../../i18n/catalogs/detail";
+import { DETAIL_PANEL_UI, CYC_CAT_ID, CYC_BASIN_ID, CYC_DIR16_ID, cycDirIndex } from "../../i18n/catalogs/detailPanelUi";
 
 type Cat = (id: string, values?: Record<string, string | number>) => string;
 
@@ -316,18 +317,29 @@ function ShipView({ mmsi, local = false }: { mmsi: number; local?: boolean }) {
 // ── 台风/飓风 ─────────────────────────────────────────────────────────────────
 function CycloneView({ name }: { name: string }) {
   const t = useCatalog(DETAIL, "detail");
+  const ui = useCatalog(DETAIL_PANEL_UI, "detailPanel");
   const { language } = useI18n();
   const cyc = useDataStore((s) => s.cyclones.find((c) => c.name === name));
   if (!cyc) return <div style={{ color: "var(--text-muted)", fontSize: 12, minWidth: 0, lineHeight: 1.45 }}>{t("cyc.loading")}</div>;
   const fc = cyc.forecast ?? [];
-  const hasExtra = cyc.basin_zh != null || cyc.first_seen != null || fc.length > 0;
+  const hasExtra = cyc.basin != null || cyc.first_seen != null || fc.length > 0;
   const upstream = t("cyc.upstream");
+  const catId = CYC_CAT_ID[cyc.category];
+  const catName = catId ? ui(catId) : cyc.catname;
+  const basinId = cyc.basin ? CYC_BASIN_ID[cyc.basin] : undefined;
+  const basinName = basinId ? ui(basinId) : cyc.basin_zh ?? cyc.basin ?? "";
+  const moveDirId = cyc.move ? CYC_DIR16_ID[cycDirIndex(cyc.move.dir_deg)] : undefined;
+  const moveDir = moveDirId ? ui(moveDirId) : cyc.move?.dir_zh ?? "";
+  const fcName = (p: { category: string; catname: string }) => {
+    const id = CYC_CAT_ID[p.category];
+    return id ? ui(id) : p.catname;
+  };
   return (
     <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{cyc.name}</div>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, minWidth: 0 }}>
         <div style={{ display: "inline-block", fontSize: 11, fontWeight: 700, color: "#0a0a0a", background: cyc.color, padding: "1px 7px", marginTop: 2, maxWidth: "100%" }}>
-          {cyc.catname} {cyc.category}
+          {catName} {cyc.category}
         </div>
         {cyc.rapid_intensification && (
           <div title={t("cyc.riTitle")} style={{ display: "inline-block", fontSize: 10, fontWeight: 700, color: "#ffb4a8", border: "1px solid #ff6a55", padding: "0 6px", maxWidth: "100%", lineHeight: 1.4 }}>
@@ -339,7 +351,7 @@ function CycloneView({ name }: { name: string }) {
       {cyc.basin_zh != null && (
         <>
           <SectionTitle>{t("cyc.basic")}</SectionTitle>
-          <Row label={t("cyc.basin")} value={cyc.basin ? t("cyc.basinVal", { name: cyc.basin_zh, code: cyc.basin }) : cyc.basin_zh} />
+          <Row label={t("cyc.basin")} value={cyc.basin ? ui("cyc.basinVal", { name: basinName, code: cyc.basin }) : basinName} />
           <Row label={t("cyc.numLabel")} value={cyc.storm_num != null ? t("cyc.num", { n: cyc.storm_num }) : null} />
           <Row label={t("cyc.first")} value={cyc.first_seen ? `${fmtIsoUtc(cyc.first_seen)}` : null} />
           <Row label={t("cyc.age")} value={cyc.age_days != null ? ageDays(cyc.age_days, t, language) : null} />
@@ -353,7 +365,7 @@ function CycloneView({ name }: { name: string }) {
       <Row label={t("cyc.status")} value={cyc.status} />
       <Row label={t("cyc.pressure")} value={cyc.pressure_hpa != null ? `${cyc.pressure_hpa} hPa` : hasExtra ? upstream : null} />
       <Row label={t("cyc.change24")} value={cyc.change_24h_kmh != null ? fmtChange(cyc.change_24h_kmh) : null} />
-      <Row label={t("cyc.motion")} value={cyc.move ? t("cyc.motionVal", { dir: cyc.move.dir_zh, deg: cyc.move.dir_deg, speed: cyc.move.speed_kmh }) : null} />
+      <Row label={t("cyc.motion")} value={cyc.move ? ui("cyc.motionVal", { dir: moveDir, deg: cyc.move.dir_deg, speed: cyc.move.speed_kmh }) : null} />
       <Row label={t("cyc.alert")} value={cyc.alert} />
       <Row label={t("cyc.pos")} value={cyc.lat != null ? `${formatDecimal(cyc.lat, language, 2)}°, ${formatDecimal(cyc.lon!, language, 2)}°` : null} />
       <Row label={t("cyc.trackLen")} value={cyc.distance_km != null ? t("cyc.trackLenVal", { km: formatNumber(cyc.distance_km, language), n: cyc.obs_points ?? 0 }) : null} />
@@ -389,7 +401,7 @@ function CycloneView({ name }: { name: string }) {
                 <tr key={p.tau} style={{ borderTop: "1px solid var(--border-2, rgba(255,255,255,0.06))" }}>
                   <td style={{ padding: "2px 0", color: "var(--text-dim)" }}>{tauText(p.tau, t)}</td>
                   <td>{p.time ? p.time.slice(5, 10) + " " + p.time.slice(11, 16) : "—"}</td>
-                  <td title={p.catname}>{p.wind_kmh != null ? `${p.wind_kmh}` : "—"}</td>
+                  <td title={fcName(p)}>{p.wind_kmh != null ? `${p.wind_kmh}` : "—"}</td>
                   <td>{formatDecimal(p.lat, language, 1)}°, {formatDecimal(p.lon, language, 1)}°</td>
                 </tr>
               ))}

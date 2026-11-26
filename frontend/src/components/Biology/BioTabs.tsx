@@ -15,17 +15,13 @@ import BioOverview from "./BioOverview";
 import BiologyPanel from "./BiologyPanel";
 import ObisSubPanel from "./ObisSubPanel";
 import InatSubPanel from "./InatSubPanel";
+import { useCatalog } from "../../i18n/catalog";
+import { BIOLOGY_TABS_TEXT } from "../../i18n/catalogs/biologyPanelUi";
 
 export type BioSubTab = "overview" | "gbif" | "obis" | "inat";
 
-const TABS: { id: BioSubTab; label: string }[] = [
-  { id: "overview", label: "概览" },
-  { id: "gbif", label: "分类 · GBIF" },
-  { id: "obis", label: "海洋 · OBIS" },
-  { id: "inat", label: "公民科学 · iNat" },
-];
-
 export default function BioTabs() {
+  const txTabs = useCatalog(BIOLOGY_TABS_TEXT, "biologyPanel");
   const [tab, setTab] = useState<BioSubTab>("overview");
   const [mounted, setMounted] = useState<ReadonlySet<BioSubTab>>(() => new Set(["overview"]));
 
@@ -34,10 +30,17 @@ export default function BioTabs() {
     setMounted((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
   };
 
+  const tabs: { id: BioSubTab; label: string }[] = [
+    { id: "overview", label: txTabs("tabOverview") },
+    { id: "gbif", label: txTabs("tabGbif") },
+    { id: "obis", label: txTabs("tabObis") },
+    { id: "inat", label: txTabs("tabInat") },
+  ];
+
   return (
     <div>
-      <div role="tablist" aria-label="生物数据源" style={{ display: "flex", gap: 4, marginTop: 10, flexWrap: "wrap" }}>
-        {TABS.map((t) => {
+      <div role="tablist" aria-label={txTabs("tablistAria")} style={{ display: "flex", gap: 4, marginTop: 10, flexWrap: "wrap" }}>
+        {tabs.map((t) => {
           const on = tab === t.id;
           return (
             <button

@@ -9,10 +9,10 @@ import {
 /** 构造确定性的两行表（第 i 行暗窗 = 第 i 行昏影终 → 第 i+1 行晨影始），不依赖机器时区。 */
 function twoRows(dusk: string | null = "20:00", dawn = "04:00", illumination = 10): AstroDayRow[] {
   return [
-    { date: "2026-11-09", weekday: "周一", sunrise: "06:40", sunset: "17:45", daylightHours: 11.1,
-      astroDusk: dusk, astroDawn: null, darkHours: hoursBetween(dusk, dawn), illumination, phase: "新月", nightCloud: null },
-    { date: "2026-11-10", weekday: "周二", sunrise: "06:41", sunset: "17:44", daylightHours: 11,
-      astroDusk: dusk, astroDawn: dawn, darkHours: hoursBetween(dusk, dawn), illumination, phase: "新月", nightCloud: null },
+    { date: "2026-11-09", weekday: "周一", weekdayId: "mon", sunrise: "06:40", sunset: "17:45", daylightHours: 11.1,
+      astroDusk: dusk, astroDawn: null, darkHours: hoursBetween(dusk, dawn), illumination, phase: "新月", phaseId: "new", nightCloud: null },
+    { date: "2026-11-10", weekday: "周二", weekdayId: "tue", sunrise: "06:41", sunset: "17:44", daylightHours: 11,
+      astroDusk: dusk, astroDawn: dawn, darkHours: hoursBetween(dusk, dawn), illumination, phase: "新月", phaseId: "new", nightCloud: null },
   ];
 }
 

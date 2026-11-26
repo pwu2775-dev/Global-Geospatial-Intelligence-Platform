@@ -6,9 +6,11 @@
  * 避免两处算出不同的「今晚暗窗」或「观星指数」。
  */
 
-import { moonPhase, twilightTimes, type TwilightInfo } from "./astronomy";
+import { moonPhase, twilightTimes, type MoonPhaseId, type TwilightInfo } from "./astronomy";
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+const WEEKDAY_IDS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+export type WeekdayId = (typeof WEEKDAY_IDS)[number];
 const pad = (n: number) => String(n).padStart(2, "0");
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -16,6 +18,8 @@ export interface AstroDayRow {
   /** YYYY-MM-DD（浏览器本地日期） */
   date: string;
   weekday: string;
+  /** 稳定星期 id（与 catalog WEEKDAY_TEXT 对应，供多语言渲染） */
+  weekdayId: WeekdayId;
   sunrise: string | null;
   sunset: string | null;
   daylightHours: number | null;
@@ -27,6 +31,8 @@ export interface AstroDayRow {
   darkHours: number | null;
   illumination: number;
   phase: string;
+  /** 稳定月相 id（与 catalog MOON_PHASE_TEXT 对应） */
+  phaseId: MoonPhaseId;
   /** 暗窗内夜间均云量 %（Open-Meteo 逐小时，覆盖不足时为 null，不补 0） */
   nightCloud: number | null;
 }
@@ -65,6 +71,7 @@ export function buildAstroSeries(start: Date, days: number, lat: number, lon: nu
     out.push({
       date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
       weekday: `周${WEEKDAYS[d.getDay()]}`,
+      weekdayId: WEEKDAY_IDS[d.getDay()],
       sunrise: tw.sunrise,
       sunset: tw.sunset,
       daylightHours: hoursBetween(tw.sunrise, tw.sunset),
@@ -73,6 +80,7 @@ export function buildAstroSeries(start: Date, days: number, lat: number, lon: nu
       darkHours: darkWindowHours(tw),
       illumination: moon.illumination,
       phase: moon.phase,
+      phaseId: moon.phaseId,
       nightCloud: null,
     });
   }
