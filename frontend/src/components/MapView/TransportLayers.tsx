@@ -12,6 +12,10 @@
  * ensure() 里推送数据必须走 syncGeoJSONData（同一份数据只推一次）：直接 setData 会让
  * setData→data 事件→reconcile→setData 自激成帧率级循环（多图层严重卡顿的根因）。
  * 车辆/传感器类图层用 usePolling 周期刷新（页面不可见时自动停表）。
+ *
+ * 多语言：弹窗字段名、量词、中断类型与数据来源注记全部走 TRANSPORT_LAYERS_TEXT 三语目录。
+ * 弹窗在点击时才拼装，取词发生在渲染期（各子组件 useCatalog 拿 tx、useI18n 拿 language，
+ * 点击处理器读 ref 里的最新值），模块顶层零翻译调用。计数 / 车速 / 日期时间一律走 Intl。
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,6 +29,9 @@ import { usePolling } from "../../hooks/usePolling";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { styleReady } from "../../utils/styleReady";
+import { useCatalog } from "../../i18n/catalog";
+import { formatDateTime, formatDecimal, formatNumber, formatTime, useI18n, type Language } from "../../i18n";
+import { DISR_TYPE_KEY, TRANSPORT_LAYERS_TEXT } from "../../i18n/catalogs/transportLayersUi";
 
 export const PORTS_SRC = "transport-ports-src", PORTS_LYR = "transport-ports-flyr";
 export const TRANSIT_SRC = "transit-nl-src", TRANSIT_LYR = "transit-nl-flyr";
@@ -42,24 +49,33 @@ const OWNER_PORTS = "transport-ports", OWNER_TRANSIT = "transit-nl", OWNER_FITRA
 const OWNER_ROAD = "road-tms", OWNER_DISR = "transport-disruptions", OWNER_BIKE = "transport-bikeshare";
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-function fmtTime(unix: unknown): string {
+/** 与 useCatalog 返回值同签名；只在渲染期 / 事件里调用，模块顶层不调用。 */
+type LayerText = (id: string, values?: Record<string, string | number>) => string;
+
+/** 点击时的取词上下文：语言切换后 ref 指向新的 tx 与 lang。 */
+interface PopupCtx {
+  t: LayerText;
+  lang: Language;
+}
+
+function fmtTime(unix: unknown, lang: Language): string {
   const n = Number(unix);
   if (!Number.isFinite(n) || n <= 0) return "—";
-  return new Date(n * 1000).toLocaleTimeString("zh-CN", { hour12: false });
+  return formatTime(new Date(n * 1000), lang);
 }
 
 // 毫秒 epoch → 日期（PortWatch 事件的 fromdate/todate）
-function fmtMsDate(ms: unknown): string {
+function fmtMsDate(ms: unknown, lang: Language): string {
   const n = Number(ms);
   if (!Number.isFinite(n) || n <= 0) return "—";
-  return new Date(n).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+  return formatDateTime(new Date(n), lang, { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
-// "82 km/h · 640 kpl/h"，任一方向缺读数则该半边显示 —
-function fmtSpeedFlow(speed: unknown, flow: unknown): string {
-  const s = speed != null && Number.isFinite(Number(speed)) ? `${Number(speed).toFixed(0)} km/h` : "—";
-  const f = flow != null && Number.isFinite(Number(flow)) ? `${Number(flow).toFixed(0)} kpl/h` : "—";
-  return `${s} · ${f}`;
+// "82 km/h · 640 kpl/h"，任一方向缺读数则该半边显示 —（单位符号三语通用）
+function fmtSpeedFlow(speed: unknown, flow: unknown, c: PopupCtx): string {
+  const s = speed != null && Number.isFinite(Number(speed)) ? `${formatDecimal(Number(speed), c.lang, 0)} km/h` : "—";
+  const f = flow != null && Number.isFinite(Number(flow)) ? `${formatDecimal(Number(flow), c.lang, 0)} kpl/h` : "—";
+  return c.t("speedFlowUnit", { speed: s, flow: f });
 }
 
 // 富文本描述（PortWatch htmldescription）→ 纯文本并截断。
@@ -84,6 +100,11 @@ function PortActivityLayer() {
   const active = useMapStore((s) => s.activeLayerIds.has("transport-ports"));
   const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const loadingRef = useRef(false);
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(TRANSPORT_LAYERS_TEXT, "transportLayers");
+  const { language } = useI18n();
+  const ctxRef = useRef<PopupCtx>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
 
   const retryRef = useRef<number | null>(null);
   const load = useCallback(async () => {
@@ -152,14 +173,16 @@ function PortActivityLayer() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      // 取词上下文在点击那一刻读取，语言切换后无需重建监听器
+      const c = ctxRef.current;
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.portname)}</div>
-            <div class="row"><span class="label">国家</span><span class="val">${esc(p.country)}</span></div>
-            <div class="row"><span class="label">在港船舶</span><span class="val">${Number(p.vessel_count_total ?? 0).toLocaleString()} 艘</span></div>
-            <div class="row"><span class="label">其中集装箱船</span><span class="val">${Number(p.vessel_count_container ?? 0).toLocaleString()} 艘</span></div>
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 PortWatch (IMF) · 卫星 AIS 日级估算，非分钟级实时</div>
+            ${row(c.t("country"), p.country)}
+            ${row(c.t("portVessels"), c.t("vesselCountUnit", { v: formatNumber(Number(p.vessel_count_total ?? 0), c.lang) }))}
+            ${row(c.t("portContainers"), c.t("vesselCountUnit", { v: formatNumber(Number(p.vessel_count_container ?? 0), c.lang) }))}
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${esc(c.t("portNote"))}</div>
           </div>`,
         OWNER_PORTS, { offset: 10, maxWidth: "280px" });
     };
@@ -177,6 +200,11 @@ function TransitVehiclesLayer() {
   const active = useMapStore((s) => s.activeLayerIds.has("transit-nl"));
   const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const loadingRef = useRef(false);
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(TRANSPORT_LAYERS_TEXT, "transportLayers");
+  const { language } = useI18n();
+  const ctxRef = useRef<PopupCtx>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
 
   const retryRef = useRef<number | null>(null);
   const load = useCallback(async () => {
@@ -243,15 +271,17 @@ function TransitVehiclesLayer() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      // 取词上下文在点击那一刻读取，语言切换后无需重建监听器
+      const c = ctxRef.current;
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">${esc(p.operator || "车辆")}</div>
-            ${p.vehicle_type ? `<div class="row"><span class="label">车型</span><span class="val">${esc(p.vehicle_type)}</span></div>` : ""}
-            ${p.headsign ? `<div class="row"><span class="label">目的地</span><span class="val">${esc(p.headsign)}</span></div>` : ""}
-            ${p.bearing != null ? `<div class="row"><span class="label">航向</span><span class="val">${Number(p.bearing).toFixed(0)}°</span></div>` : ""}
-            <div class="row"><span class="label">更新</span><span class="val">${fmtTime(p.ts)}</span></div>
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 OVapi（荷兰开放公交数据 · GTFS-RT）</div>
+            <div class="popup-title">${esc(p.operator || c.t("vehicleFallback"))}</div>
+            ${p.vehicle_type ? row(c.t("vehicleType"), p.vehicle_type) : ""}
+            ${p.headsign ? row(c.t("destination"), p.headsign) : ""}
+            ${p.bearing != null ? row(c.t("bearing"), `${formatDecimal(Number(p.bearing), c.lang, 0)}°`) : ""}
+            ${row(c.t("updated"), fmtTime(p.ts, c.lang))}
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${esc(c.t("transitNote"))}</div>
           </div>`,
         OWNER_TRANSIT, { offset: 10, maxWidth: "280px" });
     };
@@ -269,6 +299,11 @@ function FinlandTrainsLayer() {
   const active = useMapStore((s) => s.activeLayerIds.has("trains-fi"));
   const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const loadingRef = useRef(false);
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(TRANSPORT_LAYERS_TEXT, "transportLayers");
+  const { language } = useI18n();
+  const ctxRef = useRef<PopupCtx>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
 
   const retryRef = useRef<number | null>(null);
   const load = useCallback(async () => {
@@ -334,14 +369,16 @@ function FinlandTrainsLayer() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      // 取词上下文在点击那一刻读取，语言切换后无需重建监听器
+      const c = ctxRef.current;
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">列车 ${esc(p.train_number ?? "—")}</div>
-            <div class="row"><span class="label">运行日</span><span class="val">${esc(p.departure_date)}</span></div>
-            ${p.speed != null ? `<div class="row"><span class="label">速度</span><span class="val">${Number(p.speed).toFixed(0)} km/h</span></div>` : ""}
-            <div class="row"><span class="label">更新</span><span class="val">${esc(p.ts)}</span></div>
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 Digitraffic (Fintraffic) · 来自行车控制系统</div>
+            <div class="popup-title">${esc(c.t("trainTitle", { n: String(p.train_number ?? "—") }))}</div>
+            ${row(c.t("operatingDay"), p.departure_date)}
+            ${p.speed != null ? row(c.t("speed"), c.t("kmhUnit", { v: formatDecimal(Number(p.speed), c.lang, 0) })) : ""}
+            ${row(c.t("updated"), p.ts)}
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${esc(c.t("trainNote"))}</div>
           </div>`,
         OWNER_FITRAIN, { offset: 10, maxWidth: "280px" });
     };
@@ -361,6 +398,11 @@ function RoadTmsLayer() {
   const active = useMapStore((s) => s.activeLayerIds.has("road-tms"));
   const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const loadingRef = useRef(false);
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(TRANSPORT_LAYERS_TEXT, "transportLayers");
+  const { language } = useI18n();
+  const ctxRef = useRef<PopupCtx>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
 
   const retryRef = useRef<number | null>(null);
   const load = useCallback(async () => {
@@ -444,15 +486,18 @@ function RoadTmsLayer() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      // 取词上下文在点击那一刻读取，语言切换后无需重建监听器
+      const c = ctxRef.current;
+      const title = p.name || (p.tmsNumber != null ? `TMS ${p.tmsNumber}` : c.t("tmsFallback"));
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">${esc(p.name || (p.tmsNumber != null ? `TMS ${p.tmsNumber}` : "TMS 测站"))}</div>
-            ${p.tmsNumber != null ? `<div class="row"><span class="label">TMS 站号</span><span class="val">${esc(p.tmsNumber)}</span></div>` : ""}
-            <div class="row"><span class="label">方向1 车速/流量</span><span class="val">${esc(fmtSpeedFlow(p.speed1, p.flow1))}</span></div>
-            <div class="row"><span class="label">方向2 车速/流量</span><span class="val">${esc(fmtSpeedFlow(p.speed2, p.flow2))}</span></div>
-            <div class="row"><span class="label">更新</span><span class="val">${esc(p.dataUpdatedTime)}</span></div>
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 Digitraffic (Fintraffic) · 芬兰路网 TMS 传感器</div>
+            <div class="popup-title">${esc(title)}</div>
+            ${p.tmsNumber != null ? row(c.t("tmsStationNo"), p.tmsNumber) : ""}
+            ${row(c.t("tmsDirection1"), fmtSpeedFlow(p.speed1, p.flow1, c))}
+            ${row(c.t("tmsDirection2"), fmtSpeedFlow(p.speed2, p.flow2, c))}
+            ${row(c.t("updated"), p.dataUpdatedTime)}
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${esc(c.t("roadNote"))}</div>
           </div>`,
         OWNER_ROAD, { offset: 10, maxWidth: "280px" });
     };
@@ -468,7 +513,6 @@ function RoadTmsLayer() {
 // MultiPolygon —— filter 必须同时含两者（历史教训：只写 Polygon 会把
 // MultiPolygon 整层滤空，表现为"开关开了却什么都没有"）。
 
-const DISR_TYPE_ZH: Record<string, string> = { TC: "气旋", FL: "洪水", DR: "干旱" };
 const DISR_COLOR: any = ["match", ["get", "alertlevel"], "RED", "#ff453a", "ORANGE", "#ff9500", "#ffd60a"];
 
 function DisruptionsLayer() {
@@ -476,6 +520,11 @@ function DisruptionsLayer() {
   const active = useMapStore((s) => s.activeLayerIds.has("transport-disruptions"));
   const dataRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const loadingRef = useRef(false);
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(TRANSPORT_LAYERS_TEXT, "transportLayers");
+  const { language } = useI18n();
+  const ctxRef = useRef<PopupCtx>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
 
   const retryRef = useRef<number | null>(null);
   const load = useCallback(async () => {
@@ -539,21 +588,25 @@ function DisruptionsLayer() {
     const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      // 取词上下文在点击那一刻读取，语言切换后无需重建监听器
+      const c = ctxRef.current;
       // 面要素没有单点坐标：弹窗锚在点击处
       const nPorts = p.n_affectedports ?? (Array.isArray(p.affectedports) ? p.affectedports.length : null);
       const desc = htmlToText(p.htmldescription);
+      const typeKey = DISR_TYPE_KEY[String(p.eventtype)];
+      const typeText = typeKey ? c.t(typeKey) : p.eventtype;
       showSharedPopup(map, e.lngLat,
         `
           <div class="ggip-popup-inner">
             <div class="popup-title">${esc(p.eventname || p.eventtype)}</div>
-            <div class="row"><span class="label">类型</span><span class="val">${esc(DISR_TYPE_ZH[p.eventtype] ?? p.eventtype)}</span></div>
-            <div class="row"><span class="label">警报级别</span><span class="val">${esc(p.alertlevel)}</span></div>
-            ${p.severitytext ? `<div class="row"><span class="label">严重度</span><span class="val">${esc(p.severitytext)}</span></div>` : ""}
-            ${p.country ? `<div class="row"><span class="label">国家/地区</span><span class="val">${esc(p.country)}</span></div>` : ""}
-            <div class="row"><span class="label">起止日期</span><span class="val">${esc(fmtMsDate(p.fromdate))} ~ ${esc(fmtMsDate(p.todate))}</span></div>
-            ${nPorts != null ? `<div class="row"><span class="label">受影响港口</span><span class="val">${esc(nPorts)} 个</span></div>` : ""}
+            ${row(c.t("typeLabel"), typeText)}
+            ${row(c.t("alertLevel"), p.alertlevel)}
+            ${p.severitytext ? row(c.t("severity"), p.severitytext) : ""}
+            ${p.country ? row(c.t("countryRegion"), p.country) : ""}
+            ${row(c.t("dateRange"), `${fmtMsDate(p.fromdate, c.lang)} ~ ${fmtMsDate(p.todate, c.lang)}`)}
+            ${nPorts != null ? row(c.t("affectedPorts"), c.t("portCountUnit", { v: formatNumber(Number(nPorts), c.lang) })) : ""}
             ${desc ? `<div style="margin-top:4px;font-size:10px;line-height:1.5;opacity:.8">${esc(desc)}</div>` : ""}
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 PortWatch (IMF) · 港口运营中断事件区</div>
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${esc(c.t("disrNote"))}</div>
           </div>`,
         OWNER_DISR, { offset: 10, maxWidth: "280px" });
     };
@@ -574,9 +627,9 @@ function DisruptionsLayer() {
 // 才按需拉取它的实时站点（车辆/空位），单独一层展示——不会一次性拉取全部
 // 800+ 家运营商的站点明细，那既没必要也会把上游打崩。
 
-function bikeStationRatio(ratio: unknown): string {
+function bikeStationRatio(ratio: unknown, lang: Language): string {
   if (ratio == null) return "—";
-  return `${Math.round(Number(ratio) * 100)}%`;
+  return `${formatDecimal(Number(ratio) * 100, lang, 0)}%`;
 }
 
 function BikeshareLayer() {
@@ -587,6 +640,11 @@ function BikeshareLayer() {
   const retryRef = useRef<number | null>(null);
   const stationsAbortRef = useRef<AbortController | null>(null);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
+  // 弹窗文案在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击时读 ref 里的最新值。
+  const tx = useCatalog(TRANSPORT_LAYERS_TEXT, "transportLayers");
+  const { language } = useI18n();
+  const ctxRef = useRef<PopupCtx>({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
 
   const load = useCallback(async () => {
     if (loadingRef.current) return;
@@ -693,18 +751,22 @@ function BikeshareLayer() {
     const onClickNetwork = async (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      // 取词上下文在点击那一刻读取，语言切换后无需重建监听器
+      const c = ctxRef.current;
       const coord = (f.geometry as GeoJSON.Point).coordinates as [number, number];
       const id = String(p.id), name = String(p.name ?? id);
+      const head = `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>` +
+        `${row(c.t("city"), p.city)}${row(c.t("company"), p.company)}`;
       setSelected({ id, name });
       showSharedPopup(map, coord,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>${row("城市", p.city)}${row("运营方", p.company)}<div style="margin-top:6px;font-size:10px;color:var(--text-2)">正在加载实时站点…</div></div>`,
+        `${head}<div style="margin-top:6px;font-size:10px;color:var(--text-2)">${esc(c.t("bikeshareLoading"))}</div></div>`,
         OWNER_BIKE, { offset: 10, maxWidth: "260px" });
       const fc = await fetchStations(id);
       const src = map.getSource(BIKE_STA_SRC) as maplibregl.GeoJSONSource | undefined;
       if (!fc) {
         src?.setData(EMPTY_FC);
         showSharedPopup(map, coord,
-          `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>${row("城市", p.city)}${row("运营方", p.company)}<div style="margin-top:6px;font-size:10px;color:var(--red)">该运营商站点数据暂不可达，请稍后重试</div></div>`,
+          `${head}<div style="margin-top:6px;font-size:10px;color:var(--red)">${esc(c.t("bikeshareUnavailable"))}</div></div>`,
           OWNER_BIKE, { offset: 10, maxWidth: "260px" });
         return;
       }
@@ -712,20 +774,23 @@ function BikeshareLayer() {
       const total = fc.features.length;
       const bikes = fc.features.reduce((s, ft) => s + (Number((ft.properties as any)?.free_bikes) || 0), 0);
       showSharedPopup(map, coord,
-        `<div class="ggip-popup-inner"><div class="popup-title">${esc(name)}</div>${row("城市", p.city)}${row("运营方", p.company)}${row("站点数", String(total))}${row("当前可用车辆", `约 ${bikes} 辆`)}<div style="margin-top:5px;font-size:9px;opacity:.55">来源 CityBikes (citybik.es) · 放大查看逐站点可用车辆/空位</div></div>`,
+        `${head}${row(c.t("stationCount"), formatNumber(total, c.lang))}` +
+        `${row(c.t("freeBikesNow"), c.t("bikesApproxUnit", { v: formatNumber(bikes, c.lang) }))}` +
+        `<div style="margin-top:5px;font-size:9px;opacity:.55">${esc(c.t("bikeshareNote"))}</div></div>`,
         OWNER_BIKE, { offset: 10, maxWidth: "260px" });
     };
     const onClickStation = (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0]; if (!f) return;
       const p = f.properties as any;
+      const c = ctxRef.current;
       showSharedPopup(map, (f.geometry as GeoJSON.Point).coordinates as [number, number],
         `
           <div class="ggip-popup-inner">
-            <div class="popup-title">${esc(p.name || "站点")}</div>
-            <div class="row"><span class="label">可用车辆</span><span class="val">${p.free_bikes ?? "—"}</span></div>
-            <div class="row"><span class="label">空位</span><span class="val">${p.empty_slots ?? "—"}</span></div>
-            <div class="row"><span class="label">可用占比</span><span class="val">${bikeStationRatio(p.ratio)}</span></div>
-            <div style="margin-top:5px;font-size:9px;opacity:.55">来源 CityBikes (citybik.es)</div>
+            <div class="popup-title">${esc(p.name || c.t("stationFallback"))}</div>
+            ${row(c.t("availableBikes"), p.free_bikes ?? "—")}
+            ${row(c.t("emptySlots"), p.empty_slots ?? "—")}
+            ${row(c.t("availabilityRatio"), bikeStationRatio(p.ratio, c.lang))}
+            <div style="margin-top:5px;font-size:9px;opacity:.55">${esc(c.t("stationNote"))}</div>
           </div>`,
         OWNER_BIKE, { offset: 10, maxWidth: "240px" });
     };

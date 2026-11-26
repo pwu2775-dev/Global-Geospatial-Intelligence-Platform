@@ -1,5 +1,6 @@
 /**
- * 地图图层/分析浮窗三语目录的守门测试（电网、扩展基础设施、交通实时、雨滴流向）。
+ * 地图图层/分析浮窗三语目录的守门测试（电网、扩展基础设施、交通实时、雨滴流向、
+ * 地图交互中枢的测量读数据）。
  *
  * 覆盖四件事：
  *  1. 每条的 en / ja 都真的填了（不走运行时回退到中文）；
@@ -18,6 +19,7 @@ import {
   INFRA_CAT_KEY, INFRA_EXTRA_TEXT, INFRA_LOC_KEY, INFRA_SUB_KEY, INFRA_TYPE_KEY, INFRA_USE_KEY,
 } from "./catalogs/infraExtraLayersUi";
 import { DISR_TYPE_KEY, TRANSPORT_LAYERS_TEXT } from "./catalogs/transportLayersUi";
+import { MAP_INTERACTIONS_TEXT } from "./catalogs/mapInteractionsUi";
 import {
   BAND_LABEL_KEY, RAIN_PATH_TEXT, SLOPE_LABEL_KEY, WATER_KIND_KEY,
 } from "./catalogs/rainPathAnalysisUi";
@@ -26,6 +28,7 @@ const TABLES: { name: string; table: Record<string, Trio> }[] = [
   { name: "POWER_GRID_TEXT", table: POWER_GRID_TEXT },
   { name: "INFRA_EXTRA_TEXT", table: INFRA_EXTRA_TEXT },
   { name: "TRANSPORT_LAYERS_TEXT", table: TRANSPORT_LAYERS_TEXT },
+  { name: "MAP_INTERACTIONS_TEXT", table: MAP_INTERACTIONS_TEXT },
   { name: "RAIN_PATH_TEXT", table: RAIN_PATH_TEXT },
 ];
 

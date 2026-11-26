@@ -27,32 +27,39 @@ export const DEFAULTS = {
 
 export const ZOOM_MIN = 80, ZOOM_MAX = 130, ZOOM_STEP = 5;
 
-export const ACCENT_PRESETS: { key: "green" | "blue" | "amber" | "magenta" | "teal" | "purple"; name: string; c: string }[] = [
-  { key: "green", name: "磷光绿", c: "#44ff88" },
-  { key: "blue", name: "青蓝", c: "#3b82f6" },
-  { key: "amber", name: "琥珀", c: "#ffb020" },
-  { key: "magenta", name: "品红", c: "#ff4d8d" },
-  { key: "teal", name: "青绿", c: "#22d3d3" },
-  { key: "purple", name: "紫", c: "#a97bff" },
+/**
+ * 强调色预设：只放 id 与色值，展示名在 i18n 的 appearance.options.accent.<id>
+ * （默认界面语言之外不在这里存文案）。
+ */
+export const ACCENT_PRESETS: { key: "green" | "blue" | "amber" | "magenta" | "teal" | "purple"; c: string }[] = [
+  { key: "green", c: "#44ff88" },
+  { key: "blue", c: "#3b82f6" },
+  { key: "amber", c: "#ffb020" },
+  { key: "magenta", c: "#ff4d8d" },
+  { key: "teal", c: "#22d3d3" },
+  { key: "purple", c: "#a97bff" },
 ];
 
-export const FONT_LABELS: { id: FontChoice; name: string; hint: string }[] = [
-  { id: "default", name: "默认", hint: "Noto Sans SC，圆润无锯齿" },
-  { id: "sans", name: "系统", hint: "西文用系统界面字体，中文仍用 Noto Sans SC" },
-  { id: "mono", name: "等宽", hint: "西文与数字等宽，终端质感" },
-  { id: "serif", name: "衬线", hint: "Noto Serif SC 宋体风格" },
+/** 字体选项 id（名称与说明见 appearance.options.font.<id>.*）。 */
+export const FONT_LABELS: { id: FontChoice }[] = [
+  { id: "default" },
+  { id: "sans" },
+  { id: "mono" },
+  { id: "serif" },
 ];
 
-export const MOTION_LABELS: { id: MotionMode; name: string; hint: string }[] = [
-  { id: "system", name: "跟随系统", hint: "系统开了「减少动态效果」时自动减少" },
-  { id: "full", name: "完整", hint: "保留全部过渡与动画" },
-  { id: "reduced", name: "减少", hint: "关闭过渡与动画，只保留必要的状态变化" },
+/** 动效选项 id（名称与说明见 appearance.options.motion.<id>.*）。 */
+export const MOTION_LABELS: { id: MotionMode }[] = [
+  { id: "system" },
+  { id: "full" },
+  { id: "reduced" },
 ];
 
-export const UI_STYLE_LABELS: { id: UiStyle; name: string; hint: string }[] = [
-  { id: "classic", name: "经典", hint: "现有外观：纯黑面板、等宽小字、直角贴边" },
-  { id: "tactical", name: "战术终端", hint: "收敛版：冷调中性色、中文最小 11px、统一开关与分隔，布局不变" },
-  { id: "hud", name: "HUD 浮层", hint: "地图铺满，顶栏、侧栏、详情和状态栏悬浮为半透明圆角面板" },
+/** 界面风格选项 id（名称与说明见 appearance.options.uiStyle.<id>.*）。 */
+export const UI_STYLE_LABELS: { id: UiStyle }[] = [
+  { id: "classic" },
+  { id: "tactical" },
+  { id: "hud" },
 ];
 
 // 亮色主题：覆盖近黑面板配色为浅色（地图底图仍由用户在「底图」中自选）

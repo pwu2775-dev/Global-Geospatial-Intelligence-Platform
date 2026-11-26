@@ -4,6 +4,10 @@ import { useDisplayedAircraft, useDisplayedShips } from "../../hooks/useDisplaye
  *  - 点击路由：测量模式 → 加测点；否则点中飞机/船 → 选中（右侧详情面板），点空白 → 该点天气。
  *  - 选中实体时绘制历史航迹线。
  *  - Google Earth 风格测量工具：距离 / 面积。
+ *
+ * 多语言：测量读数据条、模式标签、手势提示、密度档位、出行方式与按钮文案全部走
+ * MAP_INTERACTIONS_TEXT 三语目录；取词发生在渲染期（useCatalog / useI18n），点击处理器
+ * 读 ref 里的最新值，模块顶层零翻译调用。距离 / 面积 / 时长 / 人数一律走 Intl。
  */
 
 import { thermalClickClaimed } from "../../utils/urbanThermal/clickGuard";
@@ -63,6 +67,9 @@ import { fetchAircraftTrack } from "../../api/aircraft";
 import { fetchShipTrack } from "../../api/ships";
 import { styleReady } from "../../utils/styleReady";
 import { createHoverQuery, groupHoverLayers } from "../../utils/hoverQuery";
+import { useCatalog } from "../../i18n/catalog";
+import { formatDecimal, formatNumber, useI18n, type Language } from "../../i18n";
+import { MAP_INTERACTIONS_TEXT } from "../../i18n/catalogs/mapInteractionsUi";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -164,18 +171,25 @@ function ringArea(pts: number[][]): number {
   }
   return Math.abs((total * R * R) / 2);
 }
-function fmtDist(m: number): string {
-  return m < 1000 ? `${m.toFixed(0)} m` : `${(m / 1000).toFixed(2)} km`;
+function fmtDist(m: number, lang: Language): string {
+  return m < 1000 ? `${formatDecimal(m, lang, 0)} m` : `${formatDecimal(m / 1000, lang, 2)} km`;
 }
-function fmtArea(m2: number): string {
-  return m2 < 1e6 ? `${m2.toFixed(0)} m²` : `${(m2 / 1e6).toFixed(2)} km²`;
+function fmtArea(m2: number, lang: Language): string {
+  return m2 < 1e6 ? `${formatDecimal(m2, lang, 0)} m²` : `${formatDecimal(m2 / 1e6, lang, 2)} km²`;
 }
-function fmtDuration(s: number): string {
+
+/** 与 useCatalog 返回值同签名；只在渲染期 / 事件里调用，模块顶层不调用。 */
+type MeasureText = (id: string, values?: Record<string, string | number>) => string;
+
+function fmtDuration(s: number, lang: Language, t: MeasureText): string {
   const m = Math.round(s / 60);
-  return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
+  if (m < 60) return t("durationMinutes", { m: formatNumber(m, lang) });
+  return t("durationHoursMinutes", { h: formatNumber(Math.floor(m / 60), lang), m: formatNumber(m % 60, lang) });
 }
-function fmtPeople(n: number): string {
-  return n >= 10000 ? `${(n / 10000).toFixed(1)} 万人` : `${Math.round(n).toLocaleString()} 人`;
+// 人数：中文 / 日文按「万」分级，英文用千分位整读（都由 Intl 产出，不手写数字）
+function fmtPeople(n: number, lang: Language, t: MeasureText): string {
+  if (lang !== "en" && n >= 10000) return t("peopleTenThousand", { v: formatDecimal(n / 10000, lang, 1) });
+  return t("peopleCount", { v: formatNumber(Math.round(n), lang) });
 }
 function centroid(pts: number[][]): number[] {
   let x = 0, y = 0;
@@ -188,6 +202,11 @@ export default function MapInteractions() {
   const setSelected = useDataStore((s) => s.setSelected);
   const selected = useDataStore((s) => s.selected);
   const measureMode = useMapStore((s) => s.measureMode);
+  // 读数与提示在渲染期取词：语言变化时 useCatalog 重新给出 tx，点击处理器读 ref 里的最新值。
+  const tx = useCatalog(MAP_INTERACTIONS_TEXT, "mapInteractions");
+  const { language } = useI18n();
+  const ctxRef = useRef({ t: tx, lang: language });
+  ctxRef.current = { t: tx, lang: language };
 
   const queryMode = useMapStore((s) => s.queryMode);
   const [vertices, setVertices] = useState<number[][]>([]);
@@ -306,7 +325,7 @@ export default function MapInteractions() {
         // 点击地图电台点 → 直接收听
         const p = f.properties as any;
         useBroadcastStore.getState().play({
-          kind: "radio", name: String(p.name || "电台"), url: String(p.url),
+          kind: "radio", name: String(p.name || ctxRef.current.t("radioFallback")), url: String(p.url),
           needsResolve: !!Number(p.needs_resolve), favicon: p.favicon || null, homepage: p.homepage || null,
           meta: [p.country, p.codec, p.bitrate ? `${p.bitrate}kbps` : null].filter(Boolean).join(" · ") || null,
         });
@@ -519,15 +538,17 @@ export default function MapInteractions() {
         if (pts.length >= 2) {
           feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: {} });
           if (measureMode === "distance") {
-            for (let i = 1; i < pts.length; i++) label([(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2], fmtDist(haversine(pts[i - 1], pts[i])));
-            label(pts[pts.length - 1], "Σ " + fmtDist(pathLength(pts)));
+            for (let i = 1; i < pts.length; i++) label([(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2], fmtDist(haversine(pts[i - 1], pts[i]), language));
+            label(pts[pts.length - 1], "Σ " + fmtDist(pathLength(pts), language));
           }
         }
       } else if (measureMode === "area" || measureMode === "crowd") {
         if (pts.length >= 3) {
           feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...pts, pts[0]]] }, properties: {} });
           const ar = ringArea(pts);
-          label(centroid(pts), measureMode === "crowd" ? `${fmtArea(ar)} · 约 ${fmtPeople(ar * density)}` : fmtArea(ar));
+          label(centroid(pts), measureMode === "crowd"
+            ? tx("crowdLabelShort", { area: fmtArea(ar, language), people: fmtPeople(ar * density, language, tx) })
+            : fmtArea(ar, language));
         } else if (pts.length === 2) {
           feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: {} });
         }
@@ -539,7 +560,7 @@ export default function MapInteractions() {
     ensure();
     map.on("styledata", ensure);
     return () => { map.off("styledata", ensure); };
-  }, [map, vertices, measureMode, route, cursor, finished, density]);
+  }, [map, vertices, measureMode, route, cursor, finished, density, language, tx]);
 
   // ── 选中实体 → 航迹（历史累积 + 预测）+ 发光 + 图表数据 ───────────────────────
   const aircraft = useDisplayedAircraft();
@@ -666,24 +687,51 @@ export default function MapInteractions() {
 
   // ── 测量读数浮窗 ─────────────────────────────────────────────────────────────
   if (measureMode === "off") return null;
-  const LABEL = { distance: "测距", area: "测面", crowd: "人群估算", route: "路线规划", profile: "地形剖面" }[measureMode];
+  const LABEL = {
+    distance: tx("measureDistance"), area: tx("measureArea"), crowd: tx("measureCrowd"),
+    route: tx("measureRoute"), profile: tx("measureProfile"),
+  }[measureMode];
   // 预览顶点（含光标橡皮筋）——读数随光标实时变化
   const pv = (!finished && cursor && vertices.length >= 1) ? [...vertices, cursor] : vertices;
   let readout = "";
   if (measureMode === "distance")
-    readout = pv.length >= 2 ? `总距离 ${fmtDist(pathLength(pv))}` : "单击添加测距点";
+    readout = pv.length >= 2
+      ? tx("readoutTotalDistance", { v: fmtDist(pathLength(pv), language) })
+      : tx("hintDistance");
   else if (measureMode === "area")
-    readout = pv.length >= 3 ? `面积 ${fmtArea(ringArea(pv))}  ·  周长 ${fmtDist(pathLength([...pv, pv[0]]))}`
-                                   : "单击添加测面顶点（≥3）";
+    readout = pv.length >= 3
+      ? tx("readoutAreaPerimeter", {
+          area: fmtArea(ringArea(pv), language),
+          perimeter: fmtDist(pathLength([...pv, pv[0]]), language),
+        })
+      : tx("hintArea");
   else if (measureMode === "crowd")
-    readout = pv.length >= 3 ? `面积 ${fmtArea(ringArea(pv))}  ·  估算 ${fmtPeople(ringArea(pv) * density)}${popNearby && popNearby.total != null ? `  ·  本地参考 ≈ ${fmtPeople(popNearby.total)}（OSM 聚落${popNearby.any_estimated ? "，含估算" : ""}）` : popNearbyError ? "  ·  本地参考不可用" : ""}`
-                           : "圈出区域（≥3 顶点）估算人群";
+    readout = pv.length >= 3
+      ? tx("readoutCrowdEstimate", {
+          area: fmtArea(ringArea(pv), language),
+          people: fmtPeople(ringArea(pv) * density, language, tx),
+        }) + (popNearby && popNearby.total != null
+          ? tx("readoutLocalReference", {
+              people: fmtPeople(popNearby.total, language, tx),
+              note: popNearby.any_estimated ? tx("localReferenceEstimated") : "",
+            })
+          : popNearbyError ? tx("localReferenceUnavailable") : "")
+      : tx("hintCrowd");
   else if (measureMode === "route")
-    readout = route ? `距离 ${fmtDist(route.distance)}  ·  用时 ${fmtDuration(route.duration)}`
-                    : (vertices.length < 2 ? "点击设置起点 / 终点（可多点）" : "规划中…");
+    readout = route
+      ? tx("readoutRoute", {
+          distance: fmtDist(route.distance, language),
+          duration: fmtDuration(route.duration, language, tx),
+        })
+      : (vertices.length < 2 ? tx("hintRoute") : tx("hintRoutePlanning"));
   else
-    readout = elevProfile ? `距离 ${fmtDist(elevProfile.distance)}  ·  最高 ${elevProfile.max}m  ·  最低 ${elevProfile.min}m`
-                          : (vertices.length < 2 ? "点击绘制剖面路径（≥2 点）" : "采样高程中…");
+    readout = elevProfile
+      ? tx("readoutProfile", {
+          distance: fmtDist(elevProfile.distance, language),
+          max: formatDecimal(elevProfile.max, language, 0),
+          min: formatDecimal(elevProfile.min, language, 0),
+        })
+      : (vertices.length < 2 ? tx("hintProfile") : tx("hintProfileSampling"));
 
   const chip = (active: boolean): React.CSSProperties => ({
     border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
@@ -705,32 +753,37 @@ export default function MapInteractions() {
       <span style={{ color: "var(--live)", fontWeight: 700 }}>{LABEL}</span>
       <span>{readout}</span>
       <span style={{ fontSize: 9, color: "var(--text-3)", borderLeft: "1px solid var(--border-2)", paddingLeft: 10 }}>
-        双击完成 · 右键撤销 · Esc 取消
+        {tx("gestureHint")}
       </span>
 
       {measureMode === "crowd" && (
         <span style={{ display: "flex", gap: 4 }}>
-          {([["稀疏", 0.25], ["适中", 1], ["密集", 3]] as [string, number][]).map(([n, d]) => (
-            <button key={d} onClick={() => setDensity(d)} style={chip(density === d)} title={`${n} · ${d} 人/m²（均匀密度假设的粗略估算，非实测）`}>{n}</button>
+          {([["densitySparse", 0.25], ["densityMedium", 1], ["densityDense", 3]] as [string, number][]).map(([key, d]) => (
+            <button
+              key={d}
+              onClick={() => setDensity(d)}
+              style={chip(density === d)}
+              title={tx("densityTitle", { n: tx(key), v: formatNumber(d, language) })}
+            >{tx(key)}</button>
           ))}
         </span>
       )}
       {measureMode === "route" && (
         <span style={{ display: "flex", gap: 4 }}>
-          {([["驾车", "driving"], ["步行", "walking"], ["骑行", "cycling"]] as [string, typeof profile][]).map(([n, p]) => (
-            <button key={p} onClick={() => setProfile(p)} style={chip(profile === p)}>{n}</button>
+          {([["profileDriving", "driving"], ["profileWalking", "walking"], ["profileCycling", "cycling"]] as [string, typeof profile][]).map(([key, p]) => (
+            <button key={p} onClick={() => setProfile(p)} style={chip(profile === p)}>{tx(key)}</button>
           ))}
         </span>
       )}
 
       {(() => {
         const draft = measureToPlot(measureMode, vertices, route, {
-          distance: `Σ ${fmtDist(pathLength(vertices))}`,
-          area: fmtArea(ringArea(vertices)),
+          distance: `Σ ${fmtDist(pathLength(vertices), language)}`,
+          area: fmtArea(ringArea(vertices), language),
         });
         return draft ? (
           <button
-            title="把当前测量结果保存为战术标绘要素（可编辑、导出）"
+            title={tx("saveAsPlotTitle")}
             onClick={() => {
               const st = usePlotStore.getState();
               if (draft.kind === "line") st.addLine(draft.coords, { label: draft.label, color: draft.color });
@@ -743,7 +796,7 @@ export default function MapInteractions() {
               border: "1px solid var(--live)", background: "var(--accent-dim)", color: "var(--live)",
               fontSize: 11, padding: "2px 8px", cursor: "pointer", fontFamily: "var(--font-mono)",
             }}
-          >存为标绘</button>
+          >{tx("saveAsPlot")}</button>
         ) : null;
       })()}
 
@@ -755,7 +808,7 @@ export default function MapInteractions() {
             color: "var(--text-dim)", fontSize: 11, padding: "2px 8px", cursor: "pointer",
             fontFamily: "var(--font-mono)",
           }}
-        >清除</button>
+        >{tx("clear")}</button>
       )}
     </div>
 

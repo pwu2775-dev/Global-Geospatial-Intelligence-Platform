@@ -5,8 +5,20 @@
  * 依赖或编造不存在的依赖。这里只收录本项目开发过程中已核实过的强依赖关系
  * （参见各图层文件自己的注释：TerrainLayer.tsx/AirportsLayer.tsx/MapView.tsx
  * 对 MapTiler 的依赖、simulation.py/osint.py 对 Overpass 的依赖）。
+ *
+ * 名称、受影响功能与降级说明属于用户可见文案，统一放在
+ * i18n/catalogs/statusChrome 的 STATUS_UI（键 `dep.<id>.label`、`dep.<id>.f<N>`、
+ * `dep.<id>.e<N>`、`noteNoKey` 等，三语齐全）；本文件只登记结构，渲染期按语言取名，
+ * 默认 zh-CN 与既有显示一致。
+ *
+ * 注意：statusServiceId 用于与 /status/services 的探针对齐，属于接口契约，
+ * 不随界面语言变化。
  */
 
+import { textOf } from "../i18n/catalog";
+import { STATUS_UI } from "../i18n/catalogs/statusChrome";
+import { serviceName } from "../i18n/catalogs/serviceNames";
+import type { Language } from "../i18n/types";
 import type { Svc } from "./statusCategories";
 
 export interface DependencyEffect {
@@ -18,47 +30,50 @@ export interface DependencyEntry {
   id: string;
   label: string;
   kind: "frontend-key" | "backend-service";
-  /** backend-service：对应 /status/services 里探针的 name 字段，用于取实时状态。 */
+  /** backend-service：对应 /status/services 里探针的信源 id（见 catalogs/serviceNames）。 */
+  statusServiceId?: string;
+  /** backend-service：探针的中文基准名（与 /status/services 的 name 字段对齐）。 */
   statusServiceName?: string;
   effects: DependencyEffect[];
 }
 
-export const DEPENDENCIES: DependencyEntry[] = [
-  {
-    id: "maptiler",
-    label: "MapTiler 密钥",
-    kind: "frontend-key",
-    effects: [
-      { feature: "暗色/亮色/巡游矢量底图", effect: "降级为免费 CARTO 瓦片(路网/地名更新滞后)" },
-      { feature: "卫星影像 HD / 地形晕渲 HD 底图", effect: "自动切换为 Esri 免费栅格底图" },
-      { feature: "三维地形", effect: "降级为 AWS Terrarium(免费，精度略低)" },
-      { feature: "等高线", effect: "不可用，无免费替代数据源" },
-      { feature: "机场跑道/滑行道细节", effect: "不可用（装饰性图层，不影响机场点位主图层）" },
-    ],
-  },
-  {
-    id: "overpass",
-    label: "Overpass API (OSM)",
-    kind: "backend-service",
-    statusServiceName: "Overpass API (OSM)",
-    effects: [
-      { feature: "空间查询工具（矩形/圆形/多边形统计）", effect: "查询范围内要素统计返回空结果" },
-      { feature: "立体路网", effect: "无法取得桥梁/隧道高度数据，图层不显示" },
-      { feature: "建筑物（三维）", effect: "图层不显示" },
-      { feature: "灾害推演（核打击/地震/洪水/海啸/野火/风暴）", effect: "人口/设施暴露分析降级，效应环本身计算不受影响" },
-    ],
-  },
-  {
-    id: "open-meteo",
-    label: "Open-Meteo 气象",
-    kind: "backend-service",
-    statusServiceName: "Open-Meteo 气象",
-    effects: [
-      { feature: "风场/温度/降水/云量/气压图层", effect: "图层不显示或返回空数据" },
-      { feature: "灾害推演气象增强", effect: "降级为纯地形/物理计算，不含实时气象修正" },
-    ],
-  },
+/** 只登记结构的定义表：文案全部来自 STATUS_UI。 */
+interface DependencyShape {
+  id: string;
+  kind: DependencyEntry["kind"];
+  statusServiceId?: string;
+  effectCount: number;
+}
+
+const DEPENDENCY_SHAPES: DependencyShape[] = [
+  { id: "maptiler", kind: "frontend-key", effectCount: 5 },
+  { id: "overpass", kind: "backend-service", statusServiceId: "overpass", effectCount: 4 },
+  { id: "open-meteo", kind: "backend-service", statusServiceId: "open-meteo-weather", effectCount: 2 },
 ];
+
+const uiText = STATUS_UI as Record<string, { "zh-CN": string; en: string; ja: string } | undefined>;
+
+function depText(key: string, language: Language): string {
+  return textOf(language, uiText[key], "statusDependency", key);
+}
+
+/** 按语言展开登记表（默认 zh-CN）。 */
+export function localizedDependencies(language: Language = "zh-CN"): DependencyEntry[] {
+  return DEPENDENCY_SHAPES.map((shape) => ({
+    id: shape.id,
+    kind: shape.kind,
+    statusServiceId: shape.statusServiceId,
+    statusServiceName: shape.statusServiceId ? serviceName(shape.statusServiceId, "zh-CN") : undefined,
+    label: depText(`dep.${shape.id}.label`, language),
+    effects: Array.from({ length: shape.effectCount }, (_, i) => ({
+      feature: depText(`dep.${shape.id}.f${i}`, language),
+      effect: depText(`dep.${shape.id}.e${i}`, language),
+    })),
+  }));
+}
+
+/** 依赖登记表（zh-CN 基准）。 */
+export const DEPENDENCIES: DependencyEntry[] = localizedDependencies("zh-CN");
 
 export interface DependencyStatus {
   status: Svc["status"] | "unknown";
@@ -76,13 +91,14 @@ export function resolveDependencyStatus(
   services: Svc[],
   mapTilerConfigured: boolean,
   mapTilerActive: boolean,
+  language: Language = "zh-CN",
 ): DependencyStatus {
   if (dep.kind === "frontend-key") {
-    if (!mapTilerConfigured) return { status: "down", note: "未配置密钥" };
-    if (!mapTilerActive) return { status: "down", note: "已配置，但当前密钥已全部失效" };
-    return { status: "up", note: "当前可用" };
+    if (!mapTilerConfigured) return { status: "down", note: depText("noteNoKey", language) };
+    if (!mapTilerActive) return { status: "down", note: depText("noteKeysDead", language) };
+    return { status: "up", note: depText("noteOk", language) };
   }
-  const match = services.find((s) => s.name === dep.statusServiceName);
-  if (!match) return { status: "unknown", note: "尚未探测" };
+  const match = services.find((s) => (dep.statusServiceId && s.id === dep.statusServiceId) || s.name === dep.statusServiceName);
+  if (!match) return { status: "unknown", note: depText("noteNotProbed", language) };
   return { status: match.status, note: match.latency_ms != null ? `${match.latency_ms}ms` : match.error ?? "" };
 }

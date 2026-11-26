@@ -6,38 +6,38 @@
 import ms from "milsymbol";
 
 export type Affiliation = "friend" | "hostile" | "neutral" | "unknown";
-export const AFFILIATIONS: { id: Affiliation; label: string; digit: string; color: string }[] = [
-  { id: "friend",  label: "我方", digit: "3", color: "#5ec8ff" },
-  { id: "hostile", label: "敌方", digit: "6", color: "#ff5a5a" },
-  { id: "neutral", label: "中立", digit: "4", color: "#7ddc7d" },
-  { id: "unknown", label: "未知", digit: "1", color: "#ffd24d" },
+export const AFFILIATIONS: { id: Affiliation; digit: string; color: string }[] = [
+  { id: "friend", digit: "3", color: "#5ec8ff" },
+  { id: "hostile", digit: "6", color: "#ff5a5a" },
+  { id: "neutral", digit: "4", color: "#7ddc7d" },
+  { id: "unknown", digit: "1", color: "#ffd24d" },
 ];
 
-export interface UnitType { id: string; label: string; set: string; entity: string }
+export interface UnitType { id: string; set: string; entity: string }
 export const UNIT_TYPES: UnitType[] = [
-  { id: "infantry",  label: "步兵",   set: "10", entity: "121100" },
-  { id: "mechinf",   label: "机械化", set: "10", entity: "121000" },
-  { id: "armor",     label: "装甲",   set: "10", entity: "120500" },
-  { id: "artillery", label: "炮兵",   set: "10", entity: "130300" },
-  { id: "aad",       label: "防空",   set: "10", entity: "130100" },
-  { id: "recon",     label: "侦察",   set: "10", entity: "121300" },
-  { id: "aviation",  label: "陆航",   set: "10", entity: "120600" },
-  { id: "engineer",  label: "工兵",   set: "10", entity: "140700" },
-  { id: "signal",    label: "通信",   set: "10", entity: "110300" },
-  { id: "supply",    label: "补给",   set: "10", entity: "165000" },
-  { id: "medical",   label: "医疗",   set: "10", entity: "163400" },
-  { id: "hq",        label: "指挥所", set: "10", entity: "110000" },
-  { id: "fixedwing", label: "固定翼", set: "01", entity: "110100" },
-  { id: "heli",      label: "直升机", set: "01", entity: "110200" },
-  { id: "uav",       label: "无人机", set: "01", entity: "110300" },
-  { id: "warship",   label: "水面舰艇", set: "30", entity: "120000" },
-  { id: "sub",       label: "潜艇",   set: "35", entity: "110100" },
+  { id: "infantry",  set: "10", entity: "121100" },
+  { id: "mechinf",   set: "10", entity: "121000" },
+  { id: "armor",     set: "10", entity: "120500" },
+  { id: "artillery", set: "10", entity: "130300" },
+  { id: "aad",       set: "10", entity: "130100" },
+  { id: "recon",     set: "10", entity: "121300" },
+  { id: "aviation",  set: "10", entity: "120600" },
+  { id: "engineer",  set: "10", entity: "140700" },
+  { id: "signal",    set: "10", entity: "110300" },
+  { id: "supply",    set: "10", entity: "165000" },
+  { id: "medical",   set: "10", entity: "163400" },
+  { id: "hq",        set: "10", entity: "110000" },
+  { id: "fixedwing", set: "01", entity: "110100" },
+  { id: "heli",      set: "01", entity: "110200" },
+  { id: "uav",       set: "01", entity: "110300" },
+  { id: "warship",   set: "30", entity: "120000" },
+  { id: "sub",       set: "35", entity: "110100" },
 ];
 
 /** 规模（仅陆上单位有意义）：00 未指定 / 15 连 / 16 营 / 17 团 / 18 旅 / 19 师 */
-export const ECHELONS: { id: string; label: string }[] = [
-  { id: "00", label: "不标" }, { id: "15", label: "连" }, { id: "16", label: "营" },
-  { id: "17", label: "团" }, { id: "18", label: "旅" }, { id: "19", label: "师" },
+export const ECHELONS: { id: string }[] = [
+  { id: "00" }, { id: "15" }, { id: "16" },
+  { id: "17" }, { id: "18" }, { id: "19" },
 ];
 
 export function buildSidc(aff: Affiliation, unit: UnitType, echelon = "00"): string {
