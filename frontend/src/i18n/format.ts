@@ -23,6 +23,19 @@ export function formatNumber(v: number, lang: Language = currentLanguage()): str
   return v.toLocaleString(LOCALE_TAG[lang]);
 }
 
+const decimalFormats = new Map<string, Intl.NumberFormat>();
+
+/** 固定小数位用于界面读数，默认不对坐标等精确读数分组。 */
+export function formatDecimal(v: number, lang: Language, digits: number, useGrouping = false): string {
+  const key = `${lang}:${digits}:${useGrouping}`;
+  let formatter = decimalFormats.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(localeTag(lang), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping });
+    decimalFormats.set(key, formatter);
+  }
+  return formatter.format(v);
+}
+
 /** 日期时间，本地时区；风格可调。 */
 export function formatDateTime(
   v: Date | number | string,

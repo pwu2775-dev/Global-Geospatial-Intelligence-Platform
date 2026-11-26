@@ -12,6 +12,7 @@ import {
 } from "../../utils/aviationWeather";
 import { useCatalog } from "../../i18n/catalog";
 import { LEGEND } from "../../i18n/catalogs/legend";
+import { formatDecimal, formatNumber, useLanguage } from "../../i18n";
 
 // 配置了该密钥时，温度/降水/云量/气压改用 OpenWeatherMap 官方栅格瓦片
 // （temp_new/precipitation_new/...），不再走后端 /weather/grid 的按视口
@@ -75,6 +76,7 @@ const Plane = ({ c }: { c: string }) =>
   <svg width="10" height="10" viewBox="-8 -8 16 16"><path d="M0,-7 L1.5,-2.5 L7,2 L7,3.5 L1.5,2.5 L2.5,6.5 L0,6 L-2.5,6.5 L-1.5,2.5 L-7,3.5 L-7,2 L-1.5,-2.5 Z" fill={c} /></svg>;
 
 export default function LegendBar() {
+  const language = useLanguage();
   const ids = useMapStore((s) => s.activeLayerIds);
   const weatherRanges = useMapStore((s) => s.weatherRanges);
   const [collapsed, setCollapsed] = useState(false);
@@ -90,7 +92,7 @@ export default function LegendBar() {
     const row = weatherRanges?.[key];
     if (!row) return ["—", t("loading")];
     const [lo, hi] = row;
-    return [`${lo.toFixed(digits)}${unit}`, `${hi.toFixed(digits)}${unit}`];
+    return [`${formatDecimal(lo, language, digits)}${unit}`, `${formatDecimal(hi, language, digits)}${unit}`];
   };
 
   const sections: React.ReactNode[] = [];
@@ -133,7 +135,7 @@ export default function LegendBar() {
     </Section>);
 
   if (has("weather-wind")) sections.push(
-    <Section key="w" title={t("wind.title")}><Grad stops={WIND_STOPS} labels={[t("wind.calm"), t("wind.hi", { n: WIND_MAX_KMH })]} /></Section>);
+    <Section key="w" title={t("wind.title")}><Grad stops={WIND_STOPS} labels={[t("wind.calm"), t("wind.hi", { n: formatNumber(WIND_MAX_KMH, language) })]} /></Section>);
   if (has("weather-temperature")) sections.push(
     <Section key="temp" title={t("temp.title")}><Grad stops={TEMP_STOPS} labels={range("temperature", "°C")} /></Section>);
   if (has("weather-precipitation")) sections.push(
@@ -561,18 +563,20 @@ export default function LegendBar() {
       fontFamily: "var(--font-body)", minWidth: 150, maxWidth: 280,
       boxShadow: "var(--shadow-sm)",
     }}>
-      <div
+      <button type="button"
         onClick={() => setCollapsed((c) => !c)}
+        aria-expanded={!collapsed}
         style={{
           display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap",
+          width: "100%", background: "transparent", border: 0,
           padding: "5px 9px", cursor: "pointer", borderBottom: collapsed ? "none" : "1px solid var(--border)",
           minWidth: 0, gap: 6,
         }}
       >
         <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--text-2)", minWidth: 0 }}>{t("title")}</span>
-        <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="var(--text-dim)" strokeWidth="1.4"
+        <svg aria-hidden="true" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="var(--text-dim)" strokeWidth="1.4"
           style={{ transform: collapsed ? "rotate(180deg)" : "none" }}><path d="M2,3.5 L5,6.5 L8,3.5" /></svg>
-      </div>
+      </button>
       {!collapsed && (
         <div style={{ padding: "8px 9px", maxHeight: "calc(100vh - 220px)", overflowY: "auto", minWidth: 0 }}>
           {sections}

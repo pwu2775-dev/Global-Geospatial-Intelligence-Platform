@@ -13,7 +13,7 @@ import { useLayerStatusStore, type LayerStatus } from "../../store/layerStatusSt
 import { freshnessOf } from "../../utils/layerFreshness";
 import { layerMatchesQuery } from "../../utils/layerSearch";
 import { GROUP_ORDER, groupLabel, layerGroupOf } from "../../utils/layerGroups";
-import { useI18n } from "../../i18n";
+import { formatNumber, useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { layerDiagnosticMessage } from "../../i18n/catalogs/mapDiagnostics";
 import { localizedLayerName } from "../../i18n/layerNames";
@@ -29,7 +29,7 @@ const SAT_GROUP_IDS = ["stations", "weather", "gnss", "beidou", "galileo", "star
 const SAT_STYLE_IDS = ["bracket", "dot", "cross"] as const;
 const SAT_SEL_IDS = ["bracket", "ring", "crosshair"] as const;
 
-const wrap: CSSProperties = { minWidth: 0, whiteSpace: "normal" };
+const wrap: CSSProperties = { minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere" };
 
 
 
@@ -327,7 +327,7 @@ export default function LayerPanel() {
             </span>
             {errCount > 0 && (
               <span
-                title={t("layers.groupErrors", { n: errCount })}
+                title={t("layers.groupErrors", { n: formatNumber(errCount, language) })}
                 style={{
                   fontSize: 9, color: "var(--critical)", fontFamily: "var(--font-mono)",
                   border: "1px solid var(--critical)", padding: "0 4px", lineHeight: 1.5,
@@ -337,7 +337,7 @@ export default function LayerPanel() {
               </span>
             )}
             {activeCount > 0 && (
-              <span title={t("layers.groupActive")} style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{activeCount}</span>
+              <span title={t("layers.groupActive")} style={{ fontSize: 9, color: "var(--live)", fontFamily: "var(--font-mono)" }}>{formatNumber(activeCount, language)}</span>
             )}
           </button>
 

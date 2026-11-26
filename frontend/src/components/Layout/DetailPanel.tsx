@@ -22,7 +22,7 @@ import AirportWeather from "./AirportWeather";
 import SourceCompare from "../Weather/SourceCompare";
 import WeatherAlerts from "../Weather/WeatherAlerts";
 import { useEngineStore } from "../../store/engineStore";
-import { localeTag, useI18n, type Language } from "../../i18n";
+import { formatDecimal, formatNumber, localeTag, useI18n, type Language } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { DETAIL } from "../../i18n/catalogs/detail";
 
@@ -51,8 +51,8 @@ function nominatimLang(language: Language): string {
   return language === "zh-CN" ? "zh" : language;
 }
 
-function ageDays(days: number, t: Cat): string {
-  return days < 1 ? t("cyc.hours", { n: Math.round(days * 24) }) : t("cyc.days", { n: days.toFixed(1) });
+function ageDays(days: number, t: Cat, language: Language): string {
+  return days < 1 ? t("cyc.hours", { n: Math.round(days * 24) }) : t("cyc.days", { n: formatDecimal(days, language, 1) });
 }
 
 function tauText(tau: number, t: Cat): string {
@@ -95,6 +95,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 // 迷你折线图（趋势）
 function Sparkline({ values, color, unit, label }: { values: number[] | undefined; color: string; unit: string; label: string }) {
+  const { language } = useI18n();
   const t = useCatalog(DETAIL, "detail");
   const W = 268, H = 40;
   const vals = (values ?? []).filter((v) => Number.isFinite(v));
@@ -116,7 +117,7 @@ function Sparkline({ values, color, unit, label }: { values: number[] | undefine
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 4, marginBottom: 2, minWidth: 0 }}>
         <span style={{ fontSize: 9, color: "var(--text-muted)", minWidth: 0, lineHeight: 1.35 }}>{label}</span>
         <span style={{ fontSize: 10, color, fontFamily: "var(--font-mono)", fontWeight: 700 }}>
-          {Math.round(cur).toLocaleString()} {unit}
+          {formatNumber(Math.round(cur), language)} {unit}
         </span>
       </div>
       <svg width={W} height={H} style={{ display: "block", background: "var(--bg-2)", border: "1px solid var(--border-subtle)" }}>
@@ -140,6 +141,7 @@ interface AdsbdbAircraft {
 }
 
 function AircraftView({ props: selectedProps }: { props: Record<string, any> }) {
+  const { language } = useI18n();
   const t = useCatalog(DETAIL, "detail");
   const isLocal = String(selectedProps.source || "").startsWith("local-sdr");
   const latest = useLocalReceiversStore(s => s.snapshot?.aircraft.find(a => a.icao24 === String(selectedProps.icao24)));
@@ -174,11 +176,11 @@ function AircraftView({ props: selectedProps }: { props: Record<string, any> }) 
     return () => controller.abort();
   }, [props.icao24]);
 
-  const alt = props.altitude != null ? `${Math.round(props.altitude).toLocaleString()} m` : "—";
+  const alt = props.altitude != null ? `${formatNumber(Math.round(props.altitude), language)} m` : "—";
   const spd = props.velocity != null ? `${Math.round(props.velocity * 3.6)} km/h` : "—";
   const hdg = props.heading_known !== false && props.heading != null ? `${Math.round(props.heading)}°` : "—";
   const vr  = props.vertical_rate != null && props.vertical_rate !== ""
-    ? `${Number(props.vertical_rate) > 0.5 ? "↑" : Number(props.vertical_rate) < -0.5 ? "↓" : "→"} ${Math.abs(Number(props.vertical_rate)).toFixed(1)} m/s` : "—";
+    ? `${Number(props.vertical_rate) > 0.5 ? "↑" : Number(props.vertical_rate) < -0.5 ? "↓" : "→"} ${formatDecimal(Math.abs(Number(props.vertical_rate)), language, 1)} m/s` : "—";
   const adPhoto = ad?.url_photo_thumbnail || ad?.url_photo || null;
   const adOwner = ad ? [ad.registered_owner, ad.registered_owner_country_name].filter(Boolean).join(" · ") : "";
 
@@ -218,7 +220,7 @@ function AircraftView({ props: selectedProps }: { props: Record<string, any> }) 
       {isLocal && !fresh && <div style={{ color: "var(--amber)", marginBottom: 8, minWidth: 0, lineHeight: 1.45 }}>{t("ac.stale")}</div>}
       <Row label={t("label.source")} value={props.source} />
       {props.receiver_name && <Row label={t("label.localRx")} value={props.receiver_name} />}
-      {props.rssi != null && <Row label="RSSI" value={`${Number(props.rssi).toFixed(1)} dBFS`} />}
+      {props.rssi != null && <Row label="RSSI" value={`${formatDecimal(Number(props.rssi), language, 1)} dBFS`} />}
       {props.local_demo && <div style={{ color: "var(--amber)", marginBottom: 8, minWidth: 0, lineHeight: 1.45 }}>{t("label.demo")}</div>}
       <Row label={t("ac.alt")} value={alt} />
       {props.geometric_altitude != null && <Row label={t("ac.gnss")} value={`${Math.round(props.geometric_altitude)} m`} />}
@@ -249,6 +251,7 @@ function AircraftView({ props: selectedProps }: { props: Record<string, any> }) 
 
 // ── 船舶 ──────────────────────────────────────────────────────────────────────
 function ShipView({ mmsi, local = false }: { mmsi: number; local?: boolean }) {
+  const { language } = useI18n();
   const t = useCatalog(DETAIL, "detail");
   const [remote, setD] = useState<ShipDetail | null>(null);
   const localShip = useLocalReceiversStore(s => s.snapshot?.ships.find(ship => ship.mmsi === mmsi));
@@ -267,7 +270,7 @@ function ShipView({ mmsi, local = false }: { mmsi: number; local?: boolean }) {
 
   if (!d) return <div style={{ color: "var(--text-muted)", fontSize: 12, minWidth: 0, lineHeight: 1.45 }}>{local ? t("ship.stale") : t("ship.loading")}</div>;
 
-  const sog = d.sog != null ? `${d.sog.toFixed(1)} kn` : "—";
+  const sog = d.sog != null ? `${formatDecimal(d.sog, language, 1)} kn` : "—";
   const cog = d.cog != null ? `${Math.round(d.cog)}°` : "—";
   const dims = d.length && d.width ? `${d.length} × ${d.width} m` : "—";
 
@@ -339,7 +342,7 @@ function CycloneView({ name }: { name: string }) {
           <Row label={t("cyc.basin")} value={cyc.basin ? t("cyc.basinVal", { name: cyc.basin_zh, code: cyc.basin }) : cyc.basin_zh} />
           <Row label={t("cyc.numLabel")} value={cyc.storm_num != null ? t("cyc.num", { n: cyc.storm_num }) : null} />
           <Row label={t("cyc.first")} value={cyc.first_seen ? `${fmtIsoUtc(cyc.first_seen)}` : null} />
-          <Row label={t("cyc.age")} value={cyc.age_days != null ? ageDays(cyc.age_days, t) : null} />
+          <Row label={t("cyc.age")} value={cyc.age_days != null ? ageDays(cyc.age_days, t, language) : null} />
           <Row label={t("cyc.latest")} value={cyc.last_seen ? t("cyc.latestVal", { utc: fmtIsoUtc(cyc.last_seen), local: isoLocal(cyc.last_seen, language) }) : null} />
         </>
       )}
@@ -352,8 +355,8 @@ function CycloneView({ name }: { name: string }) {
       <Row label={t("cyc.change24")} value={cyc.change_24h_kmh != null ? fmtChange(cyc.change_24h_kmh) : null} />
       <Row label={t("cyc.motion")} value={cyc.move ? t("cyc.motionVal", { dir: cyc.move.dir_zh, deg: cyc.move.dir_deg, speed: cyc.move.speed_kmh }) : null} />
       <Row label={t("cyc.alert")} value={cyc.alert} />
-      <Row label={t("cyc.pos")} value={cyc.lat != null ? `${cyc.lat.toFixed(2)}°, ${cyc.lon!.toFixed(2)}°` : null} />
-      <Row label={t("cyc.trackLen")} value={cyc.distance_km != null ? t("cyc.trackLenVal", { km: cyc.distance_km.toLocaleString(), n: cyc.obs_points ?? 0 }) : null} />
+      <Row label={t("cyc.pos")} value={cyc.lat != null ? `${formatDecimal(cyc.lat, language, 2)}°, ${formatDecimal(cyc.lon!, language, 2)}°` : null} />
+      <Row label={t("cyc.trackLen")} value={cyc.distance_km != null ? t("cyc.trackLenVal", { km: formatNumber(cyc.distance_km, language), n: cyc.obs_points ?? 0 }) : null} />
 
       {(cyc.peak_observed || cyc.peak_forecast) && (
         <>
@@ -387,7 +390,7 @@ function CycloneView({ name }: { name: string }) {
                   <td style={{ padding: "2px 0", color: "var(--text-dim)" }}>{tauText(p.tau, t)}</td>
                   <td>{p.time ? p.time.slice(5, 10) + " " + p.time.slice(11, 16) : "—"}</td>
                   <td title={p.catname}>{p.wind_kmh != null ? `${p.wind_kmh}` : "—"}</td>
-                  <td>{p.lat.toFixed(1)}°, {p.lon.toFixed(1)}°</td>
+                  <td>{formatDecimal(p.lat, language, 1)}°, {formatDecimal(p.lon, language, 1)}°</td>
                 </tr>
               ))}
             </tbody>
@@ -405,6 +408,7 @@ function CycloneView({ name }: { name: string }) {
 
 // ── 卫星/航天器 ───────────────────────────────────────────────────────────────
 function SatelliteView({ name }: { name: string }) {
+  const { language } = useI18n();
   const t = useCatalog(DETAIL, "detail");
   const sat = useDataStore((s) => s.selectedSat);
   if (!sat) return <div style={{ color: "var(--text-muted)", fontSize: 12, minWidth: 0, lineHeight: 1.45 }}>{t("sat.computing", { name })}</div>;
@@ -414,15 +418,15 @@ function SatelliteView({ name }: { name: string }) {
       <div style={{ fontSize: 11, color: "var(--text-dim)", minWidth: 0, lineHeight: 1.4 }}>{sat.groupName} · NORAD {sat.norad}</div>
 
       <SectionTitle>{t("sat.eph")}</SectionTitle>
-      <Row label={t("sat.lat")} value={`${sat.lat.toFixed(3)}°`} />
-      <Row label={t("sat.lon")} value={`${sat.lon.toFixed(3)}°`} />
-      <Row label={t("sat.alt")} value={`${sat.altKm.toFixed(1)} km`} />
-      <Row label={t("label.speed")} value={`${sat.speedKms.toFixed(2)} km/s`} />
+      <Row label={t("sat.lat")} value={`${formatDecimal(sat.lat, language, 3)}°`} />
+      <Row label={t("sat.lon")} value={`${formatDecimal(sat.lon, language, 3)}°`} />
+      <Row label={t("sat.alt")} value={`${formatDecimal(sat.altKm, language, 1)} km`} />
+      <Row label={t("label.speed")} value={`${formatDecimal(sat.speedKms, language, 2)} km/s`} />
 
       <SectionTitle>{t("sat.elements")}</SectionTitle>
-      <Row label={t("sat.period")} value={t("sat.minutes", { n: sat.periodMin.toFixed(1) })} />
-      <Row label={t("sat.inc")} value={`${sat.inclination.toFixed(2)}°`} />
-      <Row label={t("sat.revs")} value={`${(1440 / sat.periodMin).toFixed(2)}`} />
+      <Row label={t("sat.period")} value={t("sat.minutes", { n: formatDecimal(sat.periodMin, language, 1) })} />
+      <Row label={t("sat.inc")} value={`${formatDecimal(sat.inclination, language, 2)}°`} />
+      <Row label={t("sat.revs")} value={`${formatDecimal((1440 / sat.periodMin), language, 2)}`} />
 
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12, minWidth: 0, lineHeight: 1.5 }}>
         {t("sat.foot")}
@@ -618,6 +622,7 @@ function AirportFlights({ icao }: { icao: string }) {
 }
 
 function AirportView({ props }: { props: Record<string, any> }) {
+  const { language } = useI18n();
   const t = useCatalog(DETAIL, "detail");
   const [rwy, setRwy] = useState<Runway[] | null>(null);
   const ident = String(props.ident || "");
@@ -635,13 +640,13 @@ function AirportView({ props }: { props: Record<string, any> }) {
   }, [ident]);
 
   const elevM = props.elev_ft != null && props.elev_ft !== ""
-    ? `${Math.round(Number(props.elev_ft) * 0.3048).toLocaleString()} m` : null;
+    ? `${formatNumber(Math.round(Number(props.elev_ft) * 0.3048), language)} m` : null;
   const surf = (s: string | null) => {
     if (!s) return "—";
     const id = SURF_ID[s.toUpperCase()];
     return id ? t(id) : s;
   };
-  const ftM = (ft: number | null) => ft ? `${Math.round(ft * 0.3048).toLocaleString()} m` : "—";
+  const ftM = (ft: number | null) => ft ? `${formatNumber(Math.round(ft * 0.3048), language)} m` : "—";
 
   return (
     <div>
@@ -659,7 +664,7 @@ function AirportView({ props }: { props: Record<string, any> }) {
       <Row label={t("ap.city")} value={props.city || null} />
       <Row label={t("ap.country")} value={props.country || null} />
       <Row label={t("ap.elev")} value={elevM} />
-      <Row label={t("label.coord")} value={props._lat != null ? `${Number(props._lat).toFixed(4)}°, ${Number(props._lon).toFixed(4)}°` : null} />
+      <Row label={t("label.coord")} value={props._lat != null ? `${formatDecimal(Number(props._lat), language, 4)}°, ${formatDecimal(Number(props._lon), language, 4)}°` : null} />
 
       <SectionTitle>{t("ap.runways")}{rwy ? ` (${rwy.length})` : ""}</SectionTitle>
       {rwy == null ? (
@@ -714,9 +719,10 @@ const SHELTER_ID: Record<string, string> = {
 const nz = (v: any) => (v == null || v === "" || Number(v) === 0 ? null : v);
 
 function PortView({ props }: { props: Record<string, any> }) {
+  const { language } = useI18n();
   const t = useCatalog(DETAIL, "detail");
   const p = props;
-  const depth = (v: any) => nz(v) != null ? `${Number(v).toFixed(1)} m` : null;
+  const depth = (v: any) => nz(v) != null ? `${formatDecimal(Number(v), language, 1)} m` : null;
   return (
     <div>
       <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>
@@ -735,15 +741,15 @@ function PortView({ props }: { props: Record<string, any> }) {
       <Row label={t("port.htype")} value={p.htype || null} />
       <Row label={t("port.use")} value={p.use ? (HARBOR_USE_ID[p.use] ? t(HARBOR_USE_ID[p.use]) : p.use) : null} />
       <Row label={t("port.shelter")} value={p.shelter ? (SHELTER_ID[p.shelter] ? t(SHELTER_ID[p.shelter]) : p.shelter) : null} />
-      <Row label={t("label.coord")} value={p._lat != null ? `${Number(p._lat).toFixed(4)}°, ${Number(p._lon).toFixed(4)}°` : null} />
+      <Row label={t("label.coord")} value={p._lat != null ? `${formatDecimal(Number(p._lat), language, 4)}°, ${formatDecimal(Number(p._lon), language, 4)}°` : null} />
 
       <SectionTitle>{t("port.depth")}</SectionTitle>
       <Row label={t("port.channel")} value={depth(p.chdep)} />
       <Row label={t("port.anchor")} value={depth(p.andep)} />
       <Row label={t("port.cargo")} value={depth(p.cargodep)} />
       <Row label={t("port.oil")} value={depth(p.oildep)} />
-      <Row label={t("port.maxLen")} value={nz(p.maxlen) != null ? `${Number(p.maxlen).toFixed(0)} m` : null} />
-      <Row label={t("port.maxDraft")} value={nz(p.maxdraft) != null ? `${Number(p.maxdraft).toFixed(1)} m` : null} />
+      <Row label={t("port.maxLen")} value={nz(p.maxlen) != null ? `${formatDecimal(Number(p.maxlen), language, 0)} m` : null} />
+      <Row label={t("port.maxDraft")} value={nz(p.maxdraft) != null ? `${formatDecimal(Number(p.maxdraft), language, 1)} m` : null} />
 
       <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 12, minWidth: 0, lineHeight: 1.5 }}>
         {t("port.src")}
@@ -840,20 +846,20 @@ const AQI_LEVEL = (aqi: number, t: Cat): [string, string] => {
   return [t("aqi.haz"), "#a01030"];
 };
 
-function uvLabel(v: unknown, t: Cat): string | null {
+function uvLabel(v: unknown, t: Cat, language: Language): string | null {
   if (v == null) return null;
   const n = Number(v);
   if (!Number.isFinite(n)) return null;
   const level = n < 3 ? t("uv.low") : n < 6 ? t("uv.mid") : n < 8 ? t("uv.high") : n < 11 ? t("uv.vhigh") : t("uv.ext");
-  return t("uv.fmt", { n: n.toFixed(1), level });
+  return t("uv.fmt", { n: formatDecimal(n, language, 1), level });
 }
 
-function capeLabel(v: unknown, t: Cat): string | null {
+function capeLabel(v: unknown, t: Cat, language: Language): string | null {
   if (v == null) return null;
   const n = Number(v);
   if (!Number.isFinite(n)) return null;
   const level = n < 300 ? t("cape.weak") : n < 1000 ? t("cape.mid") : n < 2500 ? t("cape.strong") : t("cape.severe");
-  return t("cape.fmt", { n: n.toFixed(0), level });
+  return t("cape.fmt", { n: formatDecimal(n, language, 0), level });
 }
 
 // 默认高度贴近图表实际内容高度（约 510px：6 个子图 + 图例 + 头部/采样信息行），
@@ -933,7 +939,7 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
   return (
     <div>
       <div style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-        {Math.abs(lat).toFixed(3)}°{lat>=0?"N":"S"}  {Math.abs(lon).toFixed(3)}°{lon>=0?"E":"W"}
+        {formatDecimal(Math.abs(lat), language, 3)}°{lat>=0?"N":"S"}  {formatDecimal(Math.abs(lon), language, 3)}°{lon>=0?"E":"W"}
       </div>
       {place && (
         <div style={{ marginTop: 4 }}>
@@ -964,16 +970,16 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
           <Row label={t("wx.gust")} value={cur.wind_gusts_10m != null ? `${Math.round(cur.wind_gusts_10m)} km/h` : null} />
           <Row label={t("wx.pressure")} value={cur.pressure_msl != null ? `${Math.round(cur.pressure_msl)} hPa` : null} />
           <Row label={t("wx.cloud")} value={cur.cloud_cover != null ? `${cur.cloud_cover}%` : null} />
-          <Row label={t("wx.precip")} value={cur.precipitation != null ? `${cur.precipitation.toFixed(1)} mm` : null} />
+          <Row label={t("wx.precip")} value={cur.precipitation != null ? `${formatDecimal(cur.precipitation, language, 1)} mm` : null} />
           <Row label={t("wx.pop")} value={wxExtra?.precipitation_probability != null ? `${wxExtra.precipitation_probability}%` : null} />
           <Row label={t("wx.dew")} value={wxExtra?.dew_point != null ? `${Math.round(wxExtra.dew_point)}°C` : null} />
-          <Row label={t("wx.vis")} value={wxExtra?.visibility != null ? `${(wxExtra.visibility / 1000).toFixed(wxExtra.visibility >= 10000 ? 0 : 1)} km` : null} />
-          <Row label={t("wx.uv")} value={uvLabel(wxExtra?.uv_index, t)} />
-          <Row label={t("wx.cape")} value={capeLabel(wxExtra?.cape, t)} />
+          <Row label={t("wx.vis")} value={wxExtra?.visibility != null ? `${formatDecimal((wxExtra.visibility / 1000), language, wxExtra.visibility >= 10000 ? 0 : 1)} km` : null} />
+          <Row label={t("wx.uv")} value={uvLabel(wxExtra?.uv_index, t, language)} />
+          <Row label={t("wx.cape")} value={capeLabel(wxExtra?.cape, t, language)} />
           <Row label={t("wx.sun")} value={wxExtra?.sunrise && wxExtra?.sunset ? `${String(wxExtra.sunrise).slice(11, 16)} / ${String(wxExtra.sunset).slice(11, 16)}` : null} />
           <Row label={t("wx.daylen")} value={wxExtra?.daylight_hours != null ? `${wxExtra.daylight_hours} h` : null} />
           <Row label={t("wx.todayTemp")} value={wxExtra?.today_tmax != null ? `${Math.round(wxExtra.today_tmax)}° / ${wxExtra.today_tmin != null ? Math.round(wxExtra.today_tmin) + "°" : "—"}` : null} />
-          <Row label={t("wx.todayWind")} value={wxExtra?.today_wind_max != null ? `${wxExtra.today_wind_max.toFixed(0)} km/h · ${wxExtra.today_precip_sum != null ? wxExtra.today_precip_sum.toFixed(1) + " mm" : "—"}` : null} />
+          <Row label={t("wx.todayWind")} value={wxExtra?.today_wind_max != null ? `${formatDecimal(wxExtra.today_wind_max, language, 0)} km/h · ${wxExtra.today_precip_sum != null ? formatDecimal(wxExtra.today_precip_sum, language, 1) + " mm" : "—"}` : null} />
           <Row label={t("label.observed")} value={observedAt(cur?.observation_time)} />
         </>
       )}
@@ -990,22 +996,22 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
             <span style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: AQI_LEVEL(aqi, t)[1] }}>{Math.round(aqi)}</span>
             <span style={{ fontSize: 11, color: AQI_LEVEL(aqi, t)[1], minWidth: 0, lineHeight: 1.35 }}>{t("aqi.line", { level: AQI_LEVEL(aqi, t)[0] })}</span>
           </div>
-          <Row label="PM2.5" value={aq?.pm2_5 != null ? `${aq.pm2_5.toFixed(1)} μg/m³` : null} />
-          <Row label="PM10" value={aq?.pm10 != null ? `${aq.pm10.toFixed(1)} μg/m³` : null} />
-          <Row label={t("wx.o3")} value={aq?.ozone != null ? `${aq.ozone.toFixed(0)} μg/m³` : null} />
-          <Row label={t("wx.no2")} value={aq?.nitrogen_dioxide != null ? `${aq.nitrogen_dioxide.toFixed(0)} μg/m³` : null} />
-          <Row label={t("wx.so2")} value={aq?.sulphur_dioxide != null ? `${aq.sulphur_dioxide.toFixed(0)} μg/m³` : null} />
+          <Row label="PM2.5" value={aq?.pm2_5 != null ? `${formatDecimal(aq.pm2_5, language, 1)} μg/m³` : null} />
+          <Row label="PM10" value={aq?.pm10 != null ? `${formatDecimal(aq.pm10, language, 1)} μg/m³` : null} />
+          <Row label={t("wx.o3")} value={aq?.ozone != null ? `${formatDecimal(aq.ozone, language, 0)} μg/m³` : null} />
+          <Row label={t("wx.no2")} value={aq?.nitrogen_dioxide != null ? `${formatDecimal(aq.nitrogen_dioxide, language, 0)} μg/m³` : null} />
+          <Row label={t("wx.so2")} value={aq?.sulphur_dioxide != null ? `${formatDecimal(aq.sulphur_dioxide, language, 0)} μg/m³` : null} />
         </>
       )}
 
       {hasMarine && marine && (
         <>
           <SectionTitle>{t("wx.marine")}</SectionTitle>
-          <Row label={t("wx.wave")} value={marine.wave_height != null ? `${marine.wave_height.toFixed(1)} m` : null} />
-          <Row label={t("wx.waveDir")} value={marine.wave_direction != null ? `${Math.round(marine.wave_direction)}° / ${marine.wave_period != null ? marine.wave_period.toFixed(1) + "s" : "—"}` : null} />
-          <Row label={t("wx.swell")} value={marine.swell_wave_height != null ? `${marine.swell_wave_height.toFixed(1)} m` : null} />
-          <Row label={t("wx.sst")} value={marine.sea_surface_temperature != null ? `${marine.sea_surface_temperature.toFixed(1)} °C` : null} />
-          <Row label={t("wx.curSpd")} value={marine.ocean_current_velocity != null ? `${marine.ocean_current_velocity.toFixed(2)} km/h` : null} />
+          <Row label={t("wx.wave")} value={marine.wave_height != null ? `${formatDecimal(marine.wave_height, language, 1)} m` : null} />
+          <Row label={t("wx.waveDir")} value={marine.wave_direction != null ? `${Math.round(marine.wave_direction)}° / ${marine.wave_period != null ? formatDecimal(marine.wave_period, language, 1) + "s" : "—"}` : null} />
+          <Row label={t("wx.swell")} value={marine.swell_wave_height != null ? `${formatDecimal(marine.swell_wave_height, language, 1)} m` : null} />
+          <Row label={t("wx.sst")} value={marine.sea_surface_temperature != null ? `${formatDecimal(marine.sea_surface_temperature, language, 1)} °C` : null} />
+          <Row label={t("wx.curSpd")} value={marine.ocean_current_velocity != null ? `${formatDecimal(marine.ocean_current_velocity, language, 2)} km/h` : null} />
           <Row label={t("wx.curDir")} value={marine.ocean_current_direction != null ? `${Math.round(marine.ocean_current_direction)}° (${windDir(marine.ocean_current_direction, t)})` : null} />
         </>
       )}
@@ -1013,7 +1019,7 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
       {terrain && (terrain.elevation != null || (terrain.units?.length ?? 0) > 0) && (
         <>
           <SectionTitle>{t("wx.terrain")}</SectionTitle>
-          <Row label={t("wx.elev")} value={terrain.elevation != null ? `${Math.round(terrain.elevation).toLocaleString()} m` : null} />
+          <Row label={t("wx.elev")} value={terrain.elevation != null ? `${formatNumber(Math.round(terrain.elevation), language)} m` : null} />
           {(terrain.units || []).length > 0 && (
             <>
               <div style={{ fontSize: 9, color: "var(--text-3)", margin: "6px 0 3px", minWidth: 0, lineHeight: 1.45 }}>
@@ -1126,7 +1132,7 @@ function WeatherView({ lat, lon }: { lat: number; lon: number }) {
               }}>
                 <span style={{ color: "var(--text-dim)", minWidth: 0, flex: "0 0 auto" }}>{i === 0 ? t("today") : wd}</span>
                 <span style={{ color: "var(--text-muted)", flex: "1 1 60px", minWidth: 0, paddingLeft: 8, lineHeight: 1.35 }}>{wxText(dcode, t, "")}</span>
-                {rain > 0 && <span style={{ color: "#48a8d8", fontFamily: "var(--font-mono)", marginRight: 8 }}>{Number(rain).toFixed(0)}mm</span>}
+                {rain > 0 && <span style={{ color: "#48a8d8", fontFamily: "var(--font-mono)", marginRight: 8 }}>{formatDecimal(Number(rain), language, 0)}mm</span>}
                 <span style={{ fontFamily: "var(--font-mono)", color: "var(--text)" }}>
                   {tmax}° <span style={{ color: "var(--text-muted)" }}>/ {tmin}°</span>
                 </span>
@@ -1213,7 +1219,7 @@ function BroadcastView({ lat, lon }: { lat: number; lon: number }) {
     <div>
       <div style={{ fontSize: 12, color: "var(--text)", fontWeight: 600, minWidth: 0, lineHeight: 1.4 }}>{place || t("bc.local")}</div>
       <div style={{ fontSize: 9, color: "var(--text-faint)", fontFamily: "var(--font-mono)", marginTop: 2 }}>
-        {lat.toFixed(3)}, {lon.toFixed(3)}
+        {formatDecimal(lat, language, 3)}, {formatDecimal(lon, language, 3)}
       </div>
 
       <SectionTitle>{t("bc.radio")}{radios ? ` (${radios.length})` : ""}</SectionTitle>
