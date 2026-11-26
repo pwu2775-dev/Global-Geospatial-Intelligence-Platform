@@ -16,6 +16,11 @@ import { ExternalLink, MapPin, Search } from "lucide-react";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
 import { LAUNCH_SITES, type LaunchSite } from "../../utils/launchSites";
+import { useCatalog } from "../../i18n/catalog";
+import { useI18n } from "../../i18n/createI18n";
+import {
+  ARCHIVE_SITE_TEXT, LAUNCH_ARCHIVE_TEXT, OUTCOME_TEXT,
+} from "../../i18n/catalogs/launchArchiveUi";
 
 export interface ArchiveLaunch {
   id: string; date_utc: string; year: number; cospar: string;
@@ -51,21 +56,23 @@ interface ArchiveResp {
 
 const API_BASE = apiClient.defaults.baseURL ?? "/api/v1";
 const PAGE_SIZE = 30;
+/** 年代筛选：label 为稳定 id（渲染期经 LAUNCH_ARCHIVE_TEXT 解析），from/to 参与查询。 */
 const DECADES: { id: string; label: string; from?: number; to?: number }[] = [
-  { id: "all", label: "全部年代" },
+  { id: "all", label: "decadeAll" },
   { id: "space-race", label: "1957–69", from: 1957, to: 1969 },
-  { id: "70s", label: "70 年代", from: 1970, to: 1979 },
-  { id: "80s", label: "80 年代", from: 1980, to: 1989 },
-  { id: "90s", label: "90 年代", from: 1990, to: 1999 },
-  { id: "00s", label: "00 年代", from: 2000, to: 2009 },
-  { id: "10s", label: "10 年代", from: 2010, to: 2019 },
-  { id: "20s", label: "20 年代", from: 2020, to: 2099 },
+  { id: "70s", label: "decade70s", from: 1970, to: 1979 },
+  { id: "80s", label: "decade80s", from: 1980, to: 1989 },
+  { id: "90s", label: "decade90s", from: 1990, to: 1999 },
+  { id: "00s", label: "decade00s", from: 2000, to: 2009 },
+  { id: "10s", label: "decade10s", from: 2010, to: 2019 },
+  { id: "20s", label: "decade20s", from: 2020, to: 2099 },
 ];
+/** 结果筛选：label 同为稳定 id（渲染期经 OUTCOME_TEXT 解析）。 */
 const OUTCOMES = [
-  { id: "", label: "全部结果" },
-  { id: "success", label: "成功" },
-  { id: "failure", label: "失败" },
-  { id: "partial failure", label: "部分失败" },
+  { id: "", label: "outcomeAll" },
+  { id: "success", label: "outcomeSuccess" },
+  { id: "failure", label: "outcomeFailure" },
+  { id: "partial failure", label: "outcomePartial" },
 ];
 
 const OUTCOME_COLOR: Record<string, string> = {
@@ -95,7 +102,7 @@ function chipStyle(sel: boolean): React.CSSProperties {
 
 /** 单条发射的主图：构建期预取的维基主图 → 发射场 Commons 精选照 → 占位。
  *  运行时不再访问 Wikipedia（本机 REST 会被 403），图片 URL 由后端本地索引给出。 */
-function LaunchMedia({ item }: { item: ArchiveLaunch }) {
+function LaunchMedia({ item, tx }: { item: ArchiveLaunch; tx: (id: string, values?: Record<string, string | number>) => string }) {
   const [idx, setIdx] = useState(0);
   const sources = useMemo(() => {
     const chain: string[] = [];
@@ -121,12 +128,12 @@ function LaunchMedia({ item }: { item: ArchiveLaunch }) {
         <div style={{ height: 76, border: "1px solid var(--border)", background: "var(--bg-2)",
           display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--text-3)", fontSize: 10 }}>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: 18, color: "var(--accent-hi)" }}>{item.date_utc.slice(0, 4)}</span>
-          <span>{item.mission || item.rocket} · 暂无可用图片</span>
+          <span>{tx("imageFallback", { name: item.mission || item.rocket })}</span>
         </div>
       )}
       {src && item.image_title && (
         <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 3 }}>
-          图片：Wikipedia / Wikimedia Commons「{item.image_title}」
+          {tx("imageCredit", { title: item.image_title })}
         </div>
       )}
     </div>
@@ -138,6 +145,20 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
 }) {
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
+  const tx = useCatalog(LAUNCH_ARCHIVE_TEXT, "launchArchive");
+  const txOutcome = useCatalog(OUTCOME_TEXT, "launchArchive");
+  const { language } = useI18n();
+
+  /** 已知枚举/发射场 → 当前语言译名；未知原样返回。 */
+  const outcomeText = (v: string) => OUTCOME_TEXT[v] ? txOutcome(v) : (v || "");
+  const siteText = (id: string, zhName: string): string => {
+    const row = ARCHIVE_SITE_TEXT[id];
+    if (!row) return language === "zh-CN" && zhName && zhName !== id ? zhName : id;
+    return row[language] || id;
+  };
+  /** 数字按语言格式化（千分位等）。 */
+  const num = (n: number | null | undefined): string =>
+    n == null ? "—" : n.toLocaleString(language);
 
   const [sites, setSites] = useState<ArchiveSite[]>([]);
   const [meta, setMeta] = useState<ArchiveMeta | null>(null);
@@ -169,7 +190,7 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
     let cancelled = false;
     apiClient.get<{ sites: ArchiveSite[]; meta: ArchiveMeta }>("/space/launch-archive/sites")
       .then((r) => { if (!cancelled) { setSites(r.data.sites ?? []); setMeta(r.data.meta ?? null); } })
-      .catch(() => { if (!cancelled) setError("发射场索引加载失败"); });
+      .catch(() => { if (!cancelled) setError(tx("errSitesIndex")); });
     return () => { cancelled = true; };
   }, []);
 
@@ -193,7 +214,7 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
     if (debouncedQ) params.q = debouncedQ;
     apiClient.get<ArchiveResp>("/space/launch-archive", { params })
       .then((r) => { if (!cancelled) { setData(r.data); if (r.data.meta) setMeta(r.data.meta); } })
-      .catch(() => { if (!cancelled) setError("历史档案读取失败，请检查本地快照是否完整"); })
+      .catch(() => { if (!cancelled) setError(tx("errArchive")); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [site, yearFrom, yearTo, outcome, debouncedQ, order, page]);
@@ -211,26 +232,25 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
   const locate = (it: ArchiveLaunch) => {
     if (it.lat == null || it.lon == null) return;
     flyTo(it.lat, it.lon, 9);
-    setSearchMarker({ lat: it.lat, lon: it.lon, label: it.site_zh });
+    setSearchMarker({ lat: it.lat, lon: it.lon, label: siteText(it.site, it.site_zh) });
   };
 
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.7, marginBottom: 9 }}>
-        全球轨道发射历史档案 · <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>
-          {meta ? `${meta.rows.toLocaleString()} 次 / ${meta.sites} 个发射场` : "—"}</span>
+        {tx("introTitle")} · <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent-hi)" }}>
+          {meta ? tx("archiveCounts", { rows: num(meta.rows), sites: num(meta.sites) }) : "—"}</span>
         {meta && ` · ${meta.first.slice(0, 10)} → ${meta.snapshot_date}`}
-        。本地静态快照，无需联网拉取发射清单；可按发射场、年代、结果与任务关键词回溯。
-        近 30 天的发射仍由「历史发射」页签的 LL2 实时链路提供。
+        。{tx("introTail")}
       </div>
 
       {/* 命中统计 */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4, marginBottom: 9 }}>
         {[
-          { label: "命中发射", value: stats ? stats.total.toLocaleString() : "—" },
-          { label: "成功率", value: stats?.success_rate != null ? `${stats.success_rate}%` : "—" },
-          { label: "年份跨度", value: stats?.first_year ? (stats.first_year === stats.last_year ? `${stats.first_year}` : `${stats.first_year}–${String(stats.last_year).slice(2)}`) : "—" },
-          { label: "涉及发射场", value: stats ? stats.sites : "—" },
+          { label: tx("kpiHitLaunches"), value: stats ? num(stats.total) : "—" },
+          { label: tx("kpiSuccessRate"), value: stats?.success_rate != null ? `${stats.success_rate.toLocaleString(language)}%` : "—" },
+          { label: tx("kpiYearSpan"), value: stats?.first_year ? (stats.first_year === stats.last_year ? `${stats.first_year}` : `${stats.first_year}–${String(stats.last_year).slice(2)}`) : "—" },
+          { label: tx("kpiSitesInvolved"), value: stats ? num(stats.sites) : "—" },
         ].map((c) => (
           <div key={c.label} style={{ border: "1px solid var(--border)", padding: "6px 5px", background: "var(--bg-2)" }}>
             <div className="section-label" style={{ fontSize: 8.5, marginBottom: 3 }}>{c.label}</div>
@@ -243,16 +263,18 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
       <select value={site} onChange={(e) => setSite(e.target.value)}
         style={{ width: "100%", boxSizing: "border-box", padding: "6px 7px", marginBottom: 6, fontSize: 11,
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }}>
-        <option value="">全部发射场（{meta?.sites ?? sites.length}）</option>
+        <option value="">{tx("allSitesOption", { n: num(meta?.sites ?? sites.length) })}</option>
         {sites.map((s) => (
-          <option key={s.id} value={s.id}>{s.name_zh === s.id ? s.id : `${s.name_zh} · ${s.id}`}（{s.count} 次）</option>
+          <option key={s.id} value={s.id}>{s.name_zh === s.id ? siteText(s.id, s.name_zh) : `${siteText(s.id, s.name_zh)} · ${s.id}`}（{num(s.count)}）</option>
         ))}
       </select>
 
       {/* 年代快捷 */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 6 }}>
         {DECADES.map((d) => (
-          <button key={d.id} onClick={() => pickDecade(d.id)} style={chipStyle(decade === d.id)}>{d.label}</button>
+          <button key={d.id} onClick={() => pickDecade(d.id)} style={chipStyle(decade === d.id)}>
+            {/^\d/.test(d.label) ? d.label : tx(d.label)}
+          </button>
         ))}
       </div>
 
@@ -260,17 +282,17 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
         <select value={outcome} onChange={(e) => setOutcome(e.target.value)}
           style={{ flex: 1, minWidth: 0, padding: "5px 6px", fontSize: 10.5, background: "var(--bg-2)",
             color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }}>
-          {OUTCOMES.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          {OUTCOMES.map((o) => <option key={o.id} value={o.id}>{/^[a-z]/.test(o.id) ? txOutcome(o.id) : tx(o.label)}</option>)}
         </select>
         <button onClick={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))} style={chipStyle(false)}>
-          {order === "desc" ? "最新在前 ↓" : "最早在前 ↑"}
+          {order === "desc" ? tx("sortNewest") : tx("sortOldest")}
         </button>
       </div>
 
       <div style={{ position: "relative", marginBottom: 8 }}>
         <Search size={12} style={{ position: "absolute", left: 7, top: 8, color: "var(--text-3)" }} />
         <input value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="任务 / 载荷 / 火箭 / 运营方 / COSPAR 编号…"
+          placeholder={tx("searchPlaceholder")}
           style={{ width: "100%", boxSizing: "border-box", padding: "6px 8px 6px 24px", fontSize: 11,
             background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }} />
       </div>
@@ -278,27 +300,29 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
       {activeSite && (
         <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.7, marginBottom: 6, padding: "5px 7px",
           border: "1px solid var(--border)", background: "var(--bg-2)" }}>
-          {activeSite.name_zh} · {activeSite.country} · 累计 {activeSite.count} 次
-          （成功 {activeSite.success} / 失败 {activeSite.failure}），
-          首次 {activeSite.first.slice(0, 10)}，最近 {activeSite.last.slice(0, 10)}
+          {tx("siteSummary", {
+            name: siteText(activeSite.id, activeSite.name_zh), country: activeSite.country,
+            count: num(activeSite.count), success: num(activeSite.success), failure: num(activeSite.failure),
+            first: activeSite.first.slice(0, 10), last: activeSite.last.slice(0, 10),
+          })}
         </div>
       )}
 
-      {loading && <div style={{ fontSize: 11, color: "var(--text-3)" }}>检索中…</div>}
+      {loading && <div style={{ fontSize: 11, color: "var(--text-3)" }}>{tx("loading")}</div>}
       {error && <div style={{ fontSize: 11, color: "var(--red)" }}>{error}</div>}
 
       {!loading && !error && data && (
         <>
           <div className="section-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-            <span>发射记录</span>
+            <span>{tx("recordsTitle")}</span>
             <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>
-              {data.total ? `${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, data.total)} / ${data.total}` : "0"}
+              {data.total ? `${num(page * PAGE_SIZE + 1)}–${num(Math.min((page + 1) * PAGE_SIZE, data.total))} / ${num(data.total)}` : "0"}
             </span>
           </div>
 
           {data.items.length === 0 && (
             <div style={{ fontSize: 11, color: "var(--text-3)", padding: "10px 2px", lineHeight: 1.7 }}>
-              没有匹配的发射记录。试试放宽年代或清空关键词。
+              {tx("emptyState")}
             </div>
           )}
 
@@ -314,32 +338,32 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600,
                       whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {it.mission || it.rocket || "（任务名缺失）"}
+                      {it.mission || it.rocket || tx("missingMission")}
                     </div>
                     <div style={{ fontSize: 9, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {[it.rocket, it.site_zh, it.pad].filter(Boolean).join(" · ")}
+                      {[it.rocket, siteText(it.site, it.site_zh), it.pad].filter(Boolean).join(" · ")}
                     </div>
                   </div>
                   <div style={{ textAlign: "right", flexShrink: 0 }}>
                     <div style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, color: "var(--text-2)" }}>{it.date_utc.slice(0, 10)}</div>
-                    <div style={{ fontSize: 8.5, color }}>{it.outcome_zh}</div>
+                    <div style={{ fontSize: 8.5, color }}>{outcomeText(it.outcome_zh) || outcomeText(it.outcome) || it.outcome_zh}</div>
                   </div>
                 </div>
 
                 {isOpen && (
                   <div style={{ padding: "2px 2px 11px" }}>
-                    <LaunchMedia item={it} />
+                    <LaunchMedia item={it} tx={tx} />
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "3px 8px", fontSize: 10.5, color: "var(--text-2)", lineHeight: 1.75 }}>
-                      <div>发射时间：<span style={{ fontFamily: "var(--font-mono)" }}>{it.date_utc} UTC</span></div>
-                      <div>结果：<span style={{ color }}>{it.outcome_zh}</span></div>
-                      <div>运载火箭：{it.rocket || "—"}</div>
-                      <div>运营方：{it.provider || "—"}{it.provider_type ? `（${it.provider_type === "government" ? "政府" : "商业"}）` : ""}</div>
-                      <div>任务类型：{it.mission_type || "—"}</div>
-                      <div>目标轨道：{it.orbit || "—"}</div>
-                      <div>工位：{it.pad || "—"}</div>
+                      <div>{tx("launchTime")}：<span style={{ fontFamily: "var(--font-mono)" }}>{it.date_utc} UTC</span></div>
+                      <div>{tx("result")}：<span style={{ color }}>{outcomeText(it.outcome)}</span></div>
+                      <div>{tx("rocket")}：{it.rocket || "—"}</div>
+                      <div>{tx("operator")}：{it.provider || "—"}{it.provider_type ? `（${it.provider_type === "government" ? tx("operatorGov") : tx("operatorComm")}）` : ""}</div>
+                      <div>{tx("missionType")}：{it.mission_type || "—"}</div>
+                      <div>{tx("orbit")}：{it.orbit || "—"}</div>
+                      <div>{tx("pad")}：{it.pad || "—"}</div>
                       <div>COSPAR：{it.cospar || "—"}</div>
-                      <div>发射场：{it.site_zh}</div>
-                      <div>编目载荷：{it.payloads || "0"}</div>
+                      <div>{tx("siteName")}：{siteText(it.site, it.site_zh)}</div>
+                      <div>{tx("payloads")}：{it.payloads || "0"}</div>
                     </div>
 
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 9 }}>
@@ -347,27 +371,27 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
                         <button onClick={() => locate(it)} style={{ display: "flex", alignItems: "center", gap: 4,
                           padding: "4px 8px", fontSize: 10, cursor: "pointer", border: "1px solid var(--accent)",
                           background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
-                          <MapPin size={11} />定位发射场
+                          <MapPin size={11} />{tx("locateSite")}
                         </button>
                       )}
-                      <button onClick={() => setSite(it.site)} style={chipStyle(false)}>只看本场发射</button>
+                      <button onClick={() => setSite(it.site)} style={chipStyle(false)}>{tx("filterThisSite")}</button>
                       <a href={`https://en.wikipedia.org/wiki/${it.year}_in_spaceflight`} target="_blank" rel="noopener noreferrer"
                         style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: 10,
                           textDecoration: "none", border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-                        {it.year} 年维基航天纪事 <ExternalLink size={10} />
+                        {tx("yearWiki", { year: it.year })} <ExternalLink size={10} />
                       </a>
                       {it.wikipedia && (
                         <a href={it.wikipedia} target="_blank" rel="noopener noreferrer"
                           style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: 10,
                             textDecoration: "none", border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-                          任务维基 <ExternalLink size={10} />
+                          {tx("missionWiki")} <ExternalLink size={10} />
                         </a>
                       )}
                       {it.webcast && (
                         <a href={it.webcast} target="_blank" rel="noopener noreferrer"
                           style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: 10,
                             textDecoration: "none", border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-                          发射影像 <ExternalLink size={10} />
+                          {tx("webcast")} <ExternalLink size={10} />
                         </a>
                       )}
                     </div>
@@ -380,12 +404,12 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
           {totalPages > 1 && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 10 }}>
               <button disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}
-                style={{ ...chipStyle(false), opacity: page === 0 ? 0.4 : 1 }}>上一页</button>
+                style={{ ...chipStyle(false), opacity: page === 0 ? 0.4 : 1 }}>{tx("prevPage")}</button>
               <span style={{ fontSize: 10, color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>
                 {page + 1} / {totalPages}
               </span>
               <button disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}
-                style={{ ...chipStyle(false), opacity: page + 1 >= totalPages ? 0.4 : 1 }}>下一页</button>
+                style={{ ...chipStyle(false), opacity: page + 1 >= totalPages ? 0.4 : 1 }}>{tx("nextPage")}</button>
             </div>
           )}
         </>
@@ -393,11 +417,11 @@ export default function LaunchArchive({ requestedSite, onSiteConsumed }: {
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 11, lineHeight: 1.65,
         borderTop: "1px solid var(--border-2)", paddingTop: 7 }}>
-        数据源：{meta?.source ?? "mcval.org / Zenodo"}（{meta?.license ?? "CC BY 4.0"}），
-        整合 Launch Library 2（The Space Devs）、CelesTrak SATCAT、Jonathan McDowell GCAT 与 Wikidata；
-        图片来自 Wikipedia / Wikimedia Commons（{meta?.images?.toLocaleString() ?? "—"} 次发射已预取主图，版权归原权利人）。
-        快照截至 {meta?.snapshot_date ?? "—"}，历史数据低频更新（后端运行 {meta?.update_command ?? "更新脚本"}，
-        新快照后重跑 {meta?.media_command ?? "图片索引脚本"}）。
+        {tx("footerSource", {
+          source: meta?.source ?? "mcval.org / Zenodo", license: meta?.license ?? "CC BY 4.0",
+          images: num(meta?.images), snapshot: meta?.snapshot_date ?? "—",
+          updateCmd: meta?.update_command ?? "更新脚本", mediaCmd: meta?.media_command ?? "图片索引脚本",
+        })}
       </div>
     </div>
   );

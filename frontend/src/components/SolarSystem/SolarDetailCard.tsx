@@ -8,14 +8,14 @@ import type { BodyDetail } from "./solarTypes";
 import { formatDistance, type DistanceUnit } from "./solarFormat";
 import { describeSeparation } from "./SolarTools";
 import { AU_KM } from "./solarKepler";
+import { useLanguage } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { SOLAR_DETAIL_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
-const TYPE_LABEL: Record<string, string> = {
-  planet: "行星", moon: "卫星", dwarf: "矮行星", asteroid: "小行星",
-  comet: "彗星", spacecraft: "航天器",
+const TYPE_KEY: Record<string, string> = {
+  planet: "typePlanet", moon: "typeMoon", dwarf: "typeDwarf", asteroid: "typeAsteroid",
+  comet: "typeComet", spacecraft: "typeSpacecraft",
 };
-
-const num = (value: number | undefined, unit: string) =>
-  typeof value === "number" ? `${value.toLocaleString("zh-CN")} ${unit}` : null;
 
 export interface SolarDetailCardProps {
   bodyId: string;
@@ -29,6 +29,7 @@ export interface SolarDetailCardProps {
 }
 
 function LiveRange({ id, units, liveRange }: { id: number; units: DistanceUnit; liveRange: NonNullable<SolarDetailCardProps["liveRange"]> }) {
+  const t = useCatalog(SOLAR_DETAIL_TEXT, "solarSystemWorkspace");
   const [value, setValue] = useState(() => liveRange(id));
   const getter = useRef(liveRange); getter.current = liveRange;
   useEffect(() => {
@@ -40,9 +41,9 @@ function LiveRange({ id, units, liveRange }: { id: number; units: DistanceUnit; 
   if (!value) return null;
   return (
     <dl className="solar-detail-live">
-      <div><dt>距太阳</dt><dd>{formatDistance(value.sunAu, units, 4)}</dd></div>
-      {value.earthAu !== null && <div><dt>距地球</dt><dd>{formatDistance(value.earthAu, units, 4)}</dd></div>}
-      {value.earthAu !== null && <div><dt>至地球光行时</dt><dd>{describeSeparation(value.earthAu * AU_KM).light}</dd></div>}
+      <div><dt>{t("liveSun")}</dt><dd>{formatDistance(value.sunAu, units, 4)}</dd></div>
+      {value.earthAu !== null && <div><dt>{t("liveEarth")}</dt><dd>{formatDistance(value.earthAu, units, 4)}</dd></div>}
+      {value.earthAu !== null && <div><dt>{t("lightTime")}</dt><dd>{describeSeparation(value.earthAu * AU_KM).light}</dd></div>}
     </dl>
   );
 }
@@ -82,44 +83,44 @@ function useCraftElements(bodyId: string | null) {
 }
 
 export default function SolarDetailCard({ bodyId, onClose, onSurface, visualNote, units = "au", liveRange, onMeasure }: SolarDetailCardProps) {
+  const language = useLanguage();
+  const t = useCatalog(SOLAR_DETAIL_TEXT, "solarSystemWorkspace");
   const { detail, error, retry } = useBodyDetail(bodyId);
   const craftElements = useCraftElements(bodyId);
   const rows: string[] = [];
   if (detail) {
-    const label = TYPE_LABEL[detail.type ?? ""] ?? null;
-    if (label) rows.push(label);
-    if (detail.parent) rows.push(`绕 ${detail.parent}`);
-    const radius = num(detail.radius_km ?? undefined, "km");
-    if (radius) rows.push(`半径 ${radius}`);
-    const day = num(detail.day_hours, "小时");
-    if (day) rows.push(`自转 ${day}`);
-    if (detail.year_days) rows.push(`公转 ${detail.year_days.toLocaleString("zh-CN")} 天`);
-    if (detail.period_years) rows.push(`公转周期约 ${detail.period_years} 年`);
-    if (detail.moons) rows.push(`已知卫星 ${detail.moons} 颗`);
+    const typeKey = TYPE_KEY[detail.type ?? ""];
+    if (typeKey) rows.push(t(typeKey));
+    if (detail.parent) rows.push(t("orbitsParent", { p: detail.parent }));
+    if (typeof detail.radius_km === "number") rows.push(t("radiusKm", { v: detail.radius_km.toLocaleString(language) }));
+    if (typeof detail.day_hours === "number") rows.push(t("rotationHours", { v: detail.day_hours.toLocaleString(language) }));
+    if (detail.year_days) rows.push(t("yearDays", { n: detail.year_days.toLocaleString(language) }));
+    if (detail.period_years) rows.push(t("periodYears", { n: detail.period_years }));
+    if (detail.moons) rows.push(t("moonsCount", { n: detail.moons }));
     // 目录天体（卫星 / 矮行星 / 小行星 / 彗星）：来自 JPL 轨道根数
     if (detail.elements && Number.isFinite(detail.elements.i)) {
-      const plane = detail.elements.frame === "ECLIPJ2000" ? "黄道面" : "ICRF 赤道面";
-      rows.push(`轨道倾角 ${detail.elements.i.toFixed(2)}°（相对${plane}）`);
+      const plane = detail.elements.frame === "ECLIPJ2000" ? t("planeEcliptic") : t("planeIcrf");
+      rows.push(t("inclination", { deg: detail.elements.i.toFixed(2), plane }));
     }
     if (craftElements) {
-      rows.push(`轨道倾角 ${craftElements.inclination_deg.toFixed(2)}°（相对${craftElements.ref_plane}）`);
-      rows.push(`偏心率 ${craftElements.eccentricity.toFixed(craftElements.eccentricity > 1 ? 3 : 4)}${craftElements.eccentricity > 1 ? "（逃逸轨迹）" : ""}`);
+      rows.push(t("inclination", { deg: craftElements.inclination_deg.toFixed(2), plane: craftElements.ref_plane }));
+      rows.push(`${t("eccentricity", { e: craftElements.eccentricity.toFixed(craftElements.eccentricity > 1 ? 3 : 4) })}${craftElements.eccentricity > 1 ? t("escape") : ""}`);
     }
-    if (detail.status) rows.push(`状态：${detail.status}`);
+    if (detail.status) rows.push(t("statusLabel", { s: detail.status }));
   }
   return (
-    <aside className="solar-detail-card" aria-label="目标详情">
-      <button className="solar-detail-close" onClick={onClose} aria-label="关闭目标详情">✕</button>
-      {error ? <p role="alert">目标档案读取失败。<button className="solar-inline-retry" onClick={retry}>重试</button></p> : !detail ? <p>正在读取目标档案…</p> : <>
+    <aside className="solar-detail-card" aria-label={t("ariaCard")}>
+      <button className="solar-detail-close" onClick={onClose} aria-label={t("ariaClose")}>✕</button>
+      {error ? <p role="alert">{t("loadError")}<button className="solar-inline-retry" onClick={retry}>重试</button></p> : !detail ? <p>{t("loading")}</p> : <>
         <h3>{detail.name}</h3>
         {detail.en && <small>{detail.en}</small>}
         {liveRange && /^-?\d+$/.test(bodyId) && <LiveRange id={Number(bodyId)} units={units} liveRange={liveRange} />}
         <ul>{rows.map(row => <li key={row}>{row}</li>)}</ul>
         {detail.note && <p className="solar-detail-note">{detail.note}</p>}
-        <footer>{detail.available ? `位置可用 · ${detail.position_source}` : detail.position_source}</footer>
+        <footer>{detail.available ? t("footerAvailable", { s: detail.position_source }) : detail.position_source}</footer>
         {visualNote && <p className="solar-detail-note">{visualNote}</p>}
-        {onMeasure && <button className="solar-detail-action" onClick={onMeasure}>测量与地球的距离</button>}
-        {onSurface && <button className="solar-surface-link" onClick={onSurface}>探索高清表面 →</button>}
+        {onMeasure && <button className="solar-detail-action" onClick={onMeasure}>{t("btnMeasure")}</button>}
+        {onSurface && <button className="solar-surface-link" onClick={onSurface}>{t("btnSurface")}</button>}
       </>}
     </aside>
   );

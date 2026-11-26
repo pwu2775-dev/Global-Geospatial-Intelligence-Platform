@@ -6,7 +6,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Body, Mode, Approach, EventKind, CatalogCategory, CatalogEntry } from "./solarTypes";
 import { eventName, formatAu } from "./solarFormat";
-import { SOLAR_STORIES, type SolarStory } from "./solarStories";
+import { SOLAR_STORIES, storyTitle, storyNote, type SolarStory } from "./solarStories";
+import { useLanguage } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { SOLAR_CATALOG_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 import VoyagerHero from "./VoyagerHero";
 
 export interface SolarCatalogProps {
@@ -52,6 +55,9 @@ export default function SolarCatalog(props: SolarCatalogProps) {
   // 淡入淡出：打开时立即挂载并播放进场动画；关闭时先播放 220ms 退场动画再卸载。
   const [rendered, setRendered] = useState(props.open);
   const [leaving, setLeaving] = useState(false);
+  // hooks 必须在早期 return 之前调用（目录关闭时提前返回 null）。
+  const t = useCatalog(SOLAR_CATALOG_TEXT, "solarSystemWorkspace");
+  const language = useLanguage();
   useEffect(() => {
     if (props.open) { setRendered(true); setLeaving(false); return; }
     if (!rendered) return;
@@ -97,7 +103,7 @@ export default function SolarCatalog(props: SolarCatalogProps) {
   const shownEvents = (list: Approach[] | null) => (list ?? []).filter(e => match(eventName(e)));
 
   const canFly = (entry: CatalogEntry) => typeof entry.id === "number" && Boolean(entry.elements) && (props.locatable?.(entry.id) ?? true);
-  const mark = (entry: CatalogEntry) => canFly(entry) ? <i className="solar-catalog-live" title="可在场景中定位" aria-hidden="true" /> : null;
+  const mark = (entry: CatalogEntry) => canFly(entry) ? <i className="solar-catalog-live" title={t("liveMarkTitle")} aria-hidden="true" /> : null;
   // 卫星按母星分组，读起来是「木星系 / 土星系」而不是一长串名字。
   const moonGroups: [string, CatalogEntry[]][] = [];
   for (const entry of moons) {
@@ -109,21 +115,21 @@ export default function SolarCatalog(props: SolarCatalogProps) {
   const asteroids = smallBodies.filter(e => e.type !== "dwarf");
   const total = (key: string) => category(key).length;
   const stats: [string, number][] = [
-    ["行星与月球", bodies.length], ["卫星", category("planets").filter(e => e.type === "moon" && e.id !== 301).length],
-    ["矮行星与小行星", total("small")], ["彗星", total("comets")], ["航天器", total("spacecraft")], ["星座", 88],
+    [t("groupPlanets"), bodies.length], [t("statsMoons"), category("planets").filter(e => e.type === "moon" && e.id !== 301).length],
+    [t("statsDwarfs"), total("small")], [t("groupComet"), total("comets")], [t("groupCraft"), total("spacecraft")], [t("statsConstellations"), 88],
   ];
 
   return (
-    <div ref={dialog} className={`solar-catalog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="目标目录" aria-hidden={leaving || undefined}>
+    <div ref={dialog} className={`solar-catalog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label={t("barTitle")} aria-hidden={leaving || undefined}>
       <div className="solar-catalog-top">
         <VoyagerHero active={props.open && !leaving} onLocate={props.onLocateVoyager} onStory={story => { props.onStory(story); props.onClose(); }} />
         <div className="solar-catalog-intro">
           <div className="solar-catalog-bar">
-            <div><strong>GGIP</strong><span>目标目录</span><small title="行星与月球位置来自 DE440，航天器来自 JPL Horizons；卫星、矮行星、小行星与彗星由 JPL 轨道根数做二体传播，属近似位置。接近事件来自 CNEOS CAD，不代表撞击风险。">DE440 · JPL HORIZONS · SBDB · CNEOS</small></div>
-            <button onClick={props.onClose} aria-label="关闭目标目录">✕</button>
+            <div><strong>GGIP</strong><span>{t("barTitle")}</span><small title={t("barNote")}>DE440 · JPL HORIZONS · SBDB · CNEOS</small></div>
+            <button onClick={props.onClose} aria-label={t("ariaCloseCatalog")}>✕</button>
           </div>
-          <p className="solar-catalog-lede">从行星到星际访客：选择一个目标，镜头会沿对数航线飞过去。带绿点的条目可在场景中实时定位。</p>
-          <input className="solar-catalog-search" aria-label="搜索目标" placeholder="搜索天体、航天器或小天体（支持英文名）"
+          <p className="solar-catalog-lede">{t("lede")}</p>
+          <input className="solar-catalog-search" aria-label={t("searchAria")} placeholder={t("searchPh")}
             value={query} onChange={e => onQuery(e.target.value)} />
           <dl className="solar-catalog-stats">
             {stats.map(([label, value]) => <div key={label}><dd>{value}</dd><dt>{label}</dt></div>)}
@@ -131,91 +137,91 @@ export default function SolarCatalog(props: SolarCatalogProps) {
         </div>
       </div>
       <div className="solar-catalog-grid">
-        <Column title="导览故事" count="时间跳转 · 星历回放">
+        <Column title={t("colStories")} count={t("countStories")}>
           {SOLAR_STORIES.filter(s=>match(s.title)||match(s.note)).map(s => (
             <button key={s.title} onClick={() => { props.onStory(s); props.onClose(); }}>
-              <span>{s.title}</span><small>{s.note}</small>
+              <span>{storyTitle(s, language)}</span><small>{storyNote(s, language)}</small>
             </button>
           ))}
         </Column>
-        <Column title="行星与月球" count={`DE440 ${bodies.length} 个 · 卫星 ${moons.length} 颗 · 日心 ICRF`}>
+        <Column title={t("groupPlanets")} count={t("countPlanets", { n: bodies.length, m: moons.length })}>
           {shownBodies.map(b => (
             <button key={b.id} onClick={() => { props.onFocus(b); props.onClose(); }}>
               <span><i className="solar-catalog-live" aria-hidden="true" />{b.name}</span><small>{Math.hypot(...b.position_au).toFixed(3)} AU · DE440</small>
             </button>
           ))}
-          {!shownBodies.length && !moons.length && <p>{needle ? "无匹配目标" : "星历尚未载入"}</p>}
+          {!shownBodies.length && !moons.length && <p>{needle ? t("noMatch") : t("ephNotLoaded")}</p>}
           {moonGroups.map(([parent, list]) => (
             <div className="solar-catalog-group" key={parent}>
-              <div className="solar-catalog-subhead">{parent}系 · {list.length}</div>
+              <div className="solar-catalog-subhead">{t("moonGroup", { parent, n: list.length })}</div>
               {list.map(entry => (
                 <button key={catalogId(entry)} onClick={() => { props.onSelectEntry(entry); props.onClose(); }}>
-                  <span>{mark(entry)}{entry.name}</span><small>{entry.radius_km ? `半径 ${entry.radius_km} km` : `绕 ${parent}`}{entry.year_days ? ` · 周期 ${entry.year_days} 天` : ""}</small>
+                  <span>{mark(entry)}{entry.name}</span><small>{entry.radius_km ? t("radiusKm", { n: entry.radius_km }) : t("orbitsAround", { p: parent })}{entry.year_days ? ` · ${t("periodDays", { n: entry.year_days })}` : ""}</small>
                 </button>
               ))}
             </div>
           ))}
         </Column>
-        <Column title="矮行星与小行星" count={`${smallBodies.length} 个 · JPL SBDB 根数传播`}>
-          {dwarfs.length > 0 && <div className="solar-catalog-subhead">矮行星 · {dwarfs.length}</div>}
+        <Column title={t("statsDwarfs")} count={t("countSmall", { n: smallBodies.length })}>
+          {dwarfs.length > 0 && <div className="solar-catalog-subhead">{t("subDwarfs", { n: dwarfs.length })}</div>}
           {dwarfs.map(entry => (
             <button key={catalogId(entry)} onClick={() => { props.onSelectEntry(entry); props.onClose(); }}>
-              <span>{mark(entry)}{entry.name}</span><small>{entry.radius_km ? `半径 ${entry.radius_km} km` : "矮行星"}{entry.period_years ? ` · 公转 ${entry.period_years} 年` : ""}</small>
+              <span>{mark(entry)}{entry.name}</span><small>{entry.radius_km ? t("radiusKm", { n: entry.radius_km }) : t("dwarfLabel")}{entry.period_years ? ` · ${t("periodYears", { n: entry.period_years })}` : ""}</small>
             </button>
           ))}
-          {asteroids.length > 0 && <div className="solar-catalog-subhead">小行星 · {asteroids.length}</div>}
+          {asteroids.length > 0 && <div className="solar-catalog-subhead">{t("subAsteroids", { n: asteroids.length })}</div>}
           {asteroids.map(entry => (
             <button key={catalogId(entry)} onClick={() => { props.onSelectEntry(entry); props.onClose(); }}>
-              <span>{mark(entry)}{entry.name}</span><small>{entry.radius_km ? `半径 ${entry.radius_km} km` : "小行星"}{entry.period_years ? ` · 公转 ${entry.period_years} 年` : ""}</small>
+              <span>{mark(entry)}{entry.name}</span><small>{entry.radius_km ? t("radiusKm", { n: entry.radius_km }) : t("asteroidLabel")}{entry.period_years ? ` · ${t("periodYears", { n: entry.period_years })}` : ""}</small>
             </button>
           ))}
-          {!smallBodies.length && <p>{needle ? "无匹配目标" : "目录尚未载入"}</p>}
-          <div className="solar-catalog-subhead">近地天体接近</div>
+          {!smallBodies.length && <p>{needle ? t("noMatch") : t("catNotLoaded")}</p>}
+          <div className="solar-catalog-subhead">{t("neoHeading")}</div>
           <div className="solar-catalog-action" style={{ marginTop: 0 }}>
-            <button disabled={eventBusy} onClick={() => void props.onLoadEvents("all")}>{eventBusy ? "查询中…" : "查询近期接近"}</button>
+            <button disabled={eventBusy} onClick={() => void props.onLoadEvents("all")}>{eventBusy ? t("querying") : t("btnQueryNeo")}</button>
           </div>
           {shownEvents(neos).map((e, i) => (
             <button key={`${e.des}-${e.cd}-${i}`} disabled={eventBusy} onClick={() => { void props.onLocate(e); props.onClose(); }}>
-              <span>{eventName(e)}</span><small>{e.cd} · {formatAu(e.dist)} AU</small>
+              <span>{eventName(e, language)}</span><small>{e.cd} · {formatAu(e.dist)} AU</small>
             </button>
           ))}
-          {neos && !shownEvents(neos).length && <p>该范围内暂无返回记录</p>}
+          {neos && !shownEvents(neos).length && <p>{t("noRecords")}</p>}
         </Column>
-        <Column title="彗星" count={`目录 ${comets.length} 条 · CNEOS 接近记录非撞击预警`}>
+        <Column title={t("groupComet")} count={t("countComets", { n: comets.length })}>
           {comets.map(entry => (
             <button key={catalogId(entry)} onClick={() => { props.onSelectEntry(entry); props.onClose(); }}>
-              <span>{mark(entry)}{entry.name}</span><small>{entry.period_years ? `公转周期约 ${entry.period_years} 年` : "星际天体 · 双曲线轨道"}</small>
+              <span>{mark(entry)}{entry.name}</span><small>{entry.period_years ? t("periodYearsAbout", { n: entry.period_years }) : t("interstellar")}</small>
             </button>
           ))}
-          {!comets.length && !cometEvents?.length && <p>{needle ? "无匹配目标" : "目录尚未载入"}</p>}
-          <div className="solar-catalog-subhead">彗星接近事件</div>
+          {!comets.length && !cometEvents?.length && <p>{needle ? t("noMatch") : t("catNotLoaded")}</p>}
+          <div className="solar-catalog-subhead">{t("cometEventsHeading")}</div>
           <div className="solar-catalog-action" style={{ marginTop: 0 }}>
-            <button disabled={eventBusy} onClick={() => void props.onLoadEvents("comet")}>{eventBusy ? "查询中…" : "查询彗星接近"}</button>
+            <button disabled={eventBusy} onClick={() => void props.onLoadEvents("comet")}>{eventBusy ? t("querying") : t("btnQueryComet")}</button>
           </div>
           {shownEvents(cometEvents).map((e, i) => (
             <button key={`${e.des}-${e.cd}-${i}`} disabled={eventBusy} onClick={() => { void props.onLocate(e); props.onClose(); }}>
-              <span>{eventName(e)}</span><small>{e.cd} · {formatAu(e.dist)} AU</small>
+              <span>{eventName(e, language)}</span><small>{e.cd} · {formatAu(e.dist)} AU</small>
             </button>
           ))}
-          {cometEvents && !shownEvents(cometEvents).length && <p>该范围内暂无返回记录</p>}
+          {cometEvents && !shownEvents(cometEvents).length && <p>{t("noRecords")}</p>}
         </Column>
-        <Column title="航天器与表面" count={`实时轨道 ${shownCraft.length} 台 · 目录 ${craftEntries.length} 条`}>
+        <Column title={t("craftAndSurfaceTitle")} count={t("countCraft", { a: shownCraft.length, b: craftEntries.length })}>
           {shownCraft.map(b => (
             <button key={b.id} onClick={() => { props.onFocus(b); props.onClose(); }}>
-              <span><i className="solar-catalog-live" aria-hidden="true" />{b.name}</span><small>{Math.hypot(...b.position_au).toFixed(2)} AU · 日心</small>
+              <span><i className="solar-catalog-live" aria-hidden="true" />{b.name}</span><small>{Math.hypot(...b.position_au).toFixed(2)} AU · {t("heliocentricShort")}</small>
             </button>
           ))}
-          {craftEntries.length > 0 && <div className="solar-catalog-subhead">目录航天器</div>}
+          {craftEntries.length > 0 && <div className="solar-catalog-subhead">{t("subCatalogCraft")}</div>}
           {craftEntries.map(entry => (
             <button key={catalogId(entry)} onClick={() => { props.onSelectEntry(entry); props.onClose(); }}>
-              <span>{entry.name}</span><small>{entry.status ?? "任务档案"}</small>
+              <span>{entry.name}</span><small>{entry.status ?? t("statusFallback")}</small>
             </button>
           ))}
-          {!shownCraft.length && !craftEntries.length && <p>当前时刻无可用轨道</p>}
+          {!shownCraft.length && !craftEntries.length && <p>{t("noOrbitNow")}</p>}
           <div className="solar-catalog-modes">
             {(["space", "moon", "mars"] as const).map((m, i) => (
               <button key={m} aria-pressed={mode === m} onClick={() => { props.onMode(m); props.onClose(); }}>
-                {["太阳系全景", "月球表面", "火星表面"][i]}
+                {[t("catalogModeSpace"), t("catalogModeMoon"), t("catalogModeMars")][i]}
               </button>
             ))}
           </div>

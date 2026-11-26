@@ -4,9 +4,9 @@ import { create } from "zustand";
 
 export type AnalyticsTab = "overview" | "nations" | "types" | "success" | "topics";
 
-export const ANALYTICS_TABS: readonly [AnalyticsTab, string][] = [
-  ["overview", "总览趋势"], ["nations", "国家与组织"], ["types", "任务与轨道"],
-  ["success", "成功率"], ["topics", "载人·深空"],
+/** 页签显示名在 i18n/catalogs/launchAnalyticsUi.ts 的 LAUNCH_TAB_TEXT，渲染期按 id 查。 */
+export const ANALYTICS_TABS: readonly AnalyticsTab[] = [
+  "overview", "nations", "types", "success", "topics",
 ];
 
 interface LaunchAnalyticsState {

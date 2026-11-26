@@ -4,6 +4,10 @@
  *
  * 诚实口径：KEV 是 CISA 认定「已在实际攻击中被利用」的漏洞，不代表全部漏洞；
  * C2 服务器坐标是托管位置，不等于攻击者位置。缺失字段一律显示 —，不写 0。
+ *
+ * 多语言：文案走 RECON_THREAT_TEXT 三语目录（useCatalog 渲染期取词，模块顶层
+ * 绝不调用）；后端原始字符串（source、note、描述、catalog_version 等）保留为
+ * 数据；CVE 严重度直接用上游英文 id。
  */
 
 import { useEffect, useState } from "react";
@@ -12,13 +16,12 @@ import {
   fetchThreatKev, fetchThreatRecent,
   type KevItem, type KevResponse, type RecentCveItem, type RecentCveResponse,
 } from "../../api/recon";
+import { useCatalog } from "../../i18n/catalog";
+import { RECON_THREAT_TEXT } from "../../i18n/catalogs/reconPanelUi";
 
 const KEV_DAYS = [14, 30, 60, 90];
 const RECENT_DAYS = [7, 14, 30];
-const SEVERITIES = [
-  { id: "", name: "全部" }, { id: "LOW", name: "LOW" }, { id: "MEDIUM", name: "MEDIUM" },
-  { id: "HIGH", name: "HIGH" }, { id: "CRITICAL", name: "CRITICAL" },
-];
+const SEVERITY_IDS = ["", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
 /** 与 LayerPanel 中已注册的图层 id 保持一致。 */
 export const CYBER_THREAT_LAYER_ID = "osint-cyber";
@@ -41,12 +44,14 @@ const SEV_COLOR: Record<string, string> = {
   LOW: "#8bd450", MEDIUM: "#e8c14a", HIGH: "#f0883e", CRITICAL: "#f0524a",
 };
 
-function apiErr(e: unknown): string {
+type ApiErrTx = (id: string) => string;
+
+function apiErr(e: unknown, tx: ApiErrTx): string {
   const r = (e as { response?: { data?: { detail?: unknown } } } | null)?.response;
   const d = r?.data?.detail;
   if (typeof d === "string") return d;
   if (d != null) return JSON.stringify(d);
-  return "查询失败，请稍后重试";
+  return tx("apiErrorFallback");
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
@@ -75,9 +80,9 @@ function ErrorLine({ error }: { error: string | null }) {
   return <div style={{ color: "var(--red)", fontSize: 11, margin: "4px 0" }}>{error}</div>;
 }
 
-function Loading({ on }: { on: boolean }) {
+function Loading({ on, text }: { on: boolean; text: string }) {
   if (!on) return null;
-  return <div style={{ color: "var(--text-3)", fontSize: 11, margin: "4px 0" }}>查询中…（部分信源较慢）</div>;
+  return <div style={{ color: "var(--text-3)", fontSize: 11, margin: "4px 0" }}>{text}</div>;
 }
 
 function Badge({ text, color }: { text: string; color: string }) {
@@ -99,12 +104,15 @@ function textOrDash(s: string | null | undefined): string {
 
 // ── CISA KEV ─────────────────────────────────────────────────────────────────
 
-function KevSummaryCards({ summary, days }: { summary: KevResponse["summary"] | null; days: number }) {
+function KevSummaryCards({ summary, days, tx }: {
+  summary: KevResponse["summary"] | null; days: number;
+  tx: (id: string, values?: Record<string, string | number>) => string;
+}) {
   const cards = [
-    { label: "总数", value: summary?.total },
-    { label: "勒索关联数", value: summary?.ransomware_linked },
-    { label: "法证分类数", value: summary?.forensic_triage },
-    { label: `近 ${days} 天新增`, value: summary?.recent_count },
+    { label: tx("kevTotal"), value: summary?.total },
+    { label: tx("kevRansomwareLinked"), value: summary?.ransomware_linked },
+    { label: tx("kevForensicTriage"), value: summary?.forensic_triage },
+    { label: tx("kevRecentCount", { n: days }), value: summary?.recent_count },
   ];
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6, marginBottom: 6 }}>
@@ -121,7 +129,10 @@ function KevSummaryCards({ summary, days }: { summary: KevResponse["summary"] | 
   );
 }
 
-function KevRow({ item }: { item: KevItem }) {
+function KevRow({ item, tx }: {
+  item: KevItem;
+  tx: (id: string, values?: Record<string, string | number>) => string;
+}) {
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen((v) => !v);
   return (
@@ -139,24 +150,24 @@ function KevRow({ item }: { item: KevItem }) {
         <span style={{ fontSize: 11.5, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>
           {textOrDash(item.cve)}
         </span>
-        {item.ransomware && <Badge text="勒索关联" color="var(--red)" />}
-        {item.forensic_triage && <Badge text="法证" color="var(--accent-hi)" />}
-        {item.due_overdue && <Badge text="已过截止" color="var(--red)" />}
+        {item.ransomware && <Badge text={tx("badgeRansomware")} color="var(--red)" />}
+        {item.forensic_triage && <Badge text={tx("badgeForensic")} color="var(--accent-hi)" />}
+        {item.due_overdue && <Badge text={tx("badgeOverdue")} color="var(--red)" />}
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 9, color: "var(--text-3)" }}>{open ? "收起" : "展开"}</span>
+        <span style={{ fontSize: 9, color: "var(--text-3)" }}>{open ? tx("collapse") : tx("expand")}</span>
       </div>
-      <Row label="产品" value={[item.vendor, item.product].filter(Boolean).join(" / ") || "—"} />
-      <Row label="加入" value={textOrDash(item.date_added)} />
-      <Row label="修复截止" value={textOrDash(item.due_date)} />
+      <Row label={tx("labelProduct")} value={[item.vendor, item.product].filter(Boolean).join(" / ") || "—"} />
+      <Row label={tx("labelDateAdded")} value={textOrDash(item.date_added)} />
+      <Row label={tx("labelDueDate")} value={textOrDash(item.due_date)} />
       {open && (
         <>
-          {item.name && <Row label="名称" value={item.name} />}
+          {item.name && <Row label={tx("labelName")} value={item.name} />}
           <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 4, lineHeight: 1.5 }}>
             {textOrDash(item.description)}
           </div>
           {item.cwes.length > 0 && <Row label="CWE" value={item.cwes.join(", ")} />}
-          {item.action && <Row label="建议" value={item.action} />}
-          {item.notes && <Row label="备注" value={item.notes} />}
+          {item.action && <Row label={tx("labelAction")} value={item.action} />}
+          {item.notes && <Row label={tx("labelNotes")} value={item.notes} />}
         </>
       )}
     </div>
@@ -164,6 +175,7 @@ function KevRow({ item }: { item: KevItem }) {
 }
 
 function KevBlock() {
+  const tx = useCatalog(RECON_THREAT_TEXT, "reconPanel");
   const [days, setDays] = useState(14);
   const [data, setData] = useState<KevResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -178,40 +190,40 @@ function KevBlock() {
       .catch((e) => {
         if (!cancelled) {
           setData(null);
-          setError(`CISA KEV 取数失败：${apiErr(e)}`);
+          setError(tx("kevError", { err: apiErr(e, tx) }));
         }
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [days]);
+  }, [days, tx]);
 
   return (
     <>
       <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
-        <span style={{ fontSize: 10, color: "var(--text-3)" }}>统计窗口</span>
+        <span style={{ fontSize: 10, color: "var(--text-3)" }}>{tx("labelWindow")}</span>
         <select
-          aria-label="KEV 统计天数"
+          aria-label={tx("ariaKevDays")}
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
           style={{ ...inputStyle, flex: "0 0 96px", cursor: "pointer" }}
         >
-          {KEV_DAYS.map((d) => <option key={d} value={d}>近 {d} 天</option>)}
+          {KEV_DAYS.map((d) => <option key={d} value={d}>{tx("lastNDays", { n: d })}</option>)}
         </select>
       </div>
 
-      <KevSummaryCards summary={data?.summary ?? null} days={days} />
-      <Loading on={loading} />
+      <KevSummaryCards summary={data?.summary ?? null} days={days} tx={tx} />
+      <Loading on={loading} text={tx("loading")} />
       <ErrorLine error={error} />
 
       {data && !error && (
         <>
           <div style={{ fontSize: 9.5, color: "var(--text-3)", marginBottom: 4 }}>
-            {data.source} · 目录版本 {textOrDash(data.summary.catalog_version)} · 发布 {textOrDash(data.summary.released)}
+            {data.source} · {tx("catalogVersionLabel")} {textOrDash(data.summary.catalog_version)} · {tx("releasedLabel")} {textOrDash(data.summary.released)}
           </div>
           {data.items.length === 0 && (
-            <div style={{ color: "var(--text-3)", fontSize: 11 }}>该窗口内没有新增 KEV 条目。</div>
+            <div style={{ color: "var(--text-3)", fontSize: 11 }}>{tx("kevEmpty")}</div>
           )}
-          {data.items.map((it, i) => <KevRow key={it.cve ?? `kev-${i}`} item={it} />)}
+          {data.items.map((it, i) => <KevRow key={it.cve ?? `kev-${i}`} item={it} tx={tx} />)}
           <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.5, marginTop: 4 }}>
             {data.note}
           </div>
@@ -255,6 +267,7 @@ function RecentCveRow({ item }: { item: RecentCveItem }) {
 }
 
 function RecentBlock() {
+  const tx = useCatalog(RECON_THREAT_TEXT, "reconPanel");
   const [days, setDays] = useState(7);
   const [severity, setSeverity] = useState("");
   const [data, setData] = useState<RecentCveResponse | null>(null);
@@ -268,7 +281,7 @@ function RecentBlock() {
     try {
       setData(await fetchThreatRecent(days, 20, severity));
     } catch (e) {
-      setError(`NVD 最近 CVE 取数失败：${apiErr(e)}`);
+      setError(tx("recentError", { err: apiErr(e, tx) }));
     } finally {
       setLoading(false);
     }
@@ -278,39 +291,39 @@ function RecentBlock() {
     <>
       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
         <select
-          aria-label="最近 CVE 天数"
+          aria-label={tx("ariaRecentDays")}
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
           style={{ ...inputStyle, flex: "0 0 96px", cursor: "pointer" }}
         >
-          {RECENT_DAYS.map((d) => <option key={d} value={d}>近 {d} 天</option>)}
+          {RECENT_DAYS.map((d) => <option key={d} value={d}>{tx("lastNDays", { n: d })}</option>)}
         </select>
         <select
-          aria-label="最近 CVE 严重度"
+          aria-label={tx("ariaRecentSeverity")}
           value={severity}
           onChange={(e) => setSeverity(e.target.value)}
           style={{ ...inputStyle, flex: "0 0 96px", cursor: "pointer" }}
         >
-          {SEVERITIES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          {SEVERITY_IDS.map((s) => <option key={s} value={s}>{s === "" ? tx("sevAll") : s}</option>)}
         </select>
-        <button onClick={load} style={runBtnStyle}>加载</button>
+        <button onClick={load} style={runBtnStyle}>{tx("recentRun")}</button>
       </div>
 
-      <Loading on={loading} />
+      <Loading on={loading} text={tx("loading")} />
       <ErrorLine error={error} />
 
       {data && !error && (
         <>
           <div style={{ fontSize: 9.5, color: "var(--text-3)", marginBottom: 4 }}>
-            {data.source} · 共 {data.total} 条 · {textOrDash(data.start)} → {textOrDash(data.end)}
+            {data.source} · {tx("recentCount", { n: data.total })} · {textOrDash(data.start)} → {textOrDash(data.end)}
           </div>
           {data.rate_limited && (
             <div style={{ fontSize: 10, color: "var(--yellow, #e8c14a)", marginBottom: 4 }}>
-              NVD 免密钥限流中（5 次/30 秒；可在 .env 或「密钥」面板配置 NVD_API_KEY 解除）
+              {tx("nvdRateLimited")}
             </div>
           )}
           {data.items.length === 0 && (
-            <div style={{ color: "var(--text-3)", fontSize: 11 }}>该窗口内没有返回 CVE。</div>
+            <div style={{ color: "var(--text-3)", fontSize: 11 }}>{tx("recentEmpty")}</div>
           )}
           {data.items.map((it) => <RecentCveRow key={it.id} item={it} />)}
           <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.5, marginTop: 4 }}>
@@ -325,31 +338,32 @@ function RecentBlock() {
 // ── 僵尸网络 C2（复用已有图层，不自己发请求）─────────────────────────────────
 
 function CyberC2Block() {
+  const tx = useCatalog(RECON_THREAT_TEXT, "reconPanel");
   const [hint, setHint] = useState<string | null>(null);
 
   const openLayer = () => {
     const st = useMapStore.getState();
     const ids = new Set((st.availableLayers ?? []).map((l) => l.id));
     if (ids.size > 0 && !ids.has(CYBER_THREAT_LAYER_ID)) {
-      setHint(`图层 ${CYBER_THREAT_LAYER_ID} 当前未注册，无法在地图查看。`);
+      setHint(tx("layerNotRegistered", { layer: CYBER_THREAT_LAYER_ID }));
       return;
     }
     st.toggleLayer(CYBER_THREAT_LAYER_ID);
-    setHint("已请求切换「僵尸网络 C2」图层；若原本已开启则会关闭。");
+    setHint(tx("layerToggled"));
   };
 
   return (
     <div style={cardStyle}>
       <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-1)" }}>
-        僵尸网络 C2 · abuse.ch Feodo Tracker
+        {tx("c2Title")}
       </div>
       <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 3, lineHeight: 1.5 }}>
-        abuse.ch Feodo Tracker 收录的活跃僵尸网络命令与控制（C2）服务器。
+        {tx("c2Desc")}
       </div>
       <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4, lineHeight: 1.5 }}>
-        诚实口径：C2 服务器坐标是其托管位置，不等于攻击者位置。
+        {tx("c2Caveat")}
       </div>
-      <button onClick={openLayer} style={{ ...runBtnStyle, marginTop: 6 }}>在地图查看</button>
+      <button onClick={openLayer} style={{ ...runBtnStyle, marginTop: 6 }}>{tx("viewOnMap")}</button>
       {hint && (
         <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4 }}>{hint}</div>
       )}
@@ -360,18 +374,19 @@ function CyberC2Block() {
 // ── 区块主体 ─────────────────────────────────────────────────────────────────
 
 export default function ThreatIntelSection() {
+  const tx = useCatalog(RECON_THREAT_TEXT, "reconPanel");
   return (
     <Section
-      title="网络威胁态势（OSINT）"
-      note="KEV 是 CISA 认定「已在实际攻击中被利用」的漏洞，不代表全部漏洞；僵尸网络 C2 服务器坐标是托管位置，不等于攻击者位置。"
+      title={tx("threatTitle")}
+      note={tx("threatNote")}
     >
-      <div className="section-label" style={{ marginBottom: 6 }}>CISA 已知被利用漏洞（KEV）</div>
+      <div className="section-label" style={{ marginBottom: 6 }}>{tx("kevHeading")}</div>
       <KevBlock />
 
-      <div className="section-label" style={{ margin: "14px 0 6px" }}>最新 CVE（NVD）</div>
+      <div className="section-label" style={{ margin: "14px 0 6px" }}>{tx("recentHeading")}</div>
       <RecentBlock />
 
-      <div className="section-label" style={{ margin: "14px 0 6px" }}>僵尸网络 C2</div>
+      <div className="section-label" style={{ margin: "14px 0 6px" }}>{tx("c2Heading")}</div>
       <CyberC2Block />
     </Section>
   );

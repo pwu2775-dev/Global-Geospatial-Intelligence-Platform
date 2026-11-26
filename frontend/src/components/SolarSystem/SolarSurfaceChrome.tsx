@@ -3,6 +3,8 @@
  * 顶栏放视口中心和光标，底栏放缩放、视高、方位、俯仰。
  */
 import { GRATICULE_STEPS } from "./solarGraticule";
+import { useCatalog } from "../../i18n/catalog";
+import { SOLAR_CHROME_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 export interface SurfaceView {
   lon: number;
@@ -42,14 +44,15 @@ function raHm(raDeg: number): string {
 }
 
 export function SurfaceHeaderReadout({ view, cursor }: { view: SurfaceView | null; cursor: [number, number] | null }) {
+  const t = useCatalog(SOLAR_CHROME_TEXT, "solarSystemWorkspace");
   return (
     <div className="solar-surface-readout">
       <span>
-        <i>中心 </i>
+        <i>{t("readoutCenter")}</i>
         {view ? <>{hem(view.lat, "N", "S", 3)}&nbsp;{hem(view.lon, "E", "W", 3)}</> : "— —"}
       </span>
       <span>
-        <i>光标 </i>
+        <i>{t("readoutCursor")}</i>
         {cursor ? <>{hem(cursor[1], "N", "S", 4)}&nbsp;{hem(cursor[0], "E", "W", 4)}</> : "— —"}
       </span>
     </div>
@@ -68,27 +71,28 @@ export function SurfaceStatusBar({
   onNorth: () => void;
   onTop: () => void;
 }) {
+  const t = useCatalog(SOLAR_CHROME_TEXT, "solarSystemWorkspace");
   return (
     <div className="solar-surface-status" role="status">
       <div>
         <span>{view ? <>{hem(view.lat, "N", "S", 4)}&nbsp;&nbsp;{hem(view.lon, "E", "W", 4)}</> : "— —"}</span>
         <span className="solar-surface-sep">|</span>
-        <span>缩放 {view ? view.zoom.toFixed(1) : "—"}</span>
-        <span>视高 {view ? fmtAlt(view.altitude) : "—"}</span>
-        <span>方位 {view ? `${Math.round(view.bearing)}°` : "—"}</span>
-        <span>俯仰 {view ? `${Math.round(view.pitch)}°` : "—"}</span>
+        <span>{t("zoomLabel")} {view ? view.zoom.toFixed(1) : "—"}</span>
+        <span>{t("altitudeLabel")} {view ? fmtAlt(view.altitude) : "—"}</span>
+        <span>{t("bearingLabel")} {view ? `${Math.round(view.bearing)}°` : "—"}</span>
+        <span>{t("pitchLabel")} {view ? `${Math.round(view.pitch)}°` : "—"}</span>
         {terrain && <span>{terrain}</span>}
       </div>
       <div>
         <label>
           <input type="checkbox" checked={graticule} onChange={e => onGraticule(e.target.checked)} />
-          经纬网
+          {t("graticule")}
         </label>
-        <select aria-label="经纬网间距" value={step} disabled={!graticule} onChange={e => onStep(Number(e.target.value))}>
+        <select aria-label={t("graticuleStepAria")} value={step} disabled={!graticule} onChange={e => onStep(Number(e.target.value))}>
           {GRATICULE_STEPS.map(n => <option key={n} value={n}>{n}°</option>)}
         </select>
-        <button type="button" onClick={onNorth}>朝北</button>
-        <button type="button" onClick={onTop}>俯视</button>
+        <button type="button" onClick={onNorth}>{t("north")}</button>
+        <button type="button" onClick={onTop}>{t("top")}</button>
       </div>
     </div>
   );
@@ -104,20 +108,21 @@ export function SurfaceEphemeris({
   skyError: string;
   observer: { lat: number; lon: number } | null;
 }) {
+  const t = useCatalog(SOLAR_CHROME_TEXT, "solarSystemWorkspace");
   const dist = helio ? Math.hypot(...helio.position_au) : null;
   return (
-    <aside className="solar-surface-info" aria-label={`${bodyName}实时位置`}>
-      <strong>{bodyName} · 当前 UTC</strong>
-      <p>日心 {dist != null ? `${dist.toFixed(3)} AU` : "—"}{helio ? ` · ${helio.center === "barycenter" ? "系统质心" : "天体中心"}` : ""}</p>
+    <aside className="solar-surface-info" aria-label={t("ariaEphemeris", { body: bodyName })}>
+      <strong>{t("currentUtc", { body: bodyName })}</strong>
+      <p>{t("heliocentric")} {dist != null ? `${dist.toFixed(3)} AU` : "—"}{helio ? ` · ${helio.center === "barycenter" ? "系统质心" : "天体中心"}` : ""}</p>
       {helio && <p>X {helio.position_au[0].toFixed(4)} · Y {helio.position_au[1].toFixed(4)} · Z {helio.position_au[2].toFixed(4)} AU</p>}
       {helioError && <p role="alert">{helioError}</p>}
       {sky ? <>
-        <p>赤经 {raHm(sky.ra_deg)} · 赤纬 {sky.dec_deg.toFixed(2)}°</p>
-        <p>高度 {sky.alt_deg.toFixed(1)}° · 方位 {sky.az_deg.toFixed(1)}° · 距地 {sky.dist_au.toFixed(3)} AU</p>
-        <p>照亮 {sky.illum_pct == null ? "—" : `${sky.illum_pct}%`} · 相位 {sky.phase_angle_deg == null ? "—" : `${sky.phase_angle_deg.toFixed(1)}°`}</p>
-        <p>星下点 {sky.subpoint ? `${hem(sky.subpoint.lat, "N", "S", 2)} ${hem(sky.subpoint.lon, "E", "W", 2)}` : "—"}</p>
-      </> : <p>{skyError || "正在读取视位置…"}</p>}
-      {observer && <p className="solar-surface-note">高度与方位相对地球观测者 {hem(observer.lat, "N", "S", 2)} {hem(observer.lon, "E", "W", 2)}</p>}
+        <p>{t("raLabel")} {raHm(sky.ra_deg)} · {t("decLabel")} {sky.dec_deg.toFixed(2)}°</p>
+        <p>{t("altLabel")} {sky.alt_deg.toFixed(1)}° · {t("azLabel")} {sky.az_deg.toFixed(1)}° · {t("distLabel")} {sky.dist_au.toFixed(3)} AU</p>
+        <p>{t("illumLabel")} {sky.illum_pct == null ? "—" : `${sky.illum_pct}%`} · {t("phaseLabel")} {sky.phase_angle_deg == null ? "—" : `${sky.phase_angle_deg.toFixed(1)}°`}</p>
+        <p>{t("subpointLabel")} {sky.subpoint ? `${hem(sky.subpoint.lat, "N", "S", 2)} ${hem(sky.subpoint.lon, "E", "W", 2)}` : "—"}</p>
+      </> : <p>{skyError || t("readingSky")}</p>}
+      {observer && <p className="solar-surface-note">{t("observerNote", { pos: `${hem(observer.lat, "N", "S", 2)} ${hem(observer.lon, "E", "W", 2)}` })}</p>}
     </aside>
   );
 }

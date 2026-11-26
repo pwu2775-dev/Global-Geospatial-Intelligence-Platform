@@ -20,6 +20,10 @@ import { useMapStore } from "../../store/mapStore";
 import { useSpaceUiStore } from "../../store/spaceUiStore";
 import { LAUNCH_SITES, localizeLaunchSite, type LaunchSite } from "../../utils/launchSites";
 import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import {
+  LAUNCH_SITES_UI_TEXT, LL2_STATUS_TEXT, RECOVERY_SITE_TEXT,
+} from "../../i18n/catalogs/launchSitesUi";
 import { RECOVERY_SITES, type RecoverySite } from "../../utils/recoverySites";
 import { cityClock, weatherLabel } from "../../utils/cityWatch";
 import { fetchCurrentWeather } from "../../api/weather";
@@ -45,13 +49,16 @@ const STATUS_COLOR: Record<string, string> = {
   "In Flight": "var(--info)", Success: "var(--info)", Failure: "var(--critical)", "Partial Failure": "var(--high)",
 };
 
-function badge(net: string | null, kind: "upcoming" | "previous"): { text: string; color: string } {
+/** 倒计时徽章：单位按语言（tx("hoursUnit")/tx("daysUnit")），数字本身用非本地化的纯数字。 */
+function badge(net: string | null, kind: "upcoming" | "previous", tx: (id: string, values?: Record<string, string | number>) => string): { text: string; color: string } {
   if (!net) return { text: "TBD", color: "var(--text-3)" };
   const d = new Date(net);
   if (Number.isNaN(d.getTime())) return { text: "TBD", color: "var(--text-3)" };
   const diffH = Math.abs(d.getTime() - Date.now()) / 3_600_000;
-  const unit = diffH < 24 ? `${Math.max(1, Math.round(diffH))} 小时` : `${Math.floor(diffH / 24)} 天`;
-  return { text: kind === "upcoming" ? `T- ${unit}` : `${unit}前`, color: "var(--text-2)" };
+  const unit = diffH < 24
+    ? tx("hoursUnit", { n: Math.max(1, Math.round(diffH)) })
+    : tx("daysUnit", { n: Math.floor(diffH / 24) });
+  return { text: kind === "upcoming" ? `T- ${unit}` : tx("beforeAgo", { unit }), color: "var(--text-2)" };
 }
 
 /** 简介提取：直连维基 REST summary（浏览器 TLS 指纹可达；后端 httpx 会被维基
@@ -95,7 +102,22 @@ function LogoImg({ file, alt, title }: { file: string; alt: string; title: strin
 
 export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | null } = {}) {
   const { language } = useI18n();
+  const tx = useCatalog(LAUNCH_SITES_UI_TEXT, "launchSites");
+  const txStatus = useCatalog(LL2_STATUS_TEXT, "launchSites");
   const sites = useMemo(() => LAUNCH_SITES.map((site) => localizeLaunchSite(site, language)), [language]);
+  /** 回收场目录按语言渲染（id → RECOVERY_SITE_TEXT 三语；未知 id 原样回退静态中文表）。 */
+  const recSites = useMemo(() => RECOVERY_SITES.map((r) => {
+    const row = RECOVERY_SITE_TEXT[r.id];
+    if (!row) return r;
+    return {
+      ...r,
+      name: row.name[language] || r.name,
+      country: row.country[language] || r.country,
+      users: row.users[language] || r.users,
+      desc: row.desc[language] || r.desc,
+      missions: row.missions.map((m) => m[language] || ""),
+    };
+  }), [language]);
   const flyTo = useMapStore((s) => s.flyTo);
   const setSearchMarker = useMapStore((s) => s.setSearchMarker);
   const clearSiteFocus = useSpaceUiStore((s) => s.clearSiteFocus);
@@ -111,7 +133,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
   const [now, setNow] = useState(Date.now());
 
   const site = sites.find((s) => s.id === activeId) ?? null;
-  const recSite = RECOVERY_SITES.find((r) => r.id === activeRecId) ?? null;
+  const recSite = recSites.find((r) => r.id === activeRecId) ?? null;
   const detailRef = useRef<HTMLDivElement | null>(null);
   const recDetailRef = useRef<HTMLDivElement | null>(null);
 
@@ -147,7 +169,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
         .catch(() => { if (!cancelled) setMedia((m) => ({ ...m, [s.wikiEn]: "failed" })); });
     }
     // 回收场：无精选背景图的用维基条目主图兜底（东风着陆场无英文条目，跳过）
-    for (const r of RECOVERY_SITES) {
+    for (const r of recSites) {
       if (!r.wikiEn || r.bgFile || media[r.wikiEn]) continue;
       siteMedia(r.wikiEn)
         .then((m2) => { if (!cancelled) setMedia((m) => ({ ...m, [r.wikiEn!]: m2 })); })
@@ -168,7 +190,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
     };
     Promise.all([load("upcoming"), load("previous")])
       .then(([up, prev]) => { if (!cancelled) setLaunches({ upcoming: up, previous: prev }); })
-      .catch(() => { if (!cancelled) setLaunchError("发射计划加载失败（Launch Library 2 免费层限流较严），稍后重试"); });
+      .catch(() => { if (!cancelled) setLaunchError(tx("errLaunches")); });
     return () => { cancelled = true; };
   }, []);
 
@@ -237,7 +259,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
     setActiveId(null);
     if (closing) { setSearchMarker(null); return; }
     flyTo(r.lat, r.lon, 8);
-    setSearchMarker({ lat: r.lat, lon: r.lon, label: `${r.name}（回收场）` });
+    setSearchMarker({ lat: r.lat, lon: r.lon, label: `${r.name}（${tx("recoveryKind")}）` });
   };
 
 
@@ -248,15 +270,16 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
   const renderLaunchList = (feats: LaunchFeature[], kind: "upcoming" | "previous") => {
     if (!feats.length) {
       return <div style={{ fontSize: 10, color: "var(--text-3)", padding: "4px 0" }}>
-        {kind === "upcoming" ? "未来 30 天内本场暂无发射计划" : "过去 30 天内本场暂无发射记录"}
+        {kind === "upcoming" ? tx("noUpcoming") : tx("noPrevious")}
       </div>;
     }
     return feats.map((f) => {
       const p = f.properties;
-      const b = badge(p.net, kind);
+      const b = badge(p.net, kind, tx);
       const color = (p.status_abbrev && STATUS_COLOR[p.status_abbrev]) ?? "var(--text-3)";
       return (
-        <div key={p.id ?? p.name} style={{ display: "flex", alignItems: "center", gap: 7, padding: "3px 0" }}>
+        <div key={p.id ?? p.name} style={{ display: "flex", alignItems: "center", gap: 7, padding: "3px 0" }}
+          title={p.status_abbrev ? `${p.status_abbrev} · ${txStatus(p.status_abbrev) || p.status || ""}` : undefined}>
           <span style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: color }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10.5, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
@@ -273,7 +296,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 8 }}>
-        世界主要航天发射场：点击卡片查看本场简介、当地时间/天气、未来发射计划与历史发射，并定位到地图。
+        {tx("intro")}
       </div>
 
       {/* ── 卡片墙：左侧信息区压暗、右侧照片保持清晰（单侧淡化）───────────── */}
@@ -360,16 +383,16 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
             <div>{site.desc}</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "8px 0" }}>
               <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                <div className="section-label" style={{ marginBottom: 3 }}>当地时间</div>
+                <div className="section-label" style={{ marginBottom: 3 }}>{tx("localTime")}</div>
                 <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
                   {clock?.time ?? "—"}
                 </div>
                 <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>{clock?.date}</div>
               </div>
               <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                <div className="section-label" style={{ marginBottom: 3 }}>当前天气</div>
-                {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>天气源暂不可用</div>}
-                {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>加载中…</div>}
+                <div className="section-label" style={{ marginBottom: 3 }}>{tx("currentWeather")}</div>
+                {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("weatherUnavailable")}</div>}
+                {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("loadingShort")}</div>}
                 {weather && (
                   <div style={{ fontSize: 10.5, color: "var(--text-1)", lineHeight: 1.6 }}>
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
@@ -377,7 +400,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
                     </span>
                     <span style={{ marginLeft: 5 }}>{weatherLabel(weather.weather_code)}</span>
                     <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>
-                      风 {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m)} km/h` : "—"} · 云量 {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover)}%` : "—"}
+                      {tx("wind")} {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m).toLocaleString(language)} km/h` : "—"} · {tx("cloudCover")} {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover).toLocaleString(language)}%` : "—"}
                     </div>
                   </div>
                 )}
@@ -385,38 +408,36 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
             </div>
           </div>
 
-          <div className="section-label" style={{ marginBottom: 3 }}>未来发射（30 天内）</div>
+          <div className="section-label" style={{ marginBottom: 3 }}>{tx("upcomingTitle")}</div>
           {renderLaunchList(bySite.up, "upcoming")}
-          <div className="section-label" style={{ margin: "8px 0 3px" }}>历史发射（30 天内）</div>
+          <div className="section-label" style={{ margin: "8px 0 3px" }}>{tx("previousTitle")}</div>
           {renderLaunchList(bySite.prev, "previous")}
 
           <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
             <button onClick={() => { flyTo(site.lat, site.lon, 9); setSearchMarker({ lat: site.lat, lon: site.lon, label: site.name }); }}
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
                 border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
-              <MapPin size={12} strokeWidth={1.8} />在地图上定位
+              <MapPin size={12} strokeWidth={1.8} />{tx("locateOnMap")}
             </button>
-            <button onClick={() => requestArchiveSite(site.nameEn)} title="切到「历史档案」并按本场筛选（1957 年至今全部轨道发射）"
+            <button onClick={() => requestArchiveSite(site.nameEn)} title={tx("allHistoryTitle")}
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
                 border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
-              <History size={12} strokeWidth={1.8} />本场全部历史发射
+              <History size={12} strokeWidth={1.8} />{tx("allHistoryLaunches")}
             </button>
             <a href={`https://zh.wikipedia.org/wiki/${encodeURIComponent(site.wikiZh)}`} target="_blank" rel="noopener noreferrer"
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
                 border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-              中文维基 <ExternalLink size={11} />
+              {tx("zhWiki")} <ExternalLink size={11} />
             </a>
             <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(site.wikiEn)}`} target="_blank" rel="noopener noreferrer"
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
                 border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-              English Wikipedia <ExternalLink size={11} />
+              {tx("enWiki")} <ExternalLink size={11} />
             </a>
           </div>
 
           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-            天气来自 Open-Meteo（与顶部城市天气同链路）；发射计划来自 Launch Library 2（30 分钟缓存，按本场 location id 内存过滤，不新增上游请求）；
-            「本场全部历史发射」切到历史档案分区（1957 年至今本地静态快照，可按年代/结果/任务继续筛选）；
-            卡片背景图与机构 Logo 来自 Wikipedia/Wikimedia Commons（经后端代理），版权归属原始权利人，仅作识别用途。
+            {tx("detailFoot")}
           </div>
         </div>
       )}
@@ -424,14 +445,14 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
       {/* ── 回收场 / 着陆场：同一套卡面，只标国家（无机构 Logo/运营方）──────── */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "14px 0 8px" }}>
         <div style={{ flex: 1, height: 1, background: "var(--border-2)" }} />
-        <span className="section-label" style={{ flexShrink: 0 }}>回收场 · 着陆场</span>
+        <span className="section-label" style={{ flexShrink: 0 }}>{tx("recoveryTitle")}</span>
         <div style={{ flex: 1, height: 1, background: "var(--border-2)" }} />
       </div>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 8 }}>
-        复用火箭/返回舱/飞船的标志性回收与着陆场地：点击卡片查看使用机构、回收记录与简介，并定位到地图。
+        {tx("recoveryIntro")}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-        {RECOVERY_SITES.map((r) => {
+        {recSites.map((r) => {
           const bg = bgOfRec(r);
           const sel = activeRecId === r.id;
           return (
@@ -498,25 +519,25 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
               <img src={`/media/macro/flag-${recSite.flag}.svg`} alt={recSite.country}
                 style={{ height: 12, outline: "1px solid rgba(255,255,255,0.25)" }}
                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-              <span>{recSite.country} · 回收场/着陆场</span>
+              <span>{recSite.country} · {tx("recoveryKind")}</span>
             </div>
             <div>{recSite.desc}</div>
             <div style={{ marginTop: 6 }}>
-              <span style={{ color: "var(--text-3)", fontSize: 9.5 }}>使用机构：</span>
+              <span style={{ color: "var(--text-3)", fontSize: 9.5 }}>{tx("usersLabel")}：</span>
               <span style={{ color: "var(--text-1)" }}>{recSite.users}</span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "8px 0" }}>
               <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                <div className="section-label" style={{ marginBottom: 3 }}>当地时间</div>
+                <div className="section-label" style={{ marginBottom: 3 }}>{tx("localTime")}</div>
                 <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
                   {recClock?.time ?? "—"}
                 </div>
                 <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>{recClock?.date}</div>
               </div>
               <div style={{ border: "1px solid var(--border)", padding: "6px 8px" }}>
-                <div className="section-label" style={{ marginBottom: 3 }}>当前天气</div>
-                {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>天气源暂不可用</div>}
-                {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>加载中…</div>}
+                <div className="section-label" style={{ marginBottom: 3 }}>{tx("currentWeather")}</div>
+                {weatherErr && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("weatherUnavailable")}</div>}
+                {!weatherErr && !weather && <div style={{ fontSize: 9.5, color: "var(--text-3)" }}>{tx("loadingShort")}</div>}
                 {weather && (
                   <div style={{ fontSize: 10.5, color: "var(--text-1)", lineHeight: 1.6 }}>
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, fontWeight: 700, color: "var(--accent-hi)" }}>
@@ -524,7 +545,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
                     </span>
                     <span style={{ marginLeft: 5 }}>{weatherLabel(weather.weather_code)}</span>
                     <div style={{ fontSize: 8.5, color: "var(--text-3)" }}>
-                      风 {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m)} km/h` : "—"} · 云量 {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover)}%` : "—"}
+                      {tx("wind")} {weather.wind_speed_10m != null ? `${Math.round(weather.wind_speed_10m).toLocaleString(language)} km/h` : "—"} · {tx("cloudCover")} {weather.cloud_cover != null ? `${Math.round(weather.cloud_cover).toLocaleString(language)}%` : "—"}
                     </div>
                   </div>
                 )}
@@ -532,7 +553,7 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
             </div>
           </div>
 
-          <div className="section-label" style={{ marginBottom: 3 }}>回收记录 / 代表性任务</div>
+          <div className="section-label" style={{ marginBottom: 3 }}>{tx("missionsTitle")}</div>
           {recSite.missions.map((m, i) => (
             <div key={i} style={{ display: "flex", gap: 7, padding: "3px 0", fontSize: 10.5, color: "var(--text-1)" }}>
               <span style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, marginTop: 5, background: "var(--info)" }} />
@@ -541,28 +562,27 @@ export default function LaunchSites({ focusSiteId }: { focusSiteId?: string | nu
           ))}
 
           <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
-            <button onClick={() => { flyTo(recSite.lat, recSite.lon, 8); setSearchMarker({ lat: recSite.lat, lon: recSite.lon, label: `${recSite.name}（回收场）` }); }}
+            <button onClick={() => { flyTo(recSite.lat, recSite.lon, 8); setSearchMarker({ lat: recSite.lat, lon: recSite.lon, label: `${recSite.name}（${tx("recoveryKind")}）` }); }}
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", cursor: "pointer", fontSize: 10.5,
                 border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)" }}>
-              <MapPin size={12} strokeWidth={1.8} />在地图上定位
+              <MapPin size={12} strokeWidth={1.8} />{tx("locateOnMap")}
             </button>
             <a href={`https://zh.wikipedia.org/wiki/${encodeURIComponent(recSite.wikiZh)}`} target="_blank" rel="noopener noreferrer"
               style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
                 border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-              中文维基 <ExternalLink size={11} />
+              {tx("zhWiki")} <ExternalLink size={11} />
             </a>
             {recSite.wikiEn && (
               <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(recSite.wikiEn)}`} target="_blank" rel="noopener noreferrer"
                 style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", fontSize: 10.5, textDecoration: "none",
                   border: "1px solid var(--border-2)", background: "var(--bg-2)", color: "var(--text-2)" }}>
-                English Wikipedia <ExternalLink size={11} />
+                {tx("enWiki")} <ExternalLink size={11} />
               </a>
             )}
           </div>
 
           <div style={{ fontSize: 8.5, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-            坐标为回收场中心/着陆区的近似位置；使用机构与回收记录为公开报道的定性说明，非穷举；
-            背景图来自 Wikipedia/Wikimedia Commons，版权归属原始权利人，仅作识别用途。
+            {tx("recoveryFoot")}
           </div>
         </div>
       )}

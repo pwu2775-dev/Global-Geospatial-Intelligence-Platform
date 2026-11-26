@@ -33,3 +33,39 @@ export const SOLAR_STORIES: SolarStory[] = [
   { title: "韦布望远镜首批图像", note: "2022 · 日地 L2 的首批全彩图像发布", date: "2022-07-12T14:30", target: -170, rate: 3600 },
   { title: "回到现在", note: "恢复实时时刻", date: "" },
 ];
+
+/** 导览故事的三语渲染：标题与摘要按已知中文标题精确映射，未知原样显示（数据不伪造）。 */
+import type { Language } from "../../i18n/types";
+import { textOf } from "../../i18n/catalog";
+import { SOLAR_STORY_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+
+const STORY_NOTE_KEYS: Record<string, string> = {
+  "阿波罗 11 号登月": "noteApollo11",
+  "阿波罗 13 号遇险": "noteApollo13",
+  "旅行者 2 号发射": "noteVoyager2Launch",
+  "旅行者 1 号发射": "noteVoyager1Launch",
+  "旅行者 1 号飞掠木星": "noteVoyager1Jupiter",
+  "旅行者 2 号飞掠海王星": "noteVoyager2Neptune",
+  "哈雷彗星近日点": "noteHalleyPerihelion",
+  "哈雷彗星远日点": "noteHalleyAphelion",
+  "暗淡蓝点": "notePaleBlueDot",
+  "卡西尼号抵达土星": "noteCassiniArrival",
+  "新视野号飞掠冥王星": "noteNewHorizons",
+  "朱诺号入轨木星": "noteJuno",
+  "卡西尼号坠入土星": "noteCassiniFinale",
+  "帕克探测器首次近日点": "noteParker",
+  "韦布望远镜首批图像": "noteWebb",
+  "回到现在": "noteBackToNow",
+};
+
+export function storyTitle(story: SolarStory, language: Language): string {
+  const row = SOLAR_STORY_TEXT[story.title];
+  return row ? textOf(language, row, "solarSystemWorkspace", `story:${story.title}`) : story.title;
+}
+
+export function storyNote(story: SolarStory, language: Language): string {
+  const key = STORY_NOTE_KEYS[story.title];
+  if (!key) return story.note;
+  const row = SOLAR_STORY_TEXT[key];
+  return row ? textOf(language, row, "solarSystemWorkspace", key) : story.note;
+}

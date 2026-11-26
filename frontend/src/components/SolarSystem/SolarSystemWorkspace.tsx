@@ -69,14 +69,16 @@ import { programmaticRockTexture } from "./solarTextures";
 import { AU_KM, type OrbitElements } from "./solarKepler";
 import { ConstantProperty, DirectionalLight, DistanceDisplayCondition } from "cesium";
 import { ui, installCjkFontSync } from "../../utils/fonts";
+import { useCatalog, textOf } from "../../i18n/catalog";
+import { SOLAR_WS_TEXT, SOLAR_BODY_TEXT, SURFACE_BODY_TEXT, SURFACE_NOTE_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 const SURFACE_CLEARANCE_M = 30;
 const SCALE = 100_000_000;
 const COLORS: Record<number,string> = {199:"#c1b6a7",299:"#edcb85",399:"#58a6ff",301:"#cacaca",499:"#e87551",599:"#d6ba9b",699:"#ead399",799:"#8bd4d7",899:"#6585e2"};
 const RADII: Record<number,number> = {199:1.3,299:1.8,399:2,301:0.6,499:1.5,599:5,699:4,799:2.7,899:2.6};
 const SURFACE = {
-  moon: {name:"月球", radius:1737400, layer:"LRO_WAC_Mosaic_Global_303ppd_v02", url:"https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm/{TileMatrix}/{TileRow}/{TileCol}.jpg", max:8, tileSize:256, format:"image/jpeg", note:"NASA Moon Trek · LRO WAC 全球镶嵌，约 100 米/像素；非实时、非全球亚米级。"},
-  mars: {name:"火星", radius:3396190, layer:"Mars_Viking_MDIM21_ClrMosaic_global_232m", url:"https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m/1.0.0/default/default028mm/{TileMatrix}/{TileRow}/{TileCol}.jpg", max:7, tileSize:256, format:"image/jpeg", note:"NASA Mars Trek · Viking MDIM 彩色镶嵌，约 232 米/像素，全球连续覆盖。"},
+  moon: {radius:1737400, layer:"LRO_WAC_Mosaic_Global_303ppd_v02", url:"https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm/{TileMatrix}/{TileRow}/{TileCol}.jpg", max:8, tileSize:256, format:"image/jpeg"},
+  mars: {radius:3396190, layer:"Mars_Viking_MDIM21_ClrMosaic_global_232m", url:"https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m/1.0.0/default/default028mm/{TileMatrix}/{TileRow}/{TileCol}.jpg", max:7, tileSize:256, format:"image/jpeg"},
 } as const;
 const CRAFT_COLOR = "#67e8f9";
 const colorOf = (id: number) => id < 0 ? CRAFT_COLOR : (COLORS[id] ?? "#ffffff");
@@ -87,6 +89,9 @@ const button: React.CSSProperties = {background:"var(--bg-2)",border:"1px solid 
 
 export default function SolarSystemWorkspace() {
  const language = useLanguage();
+ const ws = useCatalog(SOLAR_WS_TEXT, "solarSystemWorkspace");
+ const surfaceName = (mode: "moon" | "mars") => textOf(language, SURFACE_BODY_TEXT[mode], "solarSystemWorkspace", `surface:${mode}`, mode === "moon" ? "月球" : "火星");
+ const surfaceNote = (mode: "moon" | "mars") => textOf(language, SURFACE_NOTE_TEXT[mode], "solarSystemWorkspace", `surfaceNote:${mode}`);
  const canvas = useRef<HTMLDivElement>(null);
  const credits = useRef<HTMLSpanElement>(null);
  const view = useRef<Viewer | null>(null);
@@ -241,8 +246,8 @@ export default function SolarSystemWorkspace() {
  /** 任意目标的场景坐标；10 = 太阳。 */
  const scenePosition = (id:number): Cartesian3|undefined => id===10 ? Cartesian3.ZERO : motion.current.position(id) ?? extraPos(id);
  const helioObservers = () => {
-  const planets = [[199,"水星"],[299,"金星"],[399,"地球"],[499,"火星"],[599,"木星"],[699,"土星"],[799,"天王星"],[899,"海王星"]] as const;
-  return [...planets.map(([id,name])=>({id,name,color:COLORS[id]})), ...craftRef.current.filter(c=>c.id!==-100000).map(c=>({id:c.id,name:c.name,color:CRAFT_COLOR}))];
+  const planetIds = [199,299,399,499,599,699,799,899] as const;
+  return [...planetIds.map(id=>({id,name:textOf(language, SOLAR_BODY_TEXT[String(id)], "solarSystemWorkspace", `body:` + id),color:COLORS[id]})), ...craftRef.current.filter(c=>c.id!==-100000).map(c=>({id:c.id,name:c.name,color:CRAFT_COLOR}))];
  };
  const spaceWx = useHelio({ fetchOnly: mode==="space" && (!!layers.magneto || !!layers.lagrange), active: mode==="space" && !!layers.helio, parker: layers.parker !== false, getViewer: ()=>view.current, scale: SCALE, epochRef, epochMs,
   positionOf: id=>scenePosition(id), observers: helioObservers });
@@ -269,7 +274,7 @@ export default function SolarSystemWorkspace() {
      try {
        const r = await apiClient.get<Snapshot>("/space/solar-system/positions", {params:{at},signal});
        if (!signal.aborted) {if(pendingFocus.current !== null && pendingFocus.current >= 0)pendingFocusReady.current=true;setSnapshot(r.data);setError("");}
-     } catch { if(!signal.aborted) setError("星历更新失败，画面保留最后成功的位置。请检查后端与 DE440。"); }
+     } catch { if(!signal.aborted) setError(ws("ephemerisFailed")); }
      finally {if(!signal.aborted)setLoading(false);}
    }, playing ? 900 : null);
  }, [heavySeq,playing,mode,refresh]);
@@ -282,7 +287,7 @@ export default function SolarSystemWorkspace() {
    // 若跟采样链路共用 deps，播放期间每 900ms 重取 /orbits 并整批删建轨道实体，视觉上就是轨道闪烁。
    apiClient.get<{orbits:Orbit[];moon_orbit?:MoonOrbit}>("/space/solar-system/orbits", {params:{at},signal:c.signal,timeout:30000})
     .then(r => {if(!c.signal.aborted){setOrbits(r.data.orbits);setMoonOrbit(r.data.moon_orbit??null);setOrbitError("");}})
-    .catch(() => {if(!c.signal.aborted)setOrbitError("行星轨迹暂不可用");});
+    .catch(() => {if(!c.signal.aborted)setOrbitError(ws("orbitUnavailable"));});
    return () => c.abort();
  }, [heavySeq,playing,mode,refresh]);
 useEffect(() => {
@@ -292,8 +297,8 @@ useEffect(() => {
     const atMs = epochRef.current; const at = new Date(atMs).toISOString();
     try {
       const r = await apiClient.get<{spacecraft: CraftPosition[]}>("/space/solar-system/spacecraft-positions", {params:{at},signal,timeout:90000});
-      if (!signal.aborted) {craftAtRef.current=atMs;if(pendingFocus.current !== null && pendingFocus.current < 0)pendingFocusReady.current=true;setCraft(r.data.spacecraft.filter(x=>x.available && x.position_au).map(x=>({id:x.id,name:x.name,position_au:x.position_au!,center:"spacecraft"})));setCraftError(r.data.spacecraft.some(x=>!x.available) ? "部分任务在此时刻没有可用星历" : "");}
-    } catch {if(!signal.aborted)setCraftError("航天器更新失败，保留最后成功的位置");}
+      if (!signal.aborted) {craftAtRef.current=atMs;if(pendingFocus.current !== null && pendingFocus.current < 0)pendingFocusReady.current=true;setCraft(r.data.spacecraft.filter(x=>x.available && x.position_au).map(x=>({id:x.id,name:x.name,position_au:x.position_au!,center:"spacecraft"})));setCraftError(r.data.spacecraft.some(x=>!x.available) ? ws("craftPartial") : "");}
+    } catch {if(!signal.aborted)setCraftError(ws("craftUpdateFailed"));}
     finally {if(!signal.aborted)setCraftLoading(false);}
   }, playing ? 900 : null);
  }, [heavySeq,playing,mode,refresh]);
@@ -325,7 +330,7 @@ useEffect(() => {
    const c = new AbortController();
    apiClient.get<MissionRoute>(`/space/solar-system/spacecraft/${selected}/route`, {signal:c.signal,timeout:90000})
      .then(r => {if (!c.signal.aborted) { routeCache.current.set(selected, r.data); setRoute(r.data); }})
-     .catch(() => {if (!c.signal.aborted) setTrailError("该任务的完整航线暂不可用");});
+     .catch(() => {if (!c.signal.aborted) setTrailError(ws("routeUnavailable"));});
    return () => c.abort();
  }, [selected,mode]);
  useEffect(() => {
@@ -345,7 +350,7 @@ useEffect(() => {
    setRenderError(""); setSurfaceError("");
    lockedIdRef.current=null;
    setInspecting(false); setFollow(false);
-   const removeRenderError = v.scene.renderError.addEventListener(() => setRenderError("三维场景绘制中断，请重新载入场景。"));
+   const removeRenderError = v.scene.renderError.addEventListener(() => setRenderError(ws("renderError")));
    v.scene.postProcessStages.fxaa.enabled = true;
    // Cesium 默认日月是地球场景的装饰，不能出现在独立日心坐标系中。
    if(v.scene.sun)v.scene.sun.show=false;
@@ -390,7 +395,7 @@ useEffect(() => {
      v.scene.globe.showGroundAtmosphere = false;
      const imagery = new WebMapTileServiceImageryProvider({url:surface.url,layer:surface.layer,style:"default",format:surface.format,tileMatrixSetID:"default028mm",tileWidth:surface.tileSize,tileHeight:surface.tileSize,tilingScheme:new GeographicTilingScheme({ellipsoid,numberOfLevelZeroTilesX:2,numberOfLevelZeroTilesY:1}),maximumLevel:surface.max,credit:"NASA/JPL Solar System Treks"});
      const removeProgress = v.scene.globe.tileLoadProgressEvent.addEventListener((n: number) => setSurfaceTiles(n));
-     const removeImageryError = imagery.errorEvent.addEventListener(() => setSurfaceError("部分 NASA Trek 影像未能加载，可重载重试。"));
+     const removeImageryError = imagery.errorEvent.addEventListener(() => setSurfaceError(ws("surfaceImageryError")));
      const imageryLayer = v.imageryLayers.addImageryProvider(imagery);
      // 影像精度：屏幕空间误差压低一档，全球视角也加载更细的层级，避免整球发糊。
      v.scene.globe.maximumScreenSpaceError = 1.2;
@@ -539,7 +544,7 @@ useEffect(() => {
          setHelio(r.data.bodies.find(b => b.id === bodyId) ?? null);
          setHelioError("");
        })
-       .catch(() => { if (!stop) { setHelio(null); setHelioError("日心位置暂不可用"); } });
+       .catch(() => { if (!stop) { setHelio(null); setHelioError(ws("helioUnavailable")); } });
      apiClient.get<{ latitude: number; longitude: number; bodies: SkyFix[] }>("/space/astro/planets", { params: { lat: place.latitude, lon: place.longitude } })
        .then(r => {
          if (stop) return;
@@ -547,7 +552,7 @@ useEffect(() => {
          setObserver({ lat: r.data.latitude, lon: r.data.longitude });
          setSkyError("");
        })
-       .catch(() => { if (!stop) { setSky(null); setSkyError("视位置暂不可用（本地星历缺失或计算失败）"); } });
+       .catch(() => { if (!stop) { setSky(null); setSkyError(ws("skyUnavailable")); } });
    };
    load();
    const id = window.setInterval(load, 20000);
@@ -557,7 +562,7 @@ useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space" || v.entities.getById("sun"))return;
   const glow = sunGlowUrl();
   if (glow) v.entities.add({id:"sun-halo",position:Cartesian3.ZERO,billboard:{image:glow,width:120,height:120,color:Color.WHITE,disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:LABEL_DEPTH}});
-  v.entities.add({id:"sun",name:"太阳",position:Cartesian3.ZERO,point:{pixelSize:13,color:Color.fromCssColorString("#fff4d2"),scaleByDistance:LABEL_DEPTH},label:{text:"太阳",fillColor:Color.WHITE,outlineColor:Color.BLACK,outlineWidth:2,style:LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cartesian2(0,-40),horizontalOrigin:HorizontalOrigin.CENTER,font:ui("12px"),scaleByDistance:LABEL_DEPTH,translucencyByDistance:LABEL_FADE}});
+  v.entities.add({id:"sun",name:ws("legendSun"),position:Cartesian3.ZERO,point:{pixelSize:13,color:Color.fromCssColorString("#fff4d2"),scaleByDistance:LABEL_DEPTH},label:{text:ws("legendSun"),fillColor:Color.WHITE,outlineColor:Color.BLACK,outlineWidth:2,style:LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cartesian2(0,-40),horizontalOrigin:HorizontalOrigin.CENTER,font:ui("12px"),scaleByDistance:LABEL_DEPTH,translucencyByDistance:LABEL_FADE}});
  }, [mode]);
  useEffect(() => {
   const v=view.current; if(!v || v.isDestroyed() || mode!=="space")return;
@@ -640,7 +645,7 @@ useEffect(() => {
        apiClient.get<{orbiters:OrbiterApi[]}>("/space/solar-system/orbiters/mars",{signal:c.signal,timeout:60000}).then(r=>r.data.orbiters).catch(()=>[] as OrbiterApi[]),
      ]);
      if (c.signal.aborted) return;
-     setOrbitalSats([...satsFromEarthApi(earth), ...satsFromOrbiterApi(moon,301,"月球"), ...satsFromOrbiterApi(mars,499,"火星")]);
+     setOrbitalSats([...satsFromEarthApi(earth), ...satsFromOrbiterApi(moon,301,surfaceName("moon")), ...satsFromOrbiterApi(mars,499,surfaceName("mars"))]);
      // 后端刚重启或 Horizons 暂时不通时三路可能为空：几秒后再试，不要等 25 分钟。
      if (!earth.length && quick < 6) { quick += 1; window.setTimeout(() => void load(), 6000); }
    };
@@ -912,7 +917,7 @@ useEffect(() => {
   const c = new AbortController();eventRequest.current=c;
   setEventKind(kind); setEventBusy(true); setEventError(""); setEvents(null);
   try { const r=await apiClient.get<{items:Approach[]}>("/space/solar-system/close-approaches", {params:{kind},signal:c.signal,timeout:90000}); if(!c.signal.aborted)setEvents(r.data.items); }
-  catch {if(!c.signal.aborted)setEventError("接近事件暂不可用，请稍后重试。");} finally {if(!c.signal.aborted)setEventBusy(false);}
+  catch {if(!c.signal.aborted)setEventError(ws("eventsUnavailable"));} finally {if(!c.signal.aborted)setEventBusy(false);}
  };
  const locateEvent = async (item:Approach) => {
   if (eventLocating) return;
@@ -920,7 +925,7 @@ useEffect(() => {
   const c = new AbortController();locateRequest.current?.abort();locateRequest.current=c;
   const at = new Date(epochRef.current).toISOString();
   try { const r=await apiClient.get<{body:Body}>("/space/solar-system/small-body", {params:{designation:item.des,at},signal:c.signal,timeout:90000}); if(c.signal.aborted)return;const b={...r.data.body,id:-100000,name:eventName(item)}; setSmallBody(b); focus(b); }
-  catch {if(!c.signal.aborted)setEventError("该目标在所选时间无可用星历，或目标名称存在歧义。");}
+  catch {if(!c.signal.aborted)setEventError(ws("eventLocateFailed"));}
   finally {if(!c.signal.aborted)setEventLocating(false);}
  };
  useEffect(()=>()=>{eventRequest.current?.abort();locateRequest.current?.abort();},[]);
@@ -1017,20 +1022,20 @@ useEffect(() => {
  const share = async () => {
    const url = buildSolarShareUrl(window.location.href, {epochMs:epochRef.current,rate,mode,target:selected});
    writeShareToAddressBar(url);
-   try { await navigator.clipboard.writeText(url); setShareHint("链接已复制，地址栏也已更新"); }
-   catch { setShareHint("链接已写入地址栏，可直接复制"); }
+   try { await navigator.clipboard.writeText(url); setShareHint(ws("shareHintCopied")); }
+   catch { setShareHint(ws("shareHintAddressBar")); }
    window.setTimeout(()=>setShareHint(""), 3000);
  };
  const reloadScene=()=>{writeShareToAddressBar(buildSolarShareUrl(window.location.href,{epochMs:epochRef.current,rate,mode,target:selected}));window.location.reload();};
  const selectedBody = findBody(selected);
  const targetOptions = useMemo<TargetOption[]>(()=>[
-   {id:10,name:"太阳",group:"恒星",en:"Sun"},
-   ...(snapshot?.bodies ?? []).map(b=>({id:b.id,name:b.name,group:"行星与月球",en:catalogIndex.get(String(b.id))?.en})),
+   {id:10,name:ws("legendSun"),group:ws("groupStar"),en:"Sun"},
+   ...(snapshot?.bodies ?? []).map(b=>({id:b.id,name:b.name,group:ws("groupPlanets"),en:catalogIndex.get(String(b.id))?.en})),
    ...elementBodies.map(b=>({id:b.id,name:catalogIndex.get(String(b.id))?.name ?? b.name,en:catalogIndex.get(String(b.id))?.en,
-     group:b.kind==="moon"?"卫星":b.kind==="dwarf"?"矮行星":b.kind==="asteroid"?"小行星":"彗星"})),
-   ...craft.map(b=>({id:b.id,name:b.name,group:"航天器",en:catalogIndex.get(String(b.id))?.en})),
-   ...orbitalSats.map(s=>({id:s.id,name:s.name,en:s.en,group:s.parentId===399?"地球轨道":`${s.parentName}轨道器`})),
- ],[snapshot,craft,elementBodies,catalogIndex,orbitalSats]);
+     group:b.kind==="moon"?ws("groupMoon"):b.kind==="dwarf"?ws("groupDwarf"):b.kind==="asteroid"?ws("groupAsteroid"):ws("groupComet")})),
+   ...craft.map(b=>({id:b.id,name:b.name,group:ws("groupCraft"),en:catalogIndex.get(String(b.id))?.en})),
+   ...orbitalSats.map(s=>({id:s.id,name:s.name,en:s.en,group:s.parentId===399?ws("groupEarthOrbit"):ws("groupOrbiter",{name:s.parentName})})),
+ ],[snapshot,craft,elementBodies,catalogIndex,orbitalSats,ws]);
  const goTo = (id:number) => { if(id===10){resetView(true);return;} const body=findBody(id); if(body)focus(body); };
  const separationKm = () => { if(!measure)return null; const p=scenePosition(measure.a),q=scenePosition(measure.b); return p&&q&&measure.a!==measure.b ? Cartesian3.distance(p,q)/SCALE*AU_KM : null; };
  const openMeasure = () => { setLayersOpen(false); setMeasure(m=>m ? null : {a:399,b:selected!==399 && findBody(selected) ? selected : 499}); };
@@ -1038,31 +1043,31 @@ useEffect(() => {
  const liveRange = (id:number) => { const p=scenePosition(id); if(!p)return null; const e=scenePosition(399); return {sunAu:Cartesian3.magnitude(p)/SCALE,earthAu:e && id!==399 ? Cartesian3.distance(p,e)/SCALE : null}; };
  const selectedTexture = BODY_TEXTURES[selected];
  const selectedMoonTexture = moonTextures[String(selected)];
- const visualNote = selectedMoonTexture ? `表面贴图：${selectedMoonTexture.source} · ${selectedMoonTexture.note}` : selectedTexture && !textures.has(selectedTexture.day) ? "当前使用示意纹理；真实贴图可在本地数据中下载。" : undefined;
+ const visualNote = selectedMoonTexture ? ws("visualNotePrefix", { source: selectedMoonTexture.source, note: selectedMoonTexture.note }) : selectedTexture && !textures.has(selectedTexture.day) ? ws("visualNoteFallback") : undefined;
  // data-* 供浏览器 QA 直接判定数据是否到达（与渲染层问题区分开）。
  return <div className="solar-system-root" onDragStart={e=>e.preventDefault()} data-mode={mode} data-terrain={terrain} data-orbits={orbits.length} data-bodies={(snapshot?.bodies ?? []).length} data-craft={craft.length}>
   <div ref={canvas} className="solar-system-canvas" />
   {inspecting && follow && !chromeHidden && mode==="space" && <div className="solar-anchor" aria-hidden="true" />}
-  <div className="solar-credits" aria-label="数据署名"><span ref={credits}/><span>星表 HYG · 星座连线 d3-celestial (BSD-3) · 小天体根数 JPL SBDB / Horizons · </span><a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">贴图 Solar System Scope / INOVE · CC BY 4.0</a></div>
+  <div className="solar-credits" aria-label={ws("ariaCredits")}><span ref={credits}/><span>{ws("creditsLine")}</span><a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">{ws("creditTextures")}</a></div>
   {!chromeHidden && <>
-   <header className="solar-system-header"><div><strong>GGIP</strong><span>{mode === "space" ? "太阳系探索" : `${SURFACE[mode].name}表面`}</span>{mode === "space" ? <small>{inspecting ? "拖动环绕当前目标 · 滚轮缩放 · 重置回到全景" : "左键环绕太阳 · 滚轮缩放 · 右键平移 · Esc 返回"}</small> : <SurfaceHeaderReadout view={surfaceView} cursor={surfaceCursor} />}</div>{mode==="space" && <SolarSearch options={targetOptions} onPick={goTo} />}<div className="solar-system-actions"><button className="solar-header-btn" aria-pressed={catalogOpen} onClick={()=>setCatalogOpen(!catalogOpen)}>目录</button><button className="solar-header-btn" onClick={()=>void share()}>分享</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("maplibre")}>返回地图</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("cesium")}>地球 Cesium</button></div></header>
-   <nav className="solar-mode-switch" aria-label="探索模式">{([["space","太阳系"],["moon","月球表面"],["mars","火星表面"]] as const).map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>switchMode(id)}>{label}</button>)}</nav>
+   <header className="solar-system-header"><div><strong>GGIP</strong><span>{mode === "space" ? ws("titleSpace") : ws("surfaceTitle", { name: surfaceName(mode) })}</span>{mode === "space" ? <small>{inspecting ? ws("hintInspect") : ws("hintDefault")}</small> : <SurfaceHeaderReadout view={surfaceView} cursor={surfaceCursor} />}</div>{mode==="space" && <SolarSearch options={targetOptions} onPick={goTo} />}<div className="solar-system-actions"><button className="solar-header-btn" aria-pressed={catalogOpen} onClick={()=>setCatalogOpen(!catalogOpen)}>{ws("btnCatalog")}</button><button className="solar-header-btn" onClick={()=>void share()}>{ws("btnShare")}</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("maplibre")}>{ws("btnBackMap")}</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("cesium")}>{ws("btnEarthCesium")}</button></div></header>
+   <nav className="solar-mode-switch" aria-label={ws("ariaModeSwitch")}>{([["space","modeSpace"],["moon","modeMoon"],["mars","modeMars"]] as const).map(([id,key])=><button key={id} aria-pressed={mode===id} onClick={()=>switchMode(id)}>{ws(key)}</button>)}</nav>
    {mode==="space" && !panelOpen && !detailId && <SolarStories collapsed={storiesCollapsed} onToggle={()=>setStoriesCollapsed(!storiesCollapsed)} onStory={jumpToStory} />}
-   {mode==="space" && <div className="solar-view-presets"><button onClick={()=>resetView(true)}>内太阳系</button><button onClick={()=>resetView()}>太阳系全景</button>{inspecting && selectedBody && <span>{follow?"跟随":"浏览"} · {selectedBody.name}</span>}</div>}
-   {panelOpen && <aside className="solar-system-panel" aria-label="探索设置"><div className="solar-section-heading"><strong>探索目标</strong><button className="solar-header-btn" aria-label="关闭探索设置" onClick={()=>setPanelOpen(false)}>✕</button></div>
-    <p>位置基于 DE440；符号适度放大，轨道距离保持比例。选中天体后，拖动和滚轮都围绕它，不会被甩回日心轨道。右键只在全景时平移。方向键也能转。</p>
-    <div className="solar-legend"><span><i style={{background:"#ffd700"}} />太阳</span><span><i style={{background:"#58a6ff"}} />行星与月球</span><span><i style={{background:CRAFT_COLOR}} />航天器 / 小天体</span><span><i style={{background:"#00ffff"}} />任务轨迹</span></div>
-    {mode === "space" && <input className="solar-search" aria-label="搜索天体或航天器" placeholder="搜索天体或航天器" value={query} onChange={e=>setQuery(e.target.value)} />}
-    <div className="solar-system-actions">{([["space","太阳系"],["moon","月球表面"],["mars","火星表面"]] as const).map(([id,label])=><button key={id} style={button} aria-pressed={mode===id} onClick={()=>switchMode(id)}>{label}</button>)}</div>
-    <label className="solar-time-input"><span>UTC 时刻</span><input type="datetime-local" aria-label="精确 UTC 时刻" value={simToInput(epochMs)} onChange={e=>{const ms=simFromInput(e.target.value);if(ms!==null)jumpTo(ms);}} /></label>
+   {mode==="space" && <div className="solar-view-presets"><button onClick={()=>resetView(true)}>{ws("presetInner")}</button><button onClick={()=>resetView()}>{ws("presetAll")}</button>{inspecting && selectedBody && <span>{follow?ws("following"):ws("browsing")} · {selectedBody.name}</span>}</div>}
+   {panelOpen && <aside className="solar-system-panel" aria-label={ws("ariaPanel")}><div className="solar-section-heading"><strong>{ws("headingTarget")}</strong><button className="solar-header-btn" aria-label={ws("ariaClosePanel")} onClick={()=>setPanelOpen(false)}>✕</button></div>
+    <p>{ws("panelIntro")}</p>
+    <div className="solar-legend"><span><i style={{background:"#ffd700"}} />{ws("legendSun")}</span><span><i style={{background:"#58a6ff"}} />{ws("legendPlanets")}</span><span><i style={{background:CRAFT_COLOR}} />{ws("legendCraft")}</span><span><i style={{background:"#00ffff"}} />{ws("legendRoute")}</span></div>
+    {mode === "space" && <input className="solar-search" aria-label={ws("ariaSearch")} placeholder={ws("phSearch")} value={query} onChange={e=>setQuery(e.target.value)} />}
+    <div className="solar-system-actions">{([["space","modeSpace"],["moon","modeMoon"],["mars","modeMars"]] as const).map(([id,key])=><button key={id} style={button} aria-pressed={mode===id} onClick={()=>switchMode(id)}>{ws(key)}</button>)}</div>
+    <label className="solar-time-input"><span>{ws("utcLabel")}</span><input type="datetime-local" aria-label={ws("ariaUtc")} value={simToInput(epochMs)} onChange={e=>{const ms=simFromInput(e.target.value);if(ms!==null)jumpTo(ms);}} /></label>
     {mode==="space" ? <>
-     <label className="solar-layer-toggle"><span>显示行星轨迹</span><span className="toggle-switch"><input type="checkbox" checked={showOrbits} onChange={e=>setShowOrbits(e.target.checked)} aria-label="显示行星轨迹"/><span className="toggle-slider"/></span></label>
-     {starError && <p role="alert">恒星目录加载失败，星空暂不可用。</p>}{orbitError && <p role="alert">{orbitError}</p>}{orbits.some(o=>o.partial) && <p>部分外行星历史轨迹在星历边界处截断。</p>}{playing && <p>播放中行星位置持续更新。轨道在跳转或暂停时重算，避免播放期间闪烁。</p>}{loading && <p>正在计算星历…</p>}{error && <p role="alert">{error} <button className="solar-inline-retry" onClick={()=>setRefresh(n=>n+1)}>重试</button></p>}
-     <div className="solar-section-heading"><strong>行星与月球</strong><span>{units === "au" ? "AU · 日心" : "km · 日心"}</span></div><div className="solar-system-list">{snapshot?.bodies.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{b.center === "barycenter" ? "系统质心" : "天体中心"} · {formatDistance(Math.hypot(...b.position_au),units)}</small></button>)}</div>
-     <div className="solar-section-heading"><strong>深空航天器</strong><span>Horizons</span></div><p>星历／预测，非实时遥测。以所选 UTC 时刻查询。</p>{craftError && <p role="alert">{craftError}</p>}{trailError && <p role="alert">{trailError}</p>}{selected < 0 && selected !== -100000 && <p>航线：发射至今（实线，星历重建）+ 计划预测（虚线，机动或退役可能改变）。</p>}<div className="solar-system-list">{craft.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{formatDistance(Math.hypot(...b.position_au),units,2)} · 日心</small></button>)}</div>
-     <div className="solar-section-heading"><strong>小天体接近情报</strong><span>JPL CNEOS</span></div><p>距地球 0.05 AU 以内的未来 60 天预测，不代表撞击风险。点击目标查看所选时间的位置。</p><div className="solar-system-actions"><button style={button} aria-pressed={eventKind==="all"} disabled={eventBusy} onClick={()=>void loadEvents("all")}>近期近地天体</button><button style={button} aria-pressed={eventKind==="comet"} disabled={eventBusy} onClick={()=>void loadEvents("comet")}>彗星</button></div>{eventBusy && <p>正在查询 JPL…</p>}{eventLocating && <p>正在定位目标…</p>}{eventError && <p role="alert">{eventError}</p>}{events && !events.length && <p>该范围内暂无返回记录。</p>}{events && <div className="solar-system-events">{events.map((item,i)=><button key={`${item.des}-${item.cd}-${i}`} style={button} disabled={eventBusy||eventLocating} onClick={()=>void locateEvent(item)}><strong>{eventName(item)}</strong><small>{item.cd} TDB · {formatAu(item.dist)} AU</small><small>距离范围（3σ）{formatAuRange(item.dist_min,item.dist_max)}</small></button>)}</div>}
-     <p>验证版暂未接入完整任务轨迹和全量天体模型。</p>
-    </> : <><p>{SURFACE[mode].note} 操作与地球 Cesium 相同：左键平移、滚轮朝光标缩放、右键拖动缩放、中键倾斜旋转。{terrain === "loading" ? " 正在载入实测高程。" : terrain === "ready" ? " 已套用实测高程，按真实米数显示，分辨率 16 点/度。" : terrain === "missing" ? " 高程网格缺失，当前仍是光滑参考球面。" : ""}</p>{starError && <p role="alert">恒星目录加载失败，星空暂不可用。</p>}</>}
+     <label className="solar-layer-toggle"><span>{ws("showOrbits")}</span><span className="toggle-switch"><input type="checkbox" checked={showOrbits} onChange={e=>setShowOrbits(e.target.checked)} aria-label={ws("showOrbits")}/><span className="toggle-slider"/></span></label>
+     {starError && <p role="alert">{ws("starCatalogFailed")}</p>}{orbitError && <p role="alert">{orbitError}</p>}{orbits.some(o=>o.partial) && <p>{ws("orbitTruncated")}</p>}{playing && <p>{ws("playingNote")}</p>}{loading && <p>{ws("computingEphemeris")}</p>}{error && <p role="alert">{error} <button className="solar-inline-retry" onClick={()=>setRefresh(n=>n+1)}>{ws("retry")}</button></p>}
+     <div className="solar-section-heading"><strong>{ws("headingPlanets")}</strong><span>{units === "au" ? ws("unitsAu") : ws("unitsKm")}</span></div><div className="solar-system-list">{snapshot?.bodies.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{b.center === "barycenter" ? ws("barycenter") : ws("bodyCenter")} · {formatDistance(Math.hypot(...b.position_au),units)}</small></button>)}</div>
+     <div className="solar-section-heading"><strong>{ws("headingCraft")}</strong><span>Horizons</span></div><p>{ws("craftNote")}</p>{craftError && <p role="alert">{craftError}</p>}{trailError && <p role="alert">{trailError}</p>}{selected < 0 && selected !== -100000 && <p>{ws("routeNote")}</p>}<div className="solar-system-list">{craft.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{formatDistance(Math.hypot(...b.position_au),units,2)} · {ws("heliocentricShort")}</small></button>)}</div>
+     <div className="solar-section-heading"><strong>{ws("headingEvents")}</strong><span>JPL CNEOS</span></div><p>{ws("eventsIntro")}</p><div className="solar-system-actions"><button style={button} aria-pressed={eventKind==="all"} disabled={eventBusy} onClick={()=>void loadEvents("all")}>{ws("btnNeo")}</button><button style={button} aria-pressed={eventKind==="comet"} disabled={eventBusy} onClick={()=>void loadEvents("comet")}>{ws("btnComet")}</button></div>{eventBusy && <p>{ws("queryingJpl")}</p>}{eventLocating && <p>{ws("locating")}</p>}{eventError && <p role="alert">{eventError}</p>}{events && !events.length && <p>{ws("noEvents")}</p>}{events && <div className="solar-system-events">{events.map((item,i)=><button key={`${item.des}-${item.cd}-${i}`} style={button} disabled={eventBusy||eventLocating} onClick={()=>void locateEvent(item)}><strong>{eventName(item, language)}</strong><small>{item.cd} TDB · {formatAu(item.dist)} AU</small><small>{ws("distRange")}{formatAuRange(item.dist_min,item.dist_max,language)}</small></button>)}</div>}
+     <p>{ws("validationNote")}</p>
+    </> : <><p>{surfaceNote(mode)}{ws("surfaceOpsTail")}{terrain === "loading" ? ws("terrainLoading") : terrain === "ready" ? ws("terrainReady") : terrain === "missing" ? ws("terrainMissing") : ""}</p>{starError && <p role="alert">{ws("starCatalogFailed")}</p>}</>}
    </aside>}
    <SolarToolRail
      surface={mode!=="space"}
@@ -1079,7 +1084,7 @@ useEffect(() => {
      follow={follow} onToggleFollow={toggleFollow}
      onHide={()=>setChromeHidden(true)} onReset={()=>resetView()} onZoom={zoomScene}
    />
-   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} orbiters={orbiterTracks} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} extra={<>{mode==="mars" && <MarsDustToggleRow enabled={dustOn.enabled} onChange={toggleDust} />}<section>{mode!=="mars" && <h4>专题</h4>}<GravityToggleRow enabled={gravOn.enabled} onChange={toggleGravity} /></section></>} />}
+   {mode!=="space" && layersOpen && <SurfaceLayersPanel body={mode} state={overlay} onChange={setOverlay} names={featureNames} orbiters={orbiterTracks} onOpenPanel={()=>openSpacePanel(mode)} onClose={()=>setLayersOpen(false)} onSelect={p=>{setPicked(p);overlayCtl.current?.focus(p);}} extra={<>{mode==="mars" && <MarsDustToggleRow enabled={dustOn.enabled} onChange={toggleDust} />}<section>{mode!=="mars" && <h4>{ws("topicsHeading")}</h4>}<GravityToggleRow enabled={gravOn.enabled} onChange={toggleGravity} /></section></>} />}
    {mode==="mars" && dustOn.enabled && <MarsDustPanel state={dustOn} onChange={setDustState} dust={dust} cursor={surfaceCursor} onOpenChart={setDustChart} onClose={()=>setDustState({...dustOn,enabled:false})} />}
    {mode==="mars" && dustOn.enabled && <MarsDustLegend dust={dust} />}
    {mode!=="space" && gravOn.enabled && <GravityPanel body={mode} state={gravOn} onChange={setGravState} grid={gravity.grid} status={gravity.status} error={gravity.error}
@@ -1105,21 +1110,21 @@ useEffect(() => {
      onOpenSolarAnalysis={()=>{useEngineStore.getState().setEngine("maplibre");useSolarStore.getState().show("events");}} />}
    {mode==="space" && layersOpen && <SolarLayersPanel layers={layers} onChange={setLayers} onClose={()=>setLayersOpen(false)} />}
    {mode==="space" && measure && <SolarMeasure a={measure.a} b={measure.b} options={targetOptions} separationKm={separationKm} onChange={(a,b)=>setMeasure({a,b})} onClose={()=>setMeasure(null)} />}
-   {mode !== "space" && (surfaceTiles > 0 || terrain === "loading") && <div className="solar-surface-loading" role="status"><i />正在载入 NASA Trek 表面影像{terrain === "loading" ? "与高程" : ""}{surfaceTiles > 0 ? ` · 剩余 ${surfaceTiles} 块` : ""}</div>}
+   {mode !== "space" && (surfaceTiles > 0 || terrain === "loading") && <div className="solar-surface-loading" role="status"><i />{ws("surfaceLoading", { terrain: terrain === "loading" ? ws("surfaceLoadingWithElev") : "", tiles: surfaceTiles > 0 ? ws("surfaceTilesLeft", { n: surfaceTiles }) : "" })}</div>}
    {mode !== "space" && <>
-     {!panelOpen && <SurfaceEphemeris bodyName={SURFACE[mode].name} helio={helio} helioError={helioError} sky={sky} skyError={skyError} observer={observer} />}
-     <SurfaceStatusBar view={surfaceView} terrain={terrain === "loading" ? "高程载入中" : terrain === "ready" ? "实测高程" : terrain === "missing" ? "高程缺失" : ""} graticule={graticule} step={graticuleStep} onGraticule={setGraticule} onStep={setGraticuleStep} onNorth={() => surfaceNav.current?.orient(true, false)} onTop={() => surfaceNav.current?.orient(false, true)} />
+     {!panelOpen && <SurfaceEphemeris bodyName={surfaceName(mode)} helio={helio} helioError={helioError} sky={sky} skyError={skyError} observer={observer} />}
+     <SurfaceStatusBar view={surfaceView} terrain={terrain === "loading" ? ws("terrainStatusLabelLoading") : terrain === "ready" ? ws("terrainStatusLabelReady") : terrain === "missing" ? ws("terrainStatusLabelMissing") : ""} graticule={graticule} step={graticuleStep} onGraticule={setGraticule} onStep={setGraticuleStep} onNorth={() => surfaceNav.current?.orient(true, false)} onTop={() => surfaceNav.current?.orient(false, true)} />
    </>}
    {mode==="space" && <SolarTimeBar epochMs={epochMs} playing={playing} rate={rate}
      minMs={SIM_MIN_MS} maxMs={SIM_MAX_MS} shareHint={shareHint}
      onTogglePlay={togglePlay} onRate={setRate} onSeek={jumpTo} onNow={toLive} />}
   </>}
-  {!chromeHidden && !catalogOpen && <div className="solar-data-status" aria-label="场景数据状态">
-   {mode==="space" && <><span className="solar-source-note">DE440 · {snapshot?`${snapshot.bodies.length} 天体`:"星历载入中"} · 根数目标 {elementBodies.length} · {craftLoading?"航天器载入中":`${craft.length} 航天器`} · 星历 / 预测</span>
+  {!chromeHidden && !catalogOpen && <div className="solar-data-status" aria-label={ws("ariaPanel")}>
+   {mode==="space" && <><span className="solar-source-note">DE440 · {snapshot?ws("statusBodies",{n:snapshot.bodies.length}):ws("statusEphemLoading")} · {ws("statusElements",{n:elementBodies.length})} · {craftLoading?ws("statusCraftLoading"):ws("statusCraft",{n:craft.length})} · {ws("statusEph")}</span>
    {inspecting && visualNote && <span>{visualNote}</span>}</>}
-   {(renderError||error||surfaceError||eventError||starError||orbitError||craftError||eventLocating) && <div role="status" className="solar-status-notice">{renderError || (mode!=="space"?surfaceError:error) || eventError || (starError?"星空目录加载失败":orbitError||craftError) || "正在定位小天体…"}<button onClick={renderError||surfaceError?reloadScene:()=>setRefresh(n=>n+1)}>重试</button></div>}
+   {(renderError||error||surfaceError||eventError||starError||orbitError||craftError||eventLocating) && <div role="status" className="solar-status-notice">{renderError || (mode!=="space"?surfaceError:error) || eventError || (starError?ws("statusNoticeStar"):orbitError||craftError) || ws("statusLocating")}<button onClick={renderError||surfaceError?reloadScene:()=>setRefresh(n=>n+1)}>重试</button></div>}
   </div>}
-  {chromeHidden && <button className="solar-ui-restore" onClick={()=>setChromeHidden(false)}>显示界面</button>}
+  {chromeHidden && <button className="solar-ui-restore" onClick={()=>setChromeHidden(false)}>{ws("btnShowUi")}</button>}
   {detailId && !catalogOpen && !chromeHidden && !panelOpen && mode==="space" && satCtl.current?.has(Number(detailId)) && <SolarSatCard sat={satCtl.current.sat(Number(detailId))!} info={()=>satCtl.current?.info(Number(detailId))} units={units} onClose={()=>setDetailId(null)} onFocusParent={()=>{const sat=satCtl.current?.sat(Number(detailId));const parent=sat?findBody(sat.parentId):undefined;if(parent)focus(parent);}} onSurface={(()=>{const sat=satCtl.current?.sat(Number(detailId));return sat?.parentId===301?()=>switchMode("moon"):sat?.parentId===499?()=>switchMode("mars"):undefined;})()} />}
   {detailId && !catalogOpen && !chromeHidden && !panelOpen && mode==="space" && !satCtl.current?.has(Number(detailId)) && <SolarDetailCard bodyId={detailId} onClose={()=>setDetailId(null)} visualNote={visualNote} units={units} liveRange={liveRange} onMeasure={/^-?\d+$/.test(detailId) && detailId!=="399" ? ()=>{setLayersOpen(false);setMeasure({a:399,b:Number(detailId)});} : undefined} onSurface={detailId==="301"?()=>switchMode("moon"):detailId==="499"?()=>switchMode("mars"):undefined} />}
   <SolarCatalog

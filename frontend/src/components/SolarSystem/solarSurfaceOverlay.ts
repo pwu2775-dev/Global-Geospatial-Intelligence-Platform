@@ -245,8 +245,8 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
       entities.push(e);
       culled.push({ entity: e, position: () => at });
     };
-    end("sf-axis-n", north, axisNorthLabel(data.axis), -18);
-    end("sf-axis-s", south, axisSouthLabel, 8);
+    end("sf-axis-n", north, axisNorthLabel(data.axis, language), -18);
+    end("sf-axis-s", south, axisSouthLabel(language), 8);
   }
   const cullFrame = () => {
     if (viewer.isDestroyed()) return;

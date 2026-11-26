@@ -12,6 +12,30 @@
  */
 
 import { YEAR_COLORS } from "../components/Climate/charts/common";
+import type { Trio } from "../i18n/catalog";
+import {
+  LAUNCH_SOURCE_NAME_TEXT, LAUNCH_SOURCE_SHORT_TEXT, LAUNCH_SOURCE_NOTE_TEXT, LAUNCH_STATS_WORDS,
+} from "../i18n/catalogs/launchAnalyticsUi";
+
+/** 语言（i18n types 的 Language 子集；纯工具不引 React，用字面量联合）。 */
+export type LaunchLang = "zh-CN" | "en" | "ja";
+
+/** launchStats 内部的小型查表：zh-CN 直接回原文，其余语言取 Trio，缺失回退原文。 */
+function lt(lang: LaunchLang, table: Record<string, Trio>, id: string, zh: string): string {
+  if (lang === "zh-CN") return zh;
+  return table[id]?.[lang] ?? zh;
+}
+
+/** 按语言取数据源对象的三语字段（name / note 是后端快照外的界面文案）。 */
+export function sourceName(s: LaunchSource, lang: LaunchLang = "zh-CN"): string {
+  return lt(lang, LAUNCH_SOURCE_NAME_TEXT, s.id, s.name);
+}
+export function sourceNote(s: LaunchSource, lang: LaunchLang = "zh-CN"): string {
+  return s.note == null ? "" : lt(lang, LAUNCH_SOURCE_NOTE_TEXT, s.id, s.note);
+}
+export function sourceShort(s: LaunchSource, lang: LaunchLang = "zh-CN"): string {
+  return lt(lang, LAUNCH_SOURCE_SHORT_TEXT, s.id, s.short);
+}
 
 export interface YearSeries {
   all: number[]; success: number[]; failure: number[]; partial: number[];
@@ -102,9 +126,10 @@ export function labelOf(dim: string, id: string, payload: LaunchStatsPayload): s
 export function fromYearSeries(
   id: string, label: string, series: YearSeries, field: keyof YearSeries,
   years: string[], source: LaunchSource, color: string, from?: string, to?: string,
+  lang: LaunchLang = "zh-CN",
 ): LaunchSeries {
   const arr = series[field] as (number | null)[];
-  const unit = field === "rate" ? "%" : "次";
+  const unit = field === "rate" ? lt(lang, LAUNCH_STATS_WORDS, "unitPercent", "%") : lt(lang, LAUNCH_STATS_WORDS, "unitTimes", "次");
   return {
     id, label, unit, color, source,
     points: years
@@ -115,9 +140,11 @@ export function fromYearSeries(
 
 export interface AlignOptions { indexed?: boolean; from?: string; to?: string }
 
-export function alignSeries(series: LaunchSeries[], opts: AlignOptions = {}): AlignResult {
+export function alignSeries(series: LaunchSeries[], opts: AlignOptions = {}, lang: LaunchLang = "zh-CN"): AlignResult {
+  const unitTimes = lt(lang, LAUNCH_STATS_WORDS, "unitTimes", "次");
+  const unitIndex = lt(lang, LAUNCH_STATS_WORDS, "unitIndex", "指数");
   const primary = series[0];
-  const unit = primary?.unit ?? "次";
+  const unit = primary?.unit ?? unitTimes;
   const accepted = series.filter((s) => s.unit === unit);
   const rejected = series.filter((s) => s.unit !== unit).map((s) => ({ label: s.label, unit: s.unit }));
   const allTimes = [...new Set(accepted.flatMap((s) => s.points.map((p) => p.t)))].sort();
@@ -136,19 +163,21 @@ export function alignSeries(series: LaunchSeries[], opts: AlignOptions = {}): Al
         ...l,
         values: l.values.map((v) => v == null ? null : Math.round((v / l.values[base]!) * 1000) / 10),
       }));
-      outUnit = "指数";
+      outUnit = unitIndex;
       basePeriod = times[base];
     }
   }
 
   const values = lines[0]?.values ?? [];
+  const missingWord = lt(lang, LAUNCH_STATS_WORDS, "missing", "缺失");
   const additionalSeries = lines.slice(1).map((l, i) => ({
-    code: l.code, name: `${l.name} · ${l.source.short}`,
+    code: l.code, name: `${l.name} · ${sourceShort(l.source, lang)}`,
     values: l.values, color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length],
   }));
-  const fmt = (v: number | null) => v == null ? "缺失" : `${v.toLocaleString("zh-CN")} ${outUnit}`;
+  const fmt = (v: number | null) => v == null ? missingWord : `${v.toLocaleString(lang)} ${outUnit}`;
   const table = {
-    head: ["报告期", ...lines.map((l) => `${l.name} · ${l.source.short}（${outUnit}）`)],
+    head: [lt(lang, LAUNCH_STATS_WORDS, "headPeriod", "报告期"),
+      ...lines.map((l) => `${l.name} · ${sourceShort(l.source, lang)}（${outUnit}）`)],
     rows: [...times].reverse().map((t) => {
       const i = times.indexOf(t);
       return [t, ...lines.map((l) => fmt(l.values[i]))];
@@ -157,21 +186,30 @@ export function alignSeries(series: LaunchSeries[], opts: AlignOptions = {}): Al
   return { times, values, additionalSeries, lines, rejected, unit: outUnit, basePeriod, table };
 }
 
-/** 对齐结果导出成长表 CSV：报告期 / 序列 / 值 / 单位 / 数据源 / 口径说明。 */
-export function alignedCsv(result: AlignResult, sources: LaunchSource[]): string {
-  const head = ["报告期", "序列", "数值", "单位", "数据源", "口径说明"];
+/** 对齐结果导出成长表 CSV：报告期 / 序列 / 值 / 单位 / 数据源 / 口径说明（表头与备注随语言）。 */
+export function alignedCsv(result: AlignResult, sources: LaunchSource[], lang: LaunchLang = "zh-CN"): string {
+  const head = [
+    lt(lang, LAUNCH_STATS_WORDS, "headPeriod", "报告期"),
+    lt(lang, LAUNCH_STATS_WORDS, "csvHeadSeries", "序列"),
+    lt(lang, LAUNCH_STATS_WORDS, "csvHeadValue", "数值"),
+    lt(lang, LAUNCH_STATS_WORDS, "csvHeadUnit", "单位"),
+    lt(lang, LAUNCH_STATS_WORDS, "csvHeadSource", "数据源"),
+    lt(lang, LAUNCH_STATS_WORDS, "csvHeadBasis", "口径说明"),
+  ];
   const rows: (string | number)[][] = [];
   result.times.forEach((t, i) => {
     result.lines.forEach((l) => {
       const v = l.values[i];
-      rows.push([t, l.name, v == null ? "" : v, result.unit, l.source.name, l.source.note ?? ""]);
+      rows.push([t, l.name, v == null ? "" : v, result.unit, sourceName(l.source, lang), sourceNote(l.source, lang)]);
     });
   });
   const meta = [
-    ["# GGIP 航天发射统计导出"],
-    [`# 共同基期=${result.basePeriod ?? "未归一化"} 单位=${result.unit}`],
-    [`# 已接入数据源：${sources.map((s) => s.name).join(" | ")}`],
-    ["# 缺失期导出为空值，不按零填充"],
+    [`# ${lt(lang, LAUNCH_STATS_WORDS, "csvTitle", "GGIP 航天发射统计导出")}`],
+    [result.basePeriod
+      ? `# ${lt(lang, LAUNCH_STATS_WORDS, "csvBasePeriod", "共同基期={{base}} 单位={{unit}}").replace("{{base}}", result.basePeriod).replace("{{unit}}", result.unit)}`
+      : `# ${lt(lang, LAUNCH_STATS_WORDS, "csvNotNormalized", "共同基期=未归一化 单位={{unit}}").replace("{{unit}}", result.unit)}`],
+    [`# ${lt(lang, LAUNCH_STATS_WORDS, "csvSources", "已接入数据源：{{sources}}").replace("{{sources}}", sources.map((s) => sourceName(s, lang)).join(" | "))}`],
+    [`# ${lt(lang, LAUNCH_STATS_WORDS, "csvNullNote", "缺失期导出为空值，不按零填充")}`],
   ];
   const esc = (v: string | number) => {
     const s = String(v);
@@ -189,14 +227,15 @@ export function downloadCsv(text: string, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const DECADES: { id: string; label: string; from?: string; to?: string }[] = [
-  { id: "all", label: "全部年代" },
-  { id: "race", label: "1957–69", from: "1957", to: "1969" },
-  { id: "70s", label: "70 年代", from: "1970", to: "1979" },
-  { id: "80s", label: "80 年代", from: "1980", to: "1989" },
-  { id: "90s", label: "90 年代", from: "1990", to: "1999" },
-  { id: "00s", label: "00 年代", from: "2000", to: "2009" },
-  { id: "10s", label: "10 年代", from: "2010", to: "2019" },
-  { id: "20s", label: "20 年代", from: "2020", to: "2099" },
-  { id: "recent", label: "近 15 年", from: "2011", to: "2099" },
+/** 年代区间：显示名在 i18n/catalogs/launchAnalyticsUi.ts 的 LAUNCH_DECADE_TEXT，渲染期按 id 查。 */
+export const DECADES: { id: string; from?: string; to?: string }[] = [
+  { id: "all" },
+  { id: "race", from: "1957", to: "1969" },
+  { id: "70s", from: "1970", to: "1979" },
+  { id: "80s", from: "1980", to: "1989" },
+  { id: "90s", from: "1990", to: "1999" },
+  { id: "00s", from: "2000", to: "2009" },
+  { id: "10s", from: "2010", to: "2019" },
+  { id: "20s", from: "2020", to: "2099" },
+  { id: "recent", from: "2011", to: "2099" },
 ];

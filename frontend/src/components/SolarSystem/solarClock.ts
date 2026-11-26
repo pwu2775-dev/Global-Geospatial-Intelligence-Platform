@@ -4,6 +4,9 @@
  * 倍率的单位是「模拟秒 / 现实秒」，负值为倒放。
  */
 import { useEffect, useRef, useState } from "react";
+import type { Language } from "../../i18n/types";
+import { textOf } from "../../i18n/catalog";
+import { SOLAR_CLOCK_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 export const SIM_MIN_MS = Date.UTC(1950, 0, 1);
 export const SIM_MAX_MS = Date.UTC(2050, 11, 31, 23, 59, 59);
@@ -35,11 +38,21 @@ export function simDate(ms: number): string {
 export function simClock(ms: number): string {
   return new Date(ms).toISOString().slice(11, 19);
 }
-export function rateLabel(rate: number): string {
+export function rateLabel(rate: number, language: Language = "zh-CN"): string {
   const found = RATE_OPTIONS.find(o => Math.abs(o.value) === Math.abs(rate));
   if (!found) return `${rate}×`;
-  return rate < 0 ? `倒放 · ${found.label}` : found.label;
+  const key = RATE_TEXT_KEYS[found.value];
+  const label = key ? textOf(language, SOLAR_CLOCK_TEXT[key], "solarSystemWorkspace", key, found.label) : found.label;
+  return rate < 0 ? `${textOf(language, SOLAR_CLOCK_TEXT.replay, "solarSystemWorkspace", "replay", "倒放")} · ${label}` : label;
 }
+
+const RATE_TEXT_KEYS: Record<number, string> = {
+  1: "rateRealtime",
+  60: "rateMinute",
+  3600: "rateHour",
+  86400: "rateDay",
+  2592000: "rate30Days",
+};
 
 export interface SolarClock {
   epochRef: React.MutableRefObject<number>;

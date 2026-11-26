@@ -1,4 +1,7 @@
 /** 太阳系工作区的时间与数值口径：UTC 分钟、AU 距离、上游空值。 */
+import type { Language } from "../../i18n/types";
+import { textOf } from "../../i18n/catalog";
+import { SOLAR_FORMAT_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 /** datetime-local 的值按 UTC 解释（界面已标注 UTC）。兼容带秒/不带秒两种浏览器取值。 */
 export function utcMinuteIso(value: string): string | null {
@@ -45,14 +48,14 @@ export function formatAu(value: unknown, precision = 4): string {
   return Number.isFinite(number) ? number.toPrecision(precision) : "—";
 }
 
-export function formatAuRange(min: unknown, max: unknown): string {
+export function formatAuRange(min: unknown, max: unknown, language: Language = "zh-CN"): string {
   const lo = formatAu(min, 3);
   const hi = formatAu(max, 3);
-  return lo === "—" || hi === "—" ? "上游未提供不确定度" : `${lo}–${hi} AU`;
+  return lo === "—" || hi === "—" ? textOf(language, SOLAR_FORMAT_TEXT.noUncertainty, "solarSystemWorkspace", "noUncertainty") : `${lo}–${hi} AU`;
 }
 
 /** CAD 的 fullname 常带前导空格和包裹括号，例如 "       (2015 VH65)"。 */
-export function eventName(item: { des?: string; fullname?: string | null }): string {
+export function eventName(item: { des?: string; fullname?: string | null }, language: Language = "zh-CN"): string {
   const full = (item.fullname ?? "").trim().replace(/^\((.+)\)$/, "$1").trim();
-  return full || item.des || "未命名目标";
+  return full || item.des || textOf(language, SOLAR_FORMAT_TEXT.unnamedTarget, "solarSystemWorkspace", "unnamedTarget");
 }

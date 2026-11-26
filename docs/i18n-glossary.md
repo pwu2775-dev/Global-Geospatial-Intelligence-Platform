@@ -261,3 +261,140 @@
 | 太阳中天 / 太阳子夜 / 月亮中天 / 月亮下中天 | Solar noon / Solar midnight / Moon transit / Moon lower transit | 太陽中天 / 太陽真夜中 / 月中天 / 月下中天 | |
 | 沙尘气溶胶 | Dust aerosol | ダストエアロゾル | Open-Meteo Air Quality 透明度参考 |
 | 深空网 | DSN (Deep Space Network) | DSN（深宇宙ネットワーク） | 台址类型「射电/深空网」缩写保留英文 |
+
+## 14. 航天发射统计与分析工作台（LaunchAnalyticsWorkspace 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 发射窗口 | Launch window | 発射ウィンドウ | |
+| 载荷 | Payload | ペイロード | |
+| 运载火箭 | Launch vehicle | ロケット | 表头列名「运载火箭」 |
+| 发射场 | Launch site | 発射場 | |
+| 发射场所在国 | Launch-site country | 発射場のある国 | 对比口径，不等于发射国 |
+| 运营方所属国/集团 | Operator country/group | 運用主体の所属国/グループ | 主口径 |
+| 目标轨道 | Target orbit | 目標軌道 | |
+| 近地轨道 | Low Earth orbit (LEO) | 低軌道（LEO） | |
+| 太阳同步轨道 | Sun-synchronous orbit (SSO) | 太陽同期軌道（SSO） | |
+| 地球同步转移轨道 | Geostationary transfer orbit (GTO) | 静止移行軌道（GTO） | |
+| 地球同步轨道 / 直接入轨 GEO | Geostationary orbit (GSO) / Direct GEO | 静止軌道（GSO）/ 直接静止軌道 | |
+| 中地球轨道 | Medium Earth orbit (MEO) | 中軌道（MEO） | |
+| 大椭圆轨道 | Highly elliptical orbit | 大楕円軌道 | |
+| 极地轨道 | Polar orbit | 極軌道 | |
+| 亚轨道 | Suborbital | 準軌道 | |
+| 月球转移轨道 / TLI | Trans-lunar injection | 月遷移軌道 | |
+| 日心轨道 | Heliocentric orbit | 太陽中心軌道 | |
+| 飞掠 | Flyby | フライバイ | 金星飞掠 / 火星飞掠 |
+| 远地点 / 近地点 | Apogee / Perigee | 遠地点 / 近地点 | |
+| 部分失败 | Partial failure | 部分的失敗 | 结果枚举 |
+| 成功率 | Success rate | 成功率 | 成功次数 / 全部发射 |
+| 巨型星座 | Mega-constellation | メガコンステレーション | 星链等；剔除口径按钮 |
+| 共同基期 = 100 | Common base = 100 | 共通基準年 = 100 | 归一化口径 |
+| 缺失不补零 | Gaps are not zero-filled | 欠損はゼロ埋めしない | 对齐口径 |
+| 载人航天 | Crewed spaceflight / Human exploration | 有人宇宙飛行 / 有人探査 | 任务类型枚举用 Human exploration |
+| 探月 / 探火 | Lunar / Mars exploration | 月探査 / 火星探査 | 专题标签 |
+| 拼车发射 | Dedicated rideshare | 専用ライドシェア | |
+| 货运补给 | Resupply | 物資補給 | |
+| 技术验证 | Technology demonstration | 技術実証 | |
+| 日球物理 | Heliophysics | 太陽圏物理学 | |
+| 靶标/试验 | Test target | 標的/試験 | |
+| 发射档案快照 | Launch archive snapshot | 発射アーカイブのスナップショット | mcval/Zenodo CC BY 4.0 |
+
+## 15. RECON 网络情报面板（reconPanelUi 新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 被动网络情报 | Passive network intelligence | パッシブなサイバー情報 | |
+| DNS 解析 | DNS resolution | DNS 解決 | DoH 缩写保留 |
+| IP 情报 | IP intelligence | IP 情報 | |
+| 定位（打 pin） | Locate | 地図で表示 | 按钮语义是"在地图上显示"，日文按功能译 |
+| 城市级估算 | City-level estimate | 都市レベル推定 | IP 定位口径 |
+| 国家质心 | Country centroid | 国の重心 | WHOIS 注册国定位口径 |
+| 注册商 | Registrar | レジストラ | 域名注册服务商 |
+| 注册地≠实际运营地 | Registration place ≠ actual operation place | 登録地 ≠ 実際の運用地 | 诚实口径句 |
+| 颁发给 / 颁发者 | Issued to / Issuer | 発行先 / 発行者 | X.509 证书字段 |
+| 有效期 | Validity | 有効期間 | 证书 not_before → not_after |
+| SAN（Subject Alternative Name） | SAN | SAN | 缩写不译 |
+| 签名算法 | Signature algorithm | 署名アルゴリズム | |
+| 链深度 | Chain depth | チェーンの深さ | 证书链层数 |
+| 已知被利用漏洞（KEV） | Known Exploited Vulnerabilities (KEV) | 既知の悪用済み脆弱性（KEV） | CISA 目录，保留 KEV |
+| 勒索关联 | Ransomware-linked | ランサムウェア関連 | KEV 标记 |
+| 法证分类 / 法证 | Forensic triage / Evidence | フォレンジック判定 / フォレンジック | KEV 标记；日文取フォレンジック |
+| 修复截止 | Due (remediation deadline) | 修正期限 | KEV dueDate |
+| 统计窗口 | Statistics window | 集計期間 | |
+| 免密钥限流 | Keyless rate limit | キーなしのレート制限 | NVD 5 次/30 秒 |
+| 加密钱包追踪 | Crypto wallet tracking | 暗号資産ウォレット追跡 | ja 用「暗号資産」（日本官方用语），不用「暗号通貨」 |
+| 累计收入 / 累计支出 | Total received / Total sent | 累計受取 / 累計送金 | 链上金额口径 |
+| 待确认 | Unconfirmed / Pending | 未確認 | mempool 交易 |
+| 合约地址 / 外部账户 | Contract / Externally owned | コントラクト / 外部所有アカウント | ETH 账户类型 |
+| OFAC 制裁地址 | OFAC sanctioned address | OFAC 制裁アドレス | OFAC 缩写不译 |
+
+## 16. 航天发射档案与发射场/回收场（LaunchArchive / LaunchSites 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 历史档案 / 全球轨道发射历史档案 | Launch archive / Global orbital launch archive | 発射アーカイブ / 世界の軌道発射アーカイブ | |
+| 发射记录 / 工位（发射台） | Launch record / Pad | 発射記録 / 発射台 | |
+| 编目载荷 | Catalogued payloads | 登録ペイロード | |
+| 运营方（政府 / 商业） | Operator (government / commercial) | 運用者（政府 / 民間） | ja 商业用「民間」 |
+| 成功 / 失败 / 部分失败 | Success / Failure / Partial failure | 成功 / 失敗 / 部分失敗 | LL2 outcome 枚举 id→译名 |
+| 卡纳维拉尔角太空军基地 | Cape Canaveral Space Force Station | ケープカナベラル宇宙軍基地 | 档案 site 英文名→译名映射 |
+| 范登堡太空军基地 | Vandenberg Space Force Base | ヴァンデンバーグ宇宙軍基地 | |
+| 玛希亚（火箭实验室 LC-1） | Rocket Lab Launch Complex 1, Mahia | Rocket Lab Launch Complex 1, Mahia | 日文沿用设施英文名约定 |
+| 回收场 · 着陆场 | Recovery & landing sites | 回収場・着陸場 | |
+| 使用机构 | Operating agencies | 使用機関 | |
+| 回收记录 / 代表性任务 | Recovery records / representative missions | 回収記録／代表的ミッション | |
+| 卡纳维拉尔角着陆区 LZ-1/LZ-2 | Landing Zones 1 & 2 (LZ-1/LZ-2) | ケープカナベラル着陸地点 LZ-1/LZ-2 | |
+| 反推返回（返回发射场着陆） | Boostback return-to-launch-site (RTLS) | ブーストバック（RTLS） | |
+| 星际基地（博卡奇卡） | Starbase, Texas | スターベース（ボカチカ） | |
+| 超重型助推器 / 星舰 | Super Heavy booster / Starship | スーパーヘビーブースター / スターシップ | |
+| 发射塔机械臂（“筷子”） | Launch tower catch arms ("chopsticks") | 発射タワーの「箸」アーム | |
+| 集成飞行试验 | Integrated Flight Test (IFT) | 統合飛行試験（IFT） | |
+| 航天飞机着陆设施 | Shuttle Landing Facility (SLF) | シャトル着陸施設（SLF） | |
+| 一号发射场（Corn Ranch） | Corn Ranch (Launch Site One) | コーン・ランチ（発射場1） | |
+| 蓝色起源 / 新谢泼德 | Blue Origin / New Shepard | ブルーオリジン / ニューシェパード | ja 品牌名用片假名通行写法 |
+| 东风着陆场 | Dongfeng Landing Site | 東風着陸場 | |
+| 四子王旗着陆场 / 阿木古郎草原 | Siziwang Banner Landing Site / Amugulang grassland | 四子王旗着陸場 / アムグラン草原 | 「阿木古郎」蒙语意为平安 |
+| 哈萨克草原回收区（杰兹卡兹甘） | Zhezkazgan Landing Area | カザフ草原回収地域（ジェスカズガン） | |
+| 准备就绪 / 待定 / 待确认 | Go / TBD / TBC | Go（準備完了）/ TBD（未定）/ TBC（未確認） | LL2 status_abbrev 枚举 |
+| 推迟保持 / 飞行中 | Hold / In flight | ホールド / 飛行中 | LL2 status_abbrev 枚举 |
+
+## 17. 太阳系工作台（SolarSystemWorkspace 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 星历 | Ephemeris | 星暦 | |
+| 根数 / 轨道根数 | Orbital elements | 軌道要素 | |
+| 系统质心 | System barycenter | 系の重心 | DE440 barycenter 口径 |
+| 日心 | Heliocentric | 日心 | |
+| 近日点 / 远日点 | Perihelion / Aphelion | 近日点 / 遠日点 | |
+| 近地点（近木点等） | Periapsis (perijove 等) | 近点（木星近点など） | 按母星名组词 |
+| 轨道倾角 | Orbital inclination | 軌道傾斜角 | |
+| 偏心率 | Eccentricity | 離心率 | |
+| 光行时 | Light time | 光行時間 | |
+| 自转轴 / 轴倾角 | Rotation axis / axial tilt | 自転軸 / 轴傾斜角 | |
+| 星下点 | Subpoint | 星下点 | |
+| 视位置 | Apparent position | 視位置 | |
+| 两行根数 | Two-line elements (TLE) | 二行要素 | |
+| 接近事件 / 近地天体 | Close approach / Near-Earth object (NEO) | 接近イベント / 地球接近天体 | CNEOS CAD 口径 |
+| 小天体 | Small body | 小天体 | |
+| 矮行星 | Dwarf planet | 準惑星 | |
+| 探索目标 / 目标目录 | Explore target / Target catalog | 探索対象 / 対象カタログ | |
+| 内太阳系 / 太阳系全景 | Inner solar system / Solar System overview | 内太陽系 / 太陽系全景 | |
+| 测距 | Measure distance | 距離測定 | |
+| 泛光 | Bloom | ブルーム | |
+| 恒星目录 | Star catalog | 恒星カタログ | |
+| 经纬网间距 | Graticule spacing | 経緯網の間隔 | |
+| 实测高程 | Measured elevation | 実測標高 | |
+| 影像瓦片（剩余块数） | Imagery tiles (tiles left) | 画像タイル（残り枚数） | |
+| 目标档案 | Target profile | 対象ファイル | 详情卡数据口径 |
+| 已知卫星 N 颗 | N known moons | 既知の衛星 N 個 | |
+| 引力弹弓 / 发射窗口 | Gravity assist / launch window | スイングバイ / 発射ウィンドウ | 天体动力学面板 |
+| 大巡游 | Grand Tour | グランドツアー | 旅行者任务史术语 |
+| 暗淡蓝点 | Pale Blue Dot | ペール・ブルー・ドット | 通行片假名 |
+| 静海 | Sea of Tranquility | 静の海 | Apollo 11 着陆点 |
+| 空间站 / 空间天文台 | Space station / Space observatory | 宇宙ステーション / 宇宙天文台 | |
+| 对地观测 / 气象卫星 / 科学卫星 | Earth observation / Weather satellite / Science satellite | 地球観測 / 気象衛星 / 科学衛星 | SAT kind 枚举 |
+| 行星轨道器 | Planetary orbiter | 惑星オービター | |
+| 星际天体 | Interstellar object | 星間天体 | 双曲线轨道口径 |
+| 逃逸轨迹 | Escape trajectory | 脱出軌道 | |
+| 黄道面 / ICRF 赤道面 | Ecliptic plane / ICRF equatorial plane | 黄道面 / ICRF 赤道面 | |

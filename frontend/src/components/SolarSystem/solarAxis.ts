@@ -6,6 +6,9 @@
  *   所以月球相对黄道的夹角用公布值 1.54°（NASA 月球数据表）。
  */
 import { bodyPole } from "./solarRotation";
+import type { Language } from "../../i18n/types";
+import { textOf } from "../../i18n/catalog";
+import { SOLAR_AXIS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 export type AxisBody = "moon" | "mars";
 export interface AxisInfo {
@@ -31,14 +34,28 @@ export function angleToEclipticDeg(pole: [number, number, number]): number {
 }
 
 const MOON_TO_ECLIPTIC_DEG = 1.54;
-export function axisInfo(body: AxisBody): AxisInfo {
+export function axisInfo(body: AxisBody, language: Language = "zh-CN"): AxisInfo {
   const pole = bodyPole(BODY_ID[body]);
   const toEclipticDeg = body === "moon" ? MOON_TO_ECLIPTIC_DEG : pole ? angleToEclipticDeg(pole) : NaN;
-  return { body, ...PUBLISHED[body], toEclipticDeg };
+  const pub = PUBLISHED[body];
+  const nameKey = body === "mars" ? "axisBodyMars" : "axisBodyMoon";
+  const refKey = body === "mars" ? "refOrbit" : "refMoonOrbit";
+  return {
+    body,
+    name: textOf(language, SOLAR_AXIS_TEXT[nameKey], "solarSystemWorkspace", nameKey, pub.name),
+    toOrbitDeg: pub.toOrbitDeg,
+    orbitRef: textOf(language, SOLAR_AXIS_TEXT[refKey], "solarSystemWorkspace", refKey, pub.orbitRef),
+    toEclipticDeg,
+  };
 }
 
 /** 地图上北极端点的标注文字。 */
-export function axisNorthLabel(a: AxisInfo): string {
-  return `北极 · 自转轴\n轴倾角 ${a.toOrbitDeg.toFixed(2)}°（${a.orbitRef}）\n${a.toEclipticDeg.toFixed(2)}°（相对黄道）`;
+export function axisNorthLabel(a: AxisInfo, language: Language = "zh-CN"): string {
+  return textOf(language, SOLAR_AXIS_TEXT.northLabel, "solarSystemWorkspace", "northLabel")
+    .replace("{{deg}}", a.toOrbitDeg.toFixed(2))
+    .replace("{{ref}}", a.orbitRef)
+    .replace("{{ecl}}", a.toEclipticDeg.toFixed(2));
 }
-export const axisSouthLabel = "南极";
+export function axisSouthLabel(language: Language = "zh-CN"): string {
+  return textOf(language, SOLAR_AXIS_TEXT.southLabel, "solarSystemWorkspace", "southLabel", "南极");
+}

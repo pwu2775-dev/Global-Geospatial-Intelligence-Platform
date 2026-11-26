@@ -5,7 +5,25 @@
  *  - IP 情报 / DNS A·AAAA（经 IP 情报定位）→ city 精度
  *  - WHOIS 注册国质心 → country 精度（诚实口径：注册地≠实际运营地）
  * CVE / 钱包交易无地理属性，永不产生 pin。
+ *
+ * 多语言：pin 行内固定口径文案（来源、注册地说明）用 RECON_PIN_TEXT 目录按
+ * 语言取名；city/country/机构名等后端原始值保留为数据。lang 缺省取当前语言。
  */
+
+import { textOf } from "../i18n/catalog";
+import { RECON_PIN_TEXT } from "../i18n/catalogs/reconPanelUi";
+import type { Language } from "../i18n/types";
+import { currentLanguage } from "../i18n/store";
+
+function pinText(
+  id: keyof typeof RECON_PIN_TEXT & string,
+  lang: Language,
+  values?: Record<string, string | number>,
+): string {
+  const raw = textOf(lang, RECON_PIN_TEXT[id], "reconPanel", id);
+  return raw.replace(/\{\{(\w+)\}\}/g, (_m, k: string) =>
+    values && k in values ? String(values[k]) : `{{${k}}}`);
+}
 
 export interface ReconPin {
   id: string;
@@ -29,7 +47,18 @@ interface IpIntelLike {
   source?: string;
 }
 
-export function pinFromIpIntel(ip: IpIntelLike, kind: "ip" | "host" = "ip"): ReconPin | null {
+/** 非组件环境的语言兜底：store 不可用/未探测时回退中文基准。 */
+function defaultLang(): Language {
+  try {
+    return currentLanguage();
+  } catch {
+    return "zh-CN";
+  }
+}
+
+export function pinFromIpIntel(
+  ip: IpIntelLike, kind: "ip" | "host" = "ip", lang: Language = defaultLang(),
+): ReconPin | null {
   if (ip.lat == null || ip.lon == null) return null;
   const place = [ip.city, ip.country].filter(Boolean).join(", ") || ip.ip;
   return {
@@ -42,7 +71,9 @@ export function pinFromIpIntel(ip: IpIntelLike, kind: "ip" | "host" = "ip"): Rec
     lines: [
       place,
       ip.asn != null ? `AS${ip.asn} ${ip.org ?? ""}`.trim() : (ip.org ?? ""),
-      `来源 ${ip.source ?? "—"} · 城市级估算`,
+      ip.source != null && ip.source !== ""
+        ? pinText("ipSourceLine", lang, { src: ip.source })
+        : pinText("ipSourceLine", lang, { src: "—" }),
     ].filter(Boolean),
   };
 }
@@ -51,8 +82,11 @@ export function pinFromWhoisCountry(
   query: string,
   centroid: { code: string; country_name: string; lat: number; lon: number } | null,
   registrar?: string | null,
+  lang: Language = defaultLang(),
 ): ReconPin | null {
   if (!centroid) return null;
+  const registrantLine = pinText("whoisRegistrantLine", lang, { country: centroid.country_name })
+    + (registrar ? pinText("whoisRegistrarSuffix", lang, { registrar }) : "");
   return {
     id: `whois:${query.toLowerCase()}`,
     kind: "whois",
@@ -61,8 +95,8 @@ export function pinFromWhoisCountry(
     lat: centroid.lat,
     precision: "country",
     lines: [
-      `注册地：${centroid.country_name}${registrar ? ` · 注册商 ${registrar}` : ""}`,
-      "注册地≠实际运营地（国家级口径）",
+      registrantLine,
+      pinText("whoisCaliber", lang),
     ],
   };
 }
