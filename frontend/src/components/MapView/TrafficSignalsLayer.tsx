@@ -1,6 +1,8 @@
 /** OSM 红绿灯位置（road-signals）：仅位置，绝不暗示实时相位。 */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { BANNER } from "../../i18n/catalogs/banner";
 import { useNotice } from "../../hooks/useNotice";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
@@ -10,6 +12,9 @@ import apiClient from "../../api/client";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
 import { styleReady } from "../../utils/styleReady";
 import { syncGeoJSONData } from "../../utils/mapSourceSync";
+
+/** 本地失败哨兵：渲染时换成当前语言的文案。 */
+const SIGNALS_FAILED = "__signals_failed__";
 
 const SRC = "ggip-traffic-signals";
 const POINTS = "ggip-traffic-signals-points";
@@ -79,7 +84,7 @@ export default function TrafficSignalsLayer() {
     }).catch((err: unknown) => {
       if (!controller.signal.aborted) {
         const detail = (err as { response?: { data?: { detail?: string; error?: string } } })?.response?.data;
-        setError(detail?.detail || detail?.error || "红绿灯位置查询失败，请稍后重试");
+        setError(detail?.detail || detail?.error || SIGNALS_FAILED);
       }
     }).finally(() => {
       if (inflightRef.current === controller) inflightRef.current = null;
@@ -120,6 +125,7 @@ export default function TrafficSignalsLayer() {
   }, [map]);
 
   // Overpass 查询失败等错误统一走右下角通知横幅
-  useNotice("traffic-signals-error", active && error ? error : null, { tone: "error" });
+  const tb = useCatalog(BANNER, "banner");
+  useNotice("traffic-signals-error", active && error ? (error === SIGNALS_FAILED ? tb("signalsFailed") : error) : null, { tone: "error" });
   return null;
 }

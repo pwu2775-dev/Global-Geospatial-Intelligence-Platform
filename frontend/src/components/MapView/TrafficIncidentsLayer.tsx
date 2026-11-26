@@ -1,6 +1,8 @@
 /** TomTom 事故、施工与封路图层（road-incidents）。 */
 
 import { useCallback, useEffect, useRef } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { BANNER } from "../../i18n/catalogs/banner";
 import { useNotice } from "../../hooks/useNotice";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
@@ -186,6 +188,7 @@ export default function TrafficIncidentsLayer() {
   }, [map]);
 
   // 未配置提示统一走右下角通知横幅
-  useNotice("traffic-incidents-unconfigured", active && !configured ? "TomTom 未配置，未显示交通事故/施工数据" : null, { tone: "warn" });
+  const tb = useCatalog(BANNER, "banner");
+  useNotice("traffic-incidents-unconfigured", active && !configured ? tb("trafficUnconfigured") : null, { tone: "warn" });
   return null;
 }

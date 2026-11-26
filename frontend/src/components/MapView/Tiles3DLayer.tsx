@@ -1,6 +1,8 @@
 /** Japan PLATEAU and Central-European OSM2World 3D Tiles overlays. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCatalog } from "../../i18n/catalog";
+import { BANNER } from "../../i18n/catalogs/banner";
 import { useNotice } from "../../hooks/useNotice";
 import maplibregl from "maplibre-gl";
 import { useMap } from "./MapView";
@@ -36,7 +38,7 @@ export default function Tiles3DLayer() {
   const Tile3DLayerRef = useRef<any>(null);
   const Tiles3DLoaderRef = useRef<any>(null);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ source: string; msg: string } | null>(null);
 
   const updateLayers = useCallback(() => {
     const mapInstance = map;
@@ -49,7 +51,7 @@ export default function Tiles3DLayer() {
 
     // 三维瓦片是远端数据，加载失败必须让用户看得见，不能静默留一张空地图。
     const onTilesetError = (source: string) => (error: unknown) => {
-      setFailure(`${source} 三维瓦片加载失败：${error instanceof Error ? error.message : String(error)}`);
+      setFailure({ source, msg: error instanceof Error ? error.message : String(error) });
     };
 
     if (config.osm2worldActive && overlaps(bounds, CENTRAL_EUROPE)) {
@@ -109,6 +111,7 @@ export default function Tiles3DLayer() {
   }, [map]);
 
   // 加载失败提示统一走右下角通知横幅
-  useNotice("tiles3d-failure", failure, { tone: "warn" });
+  const tb = useCatalog(BANNER, "banner");
+  useNotice("tiles3d-failure", failure ? tb("tiles3dFailed", failure) : null, { tone: "warn" });
   return null;
 }
