@@ -8,11 +8,22 @@ import { useEffect, useRef, useState } from "react";
 import apiClient from "../../api/client";
 import { useBroadcastStore } from "../../store/broadcastStore";
 import { usePolling } from "../../hooks/usePolling";
+import { formatNumber, useLanguage } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { TRANSPORT_NAV_TEXT } from "../../i18n/catalogs/transportNav";
 
 interface Feed { mount: string; position: string; name: string; url: string; }
-interface Pos { callsign: string; frequency: string; label: string; name: string; atis: string; kind: string; }
+interface Pos { callsign: string; frequency: string; label: string; name: string; atis: string; kind: string; facility?: number; }
+
+const FACILITY_KEYS = ["atc.fac.0", "atc.fac.1", "atc.fac.2", "atc.position.gnd", "atc.position.twr", "atc.fac.5", "atc.position.ctr"];
 
 export default function ATCPanel() {
+  const language = useLanguage();
+  const t = useCatalog(TRANSPORT_NAV_TEXT, "transportNav");
+  const feedName = (feed: Feed) => {
+    const id = `atc.position.${feed.position === "clnc" ? "del" : feed.position}`;
+    return TRANSPORT_NAV_TEXT[id] ? t(id) : feed.name;
+  };
   const play = useBroadcastStore((s) => s.play);
   const nowUrl = useBroadcastStore((s) => s.now?.url);
   const [q, setQ] = useState("");
@@ -39,7 +50,7 @@ export default function ATCPanel() {
       const feed = fs.find((f) => f.position === suf)
         || fs.find((f) => ["twr", "gnd", "app", "atis"].includes(f.position)) || fs[0];
       if (feed) {
-        play({ kind: "radio", name: `${ic.toUpperCase()} · ${feed.name}`, url: feed.url, meta: `LiveATC · ${feed.name}` });
+        play({ kind: "radio", name: `${ic.toUpperCase()} · ${feedName(feed)}`, url: feed.url, meta: `LiveATC · ${feedName(feed)}` });
       } else {
         setNoAudio((s) => new Set(s).add(p.callsign));
         if (p.atis) setExpanded(p.callsign);
@@ -78,7 +89,7 @@ export default function ATCPanel() {
   usePolling(() => { if (!q.trim()) run(""); }, 30000, { immediate: false });
 
   const playFeed = (f: Feed) => play({
-    kind: "radio", name: `${icao} · ${f.name}`, url: f.url, meta: `LiveATC · ${f.name}`,
+    kind: "radio", name: `${icao} · ${feedName(f)}`, url: f.url, meta: `LiveATC · ${feedName(f)}`,
   });
 
   return (
@@ -87,21 +98,21 @@ export default function ATCPanel() {
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--accent-hi)" strokeWidth="1.3">
           <path d="M3 9 V7 a5 5 0 0 1 10 0 V9 M2.5 9 h1.5 v3 h-1.5 a0.6 0.6 0 0 1 -0.6 -0.6 v-1.8 a0.6 0.6 0 0 1 0.6 -0.6 Z M13.5 9 h-1.5 v3 h1 a1.4 1.4 0 0 0 1.4 -1.4 M8 12 v1.5 a1.2 1.2 0 0 1 -1.2 1.2 H5.5" />
         </svg>
-        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--text-1)" }}>空中交通管制 ATC</span>
+        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--text-1)" }}>{t("atc.title")}</span>
       </div>
 
       <div style={{ display: "flex", gap: 6 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="机场ICAO / 呼号 / 频率…"
-          style={{ flex: 1, padding: "7px 9px", fontSize: 11, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("atc.query")} aria-label={t("atc.query")}
+          style={{ flex: 1, minWidth: 0, padding: "7px 9px", fontSize: 11, background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }} />
       </div>
-      {loading && <Hint text="检索中…" />}
+      {loading && <Hint text={t("atc.searching")} />}
 
       {/* LiveATC 机场实时音频 */}
       {feeds !== null && (
         <>
-          <div className="section-label" style={{ marginTop: 12 }}>机场实时音频 · LiveATC {icao ? `(${icao})` : ""}</div>
+          <div className="section-label" style={{ marginTop: 12 }}>{t("atc.live")} {icao ? `(${icao})` : ""}</div>
           {feeds.length === 0
-            ? <Hint text="该机场暂无 LiveATC 在线音频（多为美国及部分主要机场覆盖）。" />
+            ? <Hint text={t("atc.noFeeds")} />
             : feeds.map((f) => {
               const active = nowUrl === f.url;
               return (
@@ -111,7 +122,7 @@ export default function ATCPanel() {
                 }}>
                   <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--live, #44ff88)", flexShrink: 0 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11.5, color: active ? "var(--accent-hi)" : "var(--text-1)", fontWeight: active ? 700 : 600 }}>{f.name}</div>
+                    <div style={{ fontSize: 11.5, color: active ? "var(--accent-hi)" : "var(--text-1)", fontWeight: active ? 700 : 600 }}>{feedName(f)}</div>
                     <div style={{ fontSize: 9, color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{f.mount}</div>
                   </div>
                   <svg width="15" height="15" viewBox="0 0 16 16" fill={active ? "var(--live, #44ff88)" : "var(--text-2)"} style={{ flexShrink: 0 }}><path d="M4 2 L13 8 L4 14 Z" /></svg>
@@ -123,27 +134,28 @@ export default function ATCPanel() {
 
       {/* VATSIM 在线管制席位 */}
       <div className="section-label" style={{ marginTop: 14, display: "flex", justifyContent: "space-between" }}>
-        <span>在线管制席位 · VATSIM</span>
-        <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{positions.length}/{total}</span>
+        <span>{t("atc.vatsim")}</span>
+        <span style={{ color: "var(--text-3)", fontFamily: "var(--font-mono)" }}>{formatNumber(positions.length, language)}/{formatNumber(total, language)}</span>
       </div>
-      {positions.length === 0 && !loading && <Hint text="无匹配的在线席位。" />}
+      {positions.length === 0 && !loading && <Hint text={t("atc.empty")} />}
       {positions.map((p) => {
         const open = expanded === p.callsign;
         const trying = tryCs === p.callsign;
         const na = noAudio.has(p.callsign);
+        const facility = p.facility == null ? undefined : FACILITY_KEYS[p.facility];
         const active = nowUrl && nowUrl.includes(`/${(p.callsign.split("_")[0] || "").toLowerCase()}_`);
         return (
           <div key={p.callsign} style={{ borderBottom: "1px solid var(--border-2)" }}>
-            <div onClick={() => tryPlayPos(p)} title="点击尝试经 LiveATC 收听该机场" style={{
+            <div onClick={() => tryPlayPos(p)} title={t("atc.listen")} style={{
               display: "flex", alignItems: "center", gap: 8, padding: "6px 3px", cursor: "pointer",
               background: active ? "var(--accent-dim)" : "transparent",
             }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {p.callsign} <span style={{ color: "var(--text-3)", fontWeight: 400 }}>· {p.label}</span>
+                  {p.callsign} <span style={{ color: "var(--text-3)", fontWeight: 400 }}>· {facility ? t(facility) : p.label}</span>
                 </div>
                 <div style={{ fontSize: 9, color: na ? "var(--text-faint, #666)" : "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {trying ? "试听中…（探测 LiveATC）" : na ? "无 LiveATC 音频 · 仅文本/ATIS" : (p.name || "")}
+                  {trying ? t("atc.check") : na ? t("atc.noAudio") : (p.name || "")}
                 </div>
               </div>
               {p.frequency && <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: "var(--accent-hi)", flexShrink: 0 }}>{p.frequency}</span>}
@@ -151,7 +163,7 @@ export default function ATCPanel() {
               <svg width="13" height="13" viewBox="0 0 16 16" fill="var(--text-2)" style={{ flexShrink: 0 }}><path d="M4 2 L13 8 L4 14 Z" /></svg>
               {/* ATIS 展开(独立点击) */}
               {p.atis && (
-                <button onClick={(e) => { e.stopPropagation(); setExpanded(open ? null : p.callsign); }} title="展开 ATIS 文本"
+                <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setExpanded(open ? null : p.callsign); }} title={t(open ? "atc.collapse" : "atc.expand")}
                   style={{ background: "transparent", border: "none", cursor: "pointer", padding: 2, display: "flex", flexShrink: 0 }}>
                   <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="var(--text-dim)" strokeWidth="1.4"
                     style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform 0.12s" }}><path d="M2,3.5 L5,6.5 L8,3.5" /></svg>
@@ -166,7 +178,7 @@ export default function ATCPanel() {
       })}
 
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6 }}>
-        点击席位会尝试经 LiveATC 收听该机场(以美国及主要机场覆盖为主)；无音频的席位仅提供频率与 ATIS 文本(展开▸)。
+        {t("atc.description")}
       </div>
     </div>
   );

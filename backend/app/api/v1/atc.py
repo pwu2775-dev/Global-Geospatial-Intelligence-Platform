@@ -92,7 +92,7 @@ async def atc_vatsim(q: str = Query("", max_length=40)):
                 continue
             positions.append({
                 "callsign": ctl.get("callsign"), "frequency": freq,
-                "label": _FAC.get(ctl.get("facility"), ""), "name": ctl.get("name"),
+                "label": _FAC.get(ctl.get("facility"), ""), "facility": ctl.get("facility"), "name": ctl.get("name"),
                 "atis": _atis_text(ctl), "kind": "ctrl", "logon": ctl.get("logon_time"),
             })
         for a in j.get("atis", []):

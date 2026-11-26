@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import SubTabs from "../common/SubTabs";
+import { useCatalog } from "../../i18n/catalog";
+import { TRANSPORT_NAV_TEXT } from "../../i18n/catalogs/transportNav";
 import AccidentSearchView from "../common/AccidentSearchView";
 import GlobalTrafficView from "./GlobalTrafficView";
 import EurocontrolSection from "./EurocontrolSection";
@@ -15,13 +17,14 @@ import NavaidsView from "./NavaidsView";
 import TransportSourceExtensions from "../common/TransportSourceExtensions";
 
 type View = "live" | "traffic" | "airports" | "weather" | "accidents" | "local" | "navaids";
-const VIEWS: readonly [View, string][] = [["live", "实时"], ["local", "本地 SDR"], ["traffic", "通行量"], ["airports", "机场"], ["navaids", "导航设施"], ["weather", "气象"], ["accidents", "事故"]];
+const VIEWS: readonly View[] = ["live","local","traffic","airports","navaids","weather","accidents"];
 
 export default function AviationPanel({ live }: { live: ReactNode }) {
   const [view, setView] = useState<View>("live");
+  const t = useCatalog(TRANSPORT_NAV_TEXT, "transportNav");
   return (
     <div>
-      <SubTabs tabs={VIEWS} value={view} onChange={setView} />
+      <SubTabs tabs={VIEWS.map((id) => [id, t(id === "local" ? "local.adsb" : id)])} value={view} onChange={setView} />
       {view === "live" && live}
       {view === "local" && <LocalReceiversPanel kind="adsb" />}
       {view === "traffic" && <><GlobalTrafficView /><EurocontrolSection /><EurostatAviationSection /><TransportSourceExtensions mode="airport" /></>}

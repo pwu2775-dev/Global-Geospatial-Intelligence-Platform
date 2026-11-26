@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import SubTabs from "../common/SubTabs";
+import { useCatalog } from "../../i18n/catalog";
+import { TRANSPORT_NAV_TEXT } from "../../i18n/catalogs/transportNav";
 import AccidentSearchView from "../common/AccidentSearchView";
 import MacroView from "./MacroView";
 import ChokepointView from "./ChokepointView";
@@ -14,13 +16,14 @@ import BuoysView from "./BuoysView";
 import ArgoView from "./ArgoView";
 
 type View = "live" | "macro" | "choke" | "ports" | "stats" | "accidents" | "local" | "fi" | "buoys" | "argo";
-const VIEWS: readonly [View, string][] = [["live", "实时"], ["local", "本地 AIS"], ["fi", "芬兰 AIS"], ["buoys", "浮标实测"], ["argo", "Argo 剖面"], ["macro", "概览"], ["choke", "要冲"], ["ports", "港口"], ["stats", "统计"], ["accidents", "事故"]];
+const VIEWS: readonly View[] = ["live","local","fi","buoys","argo","macro","choke","ports","stats","accidents"];
 
 export default function MaritimePanel({ live }: { live: ReactNode }) {
   const [view, setView] = useState<View>("live");
+  const t = useCatalog(TRANSPORT_NAV_TEXT, "transportNav");
   return (
     <div>
-      <SubTabs tabs={VIEWS} value={view} onChange={setView} />
+      <SubTabs tabs={VIEWS.map((id) => [id, t(id === "local" ? "local.ais" : id)])} value={view} onChange={setView} />
       {view === "live" && live}
       {view === "local" && <LocalReceiversPanel kind="ais" />}
       {view === "fi" && <FinnishAisView />}
