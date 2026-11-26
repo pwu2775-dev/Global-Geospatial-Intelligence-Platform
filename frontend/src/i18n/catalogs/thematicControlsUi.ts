@@ -1,0 +1,36 @@
+import type { Trio } from "../catalog";
+
+const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja });
+
+export const THEMATIC_CONTROLS_TEXT: Record<string, Trio> = {
+  mapSync: r("{{v1}}地图联动", "{{v1}} map controls", "{{v1}}地図との連動"),
+  nationalThemeMap: r("国家专题地图 · 年度数据", "Country thematic map · annual data", "国別主題図・年次データ"),
+  closeThemeMap: r("关闭本专题地图", "Hide this thematic map", "この主題図を非表示"),
+  showThemeMap: r("在地图上显示此专题", "Show this theme on the map", "このテーマを地図に表示"),
+  indicator: r("指标", "Indicator", "指標"),
+  economicMapIndicator: r("经济地图指标", "Economic map indicator", "経済地図の指標"),
+  mapYear: r("{{v1}}地图年份", "{{v1}} map year", "{{v1}}地図の表示年"),
+  reportYear: r("报告年份", "Reporting year", "報告年"),
+  nationalThemeMapDisplay: r("国家专题图当前在 MapLibre 工作区显示；切回后恢复，不自动切换引擎。", "The thematic map is available in MapLibre. It resumes when you switch back.", "主題図は MapLibre ワークスペースで表示します。切り替えて戻ると表示が復元されます。"),
+  presentationMethod: r("呈现方式", "Display mode", "表示方式"),
+  nationalGradingColor: r("国家分级设色", "Choropleth by country", "国別の階級区分図"),
+  proportionalCircle: r("比例圆点（总量推荐）", "Proportional circles (recommended for totals)", "比例円（合計値に推奨）"),
+  countrySelection: r("点击国家选中；Shift＋点击加入／移除比较（最多 5 个）。不自动移动视角。", "Click a country to select it. Shift-click to add or remove it from the comparison of up to five countries. The map view stays in place.", "国をクリックして選択します。Shift＋クリックで比較対象を追加・削除できます（最大 5 か国）。地図の表示位置は維持されます。"),
+  globalData: r("正在获取同年全球数据…", "Loading global data for the selected year…", "選択年の世界データを取得中…"),
+  economiesWithData: r("个经济体有数据 · 来源更新", "economies with data · source updated", "の経済圏でデータあり・出典の更新日"),
+  unknown: r("未知", "Unknown", "不明"),
+  selectCountry: r("选择国家", "Select a country", "国を選択"),
+  missing: r("缺失", "Missing", "欠測"),
+  mapAddCompareCountry: r("地图加入对比国家", "Add a country to the map comparison", "地図の比較対象国を追加"),
+  addCompareCountry: r("＋ 对比国家", "+ Compare country", "＋ 比較対象国"),
+  economy: r("经济", "Economy", "経済"),
+  production: r("生产", "Production", "生産"),
+  world: r("全球", "World", "世界"),
+  historyError: r("国家历史数据暂不可用", "Country history is unavailable", "国別履歴データを利用できません"),
+  gdp: r("GDP", "GDP", "GDP"),
+  gdp_per_capita: r("人均 GDP", "GDP per capita", "一人当たり GDP"),
+  growth: r("GDP 增长率", "GDP growth rate", "GDP 成長率"),
+  population: r("人口", "Population", "人口"),
+  air_passengers: r("航空旅客", "Air passengers", "航空旅客数"),
+  container_teu: r("港口集装箱吞吐量", "Port container throughput", "港湾コンテナ取扱量"),
+};

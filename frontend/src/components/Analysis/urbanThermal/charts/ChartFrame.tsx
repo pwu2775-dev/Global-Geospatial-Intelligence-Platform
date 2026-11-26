@@ -4,6 +4,8 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCatalog } from "../../../../i18n/catalog";
+import { MACRO_CHART_TEXT } from "../../../../i18n/catalogs/macroCharts";
 
 export interface LegendItem {
   label: string;
@@ -109,6 +111,7 @@ interface FrameProps {
 }
 
 export default function ChartFrame({ title, subtitle, legend = [], table, children, footnote, fill = false }: FrameProps) {
+  const t = useCatalog(MACRO_CHART_TEXT, "macroCharts");
   const [view, setView] = useState<"chart" | "table">("chart");
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [height, setHeight] = useState<number | null>(null);
@@ -138,7 +141,7 @@ export default function ChartFrame({ title, subtitle, legend = [], table, childr
     }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
         <h3 style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 12, fontWeight: 700, color: "var(--ut-ink)" }}>{title}</h3>
-        <span style={{ display: "inline-flex", gap: 3 }}>{btn("chart", "图表")}{btn("table", "数据表")}</span>
+        <span style={{ display: "inline-flex", gap: 3 }}>{btn("chart", t("chart"))}{btn("table", t("table"))}</span>
       </div>
       {subtitle && <div style={{ fontSize: 10, color: "var(--ut-muted)", marginTop: 1, flexShrink: 0 }}>{subtitle}</div>}
       {view === "chart" && <Legend items={legend} />}

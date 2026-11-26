@@ -1,15 +1,17 @@
 import { Globe2 } from "lucide-react";
 import { useState } from "react";
 import type { MacroCountry } from "../../api/macro";
-export function Flag({ country }: { country: MacroCountry }) {
+import type { Language } from "../../i18n/types";
+export function Flag({ country, alt }: { country: MacroCountry; alt?: string }) {
   const [missingFlag, setMissingFlag] = useState<string | null>(null);
   return country.flag && missingFlag !== country.flag
-    ? <img className="flag" src={`/media/macro/flag-${country.flag}.svg`} alt={`${country.name}旗帜`} onError={() => setMissingFlag(country.flag)} />
-    : <Globe2 size="1.35em" aria-label={country.name} />;
+    ? <img className="flag" src={`/media/macro/flag-${country.flag}.svg`} alt={alt ?? `${country.name}旗帜`} onError={() => setMissingFlag(country.flag)} />
+    : <Globe2 size="1.35em" aria-label={alt ?? country.name} />;
 }
-export function formatMetric(v: number | null | undefined, unit: string): string {
+export function formatMetric(v: number | null | undefined, unit: string, language: Language = "zh-CN"): string {
   if (v == null || !Number.isFinite(v)) return "—";
-  if (unit === "%" || unit === "‰") return v.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + unit;
+  if (unit === "%" || unit === "‰") return v.toLocaleString(language, { maximumFractionDigits: 2 }) + unit;
+  if (language !== "zh-CN") return v.toLocaleString(language, { notation: "compact", maximumFractionDigits: 2 });
   const magnitude = Math.abs(v);
   if (magnitude >= 1e12) return (v / 1e12).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " 万亿";
   if (magnitude >= 1e8) return (v / 1e8).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " 亿";

@@ -27,6 +27,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, vi } from "vitest";
 import ProductionDashboard from "./ProductionDashboard";
 import * as api from "../../api/production";
+import { useLanguageStore } from "../../i18n";
+import { incompleteIds } from "../../i18n/catalog";
+import { PRODUCTION_INDICATOR_TEXT } from "../../i18n/catalogs/productionIndicators";
 vi.mock("../../api/production", () => ({fetchProductionCatalog:vi.fn(),fetchProductionSnapshot:vi.fn(),fetchProductionSeries:vi.fn(),fetchProductionCompare:vi.fn(),fetchUnidoCatalog:vi.fn(),fetchUnidoSeries:vi.fn()}));
 vi.mock("../Macro/MacroCharts", () => ({MacroTrendChart:({values,onSelectPeriod}: {values: number[]; onSelectPeriod?: (p:string)=>void}) => <div data-testid="production-trend">{values.join(",")}<button onClick={() => onSelectPeriod?.("2020")}>选定2020</button></div>,MacroCompareChart:() => <div>common compare</div>}));
 const indicator = {id:"cereal_yield",label:"谷物单产",unit:"kg/ha",description:"annual",family:"agriculture" as const,source:"WB",source_code:"AG.YLD.CREL.KG",source_id:2,method_url:"https://data.worldbank.org",frequency:"annual"};
@@ -41,6 +44,22 @@ beforeEach(() => {
  vi.mocked(api.fetchProductionCompare).mockResolvedValue({indicator:indicator.id,label:indicator.label,unit:indicator.unit,period:null,rows:[],source:"WB",note:"no common year"});
 });
 describe("dashboard request integrity", () => {
+ it("switches indicator data and controls without loading a different catalog", async () => {
+  for (const [id, fields] of Object.entries(PRODUCTION_INDICATOR_TEXT)) expect(incompleteIds(fields), id).toEqual([]);
+  try {
+   useLanguageStore.getState().setLanguage("zh-CN");
+   render(<ProductionDashboard/>);
+   await screen.findByText("谷物单产");
+   act(() => useLanguageStore.getState().setLanguage("en"));
+   expect(screen.getByText("Cereal yield")).toBeTruthy();
+   expect(screen.getByLabelText("Production country/region")).toBeTruthy();
+   act(() => useLanguageStore.getState().setLanguage("ja"));
+   expect(screen.getByText("穀物の単収")).toBeTruthy();
+   expect(api.fetchProductionCatalog).toHaveBeenCalledTimes(1);
+  } finally {
+   act(() => useLanguageStore.setState({ language: "zh-CN", manual: false }));
+  }
+ });
  it("cancels obsolete country history and ignores its late response", async () => {
   let finish!: (value: api.ProductionSeries) => void;
   vi.mocked(api.fetchProductionSeries).mockImplementation(country => country === "CHN" ? new Promise(resolve => {finish=resolve;}) : Promise.resolve(history(country,99)));

@@ -1,0 +1,38 @@
+import type { Trio } from "../catalog";
+
+const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja });
+
+export const INDUSTRIAL_MONITOR_TEXT: Record<string, Trio> = {
+  annual: r("年度", "Annual", "年次"),
+  frequencyUnknown: r("频率未知", "Frequency unknown", "頻度不明"),
+  catalogFailed: r("UNIDO 目录暂不可用。", "The UNIDO catalog is unavailable.", "UNIDO カタログを利用できません。"),
+  requestFailed: r("UNIDO 请求失败，未生成替代数据。", "The UNIDO request failed. No observations are available.", "UNIDO に接続できず、観測値を取得できませんでした。"),
+  sourceUnit: r("源定义", "Source-defined unit", "出典の定義による単位"),
+  unidoIndustrialStatisticsMonitoring: r("UNIDO 工业统计监测", "UNIDO Industrial Statistics Monitoring", "UNIDO産業統計モニタリング"),
+  iipCipIndex: r("IIP 月度 / 季度生产指数与 CIP 年度竞争力单独展示；指数基期、季调与实际频率以源数据为准，不与 WDI 年度增加值混合排名。", "IIP monthly/quarterly production index and CIP annual competitiveness are displayed separately; index base period, seasonal adjustment, and actual frequency follow source data, not mixed with WDI annual value-added rankings.", "IIP月次/四半期生産指数とCIP年次競争力は個別に表示されます；指数基準期間、季節調整、実際の頻度はソースデータに従い、WDI年次付加価値ランキングとは混在しません。"),
+  database: r("数据库", "Database", "データベース"),
+  iipIndustrialProductionIndex: r("IIP 工业生产指数", "IIP industrial production index", "IIP産業生産指数"),
+  cipIndustrialCompetitiveness: r("CIP 工业竞争力", "CIP industrial competitiveness", "CIP産業競争力"),
+  indicator: r("指标", "Indicator", "指標"),
+  unidoIndicator: r("UNIDO 指标", "UNIDO indicator", "UNIDO指標"),
+  industry: r("行业", "Industry", "産業"),
+  unidoIndustry: r("UNIDO 行业", "UNIDO industry", "UNIDO産業"),
+  reportFrequency: r("报告频率", "Report frequency", "レポート頻度"),
+  monthly: r("月度", "Monthly", "月次"),
+  quarterly: r("季度", "Quarterly", "四半期"),
+  loadingUnidoDynamicCatalog: r("正在获取 UNIDO 动态目录…", "Loading UNIDO dynamic catalog…", "UNIDO動的カタログを読み込み中…"),
+  unidoSourceSiteUnavailable: r("UNIDO 源站暂不可用，请稍后重新打开。", "The UNIDO source site is temporarily unavailable. Please try again later.", "UNIDOソースサイトが一時的に利用できません。後で再度開いてください。"),
+  unidoRegionNotInDatabase: r("该地区未列入所选 UNIDO 数据库，未使用其他地区替代。", "The region is not listed in the selected UNIDO database and no alternative region is used.", "該地区は選択されたUNIDOデータベースに含まれていないため、他の地区で代替していません。"),
+  fetchingUnidoObservations: r("正在获取 UNIDO 观测…", "Fetching UNIDO Observations...", "UNIDO観測を取得しています…"),
+  basePeriod: r("· 基期", "· Base Period", "・基準年"),
+  sourceNotSpecified: r("源未说明", "Source Not Specified", "出典不明"),
+  seasonallyAdjusted: r("· 季调", "· Seasonally Adjusted", "・季節調整済み"),
+  unknown: r("未知", "Unknown", "不明"),
+  sourcePublished: r("源发布：", "Source Published:", "出典発行："),
+  currentCheck: r("· 本次检查：", "· Current Check:", "・現在のチェック："),
+  unitFollowsSource: r("单位遵循源定义，保留原始数值，未换算成百分比。", "Units follow source definition, original values retained, not converted to percentages.", "単位は出典の定義に従い、元の値を保持し、パーセントに変換していません。"),
+  sourceSiteUnavailable: r("源站暂不可用", "Source site temporarily unavailable", "出典サイトが一時的に利用できません"),
+  noReportedValues: r("当前筛选没有报告值", "Current filter has no reported values", "現在のフィルターには報告値がありません"),
+  exportUnidoRecords: r("导出 UNIDO 原始记录", "Export UNIDO Original Records", "UNIDOオリジナルレコードをエクスポート"),
+  unidoOfficialData: r("UNIDO 官方数据与口径", "UNIDO Official Data and Definitions", "UNIDO公式データと定義"),
+};
