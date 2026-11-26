@@ -4,6 +4,10 @@
  */
 
 import { useState } from "react";
+import { formatNumber, useLanguage } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { SANCTIONS_TEXT } from "../../i18n/catalogs/sanctions";
+import { regionName } from "../../i18n/regionNames";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -12,26 +16,17 @@ interface Match {
   aliases: string[]; countries: string[]; programs: string[];
 }
 
-const SCHEMAS: { id: string; name: string }[] = [
-  { id: "", name: "全部" },
-  { id: "Person", name: "个人" },
-  { id: "Organization", name: "实体" },
-  { id: "Company", name: "公司" },
-  { id: "Vessel", name: "船舶" },
-  { id: "Airplane", name: "航空器" },
-];
-
-const SCHEMA_ZH: Record<string, string> = {
-  Person: "个人", Organization: "实体", Company: "公司", Vessel: "船舶",
-  Airplane: "航空器", LegalEntity: "法律实体", Security: "证券",
-};
+const SCHEMAS = ["", "Person", "Organization", "Company", "Vessel", "Airplane"];
 
 export default function SanctionsPanel() {
+  const language = useLanguage();
+  const t = useCatalog(SANCTIONS_TEXT, "sanctions");
+  const schemaText = (id: string) => SANCTIONS_TEXT[`schema.${id || "all"}`] ? t(`schema.${id || "all"}`) : id;
   const [query, setQuery] = useState("");
   const [schema, setSchema] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ id: "shortQuery" | "failed"; detail?: string } | null>(null);
   const [total, setTotal] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -48,16 +43,16 @@ export default function SanctionsPanel() {
 
   const run = async () => {
     const q = query.trim();
-    if (q.length < 2) { setError("查询至少需要 2 个字符"); return; }
-    setLoading(true); setError(""); setMatches(null);
+    if (q.length < 2) { setError({ id: "shortQuery" }); return; }
+    setLoading(true); setError(null); setMatches(null);
     try {
       const url = `${API}/osint/sanctions?query=${encodeURIComponent(q)}&schema=${encodeURIComponent(schema)}&limit=40`;
       const r = await fetch(url);
       const j = await r.json();
-      if (j.error) { setError(j.error); setMatches([]); }
+      if (!r.ok || j.error) { setError({ id: "failed", detail: typeof j.error === "string" ? j.error : undefined }); setMatches([]); }
       else { setMatches(j.matches || []); setTotal(j.total || 0); }
     } catch {
-      setError("检索失败，请稍后重试");
+      setError({ id: "failed" });
       setMatches([]);
     } finally { setLoading(false); }
   };
@@ -65,7 +60,7 @@ export default function SanctionsPanel() {
   return (
     <div style={{ fontSize: 12 }}>
       <div style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.6, marginBottom: 10 }}>
-        检索美国 OFAC 特别指定国民(SDN)制裁名单。数据来源 OpenSanctions(CC-BY)。
+        {t("intro")}
       </div>
 
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
@@ -73,9 +68,10 @@ export default function SanctionsPanel() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") run(); }}
-          placeholder="姓名 / 别名 / 公司 / 船名"
+          placeholder={t("query")}
+          aria-label={t("query")}
           style={{
-            flex: 1, padding: "7px 9px", background: "var(--bg-2)",
+            flex: 1, minWidth: 0, padding: "7px 9px", background: "var(--bg-2)",
             border: "1px solid var(--border-strong)", color: "var(--text-1)",
             fontSize: 12, fontFamily: "var(--font-mono)",
           }}
@@ -83,33 +79,33 @@ export default function SanctionsPanel() {
         <button onClick={run} style={{
           padding: "7px 12px", cursor: "pointer", border: "1px solid var(--accent)",
           background: "var(--accent-dim)", color: "var(--accent-hi)", fontWeight: 700, fontSize: 12,
-        }}>检索</button>
+        }}>{t("search")}</button>
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 12 }}>
-        {SCHEMAS.map((s) => {
-          const sel = schema === s.id;
+        {SCHEMAS.map((id) => {
+          const sel = schema === id;
           return (
-            <button key={s.id} onClick={() => setSchema(s.id)} style={{
+            <button key={id} aria-pressed={sel} onClick={() => setSchema(id)} style={{
               fontSize: 10, padding: "2px 8px", cursor: "pointer",
               border: `1px solid ${sel ? "var(--accent)" : "var(--border-2)"}`,
               background: sel ? "var(--accent-dim)" : "transparent",
               color: sel ? "var(--accent-hi)" : "var(--text-3)",
-            }}>{s.name}</button>
+            }}>{schemaText(id)}</button>
           );
         })}
       </div>
 
-      {loading && <div style={{ color: "var(--text-3)", fontSize: 11 }}>检索中…</div>}
-      {error && <div style={{ color: "var(--red)", fontSize: 11 }}>{error}</div>}
+      {loading && <div role="status" style={{ color: "var(--text-3)", fontSize: 11 }}>{t("searching")}</div>}
+      {error && <div role="alert" style={{ color: "var(--red)", fontSize: 11 }}>{(language === "zh-CN" && error.detail) || t(error.id)}</div>}
 
       {matches && !loading && (
         <>
           <div className="section-label" style={{ marginBottom: 6 }}>
-            匹配 {total} 条{total >= 40 ? "(仅显前40)" : ""}
+            {t("matches", { count: formatNumber(total, language) })}{total >= 40 ? t("limit") : ""}
           </div>
           {matches.length === 0 && !error && (
-            <div style={{ color: "var(--text-3)", fontSize: 11 }}>未找到匹配项。</div>
+            <div style={{ color: "var(--text-3)", fontSize: 11 }}>{t("empty")}</div>
           )}
           {matches.map((m) => (
             <div key={m.id} style={{
@@ -117,28 +113,28 @@ export default function SanctionsPanel() {
               background: "var(--bg-2)", padding: "7px 9px", marginBottom: 6,
             }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.3 }}>{m.name}</span>
+                <span style={{ minWidth: 0, overflowWrap: "anywhere", fontSize: 12, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.3 }}>{m.name}</span>
                 <button
                   onClick={() => copyName(m.id, m.name)}
-                  title="复制名称"
+                  title={t("copyName")}
                   style={{
                     flexShrink: 0, fontSize: 9, padding: "1px 6px", cursor: "pointer",
                     border: "1px solid var(--border-2)", background: "transparent",
                     color: copiedId === m.id ? "var(--live)" : "var(--text-3)",
                   }}
-                >{copiedId === m.id ? "已复制" : "复制"}</button>
+                >{t(copiedId === m.id ? "copied" : "copy")}</button>
               </div>
               <div style={{ fontSize: 9, color: "var(--red)", marginTop: 2, letterSpacing: "0.04em" }}>
-                {SCHEMA_ZH[m.schema] ?? m.schema} · OFAC SDN
+                {schemaText(m.schema)} · OFAC SDN
               </div>
               {m.countries.length > 0 && (
-                <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 3 }}>国家：{m.countries.join(", ")}</div>
+                <div style={{ fontSize: 10, color: "var(--text-2)", marginTop: 3 }}>{t("countries", { items: m.countries.map((code) => regionName(code, language, code)).join(", ") })}</div>
               )}
               {m.programs.length > 0 && (
-                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>项目：{m.programs.slice(0, 4).join(", ")}</div>
+                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>{t("programs", { items: m.programs.slice(0, 4).join(", ") })}</div>
               )}
               {m.aliases.length > 0 && (
-                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>别名：{m.aliases.slice(0, 3).join("; ")}</div>
+                <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>{t("aliases", { items: m.aliases.slice(0, 3).join("; ") })}</div>
               )}
             </div>
           ))}
