@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { orbiterAt, orbiterInclinationDeg, type OrbiterFix, type OrbiterTrack } from "./solarOrbiters";
 import { bodyRotationRate } from "./solarRotation";
 import { axisInfo } from "./solarAxis";
-import { SITE_KIND_COLOR, SITE_KIND_LABEL, sitesOf, type SiteBody, type SiteKind } from "./solarLandingSites";
+import { SITE_KIND_COLOR, landingAgencyName, landingSiteKind, landingSiteName, landingSiteNote, sitesOf, type SiteBody, type SiteKind } from "./solarLandingSites";
+import { formatDecimal, formatNumber, useLanguage } from "../../i18n";
 import { NAME_KINDS, NAME_KIND_LABEL, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult } from "./solarSurfaceOverlay";
 
 const TYPE_LABEL: Record<string, string> = { m: "海 / 平原 / 盆地", c: "撞击坑", r: "山脉 / 山峰", v: "峡谷 / 谷地 / 沟槽", t: "高地 / 台地" };
@@ -23,6 +24,7 @@ function Toggle({ label, hint, checked, onChange, swatch }: { label: string; hin
 export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onOpenPanel, onClose, onSelect, extra }: {
   body: SiteBody; state: OverlayState; onChange: (next: OverlayState) => void; names: FeatureName[]; orbiters: OrbiterTrack[]; onOpenPanel: () => void; onClose: () => void; onSelect: (p: PickedFeature) => void; extra?: ReactNode;
 }) {
+  const language = useLanguage();
   const [query, setQuery] = useState("");
   const sites = useMemo(() => sitesOf(body), [body]);
   const results = useMemo(() => {
@@ -30,10 +32,10 @@ export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onO
     if (!q) return [] as PickedFeature[];
     const out: PickedFeature[] = [];
     for (const o of orbiters) if (o.name.toLowerCase().includes(q) || o.agency.toLowerCase().includes(q)) out.push({ type: "orbiter", orbiter: o });
-    for (const s of sites) if (`${s.zh} ${s.name} ${s.agency}`.toLowerCase().includes(q)) out.push({ type: "site", site: s });
+    for (const s of sites) if (`${s.zh} ${s.name} ${landingSiteName(s, language)} ${landingAgencyName(s.agencyCode, language)}`.toLowerCase().includes(q)) out.push({ type: "site", site: s });
     for (const f of names) { if (out.length >= 14) break; if (`${f.zh} ${f.name}`.toLowerCase().includes(q)) out.push({ type: "name", feature: f }); }
     return out.slice(0, 14);
-  }, [query, sites, names, orbiters]);
+  }, [query, sites, names, orbiters, language]);
   const tilt = axisInfo(body);
   const siteCount = (k: SiteKind) => sites.filter(s => s.kind === k).length;
   return (
@@ -45,8 +47,8 @@ export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onO
         {results.map(p => p.type === "orbiter"
           ? <button key={`o${p.orbiter.id}`} onClick={() => onSelect(p)}><span><i className="solar-layer-swatch" style={{ background: "#ffb454" }} />{p.orbiter.name}</span><small>轨道器 · {p.orbiter.agency}</small></button>
           : p.type === "site"
-          ? <button key={p.site.id} onClick={() => onSelect(p)}><span><i className="solar-layer-swatch" style={{ background: SITE_KIND_COLOR[p.site.kind] }} />{p.site.zh}</span><small>{p.site.agency} · {p.site.year}</small></button>
-          : <button key={`${p.feature.name}-${p.feature.lon}`} onClick={() => onSelect(p)}><span>{p.feature.zh || p.feature.name}</span><small>{TYPE_LABEL[p.feature.kind]} · {Math.round(p.feature.diameterKm)} km</small></button>)}
+          ? <button key={p.site.id} onClick={() => onSelect(p)}><span><i className="solar-layer-swatch" style={{ background: SITE_KIND_COLOR[p.site.kind] }} />{landingSiteName(p.site, language)}</span><small>{landingAgencyName(p.site.agencyCode, language)} · {p.site.year}</small></button>
+          : <button key={`${p.feature.name}-${p.feature.lon}`} onClick={() => onSelect(p)}><span>{language === "zh-CN" && p.feature.zh ? p.feature.zh : p.feature.name}</span><small>{TYPE_LABEL[p.feature.kind]} · {formatDecimal(p.feature.diameterKm, language, 0, true)} km</small></button>)}
       </div>}
       <section>
         <h4>地名（IAU 命名）</h4>
@@ -56,7 +58,7 @@ export function SurfaceLayersPanel({ body, state, onChange, names, orbiters, onO
       <section>
         <h4>航天任务</h4>
         <Toggle label="着陆点与巡视器" hint={`${sites.length} 处`} checked={state.sites} onChange={v => onChange({ ...state, sites: v })} />
-        {state.sites && SITE_ORDER.filter(k => siteCount(k) > 0).map(k => <Toggle key={k} label={SITE_KIND_LABEL[k]} hint={`${siteCount(k)}`} swatch={SITE_KIND_COLOR[k]} checked={state.siteKinds[k]} onChange={v => onChange({ ...state, siteKinds: { ...state.siteKinds, [k]: v } })} />)}
+        {state.sites && SITE_ORDER.filter(k => siteCount(k) > 0).map(k => <Toggle key={k} label={landingSiteKind(k, language)} hint={formatNumber(siteCount(k), language)} swatch={SITE_KIND_COLOR[k]} checked={state.siteKinds[k]} onChange={v => onChange({ ...state, siteKinds: { ...state.siteKinds, [k]: v } })} />)}
       </section>
       <section>
         <h4>自转</h4>
@@ -102,6 +104,7 @@ function OrbiterBody({ orbiter, body }: { orbiter: OrbiterTrack; body: SiteBody 
 }
 
 export function SurfaceFeatureCard({ picked, body, onOpenPanel, onClose }: { picked: PickedFeature; body: SiteBody; onOpenPanel: () => void; onClose: () => void }) {
+  const language = useLanguage();
   const planet = body === "moon" ? "月球" : "火星";
   if (picked.type === "orbiter") {
     return (
@@ -114,7 +117,7 @@ export function SurfaceFeatureCard({ picked, body, onOpenPanel, onClose }: { pic
   }
   return (
     <aside className="solar-popover solar-surface-card" aria-label="地貌与任务详情">
-      <header><strong>{picked.type === "name" ? (picked.feature.zh || picked.feature.name) : picked.site.zh}</strong><button onClick={onClose} aria-label="关闭详情">✕</button></header>
+      <header><strong>{picked.type === "name" ? (language === "zh-CN" && picked.feature.zh ? picked.feature.zh : picked.feature.name) : landingSiteName(picked.site, language)}</strong><button onClick={onClose} aria-label="关闭详情">✕</button></header>
       {picked.type === "name" ? <dl>
         {picked.feature.zh && <><dt>IAU 名称</dt><dd>{picked.feature.name}</dd></>}
         <dt>类别</dt><dd>{TYPE_LABEL[picked.feature.kind]}</dd>
@@ -122,10 +125,10 @@ export function SurfaceFeatureCard({ picked, body, onOpenPanel, onClose }: { pic
         <dt>中心</dt><dd>{formatLonLat(picked.feature.lon, picked.feature.lat)}</dd>
       </dl> : <dl>
         <dt>任务</dt><dd>{picked.site.name}</dd>
-        <dt>类型</dt><dd><i className="solar-layer-swatch" style={{ background: SITE_KIND_COLOR[picked.site.kind] }} />{SITE_KIND_LABEL[picked.site.kind]} · {picked.site.agency} · {picked.site.year}</dd>
+        <dt>类型</dt><dd><i className="solar-layer-swatch" style={{ background: SITE_KIND_COLOR[picked.site.kind] }} />{landingSiteKind(picked.site.kind, language)} · {landingAgencyName(picked.site.agencyCode, language)} · {picked.site.year}</dd>
         <dt>位置</dt><dd>{formatLonLat(picked.site.lon, picked.site.lat)}{picked.site.approximate ? "（约）" : ""}</dd>
       </dl>}
-      {picked.type === "site" && <p>{picked.site.note}</p>}
+      {picked.type === "site" && <p>{landingSiteNote(picked.site, language)}</p>}
       {picked.type === "site" && <button className="solar-header-btn solar-surface-link" onClick={onOpenPanel}>在航天面板查看{planet}任务统计 →</button>}
       {picked.type === "name" && <p>{planet}地貌名称由国际天文学联合会（IAU）批准；范围圈按公布直径绘制，只表示大致尺度。</p>}
     </aside>

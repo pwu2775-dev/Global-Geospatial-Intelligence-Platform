@@ -152,6 +152,7 @@
 - `Rocket Lab Launch Complex 1` 的日文目录保留项目原有英文设施名。
 - `LandSpace`、`iSpace`、`Blue Origin`、`Rocket Lab`、`SpaceX`、`United Launch Alliance` 在日文机构目录中保留英文品牌名。
 - `QWeather`、`SASClouds` 用于密钥面板的英日信源标题，保留提供方标识。
+- 月球和火星地貌标注在英日界面采用 IAU 正式原名。任务目录中 `Beresheet` 与 `Schiaparelli EDM` 沿用英文任务名。见 [USGS 行星地名录](https://www.usgs.gov/tools/gazetteer-planetary-nomenclature)。
 - 图层 id、状态码、API 端点：不翻译，界面翻译靠 id → 键映射
 
 ## 10. 维护约定
@@ -172,3 +173,4 @@
 | 工具授权 | Tool permissions | ツールの権限 | 智能体授权矩阵 |
 | 地图聚焦 | Map focus | 地図フォーカス | 智能体地图推送 |
 | 建筑轮廓 | Building footprint | 建物の輪郭 | OSM 查询预设 |
+| 静海基地（阿波罗 11 号） | Tranquility Base · Apollo 11 | 静かの基地（アポロ11号） | [NASA 阿波罗着陆记录](https://nssdc.gsfc.nasa.gov/planetary/lunar/apolloland.html) |

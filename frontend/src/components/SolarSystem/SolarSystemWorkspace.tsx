@@ -24,6 +24,7 @@ import { DEFAULT_GRAVITY, useGravity, type GravityState } from "./useGravity";
 import { DEFAULT_DUST, useMarsDust, type MarsDustState } from "./useMarsDust";
 import type { DustTarget } from "./MarsDustSeasonChart";
 import { DEFAULT_OVERLAY, installSurfaceMeasure, installSurfaceOverlay, loadFeatureNames, type FeatureName, type OverlayState, type PickedFeature, type SurfaceMeasureResult, type SurfaceOverlayControl } from "./solarSurfaceOverlay";
+import { useLanguage } from "../../i18n";
 import { sitesOf } from "./solarLandingSites";
 import { installGlobalPlanets } from "./solarPlanets";
 const GLOBAL_PLANET_IDS = new Set([199, 299, 399, 301, 499, 599, 699, 799, 899]);
@@ -85,6 +86,7 @@ const isBodyId = (id: string) => /^-?\d+$/.test(id);
 const button: React.CSSProperties = {background:"var(--bg-2)",border:"1px solid var(--border-2)",color:"var(--text-1)",padding:"7px 10px",cursor:"pointer",borderRadius:0,fontSize:11};
 
 export default function SolarSystemWorkspace() {
+ const language = useLanguage();
  const canvas = useRef<HTMLDivElement>(null);
  const credits = useRef<HTMLSpanElement>(null);
  const view = useRef<Viewer | null>(null);
@@ -501,10 +503,10 @@ useEffect(() => {
    const v = view.current;
    if (!v || v.isDestroyed() || mode === "space") return;
    surfMeasuringRef.current = surfMeasuring;
-   const ctl = installSurfaceOverlay(v, v.scene.globe.ellipsoid, { names: featureNames, sites: sitesOf(mode), orbiters: orbiterTracks, spinDegPerDay: mode === "moon" ? 13.17636 : 350.89198226, axis: axisInfo(mode) }, overlay, p => { if (!surfMeasuringRef.current) { setPicked(p); if (p) ctl.focus(p, { fly: false }); else ctl.clearFocus(); } });
+   const ctl = installSurfaceOverlay(v, v.scene.globe.ellipsoid, { names: featureNames, sites: sitesOf(mode), orbiters: orbiterTracks, spinDegPerDay: mode === "moon" ? 13.17636 : 350.89198226, axis: axisInfo(mode) }, overlay, p => { if (!surfMeasuringRef.current) { setPicked(p); if (p) ctl.focus(p, { fly: false }); else ctl.clearFocus(); } }, language);
    overlayCtl.current = ctl;
    return () => { ctl.dispose(); if (overlayCtl.current === ctl) overlayCtl.current = null; };
- }, [mode, featureNames, orbiterTracks, overlay, surfMeasuring]);
+ }, [mode, featureNames, orbiterTracks, overlay, surfMeasuring, language]);
  // 航天面板跳转：数据到齐后定位到请求的着陆点 / 轨道器 / 地名（一次性）。
  useEffect(() => {
    const req = linkRef.current;

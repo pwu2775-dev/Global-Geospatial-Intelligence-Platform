@@ -6,7 +6,8 @@
  */
 import { useMemo, useState } from "react";
 import FloatingPanel, { makePanelGeom } from "../Layout/FloatingPanel";
-import { sitesOf } from "./solarLandingSites";
+import { landingSiteName, sitesOf } from "./solarLandingSites";
+import { useLanguage } from "../../i18n";
 import MarsDustSeasonChart, { type DustTarget } from "./MarsDustSeasonChart";
 import type { MarsDust, MarsDustState } from "./useMarsDust";
 import { DUST_STOPS, DUST_TAU_MAX, SCENARIO_LABEL, SOURCE_CHOICES, dustLevel, sampleGrid } from "./solarMarsDust";
@@ -50,6 +51,7 @@ export function MarsDustPanel({ state, onChange, dust, cursor, onOpenChart, onCl
   state: MarsDustState; onChange: (next: MarsDustState) => void; dust: MarsDust; cursor: [number, number] | null;
   onOpenChart: (t: DustTarget) => void; onClose: () => void;
 }) {
+  const language = useLanguage();
   const sites = useMemo(() => sitesOf("mars"), []);
   const [siteId, setSiteId] = useState<string>("");
   const { pick, map, status, error, meta } = dust;
@@ -59,7 +61,7 @@ export function MarsDustPanel({ state, onChange, dust, cursor, onOpenChart, onCl
   const target = (): DustTarget | null => {
     if (siteId === "cursor" && cursor) return { lon: cursor[0], lat: cursor[1], label: "光标位置" };
     const s = sites.find(x => x.id === siteId);
-    return s ? { lon: s.lon, lat: s.lat, label: s.zh } : null;
+    return s ? { lon: s.lon, lat: s.lat, label: landingSiteName(s, language) } : null;
   };
   const t = target();
   return (
@@ -96,7 +98,7 @@ export function MarsDustPanel({ state, onChange, dust, cursor, onOpenChart, onCl
         <select aria-label="沙尘季节曲线的地点" value={siteId} onChange={e => setSiteId(e.target.value)}>
           <option value="">选择地点…</option>
           {cursor && <option value="cursor">当前光标位置</option>}
-          {sites.map(s => <option key={s.id} value={s.id}>{s.zh}</option>)}
+          {sites.map(s => <option key={s.id} value={s.id}>{landingSiteName(s, language)}</option>)}
         </select>
         <button className="solar-detail-action" disabled={!t || !meta} onClick={() => t && onOpenChart(t)}>打开</button>
       </div>

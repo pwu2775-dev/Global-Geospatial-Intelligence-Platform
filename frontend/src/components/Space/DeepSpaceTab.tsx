@@ -5,7 +5,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import apiClient from "../../api/client";
-import { SITE_KIND_COLOR, SITE_KIND_LABEL, sitesOf, type SiteBody, type SiteKind } from "../SolarSystem/solarLandingSites";
+import { SITE_KIND_COLOR, landingAgencyName, landingSiteKind, landingSiteName, sitesOf, type SiteBody, type SiteKind } from "../SolarSystem/solarLandingSites";
+import { formatNumber, useLanguage } from "../../i18n";
 import { loadOrbiters, orbiterAt, type OrbiterFix, type OrbiterTrack } from "../SolarSystem/solarOrbiters";
 import { openSolarView, useSolarLinkStore, type DeepBody } from "../../store/solarLinkStore";
 
@@ -41,6 +42,7 @@ function Pill({ on, children, onClick }: { on: boolean; children: React.ReactNod
 const fmtLonLat = (lon: number, lat: number) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : "W"}`;
 
 function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunches: (q: string) => void }) {
+  const language = useLanguage();
   const [orbiters, setOrbiters] = useState<OrbiterTrack[]>([]);
   const [orbError, setOrbError] = useState("");
   const [fixes, setFixes] = useState<Record<number, OrbiterFix | null>>({});
@@ -65,7 +67,7 @@ function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunch
 
   const byAgency = useMemo(() => {
     const m = new Map<string, number>();
-    for (const s of sites) m.set(s.agency, (m.get(s.agency) ?? 0) + 1);
+    for (const s of sites) m.set(s.agencyCode, (m.get(s.agencyCode) ?? 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [sites]);
   const byKind = useMemo(() => KIND_ORDER.map(k => [k, sites.filter(s => s.kind === k).length] as const).filter(([, n]) => n > 0), [sites]);
@@ -111,7 +113,7 @@ function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunch
       <div style={{ marginBottom: 8 }}>
         {byAgency.map(([agency, n]) => (
           <div key={agency} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, padding: "2px 0" }}>
-            <span style={{ width: 92, color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{agency}</span>
+            <span style={{ width: 92, color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{landingAgencyName(agency, language)}</span>
             <span style={{ flex: 1, height: 6, background: "var(--bg-3, var(--border-2))" }}><span style={{ display: "block", height: "100%", width: `${(n / maxAgency) * 100}%`, background: "var(--accent)" }} /></span>
             <span style={{ ...mono, width: 18, textAlign: "right", color: "var(--text-1)" }}>{n}</span>
           </div>
@@ -120,15 +122,15 @@ function SurfaceSection({ body, onOpenLaunches }: { body: SiteBody; onOpenLaunch
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 8 }}>
         <button onClick={() => setKind("")} style={{ fontSize: 10, padding: "2px 8px", cursor: "pointer", border: `1px solid ${kind === "" ? "var(--accent)" : "var(--border-2)"}`, background: kind === "" ? "var(--accent-dim)" : "transparent", color: kind === "" ? "var(--accent-hi)" : "var(--text-3)" }}>全部 ({sites.length})</button>
         {byKind.map(([k, n]) => (
-          <button key={k} onClick={() => setKind(kind === k ? "" : k)} style={{ fontSize: 10, padding: "2px 8px", cursor: "pointer", border: `1px solid ${kind === k ? SITE_KIND_COLOR[k] : "var(--border-2)"}`, background: "transparent", color: kind === k ? SITE_KIND_COLOR[k] : "var(--text-3)" }}>{SITE_KIND_LABEL[k]} ({n})</button>
+          <button key={k} onClick={() => setKind(kind === k ? "" : k)} style={{ fontSize: 10, padding: "2px 8px", cursor: "pointer", border: `1px solid ${kind === k ? SITE_KIND_COLOR[k] : "var(--border-2)"}`, background: "transparent", color: kind === k ? SITE_KIND_COLOR[k] : "var(--text-3)" }}>{landingSiteKind(k, language)} ({formatNumber(n, language)})</button>
         ))}
       </div>
       <div>
         {[...visible].sort((a, b) => b.year - a.year).map(s => (
           <div key={s.id} onClick={() => enter({ kind: "site", id: s.id })} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 2px", borderBottom: "1px solid var(--border-2)", cursor: "pointer" }}>
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: SITE_KIND_COLOR[s.kind], flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.zh}</div>
-            <div style={{ ...mono, fontSize: 9.5, color: "var(--text-3)" }}>{s.agency} · {s.year}</div>
+            <div style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: "var(--text-1)", overflowWrap: "anywhere" }}>{landingSiteName(s, language)}</div>
+            <div style={{ ...mono, fontSize: 9.5, color: "var(--text-3)" }}>{landingAgencyName(s.agencyCode, language)} · {s.year}</div>
           </div>
         ))}
       </div>

@@ -6,7 +6,8 @@ import {
   ArcType, CallbackPositionProperty, Cartesian2, Material, Matrix3, Matrix4, PolylineCollection, Cartesian3, Cartographic, Color, DistanceDisplayCondition, EllipsoidGeodesic, HeightReference, HorizontalOrigin, LabelStyle,
   Math as CMath, NearFarScalar, PolylineDashMaterialProperty, ScreenSpaceEventHandler, ScreenSpaceEventType, VerticalOrigin, type Ellipsoid, type Entity, type Viewer,
 } from "cesium";
-import { SITE_KIND_COLOR, type LandingSite, type SiteBody, type SiteKind } from "./solarLandingSites";
+import { SITE_KIND_COLOR, landingSiteName, type LandingSite, type SiteBody, type SiteKind } from "./solarLandingSites";
+import type { Language } from "../../i18n/types";
 import { orbiterAt, type OrbiterTrack } from "./solarOrbiters";
 import { axisNorthLabel, axisSouthLabel, type AxisInfo } from "./solarAxis";
 import { ui } from "../../utils/fonts";
@@ -124,7 +125,7 @@ function ringPositions(ellipsoid: Ellipsoid, lonDeg: number, latDeg: number, rad
   return pts;
 }
 
-export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[]; orbiters: OrbiterTrack[]; spinDegPerDay: number; axis?: AxisInfo | null }, state: OverlayState, onPick: (p: PickedFeature | null) => void): SurfaceOverlayControl {
+export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data: { names: FeatureName[]; sites: LandingSite[]; orbiters: OrbiterTrack[]; spinDegPerDay: number; axis?: AxisInfo | null }, state: OverlayState, onPick: (p: PickedFeature | null) => void, language: Language = "zh-CN"): SurfaceOverlayControl {
   const entities: Entity[] = [];
   const byEntity = new Map<string, PickedFeature>();
   let ring: Entity | null = null;
@@ -144,7 +145,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
         id: nameId(i), name: f.name,
         position: Cartesian3.fromDegrees(f.lon, f.lat, 0, ellipsoid),
         label: {
-          text: f.zh || f.name, font: big ? ui("600 14px") : f.zh ? ui("12px") : ui("italic 11px"),
+          text: language === "zh-CN" && f.zh ? f.zh : f.name, font: big ? ui("600 14px") : f.zh ? ui("12px") : ui("italic 11px"),
           fillColor: Color.fromCssColorString(NAME_KIND_COLOR[f.kind]).withAlpha(big ? 0.95 : 0.88), outlineColor: Color.fromAlpha(Color.BLACK, 0.85), outlineWidth: 3, style: LabelStyle.FILL_AND_OUTLINE,
           horizontalOrigin: HorizontalOrigin.CENTER, verticalOrigin: VerticalOrigin.CENTER,
           heightReference: HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -163,7 +164,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
       if (!state.siteKinds[s.kind]) continue;
       const flagship = s.kind === "crewed";
       const e = viewer.entities.add({
-        id: siteId(s.id), name: s.zh,
+        id: siteId(s.id), name: landingSiteName(s, language),
         position: Cartesian3.fromDegrees(s.lon, s.lat, 0, ellipsoid),
         billboard: {
           image: siteIcon(s.kind), width: flagship ? 26 : 22, height: flagship ? 26 : 22,
@@ -171,7 +172,7 @@ export function installSurfaceOverlay(viewer: Viewer, ellipsoid: Ellipsoid, data
           verticalOrigin: VerticalOrigin.CENTER,
         },
         label: {
-          text: s.zh, font: ui("600 12px"), fillColor: Color.fromCssColorString(SITE_KIND_COLOR[s.kind]), outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3,
+          text: landingSiteName(s, language), font: ui("600 12px"), fillColor: Color.fromCssColorString(SITE_KIND_COLOR[s.kind]), outlineColor: Color.fromAlpha(Color.BLACK, 0.9), outlineWidth: 3,
           style: LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cartesian2(16, 0), horizontalOrigin: HorizontalOrigin.LEFT, verticalOrigin: VerticalOrigin.CENTER,
           heightReference: HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY,
           distanceDisplayCondition: new DistanceDisplayCondition(0, flagship ? 9e6 : 3.2e6),
