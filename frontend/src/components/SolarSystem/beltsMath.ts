@@ -1,6 +1,9 @@
 /** 小行星带 / 柯伊伯带 / 奥尔特云的纯函数：解码、二体批量传播、共振位置、分类、奥尔特云示意点、尺度标尺。 */
 
 import { solveElliptic } from "./solarKepler";
+import { fill, textOf } from "../../i18n/catalog";
+import type { Language } from "../../i18n/types";
+import { SOLAR_BELTS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 const RAD = Math.PI / 180;
 const GAUSS_K = 0.01720209895;
@@ -48,17 +51,17 @@ export const NEPTUNE_RES: { label: string; a: number }[] = [
   [4, 3], [3, 2], [5, 3], [7, 4], [2, 1], [5, 2],
 ].map(([p, q]) => ({ label: `${p}:${q}`, a: neptuneResonance(p, q) }));
 
-/** 主带内→外由浅变暗：对应 S 型（硅酸盐、反照率高）到 C 型（碳质、暗）的成分梯度。 */
+/** 主带内→外由浅变暗：对应 S 型（硅酸盐、反照率高）到 C 型（碳质、暗）的成分梯度。label 走 SOLAR_BELTS_TEXT 的 class* 键。 */
 export const ASTEROID_CLASSES = [
-  { label: "近地（q < 1.3 AU）", color: "#fb7185" },
-  { label: "匈牙利族", color: "#e9d5ff" },
-  { label: "主带内区（S 型为主）", color: "#e8d9bf" },
-  { label: "主带中区", color: "#c9ad86" },
-  { label: "主带外区（C 型为主）", color: "#9c8468" },
-  { label: "希尔达群（3:2）", color: "#93b4e0" },
-  { label: "木星特洛伊（1:1）", color: "#86d3a4" },
-  { label: "其他", color: "#7c8798" },
-];
+  { key: "classNearEarth", color: "#fb7185" },
+  { key: "classHungaria", color: "#e9d5ff" },
+  { key: "classInnerBelt", color: "#e8d9bf" },
+  { key: "classMiddleBelt", color: "#c9ad86" },
+  { key: "classOuterBelt", color: "#9c8468" },
+  { key: "classHilda", color: "#93b4e0" },
+  { key: "classTrojan", color: "#86d3a4" },
+  { key: "classOther", color: "#7c8798" },
+] as const;
 export function asteroidClass(a: number, e: number): number {
   if (a * (1 - e) < 1.3) return 0;
   if (a >= 1.78 && a < 2.0) return 1;
@@ -101,33 +104,38 @@ export function oortPoints(nInner: number, nOuter: number, seed = 7): { xyz: Flo
   return { xyz, inner };
 }
 
-/** 尺度标尺上的标记（AU）。voyagerAu 为场景实时值。 */
-export function scaleMarks(voyagerAu: number | null): { label: string; au: number; kind: "planet" | "belt" | "craft" | "oort" | "star" }[] {
+/** 尺度标尺上的标记（AU）。voyagerAu 为场景实时值；label 按 SOLAR_BELTS_TEXT 的 mark* 键查译名。 */
+export function scaleMarks(voyagerAu: number | null, language: Language = "zh-CN"): { label: string; au: number; kind: "planet" | "belt" | "craft" | "oort" | "star" }[] {
+  const t = (id: string, values?: Record<string, string | number>) => {
+    const raw = textOf(language, SOLAR_BELTS_TEXT[id], "solarSystemWorkspace", id);
+    return values ? fill(raw, values) : raw;
+  };
   return [
-    { label: "地球", au: 1, kind: "planet" as const },
-    { label: "木星", au: 5.2, kind: "planet" as const },
-    { label: "海王星", au: 30.1, kind: "planet" as const },
-    { label: "柯伊伯带 30–50", au: 42, kind: "belt" as const },
-    { label: "日球层顶 ≈ 120", au: 121.6, kind: "belt" as const },
-    ...(voyagerAu ? [{ label: `旅行者 1 号 ${voyagerAu.toFixed(1)}`, au: voyagerAu, kind: "craft" as const }] : []),
-    { label: "赛德娜远日点 ≈ 940", au: 937, kind: "belt" as const },
-    { label: "内奥尔特云 2,000", au: OORT.innerMin, kind: "oort" as const },
-    { label: "外奥尔特云 20,000", au: OORT.innerMax, kind: "oort" as const },
-    { label: "外缘 ≈ 100,000", au: OORT.outerMax, kind: "oort" as const },
-    { label: "太阳希尔球 ≈ 1 pc", au: OORT.sunHill, kind: "oort" as const },
-    { label: "比邻星 268,770", au: OORT.proxima, kind: "star" as const },
+    { label: t("markEarth"), au: 1, kind: "planet" as const },
+    { label: t("markJupiter"), au: 5.2, kind: "planet" as const },
+    { label: t("markNeptune"), au: 30.1, kind: "planet" as const },
+    { label: t("markKuiper"), au: 42, kind: "belt" as const },
+    { label: t("markHeliopause"), au: 121.6, kind: "belt" as const },
+    ...(voyagerAu ? [{ label: t("markVoyager1", { au: voyagerAu.toFixed(1) }), au: voyagerAu, kind: "craft" as const }] : []),
+    { label: t("markSedna"), au: 937, kind: "belt" as const },
+    { label: t("markOortInner"), au: OORT.innerMin, kind: "oort" as const },
+    { label: t("markOortOuter"), au: OORT.innerMax, kind: "oort" as const },
+    { label: t("markOortEdge"), au: OORT.outerMax, kind: "oort" as const },
+    { label: t("markSunHill"), au: OORT.sunHill, kind: "oort" as const },
+    { label: t("markProxima"), au: OORT.proxima, kind: "star" as const },
   ];
 }
 
 export const AU_KM = 149_597_870.7;
 export const LIGHT_YEAR_AU = 63_241.077;
-/** 光行时（文字）。 */
-export function lightTime(au: number): string {
+/** 光行时（文字），单位随语言。 */
+export function lightTime(au: number, language: Language = "zh-CN"): string {
   const s = (au * AU_KM) / 299_792.458;
-  if (s < 3600) return `${(s / 60).toFixed(1)} 光分`;
-  if (s < 86400 * 2) return `${(s / 3600).toFixed(1)} 光时`;
-  if (au < LIGHT_YEAR_AU * 0.1) return `${(s / 86400).toFixed(0)} 光日`;
-  return `${(au / LIGHT_YEAR_AU).toFixed(2)} 光年`;
+  const t = (id: string, v: string) => fill(textOf(language, SOLAR_BELTS_TEXT[id], "solarSystemWorkspace", id), { v });
+  if (s < 3600) return t("lightMinutes", (s / 60).toFixed(1));
+  if (s < 86400 * 2) return t("lightHours", (s / 3600).toFixed(1));
+  if (au < LIGHT_YEAR_AU * 0.1) return t("lightDays", (s / 86400).toFixed(0));
+  return t("lightYears", (au / LIGHT_YEAR_AU).toFixed(2));
 }
 /** 按旅行者 1 号的速度（约 3.57 AU/年）从当前位置飞到 au 还要多少年。 */
 export const VOYAGER1_AU_PER_YEAR = 3.57;

@@ -16,7 +16,11 @@ import type { CraftPosition, Snapshot } from "./solarTypes";
 import nasaSvg from "./nasaMeatball.svg?raw";
 import { composeApolloModel, drawApollo, setEarthCoast, drawCassini, makeApolloState, makeCassiniState, type ApolloModel, type EarthCoast, type MeshData, type Wire as SceneWire } from "./heroScenes";
 import { useStoredState } from "./solarPrefs";
-import { SOLAR_STORIES, type SolarStory } from "./solarStories";
+import { storyById, type SolarStory } from "./solarStories";
+import { useI18n } from "../../i18n";
+import type { Language } from "../../i18n/types";
+import { useCatalog } from "../../i18n/catalog";
+import { SOLAR_VOYAGER_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 // NASA 直播（「LIVE EVENT STARTS SOON」）里的动态标志：红色矢量与字母不动，一段短弧沿倾斜的
 // 轨道椭圆绕球体飞行——从右下方升起、越过顶部、从左侧落下并收成一个点，约 2.4 秒一圈并有停顿。
@@ -27,9 +31,10 @@ const NASA_ANIMATED = nasaSvg.replace(/<\?xml[^>]*>/, "").replace('<path d="M44.
 
 const AU_KM = 149_597_870.7;
 const LIGHT_KM_S = 299_792.458;
+/** 两艘旅行者的 Horizons 编号、译名键与英文固定标识（英文标识是设计稿的一部分，不随语言变）。 */
 const PROBES = [
-  { id: -31, name: "旅行者 1 号", en: "VOYAGER 1", launched: "1977-09-05" },
-  { id: -32, name: "旅行者 2 号", en: "VOYAGER 2", launched: "1977-08-20" },
+  { id: -31, key: "probeVoyager1", en: "VOYAGER 1", launched: "1977-09-05" },
+  { id: -32, key: "probeVoyager2", en: "VOYAGER 2", launched: "1977-08-20" },
 ] as const;
 
 export interface VoyagerRange { km: number; rateKmS: number; atMs: number }
@@ -42,10 +47,15 @@ export function rangeFromSamples(d0Km: number, d1Km: number, t0Ms: number, t1Ms:
 export function rangeAt(range: VoyagerRange, nowMs: number): number {
   return range.km + range.rateKmS * ((nowMs - range.atMs) / 1000);
 }
-export function formatLightTime(km: number): string {
+/** 光行时「h 小时 mm 分 ss 秒」；单位随语言（默认中文，测试按中文断言）。 */
+export function formatLightTime(km: number, language: Language = "zh-CN"): string {
   const total = Math.max(0, Math.round(km / LIGHT_KM_S));
   const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
-  return `${h} 小时 ${String(m).padStart(2, "0")} 分 ${String(s).padStart(2, "0")} 秒`;
+  const row = SOLAR_VOYAGER_TEXT.lightTimeHms;
+  return row[language]
+    .replace("{{h}}", String(h))
+    .replace("{{m}}", String(m).padStart(2, "0"))
+    .replace("{{s}}", String(s).padStart(2, "0"));
 }
 /** 任务已飞行的天数（按 UTC 日历日）。 */
 export function missionDays(launchedIso: string, nowMs: number): number {
@@ -227,47 +237,56 @@ function drawScene(canvas: HTMLCanvasElement, wire: Wire | null, dust: Float32Ar
 }
 drawScene.scratch = [] as number[];
 
-/** 工作区数据与模型来源：机构矢量 logo（维基共享资源），点击跳转官方首页。 */
+/** 工作区数据与模型来源：机构矢量 logo（维基共享资源），点击跳转官方首页；说明按 noteKey 查译名。 */
 const SOURCES = [
-  { id: "nasa", name: "NASA", href: "https://www.nasa.gov/", logo: "/solar/logos/nasa.svg", note: "DE440 星历 · Horizons · SBDB · CNEOS · Eyes 与 3D Resources 模型（含空间站、哈勃、对地观测卫星、行星轨道器）· Solar System Treks · Black Marble 夜光" },
-  { id: "jpl", name: "NASA/JPL-Caltech", href: "https://www.jpl.nasa.gov/", logo: "/solar/logos/jpl.svg", note: "Solar System Dynamics 组：DE440、Horizons、SBDB、CNEOS；NASA Eyes 由 JPL VTAD 制作" },
-  { id: "esa", name: "ESA", href: "https://www.esa.int/", logo: "/solar/logos/esa.svg", note: "SciFleet 官方模型：贝皮可伦坡号、太阳轨道器（Blender 重建完整 PBR 材质）" },
-  { id: "usgs", name: "USGS", href: "https://www.usgs.gov/", logo: "/solar/logos/usgs.svg", note: "Astrogeology 行星地质中心：卫星 / 矮行星全球镶嵌贴图、月球与火星 IAU 地名（行星命名表）" },
-  { id: "sasclouds", name: "自然资源卫星遥感云服务平台", href: "https://www.sasclouds.com/", logo: "/solar/logos/sasclouds.png", note: "中国民用遥感卫星目录：高分、资源、海洋、陆地探测、高景等卫星的 NORAD 编号取自该平台轨道预测页的卫星目录，并经 TLE 源按名称核对；轨道位置由 TLE 计算，不依赖该平台" },
-  { id: "norad", name: "NORAD", href: "https://celestrak.org/", logo: "/solar/logos/norad.svg", note: "地球轨道 76 个主要平台的公开两行根数（与 CelesTrak 同源，经 tle.ivanstanojevic.me 取得）：国际空间站、中国空间站与高分 / 资源 / 海洋 / 风云 / 陆地探测系列、日本 ALOS / GCOM / GOSAT / 向日葵、欧洲、印度与俄罗斯平台；SGP4 传播，精度约公里级，非实时遥测。中国与日本平台无开放授权三维模型，以默认标记显示" },
+  { id: "nasa", name: "NASA", href: "https://www.nasa.gov/", logo: "/solar/logos/nasa.svg", noteKey: "sourceNasaNote" },
+  { id: "jpl", name: "NASA/JPL-Caltech", href: "https://www.jpl.nasa.gov/", logo: "/solar/logos/jpl.svg", noteKey: "sourceJplNote" },
+  { id: "esa", name: "ESA", href: "https://www.esa.int/", logo: "/solar/logos/esa.svg", noteKey: "sourceEsaNote" },
+  { id: "usgs", name: "USGS", href: "https://www.usgs.gov/", logo: "/solar/logos/usgs.svg", noteKey: "sourceUsgsNote" },
+  { id: "sasclouds", nameKey: "sourceSascloudsName", href: "https://www.sasclouds.com/", logo: "/solar/logos/sasclouds.png", noteKey: "sourceSascloudsNote" },
+  { id: "norad", name: "NORAD", href: "https://celestrak.org/", logo: "/solar/logos/norad.svg", noteKey: "sourceNoradNote" },
 ] as const;
 
 export function SourceStrip() {
+  const tx = useCatalog(SOLAR_VOYAGER_TEXT, "solarSystemWorkspace");
   return (
-    <nav className="voyager-sources" aria-label="数据与模型来源">
+    <nav className="voyager-sources" aria-label={tx("sourcesAria")}>
       <span className="voyager-sources-label">DATA &amp; MODELS</span>
       <ul>
-        {SOURCES.map(s => (
-          <li key={s.id}>
-            <a href={s.href} target="_blank" rel="noreferrer" title={`${s.name}：${s.note}（打开官方首页）`} className={`voyager-source is-${s.id}`}>
-              {s.id === "nasa"
-                ? <span className="nasa-meatball" role="img" aria-label="NASA" dangerouslySetInnerHTML={{ __html: NASA_ANIMATED }} />
-                : <img src={s.logo} alt={s.name} draggable={false} />}
-            </a>
-          </li>
-        ))}
+        {SOURCES.map(s => {
+          const name = "name" in s ? s.name : tx(s.nameKey);
+          const note = tx(s.noteKey);
+          return (
+            <li key={s.id}>
+              <a href={s.href} target="_blank" rel="noreferrer" title={tx("sourceTitle", { name, note })} className={`voyager-source is-${s.id}`}>
+                {s.id === "nasa"
+                  ? <span className="nasa-meatball" role="img" aria-label="NASA" dangerouslySetInnerHTML={{ __html: NASA_ANIMATED }} />
+                  : <img src={s.logo} alt={name} draggable={false} />}
+              </a>
+            </li>
+          );
+        })}
       </ul>
-      <span className="voyager-sources-note">距离由 Horizons 星历与 DE440 实时推算</span>
+      <span className="voyager-sources-note">{tx("sourcesNote")}</span>
     </nav>
   );
 }
 
-/** 三幕画面：旅行者（实时距离）、卡西尼号的终章、阿波罗 13 号返航。后两幕是历史事件，数字取自任务公布的记录。 */
+/** 三幕画面：旅行者（实时距离）、卡西尼号的终章、阿波罗 13 号返航。后两幕是历史事件，数字取自任务公布的记录。
+ *  标题走 SOLAR_VOYAGER_TEXT 的 hero* 键；tag / en 是设计稿里的英文标识，三语共用。 */
 const SCENES = [
-  { id: "voyager", label: "旅行者的伟大旅程", tag: "INTERSTELLAR MISSION · SINCE 1977", en: "The Grand Journey of the Voyagers" },
-  { id: "cassini", label: "卡西尼号的壮丽终章", tag: "GRAND FINALE · 2017-09-15", en: "Cassini · The Grand Finale" },
-  { id: "apollo13", label: "阿波罗 13 号：成功的失败", tag: "APOLLO 13 · APRIL 1970", en: "Apollo 13 · A Successful Failure" },
+  { id: "voyager", titleKey: "heroVoyagerTitle", tag: "INTERSTELLAR MISSION · SINCE 1977", en: "The Grand Journey of the Voyagers" },
+  { id: "cassini", titleKey: "heroCassiniTitle", tag: "GRAND FINALE · 2017-09-15", en: "Cassini · The Grand Finale" },
+  { id: "apollo13", titleKey: "heroApolloTitle", tag: "APOLLO 13 · APRIL 1970", en: "Apollo 13 · A Successful Failure" },
 ] as const;
 const CASSINI_SOI = Date.UTC(2004, 6, 1), CASSINI_END = Date.UTC(2017, 8, 15);
 /** 卡西尼号在土星轨道上的天数（2004-07-01 入轨 → 2017-09-15 坠入大气）。 */
 export const CASSINI_ORBIT_DAYS = Math.round((CASSINI_END - CASSINI_SOI) / 86_400_000);
 
 export default function VoyagerHero({ active, onLocate, onStory }: { active: boolean; onLocate?: (id: number) => void; onStory?: (story: SolarStory) => void }) {
+  const tx = useCatalog(SOLAR_VOYAGER_TEXT, "solarSystemWorkspace");
+  const { language } = useI18n();
+  const langRef = useRef(language); langRef.current = language;
   const canvas = useRef<HTMLCanvasElement>(null);
   const readouts = useRef<Record<number, { km: HTMLElement | null; au: HTMLElement | null; light: HTMLElement | null }>>({});
   const [stored, setStored] = useStoredState<number>("hero-scene", 0);
@@ -315,7 +334,7 @@ export default function VoyagerHero({ active, onLocate, onStory }: { active: boo
           const km = rangeAt(range, Date.now());
           if (out.km) out.km.textContent = Math.round(km).toLocaleString("en-US");
           if (out.au) out.au.textContent = (km / AU_KM).toFixed(5);
-          if (out.light) out.light.textContent = formatLightTime(km);
+          if (out.light) out.light.textContent = formatLightTime(km, langRef.current);
         }
       }
       raf = requestAnimationFrame(frame);
@@ -324,24 +343,24 @@ export default function VoyagerHero({ active, onLocate, onStory }: { active: boo
     return () => { alive = false; cancelAnimationFrame(raf); };
   }, [active, scene.id]);
 
-  const storyButton = (title: string, text: string) => {
-    const target = SOLAR_STORIES.find(s => s.title === title);
+  const storyButton = (storyId: string, text: string) => {
+    const target = storyById(storyId);
     return onStory && target ? <button onClick={() => onStory(target)}>{text}</button> : null;
   };
 
   return (
-    <section className={`voyager-hero is-${scene.id}`} aria-label={scene.label}>
+    <section className={`voyager-hero is-${scene.id}`} aria-label={tx(scene.titleKey)}>
       <canvas ref={canvas} className="voyager-hero-canvas" aria-hidden="true" />
       <div className="voyager-hero-copy">
         <header>
           <span className="voyager-hero-tag"><i />{scene.tag}</span>
-          <h2>{scene.label}</h2>
+          <h2>{tx(scene.titleKey)}</h2>
           <p className="voyager-hero-en">{scene.en}</p>
         </header>
-        <div className="voyager-hero-switch" role="group" aria-label="切换画面">
-          <button onClick={() => step(-1)} aria-label="上一幕" title="上一幕">‹</button>
+        <div className="voyager-hero-switch" role="group" aria-label={tx("switchAria")}>
+          <button onClick={() => step(-1)} aria-label={tx("prevScene")} title={tx("prevScene")}>‹</button>
           <span aria-hidden="true">{SCENES.map((s, i) => <i key={s.id} className={i === sceneIndex ? "is-on" : ""} />)}</span>
-          <button onClick={() => step(1)} aria-label="下一幕" title="下一幕">›</button>
+          <button onClick={() => step(1)} aria-label={tx("nextScene")} title={tx("nextScene")}>›</button>
         </div>
         {scene.id === "voyager" && <div className="voyager-hero-probes">
           {PROBES.map(probe => {
@@ -349,46 +368,46 @@ export default function VoyagerHero({ active, onLocate, onStory }: { active: boo
             const km = range ? rangeAt(range, now) : null;
             return (
               <article key={probe.id}>
-                <h3><span>{probe.name}</span><small>{probe.en} · 第 {missionDays(probe.launched, now).toLocaleString("en-US")} 天</small></h3>
+                <h3><span>{tx(probe.key)}</span><small>{probe.en} · {tx("missionDay", { n: missionDays(probe.launched, now).toLocaleString("en-US") })}</small></h3>
                 <p className="voyager-hero-km">
                   {km !== null ? <><strong ref={el => { (readouts.current[probe.id] ??= { km: null, au: null, light: null }).km = el; }}>{Math.round(km).toLocaleString("en-US")}</strong><em>km</em></>
-                    : <strong className="is-pending">{failed ? "星历暂不可用" : "正在计算…"}</strong>}
+                    : <strong className="is-pending">{failed ? tx("ephemerisUnavailable") : tx("computing")}</strong>}
                 </p>
                 {km !== null && range && <p className="voyager-hero-meta">
                   <span><b ref={el => { (readouts.current[probe.id] ??= { km: null, au: null, light: null }).au = el; }}>{(km / AU_KM).toFixed(5)}</b> AU</span>
-                  <span>光行 <b ref={el => { (readouts.current[probe.id] ??= { km: null, au: null, light: null }).light = el; }}>{formatLightTime(km)}</b></span>
-                  <span>{range.rateKmS >= 0 ? "远离" : "接近"} <b>{Math.abs(range.rateKmS).toFixed(2)}</b> km/s</span>
+                  <span>{tx("lightTimeLabel")} <b ref={el => { (readouts.current[probe.id] ??= { km: null, au: null, light: null }).light = el; }}>{formatLightTime(km, language)}</b></span>
+                  <span>{range.rateKmS >= 0 ? tx("receding") : tx("approaching")} <b>{Math.abs(range.rateKmS).toFixed(2)}</b> km/s</span>
                 </p>}
-                {onLocate && <button onClick={() => onLocate(probe.id)}>在场景中定位</button>}
+                {onLocate && <button onClick={() => onLocate(probe.id)}>{tx("locateInScene")}</button>}
               </article>
             );
           })}
         </div>}
         {scene.id === "cassini" && <div className="voyager-hero-probes">
           <article>
-            <h3><span>最后的信号</span><small>LOSS OF SIGNAL · 2017-09-15</small></h3>
+            <h3><span>{tx("lastSignal")}</span><small>LOSS OF SIGNAL · 2017-09-15</small></h3>
             <p className="voyager-hero-km"><strong>11:55:46</strong><em>UTC</em></p>
-            <p className="voyager-hero-meta"><span>地面收到最后信号的时刻</span><span>信号在路上走了约 <b>83</b> 分钟</span></p>
-            {storyButton("卡西尼号坠入土星", "回到那一刻")}
+            <p className="voyager-hero-meta"><span>{tx("lastSignalNote")}</span><span>{tx("signalTravel", { m: "83" })}</span></p>
+            {storyButton("cassiniFinale", tx("backToMoment"))}
           </article>
           <article>
-            <h3><span>土星轨道上</span><small>2004-07-01 – 2017-09-15</small></h3>
-            <p className="voyager-hero-km"><strong>{CASSINI_ORBIT_DAYS.toLocaleString("en-US")}</strong><em>天</em></p>
-            <p className="voyager-hero-meta"><span>绕土星 <b>294</b> 圈</span><span>进入大气约 <b>34</b> km/s</span><span>天线始终指向地球</span></p>
-            {storyButton("卡西尼号抵达土星", "回到入轨之日")}
+            <h3><span>{tx("inSaturnOrbit")}</span><small>2004-07-01 – 2017-09-15</small></h3>
+            <p className="voyager-hero-km"><strong>{CASSINI_ORBIT_DAYS.toLocaleString("en-US")}</strong><em>{tx("daysUnit")}</em></p>
+            <p className="voyager-hero-meta"><span>{tx("saturnOrbits", { n: "294" })}</span><span>{tx("entrySpeed", { v: "34" })}</span><span>{tx("antennaEarth")}</span></p>
+            {storyButton("cassiniArrival", tx("backToOrbitInsertion"))}
           </article>
         </div>}
         {scene.id === "apollo13" && <div className="voyager-hero-probes">
           <article>
-            <h3><span>氧气罐爆炸</span><small>GET 55:54:53 · 1970-04-14</small></h3>
+            <h3><span>{tx("tankExplosion")}</span><small>GET 55:54:53 · 1970-04-14</small></h3>
             <p className="voyager-hero-km"><strong>03:07:53</strong><em>UTC</em></p>
-            <p className="voyager-hero-meta"><span>距地球约 <b>32</b> 万公里</span><span>服务舱 4 号扇区蒙皮被炸飞</span></p>
-            {storyButton("阿波罗 13 号遇险", "回到那一刻")}
+            <p className="voyager-hero-meta"><span>{tx("apolloDistance", { d: "32", km: "320,000" })}</span><span>{tx("sector4")}</span></p>
+            {storyButton("apollo13", tx("backToMoment"))}
           </article>
           <article>
-            <h3><span>安全溅落</span><small>SPLASHDOWN · 1970-04-17</small></h3>
-            <p className="voyager-hero-km"><strong>142:54:41</strong><em>任务时长</em></p>
-            <p className="voyager-hero-meta"><span>溅落 <b>18:07:41</b> UTC</span><span>最远距地 <b>400,171</b> km</span><span>登月舱「水瓶座」作救生艇</span></p>
+            <h3><span>{tx("splashdown")}</span><small>SPLASHDOWN · 1970-04-17</small></h3>
+            <p className="voyager-hero-km"><strong>142:54:41</strong><em>{tx("missionDuration")}</em></p>
+            <p className="voyager-hero-meta"><span>{tx("splashdownAt", { t: "18:07:41" })}</span><span>{tx("maxDistance", { km: "400,171" })}</span><span>{tx("aquariusLifeboat")}</span></p>
           </article>
         </div>}
         <SourceStrip />

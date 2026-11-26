@@ -8,8 +8,11 @@ import { useEffect, useMemo, useState } from "react";
 import ChartFrame, { Tip, axisText } from "../Analysis/urbanThermal/charts/ChartFrame";
 import { linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
 import { SourceNote, StatusLine, YEAR_COLORS, fmtNum } from "../Climate/charts/common";
-import { SCENARIO_LABEL, dustLevel, fetchDustSeries, type DustMeta, type DustSeries } from "./solarMarsDust";
+import { dustLevel, fetchDustSeries, type DustMeta, type DustSeries, type Scenario } from "./solarMarsDust";
 import { SEASONS, isDustSeason, marsSeason } from "./solarMarsTime";
+import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { SOLAR_MARS_DUST_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 export const MARS_CHART_THEME_CSS = `
 .solar-dust-chart {
@@ -31,6 +34,9 @@ const H_DEFAULT = 230, H_MIN = 150;
 const CAPTION_H = 16;
 const MAX_YEARS = 4;
 const REL_LOW = 0.4;
+
+/** 情景 → 译名键（悬停读数与数据表共用）。 */
+const SCENARIO_KEYS: Record<Scenario, string> = { warm: "scenarioWarm", clim: "scenarioClim", cold: "scenarioCold" };
 
 const fmtLonLat = (lat: number, lon: number) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : "W"}`;
 
@@ -54,6 +60,8 @@ function splitPaths(vals: number[], rel: number[] | null, x: (i: number) => numb
 export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs, fill = false }: {
   target: DustTarget; meta: DustMeta | null; currentMy: number | null; currentLs: number | null; fill?: boolean;
 }) {
+  const tx = useCatalog(SOLAR_MARS_DUST_TEXT, "solarSystemWorkspace");
+  const { language } = useI18n();
   const [years, setYears] = useState<number[]>(() => (currentMy ? [currentMy] : []));
   const [data, setData] = useState<DustSeries | null>(null);
   const [byYear, setByYear] = useState<Record<string, { tau: number[]; rel: number[] }>>({});
@@ -85,7 +93,7 @@ export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs
     setStatus("loading"); setErr(null);
     fetchDustSeries(target.lat, target.lon, missing, c.signal)
       .then(s => { setData(s); setByYear(prev => ({ ...prev, ...s.years })); setStatus("ready"); })
-      .catch(e => { if (c.signal.aborted) return; const r = e as { response?: { data?: { detail?: string } }; message?: string }; setErr(r?.response?.data?.detail ?? r?.message ?? "沙尘数据暂时不可用"); setStatus("error"); });
+      .catch(e => { if (c.signal.aborted) return; const r = e as { response?: { data?: { detail?: string } }; message?: string }; setErr(r?.response?.data?.detail ?? r?.message ?? tx("errFallback")); setStatus("error"); });
     return () => c.abort();
     // byYear 变化来自本效应自己，只在 years / 地点变化时触发
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,28 +111,28 @@ export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs
   const table = useMemo(() => {
     if (!data) return { head: ["Ls (°)"], rows: [] as Array<Array<string | number>> };
     return {
-      head: ["Ls (°)", "冷", "气候平均", "暖", ...shown.map(y => `MY${y}`)],
+      head: ["Ls (°)", tx("scenarioCold"), tx("scenarioClim"), tx("scenarioWarm"), ...shown.map(y => `MY${y}`)],
       rows: Array.from({ length: Math.ceil(data.sols / 5) }, (_, k) => {
         const i = k * 5;
         return [fmtNum(data.ls[i], 1), fmtNum(data.scenarios.cold[i], 2), fmtNum(data.scenarios.clim[i], 2), fmtNum(data.scenarios.warm[i], 2), ...shown.map(y => fmtNum(byYear[String(y)].tau[i], 2))];
       }),
     };
-  }, [data, shown, byYear]);
+  }, [data, shown, byYear, tx]);
 
   return (
     <div className="solar-dust-chart" style={fill ? { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 } : undefined}>
       <style>{MARS_CHART_THEME_CSS}</style>
-      <ChartFrame title={`${target.label}：沙尘季节曲线`} fill={fill} table={table}
-        subtitle={`${fmtLonLat(target.lat, target.lon)} · 近可见光柱光学厚度 τ（归一到 610 Pa） · 横轴为太阳经度 Ls`}
-        footnote={<SourceNote name={meta?.source.name ?? "LMD 火星沙尘气候学"} url={meta?.source.url} fetchedAt={meta?.updated ?? null}
-          extra={<>{meta?.source.license ?? "CC BY-SA 3.0"}。重建图由多颗轨道器观测网格化并插值而成，不是实时数据，也不是预报。点位取最近的 3°×3° 格点插值，不能代表着陆点的局地风尘。</>} />}>
+      <ChartFrame title={tx("chartTitle", { label: target.label })} fill={fill} table={table}
+        subtitle={tx("chartSubtitle", { ll: fmtLonLat(target.lat, target.lon) })}
+        footnote={<SourceNote name={meta?.source.name ?? tx("sourceFallbackName")} url={meta?.source.url} fetchedAt={meta?.updated ?? null}
+          extra={<>{meta?.source.license ?? tx("licenseFallback")}{tx("licenseSuffix")}{tx("footnoteNote")}</>} />}>
         {(width, availH) => {
           const W = Math.max(260, width);
           const H = fill && availH ? Math.max(H_MIN, availH - legendH - CAPTION_H) : H_DEFAULT;
           if (!data || !ls.length) {
             return status === "error"
               ? <StatusLine kind="error">{err}</StatusLine>
-              : <StatusLine kind="loading">{years.some(y => !byYear[String(y)]) && data == null ? "正在取数据…首次读取某个火星年时，后端要先下载约 57 MB，可能需要几十秒。" : "正在取数据…"}</StatusLine>;
+              : <StatusLine kind="loading">{years.some(y => !byYear[String(y)]) && data == null ? tx("loadingFirstYear") : tx("loadingPlain")}</StatusLine>;
           }
           const x = linearScale([0, 360], [M.l, W - M.r]);
           let hi = 0;
@@ -152,35 +160,35 @@ export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs
                   const off = hidden.includes(yr);
                   return (
                     <span key={yr} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                      <button type="button" aria-pressed={!off} aria-label={`${off ? "显示" : "隐藏"} 火星年 ${yr}`}
+                      <button type="button" aria-pressed={!off} aria-label={tx("legendToggle", { action: off ? tx("showAction") : tx("hideAction"), year: yr })}
                         onClick={() => setHidden(off ? hidden.filter(v => v !== yr) : [...hidden, yr])}
                         style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, cursor: "pointer", padding: "1px 4px", background: "transparent", border: "1px solid var(--ut-grid)", borderRadius: 2,
                           color: off ? "var(--ut-muted)" : "var(--ut-ink)", textDecoration: off ? "line-through" : "none" }}>
                         <svg aria-hidden width="16" height="6"><line x1="0" y1="3" x2="16" y2="3" stroke={colorOf(yr)} strokeWidth="2.2" opacity={off ? 0.3 : 1} /></svg>
-                        MY{yr}{yr === currentMy ? "（当前）" : ""}
+                        MY{yr}{yr === currentMy ? tx("currentMark") : ""}
                       </button>
-                      <button type="button" aria-label={`移除 MY${yr}`} onClick={() => setYears(years.filter(v => v !== yr))}
+                      <button type="button" aria-label={tx("legendRemove", { year: yr })} onClick={() => setYears(years.filter(v => v !== yr))}
                         style={{ border: 0, background: "transparent", color: "var(--ut-muted)", cursor: "pointer", fontSize: 12, padding: 0 }}>×</button>
                     </span>
                   );
                 })}
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, color: "var(--ut-ink2)" }}>
                   <svg aria-hidden width="16" height="8"><rect width="16" height="8" fill="var(--ut-band)" /><line x1="0" y1="4" x2="16" y2="4" stroke="var(--ut-muted)" strokeWidth="1.4" strokeDasharray="4 2" /></svg>
-                  冷–暖情景范围 / 气候平均
+                  {tx("legendBand")}
                 </span>
                 {years.length < MAX_YEARS && addable.length > 0 && (
-                  <select aria-label="叠加火星年" value="" onChange={e => e.target.value && setYears([...years, Number(e.target.value)])}
+                  <select aria-label={tx("yearAddAria")} value="" onChange={e => e.target.value && setYears([...years, Number(e.target.value)])}
                     style={{ fontSize: 10.5, background: "var(--ut-surface)", color: "var(--ut-ink2)", border: "1px solid var(--ut-grid)", maxWidth: 110 }}>
-                    <option value="">叠加火星年…</option>
+                    <option value="">{tx("yearAddPh")}</option>
                     {addable.map(yr => <option key={yr} value={yr}>MY{yr}</option>)}
                   </select>
                 )}
-                {status === "loading" && <span style={{ fontSize: 10.5, color: "var(--ut-muted)" }}>正在取新的火星年（首次约需下载 57 MB）…</span>}
+                {status === "loading" && <span style={{ fontSize: 10.5, color: "var(--ut-muted)" }}>{tx("yearLoading")}</span>}
                 {status === "error" && <span role="alert" style={{ fontSize: 10.5, color: "var(--danger, #e66767)" }}>{err}</span>}
               </div>
-              <svg width={W} height={H} role="img" aria-label={`${target.label}的沙尘季节曲线，纵轴为柱光学厚度 τ`} style={{ display: "block", userSelect: "none" }}>
+              <svg width={W} height={H} role="img" aria-label={tx("chartAria", { label: target.label })} style={{ display: "block", userSelect: "none" }}>
                 <rect x={x(180)} y={M.t} width={x(360) - x(180)} height={H - M.t - M.b} fill="var(--ut-dustseason)" />
-                <text x={x(180) + 4} y={M.t + 10} style={axisText}>沙尘季（Ls 180–360°）</text>
+                <text x={x(180) + 4} y={M.t + 10} style={axisText}>{tx("dustSeasonBand")}</text>
                 {ticks.map(t => (
                   <g key={t}>
                     <line x1={M.l} x2={W - M.r} y1={y(t)} y2={y(t)} stroke="var(--ut-grid)" />
@@ -193,7 +201,7 @@ export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs
                   <g key={s.ls}>
                     <line x1={x(s.ls)} x2={x(s.ls)} y1={H - M.b} y2={H - M.b + 3} stroke="var(--ut-axis)" />
                     <text x={x(s.ls)} y={H - 14} textAnchor={s.ls === 0 ? "start" : "middle"} style={axisText}>{s.ls}°</text>
-                    <text x={x(s.ls)} y={H - 3} textAnchor={s.ls === 0 ? "start" : "middle"} style={{ ...axisText, fontSize: 9 }}>{s.name.replace("北半球", "")}</text>
+                    <text x={x(s.ls)} y={H - 3} textAnchor={s.ls === 0 ? "start" : "middle"} style={{ ...axisText, fontSize: 9 }}>{tx(s.axisKey)}</text>
                   </g>
                 ))}
                 <path d={band} fill="var(--ut-band)" stroke="none" />
@@ -210,7 +218,7 @@ export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs
                 {currentLs != null && (
                   <g pointerEvents="none">
                     <line x1={x(currentLs)} x2={x(currentLs)} y1={M.t} y2={H - M.b} stroke="var(--ut-ink2)" strokeDasharray="2 2" />
-                    <text x={x(currentLs) + (currentLs > 300 ? -4 : 4)} y={M.t + 22} textAnchor={currentLs > 300 ? "end" : "start"} style={{ ...axisText, fill: "var(--ut-ink2)" }}>当前 Ls {currentLs.toFixed(0)}°</text>
+                    <text x={x(currentLs) + (currentLs > 300 ? -4 : 4)} y={M.t + 22} textAnchor={currentLs > 300 ? "end" : "start"} style={{ ...axisText, fill: "var(--ut-ink2)" }}>{tx("currentLs", { v: currentLs.toFixed(0) })}</text>
                   </g>
                 )}
                 {hover && (
@@ -222,13 +230,13 @@ export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs
                 <rect data-testid="dust-hit" x={M.l} y={M.t} width={W - M.l - M.r} height={H - M.t - M.b} fill="transparent" style={{ cursor: "crosshair" }}
                   onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
               </svg>
-              <div style={{ fontSize: 9.5, color: "var(--ut-muted)", textAlign: "right" }}>横轴：太阳经度 Ls（°）· 虚线彩线 = 重建可靠度低（{"<"}{REL_LOW * 100}%）</div>
+              <div style={{ fontSize: 9.5, color: "var(--ut-muted)", textAlign: "right" }}>{tx("axisNote", { p: REL_LOW * 100 })}</div>
               {hover && (
                 <Tip x={px(hover.i)} y={hover.y} width={W}>
-                  <div style={{ fontWeight: 700 }}>Ls {ls[hover.i].toFixed(1)}° · {marsSeason(ls[hover.i])}{isDustSeason(ls[hover.i]) ? " · 沙尘季" : ""}</div>
+                  <div style={{ fontWeight: 700 }}>Ls {ls[hover.i].toFixed(1)}° · {marsSeason(ls[hover.i], language)}{isDustSeason(ls[hover.i]) ? tx("dustSeasonTag") : ""}</div>
                   {(["warm", "clim", "cold"] as const).map(k => (
                     <div key={k} style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-                      <span style={{ color: "var(--ut-muted)" }}>{SCENARIO_LABEL[k]}</span><span>{fmtNum(data.scenarios[k][hover.i], 2)}</span>
+                      <span style={{ color: "var(--ut-muted)" }}>{tx(SCENARIO_KEYS[k])}</span><span>{fmtNum(data.scenarios[k][hover.i], 2)}</span>
                     </div>
                   ))}
                   {shown.map(yr => {
@@ -236,7 +244,7 @@ export default function MarsDustSeasonChart({ target, meta, currentMy, currentLs
                     return (
                       <div key={yr} style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
                         <span style={{ color: colorOf(yr) }}>MY{yr}</span>
-                        <span>{fmtNum(v, 2)} · {dustLevel(v)}{d.rel[hover.i] < REL_LOW ? "（可靠度低）" : ""}</span>
+                        <span>{fmtNum(v, 2)} · {dustLevel(v, language)}{d.rel[hover.i] < REL_LOW ? tx("lowReliability") : ""}</span>
                       </div>
                     );
                   })}

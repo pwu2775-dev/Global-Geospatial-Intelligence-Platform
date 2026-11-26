@@ -11,15 +11,16 @@ export const HALLEY_EVENTS = {
   nextPerihelion: Date.UTC(2061, 6, 28, 7),
 };
 
-export const APPARITIONS: { year: string; note: string; ms?: number }[] = [
-  { year: "前 240", note: "《史记·秦始皇本纪》载「彗星先出东方」，公认最早的确切记录" },
-  { year: "1066", note: "诺曼征服英格兰，被绣进贝叶挂毯" },
-  { year: "1682", note: "哈雷观测，后推断 1531、1607、1682 是同一颗彗星" },
-  { year: "1758–59", note: "哈雷身后，按其预言回归（克莱罗算入木星、土星摄动，近日点预报误差约一个月）" },
-  { year: "1910", note: "地球穿过彗尾，引发「毒气」恐慌；首次被拍照" },
-  { year: "1986", note: "「哈雷舰队」：乔托号距彗核 596 km，维加 1/2、彗星号、先驱号、ICE 同期观测", ms: Date.UTC(1986, 2, 14) },
-  { year: "2023", note: "12 月 9 日过远日点（35 AU），开始返回", ms: Date.UTC(2023, 11, 9) },
-  { year: "2061", note: "下次近日点 7 月 28 日，比 1986 年更利于北半球观测（超出本工作区 1950–2050 时间轴）" },
+/** 回归年表：年份与说明按 SOLAR_BELTS_TEXT 的 apparitionYear* / apparitionNote* 键查译名。 */
+export const APPARITIONS: { yearKey: string; noteKey: string; ms?: number }[] = [
+  { yearKey: "apparitionYearBce240", noteKey: "apparitionNoteBce240" },
+  { yearKey: "apparitionYear1066", noteKey: "apparitionNote1066" },
+  { yearKey: "apparitionYear1682", noteKey: "apparitionNote1682" },
+  { yearKey: "apparitionYear1758", noteKey: "apparitionNote1758" },
+  { yearKey: "apparitionYear1910", noteKey: "apparitionNote1910" },
+  { yearKey: "apparitionYear1986", noteKey: "apparitionNote1986", ms: Date.UTC(1986, 2, 14) },
+  { yearKey: "apparitionYear2023", noteKey: "apparitionNote2023", ms: Date.UTC(2023, 11, 9) },
+  { yearKey: "apparitionYear2061", noteKey: "apparitionNote2061" },
 ];
 
 /**

@@ -3,6 +3,9 @@
  * 后端 /space/solar-system/mars/dust/*（LMD Montabone 重建图，CC BY-SA 3.0）。显示量是近可见光柱光学厚度 τ（归一到 610 Pa）。
  */
 import apiClient from "../../api/client";
+import { textOf } from "../../i18n/catalog";
+import type { Language } from "../../i18n/types";
+import { SOLAR_MARS_TIME_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 import { marsDate, soyFromLs, type MarsDate } from "./solarMarsTime";
 
 export type Scenario = "clim" | "cold" | "warm";
@@ -76,10 +79,14 @@ export function dustColor(tau: number): [number, number, number, number] {
   return [0, 1, 2, 3].map(c => a.rgba[c] + (b.rgba[c] - a.rgba[c]) * t) as [number, number, number, number];
 }
 
-export const DUST_LEVELS: Array<{ max: number; label: string }> = [
-  { max: 0.4, label: "清澈" }, { max: 0.8, label: "常规背景" }, { max: 1.5, label: "偏浑浊" }, { max: 3, label: "区域沙尘暴" }, { max: Infinity, label: "强沙尘暴 / 全球级" },
+export const DUST_LEVELS: Array<{ max: number; key: string }> = [
+  { max: 0.4, key: "levelClear" }, { max: 0.8, key: "levelBackground" }, { max: 1.5, key: "levelHazy" }, { max: 3, key: "levelRegional" }, { max: Infinity, key: "levelSevere" },
 ];
-export const dustLevel = (tau: number) => DUST_LEVELS.find(l => tau < l.max)!.label;
+/** 浑浊度等级名，随语言（默认中文，测试按中文断言）。 */
+export const dustLevel = (tau: number, language: Language = "zh-CN") => {
+  const key = DUST_LEVELS.find(l => tau < l.max)!.key;
+  return textOf(language, SOLAR_MARS_TIME_TEXT[key], "solarSystemWorkspace", key);
+};
 
 /** 把一张沙尘图画成等经纬（-180…180 × 90…-90）的 RGBA 画布；可靠度低的格点淡出。 */
 export function renderDustCanvas(map: DustMap, width = 720, height = 360, canvas?: HTMLCanvasElement): HTMLCanvasElement {

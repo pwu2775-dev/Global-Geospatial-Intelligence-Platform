@@ -7,13 +7,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import apiClient from "../../api/client";
 import { useEngineStore } from "../../store/engineStore";
 import { useMapStore } from "../../store/mapStore";
+import { useCatalog } from "../../i18n/catalog";
+import { useI18n } from "../../i18n";
+import { SOLAR_DYNAMICS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { bodyName } from "./solarFormat";
 import {
   PLANET_OPTIONS, axisIndex, colorRange, contourLevels, contourSegments, defaultDepartureRange, fmtDate, fmtNum, planetName, rampColor, rampCss,
   type Grid,
 } from "./dynamicsMath";
 
 type Metric = "c3" | "vinf_arr" | "dv_total";
-const METRICS: [Metric, string, string][] = [["c3", "出发 C3", "km²/s²"], ["vinf_arr", "到达 v∞", "km/s"], ["dv_total", "总 Δv", "km/s"]];
+const METRICS: { id: Metric; key: string }[] = [
+  { id: "c3", key: "metricC3" },
+  { id: "vinf_arr", key: "metricVinf" },
+  { id: "dv_total", key: "metricDv" },
+];
 interface Best { dep_ms: number; arr_ms: number; tof_days: number; c3: number; vinf_arr: number; dv_total: number }
 interface Porkchop {
   origin: number; target: number; n: number; dep_ms: number[]; arr_ms: number[];
@@ -32,10 +40,13 @@ interface Flybys {
   series: { t_ms: number[]; r_au: number[]; v: number[]; v_esc: number[]; energy: number[] }; events: FlybyEvent[];
 }
 
-export const FLYBY_CRAFT: [number, string][] = [
-  [-32, "旅行者 2 号"], [-31, "旅行者 1 号"], [-98, "新视野号"], [-23, "先驱者 10 号"], [-24, "先驱者 11 号"], [-61, "朱诺号"],
-  [-96, "帕克太阳探测器"], [-121, "贝皮可伦坡号"], [-144, "太阳轨道器"], [-49, "露西号"], [-28, "JUICE"], [-159, "欧罗巴快船"],
-  [-255, "Psyche"], [-64, "OSIRIS-APEX"],
+/** 引力弹弓子页可选的探测器（Horizons 编号）；名称按 SOLAR_DYNAMICS_TEXT 的 craft* 键查表。 */
+export const FLYBY_CRAFT: { id: number; key: string }[] = [
+  { id: -32, key: "craftVoyager2" }, { id: -31, key: "craftVoyager1" }, { id: -98, key: "craftNewHorizons" },
+  { id: -23, key: "craftPioneer10" }, { id: -24, key: "craftPioneer11" }, { id: -61, key: "craftJuno" },
+  { id: -96, key: "craftParker" }, { id: -121, key: "craftBepiColombo" }, { id: -144, key: "craftSolarOrbiter" },
+  { id: -49, key: "craftLucy" }, { id: -28, key: "craftJUICE" }, { id: -159, key: "craftEuropaClipper" },
+  { id: -255, key: "craftPsyche" }, { id: -64, key: "craftOsirisApex" },
 ];
 
 const W = 340, H = 300, ML = 40, MB = 30, MT = 8, MR = 8;
@@ -48,6 +59,7 @@ function errText(e: any, fallback: string): string {
 function PorkchopChart({ data, metric, missions, picked, onPick }: {
   data: Porkchop; metric: Metric; missions: Mission[]; picked: { i: number; j: number } | null; onPick: (i: number, j: number) => void;
 }) {
+  const tx = useCatalog(SOLAR_DYNAMICS_TEXT, "solarSystemWorkspace");
   const canvas = useRef<HTMLCanvasElement>(null);
   const grid = data[metric];
   const range = useMemo(() => colorRange(grid), [grid]);
@@ -104,7 +116,7 @@ function PorkchopChart({ data, metric, missions, picked, onPick }: {
   return (
     <div className="solar-dyn-chart" style={{ position: "relative" }}>
       <canvas ref={canvas} style={{ position: "absolute", left: `${(ML / W) * 100}%`, top: `${(MT / H) * 100}%`, width: `${(PW / W) * 100}%`, height: `${(PH / H) * 100}%`, imageRendering: "auto" }} />
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ position: "relative", display: "block", cursor: "crosshair" }} onClick={click} role="img" aria-label="发射窗口猪排图">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ position: "relative", display: "block", cursor: "crosshair" }} onClick={click} role="img" aria-label={tx("chartPorkchopAria")}>
         <rect x={ML} y={MT} width={PW} height={PH} fill="none" stroke="var(--solar-hair, #333)" />
         {contours.map(({ lv, segs }) => (
           <g key={lv}>
@@ -115,7 +127,7 @@ function PorkchopChart({ data, metric, missions, picked, onPick }: {
         {tofLines.map(({ T, p }) => (
           <g key={T}>
             <line x1={p[0]} y1={p[1]} x2={p[2]} y2={p[3]} stroke="rgba(125,211,252,.55)" strokeDasharray="3 3" strokeWidth={0.8} />
-            <text x={p[2] - 2} y={p[3] + 9} fontSize={7} fill="#7dd3fc" textAnchor="end">{T} 天</text>
+            <text x={p[2] - 2} y={p[3] + 9} fontSize={7} fill="#7dd3fc" textAnchor="end">{tx("daysValue", { n: T })}</text>
           </g>
         ))}
         {pts.map(({ m, i, j }) => (
@@ -125,8 +137,8 @@ function PorkchopChart({ data, metric, missions, picked, onPick }: {
         {picked && <circle cx={x(picked.i)} cy={y(picked.j)} r={4.5} fill="none" stroke="#fff" strokeWidth={1.6} />}
         {ticks(data.dep_ms).map(({ f, ms }) => <text key={`x${f}`} x={ML + f * PW} y={H - MB + 12} fontSize={7.5} fill="var(--text-3)" textAnchor="middle">{fmtDate(ms).slice(2)}</text>)}
         {ticks(data.arr_ms).map(({ f, ms }) => <text key={`y${f}`} x={ML - 3} y={MT + PH - f * PH + 3} fontSize={7.5} fill="var(--text-3)" textAnchor="end">{fmtDate(ms).slice(2, 7)}</text>)}
-        <text x={ML + PW / 2} y={H - 3} fontSize={8} fill="var(--text-2)" textAnchor="middle">出发日期（UTC）</text>
-        <text x={9} y={MT + PH / 2} fontSize={8} fill="var(--text-2)" textAnchor="middle" transform={`rotate(-90 9 ${MT + PH / 2})`}>到达日期</text>
+        <text x={ML + PW / 2} y={H - 3} fontSize={8} fill="var(--text-2)" textAnchor="middle">{tx("axisDeparture")}</text>
+        <text x={9} y={MT + PH / 2} fontSize={8} fill="var(--text-2)" textAnchor="middle" transform={`rotate(-90 9 ${MT + PH / 2})`}>{tx("axisArrival")}</text>
       </svg>
       {range && (
         <div className="solar-dyn-legend">
@@ -147,6 +159,7 @@ export function energyWindow(data: Flybys, full: boolean): [number, number] {
 }
 
 function EnergyChart({ data, onSeek, full }: { data: Flybys; onSeek: (ms: number) => void; full: boolean }) {
+  const tx = useCatalog(SOLAR_DYNAMICS_TEXT, "solarSystemWorkspace");
   const [wa, wb] = energyWindow(data, full);
   const keep = data.series.t_ms.map((t, k) => (t >= wa && t <= wb ? k : -1)).filter((k) => k >= 0);
   const pick = (arr: number[]) => keep.map((k) => arr[k]);
@@ -168,7 +181,7 @@ function EnergyChart({ data, onSeek, full }: { data: Flybys; onSeek: (ms: number
     return out;
   }, [t0, t1]);
   return (
-    <svg viewBox={`0 0 ${CW} ${CH}`} width="100%" role="img" aria-label="日心速度与轨道能量">
+    <svg viewBox={`0 0 ${CW} ${CH}`} width="100%" role="img" aria-label={tx("chartEnergyAria")}>
       <rect x={L} y={T} width={pw} height={ph} fill="none" stroke="var(--solar-hair, #333)" />
       {data.now_ms > t0 && data.now_ms < t1 && <rect x={X(data.now_ms)} y={T} width={L + pw - X(data.now_ms)} height={ph} fill="rgba(255,255,255,.04)" />}
       {emin < 0 && emax > 0 && <line x1={L} x2={L + pw} y1={Ye(0)} y2={Ye(0)} stroke="rgba(192,132,252,.5)" strokeDasharray="2 2" />}
@@ -181,7 +194,7 @@ function EnergyChart({ data, onSeek, full }: { data: Flybys; onSeek: (ms: number
           <text x={X(e.t_ms) + 2} y={T + 9} fontSize={8} fill={e.kind === "orbit" ? "#38bdf8" : "#5dff9a"}>{e.planet_name[0]}</text>
         </g>
       ))}
-      {data.escape_ms && data.escape_ms <= t1 && <text x={X(data.escape_ms) + 2} y={Ye(0) - 3} fontSize={7.5} fill="#c084fc">逃逸</text>}
+      {data.escape_ms && data.escape_ms <= t1 && <text x={X(data.escape_ms) + 2} y={Ye(0) - 3} fontSize={7.5} fill="#c084fc">{tx("escape")}</text>}
       {[0, 0.5, 1].map((f) => <text key={`v${f}`} x={L - 3} y={T + ph - f * ph + 3} fontSize={7.5} fill="#fbbf24" textAnchor="end">{Math.round(vmax * f)}</text>)}
       {[0, 0.5, 1].map((f) => <text key={`e${f}`} x={L + pw + 3} y={T + ph - f * ph + 3} fontSize={7.5} fill="#c084fc">{Math.round(emin + (emax - emin) * f)}</text>)}
       {years.map((ms) => <text key={ms} x={X(ms)} y={CH - 8} fontSize={7.5} fill="var(--text-3)" textAnchor="middle">{new Date(ms).getUTCFullYear()}</text>)}
@@ -194,6 +207,9 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
   onTransfer: (t: { points_au: number[][]; label: string } | null) => void;
   onClose: () => void; initial?: { origin: number; target: number } | null;
 }) {
+  const tx = useCatalog(SOLAR_DYNAMICS_TEXT, "solarSystemWorkspace");
+  const { language } = useI18n();
+  const txRef = useRef(tx); txRef.current = tx;
   const [tab, setTab] = useState<"window" | "flyby">("window");
   const [origin, setOrigin] = useState(initial?.origin ?? 399);
   const [target, setTarget] = useState(initial?.target ?? 499);
@@ -219,7 +235,7 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
     apiClient.get("/space/solar-system/dynamics/porkchop", {
       params: { origin, target, dep_start: new Date(range[0]).toISOString(), dep_end: new Date(range[1]).toISOString(), n: 120 }, timeout: 60000,
     }).then((r) => { if (alive) setPc(r.data); })
-      .catch((e) => { if (alive) { setPc(null); setPcErr(errText(e, "猪排图计算失败")); } })
+      .catch((e) => { if (alive) { setPc(null); setPcErr(errText(e, txRef.current("errPorkchop"))); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [tab, origin, target, range]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -230,7 +246,7 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
     setFb(null); setFbErr(null);
     apiClient.get(`/space/solar-system/dynamics/flybys/${craft}`, { timeout: 120000 })
       .then((r) => { if (alive) setFb(r.data); })
-      .catch((e) => { if (alive) setFbErr(errText(e, "飞掠分析失败")); });
+      .catch((e) => { if (alive) setFbErr(errText(e, txRef.current("errFlyby"))); });
     return () => { alive = false; };
   }, [tab, craft]);
 
@@ -243,9 +259,16 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
       params: { origin, target, dep: new Date(pc.dep_ms[i]).toISOString(), arr: new Date(pc.arr_ms[j]).toISOString() },
     }).then((r) => {
       setTr(r.data);
-      onTransfer({ points_au: r.data.points_au, label: `${planetName(origin)} → ${planetName(target)} · ${fmtDate(r.data.dep_ms)}` });
+      onTransfer({
+        points_au: r.data.points_au,
+        label: tx("routeLabel", {
+          from: bodyName(origin, language, planetName(origin)),
+          to: bodyName(target, language, planetName(target)),
+          date: fmtDate(r.data.dep_ms),
+        }),
+      });
       seek(r.data.dep_ms);
-    }).catch((e) => setPcErr(errText(e, "该组日期无直接转移解")));
+    }).catch((e) => setPcErr(errText(e, tx("errNoTransfer"))));
   };
   const pickBest = (b: Best | null) => {
     if (!pc || !b) return;
@@ -255,69 +278,69 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
   const shift = (sign: number) => setRange(([a, b]) => { const d = (b - a) * 0.75 * sign; return [a + d, b + d]; });
   const showSite = (m: Mission) => {
     useMapStore.setState({ latitude: m.site_lat, longitude: m.site_lon, zoom: 12 });
-    useMapStore.getState().setSearchMarker({ lat: m.site_lat, lon: m.site_lon, label: `${m.site_name} · ${m.name} 发射场` });
+    useMapStore.getState().setSearchMarker({ lat: m.site_lat, lon: m.site_lon, label: tx("siteMarker", { site: m.site_name, mission: m.name }) });
     useMapStore.getState().flyTo(m.site_lat, m.site_lon, 12);
     useEngineStore.getState().setEngine("maplibre");
   };
   const relMissions = missions.filter((m) => m.origin === origin && m.target === target);
 
   return (
-    <aside className="solar-popover solar-dust-panel solar-helio-panel solar-dyn-panel" aria-label="天体动力学">
-      <header><strong>天体动力学</strong><button onClick={onClose} aria-label="关闭天体动力学">✕</button></header>
-      <div className="solar-dust-seg" role="tablist" aria-label="动力学子页" style={{ gridTemplateColumns: "1fr 1fr" }}>
-        <button role="tab" aria-selected={tab === "window"} className={tab === "window" ? "is-on" : ""} onClick={() => setTab("window")}>发射窗口</button>
-        <button role="tab" aria-selected={tab === "flyby"} className={tab === "flyby" ? "is-on" : ""} onClick={() => { setTab("flyby"); onTransfer(null); }}>引力弹弓</button>
+    <aside className="solar-popover solar-dust-panel solar-helio-panel solar-dyn-panel" aria-label={tx("panelAria")}>
+      <header><strong>{tx("panelTitle")}</strong><button onClick={onClose} aria-label={tx("closeAria")}>✕</button></header>
+      <div className="solar-dust-seg" role="tablist" aria-label={tx("tabsAria")} style={{ gridTemplateColumns: "1fr 1fr" }}>
+        <button role="tab" aria-selected={tab === "window"} className={tab === "window" ? "is-on" : ""} onClick={() => setTab("window")}>{tx("tabWindow")}</button>
+        <button role="tab" aria-selected={tab === "flyby"} className={tab === "flyby" ? "is-on" : ""} onClick={() => { setTab("flyby"); onTransfer(null); }}>{tx("tabFlyby")}</button>
       </div>
 
       {tab === "window" && (
         <div>
           <div className="solar-dyn-row">
-            <select aria-label="出发行星" value={origin} onChange={(e) => swapPlanets(Number(e.target.value), target)}>
-              {PLANET_OPTIONS.map(([id, n]) => <option key={id} value={id} disabled={id === target}>{n}</option>)}
+            <select aria-label={tx("fromPlanet")} value={origin} onChange={(e) => swapPlanets(Number(e.target.value), target)}>
+              {PLANET_OPTIONS.map(([id]) => <option key={id} value={id} disabled={id === target}>{bodyName(id, language, planetName(id))}</option>)}
             </select>
             <span>→</span>
-            <select aria-label="目标行星" value={target} onChange={(e) => swapPlanets(origin, Number(e.target.value))}>
-              {PLANET_OPTIONS.map(([id, n]) => <option key={id} value={id} disabled={id === origin}>{n}</option>)}
+            <select aria-label={tx("toPlanet")} value={target} onChange={(e) => swapPlanets(origin, Number(e.target.value))}>
+              {PLANET_OPTIONS.map(([id]) => <option key={id} value={id} disabled={id === origin}>{bodyName(id, language, planetName(id))}</option>)}
             </select>
-            <button onClick={() => shift(-1)} title="出发范围往前">◀</button>
-            <button onClick={() => setRange(defaultDepartureRange(origin, target, epochMs))} title="以当前模拟时间为中心">当前</button>
-            <button onClick={() => shift(1)} title="出发范围往后">▶</button>
+            <button onClick={() => shift(-1)} title={tx("rangePrev")}>◀</button>
+            <button onClick={() => setRange(defaultDepartureRange(origin, target, epochMs))} title={tx("rangeCenter")}>{tx("btnNow")}</button>
+            <button onClick={() => shift(1)} title={tx("rangeNext")}>▶</button>
           </div>
           <div className="solar-dust-seg" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-            {METRICS.map(([k, label]) => <button key={k} className={metric === k ? "is-on" : ""} aria-pressed={metric === k} onClick={() => setMetric(k)}>{label}</button>)}
+            {METRICS.map(({ id, key }) => <button key={id} className={metric === id ? "is-on" : ""} aria-pressed={metric === id} onClick={() => setMetric(id)}>{tx(key)}</button>)}
           </div>
-          {loading && <p className="solar-dust-hint">正在计算（DE440 + 兰伯特，约 1 秒）…</p>}
+          {loading && <p className="solar-dust-hint">{tx("computing")}</p>}
           {pcErr && <p className="solar-dust-hint is-error" role="alert">{pcErr}</p>}
           {pc && <PorkchopChart data={pc} metric={metric} missions={missions} picked={picked} onPick={pick} />}
           {pc && (
             <dl className="solar-dust-readout">
-              <div><dt>会合周期</dt><dd>{Math.round(pc.synodic_days)} 天<small>窗口约每 {(pc.synodic_days / 365.25).toFixed(1)} 年一次</small></dd></div>
-              {pc.best_c3 && <div><dt>★ C3 最小</dt><dd><button className="solar-dyn-link" onClick={() => pickBest(pc.best_c3)}>{fmtDate(pc.best_c3.dep_ms)}</button><small>C3 {fmtNum(pc.best_c3.c3)} · {pc.best_c3.tof_days} 天</small></dd></div>}
-              {pc.best_dv && <div><dt>总 Δv 最小</dt><dd><button className="solar-dyn-link" onClick={() => pickBest(pc.best_dv)}>{fmtDate(pc.best_dv.dep_ms)}</button><small>{fmtNum(pc.best_dv.dv_total)} km/s · {pc.best_dv.tof_days} 天</small></dd></div>}
+              <div><dt>{tx("synodic")}</dt><dd>{tx("daysValue", { n: Math.round(pc.synodic_days) })}<small>{tx("synodicNote", { n: (pc.synodic_days / 365.25).toFixed(1) })}</small></dd></div>
+              {pc.best_c3 && <div><dt>{tx("bestC3")}</dt><dd><button className="solar-dyn-link" onClick={() => pickBest(pc.best_c3)}>{fmtDate(pc.best_c3.dep_ms)}</button><small>{tx("bestC3Note", { c3: fmtNum(pc.best_c3.c3), tof: pc.best_c3.tof_days })}</small></dd></div>}
+              {pc.best_dv && <div><dt>{tx("bestDv")}</dt><dd><button className="solar-dyn-link" onClick={() => pickBest(pc.best_dv)}>{fmtDate(pc.best_dv.dep_ms)}</button><small>{tx("bestDvNote", { dv: fmtNum(pc.best_dv.dv_total), tof: pc.best_dv.tof_days })}</small></dd></div>}
             </dl>
           )}
           {tr && (
             <div className="solar-dyn-pick">
-              <b>{fmtDate(tr.dep_ms)} → {fmtDate(tr.arr_ms)}</b>（{tr.tof_days} 天）
-              <span>C3 {fmtNum(tr.c3)} km²/s² · 到达 v∞ {fmtNum(tr.vinf_arr)} km/s · 总 Δv {fmtNum(tr.dv_total)} km/s</span>
-              <em>转移轨道已画进场景，时间轴已拨到出发日，播放即可看到飞行过程。</em>
+              <b>{fmtDate(tr.dep_ms)} → {fmtDate(tr.arr_ms)}</b>{tx("daysParen", { n: tr.tof_days })}
+              <span>{tx("transferStats", { c3: fmtNum(tr.c3), v: fmtNum(tr.vinf_arr), dv: fmtNum(tr.dv_total) })}</span>
+              <em>{tx("transferNote")}</em>
             </div>
           )}
           {relMissions.length > 0 && (
             <>
-              <h4 className="solar-dyn-h">真实任务（绿色圆圈）</h4>
+              <h4 className="solar-dyn-h">{tx("realMissions")}</h4>
               {relMissions.map((m) => (
                 <div key={m.name} className="solar-dyn-mission">
                   <button className="solar-dyn-link" onClick={() => setRange(defaultDepartureRange(origin, target, m.launch_ms))}>{m.name}</button>
                   <span>{fmtDate(m.launch_ms)} → {fmtDate(m.arrive_ms)}</span>
-                  <button className="solar-helio-ev-earth" onClick={() => showSite(m)} title={`在地图上查看：${m.site_name}`}>发射场</button>
+                  <button className="solar-helio-ev-earth" onClick={() => showSite(m)} title={tx("launchSiteTitle", { site: m.site_name })}>{tx("launchSite")}</button>
                 </div>
               ))}
             </>
           )}
           <p className="solar-dust-hint">
-            横轴出发、纵轴到达；白线为所选指标等值线，蓝虚线为飞行时间。点格子画出转移轨道。{pc?.note}
-            真实任务点的指标按其发射/到达日期直接计算，实际任务常含深空机动或断面轨道，与官方 C3 相差数 km²/s² 属正常。
+            {tx("chartHint")}{pc?.note}
+            {tx("hintAccuracy")}
           </p>
         </div>
       )}
@@ -325,25 +348,25 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
       {tab === "flyby" && (
         <div>
           <div className="solar-dyn-row">
-            <select aria-label="航天器" value={craft} onChange={(e) => setCraft(Number(e.target.value))} style={{ flex: 1 }}>
-              {FLYBY_CRAFT.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
+            <select aria-label={tx("craftAria")} value={craft} onChange={(e) => setCraft(Number(e.target.value))} style={{ flex: 1 }}>
+              {FLYBY_CRAFT.map(({ id, key }) => <option key={id} value={id}>{tx(key)}</option>)}
             </select>
-            <button aria-pressed={fullSpan} onClick={() => setFullSpan((f) => !f)} title="默认只显示发射到最后一次交会后 3 年；全程含几十年的计划预测"
-              style={fullSpan ? { color: "#5dff9a", borderColor: "#5dff9a" } : undefined}>全程</button>
+            <button aria-pressed={fullSpan} onClick={() => setFullSpan((f) => !f)} title={tx("fullTitle")}
+              style={fullSpan ? { color: "#5dff9a", borderColor: "#5dff9a" } : undefined}>{tx("btnFull")}</button>
           </div>
-          {!fb && !fbErr && <p className="solar-dust-hint">正在读取完整航线并向 JPL Horizons 细查每次飞掠（首次约 10 秒，之后有缓存）…</p>}
+          {!fb && !fbErr && <p className="solar-dust-hint">{tx("flybyLoading")}</p>}
           {fbErr && <p className="solar-dust-hint is-error" role="alert">{fbErr}</p>}
           {fb && (
             <>
               <EnergyChart data={fb} onSeek={seek} full={fullSpan} />
-              <div className="solar-dyn-key"><i style={{ background: "#fbbf24" }} />日心速度 km/s <i style={{ background: "#94a3b8" }} />当地逃逸速度 <i style={{ background: "#c084fc" }} />比能量 km²/s²（右轴）</div>
-              {fb.escape_ms && <p className="solar-dust-hint">{fmtDate(fb.escape_ms)} 起日心能量转正：已获得逃离太阳系的速度。</p>}
+              <div className="solar-dyn-key"><i style={{ background: "#fbbf24" }} />{tx("legendSpeed")} <i style={{ background: "#94a3b8" }} />{tx("legendEscapeSpeed")} <i style={{ background: "#c084fc" }} />{tx("legendEnergy")}</div>
+              {fb.escape_ms && <p className="solar-dust-hint">{tx("escapeNote", { date: fmtDate(fb.escape_ms) })}</p>}
               <table className="solar-helio-table">
-                <thead><tr><th>交会</th><th>日期</th><th>高度 km</th><th>v∞</th><th>偏转</th><th>Δv</th><th>Δε</th></tr></thead>
+                <thead><tr><th>{tx("colEncounter")}</th><th>{tx("colDate")}</th><th>{tx("colAltKm")}</th><th>{tx("colVinf")}</th><th>{tx("colDeflection")}</th><th>{tx("colDv")}</th><th>{tx("colDEnergy")}</th></tr></thead>
                 <tbody>
                   {fb.events.map((e) => (
-                    <tr key={e.t_ms} onClick={() => seek(e.t_ms)} style={{ cursor: "pointer" }} title="点击把时间轴拨到最接近时刻">
-                      <th>{e.planet_name}{e.kind === "orbit" ? <small> 入轨</small> : null}{e.predicted ? <small> 计划</small> : null}</th>
+                    <tr key={e.t_ms} onClick={() => seek(e.t_ms)} style={{ cursor: "pointer" }} title={tx("rowTitle")}>
+                      <th>{e.planet_name}{e.kind === "orbit" ? <small>{tx("inserted")}</small> : null}{e.predicted ? <small>{tx("planned")}</small> : null}</th>
                       <td>{fmtDate(e.t_ms).slice(2)}</td>
                       <td>{e.geometry ? Math.round(e.geometry.alt_km).toLocaleString() : "—"}</td>
                       <td>{fmtNum(e.geometry?.vinf ?? null, 1)}</td>
@@ -355,8 +378,8 @@ export default function DynamicsPanel({ epochMs, seek, onTransfer, onClose, init
                 </tbody>
               </table>
               <p className="solar-dust-hint">
-                v∞ 为相对行星的双曲线剩余速度（km/s），Δv = 2·v∞·sin(偏转/2) 是飞掠给出的日心速度改变量；Δε 为飞掠前后日心比轨道能量差（km²/s²）。
-                高度相对行星平均半径。{fb.note} 航线采样约每 {fb.step_days} 天一点。
+                {tx("flybyNote")}
+                {fb.note} {tx("sampleNote", { n: fb.step_days })}
               </p>
             </>
           )}

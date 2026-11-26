@@ -138,7 +138,7 @@ export default function SolarCatalog(props: SolarCatalogProps) {
       </div>
       <div className="solar-catalog-grid">
         <Column title={t("colStories")} count={t("countStories")}>
-          {SOLAR_STORIES.filter(s=>match(s.title)||match(s.note)).map(s => (
+          {SOLAR_STORIES.filter(s=>match(storyTitle(s, language))||match(storyNote(s, language))).map(s => (
             <button key={s.title} onClick={() => { props.onStory(s); props.onClose(); }}>
               <span>{storyTitle(s, language)}</span><small>{storyNote(s, language)}</small>
             </button>

@@ -8,6 +8,10 @@ const MARS_YEAR_DAYS = 686.9726;
 const MY1_START = Date.UTC(1955, 3, 11, 22, 0, 0);
 const rad = (d: number) => (d * Math.PI) / 180;
 
+import { fill, textOf } from "../../i18n/catalog";
+import type { Language } from "../../i18n/types";
+import { SOLAR_MARS_TIME_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+
 const PBS_A = [0.0071, 0.0057, 0.0039, 0.0037, 0.0021, 0.0020, 0.0018];
 const PBS_TAU = [2.2353, 2.7543, 1.1177, 15.7866, 2.1354, 2.4694, 32.8493];
 const PBS_PHI = [49.409, 168.173, 191.837, 21.736, 15.704, 95.528, 49.095];
@@ -47,18 +51,24 @@ export function soyFromLs(ls: number, table: ArrayLike<number>): number {
   return ls - table[lo] <= table[hi] - ls ? lo + 1 : hi + 1;
 }
 
-export const SEASONS: Array<{ ls: number; name: string }> = [
-  { ls: 0, name: "北半球春分" }, { ls: 90, name: "北半球夏至" }, { ls: 180, name: "北半球秋分" }, { ls: 270, name: "北半球冬至" },
+export const SEASONS: Array<{ ls: number; key: string; axisKey: string }> = [
+  { ls: 0, key: "seasonSpringEquinox", axisKey: "seasonAxisSpringEquinox" },
+  { ls: 90, key: "seasonSummerSolstice", axisKey: "seasonAxisSummerSolstice" },
+  { ls: 180, key: "seasonAutumnEquinox", axisKey: "seasonAxisAutumnEquinox" },
+  { ls: 270, key: "seasonWinterSolstice", axisKey: "seasonAxisWinterSolstice" },
 ];
 
-/** 北半球季节名（0–90 春、90–180 夏、180–270 秋、270–360 冬）。 */
-export function marsSeason(ls: number): string {
-  return ["北半球春", "北半球夏", "北半球秋", "北半球冬"][Math.min(3, Math.floor((((ls % 360) + 360) % 360) / 90))];
+/** 北半球季节名（0–90 春、90–180 夏、180–270 秋、270–360 冬）；单位与用词随语言（默认中文，测试按中文断言）。 */
+export function marsSeason(ls: number, language: Language = "zh-CN"): string {
+  const keys = ["seasonSpring", "seasonSummer", "seasonAutumn", "seasonWinter"];
+  const key = keys[Math.min(3, Math.floor((((ls % 360) + 360) % 360) / 90))];
+  return textOf(language, SOLAR_MARS_TIME_TEXT[key], "solarSystemWorkspace", key);
 }
 
 /** 沙尘季：Ls 180°–360°（近日点前后，全球性沙尘暴多发于此）。 */
 export const isDustSeason = (ls: number) => ls >= 180 && ls < 360;
 
-export function marsDateLabel(d: MarsDate, soy?: number): string {
-  return `MY${d.my} · Ls ${d.ls.toFixed(1)}°${soy ? ` · 第 ${soy} 火星日` : ""}`;
+export function marsDateLabel(d: MarsDate, soy?: number, language: Language = "zh-CN"): string {
+  const suffix = soy ? fill(textOf(language, SOLAR_MARS_TIME_TEXT.solSuffix, "solarSystemWorkspace", "solSuffix"), { n: soy }) : "";
+  return `MY${d.my} · Ls ${d.ls.toFixed(1)}°${suffix}`;
 }

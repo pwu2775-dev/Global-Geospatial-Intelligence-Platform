@@ -11,10 +11,20 @@ import type { BeltsVisibility } from "./solarBeltsLayer";
 import { APPARITIONS, HALLEY_EVENTS, meteorDates } from "./halleyMath";
 import { elementPositionAu, jdFromMs, type OrbitElements } from "./solarKepler";
 import { ui, useFontsVersion } from "../../utils/fonts";
+import { useI18n } from "../../i18n";
+import type { Language } from "../../i18n/types";
+import { localeTag } from "../../i18n/format";
+import { useCatalog } from "../../i18n/catalog";
+import { SOLAR_BELTS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 type Tab = "asteroids" | "kuiper" | "oort" | "halley";
 const W = 268, H = 170;
-const nf = (v: number) => v.toLocaleString("zh-CN");
+const TABS: { id: Tab; key: string }[] = [
+  { id: "asteroids", key: "tabAsteroids" },
+  { id: "kuiper", key: "tabKuiper" },
+  { id: "oort", key: "tabOort" },
+  { id: "halley", key: "tabHalley" },
+];
 
 function useCanvas(draw: (ctx: CanvasRenderingContext2D) => void, deps: unknown[], h = H) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -81,8 +91,8 @@ function KuiperScatter({ d }: { d: BeltsDecoded }) {
   }, [d]);
 }
 
-function OortRuler({ voyager }: { voyager: number | null }) {
-  const marks = scaleMarks(voyager);
+function OortRuler({ voyager, language }: { voyager: number | null; language: Language }) {
+  const marks = scaleMarks(voyager, language);
   const lo = 0, hi = Math.log10(400_000), h = 250;
   const colors = { planet: "#58a6ff", belt: "#38bdf8", craft: "#facc15", oort: "#c4b5fd", star: "#fca5a5" };
   return useCanvas((ctx) => {
@@ -101,12 +111,13 @@ function OortRuler({ voyager }: { voyager: number | null }) {
       ctx.fillStyle = colors[m.kind];
       ctx.beginPath(); ctx.arc(X, yy, 2.5, 0, 7); ctx.fill();
       if (ty !== yy) { ctx.strokeStyle = colors[m.kind]; ctx.beginPath(); ctx.moveTo(X + 3, yy); ctx.lineTo(X + 7, ty); ctx.stroke(); }
-      ctx.fillText(`${m.label} · ${lightTime(m.au)}`, X + 9, ty + 3);
+      ctx.fillText(`${m.label} · ${lightTime(m.au, language)}`, X + 9, ty + 3);
     });
-  }, [voyager], h);
+  }, [voyager, language], h);
 }
 
 function CometInvA({ d }: { d: BeltsDecoded }) {
+  const tx = useCatalog(SOLAR_BELTS_TEXT, "solarSystemWorkspace");
   const lo = -200, hi = 1000, bins = 60;
   const vals = useMemo(() => d.raw.comets.inv_a.map((v) => v * 1e6), [d]);
   const hist = useMemo(() => histogram(vals, lo, hi, bins), [vals]);
@@ -123,54 +134,57 @@ function CometInvA({ d }: { d: BeltsDecoded }) {
     ctx.strokeStyle = "#475569"; ctx.beginPath(); ctx.moveTo(L, H - B); ctx.lineTo(W - 4, H - B); ctx.stroke();
     ctx.fillStyle = "#94a3b8";
     for (const v of [-200, 0, 200, 400, 600, 800, 1000]) ctx.fillText(String(v), x(v) - 8, H - 5);
-    ctx.fillStyle = "#c4b5fd"; ctx.fillText("奥尔特尖峰 1/a < 10⁻⁴", x(0) + 2, T + 8);
+    ctx.fillStyle = "#c4b5fd"; ctx.fillText(tx("cometSpikeLabel"), x(0) + 2, T + 8);
     ctx.fillStyle = "#94a3b8"; ctx.fillText(String(max), 2, T + 6);
-  }, [hist]);
+  }, [hist, tx]);
 }
 
 function HalleyTab({ el, epochMs, earthAu, onJump, onFocus }: {
   el: OrbitElements | null; epochMs: number; earthAu: [number, number, number] | null; onJump: (ms: number) => void; onFocus: () => void;
 }) {
+  const tx = useCatalog(SOLAR_BELTS_TEXT, "solarSystemWorkspace");
+  const { language } = useI18n();
+  const nf = (v: number) => v.toLocaleString(localeTag(language));
   const year = new Date(epochMs).getUTCFullYear();
   const showers = useMemo(() => (el ? meteorDates(el, year) : []), [el, year]);
-  if (!el) return <p className="solar-dust-hint">正在载入哈雷彗星轨道根数（目录接口）…</p>;
+  if (!el) return <p className="solar-dust-hint">{tx("halleyLoading")}</p>;
   const p = elementPositionAu(el, jdFromMs(epochMs));
   const r = p ? Math.hypot(...p) : null;
   const dE = p && earthAu ? Math.hypot(p[0] - earthAu[0], p[1] - earthAu[1], p[2] - earthAu[2]) : null;
   const a = el.q_au! / (1 - el.e), Q = a * (1 + el.e);
   const toNext = (HALLEY_EVENTS.nextPerihelion - epochMs) / 86_400_000;
-  const md = (ms: number) => { const d = new Date(ms); return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`; };
+  const md = (ms: number) => { const d = new Date(ms); return tx("showerDate", { m: d.getUTCMonth() + 1, d: d.getUTCDate() }); };
   return (
     <>
       <dl className="solar-dust-readout">
-        <div><dt>日心距</dt><dd>{r ? `${r.toFixed(2)} AU` : "—"}<small>{r ? lightTime(r) : ""}</small></dd></div>
-        <div><dt>距地球</dt><dd>{dE ? `${dE.toFixed(2)} AU` : "—"}</dd></div>
-        <div><dt>{toNext > 0 ? "距下次近日点" : "已过近日点"}</dt><dd>{toNext > 0 ? `${Math.round(toNext).toLocaleString("zh-CN")} 天` : "—"}<small>2061-07-28（JPL）</small></dd></div>
-        <div><dt>近 / 远日点</dt><dd>{el.q_au!.toFixed(3)} / {Q.toFixed(1)} AU<small>近日点在金星轨道内，远日点越过海王星</small></dd></div>
-        <div><dt>倾角</dt><dd>{el.i.toFixed(1)}°<small>逆行：绕太阳方向与行星相反</small></dd></div>
-        <div><dt>周期</dt><dd>{(el.period_days! / 365.25).toFixed(1)} 年<small>受木星、土星摄动在 74–79 年间变化</small></dd></div>
+        <div><dt>{tx("halleyDistSun")}</dt><dd>{r ? `${r.toFixed(2)} AU` : "—"}<small>{r ? lightTime(r, language) : ""}</small></dd></div>
+        <div><dt>{tx("halleyDistEarth")}</dt><dd>{dE ? `${dE.toFixed(2)} AU` : "—"}</dd></div>
+        <div><dt>{toNext > 0 ? tx("halleyToPerihelion") : tx("halleyPastPerihelion")}</dt><dd>{toNext > 0 ? tx("halleyDays", { n: nf(Math.round(toNext)) }) : "—"}<small>{tx("halleyNextNote")}</small></dd></div>
+        <div><dt>{tx("halleyApsides")}</dt><dd>{el.q_au!.toFixed(3)} / {Q.toFixed(1)} AU<small>{tx("halleyApsidesNote")}</small></dd></div>
+        <div><dt>{tx("halleyInclination")}</dt><dd>{el.i.toFixed(1)}°<small>{tx("halleyRetrogradeNote")}</small></dd></div>
+        <div><dt>{tx("halleyPeriod")}</dt><dd>{tx("halleyYears", { n: (el.period_days! / 365.25).toFixed(1) })}<small>{tx("halleyPeriodNote")}</small></dd></div>
       </dl>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button className="solar-dyn-link" onClick={onFocus}>在场景中选中</button>
-        <button className="solar-dyn-link" onClick={() => onJump(Date.UTC(1986, 2, 14))}>跳到 1986 年乔托号飞掠</button>
-        <button className="solar-dyn-link" onClick={() => onJump(HALLEY_EVENTS.aphelion)}>跳到 2023 年远日点</button>
+        <button className="solar-dyn-link" onClick={onFocus}>{tx("halleyFocus")}</button>
+        <button className="solar-dyn-link" onClick={() => onJump(Date.UTC(1986, 2, 14))}>{tx("halleyJumpGiotto")}</button>
+        <button className="solar-dyn-link" onClick={() => onJump(HALLEY_EVENTS.aphelion)}>{tx("halleyJumpAphelion")}</button>
       </div>
-      <h4 className="solar-dyn-h">它留下的流星雨（{year} 年，地球离哈雷轨道最近的日子）</h4>
+      <h4 className="solar-dyn-h">{tx("showerHeading", { year })}</h4>
       {showers.map((m) => (
         <div key={m.ms} className="solar-dyn-mission">
-          <b style={{ fontWeight: 500 }}>{new Date(m.ms).getUTCMonth() < 6 ? "宝瓶座 η 流星雨" : "猎户座流星雨"}</b>
-          <span>{md(m.ms)}</span><span>离轨道 {(m.au * AU_KM / 1e6).toFixed(1)} 百万 km</span>
+          <b style={{ fontWeight: 500 }}>{new Date(m.ms).getUTCMonth() < 6 ? tx("showerEtaAquariids") : tx("showerOrionids")}</b>
+          <span>{md(m.ms)}</span><span>{tx("showerDistance", { d: (m.au * AU_KM / 1e6).toFixed(1) })}</span>
         </div>
       ))}
-      <p className="solar-dust-hint">日期由本页算出：逐日求地球到哈雷轨道的最近距离，取两个极小值。实际极大约在 5 月 6 日、10 月 21 日前后；尘埃流历经多次回归已经散开，所以离轨道几百万公里仍能看到。</p>
-      <h4 className="solar-dyn-h">回归年表</h4>
+      <p className="solar-dust-hint">{tx("showerHint")}</p>
+      <h4 className="solar-dyn-h">{tx("apparitionsHeading")}</h4>
       {APPARITIONS.map((x) => (
-        <div key={x.year} className="solar-dyn-mission">
-          {x.ms ? <button className="solar-dyn-link" onClick={() => onJump(x.ms!)}>{x.year}</button> : <b style={{ fontWeight: 500 }}>{x.year}</b>}
-          <span style={{ whiteSpace: "normal" }}>{x.note}</span><span />
+        <div key={x.yearKey} className="solar-dyn-mission">
+          {x.ms ? <button className="solar-dyn-link" onClick={() => onJump(x.ms!)}>{tx(x.yearKey)}</button> : <b style={{ fontWeight: 500 }}>{tx(x.yearKey)}</b>}
+          <span style={{ whiteSpace: "normal" }}>{tx(x.noteKey)}</span><span />
         </div>
       ))}
-      <p className="solar-dust-hint">轨道根数：JPL SBDB（1986 年回归拟合），场景里按二体传播；离 1986 年越远，位置与实际（含行星摄动与彗星喷流的非引力力）偏差越大，2061 年的近日点时刻以 JPL 公布值为准。哈雷彗星属「哈雷型」彗星，一般认为最初来自奥尔特云。</p>
+      <p className="solar-dust-hint">{tx("halleyNote")}</p>
     </>
   );
 }
@@ -183,6 +197,9 @@ export function BeltsPanel({ belts, status, error, voyagerAu, onZoom, onClose, l
   vis: BeltsVisibility; halley: OrbitElements | null; epochMs: number; earthAu: [number, number, number] | null;
   onJump: (ms: number) => void; onFocusHalley: () => void;
 }) {
+  const tx = useCatalog(SOLAR_BELTS_TEXT, "solarSystemWorkspace");
+  const { language } = useI18n();
+  const nf = (v: number) => v.toLocaleString(localeTag(language));
   const [tab, setTab] = useState<Tab>(vis.asteroids ? "asteroids" : vis.kuiper ? "kuiper" : vis.oort ? "oort" : "halley");
   // 新打开的图层自动切到对应子页
   const prev = useRef(vis);
@@ -195,72 +212,80 @@ export function BeltsPanel({ belts, status, error, voyagerAu, onZoom, onClose, l
   const spike = useMemo(() => (r ? r.comets.inv_a.filter((v) => v > 0 && v < 1e-4).length : 0), [r]);
   const hyper = useMemo(() => (r ? r.comets.inv_a.filter((v) => v < 0).length : 0), [r]);
   return (
-    <aside className="solar-popover solar-dust-panel solar-belts-panel" aria-label="小天体带" style={left ? { left: 16, right: "auto" } : undefined}>
-      <header><strong>小天体带</strong><button onClick={onClose} aria-label="关闭小天体带">✕</button></header>
-      <div className="solar-dust-seg" role="tablist" aria-label="小天体带子页" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr" }}>
-        {([["asteroids", "小行星带"], ["kuiper", "柯伊伯带"], ["oort", "奥尔特云"], ["halley", "哈雷彗星"]] as const).map(([k, t]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{t}</button>
+    <aside className="solar-popover solar-dust-panel solar-belts-panel" aria-label={tx("panelAria")} style={left ? { left: 16, right: "auto" } : undefined}>
+      <header><strong>{tx("panelTitle")}</strong><button onClick={onClose} aria-label={tx("closeAria")}>✕</button></header>
+      <div className="solar-dust-seg" role="tablist" aria-label={tx("tabsAria")} style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr" }}>
+        {TABS.map(({ id, key }) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}>{tx(key)}</button>
         ))}
       </div>
       {tab === "halley" && <HalleyTab el={halley} epochMs={epochMs} earthAu={earthAu} onJump={onJump} onFocus={onFocusHalley} />}
-      {tab !== "halley" && status === "idle" && <p className="solar-dust-hint">在「图层 → 小天体带」打开小行星带、柯伊伯带或奥尔特云后载入统计数据。</p>}
-      {status === "loading" && <p className="solar-dust-hint">正在从 JPL 小天体数据库取数（首次约十几秒）…</p>}
-      {status === "error" && <p className="solar-dust-hint is-error" role="alert">{error}（30 秒后重试）</p>}
+      {tab !== "halley" && status === "idle" && <p className="solar-dust-hint">{tx("idleHint")}</p>}
+      {status === "loading" && <p className="solar-dust-hint">{tx("loadingHint")}</p>}
+      {status === "error" && <p className="solar-dust-hint is-error" role="alert">{error}{tx("retrySuffix")}</p>}
       {tab === "asteroids" && r && belts && (
         <>
-          <h4 className="solar-dyn-h">已编号小行星的半长轴分布（{nf(r.asteroids.count_numbered)} 颗，对数纵轴）</h4>
+          <h4 className="solar-dyn-h">{tx("asteroidHeading", { n: nf(r.asteroids.count_numbered) })}</h4>
           <AsteroidHistogram d={belts} />
-          <p className="solar-dust-hint">红线为与木星的平运动共振：4:1、3:1、5:2、7:3、2:1 处轨道被反复拉扯而变空（柯克伍德空隙）；绿线 3:2（希尔达群）和 1:1（特洛伊）反而是稳定的聚集。共振位置由开普勒第三定律从木星半长轴算出。</p>
+          <p className="solar-dust-hint">{tx("asteroidResonanceHint")}</p>
           <dl className="solar-dust-readout">
             {Object.entries(r.asteroids.zones).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{nf(v)}</dd></div>)}
           </dl>
-          <div className="solar-dust-hint">{ASTEROID_CLASSES.map((c) => <span key={c.label} style={{ color: c.color, marginRight: 8 }}>■ {c.label}</span>)}</div>
-          <p className="solar-dust-hint">场景里画的是 {r.asteroids.sample_rule}（直径大致 5 km 以上）的 {nf(r.asteroids.sample_count)} 颗，真实根数按时间轴二体传播（不含摄动）。主带总质量只有月球的约 3%，其中谷神星占约四成；平均间距在百万公里量级，远不是电影里那样拥挤。编号小行星偏向亮、近的天体，暗小天体被低估。</p>
+          <div className="solar-dust-hint">{ASTEROID_CLASSES.map((c) => <span key={c.key} style={{ color: c.color, marginRight: 8 }}>■ {tx(c.key)}</span>)}</div>
+          <p className="solar-dust-hint">{tx("asteroidSampleNote", { rule: r.asteroids.sample_rule, n: nf(r.asteroids.sample_count) })}</p>
         </>
       )}
       {tab === "kuiper" && r && belts && (
         <>
-          <h4 className="solar-dyn-h">海王星外天体 a–e 图（{nf(r.tnos.count)} 颗）</h4>
+          <h4 className="solar-dyn-h">{tx("kuiperHeading", { n: nf(r.tnos.count) })}</h4>
           <KuiperScatter d={belts} />
           <div className="solar-dust-hint">{r.tnos.classes.map((c, k) => <span key={c} style={{ color: TNO_COLORS[k], marginRight: 8 }}>■ {c} {nf(r.tnos.class_counts[k])}</span>)}</div>
-          <p className="solar-dust-hint">竖虚线为与海王星的共振；冥王星在 3:2 共振里，所以虽然近日点在海王星轨道内却永远撞不上。红线 q = 30 AU（近日点到海王星轨道）以上的天体被海王星散射；绿线 q = 40 AU 以上的「独立天体」（赛德娜等）海王星已管不着，它们的成因是外太阳系研究热点。分类为按 a、q 的简化分法。场景里的蓝色光晕由这些天体当前位置撒点而成，呈团块状一半来自观测偏差：巡天只覆盖了部分天区，已知天体集中在被搜索过的方向。</p>
-          <h4 className="solar-dyn-h">著名天体</h4>
+          <p className="solar-dust-hint">{tx("kuiperHint")}</p>
+          <h4 className="solar-dyn-h">{tx("notableHeading")}</h4>
           {r.tnos.notable.map((n) => (
             <div key={n.name} className="solar-dyn-mission"><b style={{ fontWeight: 500 }}>{n.name}</b><span>a {n.a} AU · e {n.e} · i {n.i}°</span><span>{n.cls}</span></div>
           ))}
-          <button className="solar-dyn-link" style={{ marginTop: 6 }} onClick={() => onZoom(130)}>拉远看柯伊伯带（约 130 AU）</button>
+          <button className="solar-dyn-link" style={{ marginTop: 6 }} onClick={() => onZoom(130)}>{tx("zoomKuiper")}</button>
         </>
       )}
       {tab === "oort" && (
         <>
-          <p className="solar-dust-hint">奥尔特云从未被直接观测到：它的存在和范围是从长周期彗星轨道反推的（Oort 1950）。场景里的点是按推断范围生成的示意，不是真实天体；相机拉远到 150 AU 以外才显示。</p>
-          <button className="solar-dyn-link" onClick={() => onZoom(250_000)}>拉远到奥尔特云尺度（25 万 AU）</button>
-          <h4 className="solar-dyn-h">对数尺度标尺（每格 10 倍）</h4>
-          <OortRuler voyager={voyagerAu} />
+          <p className="solar-dust-hint">{tx("oortHint")}</p>
+          <button className="solar-dyn-link" onClick={() => onZoom(250_000)}>{tx("zoomOort")}</button>
+          <h4 className="solar-dyn-h">{tx("rulerHeading")}</h4>
+          <OortRuler voyager={voyagerAu} language={language} />
           {voyagerAu && (
             <p className="solar-dust-hint">
-              旅行者 1 号（{voyagerAu.toFixed(1)} AU，每年约 {VOYAGER1_AU_PER_YEAR} AU）飞到内奥尔特云还要约 {nf(Math.round(voyagerYears(voyagerAu, OORT.innerMin)))} 年，
-              穿出外缘约 {nf(Math.round(voyagerYears(voyagerAu, OORT.outerMax)))} 年。整个奥尔特云的总质量估计只有几个地球质量，彗核间距可达上亿公里。
+              {tx("oortVoyagerNote", {
+                au: voyagerAu.toFixed(1),
+                rate: VOYAGER1_AU_PER_YEAR,
+                inner: nf(Math.round(voyagerYears(voyagerAu, OORT.innerMin))),
+                outer: nf(Math.round(voyagerYears(voyagerAu, OORT.outerMax))),
+              })}
             </p>
           )}
           {r && belts && (
             <>
-              <h4 className="solar-dyn-h">长周期彗星 1/a 分布（×10⁻⁶ AU⁻¹，{nf(r.comets.count)} 颗 e &gt; 0.98）</h4>
+              <h4 className="solar-dyn-h">{tx("cometHeading", { n: nf(r.comets.count) })}</h4>
               <CometInvA d={belts} />
               <p className="solar-dust-hint">
-                1/a 越接近 0，轨道越大。0–100（a &gt; 1 万 AU）的尖峰共 {nf(spike)} 颗，就是来自奥尔特云的「新」彗星；红色为双曲（1/a &lt; 0）{nf(hyper)} 颗，
-                多数是进入行星区后被木星等扰动所致，并非星际来客。口径：SBDB 给的是当前密切根数，不是进入行星区之前的「原始」1/a，尖峰因而被展宽。
+                {tx("cometNote", { spike: nf(spike), hyper: nf(hyper) })}
               </p>
-              <h4 className="solar-dyn-h">远日距最大的彗星（密切根数）</h4>
+              <h4 className="solar-dyn-h">{tx("farthestHeading")}</h4>
               {r.comets.farthest.slice(0, 5).map((c) => (
                 <div key={c.name} className="solar-dyn-mission"><b style={{ fontWeight: 500 }}>{c.name}</b><span>q {c.q} AU</span><span>Q ≈ {nf(c.aphelion_au)} AU</span></div>
               ))}
-              <p className="solar-dust-hint">远日距超过约 20 万 AU 的值是密切根数外推的结果，实际轨道会被银河潮汐和过路恒星改变。</p>
+              <p className="solar-dust-hint">{tx("farthestHint")}</p>
             </>
           )}
         </>
       )}
-      <p className="solar-dust-hint">数据：{r?.source ?? "NASA/JPL SBDB"}{r ? `，取于 ${new Date(r.fetched).toLocaleDateString("zh-CN")}` : ""}。奥尔特云范围：内云约 2,000–20,000 AU、外云至约 100,000 AU（文献估计差异较大）。</p>
+      <p className="solar-dust-hint">
+        {tx("dataNote", {
+          source: r?.source ?? "NASA/JPL SBDB",
+          fetched: r ? tx("fetchedAt", { date: new Date(r.fetched).toLocaleDateString(localeTag(language)) }) : "",
+        })}
+      </p>
     </aside>
   );
 }
