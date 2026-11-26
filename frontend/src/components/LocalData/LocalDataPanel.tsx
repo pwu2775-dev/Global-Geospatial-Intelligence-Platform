@@ -8,7 +8,7 @@
  *  - "online" 需密钥的在线底图资源，瓦片按需取用、不落地，故只展示来源/许可/
  *             密钥配置状态与"去密钥面板"入口，不提供任何下载按钮。
  */
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocalDataStore } from "../../store/localDataStore";
 import { safeUrl } from "../../utils/html";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
@@ -16,19 +16,22 @@ import RegionDownloadSection from "./RegionDownloadSection";
 import type { DatasetGroup, DatasetProgress, DatasetState, LocalDataset } from "../../utils/globalClimate/types";
 import { fill, textOf, useCatalog } from "../../i18n/catalog";
 import { useI18n } from "../../i18n";
-import { localeTag } from "../../i18n/format";
+import { formatNumber, localeTag } from "../../i18n/format";
 import type { Language } from "../../i18n";
 import { LOCAL_DATA } from "../../i18n/catalogs/localData";
+import { DATASET_TEXT } from "../../i18n/catalogs/localDatasetText";
 
 type Catalog = (id: string, values?: Record<string, string | number>) => string;
 
-export function formatBytes(n: number | null | undefined): string {
+export function formatBytes(n: number | null | undefined, language: Language = "zh-CN"): string {
   if (n == null) return "—";
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${formatNumber(n, language)} B`;
   const u = ["KB", "MB", "GB"];
   let v = n / 1024, i = 0;
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${v.toFixed(v >= 100 ? 0 : 1)} ${u[i]}`;
+  const digits = v >= 100 ? 0 : 1;
+  const value = new Intl.NumberFormat(language, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+  return `${value} ${u[i]}`;
 }
 
 export function relativeTime(iso: string, now = Date.now(), lang: Language = "zh-CN"): string {
@@ -83,6 +86,7 @@ function UpdateStatus({ d }: { d: LocalDataset }) {
 }
 
 function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: DatasetState }) {
+  const { language } = useI18n();
   const t = useCatalog(LOCAL_DATA, "localData");
   const building = state === "building" || p?.phase === "build";
   const frac = p?.fraction;
@@ -106,8 +110,8 @@ function ProgressBar({ p, state }: { p: DatasetProgress | undefined; state: Data
           </div>
           <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2, overflowWrap: "anywhere" }}>
             {frac != null
-              ? t("percentLine", { pct: (frac * 100).toFixed(0), done: formatBytes(p?.bytes_done), total: formatBytes(p?.bytes_total) })
-              : t("downloadedUnknown", { size: formatBytes(p?.bytes_done ?? 0) })}
+              ? t("percentLine", { pct: formatNumber(Math.round(frac * 100), language), done: formatBytes(p?.bytes_done, language), total: formatBytes(p?.bytes_total, language) })
+              : t("downloadedUnknown", { size: formatBytes(p?.bytes_done ?? 0, language) })}
           </div>
         </>
       )}
@@ -162,7 +166,7 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       {d.description && <div style={{ fontSize: 10, color: "var(--text-3)", margin: "3px 0 5px", overflowWrap: "anywhere" }}>{d.description}</div>}
       {big && !d.exists && (
         <div style={{ fontSize: 10, color: "var(--amber)", marginBottom: 5, overflowWrap: "anywhere", lineHeight: 1.5 }}>
-          {t("bigWarn", { mb: d.approx_download_mb })}
+          {t("bigWarn", { mb: formatNumber(d.approx_download_mb, language) })}
         </div>
       )}
       <Row k={t("kSource")}>
@@ -172,7 +176,7 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       {isRegion && d.bbox && (
         <Row k={t("kBbox")}>{d.bbox.map((v) => Number(v).toFixed(3)).join(", ")}</Row>
       )}
-      <Row k={t("kSize")}>{d.exists ? formatBytes(d.size_bytes) : "—"}</Row>
+      <Row k={t("kSize")}>{d.exists ? formatBytes(d.size_bytes, language) : "—"}</Row>
       <Row k={d.id === "ibtracs" ? t("kStorms") : isRegion && d.data_type === "elevation" ? t("kGrid") : t("kRecords")}>
         {d.exists && d.records != null ? d.records.toLocaleString(localeTag(language)) : "—"}
       </Row>
@@ -197,7 +201,7 @@ function DatasetCard({ d }: { d: LocalDataset }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
         {!d.exists && (
           <button aria-label={t("ariaDownload", { name: d.name })} disabled={busy} style={btn(true)} onClick={() => download(d.id)}>
-            {busy ? t("downloadBusy") : isRegion ? t("generateLocal") : t("downloadAbout", { mb: d.approx_download_mb })}
+            {busy ? t("downloadBusy") : isRegion ? t("generateLocal") : t("downloadAbout", { mb: formatNumber(d.approx_download_mb, language) })}
           </button>
         )}
         {d.exists && (
@@ -298,8 +302,15 @@ function OnlineCard({ d, onGoKeys }: { d: LocalDataset; onGoKeys?: () => void })
 
 const ALL_GROUPS: DatasetGroup[] = ["typhoon", "climate", "biology", "space", "base", "region", "online"];
 
+function localizeDataset(dataset: LocalDataset, language: Language): LocalDataset {
+  if (language === "zh-CN" || dataset.derived || dataset.group === "region") return dataset;
+  const row = DATASET_TEXT[dataset.id];
+  const field = (key: keyof typeof row) => textOf(language, row?.[key], "localDataset", `${dataset.id}.${key}`, dataset[key]);
+  return { ...dataset, name: field("name"), description: field("description"), source_name: field("source_name"), license_note: field("license_note") };
+}
+
 export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } = {}) {
-  const { t: tr } = useI18n();
+  const { t: tr, language } = useI18n();
   const t = useCatalog(LOCAL_DATA, "localData");
   const datasets = useLocalDataStore((s) => s.datasets);
   const loading = useLocalDataStore((s) => s.loading);
@@ -313,14 +324,13 @@ export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } =
     return () => stopPolling(); // 卸载时清理轮询，避免泄漏
   }, [load, stopPolling]);
 
-  const filteredDatasets = datasets.filter((d) => {
-    const lower = searchQuery.toLowerCase();
-    return (
-      d.name.toLowerCase().includes(lower) ||
-      (d.description && d.description.toLowerCase().includes(lower)) ||
-      (d.source_name && d.source_name.toLowerCase().includes(lower)) ||
-      (d.id.toLowerCase().includes(lower))
-    );
+  const localized = useMemo(() => datasets.map((dataset) => localizeDataset(dataset, language)), [datasets, language]);
+  const needle = searchQuery.trim().toLocaleLowerCase(language);
+  const filteredDatasets = localized.filter((dataset, index) => {
+    const original = datasets[index];
+    return [dataset.id, dataset.name, dataset.description, dataset.source_name,
+      original.name, original.description, original.source_name]
+      .some((value) => value?.toLocaleLowerCase(language).includes(needle));
   });
 
   // 「已就绪 / 总占用」只统计可下载条目：在线底图不落地，把它的 exists=false 算进去
@@ -338,10 +348,11 @@ export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } =
       <div style={{ border: "1px solid var(--border-2)", padding: 8, marginBottom: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
           <input
-            type="text"
+            type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t("searchPlaceholder")}
+            aria-label={t("searchPlaceholder")}
             style={{
               flex: 1, padding: "6px 10px", fontSize: 10.5,
               border: "1px solid var(--border-2)", borderRadius: 4, background: "var(--bg-3)",
@@ -353,7 +364,7 @@ export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } =
           </button>
         </div>
         <div style={{ fontSize: 11, color: "var(--text-2)", overflowWrap: "anywhere", lineHeight: 1.5 }} data-testid="summary">
-          {t("readyWord")} <strong>{ready}/{downloadable.length}</strong> · {t("totalWord")} <strong>{formatBytes(total)}</strong>
+          {t("readyWord")} <strong>{formatNumber(ready, language)}/{formatNumber(downloadable.length, language)}</strong> · {t("totalWord")} <strong>{formatBytes(total, language)}</strong>
           {onlineCount > 0 && <> · {t("onlineWord")} <strong>{onlineCount}</strong>{t("noLocalParen")}</>}
         </div>
         <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>

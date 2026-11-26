@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 
 vi.mock("../../api/client", () => ({
   default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
@@ -14,6 +14,9 @@ import { useLocalDataStore } from "../../store/localDataStore";
 import { useRegionExportStore } from "../../store/regionExportStore";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import type { LocalDataset } from "../../utils/globalClimate/types";
+import { useLanguageStore } from "../../i18n";
+import { incompleteIds } from "../../i18n/catalog";
+import { DATASET_TEXT } from "../../i18n/catalogs/localDatasetText";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = apiClient as unknown as { get: any; post: any; delete: any };
@@ -42,6 +45,27 @@ const mount = async (list: LocalDataset[]) => {
 };
 
 describe("LocalDataPanel", () => {
+  it("localizes dataset metadata and search after a language change", async () => {
+    for (const [id, fields] of Object.entries(DATASET_TEXT)) {
+      expect(incompleteIds(fields), id).toEqual([]);
+      expect(Object.values(fields).map((row) => row.en).join(" "), id).not.toMatch(/\p{Script=Han}/u);
+    }
+    try {
+      useLanguageStore.getState().setLanguage("zh-CN");
+      await mount([ds()]);
+      expect(screen.getByText("CO2 月均")).toBeTruthy();
+      act(() => useLanguageStore.getState().setLanguage("en"));
+      expect(screen.getByText("Monthly global atmospheric CO₂")).toBeTruthy();
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "atmospheric" } });
+      expect(screen.getByTestId("ds-co2")).toBeTruthy();
+      act(() => useLanguageStore.getState().setLanguage("ja"));
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "大気中" } });
+      expect(screen.getByText("世界の月平均大気中 CO₂")).toBeTruthy();
+    } finally {
+      act(() => useLanguageStore.setState({ language: "zh-CN", manual: false }));
+    }
+  });
+
   it("update_available 三态渲染各不相同，null 不显示为最新", async () => {
     await mount([
       ds({ id: "a", update_available: true }),
