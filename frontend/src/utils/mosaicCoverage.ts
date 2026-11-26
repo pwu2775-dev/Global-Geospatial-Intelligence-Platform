@@ -1,7 +1,10 @@
 import { computeMosaicPlan, type MosaicBBox, type MosaicSource } from './tileMosaic';
-/** Probe the center and four corners; missing coverage can lower zoom, access/network errors cannot. */
+/**
+ * Probe the center and four corners; missing coverage can lower zoom, access/network errors cannot.
+ * notify 只回传事实数据（当前级别与即将检查的下一级），文案由调用方按当前语言取词。
+ */
 export async function resolveMosaicCoverage(source: MosaicSource, bbox: MosaicBBox, requestedZoom: number, release: number | null | undefined,
-  signal: AbortSignal, notify?: (message: string) => void, fetcher: typeof fetch = fetch) {
+  signal: AbortSignal, notify?: (info: { z: number; nextZ: number }) => void, fetcher: typeof fetch = fetch) {
   for (let z = requestedZoom; z >= 0; z--) {
     if (signal.aborted) throw new DOMException('aborted', 'AbortError');
     const plan = computeMosaicPlan(bbox, z, source.tileSize);
@@ -23,7 +26,7 @@ export async function resolveMosaicCoverage(source: MosaicSource, bbox: MosaicBB
       } finally { clearTimeout(timer); signal.removeEventListener('abort', abort); }
     }));
     if (statuses.every(status => status === 200)) return { ...plan, bbox, requestedZoom };
-    if (z > 0) notify?.(`该选区 Z${z} 存在无影像覆盖，正在自动检查 Z${z - 1}…`);
+    if (z > 0) notify?.({ z, nextZ: z - 1 });
   }
   throw Error('该信源在选区内没有可导出的影像，请更换信源或发布批次');
 }

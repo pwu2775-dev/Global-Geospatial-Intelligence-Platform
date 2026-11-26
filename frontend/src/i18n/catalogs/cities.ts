@@ -1,7 +1,8 @@
 /**
- * 关注城市、地区、地标与城市栏天气的三语显示名。
- * 城市与地标用通行译名；没有通行日文汉字时用片假名，不自造简体字形。
+ * 关注城市、地区与城市栏天气的三语显示名。
+ * 城市用通行译名；没有通行日文汉字时用片假名，不自造简体字形。
  * id 与 utils/cityWatch.ts、utils/cityLandmarks.ts 的键一致。
+ * 地标名不在这张表里：见 catalogs/cityLandmarks.ts（稳定 id + 三语映射）。
  */
 
 import type { Language } from "../types";
@@ -97,62 +98,6 @@ export const REGIONS: Record<string, Trio> = {
   nz: { "zh-CN": "新西兰", en: "New Zealand", ja: "ニュージーランド" },
 };
 
-/** 地标通行名。与城市 id 一一对应。 */
-export const LANDMARKS: Record<string, Trio> = {
-  beijing: { "zh-CN": "天坛祈年殿", en: "Hall of Prayer for Good Harvests", ja: "天壇・祈年殿" },
-  shanghai: { "zh-CN": "陆家嘴天际线", en: "Lujiazui skyline", ja: "陸家嘴のスカイライン" },
-  guangzhou: { "zh-CN": "广州塔", en: "Canton Tower", ja: "広州塔" },
-  shenzhen: { "zh-CN": "平安金融中心", en: "Ping An Finance Centre", ja: "平安国際金融中心" },
-  hongkong: { "zh-CN": "维多利亚港", en: "Victoria Harbour", ja: "ビクトリア・ハーバー" },
-  macau: { "zh-CN": "大三巴牌坊", en: "Ruins of St. Paul's", ja: "聖ポール天主堂跡" },
-  taipei: { "zh-CN": "台北101", en: "Taipei 101", ja: "台北101" },
-  chengdu: { "zh-CN": "安顺廊桥", en: "Anshun Bridge", ja: "安順廊橋" },
-  chongqing: { "zh-CN": "洪崖洞", en: "Hongyadong", ja: "洪崖洞" },
-  wuhan: { "zh-CN": "黄鹤楼", en: "Yellow Crane Tower", ja: "黄鶴楼" },
-  hangzhou: { "zh-CN": "雷峰塔", en: "Leifeng Pagoda", ja: "雷峰塔" },
-  nanjing: { "zh-CN": "紫峰大厦", en: "Zifeng Tower", ja: "紫峰タワー" },
-  xian: { "zh-CN": "大雁塔", en: "Giant Wild Goose Pagoda", ja: "大雁塔" },
-  tianjin: { "zh-CN": "天津之眼", en: "Tianjin Eye", ja: "天津之眼" },
-  qingdao: { "zh-CN": "栈桥回澜阁", en: "Zhanqiao Pier", ja: "桟橋・回瀾閣" },
-  urumqi: { "zh-CN": "国际大巴扎", en: "International Grand Bazaar", ja: "国際大バザール" },
-  tokyo: { "zh-CN": "东京晴空塔", en: "Tokyo Skytree", ja: "東京スカイツリー" },
-  seoul: { "zh-CN": "景福宫", en: "Gyeongbokgung", ja: "景福宮" },
-  singapore: { "zh-CN": "滨海湾金沙", en: "Marina Bay Sands", ja: "マリーナベイ・サンズ" },
-  bangkok: { "zh-CN": "郑王庙", en: "Wat Arun", ja: "ワット・アルン" },
-  kualalumpur: { "zh-CN": "双子塔", en: "Petronas Towers", ja: "ペトロナスツインタワー" },
-  hanoi: { "zh-CN": "镇国寺", en: "Tran Quoc Pagoda", ja: "チャン・クオック寺" },
-  manila: { "zh-CN": "马尼拉大教堂", en: "Manila Cathedral", ja: "マニラ大聖堂" },
-  jakarta: { "zh-CN": "国家纪念碑", en: "National Monument (Monas)", ja: "国家記念塔（モナス）" },
-  delhi: { "zh-CN": "印度门", en: "India Gate", ja: "インディア・ゲート" },
-  mumbai: { "zh-CN": "印度之门", en: "Gateway of India", ja: "インド門" },
-  kathmandu: { "zh-CN": "博达哈大佛塔", en: "Boudhanath", ja: "ボダナート" },
-  dubai: { "zh-CN": "哈利法塔", en: "Burj Khalifa", ja: "ブルジュ・ハリファ" },
-  riyadh: { "zh-CN": "王国中心", en: "Kingdom Centre", ja: "キングダム・センター" },
-  istanbul: { "zh-CN": "圣索菲亚大教堂", en: "Hagia Sophia", ja: "アヤソフィア" },
-  moscow: { "zh-CN": "圣瓦西里大教堂", en: "Saint Basil's Cathedral", ja: "聖ワシリイ大聖堂" },
-  london: { "zh-CN": "威斯敏斯特宫", en: "Palace of Westminster", ja: "ウェストミンスター宮殿" },
-  paris: { "zh-CN": "埃菲尔铁塔", en: "Eiffel Tower", ja: "エッフェル塔" },
-  berlin: { "zh-CN": "勃兰登堡门", en: "Brandenburg Gate", ja: "ブランデンブルク門" },
-  rome: { "zh-CN": "罗马斗兽场", en: "Colosseum", ja: "コロッセオ" },
-  madrid: { "zh-CN": "大都会大厦", en: "Metropolis Building", ja: "メトロポリス・ビル" },
-  newyork: { "zh-CN": "帝国大厦", en: "Empire State Building", ja: "エンパイア・ステート・ビル" },
-  losangeles: { "zh-CN": "洛杉矶天际线", en: "Los Angeles skyline", ja: "ロサンゼルスのスカイライン" },
-  sanfrancisco: { "zh-CN": "金门大桥", en: "Golden Gate Bridge", ja: "ゴールデンゲートブリッジ" },
-  chicago: { "zh-CN": "威利斯大厦", en: "Willis Tower", ja: "ウィリスタワー" },
-  toronto: { "zh-CN": "加拿大国家电视塔", en: "CN Tower", ja: "CNタワー" },
-  vancouver: { "zh-CN": "加拿大广场", en: "Canada Place", ja: "カナダ・プレイス" },
-  mexicocity: { "zh-CN": "艺术宫", en: "Palacio de Bellas Artes", ja: "国立芸術院" },
-  saopaulo: { "zh-CN": "奥克塔维奥·弗里亚斯大桥", en: "Octávio Frias de Oliveira Bridge", ja: "オクタヴィオ・フリアス橋" },
-  buenosaires: { "zh-CN": "布宜诺斯艾利斯方尖碑", en: "Obelisk of Buenos Aires", ja: "ブエノスアイレスのオベリスク" },
-  cairo: { "zh-CN": "开罗塔", en: "Cairo Tower", ja: "カイロ・タワー" },
-  nairobi: { "zh-CN": "肯雅塔国际会议中心", en: "Kenyatta International Convention Centre", ja: "ケニヤッタ国際会議場" },
-  johannesburg: { "zh-CN": "庞特城市公寓", en: "Ponte City", ja: "ポンテ・シティ" },
-  capetown: { "zh-CN": "桌山", en: "Table Mountain", ja: "テーブルマウンテン" },
-  sydney: { "zh-CN": "悉尼歌剧院", en: "Sydney Opera House", ja: "シドニー・オペラハウス" },
-  melbourne: { "zh-CN": "弗林德斯街车站", en: "Flinders Street Station", ja: "フリンダース・ストリート駅" },
-  auckland: { "zh-CN": "天空塔", en: "Sky Tower", ja: "スカイタワー" },
-};
-
 export const WEATHER: Record<string, Trio> = {
   unknown: { "zh-CN": "天气未知", en: "Weather unknown", ja: "天気不明" },
   clear: { "zh-CN": "晴", en: "Clear", ja: "快晴" },
@@ -233,14 +178,6 @@ export function cityEnglish(id: string): string {
 export function regionZh(id: string): string {
   const regionId = CITIES[id]?.region;
   return REGIONS[regionId]?.["zh-CN"] ?? "";
-}
-
-export function landmarkName(id: string, lang: Language): string {
-  return textOf(lang, LANDMARKS[id], "landmarks", id, id);
-}
-
-export function landmarkZh(id: string): string {
-  return LANDMARKS[id]?.["zh-CN"] ?? id;
 }
 
 export function weatherKey(code: number | null | undefined): string {

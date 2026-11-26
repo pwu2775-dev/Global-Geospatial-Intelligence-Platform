@@ -5,6 +5,9 @@
 import { create } from "zustand";
 import apiClient from "../api/client";
 import type { HistorySearchParams, HistorySeasons, HistoryStatus, StormDetail, StormSummary } from "../utils/globalClimate/types";
+import { textOf } from "../i18n/catalog";
+import { currentLanguage } from "../i18n/store";
+import { HISTORICAL_TYPHOON_UI } from "../i18n/catalogs/historicalTyphoonUi";
 
 export const PAGE_SIZE = 50;
 export const DEBOUNCE_MS = 300;
@@ -53,7 +56,7 @@ function errText(e: any): string {
   const d = e?.response?.data?.detail;
   if (typeof d === "string") return d;
   if (d && typeof d.detail === "string") return d.detail;
-  return e?.message || "请求失败";
+  return e?.message || textOf(currentLanguage(), HISTORICAL_TYPHOON_UI.reqFailed, "historicalTyphoon", "reqFailed");
 }
 function clean(q: HistoryQuery): Record<string, string | number> {
   const out: Record<string, string | number> = {};

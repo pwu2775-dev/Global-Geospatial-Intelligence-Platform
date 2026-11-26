@@ -30,6 +30,7 @@ export interface SolarDetailCardProps {
 
 function LiveRange({ id, units, liveRange }: { id: number; units: DistanceUnit; liveRange: NonNullable<SolarDetailCardProps["liveRange"]> }) {
   const t = useCatalog(SOLAR_DETAIL_TEXT, "solarSystemWorkspace");
+  const language = useLanguage();
   const [value, setValue] = useState(() => liveRange(id));
   const getter = useRef(liveRange); getter.current = liveRange;
   useEffect(() => {
@@ -43,7 +44,7 @@ function LiveRange({ id, units, liveRange }: { id: number; units: DistanceUnit; 
     <dl className="solar-detail-live">
       <div><dt>{t("liveSun")}</dt><dd>{formatDistance(value.sunAu, units, 4)}</dd></div>
       {value.earthAu !== null && <div><dt>{t("liveEarth")}</dt><dd>{formatDistance(value.earthAu, units, 4)}</dd></div>}
-      {value.earthAu !== null && <div><dt>{t("lightTime")}</dt><dd>{describeSeparation(value.earthAu * AU_KM).light}</dd></div>}
+      {value.earthAu !== null && <div><dt>{t("lightTime")}</dt><dd>{describeSeparation(value.earthAu * AU_KM, language).light}</dd></div>}
     </dl>
   );
 }

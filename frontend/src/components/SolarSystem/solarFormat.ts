@@ -1,7 +1,7 @@
 /** 太阳系工作区的时间与数值口径：UTC 分钟、AU 距离、上游空值。 */
 import type { Language } from "../../i18n/types";
 import { textOf } from "../../i18n/catalog";
-import { SOLAR_FORMAT_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { SOLAR_BODY_TEXT, SOLAR_FORMAT_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 
 /** datetime-local 的值按 UTC 解释（界面已标注 UTC）。兼容带秒/不带秒两种浏览器取值。 */
 export function utcMinuteIso(value: string): string | null {
@@ -58,4 +58,13 @@ export function formatAuRange(min: unknown, max: unknown, language: Language = "
 export function eventName(item: { des?: string; fullname?: string | null }, language: Language = "zh-CN"): string {
   const full = (item.fullname ?? "").trim().replace(/^\((.+)\)$/, "$1").trim();
   return full || item.des || textOf(language, SOLAR_FORMAT_TEXT.unnamedTarget, "solarSystemWorkspace", "unnamedTarget");
+}
+
+/**
+ * 已知天体（DE440 / Horizons 数字 id）→ 通行译名；未知 id 保留上游给的名字。
+ * 上游 body.name 可能带编号或中文，这里只对 catalog 收录的常见天体做精确映射。
+ */
+export function bodyName(id: number | string, language: Language = "zh-CN", fallback = ""): string {
+  const row = SOLAR_BODY_TEXT[String(id)];
+  return row ? textOf(language, row, "solarSystemWorkspace", `body:${id}`) : fallback;
 }

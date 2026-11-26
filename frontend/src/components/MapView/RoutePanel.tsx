@@ -3,51 +3,94 @@
  *  - 全程概要：距离 / 时间
  *  - 全程海拔剖面曲线（/osint/elevation 沿路线采样）
  *  - 全程航向变化曲线（由几何逐段方位角计算）
- *  - 转向逐步指引（中文）
+ *  - 转向逐步指引（按 step.type / modifier 的三语模板拼句）
  *  - 以 GeoJSON 下载路线 · 归属 OSRM (FOSSGIS)
+ *
+ * 多语言：全部可见文案走 ROUTE_PANEL_TEXT / ROUTE_MODIFIER_TEXT 三语目录，
+ * 渲染期 useCatalog 取词（模块顶层绝不调用翻译函数）；距离、时间、坐标读数
+ * 一律走 Intl（formatDecimal / 本地化数字格式），单位词随语言。
  */
 
 import { useEffect, useRef, useState } from "react";
 import { linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
+import { useCatalog } from "../../i18n/catalog";
+import { formatDecimal, localeTag, useI18n, type Language } from "../../i18n";
+import { ROUTE_MODIFIER_TEXT, ROUTE_PANEL_TEXT } from "../../i18n/catalogs/routePanelUi";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+
+export interface RouteStep {
+  type: string;
+  modifier?: string;
+  name: string;
+  distance: number;
+}
 
 export interface RouteData {
   geometry: GeoJSON.LineString;
   distance: number;
   duration: number;
   profile?: string;
-  steps?: { type: string; modifier?: string; name: string; distance: number }[];
+  steps?: RouteStep[];
 }
 
-const MOD: Record<string, string> = {
-  left: "左", right: "右", "slight left": "稍向左", "slight right": "稍向右",
-  "sharp left": "急左", "sharp right": "急右", straight: "直行", uturn: "掉头",
-};
+/** useCatalog 返回的取词函数签名（目录内插值走 {{name}}）。 */
+type Tx = (id: string, values?: Record<string, string | number>) => string;
 
-function instruction(s: { type: string; modifier?: string; name: string }): string {
-  const name = s.name || "未命名道路";
-  const mod = (s.modifier && MOD[s.modifier]) || "";
+/** 修饰词翻译：只接受已知 id，未知 modifier 退回空串（与旧行为一致，不触发缺词告警）。 */
+function modifierText(modifier: string | undefined, txMod: Tx): string {
+  return modifier && ROUTE_MODIFIER_TEXT[modifier] ? txMod(modifier) : "";
+}
+
+/** 转向指引：按 OSRM step.type 选模板，方向修饰词单独插值。 */
+function instruction(s: RouteStep, tx: Tx, txMod: Tx): string {
+  const name = s.name || tx("unnamedRoad");
+  const mod = modifierText(s.modifier, txMod);
   switch (s.type) {
-    case "depart": return `在${name}出发`;
-    case "arrive": return "到达目的地";
-    case "turn": return `${mod}转至${name}`;
-    case "new name": return `继续沿${name}`;
-    case "continue": return s.modifier === "uturn" ? `沿着${name}掉头` : `继续沿${name}`;
-    case "merge": return `并入${name}`;
-    case "on ramp": return `驶入匝道 ${name}`;
-    case "off ramp": return `驶出匝道 ${name}`;
-    case "fork": return `${mod}岔路至${name}`;
-    case "end of road": return `在道路尽头${mod}转至${name}`;
+    case "depart": return tx("depart", { name });
+    case "arrive": return tx("arrive");
+    case "turn": return tx("turn", { mod, name });
+    case "new name": return tx("newName", { name });
+    case "continue": return s.modifier === "uturn" ? tx("continueUturn", { name }) : tx("continueOn", { name });
+    case "merge": return tx("merge", { name });
+    case "on ramp": return tx("onRamp", { name });
+    case "off ramp": return tx("offRamp", { name });
+    case "fork": return tx("fork", { mod, name });
+    case "end of road": return tx("endOfRoad", { mod, name });
     case "roundabout":
-    case "rotary": return `进入环岛，前往${name}`;
-    case "roundabout turn": return `环岛${mod}转至${name}`;
-    default: return `${mod}前往${name}`.trim();
+    case "rotary": return tx("roundabout", { name });
+    case "roundabout turn": return tx("roundaboutTurn", { mod, name });
+    default: return tx("instructionFallback", { mod, name });
   }
 }
 
-const fmtD = (m: number) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`);
-const fmtT = (s: number) => `${Math.floor(s / 3600) > 0 ? Math.floor(s / 3600) + ":" : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+/** 1 公里以下的步距用米，以上用公里；数值走 Intl，单位词取自目录。 */
+function fmtD(m: number, lang: Language, tx: Tx): string {
+  return m < 1000
+    ? tx("stepMeters", { v: formatDecimal(m, lang, 0) })
+    : tx("stepKilometers", { v: formatDecimal(m / 1000, lang, 1) });
+}
+
+const CLOCK_FMT = new Map<string, Intl.NumberFormat>();
+
+/** 时:分:秒的两位补零读数，用受语言控制的数字格式（en/ja 不做分组）。 */
+function two(n: number, lang: Language): string {
+  const tag = localeTag(lang);
+  let f = CLOCK_FMT.get(tag);
+  if (!f) {
+    f = new Intl.NumberFormat(tag, { minimumIntegerDigits: 2, useGrouping: false });
+    CLOCK_FMT.set(tag, f);
+  }
+  return f.format(n);
+}
+
+function fmtT(seconds: number, lang: Language): string {
+  const total = Math.max(0, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = two(Math.floor((total % 3600) / 60), lang);
+  const s = two(total % 60, lang);
+  return `${h > 0 ? `${h}:` : ""}${m}:${s}`;
+}
 
 function bearing(a: number[], b: number[]): number {
   const toR = Math.PI / 180;
@@ -87,8 +130,10 @@ export function unwrap(headings: number[]): number[] {
 
 // 带刻度与悬停读数的标准迷你曲线：Y 轴用 niceTicks 规整刻度（非数据 min/max），
 // 悬停显示精确值。对齐项目统一图表刻度规范（同 niceTicks/linearScale）。
-function MiniChart({ title, unit, color, values, totalM, fixedMin, fixedMax, loading }: {
+// 文案（标题、单位、加载态、悬停读数）由调用方按当前语言传入，图表本身不藏中文。
+function MiniChart({ title, unit, color, values, totalM, tx, lang, fixedMin, fixedMax, loading }: {
   title: string; unit: string; color: string; values: number[]; totalM: number;
+  tx: Tx; lang: Language;
   fixedMin?: number; fixedMax?: number; loading?: boolean;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -99,7 +144,6 @@ function MiniChart({ title, unit, color, values, totalM, fixedMin, fixedMax, loa
   const { ticks, niceMin, niceMax } = niceTicks(mn, mx, 3);
   const x = linearScale([0, Math.max(1, vals.length - 1)], [ML, W - MR]);
   const y = linearScale([niceMin, niceMax], [H - MB, MT]);
-  const km = (totalM / 1000).toFixed(1);
   let d = "";
   vals.forEach((v, i) => {
     d += `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
@@ -117,16 +161,21 @@ function MiniChart({ title, unit, color, values, totalM, fixedMin, fixedMax, loa
         <span>{title} ({unit})</span>
         {hv != null && (
           <span style={{ color, fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}>
-            {Math.round(hv)} {unit}（{x(hover!).toFixed(0)} / {totalM.toFixed(0)} m）
+            {tx("hoverReadout", {
+              value: formatDecimal(hv, lang, 0),
+              unit,
+              done: formatDecimal(x(hover!), lang, 0),
+              total: formatDecimal(totalM, lang, 0),
+            })}
           </span>
         )}
       </div>
       {loading ? (
-        <div style={{ height: H, display: "flex", alignItems: "center", fontSize: 10, color: "var(--text-faint)", background: "var(--bg-2)", border: "1px solid var(--border-subtle)", paddingLeft: 6 }}>采样中…</div>
+        <div style={{ height: H, display: "flex", alignItems: "center", fontSize: 10, color: "var(--text-faint)", background: "var(--bg-2)", border: "1px solid var(--border-subtle)", paddingLeft: 6 }}>{tx("loadingSample")}</div>
       ) : (
         <div style={{ display: "flex", gap: 4 }}>
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: 30, textAlign: "right", fontSize: 8, color: "var(--text-faint)", fontFamily: "var(--font-mono)", lineHeight: 1 }}>
-            {ticks.map((t) => <span key={t}>{Math.round(t)}</span>)}
+            {ticks.map((t) => <span key={t}>{formatDecimal(t, lang, 0)}</span>)}
           </div>
           <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
             <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"
@@ -145,7 +194,7 @@ function MiniChart({ title, unit, color, values, totalM, fixedMin, fixedMax, loa
                 style={{ cursor: "crosshair" }} onPointerMove={onMove} onPointerLeave={() => setHover(null)} />
             </svg>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: "var(--text-faint)", fontFamily: "var(--font-mono)", marginTop: 1 }}>
-              <span>起点 0</span><span>{km} km</span>
+              <span>{tx("chartStart")}</span><span>{formatDecimal(totalM / 1000, lang, 1)} km</span>
             </div>
           </div>
         </div>
@@ -155,6 +204,9 @@ function MiniChart({ title, unit, color, values, totalM, fixedMin, fixedMax, loa
 }
 
 export default function RoutePanel({ route, onClear }: { route: RouteData; onClear: () => void }) {
+  const tx = useCatalog(ROUTE_PANEL_TEXT, "routePanel");
+  const txMod = useCatalog(ROUTE_MODIFIER_TEXT, "routePanel");
+  const { language } = useI18n();
   const [elev, setElev] = useState<{ d: number; e: number }[] | null>(null);
   const reqRef = useRef(0);
 
@@ -208,28 +260,30 @@ export default function RoutePanel({ route, onClear }: { route: RouteData; onCle
     }}>
       {/* 概要 */}
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8 }}>
-        <span style={{ color: "var(--live)", fontWeight: 700, fontSize: 13 }}>路线规划</span>
+        <span style={{ color: "var(--live)", fontWeight: 700, fontSize: 13 }}>{tx("panelTitle")}</span>
         <span style={{ fontSize: 12, color: "var(--text)" }}>
-          距离 <b>{(route.distance / 1000).toFixed(1)} 公里</b> · 时间 <b>{fmtT(route.duration)}</b>
+          {tx("distanceLabel")} <b>{tx("distanceKm", { v: formatDecimal(route.distance / 1000, language, 1) })}</b>
+          {" · "}
+          {tx("durationLabel")} <b>{fmtT(route.duration, language)}</b>
         </span>
-        <button onClick={onClear} style={{
+        <button onClick={onClear} aria-label={tx("clear")} style={{
           border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text-dim)",
           fontSize: 11, padding: "2px 8px", cursor: "pointer", fontFamily: "var(--font-mono)",
-        }}>清除</button>
+        }}>{tx("clear")}</button>
       </div>
 
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         {/* 左：曲线 */}
         <div style={{ flex: "1 1 280px", minWidth: 240 }}>
-          <MiniChart title="全程海拔" unit="m" color="#52c98a"
+          <MiniChart title={tx("elevTitle")} unit="m" color="#52c98a" tx={tx} lang={language}
             values={(elev || []).map((p) => p.e)} totalM={route.distance} loading={!elev} />
-          <MiniChart title="全程航向" unit="°" color="#48a8d8"
+          <MiniChart title={tx("headingTitle")} unit="°" color="#48a8d8" tx={tx} lang={language}
             values={headings.map((p) => p.h)} totalM={route.distance} />
         </div>
 
         {/* 右：转向指引 */}
         <div style={{ flex: "1 1 280px", minWidth: 240 }}>
-          <div style={{ fontSize: 9, color: "var(--text-muted)", marginBottom: 4 }}>路线指引</div>
+          <div style={{ fontSize: 9, color: "var(--text-muted)", marginBottom: 4 }}>{tx("stepsHeading")}</div>
           <div style={{ maxHeight: 150, overflowY: "auto" }}>
             {(route.steps || []).map((s, i) => (
               <div key={i} style={{
@@ -237,9 +291,9 @@ export default function RoutePanel({ route, onClear }: { route: RouteData; onCle
                 padding: "4px 0", borderBottom: "1px solid var(--border-subtle)", fontSize: 11,
               }}>
                 <span style={{ color: "var(--text)", flex: 1 }}>
-                  <span style={{ color: "var(--text-faint)", marginRight: 6 }}>{i + 1}.</span>{instruction(s)}
+                  <span style={{ color: "var(--text-faint)", marginRight: 6 }}>{formatDecimal(i + 1, language, 0)}.</span>{instruction(s, tx, txMod)}
                 </span>
-                {s.distance > 0 && <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>{fmtD(s.distance)}</span>}
+                {s.distance > 0 && <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>{fmtD(s.distance, language, tx)}</span>}
               </div>
             ))}
           </div>
@@ -251,9 +305,9 @@ export default function RoutePanel({ route, onClear }: { route: RouteData; onCle
         <button onClick={download} style={{
           fontSize: 10, padding: "3px 10px", cursor: "pointer", border: "1px solid var(--accent)",
           background: "var(--accent-dim)", color: "var(--accent-hi)", fontFamily: "var(--font-mono)",
-        }}>以 GeoJSON 下载路线</button>
+        }}>{tx("downloadGeoJson")}</button>
         <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener"
-          style={{ fontSize: 9, color: "var(--text-faint)" }}>方向经由 OSRM (FOSSGIS)</a>
+          style={{ fontSize: 9, color: "var(--text-faint)" }}>{tx("attribution")}</a>
       </div>
     </div>
   );

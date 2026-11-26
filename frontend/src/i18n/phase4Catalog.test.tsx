@@ -3,7 +3,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { incompleteIds, textOf, type Trio } from "./catalog";
-import { CITIES, CITY_UI, LANDMARKS, REGIONS, WEATHER, cityName } from "./catalogs/cities";
+import { CITIES, CITY_UI, REGIONS, WEATHER, cityName } from "./catalogs/cities";
+import { LANDMARK_NAMES } from "./catalogs/cityLandmarks";
 import { SETTINGS_GROUP_TEXT, SETTINGS_UI } from "./catalogs/settingsUi";
 import { weatherLabel } from "../utils/cityWatch";
 import { useLanguageStore } from "./store";
@@ -12,12 +13,12 @@ describe("目录三语齐全", () => {
   it("城市、地区、地标、天气、城市栏、设置导出的每个 id 都有 en 与 ja", () => {
     expect(incompleteIds(CITIES)).toEqual([]);
     expect(incompleteIds(REGIONS)).toEqual([]);
-    expect(incompleteIds(LANDMARKS)).toEqual([]);
+    expect(incompleteIds(LANDMARK_NAMES)).toEqual([]);
     expect(incompleteIds(WEATHER)).toEqual([]);
     expect(incompleteIds(CITY_UI)).toEqual([]);
     expect(incompleteIds(SETTINGS_UI)).toEqual([]);
     for (const id of Object.keys(CITIES)) {
-      expect(LANDMARKS[id], id).toBeTruthy();
+      expect(LANDMARK_NAMES[id], id).toBeTruthy();
       expect(REGIONS[CITIES[id].region], id).toBeTruthy();
     }
     for (const id of Object.keys(SETTINGS_GROUP_TEXT)) {

@@ -8,7 +8,7 @@ describe("city landmark photographs", () => {
     expect(Object.keys(CITY_LANDMARKS)).toHaveLength(CITY_CATALOG.length);
     for (const city of CITY_CATALOG) {
       const photo = CITY_LANDMARKS[city.id];
-      expect(photo.landmark).toBeTruthy();
+      expect(photo.landmarkId).toBeTruthy();
       expect(photo.author).toBeTruthy();
       expect(photo.author).not.toMatch(/[]/);
       expect(photo.sourceUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File/);

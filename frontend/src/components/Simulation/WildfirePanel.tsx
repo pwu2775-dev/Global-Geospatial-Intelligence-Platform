@@ -1,6 +1,12 @@
 /**
  * 野火蔓延推演控制面板：选取起火点与含水率（或情景预设）→
  * 调用 /simulation/wildfire/simulate → 展示多时间步火场蔓延与沿途影响。
+ *
+ * 多语言：文案全部走 WILDFIRE_PANEL_TEXT 三语目录；后端返回的原始字符串
+ * （聚落/设施名、meta.disclaimer）保留为数据不做中文匹配，已知枚举
+ * （燃料/含水率情景 id）用 id→译名映射；数字/日期/单位按语言走 Intl。
+ * 时间步进度条在本文件里按当前语言渲染——simUi 的 TimeStepSlider 文案是
+ * 中文口径（「时间进度」「小时」），直接复用会让英日界面漏出中文。
  */
 
 import { useEffect, useState } from "react";
@@ -11,11 +17,56 @@ import { useWildfireStore, type WildfireScenario } from "../../store/wildfireSto
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { openUtilityFrom } from "./UtilityPanel";
-import { bearingToCompass, formatDistance, formatPeople } from "../../utils/nuclearSim";
-import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
+import { useCatalog } from "../../i18n/catalog";
+import { useLanguage } from "../../i18n/createI18n";
+import { formatDateTime, formatDecimal, formatNumber } from "../../i18n/format";
+import { WILDFIRE_PANEL_TEXT, WILDFIRE_SCENARIO_NAME, WILDFIRE_SCENARIO_NOTE } from "../../i18n/catalogs/wildfirePanelUi";
+import { fmtCompass, fmtDistance, fmtPeople } from "../../utils/simPanelFormat";
+import { sortedUniqueSteps } from "../../utils/timeStepFilter";
+import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn } from "./simUi";
+
+/**
+ * 时间步进度条：只停在后端真实给出的时间点上（[1,3,6,12]），不编造中间值。
+ * 文案（标题与单位）由调用方按当前语言传入。
+ */
+function StepSlider({ steps: rawSteps, value, onChange, unit, label, numFmt }: {
+  steps: number[]; value: number | null; onChange: (v: number) => void;
+  unit: string; label: string; numFmt: (v: number) => string;
+}) {
+  const steps = sortedUniqueSteps(rawSteps);
+  if (steps.length <= 1) return null;
+  const current = value ?? steps[steps.length - 1];
+  const index = Math.max(0, steps.indexOf(current));
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginBottom: 3 }}>
+        <span>{label}</span>
+        <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{numFmt(current)} {unit}</span>
+      </div>
+      <input type="range" min={0} max={steps.length - 1} step={1} value={index}
+        aria-label={label}
+        onChange={(e) => onChange(steps[Number(e.target.value)])}
+        style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>
+        <span>{numFmt(steps[0])} {unit}</span>
+        <span>{numFmt(steps[steps.length - 1])} {unit}</span>
+      </div>
+    </div>
+  );
+}
 
 export default function WildfirePanel() {
   const map = useMap();
+  const tx = useCatalog(WILDFIRE_PANEL_TEXT, "wildfirePanelUi");
+  const language = useLanguage();
+  // 数字/时刻随语言（en/ja 各自的分组与日期顺序由 Intl 决定）
+  const nInt = (v: number): string => formatNumber(v, language);
+  const nDec = (v: number, digits: number): string => formatDecimal(v, language, digits);
+  const timeText = (iso: string | null): string => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : formatDateTime(d, language, { dateStyle: "short", timeStyle: "short", hour12: false });
+  };
   const {
     groundZero, setGroundZero, pickMode, setPickMode,
     params, setParams, result, setResult, loading, setLoading, error, setError,
@@ -32,14 +83,24 @@ export default function WildfirePanel() {
 
   const selected = scenarios.find((s) => s.id === params.scenarioId) ?? null;
 
+  /** 情景名称/说明：已知 id → 三语；未知 id 原样保留（是数据不是界面文案）。 */
+  const scenarioName = (s: WildfireScenario): string => {
+    const tri = WILDFIRE_SCENARIO_NAME[s.id];
+    return tri ? tri[language] || s.name : s.name;
+  };
+  const scenarioNote = (s: WildfireScenario): string => {
+    const tri = WILDFIRE_SCENARIO_NOTE[s.id];
+    return tri ? tri[language] || s.note : s.note;
+  };
+
   const useMapCenter = () => {
-    if (!map) { setError("地图尚未就绪"); return; }
+    if (!map) { setError(tx("errorMapNotReady")); return; }
     const c = map.getCenter();
     setGroundZero({ lat: c.lat, lon: c.lng });
   };
 
   const run = async () => {
-    if (!groundZero) { setError("请先选取起火点位置"); return; }
+    if (!groundZero) { setError(tx("errorNoIgnition")); return; }
     setLoading(true); setError("");
     try {
       const { data } = await apiClient.get("/simulation/wildfire/simulate", {
@@ -55,7 +116,7 @@ export default function WildfirePanel() {
       setStepValue(stepHours.length ? Math.max(...stepHours) : null);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status === 400 ? "参数不合法：请检查含水率与时间步。" : "推演服务暂不可达，请稍后重试。");
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 
@@ -72,25 +133,25 @@ export default function WildfirePanel() {
   return (
     <div>
       <div className="section-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <Crosshair size={12} strokeWidth={1.8} />起火点位置
+        <Crosshair size={12} strokeWidth={1.8} />{tx("ignitionPoint")}
       </div>
       <div style={{ display: "flex", gap: 1, marginBottom: 6 }}>
         <button onClick={() => setPickMode(!pickMode)} style={segBtn(pickMode)}>
-          {pickMode ? "点击地图选取…" : "在地图上取点"}
+          {pickMode ? tx("pickingOnMap") : tx("pickOnMap")}
         </button>
-        <button onClick={useMapCenter} style={segBtn(false)}>用当前地图中心</button>
+        <button onClick={useMapCenter} style={segBtn(false)}>{tx("useMapCenter")}</button>
       </div>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "6px 10px", marginBottom: 4 }}>
         {groundZero ? (
-          <Row label="坐标" value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
+          <Row label={tx("labelCoordinates")} value={`${groundZero.lat.toFixed(4)}°, ${groundZero.lon.toFixed(4)}°`} />
         ) : (
           <div style={{ fontSize: 10.5, color: "var(--text-3)", lineHeight: 1.7 }}>
-            尚未选取起火点。取点后将拉取该位置的实时/历史风场，驱动椭圆形火场蔓延建模。
+            {tx("emptyGroundZero")}
           </div>
         )}
       </div>
 
-      <div className="section-label" style={{ marginTop: 14 }}>可燃物含水率</div>
+      <div className="section-label" style={{ marginTop: 14 }}>{tx("fuelMoisture")}</div>
       <select
         value={params.scenarioId ?? ""}
         onChange={(e) => setParams({ scenarioId: e.target.value || null })}
@@ -99,34 +160,38 @@ export default function WildfirePanel() {
           background: "var(--bg-2)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none",
         }}
       >
-        <option value="">自定义含水率</option>
+        <option value="">{tx("customMoisture")}</option>
         {scenarios.map((s) => (
-          <option key={s.id} value={s.id}>{s.name}（{s.fuel_moisture_pct}%）</option>
+          <option key={s.id} value={s.id}>
+            {tx("scenarioOption", { name: scenarioName(s), pct: nInt(s.fuel_moisture_pct) })}
+          </option>
         ))}
       </select>
       {selected ? (
-        <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, marginTop: 5 }}>{selected.note}</div>
+        <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, marginTop: 5 }}>{scenarioNote(selected)}</div>
       ) : (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: "var(--text-3)", margin: "8px 0 3px" }}>
-            <span>含水率</span>
-            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{params.fuelMoisturePct.toFixed(0)}%</span>
+            <span>{tx("moistureLabel")}</span>
+            <span style={{ color: "var(--accent-hi)", fontFamily: "var(--font-mono)" }}>{nInt(params.fuelMoisturePct)}%</span>
           </div>
           <input type="range" min={0} max={40} step={1} value={params.fuelMoisturePct}
+            aria-label={tx("moistureLabel")}
             onChange={(e) => setParams({ fuelMoisturePct: Number(e.target.value) })}
             style={{ width: "100%", accentColor: "var(--accent, #44ff88)" }} />
         </>
       )}
 
       <div className="section-label" style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 5 }}>
-        <Wind size={12} strokeWidth={1.8} />气象条件
+        <Wind size={12} strokeWidth={1.8} />{tx("weatherConditions")}
       </div>
       <div style={{ display: "flex", gap: 1 }}>
-        <button onClick={() => setParams({ useHistorical: false })} style={segBtn(!params.useHistorical)}>实时</button>
-        <button onClick={() => setParams({ useHistorical: true })} style={segBtn(params.useHistorical)}>历史</button>
+        <button onClick={() => setParams({ useHistorical: false })} style={segBtn(!params.useHistorical)}>{tx("realtime")}</button>
+        <button onClick={() => setParams({ useHistorical: true })} style={segBtn(params.useHistorical)}>{tx("historical")}</button>
       </div>
       {params.useHistorical && (
         <input type="date" value={params.historicalDate} max={new Date().toISOString().slice(0, 10)}
+          aria-label={tx("historical")}
           onChange={(e) => setParams({ historicalDate: e.target.value })}
           style={{
             width: "100%", boxSizing: "border-box", padding: "5px 8px", fontSize: 11, marginTop: 5,
@@ -141,56 +206,60 @@ export default function WildfirePanel() {
           color: groundZero ? "var(--accent-hi)" : "var(--text-3)",
           cursor: groundZero && !loading ? "pointer" : "not-allowed",
         }}>
-        {loading ? "正在推演…" : "运行推演"}
+        {loading ? tx("running") : tx("runSimulation")}
       </button>
       {error && <Note text={error} />}
 
       {result && meta && sum && (
         <>
           <button onClick={openEvacuation} style={{ ...segBtn(false), width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <ArrowRight size={13} strokeWidth={1.8} />以此灾害做疏散推演
+            <ArrowRight size={13} strokeWidth={1.8} />{tx("openEvacuation")}
           </button>
           <button onClick={() => openUtilityFrom("wildfire", result)} style={{ ...segBtn(false), width: "100%", marginTop: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <PlugZap size={13} strokeWidth={1.8} />以此灾害推演断电断水影响
+            <PlugZap size={13} strokeWidth={1.8} />{tx("openUtility")}
           </button>
           <ExportButton onClick={() => exportSimulationResult(
-            result, "野火蔓延推演", meta.ignition_point.lat, meta.ignition_point.lon)} />
+            result, tx("exportName"), meta.ignition_point.lat, meta.ignition_point.lon)} />
           <DegradedNote sources={meta.sources} />
-          <Card title="蔓延进度">
-            <TimeStepSlider steps={sum.steps.map((s) => s.hours)} value={stepValue} onChange={setStepValue} />
+          <Card title={tx("spreadProgress")}>
+            <StepSlider steps={sum.steps.map((s) => s.hours)} value={stepValue} onChange={setStepValue}
+              unit={tx("hoursUnit")} label={tx("timeProgress")} numFmt={nInt} />
           </Card>
-          <Card title="蔓延速率">
-            <Row label="头火（顺风）" value={`${sum.spread_rates.head_mh.toFixed(0)} m/h`} />
-            <Row label="侧翼火" value={`${sum.spread_rates.flank_mh.toFixed(0)} m/h`} />
-            <Row label="尾火（逆风）" value={`${sum.spread_rates.backing_mh.toFixed(0)} m/h`} />
-            <Row label="长宽比" value={sum.spread_rates.lb_ratio.toFixed(2)} />
-            <Row label="下风向" value={`${bearingToCompass(meta.downwind_bearing)}（${meta.downwind_bearing.toFixed(0)}°）`} />
+          <Card title={tx("spreadRate")}>
+            <Row label={tx("headFire")} value={`${nInt(sum.spread_rates.head_mh)} m/h`} />
+            <Row label={tx("flankFire")} value={`${nInt(sum.spread_rates.flank_mh)} m/h`} />
+            <Row label={tx("backingFire")} value={`${nInt(sum.spread_rates.backing_mh)} m/h`} />
+            <Row label={tx("lbRatio")} value={nDec(sum.spread_rates.lb_ratio, 2)} />
+            <Row label={tx("downwind")} value={tx("compassValue", {
+              dir: fmtCompass(meta.downwind_bearing, language),
+              deg: nInt(meta.downwind_bearing),
+            })} />
           </Card>
-          <Card title="风速 / 观测时刻">
-            <Row label="观测时刻" value={meta.weather.observed_at ?? "—"} dim={meta.sources.weather !== "ok"} />
-            <Row label="风速 / 来向" value={`${meta.weather.wind_speed_kmh.toFixed(0)} km/h / ${bearingToCompass(meta.weather.wind_from_deg)}风`} />
-            {meta.sources.weather !== "ok" && <Note text="气象信源不可达，以上为温带内陆缺省假设值，仅供参考。" />}
+          <Card title={tx("windObserved")}>
+            <Row label={tx("observedAt")} value={timeText(meta.weather.observed_at)} dim={meta.sources.weather !== "ok"} />
+            <Row label={tx("windSpeedFrom")} value={`${nInt(meta.weather.wind_speed_kmh)} km/h / ${tx("windFrom", { dir: fmtCompass(meta.weather.wind_from_deg, language) })}`} />
+            {meta.sources.weather !== "ok" && <Note text={tx("weatherUnavailableNote")} />}
           </Card>
-          <Card title="各时间步过火面积">
+          <Card title={tx("burnedArea")}>
             {sum.steps.map((s) => (
-              <Row key={s.hours} label={`${s.hours} 小时`} value={`${s.area_km2.toFixed(2)} km²`}
+              <Row key={s.hours} label={tx("stepHours", { h: nInt(s.hours) })} value={`${nDec(s.area_km2, 2)} km²`}
                 dim={stepValue != null && s.hours > stepValue} />
             ))}
           </Card>
           {sum.affected_places.length > 0 && (
-            <Card title={`火场范围内聚落（${sum.affected_places.length}）`}>
+            <Card title={tx("placesInPerimeter", { count: nInt(sum.affected_places.length) })}>
               {sum.affected_places.slice(0, 25).map((p, i) => (
                 <ListRow key={`${p.name}-${i}`} left={p.name}
-                  right={`${formatDistance(p.distance_km)} · ${formatPeople(p.population)}人`} />
+                  right={`${fmtDistance(p.distance_km, language)} · ${tx("peopleValue", { n: fmtPeople(p.population, language) })}`} />
               ))}
             </Card>
           )}
           {sum.affected_facilities.length > 0 && (
-            <Card title={`火场范围内设施（${sum.affected_facilities.length}）`}>
+            <Card title={tx("facilitiesInPerimeter", { count: nInt(sum.affected_facilities.length) })}>
               {sum.affected_facilities.slice(0, 25).map((f, i) => (
                 <ListRow key={`${f.name}-${i}`}
                   left={<><span style={{ color: "var(--text-3)", marginRight: 5 }}>{f.category}</span>{f.name}</>}
-                  right={formatDistance(f.distance_km)} />
+                  right={fmtDistance(f.distance_km, language)} />
               ))}
             </Card>
           )}
@@ -213,8 +282,7 @@ export default function WildfirePanel() {
         }}>
           <Flame size={22} strokeWidth={1.6} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
-            基于 Alexander/Van Wagner 椭圆蔓延理论的量级估算：起火点是椭圆的焦点而非中心，
-            风驱动头火/侧翼火/尾火分速率，结合实时/历史风场综合推演。
+            {tx("idleDisclaimer")}
           </span>
         </div>
       )}

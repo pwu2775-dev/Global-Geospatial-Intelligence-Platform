@@ -21,6 +21,13 @@
  *
  * 面板位置与 SpatialQuery 的结果面板镜像对称（各自在屏幕下方中部的两侧），
  * 避免两者恰好同时可见时互相遮挡。
+ *
+ * 多语言：文案走 SATELLITE_MOSAIC_TEXT 三语目录（useCatalog 渲染期取词，模块
+ * 顶层绝不调用）。提示与降级通知只把「事实数据」（缩放级别、倍数、形状）存进
+ * state，渲染期再取词，语言切换后立即跟着换；信源名称/说明按 id 查
+ * MOSAIC_SOURCE_TEXT / MOSAIC_SOURCE_NOTE（数据里的中文 label 只作兜底）。
+ * 数字、文件大小、日期随语言走 Intl；卫星名（Sentinel-2 / Esri / Bing / GSI）
+ * 保留英文原名。
  */
 
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
@@ -40,6 +47,13 @@ import { useWaybackReleases } from "../../hooks/useWaybackReleases";
 import { resolveMosaicCoverage } from "../../utils/mosaicCoverage";
 import { buildZip } from "../../utils/zipWriter";
 import { styleReady } from "../../utils/styleReady";
+import { useLanguage } from "../../i18n/createI18n";
+import { useCatalog } from "../../i18n/catalog";
+import { formatDateTime, formatDecimal, formatNumber } from "../../i18n/format";
+import type { Language } from "../../i18n/types";
+import {
+  SATELLITE_MOSAIC_TEXT, MOSAIC_SOURCE_TEXT, MOSAIC_SOURCE_NOTE,
+} from "../../i18n/catalogs/satelliteMosaicUi";
 
 const SHAPE_SRC = "ggip-mosaic-shape";
 const SHAPE_FILL = "ggip-mosaic-fill";
@@ -52,9 +66,31 @@ const EST_BYTES_PER_TILE = 24_000;
 // 拼接效果，真正的高分辨率细节在各分块原图与 HTML 查看器里。
 const PREVIEW_MAX_DIM = 1600;
 
-function fmtBytes(n: number): string {
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)}KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)}MB`;
+// ZIP 内的附带文件名：保持 ASCII，跨平台解压不会乱码；界面上提到这些文件时
+// 用同名占位符插值，保证三种语言的说法与实际文件名一致。
+const ZIP_NOTE_FILE = "export-note.txt";
+const ZIP_PREVIEW_FILE = "preview.jpg";
+const ZIP_VIEWER_FILE = "mosaic-viewer.html";
+
+/** 提示与降级通知只存事实数据，渲染期按当前语言取词。 */
+type MosaicNotice =
+  | { kind: "downgrade"; wanted: number; actual: number; factor: number }
+  | { kind: "retry"; z: number }
+  | { kind: "probe"; z: number; next: number };
+
+type HintKey = "" | "hintRect" | "hintPolygon" | "hintNeedThree";
+
+function fmtBytes(n: number, lang: Language): string {
+  if (n < 1024 * 1024) return `${formatDecimal(n / 1024, lang, 0)}KB`;
+  return `${formatDecimal(n / (1024 * 1024), lang, 1)}MB`;
+}
+
+/** 发布批次日期按语言格式化（按本地日历拆分，避免 ISO 字符串被当成 UTC 跨日）。 */
+function fmtIsoDate(iso: string, lang: Language): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return formatDateTime(d, lang, { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
 function bboxFromPolygon(pts: number[][]): MosaicBBox {
@@ -85,17 +121,33 @@ function rectRing(bbox: MosaicBBox): number[][] {
 }
 
 function MosaicWaybackBatch({ value, onChange }: { value: number | null; onChange: (value: number) => void }) {
+  const tx = useCatalog(SATELLITE_MOSAIC_TEXT, "satelliteMosaic");
+  const language = useLanguage();
   const { releases, loading, error } = useWaybackReleases();
   useEffect(() => { if (value == null && releases.length) onChange(releases[0].releaseNum); }, [value, releases, onChange]);
-  return <div style={{ marginBottom: 8, fontSize: 10 }}><label>历史发布批次 <select aria-label="导出历史影像批次" value={value ?? ''} disabled={loading} onChange={e => onChange(Number(e.target.value))}>
-    {!releases.length && <option value={value ?? ''}>{loading ? '正在加载发布批次…' : value ?? '无可用批次'}</option>}
-    {value != null && releases.length > 0 && !releases.some(r => r.releaseNum === value) && <option value={value}>批次 {value}（不在当前目录）</option>}
-    {releases.map(r => <option key={r.releaseNum} value={r.releaseNum}>{r.date} · {r.releaseNum}</option>)}
-  </select></label>{error && <div role="alert">批次目录加载失败：{error}</div>}<div>发布批次不等于拍摄日期；选择仅用于本次导出。</div></div>;
+  return <div style={{ marginBottom: 8, fontSize: 10 }}><label>{tx("wbBatchLabel")} <select aria-label={tx("wbSelectAria")} value={value ?? ''} disabled={loading} onChange={e => onChange(Number(e.target.value))}>
+    {!releases.length && <option value={value ?? ''}>{loading ? tx("wbLoading") : value ?? tx("wbNoBatches")}</option>}
+    {value != null && releases.length > 0 && !releases.some(r => r.releaseNum === value) && <option value={value}>{tx("wbOutOfCatalog", { n: formatNumber(value, language) })}</option>}
+    {releases.map(r => <option key={r.releaseNum} value={r.releaseNum}>{fmtIsoDate(r.date, language)} · {r.releaseNum}</option>)}
+  </select></label>{error && <div role="alert">{tx("wbLoadFailed", { reason: error })}</div>}<div>{tx("wbNote")}</div></div>;
 }
 
 export default function SatelliteMosaicTool() {
   const map = useMap();
+  const language = useLanguage();
+  const tx = useCatalog(SATELLITE_MOSAIC_TEXT, "satelliteMosaic");
+  const txSource = useCatalog(MOSAIC_SOURCE_TEXT, "satelliteMosaic");
+  const txSourceNote = useCatalog(MOSAIC_SOURCE_NOTE, "satelliteMosaic");
+  /** 信源名称/说明按 id 查三语表；表里没有该 id 时回退数据里的原字符串。 */
+  const sourceLabel = useCallback(
+    (id: string, fallback: string) => (MOSAIC_SOURCE_TEXT[id] ? txSource(id) : fallback),
+    [txSource],
+  );
+  const sourceNote = useCallback(
+    (id: string, fallback: string) => (MOSAIC_SOURCE_NOTE[id] ? txSourceNote(id) : fallback),
+    [txSourceNote],
+  );
+
   const drawMode = useMosaicStore((s) => s.drawMode);
   const bbox = useMosaicStore((s) => s.bbox);
   const polygon = useMosaicStore((s) => s.polygon);
@@ -122,8 +174,8 @@ export default function SatelliteMosaicTool() {
 
   const [format, setFormat] = useState<"jpeg" | "png">("jpeg");
   const abortRef = useRef<AbortController | null>(null);
-  const [hint, setHint] = useState("");
-  const [resolutionNotice, setResolutionNotice] = useState("");
+  const [hint, setHint] = useState<HintKey>("");
+  const [notice, setNotice] = useState<MosaicNotice | null>(null);
 
   // "重新框选"要回到用户上一次实际用的模式（矩形还是多边形），而不是固定选一个——
   // drawMode 完成选区后会自动归位到 "off"，这里单独记一份供"重新框选"按钮用。
@@ -137,12 +189,27 @@ export default function SatelliteMosaicTool() {
   const chunkRowsN = chunks.length ? Math.max(...chunks.map((c) => c.chunkRow)) + 1 : 0;
   const chunkColsN = chunks.length ? Math.max(...chunks.map((c) => c.chunkCol)) + 1 : 0;
 
+  /** 提示与降级通知在渲染期取词，语言切换立即生效。 */
+  const noticeText = useMemo(() => {
+    if (!notice) return "";
+    if (notice.kind === "downgrade") {
+      return tx("noticeDowngrade", {
+        wanted: notice.wanted,
+        actual: notice.actual,
+        factor: formatNumber(notice.factor, language),
+      });
+    }
+    return notice.kind === "probe"
+      ? tx("noticeProbe", { z: notice.z, next: notice.next })
+      : tx("noticeRetry", { z: notice.z, next: notice.z - 1 });
+  }, [notice, tx, language]);
+
   // ── 矩形拖拽框选（与 SpatialQuery 的矩形模式同款手势）───────────────────────
   useEffect(() => {
     if (!map || drawMode !== "rect") return;
     map.dragPan.disable();
     map.getCanvas().style.cursor = "crosshair";
-    setHint("在地图上按住并拖动框出矩形区域");
+    setHint("hintRect");
 
     let start: number[] | null = null;
     const onDown = (e: maplibregl.MapMouseEvent) => { start = [e.lngLat.lng, e.lngLat.lat]; e.preventDefault(); };
@@ -176,7 +243,7 @@ export default function SatelliteMosaicTool() {
     map.dragPan.disable();
     map.doubleClickZoom.disable();
     map.getCanvas().style.cursor = "crosshair";
-    setHint("单击添加顶点，双击完成（至少 3 个点）");
+    setHint("hintPolygon");
 
     const pts: number[][] = [];
     const onClick = (e: maplibregl.MapMouseEvent) => {
@@ -192,7 +259,7 @@ export default function SatelliteMosaicTool() {
     const onDbl = (e: maplibregl.MapMouseEvent) => {
       e.preventDefault();
       if (pts.length >= 3) setSelection(bboxFromPolygon(pts), [...pts]);
-      else setHint("至少需要 3 个顶点，请继续单击添加");
+      else setHint("hintNeedThree");
       pts.length = 0;
     };
     map.on("click", onClick); map.on("mousemove", onMove); map.on("dblclick", onDbl);
@@ -220,21 +287,32 @@ export default function SatelliteMosaicTool() {
 
   const runExport = useCallback(async () => {
     if (!plan || !bbox || chunks.length === 0) return;
-    if (source.id === "esri-wayback" && waybackReleaseNum == null) { setError("请先加载并选择有效的历史影像发布批次"); return; }
+    if (source.id === "esri-wayback" && waybackReleaseNum == null) { setError(tx("errNoBatch")); return; }
     const controller = new AbortController();
     abortRef.current = controller;
-    setError(null); setResolutionNotice("");
+    setError(null); setNotice(null);
     setStatus("probing");
     try {
       let targetZoom = plan.zoom;
       while (targetZoom >= 0) {
       try {
-      const exportPlan = await resolveMosaicCoverage(source, bbox, targetZoom, waybackReleaseNum, controller.signal, setResolutionNotice);
+      const exportPlan = await resolveMosaicCoverage(
+        source, bbox, targetZoom, waybackReleaseNum, controller.signal,
+        (info) => setNotice({ kind: "probe", z: info.z, next: info.nextZ }),
+      );
       targetZoom = exportPlan.zoom;
       const exportChunks = splitPlanIntoChunks(exportPlan, CHUNK_DIM, source.tileSize);
       const exportRows = Math.max(...exportChunks.map(c => c.chunkRow)) + 1, exportCols = Math.max(...exportChunks.map(c => c.chunkCol)) + 1;
-      const downgrade = exportPlan.zoom < plan.zoom ? `该位置无完整 Z${plan.zoom} 影像，已自动降至 Z${exportPlan.zoom}；每像素地面距离约增至 ${2 ** (plan.zoom - exportPlan.zoom)} 倍，输出为实际级别像素，不作放大。` : '';
-      setResolutionNotice(downgrade);
+      const downgrade = exportPlan.zoom < plan.zoom
+        ? tx("noticeDowngrade", {
+          wanted: plan.zoom,
+          actual: exportPlan.zoom,
+          factor: formatNumber(2 ** (plan.zoom - exportPlan.zoom), language),
+        })
+        : '';
+      setNotice(downgrade
+        ? { kind: "downgrade", wanted: plan.zoom, actual: exportPlan.zoom, factor: 2 ** (plan.zoom - exportPlan.zoom) }
+        : null);
       const probe = await probeMosaicSource(source, exportPlan, waybackReleaseNum, controller.signal);
       if (controller.signal.aborted) return;
       if (!probe.ok) { setError(probe.reason); return; }
@@ -251,7 +329,7 @@ export default function SatelliteMosaicTool() {
       let totalFailed = 0;
       let singleBlob: Blob | null = null;
       const zipFiles: { name: string; data: Uint8Array }[] = [];
-      if (chunked && downgrade) zipFiles.push({ name: "导出级别说明.txt", data: new TextEncoder().encode(downgrade) });
+      if (chunked && downgrade) zipFiles.push({ name: ZIP_NOTE_FILE, data: new TextEncoder().encode(downgrade) });
 
       // 分块时顺带把每块的裁切结果按比例画进一张缩略总览图，供结果面板即时
       // 预览与 ZIP 内附带参考图——不需要用户先解压才知道拼出来长什么样。
@@ -309,9 +387,21 @@ export default function SatelliteMosaicTool() {
       if (chunked && overviewCanvas) {
         previewDataUrl = overviewCanvas.toDataURL("image/jpeg", 0.85);
         const previewBlob = await canvasToBlob(overviewCanvas, "jpeg", 0.85);
-        zipFiles.push({ name: "预览图.jpg", data: new Uint8Array(await previewBlob.arrayBuffer()) });
-        const html = buildMosaicViewerHtml({ chunks: exportChunks, sourceLabel: source.label, zoom: exportPlan.zoom, fileNameFor });
-        zipFiles.push({ name: "查看拼接结果.html", data: new TextEncoder().encode(html) });
+        zipFiles.push({ name: ZIP_PREVIEW_FILE, data: new Uint8Array(await previewBlob.arrayBuffer()) });
+        const html = buildMosaicViewerHtml({
+          chunks: exportChunks,
+          sourceLabel: sourceLabel(source.id, source.label),
+          zoom: exportPlan.zoom,
+          fileNameFor,
+          text: {
+            lang: language,
+            title: tx("viewerTitle"),
+            heading: ({ sourceLabel: label, zoom, chunkCount }) =>
+              tx("viewerHeading", { source: label, zoom, count: formatNumber(chunkCount, language) }),
+            chunkAlt: (row, col) => tx("viewerChunkAlt", { row, col }),
+          },
+        });
+        zipFiles.push({ name: ZIP_VIEWER_FILE, data: new TextEncoder().encode(html) });
       }
 
       const finalBlob = chunked ? buildZip(zipFiles) : (singleBlob as Blob);
@@ -324,7 +414,7 @@ export default function SatelliteMosaicTool() {
       return;
       } catch (error) {
         if (error instanceof MissingMosaicTileError && targetZoom > 0 && !controller.signal.aborted) {
-          setResolutionNotice(`选区内部 Z${targetZoom} 存在无影像瓦片，正在自动降至 Z${targetZoom - 1} 重新导出…`);
+          setNotice({ kind: "retry", z: targetZoom });
           targetZoom--; setStatus('probing'); continue;
         }
         throw error;
@@ -337,6 +427,7 @@ export default function SatelliteMosaicTool() {
   }, [
     plan, bbox, polygon, chunks, chunkRowsN, chunkColsN, source, waybackReleaseNum, format,
     setError, setStatus, setProgress, setChunkProgress, setResult,
+    tx, language, sourceLabel,
   ]);
 
   const download = useCallback(() => {
@@ -352,7 +443,7 @@ export default function SatelliteMosaicTool() {
 
   const estTiles = plan?.tileCount ?? 0;
   const estBytes = estTiles * EST_BYTES_PER_TILE;
-  const shapeLabel = polygon ? "多边形" : "矩形";
+  const shapeLabel = polygon ? tx("shapePolygon") : tx("shapeRect");
 
   return (
     <div style={{
@@ -363,21 +454,23 @@ export default function SatelliteMosaicTool() {
     }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderBottom: "1px solid var(--border)" }}>
         <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-hi)" }}>
-          高分辨率影像拼接导出{bbox ? ` · ${shapeLabel}` : ""}
+          {tx("panelTitle")}{bbox ? ` · ${shapeLabel}` : ""}
         </span>
-        <span onClick={() => reset()} style={{ fontSize: 12, color: "var(--text-dim)", cursor: "pointer", lineHeight: 1 }}>×</span>
+        <span role="button" aria-label={tx("closePanelAria")} title={tx("close")} tabIndex={0}
+          onClick={() => reset()} style={{ fontSize: 12, color: "var(--text-dim)", cursor: "pointer", lineHeight: 1 }}>×</span>
       </div>
 
       <div style={{ padding: "8px 10px", fontSize: 11 }}>
         {drawMode !== "off" && !bbox && (
-          <div style={{ color: "var(--text-2)" }}>{hint}</div>
+          <div style={{ color: "var(--text-2)" }}>{hint ? tx(hint) : ""}</div>
         )}
 
         {bbox && (status === "selected" || status === "error") && (
           <>
             <div style={{ marginBottom: 6, color: "var(--text-2)" }}>
-              信源
+              {tx("sourceLabel")}
               <select
+                aria-label={tx("sourceLabel")}
                 value={sourceId}
                 onChange={(e) => setSourceId(e.target.value)}
                 style={{
@@ -385,55 +478,59 @@ export default function SatelliteMosaicTool() {
                   color: "var(--text-1)", border: "1px solid var(--border-2)", fontSize: 10.5, padding: "2px 4px",
                 }}
               >
-                {MOSAIC_SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                {MOSAIC_SOURCES.map((s) => <option key={s.id} value={s.id}>{sourceLabel(s.id, s.label)}</option>)}
               </select>
             </div>
-            <div style={{ fontSize: 9.5, color: "var(--text-3)", marginBottom: 8, lineHeight: 1.5 }}>{source.resNote}</div>
+            <div style={{ fontSize: 9.5, color: "var(--text-3)", marginBottom: 8, lineHeight: 1.5 }}>{sourceNote(source.id, source.resNote)}</div>
 
             {sourceId === "esri-wayback" && <MosaicWaybackBatch value={waybackReleaseNum ?? null} onChange={setExportRelease} />}
             {plan && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 8, fontSize: 10 }}>
-                <span style={{ color: "var(--text-dim)" }}>缩放 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{plan.zoom}</b></span>
-                <span style={{ color: "var(--text-dim)" }}>瓦片 <b style={{ color: tooManyTiles ? "var(--warn, #e08030)" : "var(--text-1)", fontFamily: "var(--font-mono)" }}>{plan.tileCount}</b></span>
-                <span style={{ color: "var(--text-dim)" }}>输出像素 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{plan.cropWidth}×{plan.cropHeight}</b></span>
-                <span style={{ color: "var(--text-dim)" }}>约 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{fmtBytes(estBytes)}</b></span>
+                <span style={{ color: "var(--text-dim)" }}>{tx("metricZoom")} <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>Z{plan.zoom}</b></span>
+                <span style={{ color: "var(--text-dim)" }}>{tx("metricTiles")} <b style={{ color: tooManyTiles ? "var(--warn, #e08030)" : "var(--text-1)", fontFamily: "var(--font-mono)" }}>{formatNumber(plan.tileCount, language)}</b></span>
+                <span style={{ color: "var(--text-dim)" }}>{tx("metricOutputPixels")} <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{formatNumber(plan.cropWidth, language)}×{formatNumber(plan.cropHeight, language)}</b></span>
+                <span style={{ color: "var(--text-dim)" }}>{tx("approxSize", { size: fmtBytes(estBytes, language) })}</span>
               </div>
             )}
 
             {polygon && (
               <div style={{ marginBottom: 8, fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.5 }}>
-                多边形圈选：仍按外接矩形抓取瓦片，导出时按形状裁切——PNG 格式下形状之外为透明，
-                {format === "jpeg" && "JPEG 无透明通道，形状之外会被浏览器填充为纯色背景。"}
+                {tx("polyFetchNote")}
+                {format === "jpeg" && tx("polyJpegNote")}
               </div>
             )}
 
             {!tooManyTiles && chunks.length > 1 && (
               <div style={{ marginBottom: 8, fontSize: 10, color: "var(--text-2)", lineHeight: 1.5 }}>
-                单文件安全尺寸上限 {CHUNK_DIM}×{CHUNK_DIM}px，该选区将自动拆分为
-                <b style={{ fontFamily: "var(--font-mono)" }}> {chunkRowsN}×{chunkColsN} </b>
-                个分块（共 {chunks.length} 张），打包为 ZIP 下载（内含缩略预览图与可直接
-                用浏览器打开查看完整拼图的 HTML 文件）。
+                {tx("chunkPlanNote", {
+                  dim: CHUNK_DIM,
+                  rows: formatNumber(chunkRowsN, language),
+                  cols: formatNumber(chunkColsN, language),
+                  count: formatNumber(chunks.length, language),
+                })}
               </div>
             )}
 
             {tooManyTiles && (
               <div style={{ marginBottom: 8, fontSize: 10, color: "var(--warn, #e08030)", lineHeight: 1.5 }}>
-                所选区域在该信源最大缩放级别下需要抓取 {plan?.tileCount.toLocaleString()} 片瓦片，
-                超过单次导出上限（{MAX_TILE_COUNT.toLocaleString()} 片），请缩小选区。
+                {tx("tileLimitNote", {
+                  need: formatNumber(plan?.tileCount ?? 0, language),
+                  max: formatNumber(MAX_TILE_COUNT, language),
+                })}
               </div>
             )}
 
             <div style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
-              <span style={{ color: "var(--text-dim)", fontSize: 10 }}>格式</span>
+              <span style={{ color: "var(--text-dim)", fontSize: 10 }}>{tx("formatLabel")}</span>
               {(["jpeg", "png"] as const).map((f) => (
                 <label key={f} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 10, color: "var(--text-2)", cursor: "pointer" }}>
                   <input type="radio" checked={format === f} onChange={() => setFormat(f)} />
-                  {f === "jpeg" ? "JPEG（体积小）" : "PNG（无损）"}
+                  {f === "jpeg" ? tx("formatJpeg") : tx("formatPng")}
                 </label>
               ))}
             </div>
 
-            {error && <div style={{ marginBottom: 8, fontSize: 10, color: "var(--live, #ff5050)" }}>{error}</div>}
+            {error && <div role="alert" style={{ marginBottom: 8, fontSize: 10, color: "var(--live, #ff5050)" }}>{error}</div>}
 
             <div style={{ display: "flex", gap: 6 }}>
               <button
@@ -446,27 +543,35 @@ export default function SatelliteMosaicTool() {
                   border: `1px solid ${tooManyTiles ? "var(--border-2)" : "var(--accent)"}`,
                 }}
               >
-                开始拼接导出
+                {tx("runExport")}
               </button>
               <button
                 onClick={() => setDrawMode(lastModeRef.current)}
                 style={{ padding: "5px 8px", fontSize: 10.5, cursor: "pointer", background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)" }}
               >
-                重新框选
+                {tx("reselect")}
               </button>
             </div>
           </>
         )}
 
-        {resolutionNotice && ["probing", "fetching", "done"].includes(status) && <div role="status" style={{ color: "var(--warn, #e08030)", marginBottom: 8, fontSize: 10, lineHeight: 1.5 }}>{resolutionNotice}</div>}
+        {noticeText && ["probing", "fetching", "done"].includes(status) && <div role="status" style={{ color: "var(--warn, #e08030)", marginBottom: 8, fontSize: 10, lineHeight: 1.5 }}>{noticeText}</div>}
         {(status === "probing" || status === "fetching") && (
           <>
             <div style={{ color: "var(--text-2)", marginBottom: 6 }}>
               {status === "probing"
-                ? "正在试探信源可用性…"
+                ? tx("probing")
                 : chunkProgress.total > 1
-                  ? `正在拼接第 ${chunkProgress.index}/${chunkProgress.total} 块 · 累计 ${progress.done}/${progress.total} 瓦片`
-                  : `正在拼接：${progress.done}/${progress.total} 瓦片`}
+                  ? tx("fetchingChunk", {
+                    index: formatNumber(chunkProgress.index, language),
+                    total: formatNumber(chunkProgress.total, language),
+                    done: formatNumber(progress.done, language),
+                    all: formatNumber(progress.total, language),
+                  })
+                  : tx("fetchingTiles", {
+                    done: formatNumber(progress.done, language),
+                    all: formatNumber(progress.total, language),
+                  })}
             </div>
             {status === "fetching" && (
               <div style={{ height: 4, background: "var(--bg-2)", marginBottom: 8 }}>
@@ -478,7 +583,7 @@ export default function SatelliteMosaicTool() {
               </div>
             )}
             <button onClick={cancel} style={{ width: "100%", padding: "5px 8px", fontSize: 10.5, cursor: "pointer", background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)" }}>
-              取消
+              {tx("cancel")}
             </button>
           </>
         )}
@@ -488,26 +593,40 @@ export default function SatelliteMosaicTool() {
             {(resultMeta.chunked ? resultMeta.previewDataUrl : resultUrl) && (
               <img
                 src={(resultMeta.chunked ? resultMeta.previewDataUrl : resultUrl) as string}
-                alt="拼接结果预览"
+                alt={tx("previewAlt")}
                 style={{ width: "100%", maxHeight: 160, objectFit: "contain", marginBottom: 8, border: "1px solid var(--border-2)" }}
               />
             )}
             <div style={{ fontSize: 10, color: "var(--text-2)", marginBottom: 8, lineHeight: 1.6 }}>
-              {resultMeta.requestedZoom != null && resultMeta.requestedZoom > resultMeta.zoom && <strong>原请求 Z{resultMeta.requestedZoom}，实际降级导出 Z{resultMeta.zoom} · </strong>}{resultMeta.sourceLabel} · Z{resultMeta.zoom} · 总计 {resultMeta.widthPx}×{resultMeta.heightPx}px
+              {resultMeta.requestedZoom != null && resultMeta.requestedZoom > resultMeta.zoom && (
+                <strong>{tx("resultDowngraded", { wanted: resultMeta.requestedZoom, actual: resultMeta.zoom })}</strong>
+              )}
+              {tx("resultSummary", {
+                source: sourceLabel(resultMeta.sourceId, resultMeta.sourceLabel),
+                zoom: resultMeta.zoom,
+                w: formatNumber(resultMeta.widthPx, language),
+                h: formatNumber(resultMeta.heightPx, language),
+              })}
               {resultMeta.chunked && (
-                <> · 已拆分为 {resultMeta.chunkRows}×{resultMeta.chunkCols} 个分块（共 {resultMeta.chunkRows * resultMeta.chunkCols} 张，打包 ZIP，
-                  内含"查看拼接结果.html"可直接用浏览器打开看完整大图）</>
+                <>
+                  {tx("resultChunked", {
+                    rows: formatNumber(resultMeta.chunkRows, language),
+                    cols: formatNumber(resultMeta.chunkCols, language),
+                    count: formatNumber(resultMeta.chunkRows * resultMeta.chunkCols, language),
+                    viewer: ZIP_VIEWER_FILE,
+                  })}
+                </>
               )}
               {resultMeta.failedTiles > 0 && (
-                <span style={{ color: "var(--warn, #e08030)" }}>（{resultMeta.failedTiles} 片瓦片抓取失败，对应位置留白）</span>
+                <span style={{ color: "var(--warn, #e08030)" }}>{tx("resultFailed", { n: formatNumber(resultMeta.failedTiles, language) })}</span>
               )}
             </div>
             <div style={{ display: "flex", gap: 6 }}>
               <button onClick={download} style={{ flex: 1, padding: "5px 8px", fontSize: 10.5, cursor: "pointer", background: "var(--accent-dim)", color: "var(--accent-hi)", border: "1px solid var(--accent)" }}>
-                下载{resultMeta.chunked ? " ZIP" : (resultMeta.format === "jpeg" ? " JPEG" : " PNG")}
+                {tx("downloadKind", { kind: resultMeta.chunked ? "ZIP" : (resultMeta.format === "jpeg" ? "JPEG" : "PNG") })}
               </button>
               <button onClick={() => reset()} style={{ padding: "5px 8px", fontSize: 10.5, cursor: "pointer", background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)" }}>
-                关闭
+                {tx("close")}
               </button>
             </div>
           </>

@@ -482,3 +482,117 @@
 | 轻轨/有轨电车 | Light rail / Tram | ライトレール／路面電車 | GTFS route_type 枚举 |
 | 单轨 | Monorail | モノレール | GTFS route_type 枚举 |
 | 大洲名（亚洲/欧洲/非洲等） | Asia / Europe / Africa … | アジア / ヨーロッパ / アフリカ … | 后端英文枚举 id→译名 |
+
+## 21. 高分辨率影像拼接与区域数据导出（satelliteMosaicUi / regionExportUi 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 高分辨率影像拼接导出 | High-resolution imagery mosaic export | 高解像度画像モザイクの書き出し | 面板标题 |
+| 影像镶嵌 / 拼接 | Imagery mosaic / Stitching | 画像モザイク / 結合 | 统一用 Mosaic，不用 collage；「拼接」作动词时英文用 stitch |
+| 无云合成 / 年度合成 | Cloudless composite / Annual composite | クラウドレス合成 / 年間合成 | Sentinel-2 全球兜底信源 |
+| 云量 | Cloud cover | 雲量 | 与气象章节同一译名 |
+| 波段 | Spectral band | バンド | 多光谱信源术语 |
+| 分辨率 | Resolution | 解像度 | 不写「解析度」 |
+| 瓦片 / 瓦片数 | Tile / Tile count | タイル / タイル数 | |
+| 单次导出上限（瓦片数） | Per-export tile cap | 1 回の書き出し上限（タイル数） | MAX_TILE_COUNT |
+| 分块（超尺寸拆分） | Chunk / Split | 分割 | 超过单文件安全尺寸时按瓦片网格切块 |
+| 单文件安全尺寸上限 | Single-file safety limit | 単一ファイルの安全上限 | CHUNK_DIM = 8192px |
+| 缩略总览图 | Overview thumbnail | 縮小プレビュー画像 | ZIP 内 preview.jpg |
+| HTML 查看器 | HTML viewer | HTML ビューア | ZIP 内 mosaic-viewer.html |
+| 发布批次（历史影像） | Release batch | リリースバッチ | 三语都必须点明「不等于拍摄日期」 |
+| 亚米级 | Sub-metre | サブメートル級 | |
+| 信源（影像源） | Source | ソース | 不译作「数据源」以免与 data source 混 |
+| 外接矩形 | Bounding rectangle | 外接矩形 | 多边形选区仍按外接矩形抓瓦片 |
+| 多边形圈选 / 矩形选区 | Polygon selection / Rectangle selection | ポリゴン選択 / 矩形選択 | 与第 19 节 spatialQueryUi 一致 |
+| 按形状裁切 | Clip to shape | 形状で切り抜き | |
+| 降级导出（缩放级别） | Zoom fallback | ズームを下げて書き出し | 明确「不作放大」：输出为实际级别像素 |
+| 高程数据 | Elevation data | 標高データ | |
+| 高程网格 / 网格点 | Elevation grid / Grid point | 標高グリッド / グリッド点 | |
+| 路网 | Road network | 道路網 | 与第 20 节陆路运输章节一致 |
+| 行政区划 / 行政边界关系 | Administrative boundaries / Boundary relations | 行政界 / 行政境界リレーション | 导出为线段集合而非闭合面 |
+| 跨度（选区） | Span | スパン | 与后端 3° 上限同一口径 |
+| NODATA | NODATA | NODATA | 形状外无数据，三语一致不译 |
+| 免密钥 | No API key required | キー不要 | |
+| 全球（覆盖口径） | Global | 全世界 | 信源说明的前缀 |
+
+## 22. 太阳与空间天气工作台（solarWorkspaceUi 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 日冕物质抛射（CME） | Coronal mass ejection (CME) | コロナ質量放出（CME） | 事件类型枚举 |
+| 太阳耀斑 | Solar flare | 太陽フレア | 事件类型枚举 |
+| 高速太阳风流 | High-speed solar-wind stream | 高速太陽風ストリーム | HSS |
+| 地磁暴 | Geomagnetic storm | 地磁気嵐 | GST |
+| 行星际激波 | Interplanetary shock | 惑星間衝撃波 | IPS |
+| 太阳高能粒子 | Solar energetic particles | 太陽高エネルギー粒子 | SEP |
+| 活动区 | Active region | 活動域 | NOAA 编号活动区 |
+| 太阳活动周期 | Solar cycle | 太陽活動周期 | |
+| 月黑子数 | Monthly sunspot number | 月別黒点数 | SSN |
+| F10.7 射电通量 | F10.7 radio flux | F10.7 電波フラックス | 单位 sfu 保留 |
+| 半角 | Half angle | 半角 | CME 太阳坐标方向角 |
+| 最准确分析标记 | Most-accurate-analysis flag | 最精度解析フラグ | DONKI analysis_most_accurate |
+| 高速持续区间 | High-speed episodes | 高速持続区間 | 自定阈值口径 |
+| 磁场 Bt / 南北分量 Bz GSM | Magnetic field Bt / Bz GSM (north-south) | 磁場 Bt / 南北成分 Bz GSM | GSM 坐标系缩写不译 |
+| 质子密度 | Proton density | 陽子密度 | 单位 cm⁻³ 保留 |
+| 日照与辐照 | Daylight & irradiance | 日照と日射量 | |
+| 天文日长 | Astronomical day length | 天文昼長 | 与气象实测日照时数区分 |
+
+## 23. 历史台风检索（historicalTyphoonUi 三语化新增）
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 历史台风 | Historical typhoon | 履歴台風 | IBTrACS 本地库 |
+| 最佳路径 | Best track | ベストトラック | 事后分析数据 |
+| 事后分析 | Post-event analysis | 事後解析 | 非实时预报口径 |
+| 登陆 | Landfall | 上陸 | |
+| 海盆 | Basin | 海盆 | WP/EP/CP/NA/NI/SI/SP/SA，沿用 detailPanelUi 译名 |
+| 强台风 / 大型飓风 | Severe typhoon / Major hurricane | 強い台風 / 大型ハリケーン | 最小风速档 ≥96 kt |
+| 超强 | Super | 猛烈 | ≥130 kt 档；日文用気象庁「猛烈」 |
+| 路径 / 生命期 | Track / Lifetime | 経路 / 寿命 | |
+| 强度曲线 | Intensity chart | 強度曲線 | 风速 + 气压双曲线 |
+| 未命名 | Unnamed | 名前なし | IBTrACS 无名风暴 |
+| 库内风暴数 | Storms in the database | データベース内の台風数 | |
+| 起点标记「起」/ 终点标记「终」 | Start / End tag | 始 / 終 | 地图图层起终点标注 |
+
+## 24. 人员疏散 / 野火蔓延 / 地震烈度推演面板（evacuationPanelUi / wildfirePanelUi / earthquakePanelUi 三语化新增）
+
+三个面板的后端原始字符串（候选点与聚落名、`safety_reason`、`deadline_note`、`advisory`、`site_note`、情景 `note`/`source`、`meta.disclaimer`）保留为数据，不做中文字符串匹配；已知枚举一律 id→译名映射。
+
+| 中文 | English | 日本語 | 备注 |
+| --- | --- | --- | --- |
+| 灾害情景 | Hazard scenario | 災害シナリオ | 可挂接的灾害来源选择 |
+| 疏散起点 | Evacuation origin | 避難起点 | 与「疏散目的地」区分 |
+| 待疏散区域半径 | Evacuation area radius | 避難対象区域の半径 | |
+| 目的地搜索半径 | Destination search radius | 目的地の検索半径 | |
+| 疏散时间窗 | Evacuation time window | 避難の時間ウィンドウ | 危险已作用于起点时不存在时间窗 |
+| 富余时间 | Time margin | 余裕 | 时间窗减所需耗时，可为负（来不及） |
+| 危险等级：致命 / 严重 / 中等 / 轻微 | Lethal / Severe / Moderate / Light | 致命的 / 重大 / 中程度 / 軽微 | 后端枚举 id→译名（`HAZARD_SEVERITY_KEY`） |
+| 候选安全分组：安全 / 边缘 / 不安全 | Safe / Marginal / Unsafe candidate | 安全な候補 / 境界的な候補 / 危険な候補 | `CANDIDATE_SAFETY_KEY` |
+| 路线穿越危险区 | Route crosses hazard zones | 経路が危険区域を通過 | `null`=未知（无真实路由几何）、空数组=未穿越，两者不可混同 |
+| 目的地类别：人防/掩蔽设施、广场/开阔地、火车站/铁路站、机场、对外高速/快速路 | Civil-defense shelters / Plazas & open space / Railway stations / Airports / Highways & expressways | 防空・シェルター施設 / 広場・オープンスペース / 駅・鉄道駅 / 空港 / 対外高速道路・都市高速 | 后端 `CATEGORY_ZH` 的 id→译名（`EVACUATION_CATEGORY_KEY`） |
+| 步行 / 驾车 | Walking / Driving | 徒歩 / 車 | 路由 profile 枚举 id |
+| 直线估计（路网不可达） | Straight-line estimate (road network unavailable) | 直線推定（道路網に接続できない） | 与真实路由结果必须可区分 |
+| 水位抬升 | Water level rise | 水位上昇 | 洪水情景标签（疏散面板挂接） |
+| 空爆 / 地爆 / 触地 | Air burst / Surface burst / Ground impact | 空中爆発 / 地表爆発 / 地表衝突 | 核与撞击推演的情景标签 |
+| 起火点 | Ignition point | 出火点の位置 | 野火 |
+| 可燃物含水率 | Fuel moisture content | 可燃物含水率 | 中日同形，不算漏译 |
+| 火线：头火 / 侧翼火 / 尾火 | Fire front: head / flank / backing fire | 火線：頭火 / 側翼火 / 尾火 | 顺风 / 侧风 / 逆风 |
+| 长宽比 | Length-to-breadth ratio | 長短比 | 风驱动椭圆火场参数 |
+| 过火面积 | Burned area | 延焼面積 | 日文用「延焼面積」 |
+| 火场范围 | Fire perimeter | 火災範囲 | 沿途聚落/设施的筛选口径 |
+| 树冠火 | Crown fire | 樹冠火 | 针叶林情景说明 |
+| 野火情景：干燥草原 / 枯黄草地 / 干燥灌木 / 针叶林 / 混交林 / 湿润灌木 / 潮湿林地 | Dry grassland / Cured grassland / Dry shrub / Conifer forest / Mixed forest / Wet shrub / Moist forest | 乾燥した草原 / 枯れた草地 / 乾燥した低木 / 針葉樹林 / 混交林 / 湿った低木 / 湿潤な林地 | 后端 `WILDFIRE_SCENARIOS` 的 id→译名（`WILDFIRE_SCENARIO_NAME` / `_NOTE`） |
+| 震中 | Epicenter | 震央 | 日文用「震央」 |
+| 震级 | Magnitude (Mw) | マグニチュード | 缩写 M / Mw 三语保留 |
+| 震源深度 | Focal depth | 震源深さ | 日文用「震源深さ」 |
+| 烈度 | Seismic intensity | 震度 | 中国 GB/T 17742 标度；日文按惯例写作「震度」 |
+| 震中烈度 | Epicentral intensity | 震央の震度 | |
+| 等震圈 | Isoseismal ring | 等震線リング | 由内向外阅读顺序 |
+| 场地条件 | Site conditions | 地盤条件 | 未纳入 Vs30 场地分类，仅文字提示 |
+| PGA（峰值地面加速度） | PGA (peak ground acceleration) | PGA（最大加速度） | 缩写保留；本期这三个面板未展示 |
+| 历史地震参考库 | Historical earthquake catalog | 歴史地震カタログ | 后端 `EARTHQUAKE_CATALOG` 的 id→译名 |
+| 东日本大地震 | 2011 Tōhoku earthquake | 東日本大震災 | 日文用固有震灾名 |
+| 阪神（神户）大地震 | Great Hanshin (Kobe) earthquake | 阪神・淡路大震災 | 日文用固有震灾名 |
+| 烈度档位描述（VI～XI 度） | Intensity VI–XI descriptions | 震度 VI～XI の記述 | GB/T 17742 简化转述，按 level 数字 id→译名 |
+| 人数分级（万 / 億） | 12.3K / 1.2M（Intl compact） | 1.2万人 / 1.2億人 | 中文/日文四位分级，英文走 compact |
+| 距离单位 m / km | m / km | m / km | 三语一致，不翻译 |

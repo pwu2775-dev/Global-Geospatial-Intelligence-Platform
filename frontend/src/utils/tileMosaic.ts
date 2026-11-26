@@ -262,14 +262,42 @@ export function getMosaicSource(id: string): MosaicSource {
  * 用 CSS Grid 按各分块的精确像素尺寸摆位：因为裁切只发生在四条外边缘，
  * 同一列所有分块宽度相同、同一行所有分块高度相同，网格轨道尺寸可以只从
  * 任意一行/一列的分块取值，天然无缝、不需要在浏览器里做任何缩放换算。
+ *
+ * 查看器里的可见文案由调用方通过 text 传入（组件在渲染期取三语）；本文件不
+ * 引用 i18n，只保留一份中文默认值给无语言的调用方与既有测试。
  */
+
+/** HTML 查看器里的可见文案（三语由调用方按当前语言传入）。 */
+export interface MosaicViewerText {
+  /** <html lang>，用于独立页面的字体与断行 */
+  lang?: string;
+  /** 页面标题 */
+  title: string;
+  /** 顶部信息条：信源、缩放、分块数 */
+  heading: (ctx: { sourceLabel: string; zoom: number; chunkCount: number }) => string;
+  /** 分块图片的 alt，行列号从 1 开始 */
+  chunkAlt: (row: number, col: number) => string;
+}
+
+const DEFAULT_VIEWER_TEXT: MosaicViewerText = {
+  lang: "zh-CN",
+  title: "GGIP 高分辨率拼接结果",
+  heading: ({ sourceLabel, zoom, chunkCount }) =>
+    `GGIP 高分辨率影像拼接 · ${sourceLabel} · Z${zoom} · 共 ${chunkCount} 个分块无缝拼接 · 用浏览器缩放（Ctrl + 滚轮）查看细节，拖动滚动条平移`,
+  chunkAlt: (row, col) => `第 ${row} 行第 ${col} 列分块`,
+};
+
 export function buildMosaicViewerHtml(opts: {
   chunks: ChunkedMosaicPlan[];
   sourceLabel: string;
   zoom: number;
   fileNameFor: (chunk: ChunkedMosaicPlan) => string;
+  /** 可选本地化文案；不传时用中文默认（本文件不引用 i18n，纯数据默认值）。 */
+  text?: MosaicViewerText;
 }): string {
   const { chunks, sourceLabel, zoom, fileNameFor } = opts;
+  const text: MosaicViewerText = opts.text ?? DEFAULT_VIEWER_TEXT;
+  const lang = opts.text?.lang ?? "zh-CN";
   const chunkColsN = Math.max(...chunks.map((c) => c.chunkCol)) + 1;
   const chunkRowsN = Math.max(...chunks.map((c) => c.chunkRow)) + 1;
   const colWidths: number[] = [];
@@ -278,11 +306,11 @@ export function buildMosaicViewerHtml(opts: {
   for (let cr = 0; cr < chunkRowsN; cr++) rowHeights[cr] = chunks.find((c) => c.chunkRow === cr)!.cropHeight;
 
   const sorted = [...chunks].sort((a, b) => a.chunkRow - b.chunkRow || a.chunkCol - b.chunkCol);
-  const imgs = sorted.map((c) => `    <img src="${fileNameFor(c)}" alt="第 ${c.chunkRow + 1} 行第 ${c.chunkCol + 1} 列分块">`).join("\n");
+  const imgs = sorted.map((c) => `    <img src="${fileNameFor(c)}" alt="${text.chunkAlt(c.chunkRow + 1, c.chunkCol + 1)}">`).join("\n");
 
   return `<!doctype html>
-<html><head><meta charset="utf-8">
-<title>GGIP 高分辨率拼接结果</title>
+<html lang="${lang}"><head><meta charset="utf-8">
+<title>${text.title}</title>
 <style>
   body { margin: 0; background: #111; color: #ccc; font: 12px "Segoe UI", sans-serif; }
   .info { padding: 8px 14px; background: #000; border-bottom: 1px solid #333; position: sticky; top: 0; }
@@ -294,7 +322,7 @@ export function buildMosaicViewerHtml(opts: {
   .grid img { display: block; width: 100%; height: 100%; }
 </style></head>
 <body>
-  <div class="info">GGIP 高分辨率影像拼接 · ${sourceLabel} · Z${zoom} · 共 ${chunks.length} 个分块无缝拼接 · 用浏览器缩放（Ctrl + 滚轮）查看细节，拖动滚动条平移</div>
+  <div class="info">${text.heading({ sourceLabel, zoom, chunkCount: chunks.length })}</div>
   <div class="grid">
 ${imgs}
   </div>

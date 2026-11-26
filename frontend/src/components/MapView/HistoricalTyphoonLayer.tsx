@@ -15,6 +15,9 @@ import { ktToKmh, pointFeatures, segmentFeatures, timeLabel, trackBounds } from 
 import { markHistoryTyphoonClickConsumed, setHistoryTyphoonHitTester } from "../../utils/globalClimate/typhoonClickGuard";
 import type { StormDetail } from "../../utils/globalClimate/types";
 import { onLayerHover } from "../../utils/layerHover";
+import { currentLanguage } from "../../i18n/store";
+import { textOf, fill } from "../../i18n/catalog";
+import { HISTORICAL_TYPHOON_UI } from "../../i18n/catalogs/historicalTyphoonUi";
 
 export const HISTTC_SRC = "ggip-histtc-src";
 export const HISTTC_HL_SRC = "ggip-histtc-hl-src";
@@ -32,16 +35,21 @@ const FONT = ["Open Sans Regular", "Arial Unicode MS Regular"];
 
 const empty = (): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features: [] });
 
-/** 选中风暴 -> 图层数据：分段线 + 路径点 + 峰值标注 + 起终点 + 名称。 */
+/** 选中风暴 -> 图层数据：分段线 + 路径点 + 峰值标注 + 起终点 + 名称。
+ *  标注文字在调用期按当前语言取（不在模块顶层固化翻译）。 */
 export function buildCollection(d: StormDetail): GeoJSON.FeatureCollection {
+  const lang = currentLanguage();
+  const tagStart = textOf(lang, HISTORICAL_TYPHOON_UI.layerTagStart, "historicalTyphoon", "layerTagStart");
+  const tagEnd = textOf(lang, HISTORICAL_TYPHOON_UI.layerTagEnd, "historicalTyphoon", "layerTagEnd");
+  const unnamed = textOf(lang, HISTORICAL_TYPHOON_UI.layerUnnamed, "historicalTyphoon", "layerUnnamed");
   const pts = d.points;
   const features: GeoJSON.Feature[] = [...segmentFeatures(pts), ...pointFeatures(pts)];
   if (pts.length) {
     const first = pts[0], last = pts[pts.length - 1];
     features.push(
-      { type: "Feature", geometry: { type: "Point", coordinates: [first.lon, first.lat] }, properties: { kind: "start", tag: "起", color: first.color } },
-      { type: "Feature", geometry: { type: "Point", coordinates: [last.lon, last.lat] }, properties: { kind: "end", tag: "终", color: last.color } },
-      { type: "Feature", geometry: { type: "Point", coordinates: [first.lon, first.lat] }, properties: { kind: "name", name: `${d.name ?? "未命名"} ${d.season}` } },
+      { type: "Feature", geometry: { type: "Point", coordinates: [first.lon, first.lat] }, properties: { kind: "start", tag: tagStart, color: first.color } },
+      { type: "Feature", geometry: { type: "Point", coordinates: [last.lon, last.lat] }, properties: { kind: "end", tag: tagEnd, color: last.color } },
+      { type: "Feature", geometry: { type: "Point", coordinates: [first.lon, first.lat] }, properties: { kind: "name", name: `${d.name ?? unnamed} ${d.season}` } },
     );
   }
   return { type: "FeatureCollection", features };
@@ -53,11 +61,14 @@ function removeAll(map: maplibregl.Map) {
 }
 
 export function popupHtml(p: Record<string, any>, name: string): string {
+  const lang = currentLanguage();
+  const tx = (id: string, values?: Record<string, string | number>) =>
+    fill(textOf(lang, HISTORICAL_TYPHOON_UI[id], "historicalTyphoon", id), values ?? {});
   const kt = p.wind_kt, kmh = p.wind_kmh ?? ktToKmh(kt);
   return `<strong>${esc(name)}</strong><br/><small>${esc(p.label ?? timeLabel(String(p.t ?? "")))} UTC`
-    + `<br/>风速 ${kt == null ? "—" : `${esc(kt)} kt / ${esc(kmh)} km/h`}`
-    + `<br/>气压 ${p.pres_mb == null ? "—" : `${esc(p.pres_mb)} hPa`}`
-    + `<br/>等级 ${esc(p.category)}<br/>最佳路径(事后分析)</small>`;
+    + `<br/>${tx("popupWind", { kt: kt == null ? "—" : `${esc(kt)} kt / ${esc(kmh)} km/h` })}`
+    + `<br/>${tx("popupPres", { pres: p.pres_mb == null ? "—" : `${esc(p.pres_mb)} hPa` })}`
+    + `<br/>${tx("popupCategory", { cat: esc(p.category) })}<br/>${tx("popupBestTrack")}</small>`;
 }
 
 export default function HistoricalTyphoonLayer() {
@@ -85,7 +96,7 @@ export default function HistoricalTyphoonLayer() {
       add({ id: L_PEAK, type: "circle", source: HISTTC_SRC, filter: ["all", ["==", ["get", "kind"], "pt"], ["==", ["get", "peak"], true]],
         paint: { "circle-radius": 8, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
       add({ id: L_PEAK_LABEL, type: "symbol", source: HISTTC_SRC, filter: ["all", ["==", ["get", "kind"], "pt"], ["==", ["get", "peak"], true]],
-        layout: { "text-field": ["concat", "峰值 ", ["to-string", ["get", "wind_kt"]], " kt"], "text-size": 11, "text-offset": [0, -1.4],
+        layout: { "text-field": ["concat", textOf(currentLanguage(), HISTORICAL_TYPHOON_UI.layerPeakField, "historicalTyphoon", "layerPeakField"), ["to-string", ["get", "wind_kt"]], " kt"], "text-size": 11, "text-offset": [0, -1.4],
           "text-anchor": "bottom", "text-font": FONT, "text-allow-overlap": true },
         paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.2 } });
       add({ id: L_END, type: "symbol", source: HISTTC_SRC, filter: ["in", ["get", "kind"], ["literal", ["start", "end"]]],
@@ -127,7 +138,7 @@ export default function HistoricalTyphoonLayer() {
   // 悬停/点击路径点弹窗；点击命中即认领，避免同时触发位置检查器
   useEffect(() => {
     if (!map || !selected) return;
-    const name = `${selected.name ?? "未命名"} ${selected.season}`;
+    const name = `${selected.name ?? textOf(currentLanguage(), HISTORICAL_TYPHOON_UI.layerUnnamed, "historicalTyphoon", "layerUnnamed")} ${selected.season}`;
     const show = (e: any) => {
       const f = e.features?.[0];
       if (!f?.properties) return;

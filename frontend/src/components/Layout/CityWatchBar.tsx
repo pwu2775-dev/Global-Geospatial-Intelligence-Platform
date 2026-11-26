@@ -10,7 +10,8 @@ import type { CurrentWeather } from "../../types";
 import { CITY_LANDMARKS } from "../../utils/cityLandmarks";
 import { useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
-import { CITY_UI, cityEnglish, cityName, cityRegion, citySearchBlob, landmarkName } from "../../i18n/catalogs/cities";
+import { CITY_UI, cityEnglish, cityName, cityRegion, citySearchBlob } from "../../i18n/catalogs/cities";
+import { landmarkName } from "../../i18n/catalogs/cityLandmarks";
 import "./city-watch.css";
 
 type OpenPanel = { id: string; left: number; top: number } | null;
@@ -56,7 +57,7 @@ function WatchedCity({ city, now, open, show, scheduleClose, hold, close }: {
   const isOpen = open?.id === city.id;
   const wx = weather.data;
   const photo = CITY_LANDMARKS[city.id];
-  const landmark = landmarkName(city.id, language);
+  const landmark = landmarkName(language, photo?.landmarkId ?? city.id);
   return <>
     <button className={`city-watch-chip${isOpen ? " is-open" : ""}`} aria-label={t("ariaLocate", { name })} aria-expanded={isOpen}
       onMouseEnter={e => show(city.id, e.currentTarget)} onMouseLeave={scheduleClose}

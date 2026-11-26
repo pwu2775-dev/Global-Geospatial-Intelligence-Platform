@@ -9,6 +9,12 @@
  * （网格点做点在多边形内判定），矢量数据（路网/行政区划）受限于 Overpass
  * 校验规则只接受矩形 bbox，统一按选区外接矩形获取——面板里明确注明这一点，
  * 不假装做了实际未做的裁切。
+ *
+ * 多语言：文案走 REGION_EXPORT_TEXT 三语目录（useCatalog 渲染期取词，模块顶层
+ * 绝不调用）。框选提示与运行中状态只把「事实」存进 store/state（key、数字），
+ * 渲染期再取词，语言切换后立即跟着换。面积、跨度、网格点数、文件大小随语言
+ * 走 Intl；数据源名（Open-Meteo / OpenStreetMap / Overpass / SRTM / ESRI）与
+ * 格式名（ASCII Grid / GeoJSON / KML）保留原名不译。
  */
 
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
@@ -23,6 +29,11 @@ import {
 import type { MosaicBBox } from "../../utils/tileMosaic";
 import { styleReady } from "../../utils/styleReady";
 import { useSiteAnalysisStore } from '../../store/siteAnalysisStore';
+import { useLanguage } from "../../i18n/createI18n";
+import { useCatalog } from "../../i18n/catalog";
+import { formatDecimal, formatNumber } from "../../i18n/format";
+import type { Language } from "../../i18n/types";
+import { REGION_EXPORT_TEXT } from "../../i18n/catalogs/regionExportUi";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -35,12 +46,19 @@ const MAX_SPAN_DEG = 3.0; // 与后端 /osint/overpass、/osint/elevation-grid �
 // 目标网格长边点数——上限须 ≤ 后端 /osint/elevation-grid 的 cols/rows 上限（90）。
 // 2026-09-08 实测 Open-Meteo 免费额度按分钟滑动窗口限流，网格越大（100 点/块）
 // 分块越多、耗时越长且更容易触发限流重试，"高"档已是实测能稳定拿到完整数据
-// 的上限，不是随手选的整数。
-const ELEV_PRESETS: { label: string; target: number }[] = [
-  { label: "低（快，约10秒）", target: 25 },
-  { label: "中（约30秒）", target: 45 },
-  { label: "高（慢，约80秒）", target: 80 },
+// 的上限，不是随手选的整数。文案是 key，渲染期按语言取词。
+const ELEV_PRESETS: { key: "presetLow" | "presetMid" | "presetHigh"; target: number }[] = [
+  { key: "presetLow", target: 25 },
+  { key: "presetMid", target: 45 },
+  { key: "presetHigh", target: 80 },
 ];
+
+/** 导出文件里的格式名是技术标识，三语一致，不进目录。 */
+const ASCII_GRID_LABEL = "ASCII Grid (.asc)";
+const GEOJSON_LABEL = "GeoJSON";
+const KML_LABEL = "KML";
+
+type HintKey = "" | "hintRect" | "hintPolygon" | "hintNeedThree";
 
 function toRad(x: number): number { return (x * Math.PI) / 180; }
 function haversineKm(a: number[], b: number[]): number {
@@ -70,10 +88,10 @@ function clearShapePreview(map: maplibregl.Map): void {
   if (map.getSource(SHAPE_SRC)) map.removeSource(SHAPE_SRC);
 }
 
-function fmtBytes(n: number): string {
-  if (n < 1024) return `${n}B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)}KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)}MB`;
+function fmtBytes(n: number, lang: Language): string {
+  if (n < 1024) return `${formatDecimal(n, lang, 0)}B`;
+  if (n < 1024 * 1024) return `${formatDecimal(n / 1024, lang, 0)}KB`;
+  return `${formatDecimal(n / (1024 * 1024), lang, 1)}MB`;
 }
 
 function downloadFile(url: string, fileName: string): void {
@@ -95,6 +113,8 @@ async function fetchOverpassGeoJson(query: string): Promise<GeoJsonFeatureCollec
 
 export default function RegionExportTool() {
   const map = useMap();
+  const language = useLanguage();
+  const tx = useCatalog(REGION_EXPORT_TEXT, "regionExport");
   const drawMode = useRegionExportStore((s) => s.drawMode);
   const bbox = useRegionExportStore((s) => s.bbox);
   const polygon = useRegionExportStore((s) => s.polygon);
@@ -109,7 +129,7 @@ export default function RegionExportTool() {
   const resetJob = useRegionExportStore((s) => s.resetJob);
   const reset = useRegionExportStore((s) => s.reset);
 
-  const [hint, setHint] = useState("");
+  const [hint, setHint] = useState<HintKey>("");
   const lastModeRef = useRef<Exclude<RegionExportDrawMode, "off">>("rect");
   useEffect(() => { if (drawMode !== "off") lastModeRef.current = drawMode; }, [drawMode]);
 
@@ -128,7 +148,7 @@ export default function RegionExportTool() {
     if (!map || drawMode !== "rect") return;
     map.dragPan.disable();
     map.getCanvas().style.cursor = "crosshair";
-    setHint("在地图上按住并拖动框出矩形区域");
+    setHint("hintRect");
 
     let start: number[] | null = null;
     const onDown = (e: maplibregl.MapMouseEvent) => { start = [e.lngLat.lng, e.lngLat.lat]; e.preventDefault(); };
@@ -162,7 +182,7 @@ export default function RegionExportTool() {
     map.dragPan.disable();
     map.doubleClickZoom.disable();
     map.getCanvas().style.cursor = "crosshair";
-    setHint("单击添加顶点，双击完成（至少 3 个点）");
+    setHint("hintPolygon");
 
     const pts: number[][] = [];
     const onClick = (e: maplibregl.MapMouseEvent) => {
@@ -180,7 +200,7 @@ export default function RegionExportTool() {
       if (pts.length >= 3) {
         const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
         setSelection({ west: Math.min(...lons), east: Math.max(...lons), south: Math.min(...lats), north: Math.max(...lats) }, [...pts]);
-      } else setHint("至少需要 3 个顶点，请继续单击添加");
+      } else setHint("hintNeedThree");
       pts.length = 0;
     };
     map.on("click", onClick); map.on("mousemove", onMove); map.on("dblclick", onDbl);
@@ -201,9 +221,11 @@ export default function RegionExportTool() {
   useEffect(() => () => { if (map) clearShapePreview(map); }, [map]);
 
   // ── 高程数据导出 ─────────────────────────────────────────────────────────
+  // progressLabel 不存文案（store 里存文字在切语言后会留旧语），运行中的说明
+  // 由 ExportSection 按 job 的 runningLabel 在渲染期取词。
   const runElevation = useCallback(async () => {
     if (!bbox || overSpan) return;
-    updateJob("elevation", { status: "running", error: null, progressLabel: "正在获取高程数据…", files: [], featureCount: null });
+    updateJob("elevation", { status: "running", error: null, progressLabel: null, files: [], featureCount: null });
     try {
       const { cols, rows } = computeGridDimensions(bbox, elevGridTarget);
       const url = `${API}/osint/elevation-grid?bbox=${bbox.west},${bbox.south},${bbox.east},${bbox.north}&cols=${cols}&rows=${rows}`;
@@ -217,7 +239,7 @@ export default function RegionExportTool() {
       const fileName = `ggip-elevation-${Date.now()}.asc`;
       updateJob("elevation", {
         status: "done", progressLabel: null,
-        files: [{ label: "ASCII Grid (.asc)", url: URL.createObjectURL(blob), fileName, sizeBytes: blob.size }],
+        files: [{ label: ASCII_GRID_LABEL, url: URL.createObjectURL(blob), fileName, sizeBytes: blob.size }],
         featureCount: cols * rows,
       });
     } catch (err) {
@@ -228,7 +250,7 @@ export default function RegionExportTool() {
   // ── 路网 / 行政区划导出（共用逻辑，query 构造不同）──────────────────────
   const runVectorExport = useCallback(async (key: "roads" | "adminBoundaries", label: string, buildQuery: (b: OverpassBBox) => string) => {
     if (!overpassBbox || overSpan) return;
-    updateJob(key, { status: "running", error: null, progressLabel: "正在查询 Overpass…", files: [], featureCount: null });
+    updateJob(key, { status: "running", error: null, progressLabel: null, files: [], featureCount: null });
     try {
       const fc = await fetchOverpassGeoJson(buildQuery(overpassBbox));
       const geojsonBlob = new Blob([JSON.stringify(fc)], { type: "application/geo+json" });
@@ -238,8 +260,8 @@ export default function RegionExportTool() {
       updateJob(key, {
         status: "done", progressLabel: null,
         files: [
-          { label: "GeoJSON", url: URL.createObjectURL(geojsonBlob), fileName: `ggip-${key}-${stamp}.geojson`, sizeBytes: geojsonBlob.size },
-          { label: "KML", url: URL.createObjectURL(kmlBlob), fileName: `ggip-${key}-${stamp}.kml`, sizeBytes: kmlBlob.size },
+          { label: GEOJSON_LABEL, url: URL.createObjectURL(geojsonBlob), fileName: `ggip-${key}-${stamp}.geojson`, sizeBytes: geojsonBlob.size },
+          { label: KML_LABEL, url: URL.createObjectURL(kmlBlob), fileName: `ggip-${key}-${stamp}.kml`, sizeBytes: kmlBlob.size },
         ],
         featureCount: fc.features.length,
       });
@@ -250,7 +272,7 @@ export default function RegionExportTool() {
 
   if (siteOpen || selectionOwner === 'site' || (drawMode === "off" && !bbox)) return null;
 
-  const shapeLabel = polygon ? "多边形" : "矩形";
+  const shapeLabel = polygon ? tx("shapePolygon") : tx("shapeRect");
 
   return (
     <div style={{
@@ -262,34 +284,35 @@ export default function RegionExportTool() {
     }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderBottom: "1px solid var(--border)", position: "sticky", top: 0, background: "var(--bg-1)" }}>
         <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-hi)" }}>
-          区域数据导出{bbox ? ` · ${shapeLabel}` : ""}
+          {tx("panelTitle")}{bbox ? ` · ${shapeLabel}` : ""}
         </span>
-        <span onClick={() => reset()} style={{ fontSize: 12, color: "var(--text-dim)", cursor: "pointer", lineHeight: 1 }}>×</span>
+        <span role="button" aria-label={tx("closePanelAria")} title={tx("close")} tabIndex={0}
+          onClick={() => reset()} style={{ fontSize: 12, color: "var(--text-dim)", cursor: "pointer", lineHeight: 1 }}>×</span>
       </div>
 
       <div style={{ padding: "8px 10px", fontSize: 11 }}>
-        {drawMode !== "off" && !bbox && <div style={{ color: "var(--text-2)" }}>{hint}</div>}
+        {drawMode !== "off" && !bbox && <div style={{ color: "var(--text-2)" }}>{hint ? tx(hint) : ""}</div>}
 
         {bbox && (
           <>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 8, fontSize: 10 }}>
-              <span style={{ color: "var(--text-dim)" }}>面积 <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{areaKm2 < 1 ? `${(areaKm2 * 1e6).toFixed(0)}m²` : `${areaKm2.toFixed(1)}km²`}</b></span>
-              <span style={{ color: "var(--text-dim)" }}>跨度 <b style={{ color: overSpan ? "var(--warn, #e08030)" : "var(--text-1)", fontFamily: "var(--font-mono)" }}>{spanDeg.toFixed(2)}°</b></span>
+              <span style={{ color: "var(--text-dim)" }}>{tx("areaLabel")} <b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)" }}>{areaKm2 < 1 ? `${formatDecimal(areaKm2 * 1e6, language, 0)}m²` : `${formatDecimal(areaKm2, language, 1)}km²`}</b></span>
+              <span style={{ color: "var(--text-dim)" }}>{tx("spanLabel")} <b style={{ color: overSpan ? "var(--warn, #e08030)" : "var(--text-1)", fontFamily: "var(--font-mono)" }}>{formatDecimal(spanDeg, language, 2)}°</b></span>
               <button onClick={() => setDrawMode(lastModeRef.current)} style={{ marginLeft: "auto", padding: "1px 6px", fontSize: 9.5, cursor: "pointer", background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)" }}>
-                重新框选
+                {tx("reselect")}
               </button>
             </div>
 
             {overSpan && (
               <div style={{ marginBottom: 8, fontSize: 10, color: "var(--warn, #e08030)", lineHeight: 1.5 }}>
-                选区跨度超过 {MAX_SPAN_DEG}°，超出后端接口上限，请缩小选区后再导出。
+                {tx("spanTooWide", { max: formatNumber(MAX_SPAN_DEG, language) })}
               </div>
             )}
 
             {/* 高程数据 */}
             <ExportSection
-              title="高程数据"
-              note="Open-Meteo（SRTM 基础，约 90m 分辨率）· ESRI ASCII Grid (.asc)"
+              title={tx("elevTitle")}
+              note={tx("elevNote")}
               job={jobs.elevation}
               disabled={overSpan}
               onReset={() => resetJob("elevation")}
@@ -307,45 +330,47 @@ export default function RegionExportTool() {
                           color: elevGridTarget === p.target ? "var(--accent-hi)" : "var(--text-2)",
                         }}
                       >
-                        {p.label}
+                        {tx(p.key)}
                       </button>
                     ))}
                   </div>
                 ) : null
               }
               onRun={runElevation}
-              runLabel="导出高程数据"
-              featureLabel={(n) => `${n} 个网格点`}
+              runLabel={tx("runElevation")}
+              runningLabel={tx("runningElevation")}
+              featureLabel={(n) => tx("featureGridPoints", { n: formatNumber(n, language) })}
             />
 
             {/* 路网 */}
             <ExportSection
-              title="路网"
-              note="OpenStreetMap（Overpass）· 全部带 highway 标签的道路"
+              title={tx("roadsTitle")}
+              note={tx("roadsNote")}
               job={jobs.roads}
               disabled={overSpan}
               onReset={() => resetJob("roads")}
-              onRun={() => runVectorExport("roads", "GGIP 路网导出", buildRoadsOverpassQuery)}
-              runLabel="导出路网数据"
-              featureLabel={(n) => `${n} 条道路要素`}
+              onRun={() => runVectorExport("roads", tx("kmlDocRoads"), buildRoadsOverpassQuery)}
+              runLabel={tx("runRoads")}
+              runningLabel={tx("runningOverpass")}
+              featureLabel={(n) => tx("featureRoads", { n: formatNumber(n, language) })}
             />
 
             {/* 行政区划 */}
             <ExportSection
-              title="行政区划"
-              note="OpenStreetMap（Overpass）· 各级行政边界关系；导出为线段集合而非闭合面，如需拓扑完整的面状边界请在 GIS 软件中按 relation 重新装配"
+              title={tx("adminTitle")}
+              note={tx("adminNote")}
               job={jobs.adminBoundaries}
               disabled={overSpan}
               onReset={() => resetJob("adminBoundaries")}
-              onRun={() => runVectorExport("adminBoundaries", "GGIP 行政区划导出", buildAdminBoundaryOverpassQuery)}
-              runLabel="导出行政区划"
-              featureLabel={(n) => `${n} 段边界`}
+              onRun={() => runVectorExport("adminBoundaries", tx("kmlDocAdmin"), buildAdminBoundaryOverpassQuery)}
+              runLabel={tx("runAdmin")}
+              runningLabel={tx("runningOverpass")}
+              featureLabel={(n) => tx("featureBoundary", { n: formatNumber(n, language) })}
             />
 
             {polygon && (
               <div style={{ marginTop: 4, fontSize: 9, color: "var(--text-faint, var(--text-3))", lineHeight: 1.5 }}>
-                多边形圈选：高程数据按形状裁切（形状外为 NODATA）；路网/行政区划受 Overpass
-                查询限制，仍按选区外接矩形获取，暂不按形状裁切矢量要素。
+                {tx("polygonNote")}
               </div>
             )}
           </>
@@ -356,7 +381,7 @@ export default function RegionExportTool() {
 }
 
 function ExportSection({
-  title, note, job, disabled, onRun, onReset, runLabel, featureLabel, extra,
+  title, note, job, disabled, onRun, onReset, runLabel, runningLabel, featureLabel, extra,
 }: {
   title: string;
   note: string;
@@ -365,9 +390,12 @@ function ExportSection({
   onRun: () => void;
   onReset: () => void;
   runLabel: string;
+  runningLabel: string;
   featureLabel: (n: number) => string;
   extra?: React.ReactNode;
 }) {
+  const tx = useCatalog(REGION_EXPORT_TEXT, "regionExport");
+  const language = useLanguage();
   return (
     <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: "1px solid var(--border-2)" }}>
       <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-1)", marginBottom: 2 }}>{title}</div>
@@ -389,10 +417,10 @@ function ExportSection({
         </button>
       )}
       {job.status === "error" && job.error && (
-        <div style={{ marginTop: 4, fontSize: 10, color: "var(--live, #ff5050)" }}>{job.error}</div>
+        <div role="alert" style={{ marginTop: 4, fontSize: 10, color: "var(--live, #ff5050)" }}>{job.error}</div>
       )}
       {job.status === "running" && (
-        <div style={{ fontSize: 10, color: "var(--text-2)" }}>{job.progressLabel ?? "处理中…"}</div>
+        <div style={{ fontSize: 10, color: "var(--text-2)" }}>{job.progressLabel ?? runningLabel}</div>
       )}
       {job.status === "done" && (
         <>
@@ -406,11 +434,11 @@ function ExportSection({
                 onClick={() => downloadFile(f.url, f.fileName)}
                 style={{ flex: 1, minWidth: 90, padding: "4px 6px", fontSize: 10, cursor: "pointer", background: "var(--accent-dim)", color: "var(--accent-hi)", border: "1px solid var(--accent)" }}
               >
-                下载 {f.label}（{fmtBytes(f.sizeBytes)}）
+                {tx("downloadFile", { label: f.label, size: fmtBytes(f.sizeBytes, language) })}
               </button>
             ))}
             <button onClick={onReset} style={{ padding: "4px 6px", fontSize: 10, cursor: "pointer", background: "transparent", color: "var(--text-2)", border: "1px solid var(--border-2)" }}>
-              重置
+              {tx("reset")}
             </button>
           </div>
         </>
