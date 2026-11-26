@@ -9,10 +9,13 @@ import {
   Bot, LocateFixed, MapPinned, Plus, RefreshCw, ShieldAlert, Trash2, XCircle,
 } from "lucide-react";
 import apiClient from "../../api/client";
+import { formatDateTime, formatNumber, useI18n } from "../../i18n";
+import { textOf, useCatalog } from "../../i18n/catalog";
+import { AGENT_GROUPS, AGENT_TEXT } from "../../i18n/catalogs/agent";
 import { useAgentFocusStore } from "../../store/agentFocusStore";
-import { focusUnavailableMessage, splitAgentAnnotations } from "../MapView/agentFocusUtils";
+import { splitAgentAnnotations } from "../MapView/agentFocusUtils";
 import {
-  buildClaudeConfig, formatCallLog, formatTokenTime, logsUnavailableMessage,
+  buildClaudeConfig, formatCallLog, formatTokenTime,
   type CallLogEntry,
 } from "./agentPanelUtils";
 
@@ -27,11 +30,12 @@ type AgentToken = {
   preview: string;
 };
 type TokensResponse = { tokens: AgentToken[]; tool_groups: ToolGroup[]; default_groups: string[] };
-type CallsResponse = { calls: CallLogEntry[]; logs_available: boolean; message?: string };
+type CallsResponse = { calls: CallLogEntry[]; logs_available: boolean; message?: string; message_code?: string };
 type MintedToken = AgentToken & { token: string; plain_text_notice: string };
 
 const WS_BASE = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws`;
-const REPOSITORY_PATH_PLACEHOLDER = "<仓库路径>";
+type Notice = { id: keyof typeof AGENT_TEXT; values?: Record<string, string | number> };
+type AuditNotice = "auditReadFailed" | "auditDisconnected" | "auditOffline" | "auditRedis";
 
 const actionButton = {
   display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4,
@@ -46,19 +50,10 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <div className="section-label" style={{ marginBottom: 6 }}>{children}</div>;
 }
 
-function formatFocusTime(timestamp: number | undefined): string {
-  if (!timestamp) return "时间未知";
-  const time = new Date(timestamp);
-  return Number.isNaN(time.getTime()) ? "时间未知" : time.toLocaleString("zh-CN", { hour12: false });
-}
-
-function focusRequestError(error: unknown): string {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-  return typeof detail === "string" ? detail : "聚焦通道不可用：无法清空标注";
-}
-
 function CallRow({ call }: { call: CallLogEntry }) {
-  const formatted = formatCallLog(call);
+  const { language } = useI18n();
+  const tx = useCatalog(AGENT_TEXT, "agent");
+  const formatted = formatCallLog(call, language);
   const errorColor = formatted.error ? "var(--red)" : "var(--text-2)";
 
   return (
@@ -72,25 +67,29 @@ function CallRow({ call }: { call: CallLogEntry }) {
         <span style={{ fontFamily: "var(--font-mono)", color: errorColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>{formatted.toolName}</span>
       </div>
       <div style={{ display: "flex", gap: 8, color: formatted.error ? "var(--red)" : "var(--text-3)", overflow: "hidden" }}>
-        <span style={{ fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>层 {formatted.layerId}</span>
-        <span style={{ fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>框 {formatted.bbox}</span>
+        <span style={{ fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tx("layer", { layer: formatted.layerId })}</span>
+        <span style={{ fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tx("bbox", { bbox: formatted.bbox })}</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 7, color: formatted.error ? "var(--red)" : "var(--text-3)" }}>
-        <span>耗时 {formatted.duration}</span>
-        <span>条数 {formatted.count}</span>
-        {formatted.truncated && <span style={{ display: "inline-flex", alignItems: "center", gap: 2, color: "var(--accent-hi)" }}><AlertTriangle size={10} />已截断</span>}
-        {formatted.error && <span style={{ display: "inline-flex", alignItems: "center", gap: 2, color: "var(--red)" }}><XCircle size={10} />{formatted.errorType || "调用失败"}</span>}
+        <span>{tx("duration", { duration: formatted.duration })}</span>
+        <span>{tx("count", { count: formatted.count })}</span>
+        {formatted.truncated && <span style={{ display: "inline-flex", alignItems: "center", gap: 2, color: "var(--accent-hi)" }}><AlertTriangle size={10} />{tx("truncated")}</span>}
+        {formatted.error && <span style={{ display: "inline-flex", alignItems: "center", gap: 2, color: "var(--red)" }}><XCircle size={10} />{formatted.errorType || tx("callFailed")}</span>}
       </div>
     </div>
   );
 }
 
 export default function AgentPanel() {
+  const { language } = useI18n();
+  const tx = useCatalog(AGENT_TEXT, "agent");
+  const groupName = (group: ToolGroup) => textOf(language, AGENT_GROUPS[group.id], "agentGroup", group.id, group.name_zh);
+  const groupDescription = (group: ToolGroup) => textOf(language, AGENT_GROUPS[`${group.id}.description`], "agentGroup", `${group.id}.description`, group.description);
   const [tokenData, setTokenData] = useState<TokensResponse | null>(null);
   const [calls, setCalls] = useState<CallLogEntry[]>([]);
   const [logsAvailable, setLogsAvailable] = useState<boolean | null>(null);
-  const [logsMessage, setLogsMessage] = useState<string | undefined>();
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [logsMessage, setLogsMessage] = useState<AuditNotice | undefined>();
+  const [loadError, setLoadError] = useState<Notice | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [tokenName, setTokenName] = useState("");
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
@@ -98,7 +97,7 @@ export default function AgentPanel() {
   const [minting, setMinting] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [plainTextToken, setPlainTextToken] = useState<{ name: string; token: string } | null>(null);
-  const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [copyMessage, setCopyMessage] = useState<keyof typeof AGENT_TEXT | null>(null);
   const [clearingFocus, setClearingFocus] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<string | null>(null);
   const [pendingReconGrant, setPendingReconGrant] = useState<string | null>(null);
@@ -115,8 +114,8 @@ export default function AgentPanel() {
   const setFocusChannelStatus = useAgentFocusStore((state) => state.setChannelStatus);
 
   const configText = useMemo(
-    () => buildClaudeConfig(plainTextToken?.token ?? null, REPOSITORY_PATH_PLACEHOLDER),
-    [plainTextToken],
+    () => buildClaudeConfig(plainTextToken?.token ?? null, tx("repoPath"), tx("tokenPlaceholder")),
+    [plainTextToken, tx],
   );
 
   const loadTokens = async () => {
@@ -132,7 +131,7 @@ export default function AgentPanel() {
         setSelectionInitialized(true);
       }
     } catch {
-      setLoadError("无法读取智能体令牌登记表。请确认 MCP 服务组件已部署且后端可访问。");
+      setLoadError({ id: "loadFailed" });
     } finally {
       setRefreshing(false);
     }
@@ -140,15 +139,15 @@ export default function AgentPanel() {
 
   const loadCalls = async (): Promise<boolean> => {
     try {
-      const { data } = await apiClient.get<CallsResponse>("/mcp/calls");
+      const { data } = await apiClient.get<CallsResponse>("/mcp/calls", { params: { include_message_code: true } });
       setCalls(Array.isArray(data.calls) ? data.calls : []);
       setLogsAvailable(data.logs_available);
-      setLogsMessage(data.message);
+      setLogsMessage(data.message_code === "redis_disconnected" ? "auditRedis" : undefined);
       return data.logs_available;
     } catch {
       setCalls([]);
       setLogsAvailable(false);
-      setLogsMessage("日志不可用：无法读取审计服务");
+      setLogsMessage("auditReadFailed");
       return false;
     }
   };
@@ -188,7 +187,7 @@ export default function AgentPanel() {
       } catch {
         if (!disposed && historyAvailable) {
           setLogsAvailable(false);
-          setLogsMessage("日志不可用：实时审计连接未建立");
+          setLogsMessage("auditDisconnected");
         }
       }
     };
@@ -229,7 +228,7 @@ export default function AgentPanel() {
       setTokenName("");
       setCopyMessage(null);
     } catch {
-      setLoadError("令牌签发失败。请检查名称、工具组和 MCP 服务状态。");
+      setLoadError({ id: "issueFailed" });
     } finally {
       setMinting(false);
     }
@@ -249,7 +248,7 @@ export default function AgentPanel() {
         tokens: current.tokens.map((item) => item.id === token.id ? { ...item, revoked: true } : item),
       } : current);
     } catch {
-      setLoadError(`吊销令牌「${token.name}」失败。`);
+      setLoadError({ id: "revokeFailed", values: { name: token.name } });
     } finally {
       setRevoking(null);
     }
@@ -259,11 +258,11 @@ export default function AgentPanel() {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
       await navigator.clipboard.writeText(configText);
-      setCopyMessage("配置已复制到剪贴板。");
+      setCopyMessage("configCopied");
     } catch {
       configRef.current?.focus();
       configRef.current?.select();
-      setCopyMessage("剪贴板权限被拒或不可用；已选中配置，请按 Ctrl/Cmd+C 手动复制。");
+      setCopyMessage("copyFailed");
     }
   };
 
@@ -273,48 +272,54 @@ export default function AgentPanel() {
       await apiClient.delete("/mcp/focus");
       clearStoredFocus();
       setFocusChannelStatus(true);
-    } catch (error) {
-      setFocusChannelStatus(false, focusRequestError(error));
+    } catch {
+      setFocusChannelStatus(false, undefined, "clear_failed");
     } finally {
       setClearingFocus(false);
     }
   };
 
-  const unavailableMessage = logsAvailable == null ? null : logsUnavailableMessage(logsAvailable, logsMessage);
-  const focusUnavailable = focusUnavailableMessage(focusAvailable, focusMessage);
+  const unavailableMessage = logsAvailable === false ? tx(logsMessage ?? "auditOffline") : null;
+  const focusCode = useAgentFocusStore((state) => state.channelCode);
+  const focusUnavailable = focusAvailable === false
+    ? focusCode === "clear_failed" ? tx("focusClearFailed") : (language === "zh-CN" && focusMessage) || tx("focusOffline")
+    : null;
   const annotationLayers = useMemo(() => splitAgentAnnotations(focus?.annotations), [focus?.annotations]);
   const annotationCount = annotationLayers.points.features.length + annotationLayers.lines.features.length + annotationLayers.polygons.features.length;
   const canLocateFocus = !!focus && (Array.isArray(focus.bbox) || Array.isArray(focus.center));
   const tokens = tokenData?.tokens ?? [];
   const groups = tokenData?.tool_groups ?? [];
+  const scopeNames = (ids: string[]) => ids.map((id) =>
+    textOf(language, AGENT_GROUPS[id], "agentGroup", id, groups.find((group) => group.id === id)?.name_zh ?? id),
+  ).join(language === "en" ? ", " : "、") || tx("none");
 
   return (
     <div>
-      <SectionTitle>连接</SectionTitle>
+      <SectionTitle>{tx("connection")}</SectionTitle>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 9px", marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10.5, color: "var(--text-1)", fontWeight: 700 }}>
-          <CheckCircle2 size={12} color="var(--live)" />本机 stdio 接入
+          <CheckCircle2 size={12} color="var(--live)" />{tx("localStdio")}
         </div>
         <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.6, marginTop: 4 }}>
-          MCP 服务由 Claude 在本机作为子进程启动；管理接口未提供运行状态探测，以下配置描述接入方式而非在线状态。
+          {tx("connectionHint")}
         </div>
-        <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>Claude Desktop / Claude Code 配置</div>
-        <textarea ref={configRef} readOnly value={configText} aria-label="Claude MCP 配置" style={{
+        <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 5 }}>{tx("clientConfig")}</div>
+        <textarea ref={configRef} readOnly value={configText} aria-label={tx("configAria")} style={{
           width: "100%", boxSizing: "border-box", resize: "vertical", minHeight: 142, marginTop: 7, padding: "7px 8px",
           fontFamily: "var(--font-mono)", fontSize: 9, lineHeight: 1.5, color: "var(--text-2)", background: "var(--bg-1)", border: "1px solid var(--border-2)", outline: "none",
         }} />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 6 }}>
           <span style={{ fontSize: 9, color: plainTextToken ? "var(--accent-hi)" : "var(--text-3)", lineHeight: 1.4 }}>
-            {plainTextToken ? "配置已填入刚签发的令牌；离开或刷新后将恢复占位符。" : "请先签发令牌，再复制含令牌的配置。"}
+            {plainTextToken ? tx("configReady") : tx("configNeedsToken")}
           </span>
-          <button onClick={copyConfig} style={{ ...actionButton, flexShrink: 0, fontSize: 9.5, padding: "4px 7px" }}><Copy size={11} />复制</button>
+          <button onClick={copyConfig} style={{ ...actionButton, flexShrink: 0, fontSize: 9.5, padding: "4px 7px" }}><Copy size={11} />{tx("copy")}</button>
         </div>
-        {copyMessage && <div style={{ fontSize: 9.5, color: "var(--accent-hi)", marginTop: 5, lineHeight: 1.5 }}>{copyMessage}</div>}
+        {copyMessage && <div style={{ fontSize: 9.5, color: "var(--accent-hi)", marginTop: 5, lineHeight: 1.5 }}>{tx(copyMessage)}</div>}
       </div>
 
-      <SectionTitle>令牌</SectionTitle>
+      <SectionTitle>{tx("token")}</SectionTitle>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 9px", marginBottom: 10 }}>
-        <input value={tokenName} onChange={(event) => setTokenName(event.target.value)} placeholder="令牌名称，例如：研判席 Claude"
+        <input value={tokenName} onChange={(event) => setTokenName(event.target.value)} placeholder={tx("tokenName")}
           style={{ width: "100%", boxSizing: "border-box", padding: "6px 8px", fontSize: 10.5, background: "var(--bg-1)", color: "var(--text-1)", border: "1px solid var(--border-2)", outline: "none" }} />
         <div style={{ marginTop: 8 }}>
           {groups.map((group) => {
@@ -322,8 +327,8 @@ export default function AgentPanel() {
             return <label key={group.id} style={{ display: "flex", alignItems: "flex-start", gap: 6, padding: "4px 0", cursor: "pointer", borderBottom: "1px solid var(--border-2)" }}>
               <input type="checkbox" checked={active} onChange={() => toggleGroup(group)} style={{ margin: "2px 0 0" }} />
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "block", fontSize: 10, color: group.id === "recon" ? "var(--red)" : "var(--text-2)" }}>{group.name_zh}</span>
-                <span style={{ display: "block", fontSize: 9, color: "var(--text-3)", lineHeight: 1.4 }}>{group.description}</span>
+                <span style={{ display: "block", fontSize: 10, color: group.id === "recon" ? "var(--red)" : "var(--text-2)" }}>{groupName(group)}</span>
+                <span style={{ display: "block", fontSize: 9, color: "var(--text-3)", lineHeight: 1.4 }}>{groupDescription(group)}</span>
               </span>
               {group.id === "recon" && <ShieldAlert size={12} color="var(--red)" />}
               {pendingReconGrant === group.id && (
@@ -331,10 +336,10 @@ export default function AgentPanel() {
                   display: "block", width: "100%", marginTop: 5, padding: "5px 6px", fontSize: 9, lineHeight: 1.5,
                   border: "1px solid var(--red)", color: "var(--red)",
                 }}>
-                  主动探测会对外发起 DNS / WHOIS / SSL / CVE / IP 情报查询，不等同于读取平台已有数据。
+                  {tx("grantWarning")}
                   <span style={{ display: "flex", gap: 6, marginTop: 5 }}>
-                    <button type="button" onClick={() => toggleGroup(group)} style={{ ...actionButton, padding: "2px 7px", fontSize: 9, color: "var(--red)", borderColor: "var(--red)" }}>确认授予</button>
-                    <button type="button" onClick={() => setPendingReconGrant(null)} style={{ ...actionButton, padding: "2px 7px", fontSize: 9 }}>取消</button>
+                    <button type="button" onClick={() => toggleGroup(group)} style={{ ...actionButton, padding: "2px 7px", fontSize: 9, color: "var(--red)", borderColor: "var(--red)" }}>{tx("confirmGrant")}</button>
+                    <button type="button" onClick={() => setPendingReconGrant(null)} style={{ ...actionButton, padding: "2px 7px", fontSize: 9 }}>{tx("cancel")}</button>
                   </span>
                 </span>
               )}
@@ -344,54 +349,54 @@ export default function AgentPanel() {
         <button onClick={mintToken} disabled={minting || !tokenName.trim() || selectedGroups.length === 0} style={{
           ...actionButton, width: "100%", marginTop: 8, padding: "6px 0", fontSize: 10.5,
           border: "1px solid var(--accent)", background: "var(--accent-dim)", color: "var(--accent-hi)", fontWeight: 700,
-        }}><Plus size={12} />{minting ? "签发中…" : "签发新令牌"}</button>
+        }}><Plus size={12} />{minting ? tx("issuing") : tx("issue")}</button>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 4, fontSize: 9, color: "var(--red)", lineHeight: 1.5, marginTop: 7 }}>
-          <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 1 }} />主动探测组不会默认勾选；启用时会再次确认，因为它会对外发起探测而非读取平台已有数据。
+          <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 1 }} />{tx("grantHint")}
         </div>
       </div>
 
       {plainTextToken && <div style={{ border: "1px solid var(--accent)", background: "var(--accent-dim)", padding: "8px 9px", marginBottom: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--accent-hi)", fontSize: 10.5, fontWeight: 700 }}><KeyRound size={12} />{plainTextToken.name} 的新令牌</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--accent-hi)", fontSize: 10.5, fontWeight: 700 }}><KeyRound size={12} />{tx("newToken", { name: plainTextToken.name })}</div>
         <div style={{ fontFamily: "var(--font-mono)", fontSize: 10.5, color: "var(--text-1)", wordBreak: "break-all", marginTop: 6 }}>{plainTextToken.token}</div>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 4, color: "var(--accent-hi)", fontSize: 9.5, lineHeight: 1.5, marginTop: 6 }}><AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 1 }} />此明文不会再次显示，请立即保存。</div>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 4, color: "var(--accent-hi)", fontSize: 9.5, lineHeight: 1.5, marginTop: 6 }}><AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 1 }} />{tx("saveToken")}</div>
       </div>}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5, fontSize: 9.5, color: "var(--text-3)" }}>
-        <span>{tokens.length} 个令牌登记</span>
-        <button onClick={loadTokens} disabled={refreshing} title="刷新令牌列表（会隐藏刚签发的明文）" style={{ ...actionButton, border: "none", padding: 0, color: "var(--text-3)" }}><RefreshCw size={12} /></button>
+        <span>{tx("tokenCount", { count: formatNumber(tokens.length, language) })}</span>
+        <button onClick={loadTokens} disabled={refreshing} title={tx("refreshTokens")} style={{ ...actionButton, border: "none", padding: 0, color: "var(--text-3)" }}><RefreshCw size={12} /></button>
       </div>
-      {loadError && <div style={{ fontSize: 9.5, color: "var(--red)", lineHeight: 1.5, marginBottom: 8 }}>{loadError}</div>}
-      {!tokenData && !loadError && <div style={{ fontSize: 10.5, color: "var(--text-3)", padding: "7px 0" }}>加载令牌登记表…</div>}
+      {loadError && <div style={{ fontSize: 9.5, color: "var(--red)", lineHeight: 1.5, marginBottom: 8 }}>{tx(loadError.id, loadError.values)}</div>}
+      {!tokenData && !loadError && <div style={{ fontSize: 10.5, color: "var(--text-3)", padding: "7px 0" }}>{tx("loadingTokens")}</div>}
       {tokens.map((token) => <div key={token.id} style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "7px 8px", marginBottom: 5 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {token.revoked ? <CircleOff size={12} color="var(--red)" /> : <CheckCircle2 size={12} color="var(--live)" />}
           <span style={{ fontSize: 10.5, color: "var(--text-1)", fontWeight: 700, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{token.name}</span>
           {!token.revoked && (pendingRevoke === token.id ? (
             <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
-              <button onClick={() => revokeToken(token)} disabled={revoking === token.id} title="吊销后 Agent 立即失去所有工具可见性，且不可恢复" style={{ ...actionButton, padding: "3px 5px", fontSize: 9, color: "var(--red)", borderColor: "var(--red)" }}><Trash2 size={11} />{revoking === token.id ? "吊销中…" : "确认吊销"}</button>
-              <button onClick={() => setPendingRevoke(null)} style={{ ...actionButton, padding: "3px 5px", fontSize: 9 }}>取消</button>
+              <button onClick={() => revokeToken(token)} disabled={revoking === token.id} title={tx("revokeHint")} style={{ ...actionButton, padding: "3px 5px", fontSize: 9, color: "var(--red)", borderColor: "var(--red)" }}><Trash2 size={11} />{revoking === token.id ? tx("revoking") : tx("confirmRevoke")}</button>
+              <button onClick={() => setPendingRevoke(null)} style={{ ...actionButton, padding: "3px 5px", fontSize: 9 }}>{tx("cancel")}</button>
             </span>
           ) : (
-            <button onClick={() => revokeToken(token)} title="吊销令牌" style={{ ...actionButton, padding: "3px 5px", fontSize: 9, color: "var(--text-3)" }}><Trash2 size={11} />吊销</button>
+            <button onClick={() => revokeToken(token)} title={tx("revokeTitle")} style={{ ...actionButton, padding: "3px 5px", fontSize: 9, color: "var(--text-3)" }}><Trash2 size={11} />{tx("revoke")}</button>
           ))}
         </div>
         <div style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, color: "var(--text-2)", marginTop: 4 }}>{token.preview}</div>
         <div style={{ fontSize: 9, color: token.revoked ? "var(--red)" : "var(--text-3)", lineHeight: 1.55, marginTop: 4 }}>
-          {token.revoked ? "已吊销" : `作用域：${token.groups.join("、") || "无"}`}<br />创建 {formatTokenTime(token.created_at, "时间未知")} · 最后使用 {formatTokenTime(token.last_used_at)}
+          {token.revoked ? tx("revoked") : tx("scope", { groups: scopeNames(token.groups) })}<br />{tx("dates", { created: formatTokenTime(token.created_at, tx("unknownTime"), language), used: formatTokenTime(token.last_used_at, undefined, language) })}
         </div>
       </div>)}
 
       <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border-2)" }}>
-        <SectionTitle>工具授权</SectionTitle>
+        <SectionTitle>{tx("permissions")}</SectionTitle>
         <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.55, marginBottom: 7 }}>
-          未授权的工具组不会出现在 Agent 的 tools/list 里，不是调用时才拒绝；这样既守住权限边界，也不浪费 Agent 上下文。
+          {tx("permissionsHint")}
         </div>
-        {tokens.length === 0 ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "5px 0" }}>签发令牌后显示授权矩阵。</div> : <div style={{ overflowX: "auto", border: "1px solid var(--border-2)" }}>
+        {tokens.length === 0 ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "5px 0" }}>{tx("noPermissions")}</div> : <div style={{ overflowX: "auto", border: "1px solid var(--border-2)" }}>
           <table style={{ width: "100%", minWidth: 430, borderCollapse: "collapse", fontSize: 9 }}>
-            <thead><tr>{["令牌", ...groups.map((group) => group.name_zh)].map((label) => <th key={label} style={{ padding: "5px", color: "var(--text-3)", fontWeight: 400, textAlign: "center", borderBottom: "1px solid var(--border-2)", whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead>
+            <thead><tr>{[tx("token"), ...groups.map(groupName)].map((label) => <th key={label} style={{ padding: "5px", color: "var(--text-3)", fontWeight: 400, textAlign: "center", borderBottom: "1px solid var(--border-2)", whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead>
             <tbody>{tokens.map((token) => <tr key={token.id}>
               <td style={{ padding: "5px", color: token.revoked ? "var(--red)" : "var(--text-2)", borderBottom: "1px solid var(--border-2)", whiteSpace: "nowrap" }}>{token.name}</td>
-              {groups.map((group) => <td key={group.id} style={{ padding: "5px", textAlign: "center", borderBottom: "1px solid var(--border-2)" }} title={token.groups.includes(group.id) ? "已授权" : "未授权"}>
+              {groups.map((group) => <td key={group.id} style={{ padding: "5px", textAlign: "center", borderBottom: "1px solid var(--border-2)" }} title={token.groups.includes(group.id) ? tx("granted") : tx("notGranted")}>
                 {token.groups.includes(group.id) ? <Eye size={12} color={token.revoked ? "var(--red)" : "var(--live)"} /> : <span style={{ color: "var(--text-3)" }}>—</span>}
               </td>)}
             </tr>)}</tbody>
@@ -400,35 +405,35 @@ export default function AgentPanel() {
       </div>
 
       <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border-2)" }}>
-        <SectionTitle>实时调用日志</SectionTitle>
-        {unavailableMessage ? <div style={{ display: "flex", alignItems: "flex-start", gap: 5, border: "1px solid var(--red)", padding: "7px 8px", color: "var(--red)", fontSize: 10, lineHeight: 1.5 }}><XCircle size={12} style={{ flexShrink: 0, marginTop: 1 }} />{unavailableMessage}</div> : calls.length === 0 ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>{logsAvailable == null ? "读取近期审计日志…" : "近期没有 Agent 工具调用。"}</div> : <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)" }}>{calls.map((call, index) => <CallRow key={`${call.timestamp ?? "unknown"}-${call.tool_name ?? "tool"}-${index}`} call={call} />)}</div>}
+        <SectionTitle>{tx("liveLog")}</SectionTitle>
+        {unavailableMessage ? <div style={{ display: "flex", alignItems: "flex-start", gap: 5, border: "1px solid var(--red)", padding: "7px 8px", color: "var(--red)", fontSize: 10, lineHeight: 1.5 }}><XCircle size={12} style={{ flexShrink: 0, marginTop: 1 }} />{unavailableMessage}</div> : calls.length === 0 ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>{logsAvailable == null ? tx("loadingLogs") : tx("emptyLogs")}</div> : <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)" }}>{calls.map((call, index) => <CallRow key={`${call.timestamp ?? "unknown"}-${call.tool_name ?? "tool"}-${index}`} call={call} />)}</div>}
       </div>
 
       <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border-2)" }}>
-        <SectionTitle>地图聚焦</SectionTitle>
-        {focusUnavailable ? <div style={{ display: "flex", alignItems: "flex-start", gap: 5, border: "1px solid var(--red)", padding: "7px 8px", color: "var(--red)", fontSize: 10, lineHeight: 1.5 }}><XCircle size={12} style={{ flexShrink: 0, marginTop: 1 }} />{focusUnavailable}</div> : focusAvailable == null ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>读取 Agent 地图聚焦…</div> : !focus ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>当前没有 Agent 地图聚焦。</div> : <div style={{ border: "1px solid var(--accent)", background: "var(--accent-dim)", padding: "8px 9px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--accent-hi)", fontSize: 10.5, fontWeight: 700 }}><Bot size={12} />Agent 生成标注 · 非平台实测</div>
-          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55, marginTop: 5 }}>推送者：{focus.token_name || "未命名 Agent"}</div>
-          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>接收时间：{formatFocusTime(focus.receivedAt)}</div>
-          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>标注要素：{annotationCount} 个</div>
-          {focus.note && <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.55, marginTop: 5, wordBreak: "break-word" }}>研判说明：{focus.note}</div>}
+        <SectionTitle>{tx("mapFocus")}</SectionTitle>
+        {focusUnavailable ? <div style={{ display: "flex", alignItems: "flex-start", gap: 5, border: "1px solid var(--red)", padding: "7px 8px", color: "var(--red)", fontSize: 10, lineHeight: 1.5 }}><XCircle size={12} style={{ flexShrink: 0, marginTop: 1 }} />{focusUnavailable}</div> : focusAvailable == null ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>{tx("loadingFocus")}</div> : !focus ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "7px 0" }}>{tx("emptyFocus")}</div> : <div style={{ border: "1px solid var(--accent)", background: "var(--accent-dim)", padding: "8px 9px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--accent-hi)", fontSize: 10.5, fontWeight: 700 }}><Bot size={12} />{tx("agentAnnotation")}</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55, marginTop: 5 }}>{tx("sender", { name: focus.token_name || tx("anonymousAgent") })}</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>{tx("received", { time: focus.receivedAt && Number.isFinite(focus.receivedAt) ? formatDateTime(focus.receivedAt, language) : tx("unknownTime") })}</div>
+          <div style={{ fontSize: 10, color: "var(--text-2)", lineHeight: 1.55 }}>{tx("annotations", { count: formatNumber(annotationCount, language) })}</div>
+          {focus.note && <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.55, marginTop: 5, wordBreak: "break-word" }}>{tx("note", { note: focus.note })}</div>}
         </div>}
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", marginTop: 8, cursor: "pointer" }}>
-          <input type="checkbox" checked={layerEnabled} onChange={(event) => setLayerEnabled(event.target.checked)} />显示 Agent 标注图层
+          <input type="checkbox" checked={layerEnabled} onChange={(event) => setLayerEnabled(event.target.checked)} />{tx("showLayer")}
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", marginTop: 6, cursor: "pointer" }}>
-          <input type="checkbox" checked={autoFollow} onChange={(event) => setAutoFollow(event.target.checked)} />收到新聚焦时自动跟随地图
+          <input type="checkbox" checked={autoFollow} onChange={(event) => setAutoFollow(event.target.checked)} />{tx("follow")}
         </label>
         <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-          <button onClick={requestLocate} disabled={!canLocateFocus} style={{ ...actionButton, flex: 1, padding: "5px 6px", fontSize: 10, opacity: canLocateFocus ? 1 : 0.5 }}><LocateFixed size={12} />定位到该区域</button>
-          <button onClick={clearFocus} disabled={!focus || clearingFocus} style={{ ...actionButton, flex: 1, padding: "5px 6px", fontSize: 10, color: "var(--red)", opacity: focus && !clearingFocus ? 1 : 0.5 }}><Trash2 size={12} />{clearingFocus ? "清空中…" : "清空标注"}</button>
+          <button onClick={requestLocate} disabled={!canLocateFocus} style={{ ...actionButton, flex: 1, padding: "5px 6px", fontSize: 10, opacity: canLocateFocus ? 1 : 0.5 }}><LocateFixed size={12} />{tx("locate")}</button>
+          <button onClick={clearFocus} disabled={!focus || clearingFocus} style={{ ...actionButton, flex: 1, padding: "5px 6px", fontSize: 10, color: "var(--red)", opacity: focus && !clearingFocus ? 1 : 0.5 }}><Trash2 size={12} />{clearingFocus ? tx("clearing") : tx("clear")}</button>
         </div>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 4, color: "var(--text-3)", fontSize: 9.5, lineHeight: 1.5, marginTop: 7 }}><MapPinned size={11} style={{ flexShrink: 0, marginTop: 1 }} />地图上的虚线与环形符号表示 Agent 研判标注；它们不是平台实测图层。</div>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 4, color: "var(--text-3)", fontSize: 9.5, lineHeight: 1.5, marginTop: 7 }}><MapPinned size={11} style={{ flexShrink: 0, marginTop: 1 }} />{tx("symbolHint")}</div>
       </div>
 
       <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border-2)", fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.65 }}>
-        <SectionTitle>说明</SectionTitle>
-        平台没有把约 150 个端点逐一变成工具，而是收敛为少量按参数取数的工具。Agent 应先调用 <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>ggip_capabilities</span>，再按 <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>layer_id</span> 取数；外部信源文本会标记为不可信数据，必须与平台确认信息区分研判。
+        <SectionTitle>{tx("about")}</SectionTitle>
+        {tx("aboutStart")} <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>ggip_capabilities</span>{" "}{tx("aboutMiddle")} <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>layer_id</span> {tx("aboutEnd")}
       </div>
     </div>
   );

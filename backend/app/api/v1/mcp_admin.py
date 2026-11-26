@@ -209,7 +209,10 @@ def revoke_token(token_id: str) -> dict[str, Any]:
 
 
 @router.get("/calls")
-async def list_calls(limit: int = Query(default=100, ge=1, le=CALL_LOG_MAX_LENGTH)) -> dict[str, Any]:
+async def list_calls(
+    limit: int = Query(default=100, ge=1, le=CALL_LOG_MAX_LENGTH),
+    include_message_code: bool = False,
+) -> dict[str, Any]:
     """最近调用按 LPUSH 的倒序返回；离线 Redis 必须显式披露而不能伪装为空日志。"""
     try:
         raw_calls = await redis_client.lrange(CALL_LOG_KEY, 0, limit - 1)
@@ -217,6 +220,7 @@ async def list_calls(limit: int = Query(default=100, ge=1, le=CALL_LOG_MAX_LENGT
         return {
             "calls": [],
             "logs_available": False,
+            **({"message_code": "redis_disconnected"} if include_message_code else {}),
             "message": "日志不可用：Redis 未连接",
         }
 

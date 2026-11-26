@@ -7,11 +7,12 @@ type AgentFocusState = {
   autoFollow: boolean;
   channelAvailable: boolean | null;
   channelMessage?: string;
+  channelCode?: "clear_failed";
   locateRequest: { focus: AgentFocus; nonce: number } | null;
   setFocus: (focus: AgentFocus | null) => void;
   setLayerEnabled: (layerEnabled: boolean) => void;
   setAutoFollow: (autoFollow: boolean) => void;
-  setChannelStatus: (available: boolean, message?: string) => void;
+  setChannelStatus: (available: boolean, message?: string, code?: "clear_failed") => void;
   requestLocate: () => void;
   clearFocus: () => void;
 };
@@ -27,9 +28,10 @@ export const useAgentFocusStore = create<AgentFocusState>((set) => ({
   setFocus: (focus) => set({ focus: focus ? { ...focus, receivedAt: focus.receivedAt ?? Date.now() } : null }),
   setLayerEnabled: (layerEnabled) => set({ layerEnabled }),
   setAutoFollow: (autoFollow) => set({ autoFollow }),
-  setChannelStatus: (channelAvailable, channelMessage) => set({
+  setChannelStatus: (channelAvailable, channelMessage, channelCode) => set({
     channelAvailable,
     channelMessage: channelAvailable ? undefined : channelMessage,
+    channelCode: channelAvailable ? undefined : channelCode,
   }),
   requestLocate: () => set((state) => state.focus ? {
     locateRequest: { focus: state.focus, nonce: (state.locateRequest?.nonce ?? 0) + 1 },
