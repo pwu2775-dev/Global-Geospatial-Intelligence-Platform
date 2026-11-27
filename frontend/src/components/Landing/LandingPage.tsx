@@ -491,7 +491,7 @@ function Counter({ label, value, unit, live }: { label: string; value: number | 
 
 const LANDING_CSS = `
 .ggipl-page {
-  height: 100dvh;
+  height: calc(100 * var(--zvh));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
@@ -501,7 +501,7 @@ const LANDING_CSS = `
 .ggipl-hud {
   position: relative; z-index: 8;
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
-  padding: 10px clamp(20px, 4vw, 80px);
+  padding: 10px clamp(20px, calc(4 * var(--zvw)), 80px);
   border-bottom: 1px solid var(--border);
   font-family: var(--font-mono); font-size: 10px;
   letter-spacing: 0.1em; color: var(--text-dim);
@@ -517,7 +517,7 @@ const LANDING_CSS = `
 .ggipl-stage {
   position: relative; overflow: hidden;
   display: flex; align-items: flex-start;
-  padding: clamp(18px, 6vh, 70px) clamp(20px, 4vw, 80px) 0;
+  padding: clamp(18px, calc(6 * var(--zvh)), 70px) clamp(20px, calc(4 * var(--zvw)), 80px) 0;
 }
 
 .ggipl-film { position: absolute; top: 0; right: 0; bottom: 0; left: 42%; z-index: 1;
@@ -567,31 +567,31 @@ const LANDING_CSS = `
 .ggipl-eyebrow {
   font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.44em;
   color: var(--accent-cyan); display: flex; align-items: center; gap: 12px;
-  margin-bottom: clamp(12px, 2vh, 22px);
+  margin-bottom: clamp(12px, calc(2 * var(--zvh)), 22px);
 }
 .ggipl-eyebrow::before { content: ""; width: 26px; height: 1px; background: var(--accent-cyan); opacity: .7; }
 
 .ggipl-h1 {
   margin: 0;
-  font-size: clamp(30px, min(4.6vw, 7.4vh), 62px);
+  font-size: clamp(30px, min(calc(4.6 * var(--zvw)), calc(7.4 * var(--zvh))), 62px);
   font-weight: 800; line-height: 1.04; letter-spacing: -0.015em;
 }
 .ggipl-h1 .ggipl-live { color: var(--live); }
 /* 英文标题比中日文长得多，沿用同一字号会折成 3 行，把统计带挤到下方能力栏后面；英文单独收小到 2 行 */
-:lang(en) .ggipl-h1 { font-size: clamp(26px, min(3.5vw, 5.8vh), 50px); letter-spacing: -0.02em; }
+:lang(en) .ggipl-h1 { font-size: clamp(26px, min(calc(3.5 * var(--zvw)), calc(5.8 * var(--zvh))), 50px); letter-spacing: -0.02em; }
 
 .ggipl-h1sub {
-  margin-top: clamp(10px, 1.6vh, 16px); padding-top: clamp(9px, 1.4vh, 14px);
+  margin-top: clamp(10px, calc(1.6 * var(--zvh)), 16px); padding-top: clamp(9px, calc(1.4 * var(--zvh)), 14px);
   border-top: 1px solid var(--border);
   font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.24em;
   color: var(--text-muted);
 }
 .ggipl-lede {
-  margin: clamp(12px, 2.2vh, 22px) 0 0; max-width: 540px;
-  font-size: clamp(13px, 1.6vh, 15px); line-height: 1.8; color: var(--text-secondary);
+  margin: clamp(12px, calc(2.2 * var(--zvh)), 22px) 0 0; max-width: 540px;
+  font-size: clamp(13px, calc(1.6 * var(--zvh)), 15px); line-height: 1.8; color: var(--text-secondary);
 }
 
-.ggipl-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: clamp(16px, 3vh, 30px); }
+.ggipl-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: clamp(16px, calc(3 * var(--zvh)), 30px); }
 .ggipl-btn {
   font-family: var(--font-body); font-size: 14px; font-weight: 700; letter-spacing: .06em;
   padding: 12px 28px; cursor: pointer;
@@ -603,18 +603,18 @@ const LANDING_CSS = `
 .ggipl-btn-g { border-color: var(--border-strong); background: none; color: var(--text-secondary); font-weight: 500; }
 .ggipl-btn-g:hover { border-color: var(--text-dim); color: var(--text); box-shadow: none; }
 
-.ggipl-counters { margin-top: clamp(18px, 3.2vh, 34px); display: flex; flex-wrap: wrap; gap: 0 clamp(16px, 2vw, 32px); width: max-content; max-width: min(calc(100vw - 2 * clamp(20px, 4vw, 80px)), 920px); }
-.ggipl-ct { padding-right: clamp(18px, 2.6vw, 40px); border-right: 1px solid var(--border); }
+.ggipl-counters { margin-top: clamp(18px, calc(3.2 * var(--zvh)), 34px); display: flex; flex-wrap: wrap; gap: 0 clamp(16px, calc(2 * var(--zvw)), 32px); width: max-content; max-width: min(calc(calc(100 * var(--zvw)) - 2 * clamp(20px, calc(4 * var(--zvw)), 80px)), 920px); }
+.ggipl-ct { padding-right: clamp(18px, calc(2.6 * var(--zvw)), 40px); border-right: 1px solid var(--border); }
 .ggipl-ct:last-child { border-right: 0; padding-right: 0; }
 .ggipl-ct-n {
   font-family: var(--font-mono); font-variant-numeric: tabular-nums;
-  font-size: clamp(19px, 2.5vh, 27px); font-weight: 800; line-height: 1;
+  font-size: clamp(19px, calc(2.5 * var(--zvh)), 27px); font-weight: 800; line-height: 1;
 }
 .ggipl-ct-u { font-size: 10px; color: var(--text-dim); margin-left: 3px; font-family: var(--font-body); font-weight: 400; }
 .ggipl-ct-l { margin-top: 8px; font-size: 11px; color: var(--text-dim); letter-spacing: .05em; display: flex; align-items: center; gap: 6px; }
 .ggipl-ct-l i { width: 5px; height: 5px; border-radius: 50%; background: var(--live); animation: ggipPulse 2.4s ease-in-out infinite; }
 .ggipl-ct-note {
-  margin: clamp(9px, 1.4vh, 14px) 0 0; max-width: 540px;
+  margin: clamp(9px, calc(1.4 * var(--zvh)), 14px) 0 0; max-width: 540px;
   font-family: var(--font-mono); font-size: 9.5px; line-height: 1.65;
   color: var(--text-faint);
 }
@@ -632,7 +632,7 @@ const LANDING_CSS = `
   -webkit-appearance: none; appearance: none;
   margin: 0; width: 100%; background: none; color: inherit;
   font: inherit; text-align: left; cursor: pointer;
-  padding: clamp(9px, 1.5vh, 15px) clamp(10px, 1.3vw, 20px);
+  padding: clamp(9px, calc(1.5 * var(--zvh)), 15px) clamp(10px, calc(1.3 * var(--zvw)), 20px);
   border: 0; border-right: 1px solid var(--border-subtle);
   display: flex; gap: 10px; align-items: flex-start;
   transition: background .16s, box-shadow .16s;
@@ -646,7 +646,7 @@ const LANDING_CSS = `
 .ggipl-cap-d { display: block; margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--text-muted); }
 
 .ggipl-foot {
-  padding: 8px clamp(20px, 4vw, 80px) 10px; border-top: 1px solid var(--border);
+  padding: 8px clamp(20px, calc(4 * var(--zvw)), 80px) 10px; border-top: 1px solid var(--border);
   font-family: var(--font-mono); font-size: 9px; color: var(--text-faint); line-height: 1.7;
   display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap;
 }
@@ -664,7 +664,7 @@ const LANDING_CSS = `
   .ggipl-flights { left: 30%; width: min(46%, 560px); }
 }
 @media (max-width: 900px) {
-  .ggipl-page { height: auto; min-height: 100dvh; }
+  .ggipl-page { height: auto; min-height: calc(100 * var(--zvh)); }
   .ggipl-stage { padding-bottom: 260px; }
   .ggipl-brief { width: 100%; }
   .ggipl-film { left: 0; opacity: .45; }

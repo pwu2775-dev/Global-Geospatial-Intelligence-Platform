@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useCatalog } from "../../i18n/catalog";
 import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
+import { toCssPx, viewportW, viewportH } from "../../utils/pageZoom";
 
 export interface PanelGeom { x: number | null; y: number; w: number; h: number }
 
@@ -77,8 +78,8 @@ export default function FloatingPanel({
     return () => ro.disconnect();
   }, []);
 
-  const vw = typeof window === "undefined" ? 1280 : window.innerWidth;
-  const vh = typeof window === "undefined" ? 800 : window.innerHeight;
+  const vw = typeof window === "undefined" ? 1280 : viewportW();
+  const vh = typeof window === "undefined" ? 800 : viewportH();
   const w = clampNum(geom.w, minW, Math.max(minW, vw));
   const h = clampNum(geom.h, minH, Math.max(minH, vh));
   if (geom.x == null) geom.x = Math.max(0, vw - w - 16);
@@ -95,8 +96,8 @@ export default function FloatingPanel({
     e.preventDefault();
     const sx = e.clientX, sy = e.clientY, ox = x, oy = y;
     const move = (ev: MouseEvent) => {
-      geom.x = clampNum(ox + ev.clientX - sx, 0, Math.max(0, window.innerWidth - w));
-      geom.y = clampNum(oy + ev.clientY - sy, 0, Math.max(0, window.innerHeight - 60));
+      geom.x = clampNum(ox + toCssPx(ev.clientX - sx), 0, Math.max(0, viewportW() - w));
+      geom.y = clampNum(oy + toCssPx(ev.clientY - sy), 0, Math.max(0, viewportH() - 60));
       force((n) => n + 1);
     };
     const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
@@ -106,8 +107,8 @@ export default function FloatingPanel({
     e.preventDefault(); e.stopPropagation();
     const sx = e.clientX, sy = e.clientY, ow = w, oh = h;
     const move = (ev: MouseEvent) => {
-      geom.w = clampNum(ow + ev.clientX - sx, minW, Math.max(minW, window.innerWidth - x));
-      geom.h = clampNum(oh + ev.clientY - sy, minH, Math.max(minH, window.innerHeight - y));
+      geom.w = clampNum(ow + toCssPx(ev.clientX - sx), minW, Math.max(minW, viewportW() - x));
+      geom.h = clampNum(oh + toCssPx(ev.clientY - sy), minH, Math.max(minH, viewportH() - y));
       force((n) => n + 1);
     };
     const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };

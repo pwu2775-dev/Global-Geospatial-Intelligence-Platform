@@ -14,6 +14,7 @@ import { LAYER_PERF_UI } from "../../i18n/catalogs/layerPerf";
 import { GROUP_COLOR, GROUP_ORDER, groupLabel, layerGroupOf } from "../../utils/layerGroups";
 import { UNATTRIBUTED, createCostCollector, installPainterProbe, startRepaintDriver, type CostRow, type CostSnapshot } from "../../utils/layerCost";
 import { ownerOf } from "../../utils/layerOwnership";
+import { toCssPx } from "../../utils/pageZoom";
 
 export interface LayerPerfState { snap: CostSnapshot | null; supported: boolean }
 
@@ -162,7 +163,7 @@ export function LayerPerfBody({ state, compact = false }: { state: LayerPerfStat
           }}>{k === "cost" ? t("sortCost") : t("sortGroup")}</button>
         ))}
       </div>
-      <div style={{ overflowY: "auto", maxHeight: compact ? "40vh" : undefined, minHeight: 0 }}>
+      <div style={{ overflowY: "auto", maxHeight: compact ? "calc(40 * var(--zvh))" : undefined, minHeight: 0 }}>
         {sorted.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", padding: "8px 0", overflowWrap: "anywhere" }}>{t("none")}</div>}
         {sorted.map((it) => <Row key={it.id} it={it} maxMs={maxMs} frameMs={frameMs} />)}
       </div>
@@ -210,8 +211,8 @@ export function LayerCountBadge() {
       </span>
       {open && rect && createPortal(
         <div role="tooltip" onMouseEnter={show} onMouseLeave={hide} style={{
-          position: "fixed", right: Math.max(8, window.innerWidth - rect.right - 40), bottom: window.innerHeight - rect.top + 8,
-          width: 400, maxWidth: "calc(100vw - 16px)", maxHeight: "78vh", zIndex: 60, padding: 10, overflowY: "auto",
+          position: "fixed", right: Math.max(8, toCssPx(window.innerWidth - rect.right) - 40), bottom: toCssPx(window.innerHeight - rect.top) + 8,
+          width: 400, maxWidth: "calc(calc(100 * var(--zvw)) - 16px)", maxHeight: "calc(78 * var(--zvh))", zIndex: 60, padding: 10, overflowY: "auto",
           background: "var(--panel-bg, #0b1118)", border: "1px solid var(--border)", boxShadow: "0 8px 28px rgba(0,0,0,.55)",
           fontFamily: '"JetBrains Mono", "Cascadia Code", "Consolas", monospace',
         }}>

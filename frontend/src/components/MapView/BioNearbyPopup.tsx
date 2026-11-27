@@ -105,10 +105,10 @@ export default function BioNearbyPopup() {
     <div
       aria-label={tx("bioAriaNearby")}
       style={{
-        position: "fixed", top: 12, right: 12, width: 320, maxWidth: "calc(100vw - 24px)",
+        position: "fixed", top: 12, right: 12, width: 320, maxWidth: "calc(calc(100 * var(--zvw)) - 24px)",
         zIndex: 55, border: "1px solid var(--border-2)", background: "var(--bg-1)",
         padding: "8px 10px", boxShadow: "0 6px 24px rgba(0,0,0,0.4)",
-        maxHeight: "calc(100vh - 24px)", overflowY: "auto", color: "var(--text-1)",
+        maxHeight: "calc(calc(100 * var(--zvh)) - 24px)", overflowY: "auto", color: "var(--text-1)",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

@@ -6,6 +6,13 @@
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
 :root {
+  /* 页面缩放补偿：外观里的「页面缩放」在 <html> 上设 CSS zoom，Chromium 标准化 zoom 后
+     vh/vw 也会被一起乘上缩放比例，铺满视口的布局会在底部/右侧留空。
+     凡是相对视口的尺寸一律写 calc(N * var(--zvh)) / calc(N * var(--zvw))，
+     等价于浏览器自带缩放下的视口单位；默认 100% 时与原来的 vh/vw 完全相同。 */
+  --app-zoom: 1;
+  --zvh: calc(1dvh / var(--app-zoom));
+  --zvw: calc(1vw / var(--app-zoom));
   /* 背景层级 */
   --bg:            #0a0a0a;
   --bg-secondary:  #111111;
@@ -314,7 +321,7 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1
 /* ── 空间天气影响横幅（从太阳系工作区「地球影响」跳来时显示） ─── */
 .ggip-swx-banner {
   position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 20;
-  width: min(560px, calc(100vw - 32px)); padding: 8px 12px; background: var(--surface); border: 1px solid #c084fc;
+  width: min(560px, calc(calc(100 * var(--zvw)) - 32px)); padding: 8px 12px; background: var(--surface); border: 1px solid #c084fc;
   box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: 11px; color: var(--text-2);
 }
 .ggip-swx-banner-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

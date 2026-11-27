@@ -9,7 +9,7 @@
 .city-watch-weather { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); }
 .city-watch-warning { color: var(--amber); font-size: 9px; }
 .city-watch-muted { color: var(--text-3); font-size: 9px; }
-.city-watch-popup { position: fixed; z-index: 100; width: 320px; max-width: calc(100vw - 16px); max-height: calc(100vh - var(--header-h) - 28px); overflow-y: auto; background: var(--bg-1); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--text-1); padding: 15px; font: 12px/1.5 var(--font-body); animation: city-watch-reveal 120ms ease-out; }
+.city-watch-popup { position: fixed; z-index: 100; width: 320px; max-width: calc(calc(100 * var(--zvw)) - 16px); max-height: calc(calc(100 * var(--zvh)) - var(--header-h) - 28px); overflow-y: auto; background: var(--bg-1); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--text-1); padding: 15px; font: 12px/1.5 var(--font-body); animation: city-watch-reveal 120ms ease-out; }
 @keyframes city-watch-reveal { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 .city-watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .city-watch-heading strong { font-size: 14px; }

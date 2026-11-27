@@ -5,6 +5,7 @@ import { hudFrames, type FlightSession } from '../../../utils/flight/runtime';
 import { useCatalog } from '../../../i18n/catalog';
 import { P6A_CESIUM_CONTROLS } from '../../../i18n/catalogs/p6aCesiumControls';
 import { currentLanguage } from '../../../i18n/store';
+import { toCssPx } from "../../../utils/pageZoom";
 import './flight.css';
 export default function FlightHud({ session }: { session: FlightSession | null }) {
   const tx = useCatalog(P6A_CESIUM_CONTROLS, "p6aCesiumControls");
@@ -23,7 +24,7 @@ export default function FlightHud({ session }: { session: FlightSession | null }
   const terrainWarn = state.message.includes(tx('hudTerrainWarn'));
   return <div className="flight-overlay" aria-label={tx('hudAria')} onContextMenu={e => e.preventDefault()} onWheel={e => e.stopPropagation()} onMouseMove={e => {
     if ((e.target as HTMLElement).closest('header,footer')) { session?.mouse(0, 0); if (marker.current) marker.current.hidden = true; return; }
-    if (marker.current) { marker.current.hidden = !config.mouse || state.phase !== 'flying'; marker.current.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; }
+    if (marker.current) { marker.current.hidden = !config.mouse || state.phase !== 'flying'; marker.current.style.transform = `translate(${toCssPx(e.clientX)}px, ${toCssPx(e.clientY)}px)`; }
     const rect = e.currentTarget.getBoundingClientRect(), instruments = e.currentTarget.querySelector('svg')?.getBoundingClientRect();
     const measured = instruments && instruments.width > 0 && instruments.height > 0;
     const target = measured ? instruments : rect, scale = measured ? Math.min(target.width / 1000, target.height / 650) : 0;

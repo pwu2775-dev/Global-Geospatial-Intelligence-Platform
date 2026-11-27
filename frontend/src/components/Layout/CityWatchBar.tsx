@@ -12,6 +12,7 @@ import { useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { CITY_UI, cityEnglish, cityName, cityRegion, citySearchBlob } from "../../i18n/catalogs/cities";
 import { landmarkName } from "../../i18n/catalogs/cityLandmarks";
+import { toCssPx, viewportW } from "../../utils/pageZoom";
 import "./city-watch.css";
 
 type OpenPanel = { id: string; left: number; top: number } | null;
@@ -123,7 +124,7 @@ function CityWatchBar() {
     if (skipFocus.current) { skipFocus.current = false; return; }
     hold(); trigger.current = element;
     const rect = element.getBoundingClientRect();
-    setOpen({ id, left: Math.max(8, Math.min(rect.left, innerWidth - 328)), top: rect.bottom + 7 });
+    setOpen({ id, left: Math.max(8, Math.min(toCssPx(rect.left), viewportW() - 328)), top: toCssPx(rect.bottom) + 7 });
   }, [hold]);
   usePolling(() => setNow(Date.now()), 1000, { enabled: enabled && selectedIds.length > 0 });
   useEffect(() => () => hold(), [hold]);
@@ -153,7 +154,7 @@ function CityWatchBar() {
       if (!element?.classList.contains("city-watch-chip")) return;
       const strip = e.currentTarget.getBoundingClientRect(), rect = element.getBoundingClientRect();
       if (rect.right <= strip.left || rect.left >= strip.right) { close(); return; }
-      setOpen(panel => panel && panel.id !== "manage" ? { ...panel, left: Math.max(8, Math.min(rect.left, innerWidth - 328)), top: rect.bottom + 7 } : panel);
+      setOpen(panel => panel && panel.id !== "manage" ? { ...panel, left: Math.max(8, Math.min(toCssPx(rect.left), viewportW() - 328)), top: toCssPx(rect.bottom) + 7 } : panel);
     }}>
       {enabled && selectedIds.map(id => CITY_BY_ID[id]).filter(Boolean).map(city => <WatchedCity key={city.id} city={city} now={now} open={open} show={show} scheduleClose={scheduleClose} hold={hold} close={close} />)}
     </div>

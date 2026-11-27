@@ -51,7 +51,7 @@
 
 .solar-system-panel {
   position: absolute; z-index: 2; top: 56px; left: 16px; width: 306px;
-  max-height: calc(100vh - 154px); overflow: auto; padding: 14px;
+  max-height: calc(calc(100 * var(--zvh)) - 154px); overflow: auto; padding: 14px;
   background: var(--bg-1); border: 1px solid var(--border-2); box-shadow: 0 8px 30px #0008;
 }
 .solar-panel-toggle {
@@ -259,7 +259,7 @@
 
 .solar-timebar {
   position: absolute; z-index: 3; left: 50%; bottom: 22px; transform: translateX(-50%);
-  width: min(560px, calc(100vw - 48px));
+  width: min(560px, calc(calc(100 * var(--zvw)) - 48px));
   display: grid; gap: 12px; padding: 12px 14px 10px;
   background: var(--solar-panel);
   border: 1px solid var(--border-2);
@@ -399,7 +399,7 @@
 .solar-surface-status select:disabled { opacity: .45; cursor: default; }
 
 .solar-surface-info {
-  position: absolute; z-index: 2; left: auto; right: 16px; bottom: 44px; width: min(320px, calc(100vw - 32px));
+  position: absolute; z-index: 2; left: auto; right: 16px; bottom: 44px; width: min(320px, calc(calc(100 * var(--zvw)) - 32px));
   padding: 10px 12px; background: var(--solar-panel); border: 1px solid var(--border-2);
   backdrop-filter: blur(12px);
 }
@@ -440,13 +440,13 @@
 .solar-story-list button { padding: 10px 4px; }
 .solar-story-list strong { font-size: 12px; }
 .solar-story-list small { font-size: 10px; line-height: 1.6; }
-.solar-tool-rail { top: 68px; right: 16px; max-height: calc(100dvh - 260px); overflow: auto; scrollbar-width: thin; box-shadow: var(--solar-shadow); }
+.solar-tool-rail { top: 68px; right: 16px; max-height: calc(calc(100 * var(--zvh)) - 260px); overflow: auto; scrollbar-width: thin; box-shadow: var(--solar-shadow); }
 .solar-rail-btn { width: 34px; height: 34px; }
 .solar-timebar { bottom: 24px; gap: 8px; box-shadow: var(--solar-shadow); }
 .solar-timebar .solar-rate-row { flex-wrap: nowrap; overflow-x: auto; justify-content: space-between; }
 .solar-rate-row button { min-width: 42px; height: 28px; flex-shrink: 0; }
 .solar-time-date { font-size: 17px; }
-.solar-detail-card { top: 120px; bottom: auto; width: 292px; max-height: calc(100dvh - 310px); overflow: auto; box-shadow: var(--solar-shadow); }
+.solar-detail-card { top: 120px; bottom: auto; width: 292px; max-height: calc(calc(100 * var(--zvh)) - 310px); overflow: auto; box-shadow: var(--solar-shadow); }
 .solar-detail-card h3 { padding-right: 20px; font-size: 17px; }
 .solar-detail-card > small { line-height: 2; }
 .solar-detail-card li { line-height: 2.2; border-bottom-color: var(--border-2); }
@@ -477,7 +477,7 @@
 .solar-credits a { color: inherit; }
 @media (max-width: 1200px) {
   .solar-system-header small { display: none; }
-  .solar-timebar { width: min(530px,calc(100vw - 32px)); }
+  .solar-timebar { width: min(530px,calc(calc(100 * var(--zvw)) - 32px)); }
   .solar-data-status { bottom: 178px; width: 290px; }
   .solar-source-note { display: none; }
   .solar-view-presets { left: auto; right: 72px; transform: none; }
@@ -493,8 +493,8 @@
   .solar-view-presets { top: 151px; left: 12px; right: auto; font-size: 10px; }
   .solar-view-presets button { padding: 5px 8px; }
   .solar-stories { top: 198px; left: 12px; width: 218px; }
-  .solar-tool-rail { top: 106px; right: 12px; max-height: calc(100dvh - 350px); }
-  .solar-system-panel, .solar-detail-card { top: 198px; left: 12px; width: calc(100vw - 78px); max-height: calc(100dvh - 440px); bottom: auto; }
+  .solar-tool-rail { top: 106px; right: 12px; max-height: calc(calc(100 * var(--zvh)) - 350px); }
+  .solar-system-panel, .solar-detail-card { top: 198px; left: 12px; width: calc(calc(100 * var(--zvw)) - 78px); max-height: calc(calc(100 * var(--zvh)) - 440px); bottom: auto; }
   .solar-timebar { bottom: 22px; padding: 10px; }
   .solar-time-main { gap: 6px; grid-template-columns: 32px minmax(0,1fr); }
   .solar-time-when { gap: 5px; flex-wrap: wrap; }
@@ -504,21 +504,21 @@
   .solar-rate-caption { font-size: 10px; }
   .solar-timebar .solar-rate-row { gap: 2px; }
   .solar-rate-row button { min-width: 40px; font-size: 10px; }
-  .solar-data-status { left: 12px; bottom: 206px; width: calc(100vw - 80px); }
+  .solar-data-status { left: 12px; bottom: 206px; width: calc(calc(100 * var(--zvw)) - 80px); }
   .solar-catalog { padding: 14px; }
   .solar-catalog-bar small { display: none; }
   .solar-catalog-grid { grid-template-columns: 1fr; flex: none; }
   .solar-catalog-col { border-left: 0; padding: 10px 0; }
   .solar-catalog-items { overflow: visible; }
   .solar-surface-readout { flex-wrap: wrap; gap: 4px; }
-  .solar-surface-info { left: 12px; bottom: 110px; max-height: 150px; overflow: auto; width: calc(100vw - 78px); }
+  .solar-surface-info { left: 12px; bottom: 110px; max-height: 150px; overflow: auto; width: calc(calc(100 * var(--zvw)) - 78px); }
   .solar-system-root[data-mode="moon"] .solar-data-status,.solar-system-root[data-mode="mars"] .solar-data-status { bottom: 274px; right: 66px; }
   .solar-system-root[data-mode="moon"] .solar-credits,.solar-system-root[data-mode="mars"] .solar-credits { bottom: 92px; }
 }
 @media (max-height: 620px) {
   .solar-stories { display: none; }
-  .solar-system-panel,.solar-detail-card { top: 112px; max-height: calc(100dvh - 300px); }
-  .solar-tool-rail { max-height: calc(100dvh - 240px); }
+  .solar-system-panel,.solar-detail-card { top: 112px; max-height: calc(calc(100 * var(--zvh)) - 300px); }
+  .solar-tool-rail { max-height: calc(calc(100 * var(--zvh)) - 240px); }
 }
 
 /* ── 2026-11 视觉层：深空玻璃质感 HUD、搜索、图层/测距浮层、目录页与旅行者 2 号 ── */
@@ -538,7 +538,7 @@
   background: var(--solar-glass); border-color: var(--solar-hair); backdrop-filter: blur(16px) saturate(1.2);
 }
 .solar-mode-switch button, .solar-view-presets button { letter-spacing: .04em; transition: color .15s, background .15s; }
-.solar-tool-rail { max-height: calc(100dvh - 150px); }
+.solar-tool-rail { max-height: calc(calc(100 * var(--zvh)) - 150px); }
 .solar-rail-btn { width: 32px; height: 32px; transition: color .15s, background .15s, border-color .15s; }
 .solar-stories-head { border-bottom-color: var(--solar-hair); }
 .solar-story-list button { border-bottom-color: var(--solar-hair); transition: background .15s, padding-left .15s; }
@@ -568,7 +568,7 @@
 
 /* 图层 / 测距浮层 */
 .solar-popover {
-  position: absolute; z-index: 4; top: 68px; right: 64px; width: 268px; max-height: calc(100dvh - 240px); overflow: auto; scrollbar-width: thin;
+  position: absolute; z-index: 4; top: 68px; right: 64px; width: 268px; max-height: calc(calc(100 * var(--zvh)) - 240px); overflow: auto; scrollbar-width: thin;
   padding: 12px 14px 14px; background: var(--solar-glass); border: 1px solid var(--solar-hair);
   backdrop-filter: blur(18px) saturate(1.2); box-shadow: var(--solar-shadow);
   animation: solar-pop .16s ease-out;
@@ -666,7 +666,7 @@
 .voyager-hero-probes h3 { margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: #dbe9ff; }
 .voyager-hero-probes h3 small { font: 400 9px var(--solar-mono); letter-spacing: .14em; color: #6f88ab; }
 .voyager-hero-km { margin: 0; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-.voyager-hero-km strong { font: 500 clamp(17px, 1.65vw, 24px) var(--solar-mono); letter-spacing: -.01em; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 22px rgba(120, 190, 255, .4); }
+.voyager-hero-km strong { font: 500 clamp(17px, calc(1.65 * var(--zvw)), 24px) var(--solar-mono); letter-spacing: -.01em; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 22px rgba(120, 190, 255, .4); }
 .voyager-hero-km strong.is-pending { font-size: 13px; color: #8fa6c4; text-shadow: none; }
 .voyager-hero-km em { font: 500 10px var(--solar-mono); font-style: normal; color: #8fb6e8; letter-spacing: .14em; }
 .voyager-hero-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 10px; color: #8ea4c2; }
@@ -689,7 +689,7 @@
 }
 @media (max-width: 760px) {
   .solar-search-box { order: 3; flex: 1 1 100%; }
-  .solar-popover { top: 106px; right: 58px; width: min(268px, calc(100vw - 76px)); }
+  .solar-popover { top: 106px; right: 58px; width: min(268px, calc(calc(100 * var(--zvw)) - 76px)); }
   .voyager-hero-copy { max-width: 100%; }
   .voyager-hero-probes { grid-template-columns: 1fr; }
   .voyager-hero-probes article + article { padding-left: 0; border-left: 0; border-top: 1px solid rgba(140, 190, 255, .14); }
@@ -717,7 +717,7 @@
 /* ── 目录页布局（第四轮）：目录从全屏浮层改为顶部抽屉，只占屏幕上方约 46% 高度，下方保留场景 ──
  * 左栏：旅行者画面（整列高）；右上：标题 / 搜索 / 统计一行排开；右下：五列目录各自滚动。 */
 .solar-catalog {
-  inset: 0 0 auto 0; height: clamp(400px, 46vh, 580px); overflow: hidden;
+  inset: 0 0 auto 0; height: clamp(400px, calc(46 * var(--zvh)), 580px); overflow: hidden;
   display: grid; grid-template-columns: minmax(380px, 37%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 10px 20px; padding: 14px 20px 12px;
   border-bottom: 1px solid var(--solar-hair); box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
@@ -751,7 +751,7 @@
 .solar-catalog .voyager-hero h2 { font-size: 23px; margin-top: 8px; }
 .solar-catalog .voyager-hero-en { font-size: 9.5px; letter-spacing: .26em; }
 .solar-catalog .voyager-hero-probes { max-width: none; }
-.solar-catalog .voyager-hero-km strong { font-size: clamp(16px, 1.25vw, 21px); }
+.solar-catalog .voyager-hero-km strong { font-size: clamp(16px, calc(1.25 * var(--zvw)), 21px); }
 .solar-catalog .voyager-hero::after {
   background:
     linear-gradient(0deg, rgba(1, 3, 9, .94) 0%, rgba(1, 3, 9, .6) 42%, rgba(1, 3, 9, 0) 66%),
@@ -775,10 +775,10 @@
 @media (max-width: 1400px) {
   .solar-catalog-intro { grid-template-columns: 1fr; }
   .solar-catalog-stats { grid-column: 1; }
-  .solar-catalog { height: clamp(440px, 52vh, 600px); }
+  .solar-catalog { height: clamp(440px, calc(52 * var(--zvh)), 600px); }
 }
 @media (max-width: 1100px) {
-  .solar-catalog { height: min(88vh, 900px); overflow: auto; grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; }
+  .solar-catalog { height: min(calc(88 * var(--zvh)), 900px); overflow: auto; grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; }
   .solar-catalog .voyager-hero { --voyager-bleed: 0px; grid-column: 1; grid-row: 1; height: 240px; margin: -14px -20px 0; mask-image: none; -webkit-mask-image: none; }
   .solar-catalog-intro { grid-column: 1; grid-row: 2; }
   .solar-catalog-grid { grid-column: 1; grid-row: 3; grid-template-rows: none; }
@@ -841,7 +841,7 @@
 .solar-surface-results > button:hover { background: var(--accent-dim); color: var(--accent-hi); }
 .solar-surface-results small { font-size: 10px; color: var(--text-3); white-space: nowrap; }
 .solar-surface-results > p, .solar-surface-note { margin: 8px 0 0; font-size: 10px; line-height: 1.7; color: var(--text-3); }
-.solar-surface-card { top: auto; bottom: var(--solar-info-stack); right: 16px; width: 300px; max-height: min(46dvh, calc(100dvh - var(--solar-info-stack) - 80px)); }
+.solar-surface-card { top: auto; bottom: var(--solar-info-stack); right: 16px; width: 300px; max-height: min(calc(46 * var(--zvh)), calc(calc(100 * var(--zvh)) - var(--solar-info-stack) - 80px)); }
 .solar-surface-card dl { margin: 10px 0 0; display: grid; gap: 0; }
 .solar-surface-card dt { margin-top: 8px; font-size: 10px; letter-spacing: .1em; color: var(--text-3); }
 .solar-surface-card dd { margin: 2px 0 0; font-size: 12px; color: var(--text-1); font-variant-numeric: tabular-nums; }
@@ -887,7 +887,7 @@
 .solar-dust-opacity { display: grid; grid-template-columns: auto 1fr 38px; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 10px; color: var(--text-3); letter-spacing: .08em; }
 .solar-dust-opacity input { width: 100%; accent-color: var(--solar-dust); }
 .solar-dust-opacity output { font: 500 10px var(--solar-mono); color: var(--text-2); text-align: right; }
-.solar-dust-panel { right: auto; left: 16px; top: 112px; width: 292px; max-height: calc(100dvh - 300px); }
+.solar-dust-panel { right: auto; left: 16px; top: 112px; width: 292px; max-height: calc(calc(100 * var(--zvh)) - 300px); }
 /* 地图左下角的色标：落在署名文字之上，不挡左下角的数据署名与底部状态栏 */
 .solar-dust-map-legend { position: absolute; z-index: 2; left: 16px; bottom: 92px; width: 236px; padding: 8px 10px 7px; background: var(--solar-panel); border: 1px solid var(--solar-hair); backdrop-filter: blur(12px); pointer-events: none; }
 .solar-dust-map-legend-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }

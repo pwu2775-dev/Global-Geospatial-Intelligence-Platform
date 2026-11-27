@@ -12,6 +12,7 @@ import { resolveUnlessCancelled } from "../../utils/asyncCancellation";
 import { useI18n } from "../../i18n/createI18n";
 import { useCatalog } from "../../i18n/catalog";
 import { STREETVIEW_UI } from "../../i18n/catalogs/streetviewUi";
+import { toCssPx, viewportW, viewportH } from "../../utils/pageZoom";
 
 const ACTIVE_IMAGE = "ggip-mapillary-image-active";
 // 免密钥的 CARTO 暗色底图——小地图只是给用户一个"我现在在哪片区域"的粗略
@@ -293,8 +294,8 @@ export default function StreetviewPanel() {
 
   const w = clamp(panelW, PANEL_MIN_W, PANEL_MAX_W);
   const h = clamp(panelH, PANEL_MIN_H, PANEL_MAX_H);
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+  const vw = typeof window !== "undefined" ? viewportW() : 1280;
+  const vh = typeof window !== "undefined" ? viewportH() : 720;
   const defaultX = vw - w - 14;
   const defaultY = vh - h - 46;
   const x = clamp(panelX ?? defaultX, 0, Math.max(0, vw - w));
@@ -315,8 +316,8 @@ export default function StreetviewPanel() {
     const sx = e.clientX, sy = e.clientY, ox = x, oy = y;
     const move = (ev: MouseEvent) => {
       setPanelPos(
-        clamp(ox + ev.clientX - sx, 0, Math.max(0, window.innerWidth - w)),
-        clamp(oy + ev.clientY - sy, 0, Math.max(0, window.innerHeight - h)),
+        clamp(ox + toCssPx(ev.clientX - sx), 0, Math.max(0, viewportW() - w)),
+        clamp(oy + toCssPx(ev.clientY - sy), 0, Math.max(0, viewportH() - h)),
       );
     };
     const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
@@ -328,11 +329,11 @@ export default function StreetviewPanel() {
     e.preventDefault(); e.stopPropagation();
     const sx = e.clientX, sy = e.clientY, ow = w, oh = h;
     const move = (ev: MouseEvent) => {
-      const maxW = Math.min(PANEL_MAX_W, window.innerWidth - x);
-      const maxH = Math.min(PANEL_MAX_H, window.innerHeight - y);
+      const maxW = Math.min(PANEL_MAX_W, viewportW() - x);
+      const maxH = Math.min(PANEL_MAX_H, viewportH() - y);
       setPanelSize(
-        clamp(ow + ev.clientX - sx, PANEL_MIN_W, maxW),
-        clamp(oh + ev.clientY - sy, PANEL_MIN_H, maxH),
+        clamp(ow + toCssPx(ev.clientX - sx), PANEL_MIN_W, maxW),
+        clamp(oh + toCssPx(ev.clientY - sy), PANEL_MIN_H, maxH),
       );
       resizeInnerMaps();
     };

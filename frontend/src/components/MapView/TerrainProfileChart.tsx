@@ -72,7 +72,7 @@ export default function TerrainProfileChart({ profile }: { profile: ElevProfile 
   };
 
   return (
-    <div className="tpro-root" style={{ width: 480, maxWidth: "90vw" }}>
+    <div className="tpro-root" style={{ width: 480, maxWidth: "calc(90 * var(--zvw))" }}>
       <style>{THEME_CSS}</style>
       <ChartFrame
         title={tx("terrainTitle")}

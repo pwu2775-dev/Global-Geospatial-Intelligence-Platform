@@ -59,6 +59,7 @@ export function useApplyAppearance() {
     // 先清空受管变量与缩放，保证切回默认时恢复 index.css 基线
     MANAGED_VARS.forEach((k) => st.removeProperty(k));
     st.removeProperty("zoom");
+    st.removeProperty("--app-zoom");
 
     // 主题
     if (theme === "light") {
@@ -74,6 +75,7 @@ export function useApplyAppearance() {
     const f = FONT_VARS[font];
     if (f) st.setProperty("--font-body", f);
     // 页面缩放（Chromium 原生 zoom）
-    if (zoom !== 100) st.setProperty("zoom", String(zoom / 100));
+    // 同时写 --app-zoom，供 --zvh/--zvw 抵消 zoom 对视口单位的缩放（见 index.css）
+    if (zoom !== 100) { st.setProperty("zoom", String(zoom / 100)); st.setProperty("--app-zoom", String(zoom / 100)); }
   }, [theme, accent, font, zoom]);
 }

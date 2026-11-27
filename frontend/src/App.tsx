@@ -10,6 +10,7 @@ import { useApplyAppearance } from "./hooks/useAppearance";
 import { useLocalReceiversFeed } from "./hooks/useDisplayedTargets";
 import { useUIStore } from "./store/uiStore";
 import { useEngineStore } from "./store/engineStore";
+import { viewportW } from "./utils/pageZoom";
 
 const MapWorkspace = lazy(() => import("./components/MapView/MapWorkspace"));
 const CesiumWorkspace = lazy(() => import("./components/Cesium/CesiumWorkspace"));
@@ -17,9 +18,9 @@ const SolarSystemWorkspace = lazy(() => import("./components/SolarSystem/SolarSy
 const MIN_MAP_WIDTH = 1024;
 
 function useDesktopMapSupport() {
-  const [supported, setSupported] = useState(() => window.innerWidth >= MIN_MAP_WIDTH);
+  const [supported, setSupported] = useState(() => viewportW() >= MIN_MAP_WIDTH);
   useEffect(() => {
-    const update = () => setSupported(window.innerWidth >= MIN_MAP_WIDTH);
+    const update = () => setSupported(viewportW() >= MIN_MAP_WIDTH);
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
@@ -31,7 +32,7 @@ function DesktopRequired() {
   const t = useCatalog(P6D_APP_TEXT, "p6dApp");
   return (
     <main style={{
-      minHeight: "100dvh", display: "grid", placeItems: "center", padding: 24,
+      minHeight: "calc(100 * var(--zvh))", display: "grid", placeItems: "center", padding: 24,
       background: "var(--bg-0)", color: "var(--text-1)", textAlign: "center",
       fontFamily: "var(--font-mono)",
     }}>
@@ -67,7 +68,7 @@ export default function App() {
   }
   if (!desktopMapSupported) return <DesktopRequired />;
 
-  const fallbackStyle = { minHeight: "100dvh", display: "grid", placeItems: "center", background: "var(--bg-0)", color: "var(--text-2)" } as const;
+  const fallbackStyle = { minHeight: "calc(100 * var(--zvh))", display: "grid", placeItems: "center", background: "var(--bg-0)", color: "var(--text-2)" } as const;
   // 三个引擎工作区互斥：同一时刻只挂载一个（MapLibre / 地球 Cesium / 太阳系）
   if (engine === "solar-system") return <ErrorBoundary label={t("boundarySolar")}><Suspense fallback={<div style={fallbackStyle}>{t("loadingSolar")}</div>}><SolarSystemWorkspace /></Suspense></ErrorBoundary>;
   if (engine === "cesium") {

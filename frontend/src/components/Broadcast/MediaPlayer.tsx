@@ -17,6 +17,7 @@ import { P6C_BROADCAST } from "../../i18n/catalogs/p6cBroadcast";
 import { BROADCAST_UI } from "../../i18n/catalogs/broadcastPanel";
 import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import { EVACUATION_PANEL_TEXT } from "../../i18n/catalogs/evacuationPanelUi";
+import { toCssPx, viewportW, viewportH } from "../../utils/pageZoom";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -167,8 +168,8 @@ export default function MediaPlayer() {
   const fav = favorites.some((f) => f.url === now.url);
   const w = clamp(playerW, PLAYER_MIN_W, PLAYER_MAX_W);
   const h = clamp(playerH, PLAYER_MIN_H, PLAYER_MAX_H);
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+  const vw = typeof window !== "undefined" ? viewportW() : 1280;
+  const vh = typeof window !== "undefined" ? viewportH() : 720;
   const x = clamp(playerX ?? 64, 0, Math.max(0, vw - w));
   const y = clamp(playerY ?? Math.max(8, vh - h - 56), 0, Math.max(0, vh - h));
 
@@ -210,8 +211,8 @@ export default function MediaPlayer() {
     const sx = e.clientX, sy = e.clientY, ox = x, oy = y;
     const move = (ev: MouseEvent) => {
       setPlayerPos(
-        clamp(ox + ev.clientX - sx, 0, Math.max(0, window.innerWidth - w)),
-        clamp(oy + ev.clientY - sy, 0, Math.max(0, window.innerHeight - h)),
+        clamp(ox + toCssPx(ev.clientX - sx), 0, Math.max(0, viewportW() - w)),
+        clamp(oy + toCssPx(ev.clientY - sy), 0, Math.max(0, viewportH() - h)),
       );
     };
     const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
@@ -224,11 +225,11 @@ export default function MediaPlayer() {
     e.preventDefault(); e.stopPropagation();
     const sx = e.clientX, sy = e.clientY, ow = w, oh = h;
     const move = (ev: MouseEvent) => {
-      const maxW = Math.min(PLAYER_MAX_W, window.innerWidth - x);
-      const maxH = Math.min(PLAYER_MAX_H, window.innerHeight - y);
+      const maxW = Math.min(PLAYER_MAX_W, viewportW() - x);
+      const maxH = Math.min(PLAYER_MAX_H, viewportH() - y);
       setPlayerSize(
-        clamp(ow + ev.clientX - sx, PLAYER_MIN_W, maxW),
-        clamp(oh + ev.clientY - sy, PLAYER_MIN_H, maxH),
+        clamp(ow + toCssPx(ev.clientX - sx), PLAYER_MIN_W, maxW),
+        clamp(oh + toCssPx(ev.clientY - sy), PLAYER_MIN_H, maxH),
       );
     };
     const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };

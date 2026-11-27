@@ -31,7 +31,7 @@ export function TrendLine({ values, times, color = "var(--blue)", label, large =
   const w = large ? 1100 : 380, h = large ? 320 : 115, min = Math.min(...nums), max = Math.max(...nums), span = max - min || 1;
   const segments: string[][] = [[]];
   values.forEach((v, i) => { if (v == null || !Number.isFinite(v)) segments.push([]); else segments[segments.length - 1].push(`${20 + i / Math.max(1, values.length - 1) * (w - 40)},${h - 30 - (v - min) / span * (h - 65)}`); });
-  return <svg className="chart" viewBox={`0 0 ${w} ${h}`} style={large ? { height: "clamp(260px,28vw,580px)" } : undefined} role="img" aria-label={label}>
+  return <svg className="chart" viewBox={`0 0 ${w} ${h}`} style={large ? { height: "clamp(260px,calc(28 * var(--zvw)),580px)" } : undefined} role="img" aria-label={label}>
     {[0, 1, 2, 3].map(i => <line key={i} className="chart-grid" x1={20} y1={20 + i * (h - 50) / 3} x2={w - 20} y2={20 + i * (h - 50) / 3} />)}
     {segments.filter(s => s.length > 1).map((s, i) => <polyline key={i} points={s.join(" ")} fill="none" stroke={color} strokeWidth={large ? 2.5 : 1.8} />)}
     <text x={20} y={h - 5}>{times[0]}</text><text x={w - 20} y={h - 5} textAnchor="end">{times[times.length - 1]}</text>

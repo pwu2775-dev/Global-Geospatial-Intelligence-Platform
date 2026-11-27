@@ -151,7 +151,7 @@ export function showBasemapNotice(text: string): void {
     el.textContent = text;
     el.style.cssText = [
       "position:fixed", "left:50%", "bottom:56px", "transform:translateX(-50%)",
-      "z-index:9999", "max-width:min(560px,80vw)", "padding:9px 16px",
+      "z-index:9999", "max-width:min(560px,calc(80 * var(--zvw)))", "padding:9px 16px",
       "background:rgba(12,16,20,0.94)", "color:#e8e3d8", "border:1px solid rgba(255,255,255,0.18)",
       "border-radius:6px", "font:12px/1.6 'Open Sans',system-ui,sans-serif",
       "box-shadow:0 6px 24px rgba(0,0,0,0.45)", "pointer-events:none",

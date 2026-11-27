@@ -255,8 +255,8 @@ export default function RoutePanel({ route, onClear }: { route: RouteData; onCle
     <div style={{
       position: "absolute", bottom: "calc(var(--status-h) + 10px)", left: "50%", transform: "translateX(-50%)",
       zIndex: 25, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
-      backdropFilter: "blur(20px)", padding: "10px 12px", width: 640, maxWidth: "94vw",
-      maxHeight: "46vh", overflowY: "auto", fontFamily: "var(--font-mono)",
+      backdropFilter: "blur(20px)", padding: "10px 12px", width: 640, maxWidth: "calc(94 * var(--zvw))",
+      maxHeight: "calc(46 * var(--zvh))", overflowY: "auto", fontFamily: "var(--font-mono)",
     }}>
       {/* 概要 */}
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8 }}>

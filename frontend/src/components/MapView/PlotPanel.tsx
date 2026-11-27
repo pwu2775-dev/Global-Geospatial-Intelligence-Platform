@@ -87,7 +87,7 @@ export default function PlotPanel() {
   const toolText = TOOL_TEXT_IDS[ui.tool];
   return (
     <div style={{
-      position: "absolute", zIndex: 25, width: 268, maxHeight: "calc(100vh - var(--header-h) - 180px)", overflowY: "auto",
+      position: "absolute", zIndex: 25, width: 268, maxHeight: "calc(calc(100 * var(--zvh)) - var(--header-h) - 180px)", overflowY: "auto",
       top: "calc(var(--header-h) + 140px)", right: "calc(var(--right-panel-w, 0px) + 52px)",
       background: "var(--bg-1)", border: "1px solid var(--border-strong)", backdropFilter: "blur(20px)",
       fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text)", padding: 10, display: "flex", flexDirection: "column", gap: 8,

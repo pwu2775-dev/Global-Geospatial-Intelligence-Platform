@@ -117,7 +117,7 @@ export default function AlertBell() {
 
       {open && (
         <div role="dialog" aria-label={t("panelTitle")}
-          style={{ position: "absolute", top: "calc(100% + 8px)", right: -40, width: 380, maxHeight: "70vh", overflowY: "auto", zIndex: 60,
+          style={{ position: "absolute", top: "calc(100% + 8px)", right: -40, width: 380, maxHeight: "calc(70 * var(--zvh))", overflowY: "auto", zIndex: 60,
             background: "var(--bg-1)", border: "1px solid var(--border-strong, var(--border))", borderRadius: "var(--ui-r, 0px)", boxShadow: "var(--shadow)",
             animation: "ggip-alert-pop .18s ease both", fontSize: 11, color: "var(--text-2)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "9px 12px 6px", borderBottom: "1px solid var(--border-2)" }}>

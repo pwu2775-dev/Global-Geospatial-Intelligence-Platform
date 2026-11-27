@@ -751,7 +751,7 @@ export default function MapInteractions() {
       display: "flex", alignItems: "center", gap: 12, whiteSpace: "nowrap",
       // 英 / 日文案比中文长，单行条最宽只占视口；超出部分由读数与手势提示各自
       // text-overflow: ellipsis 收尾，整条不再把地图挤出横向滚动。
-      maxWidth: "calc(100vw - 24px)", overflow: "hidden",
+      maxWidth: "calc(calc(100 * var(--zvw)) - 24px)", overflow: "hidden",
     }}>
       <span style={{ color: "var(--live)", fontWeight: 700, flexShrink: 0 }}>{LABEL}</span>
       <span title={readout} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{readout}</span>
@@ -829,7 +829,7 @@ export default function MapInteractions() {
     {measureMode === "profile" && elevProfile && (
       <div style={{
         position: "absolute", bottom: "calc(var(--status-h) + 10px)", left: "50%", transform: "translateX(-50%)",
-        zIndex: 25, maxWidth: "90vw",
+        zIndex: 25, maxWidth: "calc(90 * var(--zvw))",
       }}>
         <TerrainProfileChart profile={elevProfile} />
       </div>

@@ -47,6 +47,7 @@ import { useCatalog } from "../../i18n/catalog";
 import { SIDEBAR_UI } from "../../i18n/catalogs/sidebarChrome";
 import { BasemapSummary, LayersSubTabs, readLayersView, writeLayersView, type LayersView } from "./LayersTabViews";
 import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW, railWidth } from "../../utils/sidebarWidth";
+import { toCssPx, viewportW } from "../../utils/pageZoom";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
@@ -484,8 +485,8 @@ export default function Sidebar() {
     document.body.style.userSelect = "none";
     document.body.style.cursor = "ew-resize";
     const move = (ev: MouseEvent) => {
-      const maxW = Math.min(PANEL_MAX, window.innerWidth - STRIP_W - 120);
-      setUserPanelW(Math.max(PANEL_MIN, Math.min(maxW, ow + ev.clientX - sx)));
+      const maxW = Math.min(PANEL_MAX, viewportW() - STRIP_W - 120);
+      setUserPanelW(Math.max(PANEL_MIN, Math.min(maxW, ow + toCssPx(ev.clientX - sx))));
     };
     const up = () => {
       setResizing(false);
@@ -876,7 +877,7 @@ export default function Sidebar() {
       )}
 
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "35vw", top: "30vh", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850, ...sideWrap }}>{c("macroLoading")}</div>}>
+      {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "calc(35 * var(--zvw))", top: "calc(30 * var(--zvh))", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850, ...sideWrap }}>{c("macroLoading")}</div>}>
         <MacroWorkspace onNavigate={tab => { useMacroStore.getState().setOpen(false); setActiveTab(tab); setCollapsed(false); }} />
       </Suspense>}
     </div>

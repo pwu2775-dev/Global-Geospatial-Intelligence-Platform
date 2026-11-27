@@ -55,7 +55,7 @@
   left: 16px;
   z-index: 20;
   width: 252px;
-  max-height: calc(100dvh - 120px - var(--status-h) - 18px);
+  max-height: calc(calc(100 * var(--zvh)) - 120px - var(--status-h) - 18px);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;

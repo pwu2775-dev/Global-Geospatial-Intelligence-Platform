@@ -26,6 +26,7 @@ import { formatDecimal, formatNumber, localeTag, useI18n, type Language } from "
 import { useCatalog } from "../../i18n/catalog";
 import { DETAIL } from "../../i18n/catalogs/detail";
 import { DETAIL_PANEL_UI, CYC_CAT_ID, CYC_BASIN_ID, CYC_DIR16_ID, cycDirIndex } from "../../i18n/catalogs/detailPanelUi";
+import { toCssPx } from "../../utils/pageZoom";
 
 type Cat = (id: string, values?: Record<string, string | number>) => string;
 
@@ -1413,7 +1414,7 @@ export default function DetailPanel() {
     document.body.style.cursor = "ew-resize";
     const move = (ev: MouseEvent) => {
       // 面板在右侧：向左拖 = 变宽
-      setStoredW(Math.max(300, Math.min(640, startW - (ev.clientX - sx))));
+      setStoredW(Math.max(300, Math.min(640, startW - toCssPx(ev.clientX - sx))));
     };
     const up = () => {
       setResizing(false);

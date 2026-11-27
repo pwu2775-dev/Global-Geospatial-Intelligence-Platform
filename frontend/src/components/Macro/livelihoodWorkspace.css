@@ -4,7 +4,7 @@
 .livelihood-controls label { display:flex; gap:8px; align-items:center; color:var(--text-2); }
 .livelihood-controls select { min-width:120px; max-width:100%; padding:6px 8px; border:1px solid var(--border-2); border-radius:0; background:var(--bg-2); color:var(--text-1); font:inherit; }
 .livelihood-summary { padding:12px; display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; color:var(--text-2); }
-.livelihood-summary strong { font-size:clamp(20px,1.8vw,30px); color:var(--text-1); font-variant-numeric:tabular-nums; }
+.livelihood-summary strong { font-size:clamp(20px,calc(1.8 * var(--zvw)),30px); color:var(--text-1); font-variant-numeric:tabular-nums; }
 .livelihood-country-select { display:flex; flex-wrap:wrap; gap:8px 14px; padding:10px; max-height:160px; overflow:auto; }
 .livelihood-country-select label { display:flex; gap:5px; align-items:center; }
 .livelihood-table { max-height:320px; overflow:auto; }

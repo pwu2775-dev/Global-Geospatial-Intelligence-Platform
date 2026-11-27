@@ -283,7 +283,7 @@ export default function CesiumWorkspace() {
 
   return (
     <CesiumContext.Provider value={viewer}>
-      <div style={{ width: "100vw", height: "100vh", overflow: "hidden", position: "relative", background: "var(--bg-0)" }}>
+      <div style={{ width: "calc(100 * var(--zvw))", height: "calc(100 * var(--zvh))", overflow: "hidden", position: "relative", background: "var(--bg-0)" }}>
         <Header />
         <SolarHost />
         <LaunchAnalyticsHost />

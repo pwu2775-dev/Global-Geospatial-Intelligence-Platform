@@ -280,7 +280,7 @@ export default function RegionExportTool() {
       transform: "translateX(-50%)", zIndex: 24, maxWidth: 340, minWidth: 280,
       background: "var(--bg-1)", border: "1px solid var(--border-strong)",
       backdropFilter: "blur(20px)", boxShadow: "var(--shadow)",
-      maxHeight: "70vh", overflowY: "auto",
+      maxHeight: "calc(70 * var(--zvh))", overflowY: "auto",
     }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderBottom: "1px solid var(--border)", position: "sticky", top: 0, background: "var(--bg-1)" }}>
         <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-hi)" }}>

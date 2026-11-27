@@ -1,7 +1,7 @@
 /**
  * 「数据源与覆盖」子页面——登录页「数据源与覆盖」按钮此前只是 `scrollIntoView` 到
  * 登录页自己底部那条数据源页脚，而登录页在绝大多数视口高度下本来就不产生滚动
- * （`.ggipl-page` 固定 100dvh），点击等于什么都没发生。这里做成一个真正独立的
+ * （`.ggipl-page` 固定 calc(100 * var(--zvh))），点击等于什么都没发生。这里做成一个真正独立的
  * 子页面（复用 `useUIStore` 的顶层 view 状态机，和登录页/地图页同一套切换方式），
  * 正常滚动、按领域分类列出本项目实际接入的全部公开数据源及其覆盖范围/授权说明——
  * 内容全部整理自 README「数据源」「功能特性」两节已核实过的表述，不新编来源或
@@ -403,12 +403,12 @@ export default function DataSourcesPage() {
 }
 
 const SOURCES_CSS = `
-.ggipsrc-page { min-height: 100dvh; display: flex; flex-direction: column; }
+.ggipsrc-page { min-height: calc(100 * var(--zvh)); display: flex; flex-direction: column; }
 
 .ggipsrc-hud {
   position: sticky; top: 0; z-index: 8;
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
-  padding: 10px clamp(20px, 4vw, 80px);
+  padding: 10px clamp(20px, calc(4 * var(--zvw)), 80px);
   border-bottom: 1px solid var(--border);
   background: rgba(10,10,10,.9); backdrop-filter: blur(8px);
   font-family: var(--font-mono); font-size: 10px;
@@ -425,11 +425,11 @@ const SOURCES_CSS = `
 .ggipsrc-back:hover, .ggipsrc-enter:hover { border-color: var(--live); color: var(--live); }
 .ggipsrc-enter { color: var(--live); border-color: var(--live); }
 
-.ggipsrc-main { flex: 1; padding: clamp(24px, 5vh, 56px) clamp(20px, 4vw, 80px) 60px; }
+.ggipsrc-main { flex: 1; padding: clamp(24px, calc(5 * var(--zvh)), 56px) clamp(20px, calc(4 * var(--zvw)), 80px) 60px; }
 
 .ggipsrc-hero {
-  display: flex; align-items: center; justify-content: space-between; gap: clamp(24px, 5vw, 64px);
-  margin-bottom: clamp(28px, 5vh, 48px);
+  display: flex; align-items: center; justify-content: space-between; gap: clamp(24px, calc(5 * var(--zvw)), 64px);
+  margin-bottom: clamp(28px, calc(5 * var(--zvh)), 48px);
 }
 .ggipsrc-hero-text { max-width: 640px; flex: 1 1 480px; }
 .ggipsrc-eyebrow {
@@ -437,11 +437,11 @@ const SOURCES_CSS = `
   color: var(--accent-cyan); display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
 }
 .ggipsrc-eyebrow::before { content: ""; width: 26px; height: 1px; background: var(--accent-cyan); opacity: .7; }
-.ggipsrc-h1 { margin: 0; font-size: clamp(26px, 4vw, 40px); font-weight: 800; letter-spacing: -0.01em; }
+.ggipsrc-h1 { margin: 0; font-size: clamp(26px, calc(4 * var(--zvw)), 40px); font-weight: 800; letter-spacing: -0.01em; }
 .ggipsrc-lede { margin-top: 14px; font-size: 13px; line-height: 1.85; color: var(--text-secondary); }
 
 .ggipsrc-mark {
-  flex: 0 0 auto; width: clamp(140px, 16vw, 220px); height: auto;
+  flex: 0 0 auto; width: clamp(140px, calc(16 * var(--zvw)), 220px); height: auto;
   filter: drop-shadow(0 0 28px rgba(64,245,138,0.16));
 }
 
@@ -473,7 +473,7 @@ const SOURCES_CSS = `
 }
 .ggipsrc-toggle:hover { border-color: var(--live); color: var(--live); }
 
-.ggipsrc-footnote { max-width: 760px; margin-top: clamp(28px, 5vh, 48px); }
+.ggipsrc-footnote { max-width: 760px; margin-top: clamp(28px, calc(5 * var(--zvh)), 48px); }
 .ggipsrc-footnote p { font-size: 11px; line-height: 1.8; color: var(--text-muted); }
 .ggipsrc-actions { display: flex; gap: 10px; margin-top: 20px; }
 .ggipsrc-cta {

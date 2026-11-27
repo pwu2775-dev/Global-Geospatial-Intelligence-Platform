@@ -578,7 +578,7 @@ export default function LegendBar() {
           style={{ transform: collapsed ? "rotate(180deg)" : "none" }}><path d="M2,3.5 L5,6.5 L8,3.5" /></svg>
       </button>
       {!collapsed && (
-        <div style={{ padding: "8px 9px", maxHeight: "calc(100vh - 220px)", overflowY: "auto", minWidth: 0 }}>
+        <div style={{ padding: "8px 9px", maxHeight: "calc(calc(100 * var(--zvh)) - 220px)", overflowY: "auto", minWidth: 0 }}>
           {sections}
         </div>
       )}

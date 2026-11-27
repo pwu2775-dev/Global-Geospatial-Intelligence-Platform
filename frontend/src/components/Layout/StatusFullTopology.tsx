@@ -47,7 +47,7 @@ export default function StatusFullTopology({ services, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
         style={{
           background: "var(--bg-1)", border: "1px solid var(--border)",
-          width: TOTAL_W + 40, maxWidth: "92vw", maxHeight: "88vh", overflow: "auto", padding: 16,
+          width: TOTAL_W + 40, maxWidth: "calc(92 * var(--zvw))", maxHeight: "calc(88 * var(--zvh))", overflow: "auto", padding: 16,
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>

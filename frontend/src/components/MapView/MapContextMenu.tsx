@@ -42,6 +42,7 @@ import { useAppearanceStore } from "../../store/appearanceStore";
 import { useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { MAP_MENU_UI } from "../../i18n/catalogs/mapMenuLinks";
+import { toCssPx, viewportW, viewportH } from "../../utils/pageZoom";
 
 interface MenuState { screenX: number; screenY: number; lon: number; lat: number; engine: "maplibre" | "cesium" }
 
@@ -131,7 +132,7 @@ function SubmenuRow({
         <div ref={submenuRef} className="ggip-context-surface ggip-context-submenu" aria-label={label} style={{
           position: "absolute", top: offset, [opensLeft ? "right" : "left"]: "calc(100% + 4px)",
           minWidth: SUBMENU_W,
-          maxHeight: "calc(100vh - 16px)", overflowY: "auto",
+          maxHeight: "calc(calc(100 * var(--zvh)) - 16px)", overflowY: "auto",
         }}>
           {children}
         </div>
@@ -158,8 +159,9 @@ export default function MapContextMenu() {
     if (!menu || !menuRef.current) return;
     const rect = menuRef.current.getBoundingClientRect();
     setPosition({
-      left: Math.max(8, Math.min(menu.screenX, window.innerWidth - rect.width - 8)),
-      top: Math.max(8, Math.min(menu.screenY, window.innerHeight - rect.height - 8)),
+      // screenX/Y 与 rect 都是视觉像素，换算成 CSS 像素再写 left/top（页面缩放下不偏）
+      left: Math.max(8, Math.min(toCssPx(menu.screenX), viewportW() - toCssPx(rect.width) - 8)),
+      top: Math.max(8, Math.min(toCssPx(menu.screenY), viewportH() - toCssPx(rect.height) - 8)),
     });
   }, [menu, showCoords]);
   const setSelected = useDataStore((s) => s.setSelected);
@@ -193,7 +195,7 @@ export default function MapContextMenu() {
       } catch { /* 判断失败时不影响原有行为 */ }
       e.preventDefault();
       const rect = map.getContainer().getBoundingClientRect();
-      setMenu({ screenX: rect.left + e.point.x, screenY: rect.top + e.point.y, lon: e.lngLat.lng, lat: e.lngLat.lat, engine: "maplibre" });
+      setMenu({ screenX: rect.left + e.point.x * (rect.width / (map.getContainer().clientWidth || rect.width)), screenY: rect.top + e.point.y * (rect.height / (map.getContainer().clientHeight || rect.height)), lon: e.lngLat.lng, lat: e.lngLat.lat, engine: "maplibre" });
       setShowCoords(false);
       setHoverSub(null);
       setCopied(false);
@@ -252,7 +254,7 @@ export default function MapContextMenu() {
   const act = (fn: () => void) => { fn(); setMenu(null); };
 
   // 贴边处理：菜单不超出视口右/下边缘
-  const vw = window.innerWidth;
+  const vw = viewportW();
   const { left, top } = position;
   // 子菜单默认向右展开，靠近右边缘时改为向左展开，避免飞出视口
   const opensLeft = left + (modern ? MENU_W_MODERN : MENU_W) + SUBMENU_W > vw - 8;
@@ -285,7 +287,7 @@ export default function MapContextMenu() {
     return (
       <div ref={menuRef} className="ggip-context-surface ggip-map-context" aria-label={tc("ctx.menuAria")} role="menu"
         onContextMenu={(e) => e.preventDefault()}
-        style={{ position: "fixed", left, top, width: MENU_W_MODERN, zIndex: 60, maxWidth: "calc(100vw - 16px)" }}
+        style={{ position: "fixed", left, top, width: MENU_W_MODERN, zIndex: 60, maxWidth: "calc(calc(100 * var(--zvw)) - 16px)" }}
       >
         <div className="ggip-context-header">
           <div className="ggip-context-heading"><MapPin size={13} strokeWidth={1.6} aria-hidden="true" />{tc("ctx.selectedPosition")}</div>
@@ -345,7 +347,7 @@ export default function MapContextMenu() {
       onContextMenu={(e) => e.preventDefault()}
       style={{
         position: "fixed", left, top, width: MENU_W, zIndex: 60,
-        maxWidth: "calc(100vw - 16px)",
+        maxWidth: "calc(calc(100 * var(--zvw)) - 16px)",
       }}
     >
       <div className="ggip-context-header">

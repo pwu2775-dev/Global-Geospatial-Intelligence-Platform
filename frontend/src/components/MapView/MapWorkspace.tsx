@@ -156,7 +156,7 @@ export default function MapWorkspace() {
   // ② 挂在这里而非侧栏面板内：切侧栏标签不会把它卸载。
   return (
     <MapContext.Provider value={mapInstance}>
-      <div style={{ width: "100vw", height: "100vh", overflow: "hidden", background: "var(--bg-0)" }}>
+      <div style={{ width: "calc(100 * var(--zvw))", height: "calc(100 * var(--zvh))", overflow: "hidden", background: "var(--bg-0)" }}>
         <Header><CityWatchBar /></Header>
         <OnlinePhotoWindow />
         <SolarHost />

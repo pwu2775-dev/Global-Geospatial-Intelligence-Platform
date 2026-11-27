@@ -95,7 +95,7 @@ export default function FadeModal({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: "100%", maxWidth, maxHeight: "85vh", overflowY: "auto",
+          width: "100%", maxWidth, maxHeight: "calc(85 * var(--zvh))", overflowY: "auto",
           background: "var(--panel-bg)", border: "1px solid var(--border)",
           boxShadow: "var(--shadow, 0 20px 60px rgba(0,0,0,0.5))",
           opacity: visible || !fxEnabled ? 1 : 0,
