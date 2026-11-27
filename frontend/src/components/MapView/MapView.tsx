@@ -18,6 +18,9 @@ import {
   registerProtomapsProtocol, isProtomapsBasemap, buildProtomapsStyle,
   ensureProtomapsSourceUrl, PROTOMAPS_FALLBACK_ID, showBasemapNotice,
 } from "../../utils/protomaps";
+import {
+  applyMapLabelLanguage, currentLabelLanguage, resetMapLabelLanguageCache, useResolvedLabelLanguage,
+} from "../../utils/mapLabelLanguage";
 
 // PMTiles 协议注册：应用生命周期内一次（pmtiles 官方建议）。放模块作用域保证
 // 任何 new Map() 之前就绪——protomaps 源经 pmtiles:// URL 由该协议按 Range 读取。
@@ -215,6 +218,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
   const maxZoomExtended = useMapStore((s) => s.maxZoomExtended);
   const aircraft = useDisplayedAircraft();
   const showAircraft = (activeLayerIds.has("aircraft") || activeLayerIds.has("aircraft-local"));
+  const labelLang = useResolvedLabelLanguage();
+  const basemapLayerIds = useRef<Set<string> | null>(null);
 
   // 飞向目标（搜索、点击气旋列表等触发）
   useEffect(() => {
@@ -231,7 +236,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
     if (isRasterBasemap(currentBM.current)) style = buildRasterStyle(currentBM.current, waybackReleaseNum);
     // Protomaps：样式对象。首次使用且 build URL 还没缓存时为 null——先落默认
     // 样式，地图创建后异步解析，解析成功且用户仍停在 protomaps 上再切过去。
-    if (isProtomapsBasemap(currentBM.current)) style = buildProtomapsStyle(currentBM.current) || DEFAULT_STYLE;
+    if (isProtomapsBasemap(currentBM.current)) style = buildProtomapsStyle(currentBM.current, currentLabelLanguage()) || DEFAULT_STYLE;
 
     // sky 属于样式：必须随样式注入且任何 setStyle 都要重新带上。若留空，
     // 球面投影下 MapLibre 内置默认大气的地平线梯度在高倾角下会出现水平
@@ -410,7 +415,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
       void ensureProtomapsSourceUrl().then((url) => {
         if (!url || mapRef.current !== m) return;
         if (useMapStore.getState().activeBasemapId !== currentBM.current) return;
-        const spec = buildProtomapsStyle(currentBM.current);
+        const spec = buildProtomapsStyle(currentBM.current, currentLabelLanguage());
         if (spec) {
           (spec as any).sky = skyForProjection(useMapStore.getState().projection);
           mapRef.current.setStyle(spec, { diff: false });
@@ -457,7 +462,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
     } else if (isProtomapsBasemap(activeBasemapId)) {
       // Protomaps 矢量底图：样式对象（含 pmtiles:// 源）。build URL 未缓存时
       // 异步解析后应用，短暂显示默认样式兜底。
-      const spec = buildProtomapsStyle(activeBasemapId);
+      const spec = buildProtomapsStyle(activeBasemapId, labelLang);
       if (spec) {
         (spec as any).sky = skyForProjection(useMapStore.getState().projection);
         mapRef.current.setStyle(spec, { diff: false });
@@ -466,7 +471,7 @@ export default function MapView({ onMapReady }: MapViewProps) {
         const map = mapRef.current;
         void ensureProtomapsSourceUrl().then((url) => {
           if (!url || mapRef.current !== map || currentBM.current !== activeBasemapId) return;
-          const s2 = buildProtomapsStyle(activeBasemapId);
+          const s2 = buildProtomapsStyle(activeBasemapId, labelLang);
           if (s2) {
             (s2 as any).sky = skyForProjection(useMapStore.getState().projection);
             map.setStyle(s2, { diff: false });
@@ -477,6 +482,38 @@ export default function MapView({ onMapReady }: MapViewProps) {
       mapRef.current.setStyle(buildStyleUrls()[activeBasemapId] || DEFAULT_STYLE, { diff: false });
     }
   }, [activeBasemapId, mapObj]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Protomaps 的地名语言在生成样式时写入，换语言要重建样式；MapTiler 等只改 text-field（见下一个 effect），不重载样式。
+  const labelLangRef = useRef(labelLang);
+  useEffect(() => {
+    if (labelLangRef.current === labelLang) return;
+    labelLangRef.current = labelLang;
+    const map = mapRef.current;
+    if (!map || !isProtomapsBasemap(activeBasemapId)) return;
+    const spec = buildProtomapsStyle(activeBasemapId, labelLang);
+    if (!spec) return;
+    (spec as any).sky = skyForProjection(useMapStore.getState().projection);
+    map.setStyle(spec, { diff: false });
+  }, [labelLang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    // 底图自带图层 = style.load 那一刻样式里的图层（项目叠加图层都在之后才加）。
+    const apply = () => { if (basemapLayerIds.current) applyMapLabelLanguage(map, labelLang, basemapLayerIds.current); };
+    const onStyleLoad = () => {
+      resetMapLabelLanguageCache(map);
+      try { basemapLayerIds.current = new Set((map.getStyle()?.layers ?? []).map((l) => l.id)); } catch { basemapLayerIds.current = null; }
+      apply();
+    };
+    if (!basemapLayerIds.current && styleReady(map)) onStyleLoad(); else apply();
+    map.on("style.load", onStyleLoad);
+    map.on("styledata", apply);
+    return () => {
+      map.off("style.load", onStyleLoad);
+      map.off("styledata", apply);
+    };
+  }, [labelLang, mapObj]);
 
   // ── 多底图叠加层（栅格类底图堆在底层之上，各自不透明度可调） ────────────────────
   // 结构约定：source 与 layer 同名 bmov-<basemapId>-<partIdx>。锚点 = 样式里第一个

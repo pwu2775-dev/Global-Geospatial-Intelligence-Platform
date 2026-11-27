@@ -10,6 +10,7 @@ import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
+import { overlayLabelExpression, useResolvedLabelLanguage } from "../../utils/mapLabelLanguage";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -21,7 +22,8 @@ export default function BoundariesLayer() {
   const map = useMap();
   const onC = useMapStore((s) => s.activeLayerIds.has("admin-countries"));
   const onP = useMapStore((s) => s.activeLayerIds.has("admin-provinces"));
-  const ref = useRef({ onC, onP }); ref.current = { onC, onP };
+  const labelLang = useResolvedLabelLanguage();
+  const ref = useRef({ onC, onP, labelLang }); ref.current = { onC, onP, labelLang };
 
   const reconcile = useCallback(() => {
     if (!map || !styleReady(map)) return;
@@ -42,7 +44,7 @@ export default function BoundariesLayer() {
         map.addLayer({
           id: C_LBL, type: "symbol", source: C_SRC, minzoom: 1,
           layout: {
-            "text-field": ["coalesce", ["get", "NAME_ZH"], ["get", "NAME_EN"], ["get", "NAME"]],
+            "text-field": overlayLabelExpression(ref.current.labelLang),
             "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
             "text-size": ["interpolate", ["linear"], ["zoom"], 1, 10, 5, 14],
             "text-allow-overlap": false, "text-optional": true, "text-max-width": 8,
@@ -70,7 +72,7 @@ export default function BoundariesLayer() {
         map.addLayer({
           id: P_LBL, type: "symbol", source: P_SRC, minzoom: 4,
           layout: {
-            "text-field": ["coalesce", ["get", "name_zh"], ["get", "name_en"], ["get", "name"]],
+            "text-field": overlayLabelExpression(ref.current.labelLang),
             "text-font": ["Open Sans Regular", "Arial Unicode MS Regular"],
             "text-size": ["interpolate", ["linear"], ["zoom"], 4, 9, 8, 12],
             "text-allow-overlap": false, "text-optional": true,
@@ -97,8 +99,19 @@ export default function BoundariesLayer() {
     };
   }, [map]);
 
-  // 开关切换时立即 reconcile（不必等下一次 styledata/idle）
-  useEffect(() => { reconcile(); }, [onC, onP, reconcile]);
+  useEffect(() => {
+    if (!map || !styleReady(map)) return;
+    const expr = overlayLabelExpression(labelLang);
+    for (const id of [C_LBL, P_LBL]) {
+      if (!map.getLayer(id)) continue;
+      try {
+        const current = map.getLayoutProperty(id, "text-field");
+        if (JSON.stringify(current) !== JSON.stringify(expr)) map.setLayoutProperty(id, "text-field", expr);
+      } catch {}
+    }
+  }, [labelLang, map, onC, onP]);
+
+  useEffect(() => { reconcile(); }, [onC, onP, reconcile, labelLang]);
 
   return null;
 }

@@ -13,6 +13,9 @@ export type UiStyle = "classic" | "tactical" | "hud";
 /** 界面语言（与 i18n 的 Language 一致；这里单独声明避免 store 间循环依赖）。 */
 export type UiLanguage = "zh-CN" | "en" | "ja";
 
+/** 地图标注语言：ui 跟随界面语言，local 保留当地名称，其余固定语言。 */
+export type MapLabelLanguage = "ui" | "local" | UiLanguage;
+
 export const DEFAULTS = {
   theme: "dark" as ThemeMode,
   /** 主题跟随系统亮暗（开启后系统切换会自动改 theme）。 */
@@ -23,6 +26,7 @@ export const DEFAULTS = {
   modalFx: true,
   motion: "system" as MotionMode,
   uiStyle: "classic" as UiStyle,
+  mapLabelLanguage: "ui" as MapLabelLanguage,
 };
 
 export const ZOOM_MIN = 80, ZOOM_MAX = 130, ZOOM_STEP = 5;
@@ -60,6 +64,15 @@ export const UI_STYLE_LABELS: { id: UiStyle }[] = [
   { id: "classic" },
   { id: "tactical" },
   { id: "hud" },
+];
+
+/** 地图标注语言选项 id（名称与说明见 i18n/catalogs/p8MapLabels.ts）。 */
+export const MAP_LABEL_LANGUAGE_LABELS: { id: MapLabelLanguage }[] = [
+  { id: "ui" },
+  { id: "local" },
+  { id: "zh-CN" },
+  { id: "en" },
+  { id: "ja" },
 ];
 
 // 亮色主题：覆盖近黑面板配色为浅色（地图底图仍由用户在「底图」中自选）
@@ -131,12 +144,14 @@ interface AppearanceState {
   modalFx: boolean;
   motion: MotionMode;
   uiStyle: UiStyle;
+  mapLabelLanguage: MapLabelLanguage;
   /** 手动选亮 / 暗会关闭「跟随系统」。 */
   setTheme: (t: ThemeMode) => void;
   /** 开启后立即按系统当前亮暗设置 theme；关闭则保持当前 theme。 */
   setFollowSystemTheme: (v: boolean) => void;
   setMotion: (m: MotionMode) => void;
   setUiStyle: (u: UiStyle) => void;
+  setMapLabelLanguage: (l: MapLabelLanguage) => void;
   setAccent: (c: string) => void;
   setFont: (f: FontChoice) => void;
   setZoom: (z: number) => void;
@@ -152,6 +167,7 @@ export const useAppearanceStore = create<AppearanceState>()(
       setFollowSystemTheme: (followSystemTheme) => set(followSystemTheme ? { followSystemTheme, theme: systemTheme() } : { followSystemTheme }),
       setMotion: (motion) => set({ motion }),
       setUiStyle: (uiStyle) => set({ uiStyle }),
+      setMapLabelLanguage: (mapLabelLanguage) => set({ mapLabelLanguage }),
       setAccent: (accent) => set({ accent }),
       setFont: (font) => set({ font }),
       setZoom: (zoom) => set({ zoom }),
@@ -180,11 +196,13 @@ export interface AppearanceConfig {
   uiStyle: UiStyle;
   /** 界面语言（后加字段：旧配置没有它时按 zh-CN 处理）。 */
   language: UiLanguage;
+  /** 地图标注语言（后加字段：旧配置没有它时按 ui 处理）。 */
+  mapLabelLanguage: MapLabelLanguage;
   extra: ExtraAppearanceFlags;
 }
 
-export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "followSystemTheme" | "accent" | "font" | "zoom" | "modalFx" | "motion" | "uiStyle">, extra: ExtraAppearanceFlags, language: UiLanguage = "zh-CN"): AppearanceConfig {
-  return { version: 1, theme: s.theme, followSystemTheme: s.followSystemTheme, accent: s.accent.toLowerCase(), font: s.font, zoom: s.zoom, modalFx: s.modalFx, motion: s.motion, uiStyle: s.uiStyle, language, extra };
+export function buildAppearanceConfig(s: Pick<AppearanceState, "theme" | "followSystemTheme" | "accent" | "font" | "zoom" | "modalFx" | "motion" | "uiStyle" | "mapLabelLanguage">, extra: ExtraAppearanceFlags, language: UiLanguage = "zh-CN"): AppearanceConfig {
+  return { version: 1, theme: s.theme, followSystemTheme: s.followSystemTheme, accent: s.accent.toLowerCase(), font: s.font, zoom: s.zoom, modalFx: s.modalFx, motion: s.motion, uiStyle: s.uiStyle, language, mapLabelLanguage: s.mapLabelLanguage, extra };
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -222,6 +240,7 @@ export function parseAppearanceConfig(text: string): { ok: true; config: Appeara
       motion: pick<MotionMode>("motion", (v) => MOTION_LABELS.some((m) => m.id === v), DEFAULTS.motion),
       uiStyle: pick<UiStyle>("uiStyle", (v) => UI_STYLE_LABELS.some((u) => u.id === v), DEFAULTS.uiStyle),
       language: pick<UiLanguage>("language", (v) => v === "zh-CN" || v === "en" || v === "ja", "zh-CN"),
+      mapLabelLanguage: pick<MapLabelLanguage>("mapLabelLanguage", (v) => MAP_LABEL_LANGUAGE_LABELS.some((l) => l.id === v), DEFAULTS.mapLabelLanguage),
       extra,
     },
   };

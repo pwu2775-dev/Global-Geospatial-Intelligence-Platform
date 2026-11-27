@@ -17,12 +17,25 @@
 import maplibregl from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { layers, namedFlavor } from "@protomaps/basemaps";
+import type { LabelLanguage } from "./mapLabelLanguage";
 
 export const PROTOMAPS_FALLBACK_ID = "protomaps-dark";
 
 const FLAVORS: Record<string, string> = {
   "protomaps-dark": "dark",
   "protomaps-light": "light",
+};
+
+/**
+ * 标注语言 → @protomaps/basemaps 的 lang。该库只有「目标语言 + name:en 回退」，
+ * 没有独立的「当地名」选项；local 先用非 en 的 zh-Hans 生成样式，再由
+ * applyMapLabelLanguage 把 symbol 图层的 text-field 还原成样式原表达式。
+ */
+const PROTOMAPS_LANG: Record<LabelLanguage, string> = {
+  "zh-CN": "zh-Hans",
+  en: "en",
+  ja: "ja",
+  local: "zh-Hans",
 };
 
 const GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf";
@@ -124,10 +137,11 @@ export function isProtomapsBasemap(id: string): boolean {
  * 并异步 ensure 后重试）。sky 不在此注入——与 globalSatelliteStyle 同一约定，
  * 由 MapView 的切换点按当前投影统一附加。
  */
-export function buildProtomapsStyle(id: string): maplibregl.StyleSpecification | null {
+export function buildProtomapsStyle(id: string, labelLang: LabelLanguage = "zh-CN"): maplibregl.StyleSpecification | null {
   const flavor = FLAVORS[id];
   const url = protomapsSourceUrl();
   if (!flavor || !url) return null;
+  const lang = PROTOMAPS_LANG[labelLang];
   return {
     version: 8,
     glyphs: GLYPHS,
@@ -139,7 +153,7 @@ export function buildProtomapsStyle(id: string): maplibregl.StyleSpecification |
         attribution: ATTRIBUTION,
       },
     },
-    layers: layers("protomaps", namedFlavor(flavor), { lang: "zh-Hans" }),
+    layers: layers("protomaps", namedFlavor(flavor), { lang }),
   } as unknown as maplibregl.StyleSpecification;
 }
 

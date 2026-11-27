@@ -5,10 +5,12 @@
  * 后端 /osint/disputed-boundaries 不发起任何外部请求，不会降级。
  */
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useMap } from "./MapView";
 import { useMapStore } from "../../store/mapStore";
 import { useReconcile } from "../../hooks/useReconcile";
+import { styleReady } from "../../utils/styleReady";
+import { overlayLabelExpression, useResolvedLabelLanguage } from "../../utils/mapLabelLanguage";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -20,6 +22,8 @@ const ALL = [LBL, LINE];
 export default function DisputedBoundariesLayer() {
   const map = useMap();
   const on = useMapStore((s) => s.activeLayerIds.has("admin-disputed"));
+  const labelLang = useResolvedLabelLanguage();
+  const ref = useRef(labelLang); ref.current = labelLang;
 
   const reconcile = useCallback(() => {
     if (!map) return;
@@ -39,7 +43,7 @@ export default function DisputedBoundariesLayer() {
           id: LBL, type: "symbol", source: SRC, minzoom: 2,
           layout: {
             "symbol-placement": "line-center",
-            "text-field": ["get", "name_zh"],
+            "text-field": overlayLabelExpression(ref.current),
             "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
             "text-size": 11,
             "text-allow-overlap": false, "text-optional": true,
@@ -52,6 +56,17 @@ export default function DisputedBoundariesLayer() {
       if (map.getSource(SRC)) map.removeSource(SRC);
     }
   }, [map, on]);
+
+  useEffect(() => {
+    if (!map || !styleReady(map) || !map.getLayer(LBL)) return;
+    const expr = overlayLabelExpression(labelLang);
+    try {
+      const current = map.getLayoutProperty(LBL, "text-field");
+      if (JSON.stringify(current) !== JSON.stringify(expr)) map.setLayoutProperty(LBL, "text-field", expr);
+    } catch {}
+  }, [labelLang, map, on]);
+
+  useEffect(() => { reconcile(); }, [labelLang, reconcile]);
 
   useReconcile(map, reconcile);
 

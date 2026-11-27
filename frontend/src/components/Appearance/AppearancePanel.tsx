@@ -5,11 +5,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, MOTION_LABELS, UI_STYLE_LABELS, DEFAULTS, EXTRA_DEFAULTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
-  buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MotionMode, type UiStyle, type UiLanguage,
+  useAppearanceStore, ACCENT_PRESETS, FONT_LABELS, MOTION_LABELS, UI_STYLE_LABELS, MAP_LABEL_LANGUAGE_LABELS, DEFAULTS, EXTRA_DEFAULTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
+  buildAppearanceConfig, parseAppearanceConfig, type AppearanceConfig, type ExtraAppearanceFlags, type MapLabelLanguage, type MotionMode, type UiStyle, type UiLanguage,
 } from "../../store/appearanceStore";
 import { useLanguageStore, LANGUAGES, formatNumber, type Language } from "../../i18n";
 import { useI18n } from "../../i18n";
+import { useCatalog } from "../../i18n/catalog";
+import { MAP_LABEL_OPTION_KEYS, P8_MAP_LABELS } from "../../i18n/catalogs/p8MapLabels";
 import { useMapStore } from "../../store/mapStore";
 import { useStreetviewStore } from "../../store/streetviewStore";
 import { accentAdjusted, themeAccent } from "../../utils/themeContrast";
@@ -126,11 +128,12 @@ const FONT_PREVIEW: Record<string, string> = {
 };
 
 export default function AppearancePanel() {
-  const { theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle,
-    setTheme, setFollowSystemTheme, setAccent, setFont, setZoom, setModalFx, setMotion, setUiStyle } = useAppearanceStore();
+  const { theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle, mapLabelLanguage,
+    setTheme, setFollowSystemTheme, setAccent, setFont, setZoom, setModalFx, setMotion, setUiStyle, setMapLabelLanguage } = useAppearanceStore();
   const language = useLanguageStore((s) => s.language);
   const setLanguage = useLanguageStore((s) => s.setLanguage);
   const { t } = useI18n();
+  const tMapLabel = useCatalog(P8_MAP_LABELS, "p8MapLabels");
   const atmosphere = useMapStore((s) => s.globeAtmosphere);
   const starfield = useMapStore((s) => s.globeStarfield);
   const advancedFx = useMapStore((s) => s.globeAdvancedFx);
@@ -156,6 +159,7 @@ export default function AppearancePanel() {
     // 先设主题再设「跟随系统」：setTheme 会把跟随关掉，所以顺序不能反
     setTheme(c.theme); if (c.followSystemTheme) setFollowSystemTheme(true);
     setAccent(c.accent); setFont(c.font); setZoom(c.zoom); setModalFx(c.modalFx); setMotion(c.motion); setUiStyle(c.uiStyle);
+    if (c.mapLabelLanguage) setMapLabelLanguage(c.mapLabelLanguage);
     if (c.language) setLanguage(c.language as UiLanguage);
     applyExtra(c.extra);
   };
@@ -163,11 +167,11 @@ export default function AppearancePanel() {
   const isDefault = theme === DEFAULTS.theme && followSystemTheme === DEFAULTS.followSystemTheme
     && accent.toLowerCase() === DEFAULTS.accent && font === DEFAULTS.font && zoom === DEFAULTS.zoom
     && modalFx === DEFAULTS.modalFx && motion === DEFAULTS.motion && uiStyle === DEFAULTS.uiStyle
-    && language === "zh-CN"
+    && mapLabelLanguage === DEFAULTS.mapLabelLanguage && language === "zh-CN"
     && (Object.keys(EXTRA_DEFAULTS) as (keyof ExtraAppearanceFlags)[]).every((k) => extra[k] === EXTRA_DEFAULTS[k]);
   const resetAll = () => {
     setTheme(DEFAULTS.theme); setAccent(DEFAULTS.accent); setFont(DEFAULTS.font); setZoom(DEFAULTS.zoom);
-    setModalFx(DEFAULTS.modalFx); setMotion(DEFAULTS.motion); setUiStyle(DEFAULTS.uiStyle); setLanguage("zh-CN"); applyExtra(EXTRA_DEFAULTS);
+    setModalFx(DEFAULTS.modalFx); setMotion(DEFAULTS.motion); setUiStyle(DEFAULTS.uiStyle); setMapLabelLanguage(DEFAULTS.mapLabelLanguage); setLanguage("zh-CN"); applyExtra(EXTRA_DEFAULTS);
   };
 
   const shownAccent = themeAccent(accent, theme);
@@ -215,6 +219,15 @@ export default function AppearancePanel() {
         })}
       </div>
       <div style={{ ...hint, marginBottom: 16 }}>{t("appearance.languageHint")}</div>
+
+      <div className="section-label">{tMapLabel("title")}</div>
+      <Segmented<MapLabelLanguage> label={tMapLabel("title")} value={mapLabelLanguage} columns={3}
+        options={MAP_LABEL_LANGUAGE_LABELS.map((l) => {
+          const keys = MAP_LABEL_OPTION_KEYS[l.id];
+          return { id: l.id, name: tMapLabel(keys.name), sub: tMapLabel(keys.sub) };
+        })}
+        onChange={setMapLabelLanguage} />
+      <div style={{ ...hint, margin: "6px 0 16px" }}>{tMapLabel("note")}</div>
 
       {/* 主题 */}
       <div className="section-label">{t("appearance.theme")}</div>
@@ -329,7 +342,7 @@ export default function AppearancePanel() {
         width: "100%", padding: "7px 10px", cursor: "pointer", textAlign: "left", fontSize: 11,
         border: "1px solid var(--border-2)", background: "transparent", color: "var(--text-2)", marginBottom: showBackup ? 8 : 16,
       }}>{showBackup ? "▾" : "▸"} {t("appearance.backupToggle")}</button>
-      {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle }, extra, language)} onApply={applyConfig} />}
+      {showBackup && <BackupBox config={buildAppearanceConfig({ theme, followSystemTheme, accent, font, zoom, modalFx, motion, uiStyle, mapLabelLanguage }, extra, language)} onApply={applyConfig} />}
 
       {/* 全部设置迁移 */}
       <div className="section-label">{t("appearance.allSettingsSection")}</div>
