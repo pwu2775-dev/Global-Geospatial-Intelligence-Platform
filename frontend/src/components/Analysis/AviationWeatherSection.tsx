@@ -24,7 +24,7 @@ import { fetchAviationSummary, type AviationSummary } from "../../api/aviation";
 import { useMapStore } from "../../store/mapStore";
 import { usePolling } from "../../hooks/usePolling";
 import {
-  FLIGHT_CATEGORIES, FLIGHT_CATEGORY_COLORS, categoryName, hazardColor,
+  FLIGHT_CATEGORIES, FLIGHT_CATEGORY_COLORS, categoryName, hazardColor, hazardName,
 } from "../../utils/aviationWeather";
 
 const POLL_MS = 600000;          // 与后端 METAR/SIGMET 快照 TTL（600s）对齐
@@ -203,7 +203,7 @@ export default function AviationWeatherSection(
             <div style={{ fontSize: 9, color: "var(--text-3)" }}>{tx("messageUpstreamIsCurrentlyNotReturningActive")}</div>
           ) : (
             hazards.map((h) => (
-              <BarRow key={h.hazard} label={`${h.hazard_zh} ${h.hazard}`} value={h.count} max={maxHazard} color={hazardColor(h.hazard)} />
+              <BarRow key={h.hazard} label={`${hazardName(h.hazard)} ${h.hazard}`} value={h.count} max={maxHazard} color={hazardColor(h.hazard)} />
             ))
           )}
 
