@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { MacroCountry } from "../../api/macro";
 import { textOf, useCatalog } from "../../i18n/catalog";
 import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
+import { currentLanguage } from "../../i18n/store";
 import type { Language } from "../../i18n/types";
 const INDEX_UNIT = P6B_POWER_MACRO_TEXT.unitIndex["zh-CN"];
 const word = (lang: Language, id: string) => textOf(lang, P6B_POWER_MACRO_TEXT[id], "p6bPowerMacro", id);
@@ -14,7 +15,7 @@ export function Flag({ country, alt }: { country: MacroCountry; alt?: string }) 
     ? <img className="flag" src={`/media/macro/flag-${country.flag}.svg`} alt={alt ?? tp("flagAlt", { name: country.name })} onError={() => setMissingFlag(country.flag)} />
     : <Globe2 size="1.35em" aria-label={alt ?? country.name} />;
 }
-export function formatMetric(v: number | null | undefined, unit: string, language: Language = "zh-CN"): string {
+export function formatMetric(v: number | null | undefined, unit: string, language: Language = currentLanguage()): string {
   if (v == null || !Number.isFinite(v)) return "—";
   if (unit === "%" || unit === "‰") return v.toLocaleString(language, { maximumFractionDigits: 2 }) + unit;
   if (language !== "zh-CN") return v.toLocaleString(language, { notation: "compact", maximumFractionDigits: 2 });
