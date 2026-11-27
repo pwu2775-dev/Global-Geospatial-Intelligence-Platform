@@ -86,8 +86,11 @@ async def test_snapshot_latest_zero_partial_failure_and_cache(macro_client, monk
     assert data["metrics"]["gdp"]["value"] == 0
     assert data["metrics"]["gdp"]["period"] == "2024"
     assert data["metrics"]["gdp"]["status"] == "ok"
+    assert data["metrics"]["gdp"]["note_id"] == "snapshotOk"
+    assert data["metrics"]["gdp"]["description_id"] == "gdp"
     assert data["metrics"]["air_passengers"]["value"] is None
     assert data["metrics"]["air_passengers"]["status"] == "failed"
+    assert data["metrics"]["air_passengers"]["note_id"] == "snapshotFailed"
 
     async def unexpected(*args, **kwargs):
         raise AssertionError("cached source should not be requested again")
@@ -104,6 +107,7 @@ async def test_compare_exact_period_never_falls_back(macro_client):
     assert [row["period"] for row in data["rows"]] == ["2024", "2024"]
     assert [row["value"] for row in data["rows"]] == [0, None]
     assert [row["status"] for row in data["rows"]] == ["ok", "missing"]
+    assert data["note_id"] == "compareExact" and data["description_id"] == "gdp"
 
 
 async def test_series_keeps_sorted_annual_gaps(macro_client):
@@ -111,6 +115,7 @@ async def test_series_keeps_sorted_annual_gaps(macro_client):
     data = response.json()
     assert data["time"] == ["2022", "2023", "2024", "2025"]
     assert data["values"] == [None, 123, 0, None]
+    assert data["note_id"] == "snapshotOk" and data["description_id"] == "gdp"
 
 
 async def test_latest_per_country_and_exact_snapshot(macro_client):
@@ -161,6 +166,7 @@ async def test_catalog_public_metadata(macro_client):
     assert set(("poverty_3usd", "gini", "life_expectancy", "water_basic",
                 "sanitation_basic", "primary_completion")) <= indicators.keys()
     assert indicators["physicians"]["domain"] == "health"
+    assert indicators["gdp"]["description_id"] == "gdp"
     assert indicators["internet_users"]["domain"] == "tech"
     assert indicators["enroll_secondary"]["domain"] == "education"
     assert indicators["primary_completion"]["domain"] == "education"
@@ -283,6 +289,7 @@ async def test_compare_latest_resolves_common_non_null_year(macro_client):
     assert data["period"] == "2023"
     assert [row["value"] for row in data["rows"]] == [123, 123]
     assert all(row["period"] == "2023" for row in data["rows"])
+    assert data["note_id"] == "compareCommon" and data["description_id"] == "gdp"
 
 
 @pytest.mark.parametrize("scenario", ["no_common", "failed", "empty"])
@@ -301,6 +308,7 @@ async def test_compare_latest_cannot_establish_common_period(macro_client, monke
     data = result.json()
     assert data["period"] is None
     assert data["note"]
+    assert data["note_id"] == ("compareFailed" if scenario == "failed" else "compareNoCommon")
     assert all(row["value"] is None and row["period"] is None for row in data["rows"])
     assert data["rows"][0]["status"] == "missing"
     assert data["rows"][1]["status"] == ("failed" if scenario == "failed" else "missing")

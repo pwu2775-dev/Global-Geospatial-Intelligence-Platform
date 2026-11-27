@@ -105,7 +105,7 @@ def _sort_desc(rows: list[dict]) -> list[dict]:
 
 
 def _disabled() -> dict:
-    return {"enabled": False, "note": CENSUS_NOTE}
+    return {"enabled": False, "note": CENSUS_NOTE, "note_id": "censusMissingKey"}
 
 
 async def _fetch(params: dict, key: str) -> list:
@@ -148,6 +148,7 @@ async def states() -> dict:
         "count": len(rows),
         "attribution": ATTRIBUTION,
         "note": _STATES_NOTE,
+        "note_id": "censusStatesScope",
     }
     _cache[key_cache] = (now, result)
     return dict(result)
@@ -182,6 +183,7 @@ async def counties(state_fips: str) -> dict:
         "count": len(rows),
         "attribution": ATTRIBUTION,
         "note": _COUNTIES_NOTE,
+        "note_id": "censusCountiesScope",
     }
     _cache[key_cache] = (now, result)
     return dict(result)

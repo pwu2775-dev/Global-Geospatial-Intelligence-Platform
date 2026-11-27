@@ -1,5 +1,6 @@
 import { useCatalog } from "../../i18n/catalog";
 import { formatNumber, useI18n } from "../../i18n";
+import { countryName as countryNameById } from "../../i18n/catalogs/countryNames";
 import { regionName } from "../../i18n/regionNames";
 import { PRODUCTION_INDICATOR_TEXT } from "../../i18n/catalogs/productionIndicators";
 import { THEMATIC_CONTROLS_TEXT } from "../../i18n/catalogs/thematicControlsUi";
@@ -19,7 +20,8 @@ export default function ThematicControls({ domain, indicator, country, year, onC
   const tx = useCatalog(THEMATIC_CONTROLS_TEXT, "thematicControlsUi");
   const { language } = useI18n();
   const countryName = (row: Pick<ThematicRow, "code" | "iso2" | "flag" | "name">) =>
-    row.code === "WLD" ? tx("world") : regionName(row.iso2 ?? row.flag, language, row.name);
+    row.code === "WLD" ? tx("world")
+      : countryNameById(row.code, language) ?? regionName(row.iso2 ?? row.flag, language, row.name);
   const number = (value: number) => formatNumber(value, language);
   const state = useThematicStore(), selection = state[domain];
   const engine = useEngineStore(s => s.engine);

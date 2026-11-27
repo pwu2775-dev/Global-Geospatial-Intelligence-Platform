@@ -9,7 +9,9 @@
  */
 
 import { useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
+import { useLanguage } from "../../i18n";
 import { MACRO_DOMAIN_SECTION_TEXT } from "../../i18n/catalogs/macroDomainSectionUi";
+import { localizeMacroSnapshot } from "../../i18n/catalogs/p7Macro";
 import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Biohazard, CircleDot, Cpu, MapPinned, Palette, RadioTower, WifiOff, X } from "lucide-react";
@@ -59,6 +61,8 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
 }) {
   const tx = usePanelCatalog(MACRO_DOMAIN_SECTION_TEXT, "macroDomainSectionUi");
   const tp = useCatalog(P6B_POWER_MACRO_TEXT, "p6bPowerMacro");
+  const lang = useLanguage();
+  const viewSnapshot = useMemo(() => snapshot ? localizeMacroSnapshot(snapshot, lang) : null, [snapshot, lang]);
   const country = useMacroStore((s) => s.country);
   const setTrendIndicator = onTrend;
   const thematic = useThematicStore((s) => s[DOMAIN[domain]]);
@@ -98,7 +102,7 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
     useThematicStore.setState({ active: DOMAIN[domain] });
   };
 
-  const currentMetric = snapshot?.metrics[thematic.indicator];
+  const currentMetric = viewSnapshot?.metrics[thematic.indicator];
   const currentIndicator = domainIndicators.find((i) => i.id === thematic.indicator);
 
   return (
@@ -114,7 +118,7 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
 
       {domainIndicators.length > 0 && <div className="metrics" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>
         {domainIndicators.map((i) => {
-          const m = snapshot?.metrics[i.id];
+          const m = viewSnapshot?.metrics[i.id];
           const painted = thematicActive === DOMAIN[domain] && thematic.indicator === i.id;
           return (
             <article className={`metric ${painted ? "selected-metric" : ""}`} key={i.id}

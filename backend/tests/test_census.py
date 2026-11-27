@@ -48,7 +48,8 @@ async def test_states_without_key_short_circuits_without_upstream(monkeypatch):
 
     _install(monkeypatch, handler, calls)
     out = await census.states()
-    assert out == {"enabled": False, "note": census.CENSUS_NOTE}
+    assert out["enabled"] is False and out["note"] == census.CENSUS_NOTE
+    assert out["note_id"] == "censusMissingKey"
     assert calls["n"] == 0
 
 
@@ -62,7 +63,8 @@ async def test_counties_without_key_short_circuits(monkeypatch):
 
     _install(monkeypatch, handler, calls)
     out = await census.counties("06")
-    assert out == {"enabled": False, "note": census.CENSUS_NOTE}
+    assert out["enabled"] is False and out["note"] == census.CENSUS_NOTE
+    assert out["note_id"] == "censusMissingKey"
     assert calls["n"] == 0
 
 
@@ -113,6 +115,7 @@ async def test_states_caches_sends_key_and_sorts_desc(monkeypatch):
     assert a["dataset"] == "2020 dec/pl"
     assert [s["fips"] for s in a["states"]] == ["06", "56"]   # 按人口降序
     assert a["count"] == 2
+    assert a["note"] == census._STATES_NOTE and a["note_id"] == "censusStatesScope"
     assert a["attribution"] == census.ATTRIBUTION
     assert b["states"][0]["population"] == 39538223
 
@@ -139,6 +142,7 @@ async def test_counties_uses_state_filter_and_caches(monkeypatch):
     assert seen["params"]["for"] == "county:*"
     assert seen["params"]["key"] == "k"
     assert a["state"] == "06"
+    assert a["note"] == census._COUNTIES_NOTE and a["note_id"] == "censusCountiesScope"
     assert a["counties"][0]["fips"] == "037"
 
 

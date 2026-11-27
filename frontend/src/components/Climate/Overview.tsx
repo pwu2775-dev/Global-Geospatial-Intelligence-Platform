@@ -9,6 +9,7 @@ import { StatusLine, autoDigits, fmtDate, fmtNum, type Tx } from "./charts/commo
 import { useCatalog } from "../../i18n/catalog";
 import { useLanguage } from "../../i18n";
 import { CLIMATE_TRENDS_UI, GAP_NAME_ID, INDICATOR_NAME_ID, UNIT_ID } from "../../i18n/catalogs/climateTrendsUi";
+import { localizeClimateOverview } from "../../i18n/catalogs/p7Climate";
 
 /** 分组标题的目录键（模块顶层只放键名，不做翻译调用）。 */
 const GROUPS: { key: IndicatorGroup; labelKey: string }[] = [
@@ -97,6 +98,7 @@ export function GapCard({ gap }: { gap: ClimateGap }) {
 export default function Overview() {
   const { overview, loadOverview, selectIndicator } = useClimateStore();
   const tx = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
+  const lang = useLanguage();
   useEffect(() => { void loadOverview(); }, [loadOverview]);
 
   if (overview.status === "loading" && !overview.data) return <StatusLine kind="loading">{tx("loadingOverview")}</StatusLine>;
@@ -108,8 +110,9 @@ export default function Overview() {
       </div>
     );
   }
-  const data = overview.data;
-  if (!data) return <StatusLine kind="loading">{tx("preparing")}</StatusLine>;
+  const raw = overview.data;
+  if (!raw) return <StatusLine kind="loading">{tx("preparing")}</StatusLine>;
+  const data = localizeClimateOverview(raw, lang);
 
   return (
     <div>

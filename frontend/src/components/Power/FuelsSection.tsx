@@ -11,7 +11,9 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
 import { P6B_POWER_TEXT } from "../../i18n/catalogs/p6bPower";
+import { p7EnergySeriesName, p7EnergyUnit } from "../../i18n/catalogs/p7Economy";
 import EnergyTrendChart from './EnergyTrendChart';
 import {
   fetchEnergyPrices, fetchFuelImports, fetchUsFuels,
@@ -69,6 +71,7 @@ function fmt(v: number | null | undefined, digits = 2): string {
 // ── 价格（复用既有 /economy/energy）──────────────────────────────────────────
 function Prices() {
   const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
+  const language = currentLanguage();
   const [data, setData] = useState<EnergyPricesResponse | null>(null);
 
   useEffect(() => {
@@ -90,9 +93,9 @@ function Prices() {
           display: "flex", justifyContent: "space-between", alignItems: "baseline",
           fontSize: 10.5, padding: "3px 0", borderBottom: "1px solid var(--border-2)",
         }}>
-          <span style={{ color: "var(--text-1)" }}>{p.name}</span>
+          <span style={{ color: "var(--text-1)" }}>{p7EnergySeriesName(p.id, language) ?? p.name}</span>
           <span style={{ color: "var(--text-2)" }}>
-            <strong>{fmt(p.value)}</strong> <span style={{ color: "var(--text-3)" }}>{p.unit}</span>
+            <strong>{fmt(p.value)}</strong> <span style={{ color: "var(--text-3)" }}>{p7EnergyUnit(p.unit, language) ?? p.unit}</span>
             <span style={{ color: "var(--text-3)", marginLeft: 6 }}>{p.date}</span>
           </span>
         </div>

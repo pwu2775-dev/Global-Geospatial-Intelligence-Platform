@@ -139,6 +139,37 @@ def test_gistemp_change_label_and_latest():
     assert d["change_label"] == "较 10 年前 +0.25 ℃"  # 1.25 - 1.00
 
 
+def test_build_indicator_adds_structured_note_and_change_fields():
+    co2 = climate.build_indicator("co2", _gml(CO2_ROWS), "t")
+    assert co2["note_id"] == "noaaTrend" and co2["note_params"] == {}
+    assert co2["change_id"] == "monthly10y"
+    assert co2["change_params"]["value"] == pytest.approx(26.2)
+    assert co2["change_params"]["unit"] == "ppm" and co2["change_params"]["digits"] == 1
+    assert co2["change_label"] == "较 10 年前同月 +26.2 ppm"
+
+    gistemp = climate.build_indicator("gistemp", GISTEMP, "t")
+    assert gistemp["note_id"] == "gistempAnomalyAnnual"
+    assert gistemp["change_id"] == "annual10y"
+    assert gistemp["change_params"]["value"] == pytest.approx(0.25)
+    assert gistemp["change_params"]["unit"] == "℃" and gistemp["change_params"]["digits"] == 2
+
+    seaice = climate.build_indicator("seaice", _seaice(), "t")
+    assert seaice["change_id"] == "dailySameDay"
+    assert seaice["change_params"]["value"] == pytest.approx(-2.3)
+    assert seaice["change_params"]["unit"] == "百万 km²" and seaice["change_params"]["digits"] == 2
+    assert seaice["change_params"]["baseStart"] == 1981 and seaice["change_params"]["baseEnd"] == 2010
+
+
+def test_build_series_adds_structured_note_fields():
+    co2 = climate.build_series("co2", _gml(CO2_ROWS), "t")
+    assert co2["note_id"] == "noaaTrend" and co2["note_params"] == {}
+    gistemp = climate.build_series("gistemp", GISTEMP, "t")
+    assert gistemp["note_id"] == "gistempAnomalySeries"
+    seaice = climate.build_series("seaice", _seaice(), "t")
+    assert seaice["note_id"] == "dailySlotAlignment"
+    assert seaice["note_params"] == {"slots": climate.SLOTS, "leap_index": 59}
+
+
 def test_seaice_change_vs_1981_2010_same_day_mean():
     d = climate.build_indicator("seaice", _seaice(), "t")
     assert d["latest_label"] == "2026-09-20" and d["latest_value"] == 4.7
@@ -262,6 +293,7 @@ def test_overview_all_available_and_gaps(client):
     assert all(i["available"] for i in body["indicators"])
     assert body["gaps"][0]["id"] == "sea_level"
     assert body["gaps"][0]["reason"] == "尚未找到可直接读取的可靠公开数据文件，暂不提供"
+    assert body["gaps"][0]["reason_id"] == "seaLevelUnavailable"
     assert all(i["id"] != "sea_level" for i in body["indicators"])  # 不编造数值
 
 

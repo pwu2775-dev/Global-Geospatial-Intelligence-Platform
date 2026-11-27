@@ -6,8 +6,9 @@
 
 import type { ReactNode } from "react";
 import { useCatalog } from "../../../i18n/catalog";
-import { currentLanguage, localeTag, type Language } from "../../../i18n";
+import { currentLanguage, localeTag, useLanguage, type Language } from "../../../i18n";
 import { CLIMATE_TRENDS_UI } from "../../../i18n/catalogs/climateTrendsUi";
+import { climateSource } from "../../../i18n/catalogs/p7Climate";
 
 /** 目录查表函数（渲染期由 useCatalog 生成；模块顶层不要创建）。 */
 export type Tx = (id: string, values?: Record<string, string | number>) => string;
@@ -94,9 +95,11 @@ export function fmtDay(dayIndex: number, lang: Language, tx: Tx): string {
 /** 图表脚注：来源名(可点)、数据更新时间，可附加说明。 */
 export function SourceNote({ name, url, fetchedAt, extra }: { name: string; url?: string | null; fetchedAt: string | null | undefined; extra?: ReactNode }) {
   const tx = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
+  const lang = useLanguage();
+  const localizedName = climateSource(lang, name, name);
   return (
     <>
-      {tx("sourceLabel")}{url ? <a href={/^https?:\/\//i.test(url) ? url : "#"} target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{name}</a> : name}
+      {tx("sourceLabel")}{url ? <a href={/^https?:\/\//i.test(url) ? url : "#"} target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{localizedName}</a> : localizedName}
       {tx("sepDot")}{tx("updatedLabel")}{fmtDate(fetchedAt, tx("unknownDate"))}
       {extra ? <><br />{extra}</> : null}
     </>

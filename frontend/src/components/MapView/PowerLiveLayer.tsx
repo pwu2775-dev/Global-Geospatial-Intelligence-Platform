@@ -19,6 +19,7 @@ import { setPaintIfChanged } from "../../utils/mapSourceSync";
 import { currentLanguage } from "../../i18n/store";
 import { fill, textOf } from "../../i18n/catalog";
 import { P6A_MAP_POPUPS } from "../../i18n/catalogs/p6aMapPopups";
+import { p7BaName, p7PowerNote } from "../../i18n/catalogs/p7Power";
 
 const tr = (id: string, values?: Record<string, string | number>): string =>
   fill(textOf(currentLanguage(), P6A_MAP_POPUPS[id], "p6aMapPopups", id, id), values ?? {});
@@ -133,7 +134,10 @@ export default function PowerLiveLayer() {
       const kind = props.kind as "us" | "uk";
       const id = String(props.id);
       const rawName = String(props.name);
-      const name = kind === "uk" ? tr(rawName) : rawName;
+      const language = currentLanguage();
+      const name = kind === "uk" ? tr(rawName) : p7BaName(id, language) ?? rawName;
+      const noteText = (note: unknown, fallback: string) =>
+        p7PowerNote(typeof note === "string" ? note : undefined, language) ?? (typeof note === "string" ? note : fallback);
       const lon = Number(props.lon), lat = Number(props.lat);
       setSelected(kind === "uk" ? "UK" : `US:${id}`);
       const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "280px" })
@@ -152,7 +156,7 @@ export default function PowerLiveLayer() {
                 index: data.intensity?.index ? tr("powerIndexSuffix", { v: esc(String(data.intensity.index)) }) : "",
               })}`
                 + (top ? `<br/>${tr("powerTopFuel", { fuel: esc(String(top.fuel)), pct: esc(String(top.perc)) })}` : "") + "</small>"
-              : `<small>${esc(String(data?.note ?? tr("powerDataUnavailable")))}</small>`,
+              : `<small>${esc(noteText(data?.note, tr("powerDataUnavailable")))}</small>`,
           );
         }).catch(() => popup.setHTML(`<small>${tr("powerRequestFailed")}</small>`));
       } else {
@@ -166,7 +170,7 @@ export default function PowerLiveLayer() {
                 v: data.demand ? esc(String(Math.round(data.demand.value))) + " MWh" : "—",
               })}`
                 + (top ? `<br/>${tr("powerTopName", { name: esc(String(top.name)), value: esc(String(Math.round(top.value))) })}` : "") + "</small>"
-              : `<small>${esc(String(data?.note ?? tr("powerDataUnavailable")))}</small>`,
+              : `<small>${esc(noteText(data?.note, tr("powerDataUnavailable")))}</small>`,
           );
         }).catch(() => popup.setHTML(`<small>${tr("powerRequestFailed")}</small>`));
       }

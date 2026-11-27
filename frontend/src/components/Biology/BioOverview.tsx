@@ -16,7 +16,7 @@
  *   全局计数反映采样投入，**不等于物种总数或真实生物多样性**；KPI 缺失显示 `—` 不写 0。
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Leaf, MapPinned, Waves, Users } from "lucide-react";
 import { type BioSubTab } from "./BioTabs";
 import { fetchBioStats, type BioStatsResponse } from "../../api/bio";
@@ -24,7 +24,9 @@ import { BIO_TAXON_PRESETS, bioTaxonName, useBioStore } from "../../store/bioSto
 import { useMapStore } from "../../store/mapStore";
 import { fill, textOf, useCatalog } from "../../i18n/catalog";
 import { currentLanguage } from "../../i18n/store";
+import { localeTag, useLanguage, type Language } from "../../i18n";
 import { P6C_MISC } from "../../i18n/catalogs/p6cMisc";
+import { localizeBioStats } from "../../i18n/catalogs/p7Bio";
 
 const DENSITY_LAYER_ID = "bio-gbif-density";
 
@@ -53,29 +55,31 @@ const SOURCES: { id: BioSubTab; icon: typeof Leaf; title: string; desc: string; 
 ];
 
 /** 大数按中文习惯缩写（万亿/亿/万）；缺失/失败 → `—`。 */
-function bigNumber(id: string, value: number): string {
-  const raw = textOf(currentLanguage(), P6C_MISC[id], "p6cMisc", id);
+function bigNumber(id: string, value: number, lang: Language): string {
+  const raw = textOf(lang, P6C_MISC[id], "p6cMisc", id);
   return fill(raw, { value: value.toFixed(2) });
 }
 
-function fmtBig(v: number | null | undefined): string {
+function fmtBig(v: number | null | undefined, lang: Language): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const a = Math.abs(v);
-  if (a >= 1e12) return bigNumber("bioBigTrillion", v / 1e12);
-  if (a >= 1e8) return bigNumber("bioBigHundredMillion", v / 1e8);
-  if (a >= 1e4) return bigNumber("bioBigTenThousand", v / 1e4);
-  return v.toLocaleString("zh-CN");
+  if (a >= 1e12) return bigNumber("bioBigTrillion", v / 1e12, lang);
+  if (a >= 1e8) return bigNumber("bioBigHundredMillion", v / 1e8, lang);
+  if (a >= 1e4) return bigNumber("bioBigTenThousand", v / 1e4, lang);
+  return v.toLocaleString(localeTag(lang));
 }
 
 const MAX_TAXA = 10;
 
 export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab) => void }) {
   const tx = useCatalog(P6C_MISC, "p6cMisc");
+  const lang = useLanguage();
   const densityActive = useMapStore((s) => s.activeLayerIds.has(DENSITY_LAYER_ID));
   const toggleLayer = useMapStore((s) => s.toggleLayer);
 
   const [stats, setStats] = useState<BioStatsResponse | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const localizedStats = useMemo(() => stats ? localizeBioStats(stats, lang) : null, [stats, lang]);
 
   useEffect(() => {
     let alive = true;
@@ -90,10 +94,10 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
     onOpenTab("gbif");
   };
 
-  const countCards = stats?.counts
-    ? (Object.values(stats.counts) as { value: number | null; status: string; label: string; unit: string }[])
+  const countCards = localizedStats?.counts
+    ? (Object.values(localizedStats.counts) as { value: number | null; status: string; label: string; unit: string }[])
     : [];
-  const taxa = (stats?.taxa ?? []).slice(0, MAX_TAXA);
+  const taxa = (localizedStats?.taxa ?? []).slice(0, MAX_TAXA);
   const taxaMax = taxa.reduce((m, t) => Math.max(m, t.observations ?? 0), 0);
 
   return (
@@ -113,13 +117,13 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
       {!stats && !statsError && (
         <div style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 4 }}>{tx("bioLoadingStats")}</div>
       )}
-      {stats && (
+      {localizedStats && (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))", gap: 5, marginTop: 5 }}>
             {countCards.map((c) => (
               <div key={c.label} style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "6px 7px" }}>
                 <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", fontWeight: 700, color: c.status === "failed" ? "var(--text-3)" : "var(--accent-hi)", lineHeight: 1.2 }}>
-                  {c.status === "failed" ? "—" : fmtBig(c.value)}
+                  {c.status === "failed" ? "—" : fmtBig(c.value, lang)}
                 </div>
                 <div style={{ fontSize: 8, color: "var(--text-3)", marginTop: 2, lineHeight: 1.4 }}>
                   {c.label}
@@ -150,7 +154,7 @@ export default function BioOverview({ onOpenTab }: { onOpenTab: (tab: BioSubTab)
                       <span style={{ display: "block", width: `${pct}%`, background: "var(--accent-dim)", height: 7 }} />
                     </span>
                     <span style={{ width: 60, textAlign: "right", color: "var(--text-3)", fontFamily: "var(--font-mono)", fontSize: 8.5 }}>
-                      {t.observations === null ? "—" : fmtBig(t.observations)}
+                      {t.observations === null ? "—" : fmtBig(t.observations, lang)}
                     </span>
                   </div>
                 );

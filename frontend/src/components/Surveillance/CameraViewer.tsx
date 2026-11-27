@@ -22,6 +22,7 @@ import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
 import { P6A_LAYOUT } from "../../i18n/catalogs/p6aLayout";
 import { CLIMATE_TRENDS_UI } from "../../i18n/catalogs/climateTrendsUi";
 import { STATUS_UI } from "../../i18n/catalogs/statusChrome";
+import { p7CameraName } from "../../i18n/catalogs/p7Cameras";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -74,6 +75,7 @@ export default function CameraViewer() {
   };
   const target = useCameraViewerStore((s) => s.target);
   const close = useCameraViewerStore((s) => s.close);
+  const name = target ? p7CameraName(target.video_id, currentLanguage()) ?? target.name : "";
 
   const [src, setSrc] = useState<string>("");
   const [shownLabel, setShownLabel] = useState<string>("");
@@ -141,7 +143,7 @@ export default function CameraViewer() {
 
   return (
     <FloatingPanel
-      title={t("viewerTitle", { name: target.name })}
+      title={t("viewerTitle", { name })}
       ariaLabel={mapText("cameraViewerLabel")}
       geom={GEOM}
       minW={420}
@@ -192,13 +194,13 @@ export default function CameraViewer() {
             {isLive && target.video_id ? (
               <iframe
                 src={`https://www.youtube.com/embed/${target.video_id}?autoplay=1&mute=1&modestbranding=1`}
-                title={target.name}
+                title={name}
                 style={{ width: "100%", height: "100%", border: "none" }}
                 allow="autoplay; encrypted-media" allowFullScreen loading="lazy"
               />
             ) : src ? (
               <img
-                src={src} alt={target.name} referrerPolicy="no-referrer"
+                src={src} alt={name} referrerPolicy="no-referrer"
                 onLoad={() => {
                   setLoading(false);
                   // 代理是「查看即留档」：这一帧刚被写进归档，历史列表必须跟上。

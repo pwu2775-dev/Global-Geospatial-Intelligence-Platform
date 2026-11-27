@@ -25,7 +25,13 @@ SPARK_MAX = 60
 SLOTS = 366  # daily_by_year 的槽位数：按“月-日”对齐，含 2 月 29 日
 
 GAPS = [{"id": "sea_level", "name": "全球平均海平面上升",
-         "reason": "尚未找到可直接读取的可靠公开数据文件，暂不提供"}]
+         "reason": "尚未找到可直接读取的可靠公开数据文件，暂不提供",
+         "reason_id": "seaLevelUnavailable"}]
+
+_NOAA_NOTE_IDS = {
+    "使用去季节化 trend 列(已剔除季节循环，便于看长期变化)": "noaaTrend",
+    "文件无去季节化列，使用月均 average 列(含季节循环)": "noaaAverage",
+}
 
 # 每个指标的静态元数据
 META: dict[str, dict[str, Any]] = {
@@ -266,8 +272,7 @@ def parse_owid_top(text: str, year: int | None, limit: int) -> tuple[int, list[d
 
 # ---------------------------------------------------------------- change_label
 
-def monthly_change(points: list[tuple[str, float]], unit: str) -> str | None:
-    """CO2/CH4/N2O：最新月与 10 年前同月之差。"""
+def monthly_change_fields(points: list[tuple[str, float]], unit: str) -> tuple[str, dict[str, Any]] | None:
     if not points:
         return None
     t, v = points[-1]
@@ -275,18 +280,44 @@ def monthly_change(points: list[tuple[str, float]], unit: str) -> str | None:
     prev = dict(points).get(f"{y - 10:04d}-{m}")
     if prev is None:
         return None
-    return f"较 10 年前同月 {v - prev:+.1f} {unit}"
+    diff = v - prev
+    label = f"较 10 年前同月 {diff:+.1f} {unit}"
+    return label, {"value": diff, "unit": unit, "digits": 1}
 
 
-def annual_change(points: list[tuple[str, float]], unit: str, digits: int = 2) -> str | None:
-    """年序列：最新一年较 10 年前的变化。"""
+def monthly_change(points: list[tuple[str, float]], unit: str) -> str | None:
+    """CO2/CH4/N2O：最新月与 10 年前同月之差。"""
+    fields = monthly_change_fields(points, unit)
+    return fields[0] if fields else None
+
+
+def annual_change_fields(points: list[tuple[str, float]], unit: str, digits: int = 2) -> tuple[str, dict[str, Any]] | None:
     if not points:
         return None
     t, v = points[-1]
     prev = dict(points).get(str(int(t) - 10))
     if prev is None:
         return None
-    return f"较 10 年前 {v - prev:+.{digits}f} {unit}"
+    diff = v - prev
+    label = f"较 10 年前 {diff:+.{digits}f} {unit}".strip()
+    return label, {"value": diff, "unit": unit, "digits": digits}
+
+
+def annual_change(points: list[tuple[str, float]], unit: str, digits: int = 2) -> str | None:
+    """年序列：最新一年较 10 年前的变化。"""
+    fields = annual_change_fields(points, unit, digits)
+    return fields[0] if fields else None
+
+
+def owid_change_fields(points: list[tuple[str, float]]) -> tuple[str, dict[str, Any]] | None:
+    if not points:
+        return None
+    t, v = points[-1]
+    prev = dict(points).get(str(int(t) - 10))
+    if not prev:
+        return None
+    diff = (v - prev) / prev * 100
+    return f"较 10 年前 {diff:+.1f}%", {"value": diff, "digits": 1}
 
 
 def latest_daily(years: dict[int, list[float | None]]) -> tuple[int, int, float] | None:
@@ -304,8 +335,7 @@ def climatology_mean(years: dict[int, list[float | None]], slot: int, y0: int, y
     return sum(vs) / len(vs) if vs else None  # type: ignore[arg-type]
 
 
-def daily_change(years: dict[int, list[float | None]], base: tuple[int, int], unit: str, digits: int) -> str | None:
-    """日值：最新日值相对 base=(起,止 年) 同日均值的偏差。"""
+def daily_change_fields(years: dict[int, list[float | None]], base: tuple[int, int], unit: str, digits: int) -> tuple[str, dict[str, Any]] | None:
     last = latest_daily(years)
     if not last:
         return None
@@ -313,7 +343,16 @@ def daily_change(years: dict[int, list[float | None]], base: tuple[int, int], un
     mean = climatology_mean(years, slot, *base)
     if mean is None:
         return None
-    return f"较 {base[0]}–{base[1]} 同日均值 {v - mean:+.{digits}f} {unit}"
+    diff = v - mean
+    label = f"较 {base[0]}–{base[1]} 同日均值 {diff:+.{digits}f} {unit}"
+    return label, {"value": diff, "unit": unit, "digits": digits,
+                   "baseStart": base[0], "baseEnd": base[1]}
+
+
+def daily_change(years: dict[int, list[float | None]], base: tuple[int, int], unit: str, digits: int) -> str | None:
+    """日值：最新日值相对 base=(起,止 年) 同日均值的偏差。"""
+    fields = daily_change_fields(years, base, unit, digits)
+    return fields[0] if fields else None
 
 
 def _daily_spark(years: dict[int, list[float | None]]) -> list[float]:
@@ -333,10 +372,13 @@ def _base(ind_id: str, fetched_at: str | None) -> dict[str, Any]:
             "source_name": src.source_name, "source_url": src.source_url, "fetched_at": fetched_at}
 
 
-def _empty(ind_id: str, fetched_at: str | None, note: str) -> dict[str, Any]:
+def _empty(ind_id: str, fetched_at: str | None, note: str,
+           note_id: str | None = None, note_params: dict[str, Any] | None = None) -> dict[str, Any]:
     d = _base(ind_id, fetched_at)
     d.update({"available": False, "latest_value": None, "latest_label": None,
-              "change_label": None, "spark": [], "note": note})
+              "change_label": None, "spark": [], "note": note,
+              "note_id": note_id, "note_params": note_params or {},
+              "change_id": None, "change_params": {}})
     return d
 
 
@@ -345,40 +387,56 @@ def build_indicator(ind_id: str, text: str, fetched_at: str | None) -> dict[str,
     m = META[ind_id]
     d = _base(ind_id, fetched_at)
     unit, note = m["unit"], None
+    note_id, note_params = None, {}
+    change, change_id, change_params = None, None, {}
     if ind_id in ("co2", "ch4", "n2o"):
         pts, _, note = parse_noaa_gml(text)
         if not pts:
             raise ValueError("无有效数据行")
         latest_label, latest_value = pts[-1]
-        change = monthly_change(pts, unit)
+        fields = monthly_change_fields(pts, unit)
+        change = fields[0] if fields else None
+        change_id = "monthly10y"
+        change_params = fields[1] if fields else {}
+        note_id = _NOAA_NOTE_IDS.get(note)
         spark = downsample([v for _, v in pts[-120:]])
     elif ind_id == "gistemp":
         pts = parse_gistemp(text)
         if not pts:
             raise ValueError("无有效数据行")
         latest_label, latest_value = pts[-1]
-        change = annual_change(pts, unit)
+        fields = annual_change_fields(pts, unit)
+        change = fields[0] if fields else None
+        change_id = "annual10y"
+        change_params = fields[1] if fields else {}
         spark = downsample([v for _, v in pts[-60:]])
         note = "相对 1951–1980 的距平；仅取已完整的年份(J-D 年均)"
+        note_id = "gistempAnomalyAnnual"
     elif ind_id == "ocean_heat":
         pts = parse_ocean_heat(text)
         if not pts:
             raise ValueError("无有效数据行")
         latest_label, latest_value = pts[-1]
-        change = annual_change(pts, "", 2)
-        change = change.strip() if change else None
+        fields = annual_change_fields(pts, "", 2)
+        change = fields[0] if fields else None
+        change_id = "annual10y"
+        change_params = fields[1] if fields else {}
         spark = downsample([v for _, v in pts[-60:]])
         note = "二手聚合(global-warming.org)，非官方直连；单位以源站为准"
+        note_id = "secondaryAggregateFull"
     elif ind_id == "owid_emissions":
         pts = parse_owid_world(text)
         if not pts:
             raise ValueError("无有效数据行")
         latest_label, latest_value = pts[-1]
-        prev = dict(pts).get(str(int(latest_label) - 10))
-        change = f"较 10 年前 {(latest_value - prev) / prev * 100:+.1f}%" if prev else None
+        fields = owid_change_fields(pts)
+        change = fields[0] if fields else None
+        change_id = "owidPct"
+        change_params = fields[1] if fields else {}
         spark = downsample([v for _, v in pts[-60:]])
         note = "Our World in Data 整理的全球化石燃料与水泥 CO₂ 排放，不含土地利用变化"
-    else:  # 三个逐日指标
+        note_id = "owidOverviewEmissions"
+    else:
         years = parse_seaice(text) if ind_id == "seaice" else parse_daily_json(text)
         last = latest_daily(years)
         if not last:
@@ -386,12 +444,12 @@ def build_indicator(ind_id: str, text: str, fetched_at: str | None) -> dict[str,
         y, slot, latest_value = last
         mo, dy = slot_label(slot)
         latest_label = f"{y:04d}-{mo:02d}-{dy:02d}"
-        if ind_id == "seaice":
-            change = daily_change(years, (1981, 2010), unit, 2)
-        else:
-            change = daily_change(years, (1991, 2020), unit, 2)
+        base = (1981, 2010) if ind_id == "seaice" else (1991, 2020)
+        fields = daily_change_fields(years, base, unit, 2)
+        change = fields[0] if fields else None
+        change_id = "dailySameDay"
+        change_params = fields[1] if fields else {}
         spark = _daily_spark(years)
-        # 上游文件停更时如实提示(如 OISST 文件目前只到 2024 年)，不让「最新值」看起来像今天的
         try:
             from datetime import date
             lag = (date.today() - date(y, mo, dy)).days
@@ -399,8 +457,12 @@ def build_indicator(ind_id: str, text: str, fetched_at: str | None) -> dict[str,
             lag = 0
         if lag > 45:
             note = f"上游数据截至 {latest_label}，已滞后 {lag} 天(数据源停更)，非当前值"
+            note_id = "staleUpstream"
+            note_params = {"as_of": latest_label, "lag_days": lag}
     d.update({"available": True, "latest_value": latest_value, "latest_label": latest_label,
-              "change_label": change, "spark": spark, "note": note})
+              "change_label": change, "spark": spark, "note": note,
+              "note_id": note_id, "note_params": note_params,
+              "change_id": change_id, "change_params": change_params})
     return d
 
 
@@ -412,21 +474,26 @@ def build_series(ind_id: str, text: str, fetched_at: str | None) -> dict[str, An
     m = META[ind_id]
     d = _base(ind_id, fetched_at)
     d.pop("id"), d.pop("group")
-    d.update({"id": ind_id, "kind": m["kind"], "note": None})
+    d.update({"id": ind_id, "kind": m["kind"], "note": None, "note_id": None, "note_params": {}})
     if ind_id in ("co2", "ch4", "n2o"):
         pts, _, note = parse_noaa_gml(text)
-        d.update(points=_pts(pts), note=note)
+        d.update(points=_pts(pts), note=note, note_id=_NOAA_NOTE_IDS.get(note))
     elif ind_id == "gistemp":
-        d.update(points=_pts(parse_gistemp(text)), note="相对 1951–1980 的年均距平")
+        d.update(points=_pts(parse_gistemp(text)), note="相对 1951–1980 的年均距平",
+                 note_id="gistempAnomalySeries")
     elif ind_id == "ocean_heat":
-        d.update(points=_pts(parse_ocean_heat(text)), note="二手聚合(global-warming.org)，非官方直连")
+        d.update(points=_pts(parse_ocean_heat(text)), note="二手聚合(global-warming.org)，非官方直连",
+                 note_id="secondaryAggregateShort")
     elif ind_id == "owid_emissions":
-        d.update(points=_pts(parse_owid_world(text)), note="OWID World 行，化石燃料与水泥 CO₂")
+        d.update(points=_pts(parse_owid_world(text)), note="OWID World 行，化石燃料与水泥 CO₂",
+                 note_id="owidSeriesWorldRow")
     else:
         years = parse_seaice(text) if ind_id == "seaice" else parse_daily_json(text)
         d["years"] = [{"year": y, "values": years[y]} for y in sorted(years)]
         d["note"] = (f"values 按“月-日”对齐到 {SLOTS} 个槽位(索引 59 为 2 月 29 日，平年为 null)；"
                      "最新一年未到日期的槽位为 null")
+        d["note_id"] = "dailySlotAlignment"
+        d["note_params"] = {"slots": SLOTS, "leap_index": 59}
     return d
 
 
@@ -465,7 +532,8 @@ async def get_indicator(ind_id: str) -> dict:
     try:
         return await _load(ind_id, build_indicator)
     except Exception as exc:  # noqa: BLE001  单指标失败不影响整体
-        return _empty(ind_id, None, f"数据不可用：{exc}")
+        return _empty(ind_id, None, f"数据不可用：{exc}",
+                      note_id="datasetUnavailable", note_params={"detail": str(exc)})
 
 
 async def get_overview() -> dict:

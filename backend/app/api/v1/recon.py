@@ -787,6 +787,7 @@ async def recon_threat_kev(
         "source": "CISA Known Exploited Vulnerabilities (KEV)",
         "note": "KEV 是 CISA 认定「已在实际攻击中被利用」的漏洞，不代表全部漏洞；"
                 "dueDate 是联邦机构修复截止，非通用 deadline；勒索标记为 Known 的条目与已知勒索活动关联。",
+        "note_id": "kev",
     }
 
 

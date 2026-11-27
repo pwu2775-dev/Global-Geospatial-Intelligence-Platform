@@ -17,6 +17,7 @@ import { ACTIVITY_TEXT } from "../../i18n/catalogs/activity";
 import { LAUNCH_ANALYTICS_TEXT } from "../../i18n/catalogs/launchAnalyticsUi";
 import { DETAIL } from "../../i18n/catalogs/detail";
 import { LAUNCH_ARCHIVE_TEXT } from "../../i18n/catalogs/launchArchiveUi";
+import { p7CameraName } from "../../i18n/catalogs/p7Cameras";
 
 const LIST_CAP = 200;
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
@@ -71,6 +72,8 @@ export default function CctvPanel() {
   const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const language = currentLanguage();
+  const displayName = (c: CameraFeature) => p7CameraName(c.video_id, language) ?? c.name;
 
   useEffect(() => {
     let cancelled = false;
@@ -129,14 +132,14 @@ export default function CctvPanel() {
       setSearchMarker(null);
     } else {
       flyTo(c.lat, c.lon, 15);
-      setSearchMarker({ lat: c.lat, lon: c.lon, label: c.name });
+      setSearchMarker({ lat: c.lat, lon: c.lon, label: displayName(c) });
     }
   };
 
   /** 把面板里的相机交给浮窗查看器（放大/下载/历史都在那里）。 */
   const openViewer = (c: CameraFeature) => {
     const target: CameraTarget = {
-      cam: c.id, kind: c.kind, name: c.name, source: c.source, city: c.city,
+      cam: c.id, kind: c.kind, name: displayName(c), source: c.source, city: c.city,
       lat: c.lat, lon: c.lon, feed_url: c.feed_url ?? null, video_id: c.video_id,
     };
     openViewerStore(target);
@@ -252,7 +255,7 @@ export default function CctvPanel() {
                     }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {c.name}
+                        {displayName(c)}
                       </div>
                       <div style={{ fontSize: 9, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {[c.city, c.source].filter(Boolean).join(" · ")}
@@ -268,7 +271,7 @@ export default function CctvPanel() {
                       {c.kind === "live" && c.video_id && YT_VIDEO_ID_RE.test(c.video_id) ? (
                         <iframe
                           src={`https://www.youtube.com/embed/${c.video_id}?autoplay=1&mute=1&modestbranding=1`}
-                          title={c.name}
+                          title={displayName(c)}
                           style={{ width: "100%", height: 146, border: "1px solid var(--border)" }}
                           allow="autoplay; encrypted-media"
                           allowFullScreen
@@ -277,7 +280,7 @@ export default function CctvPanel() {
                       ) : c.kind === "snapshot" && safeImgSrc(c.feed_url) ? (
                         <img
                           src={safeImgSrc(c.feed_url)}
-                          alt={c.name}
+                          alt={displayName(c)}
                           referrerPolicy="no-referrer"
                           style={{ width: "100%", maxHeight: 150, objectFit: "cover", border: "1px solid var(--border)" }}
                         />
@@ -287,7 +290,7 @@ export default function CctvPanel() {
 
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6 }}>
                         <button
-                          aria-label={t("enlargeAria", { name: c.name })}
+                          aria-label={t("enlargeAria", { name: displayName(c) })}
                           style={actionBtn(true)}
                           onClick={() => openViewer(c)}
                         >
@@ -297,7 +300,7 @@ export default function CctvPanel() {
                           // 走服务端代理：跨域直链加 download 会被浏览器忽略（变成跳转打开），
                           // 而多数快照 CDN 不发 CORS 头，浏览器内 fetch 取 blob 也做不到
                           <a
-                            aria-label={t("downloadAria", { name: c.name })}
+                            aria-label={t("downloadAria", { name: displayName(c) })}
                             href={`${API}/osint/cctv/snapshot?cam=${encodeURIComponent(c.id)}&url=${encodeURIComponent(c.feed_url as string)}&download=1`}
                             download
                             style={{ ...actionBtn(), textDecoration: "none", display: "inline-block" }}

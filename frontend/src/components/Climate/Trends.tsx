@@ -13,6 +13,7 @@ import { StatusLine, fmtNum, fmtSigned, type Tx } from "./charts/common";
 import { useCatalog } from "../../i18n/catalog";
 import { useLanguage } from "../../i18n";
 import { CLIMATE_TRENDS_UI, INDICATOR_NAME_ID } from "../../i18n/catalogs/climateTrendsUi";
+import { localizeClimateSeries } from "../../i18n/catalogs/p7Climate";
 
 /** 兜底指标清单（概览尚未加载时也能选）；只放 id，显示名走目录/后端。 */
 const FALLBACK_IDS = [
@@ -136,6 +137,7 @@ function EmissionsSection({ series }: { series: ClimateSeries }) {
 export default function Trends() {
   const { selectedIndicator, selectIndicator, setPage, overview, series, loadSeries, loadOverview } = useClimateStore();
   const tx = useCatalog(CLIMATE_TRENDS_UI, "climateTrends");
+  const lang = useLanguage();
   useEffect(() => { void loadOverview(); }, [loadOverview]);
   useEffect(() => { void loadSeries(selectedIndicator); }, [selectedIndicator, loadSeries]);
 
@@ -144,6 +146,7 @@ export default function Trends() {
     return FALLBACK_IDS.map((id) => ({ id, name: indicatorName(id, ov?.find((i) => i.id === id)?.name_zh, tx) }));
   }, [overview.data, tx]);
   const slot = series[selectedIndicator];
+  const seriesData = slot?.status === "ready" && slot.data ? localizeClimateSeries(slot.data, lang) : null;
 
   return (
     <div>
@@ -166,13 +169,13 @@ export default function Trends() {
           </div>
         </div>
       )}
-      {slot?.status === "ready" && slot.data && (
+      {slot?.status === "ready" && seriesData && (
         <>
-          {slot.data.kind === "daily_by_year"
-            ? <YearOverlayChart key={slot.data.id} title={indicatorName(slot.data.id, slot.data.name_zh, tx)} unit={slot.data.unit} years={slot.data.years ?? []}
-                source={{ name: slot.data.source_name, url: slot.data.source_url, fetchedAt: slot.data.fetched_at }} note={slot.data.note} />
-            : <TrendLine key={slot.data.id} series={slot.data} />}
-          {slot.data.id === "owid_emissions" && <EmissionsSection series={slot.data} />}
+          {seriesData.kind === "daily_by_year"
+            ? <YearOverlayChart key={seriesData.id} title={indicatorName(seriesData.id, seriesData.name_zh, tx)} unit={seriesData.unit} years={seriesData.years ?? []}
+                source={{ name: seriesData.source_name, url: seriesData.source_url, fetchedAt: seriesData.fetched_at }} note={seriesData.note} />
+            : <TrendLine key={seriesData.id} series={seriesData} />}
+          {seriesData.id === "owid_emissions" && <EmissionsSection series={seriesData} />}
         </>
       )}
     </div>

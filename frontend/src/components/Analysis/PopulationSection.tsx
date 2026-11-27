@@ -13,8 +13,10 @@
 
 import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { currentLanguage } from "../../i18n/store";
+import { useLanguage } from "../../i18n";
 import { P6B_ANALYSIS_TEXT } from "../../i18n/catalogs/p6bAnalysis";
 import { POPULATION_SECTION_TEXT } from "../../i18n/catalogs/populationSectionUi";
+import { localizeReconNote } from "../../i18n/catalogs/p7Recon";
 import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
 import {
@@ -59,6 +61,7 @@ const rowBtnStyle: React.CSSProperties = {
 export default function PopulationSection() {
   const tx = usePanelCatalog(POPULATION_SECTION_TEXT, "populationSectionUi");
   const ta = useCatalog(P6B_ANALYSIS_TEXT, "p6bAnalysis");
+  const lang = useLanguage();
   // ── US Census ──────────────────────────────────────────────────────────────
   const [census, setCensus] = useState<CensusStatesResponse | null>(null);
   const [censusError, setCensusError] = useState<string | null>(null);
@@ -130,7 +133,7 @@ export default function PopulationSection() {
       <div style={{ marginTop: 12, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
         <div style={{ fontSize: 11, color: "var(--text-1)", fontWeight: 700 }}>{ta("pop.censusTitle")}</div>
 
-        {census && !census.error && !census.enabled && <Hint text={census.note} />}
+        {census && !census.error && !census.enabled && <Hint text={localizeReconNote(census, lang).note} />}
         {censusError && <Hint text={censusError} />}
         {censusLoading && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 6 }}>{ta("pop.loadingStates")}</div>}
 
@@ -158,7 +161,7 @@ export default function PopulationSection() {
                 <div style={{ fontSize: 10, color: "var(--text-3)", padding: "5px 7px", borderBottom: "1px solid var(--border-2)" }}>{ta("pop.countyTitle")}</div>
                 {countiesError && <Hint text={countiesError} />}
                 {countiesLoading && <div style={{ fontSize: 10, color: "var(--text-3)", padding: "6px 7px" }}>{ta("pop.loadingCounties")}</div>}
-                {counties && !counties.enabled && <Hint text={counties.note} />}
+                {counties && !counties.enabled && <Hint text={localizeReconNote(counties, lang).note} />}
                 {counties && counties.enabled && (
                   counties.counties.length === 0
                     ? <div style={{ fontSize: 10, color: "var(--text-3)", padding: "6px 7px" }}>{ta("pop.noCounties")}</div>
@@ -174,7 +177,7 @@ export default function PopulationSection() {
 
             <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 7, lineHeight: 1.6 }}>
               {census.attribution ?? ta("pop.censusAttribution")}
-              {census.note ? ` · ${census.note}` : ""}
+              {census.note ? ` · ${localizeReconNote(census, lang).note}` : ""}
             </div>
           </>
         )}

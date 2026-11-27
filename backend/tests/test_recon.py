@@ -279,6 +279,7 @@ async def test_threat_kev_summary_and_sorting(monkeypatch):
     assert out["summary"]["ransomware_linked"] == 1
     assert out["summary"]["forensic_triage"] == 1
     assert out["summary"]["catalog_version"] == "2026.10.21"
+    assert out["note_id"] == "kev"
     # dateAdded 降序
     assert [i["cve"] for i in out["items"]] == ["CVE-2026-999999", "CVE-2026-111111", "CVE-2026-000001"]
     first = out["items"][1]  # CVE-2026-111111

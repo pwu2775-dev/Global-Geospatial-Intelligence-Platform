@@ -17,7 +17,9 @@ import {
   type KevItem, type KevResponse, type RecentCveItem, type RecentCveResponse,
 } from "../../api/recon";
 import { useCatalog } from "../../i18n/catalog";
+import { useLanguage } from "../../i18n";
 import { RECON_THREAT_TEXT } from "../../i18n/catalogs/reconPanelUi";
+import { localizeReconNote } from "../../i18n/catalogs/p7Recon";
 
 const KEV_DAYS = [14, 30, 60, 90];
 const RECENT_DAYS = [7, 14, 30];
@@ -176,6 +178,7 @@ function KevRow({ item, tx }: {
 
 function KevBlock() {
   const tx = useCatalog(RECON_THREAT_TEXT, "reconPanel");
+  const lang = useLanguage();
   const [days, setDays] = useState(14);
   const [data, setData] = useState<KevResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -225,7 +228,7 @@ function KevBlock() {
           )}
           {data.items.map((it, i) => <KevRow key={it.cve ?? `kev-${i}`} item={it} tx={tx} />)}
           <div style={{ fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.5, marginTop: 4 }}>
-            {data.note}
+            {localizeReconNote(data, lang).note}
           </div>
         </>
       )}

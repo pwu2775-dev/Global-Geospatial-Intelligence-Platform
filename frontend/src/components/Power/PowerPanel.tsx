@@ -9,7 +9,9 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useCatalog } from "../../i18n/catalog";
+import { currentLanguage } from "../../i18n/store";
 import { P6B_POWER_TEXT } from "../../i18n/catalogs/p6bPower";
+import { p7BaName, p7PowerNote } from "../../i18n/catalogs/p7Power";
 import SolarOpenButton from "../Space/SolarOpenButton";
 import apiClient from "../../api/client";
 import { useMapStore } from "../../store/mapStore";
@@ -92,6 +94,9 @@ function UsSection() {
   const [loadingBa, setLoadingBa] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
+  const language = currentLanguage();
+  const baName = (r: PowerUsRegion) => p7BaName(r.id, language) ?? r.name;
+  const noteText = (note: string | undefined) => p7PowerNote(note, language) ?? note;
 
   useEffect(() => {
     if (regions.length) return;
@@ -100,7 +105,7 @@ function UsSection() {
 
   const selectedBa = selected?.startsWith("US:") ? selected.slice(3) : null;
   const q = query.trim().toLowerCase();
-  const shown = q ? regions.filter((r) => r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q)) : regions;
+  const shown = q ? regions.filter((r) => [r.name, baName(r), r.id].some((v) => v.toLowerCase().includes(q))) : regions;
 
   const openRegion = (r: PowerUsRegion) => {
     setSelected(`US:${r.id}`);
@@ -139,13 +144,13 @@ function UsSection() {
                   borderBottom: "1px solid var(--border-2)",
                 }}
               >
-                <span>{r.name}</span>
+                <span>{baName(r)}</span>
                 <span style={{ fontSize: 9, color: "var(--text-3)" }}>{r.id}</span>
               </div>
               {active && (
                 <div style={{ padding: "6px 8px 8px", background: "var(--bg-2, #10161f)", borderBottom: "1px solid var(--border-2)" }}>
                   {loadingBa === r.id && <Hint text={t("power.loading")} />}
-                  {loadingBa !== r.id && data?.enabled === false && <Hint text={data.note || t("power.dataUnavailable")} />}
+                  {loadingBa !== r.id && data?.enabled === false && <Hint text={noteText(data.note) || t("power.dataUnavailable")} />}
                   {loadingBa !== r.id && data?.enabled && (
                     <>
                       {data.demand && (
@@ -176,6 +181,7 @@ function UkSection() {
   const flyTo = useMapStore((s) => s.flyTo);
   const [loading, setLoading] = useState(true);
   const t = useCatalog(P6B_POWER_TEXT, "p6bPower");
+  const language = currentLanguage();
 
   useEffect(() => {
     apiClient.get("/power/uk")
@@ -197,7 +203,7 @@ function UkSection() {
         }}
       >
         {loading && <Hint text={t("power.loading")} />}
-        {!loading && ukData?.enabled === false && <Hint text={ukData.note || t("power.dataUnavailable")} />}
+        {!loading && ukData?.enabled === false && <Hint text={p7PowerNote(ukData.note, language) ?? ukData.note ?? t("power.dataUnavailable")} />}
         {!loading && ukData?.enabled && (
           <>
             <div style={{ fontSize: 10.5, color: "var(--text-2)", marginBottom: 4 }}>

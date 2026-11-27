@@ -172,7 +172,8 @@ def clear_cache() -> None:
 
 def catalog() -> dict:
     return {"countries": COUNTRIES,
-            "indicators": [{"id": key, **{k: v for k, v in meta.items() if k not in ("wdi", "derived", "country_only")}}
+            "indicators": [{"id": key, "description_id": key,
+                            **{k: v for k, v in meta.items() if k not in ("wdi", "derived", "country_only")}}
                            for key, meta in INDICATORS.items()]}
 
 
@@ -392,6 +393,12 @@ def _note(status: str) -> str:
             "failed": "世界银行请求失败或超时，请稍后重试。"}[status]
 
 
+def _note_id(status: str) -> str:
+    return {"ok": "snapshotOk",
+            "missing": "snapshotMissing",
+            "failed": "snapshotFailed"}[status]
+
+
 async def snapshot(country: str, year: str) -> dict:
     observations = await asyncio.gather(*[_observations(country, key) for key in INDICATORS])
     metrics = {}
@@ -399,7 +406,8 @@ async def snapshot(country: str, year: str) -> dict:
         value, period, status = _select(values, status, year)
         metrics[key] = {"value": value, "period": period, "unit": meta["unit"],
                         "label": meta["label"], "source": "World Bank Africa Development Indicators (2013)" if meta.get("worldbank_source") == 11 else SOURCE, "status": status,
-                        "note": f"{_note(status)} {meta['description']}"}
+                        "note": f"{_note(status)} {meta['description']}",
+                        "note_id": _note_id(status), "description_id": key}
     return {"country": country, "label": COUNTRY_MAP[country]["name"], "metrics": metrics,
             "checked_at": datetime.now(timezone.utc).isoformat()}
 
@@ -408,17 +416,21 @@ async def compare(countries: list[str], indicator: str, year: str) -> dict:
     observations = await asyncio.gather(*[_observations(code, indicator) for code in countries])
     resolved: str | None = year
     note = "仅比较指定年份，不用其他年份填补缺失；全球为来源汇总值。"
+    note_id = "compareExact"
     if year == "latest":
         available = [{period for period, value in values.items() if value is not None}
                      for values, status in observations]
-        if any(status == "failed" for _, status in observations) or not all(available):
+        failed_upstream = any(status == "failed" for _, status in observations)
+        if failed_upstream or not all(available):
             resolved = None
             note = "部分经济体请求失败或暂无有效数据，无法确定共同报告期；不展示跨年份排名。"
+            note_id = "compareFailed" if failed_upstream else "compareNoCommon"
         else:
             common = set.intersection(*available)
             resolved = str(max(common)) if common else None
             note = ("使用所有所选经济体都有有效数据的最新共同年份；全球为来源汇总值。"
                     if resolved else "所选经济体没有共同的有效报告年份；不展示跨年份排名。")
+            note_id = "compareCommon" if resolved else "compareNoCommon"
     rows = []
     for code, (values, status) in zip(countries, observations, strict=True):
         if resolved is None:
@@ -432,7 +444,8 @@ async def compare(countries: list[str], indicator: str, year: str) -> dict:
     return {"indicator": indicator, "label": INDICATORS[indicator]["label"],
             "unit": INDICATORS[indicator]["unit"], "period": resolved,
             "requested_period": year, "rows": rows, "source": "World Bank Africa Development Indicators (2013)" if INDICATORS[indicator].get("worldbank_source") == 11 else SOURCE,
-            "note": f"{note} {INDICATORS[indicator]['description']}"}
+            "note": f"{note} {INDICATORS[indicator]['description']}",
+            "note_id": note_id, "description_id": indicator}
 
 
 async def series(country: str, indicator: str, start: int, end: int) -> dict:
@@ -442,4 +455,5 @@ async def series(country: str, indicator: str, start: int, end: int) -> dict:
             "time": [str(year) for year in range(start, end + 1)],
             "values": [values.get(year) for year in range(start, end + 1)],
             "source": "World Bank Africa Development Indicators (2013)" if INDICATORS[indicator].get("worldbank_source") == 11 else SOURCE, "status": status,
-            "note": f"{_note(status)} {INDICATORS[indicator]['description']}"}
+            "note": f"{_note(status)} {INDICATORS[indicator]['description']}",
+            "note_id": _note_id(status), "description_id": indicator}

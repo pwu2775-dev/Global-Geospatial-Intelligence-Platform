@@ -2,6 +2,7 @@ import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { useI18n } from "../../i18n";
 import { currentLanguage } from "../../i18n/store";
 import { MACRO_DATA_VIEWS_TEXT } from "../../i18n/catalogs/macroDataViewsUi";
+import { localizeMacroCompare, localizeMacroSeries } from "../../i18n/catalogs/p7Macro";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Bookmark, ChartSpline, Ship, Activity, X } from "lucide-react";
 import { fetchMacroCompare, fetchMacroSeries, fetchMacroPorts, fetchMacroQuakes, localizedFallbackCountries, type MacroCountry, type MacroIndicator, type MacroCompare, type MacroSeries, type MacroPort, type MacroQuake } from "../../api/macro";
@@ -11,17 +12,19 @@ import { MacroCompareChart, MacroTrendChart } from "./MacroCharts";
 
 export function useCompare(indicator: string, year: string, refresh: number, enabled: boolean, tx?: (id: string, values?: Record<string, string | number>) => string) {
   const codes = useMacroStore(s => s.compare).join(",");
+  const { language } = useI18n();
   const [data, setData] = useState<MacroCompare | null>(null), [error, setError] = useState("");
   const fallbackTx = (id: string) => MACRO_DATA_VIEWS_TEXT[id]?.["zh-CN"] ?? id;
   const t = tx ?? fallbackTx;
-  const period = data?.period ?? (year === "latest" ? data ? t("noCommonPeriod") : t("parsingCommonPeriodShort") : year);
+  const localizedData = useMemo(() => data ? localizeMacroCompare(data, language) : null, [data, language]);
+  const period = localizedData?.period ?? (year === "latest" ? localizedData ? t("noCommonPeriod") : t("parsingCommonPeriodShort") : year);
   useEffect(() => {
     if (!enabled) return;
     const c = new AbortController(); setData(null); setError("");
     fetchMacroCompare(codes.split(","), indicator, year, c.signal).then(d => { if (!c.signal.aborted) setData(d); }).catch(() => { if (!c.signal.aborted) setError(t("compareDataUnavailable")); });
     return () => c.abort();
   }, [codes, indicator, year, refresh, enabled]);
-  return { data, error, period };
+  return { data: localizedData, error, period };
 }
 
 export function CompareView({ countries, candidateCountries = countries, indicators, year, refresh }: { candidateCountries?: MacroCountry[]; countries: MacroCountry[]; indicators: MacroIndicator[]; year: string; refresh: number }) {
@@ -36,7 +39,7 @@ export function CompareView({ countries, candidateCountries = countries, indicat
       <select className="select" aria-label={tx("addCompareRegion")} value="" disabled={codes.length >= 5} onChange={e => { if (e.target.value) toggle(e.target.value); }}><option value="">{tx("addCountryOrRegion")}</option>{candidateCountries.filter(c => c.code !== "WLD" && !codes.includes(c.code)).map(c => <option value={c.code} key={c.code}>{c.name}</option>)}</select><span className="hint">{tx("chooseRegions2to5")}</span>
     </div>
     {error ? <div role="alert" className="macro-message">{error}</div> : !data ? <div className="macro-message">{tx("loadingCompareDataV1", { v1: period })}</div> : <>
-      <MacroCompareChart rows={data.rows} label={data.label} unit={data.unit} source={data.source} period={data.period} onSelectCountry={code => { useMacroStore.getState().setCountry(code); useMacroStore.getState().setPage("region"); }} />
+      <MacroCompareChart rows={data.rows} label={indicators.find(i => i.id === data.indicator)?.label ?? data.label} unit={data.unit} source={data.source} period={data.period} onSelectCountry={code => { useMacroStore.getState().setCountry(code); useMacroStore.getState().setPage("region"); }} />
       <div className="panel-footer">{data.source} · {data.note} {" " + tx("selectableObjects")}</div>
     </>}
     </section>
@@ -45,6 +48,7 @@ export function CompareView({ countries, candidateCountries = countries, indicat
 
 export function SeriesView({ country, indicators, refresh, compact = false, selectedPeriod, onSelectPeriod, selectedIndicator, onIndicatorChange, countries = localizedFallbackCountries(currentLanguage()), candidateCountries = countries, allowCompare = false }: { country: string; indicators: MacroIndicator[]; refresh: number; compact?: boolean; selectedPeriod?: string | null; onSelectPeriod?: (v: string) => void; selectedIndicator?: string; onIndicatorChange?: (v: string) => void; countries?: MacroCountry[]; candidateCountries?: MacroCountry[]; allowCompare?: boolean }) {
   const tx = usePanelCatalog(MACRO_DATA_VIEWS_TEXT, "macroDataViewsUi");
+  const { language } = useI18n();
   const [localIndicator, setLocalIndicator] = useState("gdp"), [start, setStart] = useState("2015"), [index, setIndex] = useState(false);
   const [comparisonCodes, setComparisonCodes] = useState<string[]>([]), [otherData, setOtherData] = useState<{ code: string; data: MacroSeries | null; error: string }[]>([]), [othersLoading, setOthersLoading] = useState(false);
   const indicator = selectedIndicator ?? localIndicator;
@@ -52,6 +56,12 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
   const [data, setData] = useState<MacroSeries | null>(null), [error, setError] = useState(""), [primaryLoading, setPrimaryLoading] = useState(true);
   const codes = allowCompare ? comparisonCodes.filter(code => code !== country).join(",") : "";
   const name = (code: string) => countries.find(c => c.code === code)?.name ?? code;
+  const viewData = useMemo(() => data ? localizeMacroSeries(data, language) : null, [data, language]);
+  const viewOtherData = useMemo(() => otherData.map(row => {
+    const localized = row.data ? localizeMacroSeries(row.data, language) : null;
+    const error = row.error && localized?.status === "failed" ? localized.note || row.error : row.error;
+    return { ...row, data: localized, error };
+  }), [otherData, language]);
   useEffect(() => {
     const c = new AbortController(); setData(null); setError(""); setPrimaryLoading(true);
     fetchMacroSeries(country, indicator, Number(start), new Date().getUTCFullYear(), c.signal).then(d => { if (!c.signal.aborted) setData(d); }).catch(() => { if (!c.signal.aborted) setError(tx("currentRegionHistoryUnavailable")); }).finally(() => { if (!c.signal.aborted) setPrimaryLoading(false); });
@@ -67,12 +77,13 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
     })).then(rows => { if (!c.signal.aborted) { setOtherData(rows); setOthersLoading(false); } });
     return () => c.abort();
   }, [codes, indicator, start, refresh]);
-  const primaryFailed = !!error || data?.status === "failed";
-  const available = useMemo(() => otherData.filter(row => row.data && !row.error && (!data || row.data.unit === data.unit)), [otherData, data]);
-  const plotData = data ?? available[0]?.data ?? null;
+  const primaryFailed = !!error || viewData?.status === "failed";
+  const available = useMemo(() => viewOtherData.filter(row => row.data && !row.error && (!viewData || row.data.unit === viewData.unit)), [viewOtherData, viewData]);
+  const plotData = viewData ?? available[0]?.data ?? null;
   const unit = plotData?.unit ?? indicators.find(i => i.id === indicator)?.unit ?? "";
-  const times = useMemo(() => [...new Set([...(data?.time ?? []), ...available.flatMap(row => row.data?.time ?? [])])].sort((a, b) => Number(a) - Number(b)), [data, available]);
-  const lines = useMemo(() => [{ code: country, data: primaryFailed ? null : data }, ...available.map(row => ({ code: row.code, data: row.data }))].map(row => { const lookup = new Map(row.data?.time.map((t, i) => [t, row.data!.values[i]]) ?? []); return { ...row, values: times.map(t => lookup.get(t) ?? null) }; }), [country, primaryFailed, data, available, times]);
+  const seriesLabel = indicators.find(i => i.id === indicator)?.label ?? plotData?.label ?? indicator;
+  const times = useMemo(() => [...new Set([...(viewData?.time ?? []), ...available.flatMap(row => row.data?.time ?? [])])].sort((a, b) => Number(a) - Number(b)), [viewData, available]);
+  const lines = useMemo(() => [{ code: country, data: primaryFailed ? null : viewData }, ...available.map(row => ({ code: row.code, data: row.data }))].map(row => { const lookup = new Map(row.data?.time.map((t, i) => [t, row.data!.values[i]]) ?? []); return { ...row, values: times.map(t => lookup.get(t) ?? null) }; }), [country, primaryFailed, viewData, available, times]);
   const usable = lines.filter(line => line.data && line.values.some(v => v != null));
   const baseIndex = times.findIndex((_, i) => usable.length > 0 && usable.every(line => line.values[i] != null && line.values[i]! > 0));
   const canIndex = unit !== "%" && unit !== "‰" && baseIndex >= 0;
@@ -82,7 +93,7 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
   const additionalSeries = useMemo(() => transformed.slice(1).map((line, i) => ({ code: line.code, name: name(line.code), values: line.values, color: ["#d28a21", "#b660cc", "#13a0a0", "#dc6173"][i % 4] })), [transformed, countries]);
   let last = -1; lines[0].values.forEach((v, i) => { if (v != null) last = i; });
   const selectedIndex = selectedPeriod ? times.indexOf(selectedPeriod) : last;
-  const exportSeries = () => exportMacro(`${tx("ggipTrendExport")}-${indicator}`, [[tx("csvRegion"), tx("csvCode"), tx("csvPeriod"), tx("csvIndicator"), tx("csvRawValue"), tx("csvUnit"), tx("csvSource"), tx("csvStatus"), tx("csvScope")], ...[{ code: country, data, error: error || (data?.status === "failed" ? data.note : "") }, ...otherData].flatMap(row => times.map(t => { const pos = row.data?.time.indexOf(t) ?? -1; const v = pos >= 0 ? row.data?.values[pos] ?? null : null; return [name(row.code), row.code, t, row.data?.label ?? indicator, v, row.data?.unit ?? unit, row.data?.source ?? "World Bank WDI", row.error ? "failed" : v == null ? "missing" : "ok", row.error || row.data?.note || tx("missingNoZeroFill")]; }))]);
+  const exportSeries = () => exportMacro(`${tx("ggipTrendExport")}-${indicator}`, [[tx("csvRegion"), tx("csvCode"), tx("csvPeriod"), tx("csvIndicator"), tx("csvRawValue"), tx("csvUnit"), tx("csvSource"), tx("csvStatus"), tx("csvScope")], ...[{ code: country, data: viewData, error: error || (viewData?.status === "failed" ? viewData.note : "") }, ...viewOtherData].flatMap(row => times.map(t => { const pos = row.data?.time.indexOf(t) ?? -1; const v = pos >= 0 ? row.data?.values[pos] ?? null : null; return [name(row.code), row.code, t, seriesLabel, v, row.data?.unit ?? unit, row.data?.source ?? "World Bank WDI", row.error ? "failed" : v == null ? "missing" : "ok", row.error || row.data?.note || tx("missingNoZeroFill")]; }))]);
   return <section className="panel">
     <div className="panel-head"><div className="panel-title"><ChartSpline size="1.2em" />{compact ? tx("longTermTrend") : tx("historicalSeries")}</div><span className="hint">{plotData?.source ?? tx("worldBankWdi")} {" " + tx("annual")}</span></div>
     <div className="chart-wrap"><div style={{ display: "flex", gap: ".5em", flexWrap: "wrap", marginBottom: ".8em" }}>
@@ -97,11 +108,11 @@ export function SeriesView({ country, indicators, refresh, compact = false, sele
     </div>}
     {primaryLoading && <div role="status" className="macro-message">{tx("loadingCurrentRegion")}</div>}
     {othersLoading && <div role="status" className="macro-message">{tx("loadingComparisonRegion")}</div>}
-    {primaryFailed && <div role="alert">{name(country)}：{error || data?.note}</div>}
-    {otherData.filter(row => row.error || (row.data && row.data.unit !== unit)).map(row => <div key={row.code} role="alert">{name(row.code)}：{row.error || tx("unitMismatch")}</div>)}
+    {primaryFailed && <div role="alert">{name(country)}：{error || viewData?.note}</div>}
+    {viewOtherData.filter(row => row.error || (row.data && row.data.unit !== unit)).map(row => <div key={row.code} role="alert">{name(row.code)}：{row.error || tx("unitMismatch")}</div>)}
     {!plotData ? <div className="macro-message">{primaryFailed ? tx("noHistoricalSeriesAvailable") : tx("loadingHistoricalSeries")}</div> : <>
       <div className="chart-value"><strong>{selectedIndex < 0 ? selectedPeriod ? tx("selectedPeriodOutOfRange") : tx("noDataAvailable") : formatMetric(lines[0].values[selectedIndex], unit)}</strong><span>{name(country)} · {selectedIndex >= 0 ? `${times[selectedIndex]} · ${unit}` : unit}</span></div>
-      <MacroTrendChart key={`${country}-${indicator}-${start}-${indexed}-${codes}`} values={values} times={times} large={!compact} label={`${plotData.label}${indexed ? tx("commonBaseIndexSuffix") : ""}`} primaryName={name(country)} additionalSeries={additionalSeries} unit={indexed ? tx("index") : unit} source={plotData.source} selectedPeriod={selectedPeriod} onSelectPeriod={onSelectPeriod} />
+      <MacroTrendChart key={`${country}-${indicator}-${start}-${indexed}-${codes}`} values={values} times={times} large={!compact} label={`${seriesLabel}${indexed ? tx("commonBaseIndexSuffix") : ""}`} primaryName={name(country)} additionalSeries={additionalSeries} unit={indexed ? tx("index") : unit} source={plotData.source} selectedPeriod={selectedPeriod} onSelectPeriod={onSelectPeriod} />
       <div className="panel-footer">{indexed ? tx("commonBasePeriod", { v1: String(times[baseIndex]) }) : tx("sameIndicatorAlignByReportYear")} · {plotData.note}</div>
     </>}
     </div>

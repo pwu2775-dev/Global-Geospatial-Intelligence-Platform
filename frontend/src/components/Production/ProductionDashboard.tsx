@@ -1,5 +1,6 @@
 import { textOf, useCatalog } from "../../i18n/catalog";
 import { formatDateTime, formatNumber, useI18n, type Language } from "../../i18n";
+import { countryName as countryNameById } from "../../i18n/catalogs/countryNames";
 import { regionName } from "../../i18n/regionNames";
 import { PRODUCTION_INDICATOR_TEXT } from "../../i18n/catalogs/productionIndicators";
 import { PRODUCTION_DASHBOARD_TEXT } from "../../i18n/catalogs/productionDashboardUi";
@@ -34,7 +35,8 @@ export default function ProductionDashboard({onNavigate}: {onNavigate?: (destina
   const tx = useCatalog(PRODUCTION_DASHBOARD_TEXT, "productionDashboardUi");
   const { language } = useI18n();
   const countryName = (entry: { code: string; name: string; flag?: string | null; iso2?: string }) =>
-    entry.code === "WLD" ? tx("worldwide") : regionName(entry.iso2 ?? entry.flag, language, entry.name);
+    entry.code === "WLD" ? tx("worldwide")
+      : countryNameById(entry.code, language) ?? regionName(entry.iso2 ?? entry.flag, language, entry.name);
   const number = (value: number) => formatNumber(value, language);
   const decimal = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const date = (value: string | null | undefined) => value ? formatDateTime(value, language) : tx("unknown");
