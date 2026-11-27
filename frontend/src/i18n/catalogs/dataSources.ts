@@ -34,11 +34,11 @@ export const DATA_SOURCES: Record<string, SourceCopy> = {
   },
   "basemap.esriCanvas": {
     name: { "zh-CN": "Esri Canvas 深/浅灰 + World Street Map（三维 Cesium 底图）", en: "Esri Canvas dark/light gray + World Street Map (3D Cesium basemap)", ja: "Esri Canvas 濃灰/薄灰 + World Street Map（3D Cesium ベースマップ）" },
-    note: { "zh-CN": "三维原型的深色/浅色/街道底图，免密钥；Canvas 只到 z16；二维用的 CARTO 矢量底图不受影响，但 CARTO 的栅格瓦片现对任何级别都只返回一张 API KEY REQUIRED 占位图，所以三维里改用 Esri 近似（样式与二维不完全一致）", en: "Dark, light and street basemaps for the 3D prototype; no API key; Canvas only goes to z16. The CARTO vector basemap used in 2D is unaffected, but CARTO raster tiles now return only an API KEY REQUIRED placeholder at every zoom, so the 3D view uses an Esri approximation instead (the style does not fully match 2D)", ja: "3D プロトタイプのダーク、ライト、道路ベースマップ。キー不要。Canvas は z16 まで。2D で使う CARTO ベクターベースマップには影響しないが、CARTO のラスタータイルは今どのズームでも API KEY REQUIRED のプレースホルダ 1 枚しか返さない。そのため 3D では Esri で近似する（スタイルは 2D と完全には一致しない）" },
+    note: { "zh-CN": "三维地球的深色/浅色/街道底图，免密钥；Canvas 只到 z16；二维用的 CARTO 矢量底图不受影响，但 CARTO 的栅格瓦片现对任何级别都只返回一张 API KEY REQUIRED 占位图，所以三维里改用 Esri 近似（样式与二维不完全一致）", en: "Dark, light and street basemaps for the 3D Earth; no API key; Canvas only goes to z16. The CARTO vector basemap used in 2D is unaffected, but CARTO raster tiles now return only an API KEY REQUIRED placeholder at every zoom, so the 3D view uses an Esri approximation instead (the style does not fully match 2D)", ja: "3D 地球のダーク、ライト、道路ベースマップ。キー不要。Canvas は z16 まで。2D で使う CARTO ベクターベースマップには影響しないが、CARTO のラスタータイルは今どのズームでも API KEY REQUIRED のプレースホルダ 1 枚しか返さない。そのため 3D では Esri で近似する（スタイルは 2D と完全には一致しない）" },
   },
   "basemap.naturalEarthIi": {
     name: { "zh-CN": "Natural Earth II（CesiumJS 自带）", en: "Natural Earth II (bundled with CesiumJS)", ja: "Natural Earth II（CesiumJS 同梱）" },
-    note: { "zh-CN": "三维原型两极的垫底影像（含 ±90°，本地文件不走网络），深色底图下去色压暗；与底图有可见接缝", en: "Underlay imagery at the poles of the 3D prototype (includes ±90°; a local file, so it does not use the network). Desaturated and darkened under the dark basemap. A seam with the basemap is visible", ja: "3D プロトタイプの両極に敷く画像（±90° を含む。ローカルファイルなのでネットワークを使わない）。ダークのベースマップでは脱色して暗くする。ベースマップとの継ぎ目が見える" },
+    note: { "zh-CN": "三维地球两极的垫底影像（含 ±90°，本地文件不走网络），深色底图下去色压暗；与底图有可见接缝", en: "Underlay imagery at the poles of the 3D Earth (includes ±90°; a local file, so it does not use the network). Desaturated and darkened under the dark basemap. A seam with the basemap is visible", ja: "3D 地球の両極に敷く画像（±90° を含む。ローカルファイルなのでネットワークを使わない）。ダークのベースマップでは脱色して暗くする。ベースマップとの継ぎ目が見える" },
   },
   "basemap.egm96": {
     name: { "zh-CN": "EGM96 大地水准面（PROJ 数据 CDN）", en: "EGM96 geoid (PROJ data CDN)", ja: "EGM96 ジオイド（PROJ データ CDN）" },
