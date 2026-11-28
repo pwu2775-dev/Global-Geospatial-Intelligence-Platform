@@ -32,6 +32,10 @@
 | ![二维地图：新加坡海峡 AIS 实时船舶](docs/images/shot-maritime-singapore.jpg) | ![太阳系工作区：土星与卫星轨道](docs/images/shot-solar-saturn.jpg) |
 | **地图** · 新加坡海峡 AIS 实时船舶（按船型着色）与海运航线 | **太阳系工作区** · 土星、环与卫星轨道，本地 DE440 星历，可拖动时间轴 |
 
+![太阳系工作区：太阳系全景、柯伊伯带与哈雷彗星](docs/images/shot-solar-overview.jpg)
+
+**太阳系工作区** · 全景：行星与航天器轨道、柯伊伯带、日球层顶参考线；右侧为哈雷彗星详情（JPL SBDB 轨道、下次近日点、相关流星雨与历史回归）
+
 ---
 
 ## 概述
