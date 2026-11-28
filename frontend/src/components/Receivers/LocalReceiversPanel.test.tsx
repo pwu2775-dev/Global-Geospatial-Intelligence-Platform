@@ -9,7 +9,7 @@ import { useDataStore } from "../../store/dataStore";
 
 vi.mock("../../api/localReceivers", () => ({ localReceiversApi: { list: vi.fn(), save: vi.fn(), remove: vi.fn(), probe: vi.fn(), snapshot: vi.fn() } }));
 vi.mock("../../hooks/usePolling", () => ({ usePolling: vi.fn() }));
-const status: ReceiverStatus = { id: "r1", name: "LAN receiver", kind: "adsb", url: "http://192.168.100.170:8080/data/aircraft.json", enabled: false, poll_seconds: 2, latitude: null, longitude: null, state: "connected", plotted: 0, total_seen: 0, demo: false };
+const status: ReceiverStatus = { id: "r1", name: "LAN receiver", kind: "adsb", url: "http://192.168.1.50:8080/data/aircraft.json", enabled: false, poll_seconds: 2, latitude: null, longitude: null, state: "connected", plotted: 0, total_seen: 0, demo: false };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(localReceiversApi.list).mockResolvedValue([]);
@@ -21,9 +21,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("本地接收机配置边界", () => {
-  it("新配置默认停用；测试未保存的连接不持久化且零目标仍在线", async () => {
+  it("新配置默认停用；地址默认为空；测试未保存的连接不持久化且零目标仍在线", async () => {
     render(<LocalReceiversPanel />);
     expect((screen.getByLabelText("启用采集") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("HTTP JSON 地址") as HTMLInputElement).value).toBe("");
+    // 空地址不能提交：默认值为空是有意为之（不内置任何真实局域网地址）
+    fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
+    expect(await screen.findByText(/地址必须是有效的 HTTP/)).toBeTruthy();
+    expect(localReceiversApi.probe).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("HTTP JSON 地址"), { target: { value: "http://192.168.1.50:8080/data/aircraft.json" } });
     fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
     expect(await screen.findByText(/连接成功，当前 0 个目标/)).toBeTruthy();
     expect(localReceiversApi.save).not.toHaveBeenCalled();
@@ -31,8 +37,9 @@ describe("本地接收机配置边界", () => {
   });
   it.each(["adsb", "ais"] as const)("保存 %s 的正确地址，不自动更改图层", async (kind) => {
     render(<LocalReceiversPanel kind={kind} />);
+    fireEvent.change(screen.getByLabelText("HTTP JSON 地址"), { target: { value: `http://192.168.1.50:${kind === "adsb" ? 8080 : 8081}/data/${kind === "ais" ? "ships" : "aircraft"}.json` } });
     fireEvent.click(screen.getByRole("button", { name: "保存接收机" }));
-    await waitFor(() => expect(localReceiversApi.save).toHaveBeenCalledWith(expect.objectContaining({ kind, enabled: false, url: `http://192.168.100.170:${kind === "adsb" ? 8080 : 8081}/data/${kind === "ais" ? "ships" : "aircraft"}.json`, poll_seconds: 2, latitude: null, longitude: null }), undefined));
+    await waitFor(() => expect(localReceiversApi.save).toHaveBeenCalledWith(expect.objectContaining({ kind, enabled: false, url: `http://192.168.1.50:${kind === "adsb" ? 8080 : 8081}/data/${kind === "ais" ? "ships" : "aircraft"}.json`, poll_seconds: 2, latitude: null, longitude: null }), undefined));
     expect([...useMapStore.getState().activeLayerIds]).toEqual(["terrain-hillshade", "aircraft"]);
   });
   it("显式显示本地 AIS 仅添加对应图层", () => {
@@ -43,6 +50,7 @@ describe("本地接收机配置边界", () => {
   it("错误隐藏异常详情；DEMO 连接显示非真实数据", async () => {
     vi.mocked(localReceiversApi.probe).mockRejectedValueOnce(new Error("secret stack private-path"));
     render(<LocalReceiversPanel />);
+    fireEvent.change(screen.getByLabelText("HTTP JSON 地址"), { target: { value: "http://192.168.1.50:8080/data/aircraft.json" } });
     fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
     expect((await screen.findByRole("alert")).textContent).toContain("操作失败");
     expect(screen.queryByText(/secret stack/)).toBeNull();
@@ -66,6 +74,7 @@ describe("本地接收机配置边界", () => {
     let resolve!: (value: ReceiverStatus) => void;
     vi.mocked(localReceiversApi.probe).mockReturnValue(new Promise(done => { resolve = done; }));
     render(<LocalReceiversPanel />);
+    fireEvent.change(screen.getByLabelText("HTTP JSON 地址"), { target: { value: "http://192.168.1.50:8080/data/aircraft.json" } });
     fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
     fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
     fireEvent.click(screen.getByRole("button", { name: "保存接收机" }));

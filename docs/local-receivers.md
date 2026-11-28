@@ -14,7 +14,7 @@
 
 “在线”表示数据接口可达，不等于已经收到无线信号；在线但零目标、无位置目标、过期快照与连接失败会分开显示。接收机坐标只供定位接收站，不会被用来冒充飞机或船舶坐标。
 
-## Windows 接收端（示例主机 192.168.100.170）
+## Windows 接收端（示例主机 192.168.1.50）
 
 将 `tools/local_receiver_bridge.py` 与 `tools/requirements-receivers.txt` 复制到接收电脑。使用 Python 3.10 或更新版本。桥接脚本不包含账号密码，不需要 SSH 凭据；本轮没有远程部署或修改这台 Windows 电脑。
 
@@ -23,14 +23,14 @@
 如果解码软件本身提供兼容 readsb / dump1090 的 `aircraft.json`，直接填写实际 URL，例如：
 
 ```text
-http://192.168.100.170/tar1090/data/aircraft.json
-http://192.168.100.170/data/aircraft.json
+http://192.168.1.50/tar1090/data/aircraft.json
+http://192.168.1.50/data/aircraft.json
 ```
 
 如果使用 Windows 解码软件的 **SBS / BaseStation 文本 TCP 输出**，在接收电脑运行桥接：
 
 ```powershell
-python .\local_receiver_bridge.py --kind adsb --bind 192.168.100.170 --port 8080 --sbs-host 127.0.0.1 --sbs-port 30003
+python .\local_receiver_bridge.py --kind adsb --bind 192.168.1.50 --port 8080 --sbs-host 127.0.0.1 --sbs-port 30003
 ```
 
 `30003` 是示例，必须与解码软件实际配置的 SBS 端口一致。Beast 二进制、原始 IQ 和 AVR 原始帧不能直接接入这个文本端口。桥接会在断线后自动重连，断开期间报告解码器连接未就绪。
@@ -38,7 +38,7 @@ python .\local_receiver_bridge.py --kind adsb --bind 192.168.100.170 --port 8080
 GGIP 面板填写：
 
 ```text
-http://192.168.100.170:8080/data/aircraft.json
+http://192.168.1.50:8080/data/aircraft.json
 ```
 
 飞机解析 ICAO / 非 ICAO 地址、呼号、经纬度、气压高度、可用的 GNSS 椭球高、地速、航向、升降率、应答机码及可用的 RSSI。英尺、节、英尺/分钟分别换算为米、米/秒、米/秒。没有提供的值保持未知，不生成虚假的零值或位置。
@@ -50,7 +50,7 @@ http://192.168.100.170:8080/data/aircraft.json
 ```powershell
 python -m venv .receiver-venv
 .\.receiver-venv\Scripts\python.exe -m pip install -r .\requirements-receivers.txt
-.\.receiver-venv\Scripts\python.exe .\local_receiver_bridge.py --kind ais --bind 192.168.100.170 --port 8081 --ais-bind 127.0.0.1 --ais-port 10110
+.\.receiver-venv\Scripts\python.exe .\local_receiver_bridge.py --kind ais --bind 192.168.1.50 --port 8081 --ais-bind 127.0.0.1 --ais-port 10110
 ```
 
 此命令适用于 AIS 解码软件也在同一 Windows 电脑上运行、输出到 `127.0.0.1:10110`。若接收机通过网络发送 NMEA，将 `--ais-bind` 改成该电脑的局域网 IP，并配置设备的发送目的地址；串口设备需由其软件转发为 UDP NMEA。端口 8081 与 ADS-B 的 8080 分开，便于并行运行。
@@ -58,7 +58,7 @@ python -m venv .receiver-venv
 GGIP 面板填写：
 
 ```text
-http://192.168.100.170:8081/data/ships.json
+http://192.168.1.50:8081/data/ships.json
 ```
 
 AIS 桥接使用 `pyais==2.20.0`；支持校验和检查、有序分片组装、分片超时及不同发送端/频道隔离。位置和静态资料分别更新时间，静态船名消息不会延长旧位置寿命。显示 MMSI、船名、位置、航速、航向、船首向、船型，以及可用的 IMO / 呼号 / 目的地 / 吃水。AIS 的 102.3 节、360° 航向、511 船首向等不可用编码显示为未知。
@@ -97,7 +97,7 @@ http://127.0.0.1:18080/health
 配置示例：
 
 ```json
-{"kind":"adsb","name":"Windows ADS-B","url":"http://192.168.100.170:8080/data/aircraft.json","enabled":false,"poll_seconds":2,"latitude":null,"longitude":null}
+{"kind":"adsb","name":"Windows ADS-B","url":"http://192.168.1.50:8080/data/aircraft.json","enabled":false,"poll_seconds":2,"latitude":null,"longitude":null}
 ```
 
 配置保存在 `backend/data/local_receivers.json`（已被 Git 忽略），最多 8 台。仅接受局域网 IP、回环 IP 或 localhost 的 HTTP/HTTPS 地址；不支持地址中的账号密码、公网地址、重定向及任意接口路径。每个响应最多 4 MiB、最多 20000 条记录，超时 4 秒。HTTPS 保留证书验证。

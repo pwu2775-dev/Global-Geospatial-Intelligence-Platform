@@ -24,8 +24,8 @@ def test_ais_zero_values_and_unavailable_codes_do_not_become_false_measurements(
 
 def test_receiver_kind_requires_matching_endpoint():
     with pytest.raises(ValidationError):
-        ReceiverInput(kind="ais", name="x", url="http://192.168.100.170/data/aircraft.json")
-    assert ReceiverInput(kind="ais", name="x", url="http://192.168.100.170/data/ships.json").kind == "ais"
+        ReceiverInput(kind="ais", name="x", url="http://192.168.1.50/data/aircraft.json")
+    assert ReceiverInput(kind="ais", name="x", url="http://192.168.1.50/data/ships.json").kind == "ais"
 
 
 def test_demo_is_explicit_and_real_disconnected_decoder_does_not_look_online():

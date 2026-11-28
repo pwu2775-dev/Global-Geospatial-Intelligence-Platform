@@ -21,13 +21,13 @@ async def test_http_crud_probe_snapshot_and_late_disable(tmp_path, monkeypatch):
     app = FastAPI()
     app.include_router(router)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        config = {"name": "LAN", "url": "http://192.168.100.170:8080/data/aircraft.json", "enabled": False}
+        config = {"name": "LAN", "url": "http://192.168.1.50:8080/data/aircraft.json", "enabled": False}
         assert (await client.post("/local-receivers/probe", json=config)).json()["plotted"] == 1
         assert (await client.get("/local-receivers/receivers")).json()["receivers"] == []
         a = (await client.post("/local-receivers/receivers", json=config)).json()
         assert (await client.get("/local-receivers/snapshot")).json()["aircraft"] == []
         a = (await client.put(f"/local-receivers/receivers/{a['id']}", json={**config, "enabled": True})).json()
-        ais = {"kind": "ais", "name": "AIS", "url": "http://192.168.100.170:8081/data/ships.json", "enabled": True}
+        ais = {"kind": "ais", "name": "AIS", "url": "http://192.168.1.50:8081/data/ships.json", "enabled": True}
         s = (await client.post("/local-receivers/receivers", json=ais)).json()
         snapshot = (await client.get("/local-receivers/snapshot")).json()
         assert len(snapshot["aircraft"]) == 1 and len(snapshot["ships"]) == 1

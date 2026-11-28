@@ -17,7 +17,7 @@ def isolate(tmp_path, monkeypatch):
 
 
 def receiver(**kw):
-    return service.ReceiverInput(name="测试接收机", url="http://192.168.100.170:8080/data/aircraft.json", **kw)
+    return service.ReceiverInput(name="测试接收机", url="http://192.168.1.50:8080/data/aircraft.json", **kw)
 
 
 @pytest.mark.parametrize("url", ["http://example.com/data/aircraft.json", "http://169.254.169.254/aircraft.json", "file:///tmp/aircraft.json", "http://user:password@192.168.1.1/aircraft.json", "http://127.0.0.1/api/keys", "http://0.0.0.0/aircraft.json", "http://224.0.0.1/aircraft.json"])

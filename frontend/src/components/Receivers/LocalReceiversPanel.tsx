@@ -25,12 +25,13 @@ import "./LocalReceiversPanel.css";
 type Kind = LocalReceiverInput["kind"];
 type Form = Omit<LocalReceiverInput, "latitude" | "longitude" | "poll_seconds"> & { latitude: string; longitude: string; poll_seconds: string };
 type LocalShip = ShipPosition & { receiver_id?: string; receiver_name?: string; position_age?: number; rssi?: number | null; local_demo?: boolean };
-const endpoint = (kind: Kind) => `http://192.168.100.170:${kind === "adsb" ? 8080 : 8081}/data/${kind === "adsb" ? "aircraft" : "ships"}.json`;
+/** URL 输入框的示例占位（通用文档示例地址；不作为默认值写入表单，避免暗示固定网段）。 */
+const endpoint = (kind: Kind) => `http://192.168.1.50:${kind === "adsb" ? 8080 : 8081}/data/${kind === "adsb" ? "aircraft" : "ships"}.json`;
 /** 协议名，不进翻译目录。 */
 const KIND_LABEL: Record<Kind, string> = { adsb: "ADS-B", ais: "AIS" };
 /** ReceiverStatus.state → 目录键（只存键名，不存译文）。 */
 const STATE_LABEL_ID: Record<ReceiverStatus["state"], string> = { connected: "stateConnected", disabled: "stateDisabled", error: "stateError", stale: "stateStale" };
-const freshForm = (kind: Kind, name: string): Form => ({ kind, name, url: endpoint(kind), enabled: false, poll_seconds: "2", latitude: "", longitude: "" });
+const freshForm = (kind: Kind, name: string): Form => ({ kind, name, url: "", enabled: false, poll_seconds: "2", latitude: "", longitude: "" });
 
 /** 校验结果：失败只带目录键，由渲染期翻译成当前语言。 */
 type Draft = { input: LocalReceiverInput } | { errorId: string };
@@ -156,7 +157,7 @@ export default function LocalReceiversPanel({ kind = "adsb" }: { kind?: Kind }) 
       <fieldset disabled={busy}>
         <label>{t("labelKind")}<select value={kind} disabled><option value="adsb">{t("optionAdsb")}</option><option value="ais">{t("optionAis")}</option></select></label>
         <label>{t("labelName")}<input value={form.name} onChange={event => change("name", event.target.value)} /></label>
-        <label>{t("labelUrl")}<input type="text" inputMode="url" value={form.url} onChange={event => change("url", event.target.value)} spellCheck={false} /></label>
+        <label>{t("labelUrl")}<input type="text" inputMode="url" value={form.url} placeholder={endpoint(kind)} onChange={event => change("url", event.target.value)} spellCheck={false} /></label>
         <label>{t("labelPoll")}<input type="number" min={2} max={60} value={form.poll_seconds} onChange={event => change("poll_seconds", event.target.value)} /></label>
         <div className="lr-coordinates"><label>{t("labelLat")}<input type="number" step="any" min={-90} max={90} placeholder={t("optional")} value={form.latitude} onChange={event => change("latitude", event.target.value)} /></label><label>{t("labelLon")}<input type="number" step="any" min={-180} max={180} placeholder={t("optional")} value={form.longitude} onChange={event => change("longitude", event.target.value)} /></label></div>
         <label className="lr-checkbox"><input type="checkbox" checked={form.enabled} onChange={event => change("enabled", event.target.checked)} />{t("labelEnabled")}</label>
