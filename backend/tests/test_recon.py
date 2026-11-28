@@ -345,3 +345,44 @@ def test_format_date_handles_naive_and_z():
     assert R._format_date("2026-10-20T00:00:00Z") == "2026-10-20"
     assert R._format_date(None) is None
     assert R._format_date("garbage") == "garbage"
+
+
+# ── /recon/ssl：解析→校验→连接同一个 IP（审查报告 2.1 DNS rebinding 防护）─────
+
+async def test_ssl_connects_to_verified_ip_not_hostname(monkeypatch):
+    """DoH 校验通过后必须直连校验过的 IP：建连若交给本机解析器二次解析，
+    DNS rebinding 可以把同域名换成内网地址，绕过 _require_public_host。"""
+    async def fake_require(host):
+        return ["203.0.113.10"]
+
+    monkeypatch.setattr(R, "_require_public_host", fake_require)
+    seen: list[tuple] = []
+
+    def fake_create_connection(addr, timeout=None):
+        seen.append(addr)
+        raise OSError("recorded")          # 记下目标后即断言退出，不真建连
+
+    monkeypatch.setattr(R.socket, "create_connection", fake_create_connection)
+    R._cache.clear()
+    with pytest.raises(HTTPException) as ei:
+        await R.recon_ssl(host="example.com", port="443")
+    assert ei.value.status_code == 502      # 假 socket 抛 OSError → 统一 502
+    assert seen and seen[0] == ("203.0.113.10", 443)
+    R._cache.clear()
+
+
+async def test_ssl_allow_private_keeps_hostname_connect(monkeypatch):
+    """recon_allow_private=1：未做 DoH 校验（resolved=[]），保持按主机名连接的旧语义。"""
+    monkeypatch.setattr(R.settings, "recon_allow_private", True)
+    seen: list[tuple] = []
+
+    def fake_create_connection(addr, timeout=None):
+        seen.append(addr)
+        raise OSError("recorded")
+
+    monkeypatch.setattr(R.socket, "create_connection", fake_create_connection)
+    R._cache.clear()
+    with pytest.raises(HTTPException):
+        await R.recon_ssl(host="example.com", port="443")
+    assert seen and seen[0] == ("example.com", 443)
+    R._cache.clear()

@@ -530,14 +530,22 @@ def _parse_der(der: bytes) -> dict:
     }
 
 
-def _fetch_cert_chain(host: str, port: int) -> dict:
-    """同步建连取证书链（在线程里跑）。先标准验证；失败则不验证重取并记录原因。"""
+def _fetch_cert_chain(host: str, port: int, ip: str | None = None) -> dict:
+    """同步建连取证书链（在线程里跑）。先标准验证；失败则不验证重取并记录原因。
+
+    `ip` 是 DoH 校验通过的公网地址——必须直连它而不是 `host`：建连若交给本机
+    解析器重新解析，DNS rebinding/分视图可以把同一域名换成内网地址，绕过
+    `_require_public_host` 的校验（审查报告 2.1）。SNI 与证书主机名校验仍用
+    `server_hostname=host`，不变。`ip=None`（recon_allow_private=1 时未做校验）
+    保持按主机名连接的旧行为。
+    """
+    target = (ip, port) if ip else (host, port)
     out: dict = {}
     verify_error: str | None = None
     chain_ders: list[bytes] = []
     try:
         ctx = ssl_mod.create_default_context()
-        with socket.create_connection((host, port), timeout=10) as raw:
+        with socket.create_connection(target, timeout=10) as raw:
             with ctx.wrap_socket(raw, server_hostname=host) as s:
                 leaf = s.getpeercert(binary_form=True)
                 try:
@@ -549,7 +557,7 @@ def _fetch_cert_chain(host: str, port: int) -> dict:
         ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl_mod.CERT_NONE
-        with socket.create_connection((host, port), timeout=10) as raw:
+        with socket.create_connection(target, timeout=10) as raw:
             with ctx.wrap_socket(raw, server_hostname=host) as s:
                 leaf = s.getpeercert(binary_form=True)
                 try:
@@ -592,7 +600,9 @@ async def recon_ssl(
         return hit  # type: ignore[return-value]
 
     resolved = await _require_public_host(h)
-    data = await asyncio.to_thread(_fetch_cert_chain, h, int(port))
+    # 解析→校验→连接同一个 IP（DNS rebinding 防护）；allow_private 时 resolved 为空，按主机名连
+    ip = resolved[0] if resolved else None
+    data = await asyncio.to_thread(_fetch_cert_chain, h, int(port), ip)
     # 附地理：取首个解析 IP 的城市级情报（尽力而为）
     geo = await _ipintel(resolved[0]) if resolved else None
     data["host"] = h
