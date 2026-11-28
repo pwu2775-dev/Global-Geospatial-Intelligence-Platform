@@ -1,6 +1,8 @@
 """监控快照代理与历史端点：白名单、留档、下载头、失败降级、上游回溯。"""
 
 import httpx
+import time
+
 import pytest
 from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
@@ -41,7 +43,7 @@ def test_allowlist_rejects_unknown_host_and_bad_scheme():
 def test_allowlist_self_maintains_from_live_camera_list(monkeypatch):
     """某个源换了 CDN、或当前取数失败的源恢复后，无需改代码即可下载。"""
     assert "cdn.example-new.jp" not in osint_api._allowed_cctv_hosts()
-    osint_api._cache["cctv"] = (0.0, {"features": [
+    osint_api._cache["cctv"] = (time.time(), {"features": [
         {"properties": {"feed_url": "https://cdn.example-new.jp/a.jpg"}},
     ]})
     assert "cdn.example-new.jp" in osint_api._allowed_cctv_hosts()

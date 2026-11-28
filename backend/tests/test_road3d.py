@@ -14,8 +14,10 @@ from app.api.v1.osint import (
 @pytest.fixture(autouse=True)
 def clear_cache():
     osint._cache.clear()
+    osint._big_cache.clear()   # rd3d 键在大条目缓存里
     yield
     osint._cache.clear()
+    osint._big_cache.clear()
 
 
 # ── _road3d_elevation ────────────────────────────────────────────────────────
