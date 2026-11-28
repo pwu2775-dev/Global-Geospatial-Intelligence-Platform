@@ -859,7 +859,9 @@ async def cctv_snapshot(cam: str = Query(...), url: str = Query(...), download: 
 
     taken_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     try:
-        camera_archive.save_frame(cam, data, taken_at, origin="archive")
+        # save_frame 末尾的保留淘汰会全盘 rglob 扫描，挪线程跑，别占事件循环
+        #（审查报告 2.7；留档失败不影响看图）
+        await asyncio.to_thread(camera_archive.save_frame, cam, data, taken_at, "archive")
     except Exception:  # noqa: BLE001 — 留档是尽力而为，不能拖垮看图
         pass
     return _image_response(data, ctype, _frame_filename(cam, taken_at) if download else None)
@@ -948,7 +950,8 @@ async def cctv_history_upstream(cam: str = Query(...), at: str = Query(...),
 
     taken = str(items[0].get("timestamp") or params["date_time"])
     try:
-        camera_archive.save_frame(cam, data, taken, origin="upstream")
+        # 同 cctv/snapshot：留档与全盘淘汰挪线程（审查报告 2.7）
+        await asyncio.to_thread(camera_archive.save_frame, cam, data, taken, "upstream")
     except Exception:  # noqa: BLE001
         pass
     return _image_response(data, ctype, _frame_filename(cam, taken) if download else None)

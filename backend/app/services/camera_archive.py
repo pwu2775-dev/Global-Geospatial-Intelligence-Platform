@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,23 @@ def _frame_name(taken_at: str) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ.jpg")
 
 
+# ── 进程内锁：同相机并发保存（两用户同时看同一路画面）会互相覆盖 index.json ──
+# save_frame/enforce_retention 可能经 asyncio.to_thread 在线程池里跑，用 threading.Lock。
+# 键空间是前端派生的相机键（增长慢），条目不淘汰——每台相机一把轻量锁可接受。
+_CAM_LOCKS_GUARD = threading.Lock()
+_CAM_LOCKS: dict[str, threading.Lock] = {}
+_RETENTION_LOCK = threading.Lock()   # 全盘淘汰串行化，避免两轮 retention 互相覆盖
+
+
+def _cam_lock(cam_key: str) -> threading.Lock:
+    with _CAM_LOCKS_GUARD:
+        lock = _CAM_LOCKS.get(cam_key)
+        if lock is None:
+            lock = threading.Lock()
+            _CAM_LOCKS[cam_key] = lock
+        return lock
+
+
 def read_index(cam_key: str) -> list[dict[str, Any]]:
     path = _index_path(cam_key)
     if not path.exists():
@@ -93,10 +111,16 @@ def read_index(cam_key: str) -> list[dict[str, Any]]:
 
 
 def _write_index(cam_key: str, frames: list[dict[str, Any]]) -> None:
+    """原子写索引：先写 .tmp 再 os.replace（local_receivers._write 同款写法）。
+
+    索引与帧文件一起构成归档事实——进程中途被杀时原地 write_text 会留下截断的
+    index.json，read_index 按 [] 处理会让该相机历史全部失联（审查报告 2.7）。"""
     directory = camera_dir(cam_key)
     directory.mkdir(parents=True, exist_ok=True)
-    _index_path(cam_key).write_text(
+    temporary = directory / (INDEX_NAME + ".tmp")
+    temporary.write_text(
         json.dumps({"frames": frames}, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(_index_path(cam_key))
 
 
 def list_cameras() -> list[str]:
@@ -128,31 +152,35 @@ def save_frame(cam_key: str, data: bytes, taken_at: str, origin: str = "archive"
 
     去重语义刻意只跟"最近一帧"比：画面没变就没必要再占一份空间；而一帧画面在更早
     出现过并不代表现在不值得留档。
+
+    读索引→写帧→写索引整段持相机锁（审查报告 2.7：并发保存的后写会覆盖前写，
+    孤儿帧永远清不掉但计入配额）。保留淘汰在锁外做——它自己会取各相机的锁。
     """
     if not data:
         raise ValueError("空图片")
     directory = camera_dir(cam_key)
-    frames = read_index(cam_key)
-    digest = hashlib.sha1(data).hexdigest()
+    with _cam_lock(cam_key):
+        frames = read_index(cam_key)
+        digest = hashlib.sha1(data).hexdigest()
 
-    if frames and frames[0].get("sha1") == digest:
-        return None
+        if frames and frames[0].get("sha1") == digest:
+            return None
 
-    directory.mkdir(parents=True, exist_ok=True)
-    name = _frame_name(taken_at)
-    # 同一秒内重复抓取会撞名，加短哈希后缀避免覆盖
-    if (directory / name).exists():
-        stem = f"{name.removesuffix('.jpg')}-{digest[:6]}"
-        name = f"{stem}.jpg"
-        suffix = 2
-        while (directory / name).exists():
-            name = f"{stem}-{suffix}.jpg"
-            suffix += 1
-    (directory / name).write_bytes(data)
+        directory.mkdir(parents=True, exist_ok=True)
+        name = _frame_name(taken_at)
+        # 同一秒内重复抓取会撞名，加短哈希后缀避免覆盖
+        if (directory / name).exists():
+            stem = f"{name.removesuffix('.jpg')}-{digest[:6]}"
+            name = f"{stem}.jpg"
+            suffix = 2
+            while (directory / name).exists():
+                name = f"{stem}-{suffix}.jpg"
+                suffix += 1
+        (directory / name).write_bytes(data)
 
-    frame = {"t": taken_at, "file": name, "bytes": len(data), "sha1": digest, "origin": origin}
-    frames.insert(0, frame)
-    _write_index(cam_key, frames)
+        frame = {"t": taken_at, "file": name, "bytes": len(data), "sha1": digest, "origin": origin}
+        frames.insert(0, frame)
+        _write_index(cam_key, frames)
     enforce_retention()
     return frame
 
@@ -178,44 +206,47 @@ def enforce_retention(now: datetime | None = None) -> dict[str, Any]:
     """按「每相机帧数 / 每相机天数 / 全局字节」三道上限淘汰最旧的帧。
 
     每相机部分每次都跑（代价与该相机帧数成正比）；全局部分需要遍历所有相机，
-    只在总量确实超限时执行。
+    只在总量确实超限时执行。全盘扫描由调用方（osint 的快照端点）经
+    asyncio.to_thread 触发，不占事件循环（审查报告 2.7）。
     """
-    now = now or datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=MAX_AGE_DAYS)
-    dropped_age = dropped_count = 0
+    with _RETENTION_LOCK:
+        now = now or datetime.now(timezone.utc)
+        cutoff = now - timedelta(days=MAX_AGE_DAYS)
+        dropped_age = dropped_count = 0
 
-    for cam_key in list_cameras():
-        frames = read_index(cam_key)
-        if not frames:
-            continue
-        keep: list[dict[str, Any]] = []
-        for index, frame in enumerate(frames):
-            too_many = index >= MAX_FRAMES_PER_CAM
-            too_old = False
-            try:
-                dt = datetime.fromisoformat(str(frame.get("t", "")).replace("Z", "+00:00"))
-                # 无时区标签的帧按 UTC 补齐：naive 时间直接跳过淘汰会变成「永不过期」
-                #（审查报告 3.5，与 _frame_name 的口径一致）
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
-                too_old = dt < cutoff
-            except (TypeError, ValueError):
-                too_old = False
-            if too_many or too_old:
-                if too_old:
-                    dropped_age += 1
-                else:
-                    dropped_count += 1
-                continue
-            keep.append(frame)
-        if len(keep) != len(frames):
-            _drop_frames(cam_key, frames, keep)
+        for cam_key in list_cameras():
+            with _cam_lock(cam_key):
+                frames = read_index(cam_key)
+                if not frames:
+                    continue
+                keep: list[dict[str, Any]] = []
+                for index, frame in enumerate(frames):
+                    too_many = index >= MAX_FRAMES_PER_CAM
+                    too_old = False
+                    try:
+                        dt = datetime.fromisoformat(str(frame.get("t", "")).replace("Z", "+00:00"))
+                        # 无时区标签的帧按 UTC 补齐：naive 时间直接跳过淘汰会变成「永不过期」
+                        #（审查报告 3.5，与 _frame_name 的口径一致）
+                        if dt.tzinfo is None:
+                            dt = dt.replace(tzinfo=timezone.utc)
+                        too_old = dt < cutoff
+                    except (TypeError, ValueError):
+                        too_old = False
+                    if too_many or too_old:
+                        if too_old:
+                            dropped_age += 1
+                        else:
+                            dropped_count += 1
+                        continue
+                    keep.append(frame)
+                if len(keep) != len(frames):
+                    _drop_frames(cam_key, frames, keep)
 
-    total = _total_bytes()
-    dropped_bytes = _enforce_total_bytes(total) if total > MAX_TOTAL_BYTES else 0
+        total = _total_bytes()
+        dropped_bytes = _enforce_total_bytes(total) if total > MAX_TOTAL_BYTES else 0
 
-    return {"dropped_age": dropped_age, "dropped_count": dropped_count,
-            "dropped_bytes": dropped_bytes, "total_bytes": total - dropped_bytes}
+        return {"dropped_age": dropped_age, "dropped_count": dropped_count,
+                "dropped_bytes": dropped_bytes, "total_bytes": total - dropped_bytes}
 
 
 def _total_bytes() -> int:
@@ -237,8 +268,15 @@ def _total_bytes() -> int:
 
 
 def _enforce_total_bytes(total: int) -> int:
-    """全局超限时按"最旧优先"整体淘汰，直到降回上限以下。"""
-    frames_by_camera = {cam_key: read_index(cam_key) for cam_key in list_cameras()}
+    """全局超限时按"最旧优先"整体淘汰，直到降回上限以下。
+
+    读与改写索引都持各相机的锁：并发 save_frame 期间删文件与索引改写互不踩踏
+    （改写前重读索引，期间新增的帧不会被误删）。
+    """
+    frames_by_camera: dict[str, list[dict[str, Any]]] = {}
+    for cam_key in list_cameras():
+        with _cam_lock(cam_key):
+            frames_by_camera[cam_key] = read_index(cam_key)
     entries = [(cam_key, frame) for cam_key, frames in frames_by_camera.items() for frame in frames]
     # ISO 时间字符串可直接按字典序排序；解析不了的排最前（最先被淘汰）
     entries.sort(key=lambda kv: str(kv[1].get("t", "")))
@@ -261,9 +299,11 @@ def _enforce_total_bytes(total: int) -> int:
         dropped += size
 
     for cam_key, removed in removed_by_camera.items():
-        _write_index(cam_key, [
-            frame for frame in frames_by_camera[cam_key] if str(frame.get("file")) not in removed
-        ])
+        with _cam_lock(cam_key):
+            current = read_index(cam_key)
+            _write_index(cam_key, [
+                frame for frame in current if str(frame.get("file")) not in removed
+            ])
     return dropped
 
 
