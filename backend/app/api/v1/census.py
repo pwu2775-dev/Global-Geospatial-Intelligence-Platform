@@ -8,7 +8,7 @@ from __future__ import annotations
 import httpx
 from fastapi import APIRouter
 
-from app.api.v1._errors import upstream_error
+from app.api.v1._errors import client_error, upstream_error
 from app.services import census
 
 router = APIRouter(prefix="/census", tags=["census"])
@@ -30,3 +30,7 @@ async def counties(state_fips: str):
         return await census.counties(state_fips)
     except (httpx.HTTPError, RuntimeError, OSError) as exc:
         return upstream_error({"error": f"US Census 数据不可用：{exc}", "state_fips": state_fips})
+    except ValueError as exc:
+        # 服务层对空白/非法 fips 抛 ValueError（如 GET /census/counties/%20），
+        # 属调用方参数问题 → 400，不该 500（审查报告 2.25）
+        return client_error({"error": str(exc), "state_fips": state_fips})

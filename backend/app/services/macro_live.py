@@ -316,12 +316,12 @@ async def _daily_treasury() -> dict:
             for row in rows:
                 if row.get("security_desc") == "Total Marketable":
                     try:
-                        ten = {"rate": float(row["avg_interest_rate_amt"]),
+                        ten = {"rate": float(row.get("avg_interest_rate_amt")),
                                "date": row.get("record_date")}
                     except (TypeError, ValueError):
                         pass
                     break
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError, TypeError):
         return _daily("us_mkt_rate", "美国国债平均利率", "%", "U.S. Treasury FiscalData",
                       None, None, None)
     return _daily("us_mkt_rate", "美国国债平均利率", "%", "U.S. Treasury FiscalData（月频）",
@@ -336,8 +336,10 @@ async def _daily_debt() -> dict:
                                  headers=_UA)
             r.raise_for_status()
             rows = (r.json() or {}).get("data") or []
-            cur = float(rows[0]["tot_pub_debt_out_amt"]) if rows else None
-            prev = float(rows[1]["tot_pub_debt_out_amt"]) if len(rows) > 1 else None
+            # 上游行缺键时 rows[0][...] 是 KeyError，不在 (httpx, ValueError, TypeError)
+            # 里——改 .get，缺值经 float(None) 走 TypeError 降级（审查报告 2.24）
+            cur = float(rows[0].get("tot_pub_debt_out_amt")) if rows else None
+            prev = float(rows[1].get("tot_pub_debt_out_amt")) if len(rows) > 1 else None
             date = rows[0].get("record_date") if rows else None
     except (httpx.HTTPError, ValueError, TypeError):
         return _daily("usdebt", "美国联邦债务", "美元", "U.S. Treasury FiscalData",
@@ -390,11 +392,22 @@ async def _daily_kev() -> dict:
 
 
 async def _daily_metrics() -> list[dict]:
-    nasdaq, us10y, usdebt, kev = await asyncio.gather(
+    # gather 加 return_exceptions：任一日级源抛出未捕获异常（如 nasdaq 解析到的
+    # TypeError/csv.Error）只让该源降级，不打穿整个 /macro/live（审查报告 2.24）
+    results = await asyncio.gather(
         _daily_nasdaq(), _daily_treasury(), _daily_debt(), _daily_kev(),
+        return_exceptions=True,
     )
+    fallbacks = (
+        _daily("nasdaq", "纳斯达克综合指数", "点", "Nasdaq / FRED", None, None, None),
+        _daily("us_mkt_rate", "美国国债平均利率", "%", "U.S. Treasury FiscalData", None, None, None),
+        _daily("usdebt", "美国联邦债务", "美元", "U.S. Treasury FiscalData", None, None, None),
+        _daily("kev", "已知被利用漏洞（KEV）", "个", "CISA KEV", None, None, None),
+    )
+    mapped = [fb if isinstance(r, BaseException) else r
+              for r, fb in zip(results, fallbacks, strict=True)]
     oil = await _daily_oil()
-    return [nasdaq, us10y, usdebt, *oil, kev]
+    return [*mapped, *oil]
 
 
 async def snapshot(bbox: tuple[float, float, float, float] | None = None) -> dict:
@@ -405,10 +418,21 @@ async def snapshot(bbox: tuple[float, float, float, float] | None = None) -> dic
     """
     flights = await _flight_count(bbox)
     ships = await asyncio.to_thread(_ship_count, bbox)
-    quake, cyclone, firms, eonet, outage, daily = await asyncio.gather(
+    # return_exceptions=True：单个计数源抛出未捕获异常只让该源标 failed，
+    # 不让 /macro/live 整页 500（审查报告 2.24）
+    results = await asyncio.gather(
         _quake_count(), _cyclone_count(), _firms_count(), _eonet_count(), _outage_count(),
         _daily_metrics(),
+        return_exceptions=True,
     )
+
+    def _count_or_failed(res: object) -> dict:
+        if not isinstance(res, BaseException):
+            return res  # type: ignore[return-value]
+        return {"status": "failed", "value": None, "note": f"源异常：{type(res).__name__}"}
+
+    quake, cyclone, firms, eonet, outage = (_count_or_failed(r) for r in results[:5])
+    daily = results[5] if isinstance(results[5], list) else []
     scoped = bbox is not None
     counts = [
         {"id": "flights", "label": ("范围内在线航班" if scoped else "全球在线航班"), "unit": "架", "group": "second",

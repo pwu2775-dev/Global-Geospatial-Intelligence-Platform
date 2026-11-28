@@ -57,6 +57,15 @@ def _num(value: object) -> float | None:
 
 
 def parse_csv(text: str) -> dict[str, dict]:
+    """UNDP CSV → 国家记录。坏行抛出的 csv.Error（继承 Exception，不是 ValueError）
+    统一转成 DatasetError，让 API 层按「数据集不可用」降级而非 500（审查报告 2.25）。"""
+    try:
+        return _parse_csv(text)
+    except csv.Error as exc:
+        raise DatasetError(f"UNDP CSV 解析失败：{exc}") from exc
+
+
+def _parse_csv(text: str) -> dict[str, dict]:
     reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
     fields = reader.fieldnames or []
     if len(fields) != len(set(fields)) or not {"iso3", "country"}.issubset(fields):

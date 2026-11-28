@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 import time
 
 import httpx
@@ -46,8 +47,10 @@ async def nasdaq_index():
     from fastapi import HTTPException
     try:
         return await snapshot()
-    except (httpx.HTTPError, ValueError):
-        raise HTTPException(503, "纳斯达克收盘数据暂不可用，请稍后重试") from None
+    except (httpx.HTTPError, ValueError, TypeError, csv.Error) as exc:
+        # TypeError：FRED CSV 短行的 observation_date 为 None 时 date.fromisoformat 抛出；
+        # csv.Error：坏行（NUL/超长字段）——都是上游坏数据的 503 降级，不该 500（审查 2.25）
+        raise HTTPException(503, f"纳斯达克收盘数据暂不可用（{type(exc).__name__}），请稍后重试") from None
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
 _cache: dict[str, tuple[float, object]] = {}

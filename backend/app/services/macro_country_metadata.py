@@ -136,7 +136,8 @@ async def _cached(kind: str) -> tuple[dict, dict]:
                 _load_continents() if kind == "continents" else _load_political(), 6)
             provenance = {**provenance, "status": "ok", "checked_at": checked}
             ttl = 12 * 3600
-        except (httpx.HTTPError, ValueError, TypeError, KeyError, OSError, TimeoutError):
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, OSError, TimeoutError,
+                csv.Error):
             values, ttl = {}, 60
             provenance = {"source": "mledoze/countries" if kind == "continents" else "V-Dem / Regimes of the World via OWID",
                           "url": local_data.spec("countries-meta").source_url if kind == "continents" else POLITICAL_URL,
