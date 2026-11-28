@@ -14,6 +14,7 @@ import math
 import time
 from typing import Annotated, Any
 
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services.flood_effects import (
@@ -32,8 +33,9 @@ from .simulation import _fetch_osm_context, parse_facility, parse_place
 
 router = APIRouter(prefix="/simulation/flood", tags=["simulation"])
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同参数重复推演 10 分钟内直接复用，主要是省批量高程与 Overpass 配额
+_CACHE_TTL = 600.0   #  同参数重复推演 10 分钟内直接复用，主要是省批量高程与 Overpass 配额
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 # 固定网格分辨率：25×25 = 625 个采样点，正好落在 _fetch_elevation_batch 按 100
 # 分块设计的合理量级内；不开放成参数，避免使用者把网格点数推爆。

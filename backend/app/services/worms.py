@@ -23,6 +23,7 @@ from __future__ import annotations
 import time
 from urllib.parse import quote
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 
 _BASE = "https://www.marinespecies.org/rest"
@@ -38,7 +39,7 @@ NOTE = (
     "unaccepted（异名）时 valid_name 是现行有效学名，原样给出。按名检索是 like 模糊匹配。"
 )
 
-_cache: dict = {}
+_cache = BoundedLRUCache(256)   # 查询参数全在键 → 封顶；到期时刻形态，不传 max_age
 
 
 def reset_cache() -> None:

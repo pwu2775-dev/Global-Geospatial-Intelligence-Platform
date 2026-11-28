@@ -42,6 +42,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import httpx
+from app.core.bounded_cache import BoundedLRUCache
 from app.paths import DATA_DIR
 
 ERDDAP_BASE = "https://erddap.emodnet-physics.eu/erddap"
@@ -67,7 +68,7 @@ MAX_PROFILES = 5          # float_profiles：最多返回最近 5 个剖面
 _OCEAN_CODE = {"A": "Atlantic", "P": "Pacific", "I": "Indian",
                "S": "Southern", "AR": "Arctic", "C": "Arctic"}
 
-_cache: dict[tuple, tuple[float, dict]] = {}
+_cache = BoundedLRUCache(256)   # 坐标/浮标参数全在键 → 封顶；到期时刻形态，不传 max_age
 
 
 def reset_cache() -> None:

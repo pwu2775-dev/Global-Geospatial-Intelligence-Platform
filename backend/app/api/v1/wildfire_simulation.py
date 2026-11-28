@@ -15,6 +15,7 @@ import time
 from typing import Annotated, Any
 
 import httpx
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services.nuclear_effects import destination_point, haversine_km
@@ -36,8 +37,9 @@ from .simulation import _fetch_osm_context, downwind_bearing, parse_facility, pa
 
 router = APIRouter(prefix="/simulation/wildfire", tags=["simulation"])
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同一起火点/参数的重复推演 10 分钟内直接复用，主要是省 Overpass 配额
+_CACHE_TTL = 600.0   #  同一起火点/参数的重复推演 10 分钟内直接复用，主要是省 Overpass 配额
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 _DEFAULT_HOURS = "1,3,6,12"
 _MAX_CONTEXT_RADIUS_KM = 100.0

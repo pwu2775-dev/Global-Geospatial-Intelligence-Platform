@@ -25,6 +25,7 @@ import math
 import re
 import time
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 
 _BASE = "https://waterservices.usgs.gov/nwis"
@@ -53,7 +54,7 @@ _FILL = -999999.0
 # RDB 的「格式行」形如 `5s 15s 50s ...`，全部由「数字+单字符类型码」组成，须跳过
 _FORMAT_RE = re.compile(r"^\d+[sndf]$")
 
-_cache: dict[tuple, tuple[float, dict]] = {}
+_cache = BoundedLRUCache(256)   # 站点/坐标键 → 封顶；到期时刻形态，不传 max_age
 
 
 def reset_cache() -> None:

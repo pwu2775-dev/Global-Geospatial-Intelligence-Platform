@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from typing import Annotated, Any
 
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services.nuclear_effects import circle_polygon
@@ -30,8 +31,9 @@ from ._errors import client_error
 
 router = APIRouter(prefix="/simulation/tsunami", tags=["simulation"])
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同一震源/震级/深度的重复推演 10 分钟内直接复用，与其它推演接口一致
+_CACHE_TTL = 600.0   #  同一震源/震级/深度的重复推演 10 分钟内直接复用，与其它推演接口一致
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 # 摘要里给出爬高/预警等级估算的代表性距离(km)——从近场到跨洋传播的锚点
 _RUNUP_DISTANCES_KM: tuple[int, ...] = (100, 500, 1000, 2000)

@@ -18,11 +18,13 @@ import httpx
 from fastapi import APIRouter, Query, Response
 from urllib.parse import quote
 
+from app.core.bounded_cache import BoundedLRUCache
 from app.api.v1._errors import client_error, upstream_error
 
 router = APIRouter(prefix="/space", tags=["space"])
 
-_cache: dict[str, tuple[float, object]] = {}
+# 键含 lsmedia:{slug} 任意用户字符串 → 必须封顶；max_age 取读取 TTL 最大值 24h
+_cache = BoundedLRUCache(256, max_age=24 * 3600)
 _TTL = 6 * 3600  # TLEs update ~daily; cache 6h
 
 _LL2_UPCOMING_URL = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/"
@@ -230,7 +232,7 @@ async def launches(
 # 缓存（24h）+ 单点出口让前端只用同源请求；也避免每个客户端各自直连。
 
 _MEDIA_TTL = 24 * 3600
-_logo_cache: dict[str, tuple[float, bytes, str]] = {}   # file -> (ts, bytes, media_type)
+_logo_cache = BoundedLRUCache(64, max_age=24 * 3600)    # file -> (ts, bytes, media_type)；图片字节大，64 条封顶
 
 
 @router.get("/launch-site/media")

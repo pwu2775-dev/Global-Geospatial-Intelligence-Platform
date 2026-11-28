@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1._errors import upstream_error
+from app.core.bounded_cache import BoundedLRUCache
 from app.core.database import get_db
 from app.models.aircraft import AircraftPosition
 from app.schemas.aircraft import (
@@ -26,8 +27,9 @@ from app.services.key_store import key_store
 router = APIRouter(prefix="/aircraft", tags=["aircraft"])
 
 # Cache of OpenSky aircraft metadata (registration/model/operator), keyed by icao24.
-_meta_cache: dict[str, tuple[float, dict]] = {}
+# icao24 是用户输入 → 必须封顶（审查报告 2.9）；条目是小 JSON，256 条。
 _META_TTL = 86400  # 1 day
+_meta_cache = BoundedLRUCache(256, max_age=_META_TTL)
 
 # Per-tile cache on a fixed 5° global grid → tiles are reused across viewports
 # and polls, so we make far fewer upstream requests (avoids rate-limiting).
@@ -37,12 +39,13 @@ _adsb_sem = asyncio.Semaphore(6)
 _ADSB_HOSTS = ("https://api.airplanes.live", "https://api.adsb.lol")
 
 # adsbdb.com 注册/机型/照片等静态档案：按 icao24 缓存 7 天（数据几乎不变）
-_adsbdb_cache: dict[str, tuple[float, dict]] = {}
 _ADSBDB_TTL = 7 * 86400
+_adsbdb_cache = BoundedLRUCache(256, max_age=_ADSBDB_TTL)
 
 # OpenSky 机场到/离港航班（昨日 UTC 整天窗口）：按机场缓存 10 分钟
-_flights_cache: dict[str, tuple[float, dict]] = {}
+# 单条是完整到/离港列表，可达数百 KB → 只留 64 条
 _FLIGHTS_TTL = 600
+_flights_cache = BoundedLRUCache(64, max_age=_FLIGHTS_TTL)
 # OAuth2 client_credentials token：缓存至过期前 60s（value=(过期时刻, token)）
 _opensky_token: dict[str, tuple[float, str]] = {}
 _OPENSKY_TOKEN_URL = (

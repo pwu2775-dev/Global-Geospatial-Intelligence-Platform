@@ -18,6 +18,7 @@ import time
 from typing import Annotated, Any
 
 import httpx
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services import nuclear_effects as ne
@@ -64,8 +65,9 @@ _OP_LABELS: dict[int, str] = {
     1: "1 psi — 玻璃普遍破碎，飞溅致伤",
 }
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同一撞击点/参数的重复推演 10 分钟内直接复用，省 Overpass 配额
+_CACHE_TTL = 600.0   #  同一撞击点/参数的重复推演 10 分钟内直接复用，省 Overpass 配额
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 _MAX_CONTEXT_RADIUS_KM = 60.0   # OSM 暴露评估的最大查询半径（与核打击推演一致）
 _MAX_AVIATION_RADIUS_KM = 250.0  # 尘羽航空影响评估的最大查询半径（机场/实时航空器）

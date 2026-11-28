@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import time
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 
 _BASE = "https://api.gbif.org/v1"
@@ -39,7 +40,7 @@ NOTE = (
     "也**不能**被当作「某地没有该物种」的证据。count 为 -1 表示上游未做精确计数。"
 )
 
-_cache: dict[tuple, tuple[float, dict]] = {}
+_cache = BoundedLRUCache(256)   # q/lat/lon/radius 全在键 → 封顶；到期时刻形态，不传 max_age
 
 
 def reset_cache() -> None:

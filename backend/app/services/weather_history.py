@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 import httpx
 
+from app.core.bounded_cache import BoundedLRUCache, BoundedLockPool
 from app.services.climate import is_leap, slot_of  # noqa: F401  (is_leap 供潜在扩展/测试引用)
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -45,22 +46,18 @@ METRICS: dict[str, dict[str, str]] = {
 }
 
 # ── 服务端缓存（仿照 weather.py 的 _grid_cache/_wxloc_cache 写法：简单内存字典，不上 Redis）──
-_baseline_cache: dict[str, tuple[float, tuple[dict | None, str | None]]] = {}
-_current_cache: dict[str, tuple[float, tuple[dict | None, str | None]]] = {}
-_extra_cache: dict[str, tuple[float, tuple[dict | None, str | None]]] = {}
-
 _BASELINE_TTL = 24 * 3600  # 历史数据几乎不变
 _CURRENT_TTL = 30 * 60  # 含预报尾巴，更新更频繁
 
-_locks: dict[str, asyncio.Lock] = {}
+_baseline_cache = BoundedLRUCache(256, max_age=_BASELINE_TTL)
+_current_cache = BoundedLRUCache(256, max_age=_CURRENT_TTL)
+_extra_cache = BoundedLRUCache(256, max_age=_BASELINE_TTL)
+
+_locks = BoundedLockPool(256)   # 按键锁可回收（审查报告 2.20）
 
 
 def _lock_for(key: str) -> asyncio.Lock:
-    lock = _locks.get(key)
-    if lock is None:
-        lock = asyncio.Lock()
-        _locks[key] = lock
-    return lock
+    return _locks.get(key)
 
 
 def _now_iso() -> str:

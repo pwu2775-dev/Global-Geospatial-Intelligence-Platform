@@ -13,6 +13,7 @@ from datetime import date as date_cls
 from datetime import timedelta
 from typing import Annotated
 
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, HTTPException, Query
 
 from app.services import urban_thermal_inputs as uti
@@ -20,7 +21,7 @@ from app.services import urban_thermal_inputs as uti
 router = APIRouter(prefix="/urban-thermal", tags=["urban-thermal"])
 
 _TTL = 3600.0
-_cache: dict[tuple, tuple[float, dict]] = {}
+_cache = BoundedLRUCache(256, max_age=_TTL)   # 坐标元组键封顶（审查报告 2.20）
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 

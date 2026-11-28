@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import time
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 
 _BASE = "https://api.inaturalist.org/v1"
@@ -48,7 +49,7 @@ def reset_cache() -> None:
     _cache.clear()
 
 
-_cache: dict = {}
+_cache = BoundedLRUCache(256)   # 查询参数全在键 → 封顶；到期时刻形态，不传 max_age
 
 
 def _num(v) -> float | None:

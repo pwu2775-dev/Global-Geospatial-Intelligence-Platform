@@ -23,6 +23,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from fastapi import APIRouter, Query
 
+from app.core.bounded_cache import BoundedLRUCache
 from app.api.v1._errors import client_error, upstream_error
 from app.services import local_data
 from app.services.key_store import key_store, request_with_rotation
@@ -30,7 +31,9 @@ from app.services.key_store import key_store, request_with_rotation
 router = APIRouter(prefix="/humanitarian", tags=["humanitarian"])
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
-_cache: dict[str, tuple[float, object]] = {}
+# 键含 acled country 自由文本/reliefweb status/sentinel2/cbers bbox → 必须封顶（审查报告 2.27）；
+# max_age 取内存读取 TTL 最大值（vantor 事件 7 天）
+_cache = BoundedLRUCache(256, max_age=7 * 86400)
 _log = logging.getLogger(__name__)
 
 # Earth Search 的检索、缩略图和 Sentinel COG 均为公开只读资源；这里仍按域名白名单

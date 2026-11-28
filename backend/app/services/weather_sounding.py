@@ -24,6 +24,7 @@ import math
 import time
 from datetime import datetime, timezone
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -37,8 +38,8 @@ PRESSURE_LEVELS: list[int] = [
 
 _CURRENT_UNITS = "temperature_2m,relative_humidity_2m,dew_point_2m,surface_pressure,wind_speed_10m,wind_direction_10m"
 
-_cache: dict[str, tuple[float, dict]] = {}
 _TTL = 30 * 60  # 和地面实况同频；等压面预报场比地面观测更新更慢，30 分钟足够
+_cache = BoundedLRUCache(256, max_age=_TTL)   # 点位键封顶（审查报告 2.20）
 
 
 def dewpoint_c(temp_c: float | None, rh_pct: float | None) -> float | None:

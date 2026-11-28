@@ -9,13 +9,15 @@ from __future__ import annotations
 import asyncio
 import time
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 from fastapi import APIRouter, Query
 
 router = APIRouter(prefix="/atc", tags=["atc"])
 
 _UA = {"User-Agent": "Mozilla/5.0 (compatible; GGIP/1.0)"}
-_cache: dict[str, tuple[float, object]] = {}
+# 键含用户输入 icao（atc:ap:{icao}）→ 必须封顶；条目小，256 条，max_age 取读取 TTL 上界
+_cache = BoundedLRUCache(256, max_age=86400)
 
 _LIVEATC = "https://d.liveatc.net/"
 # 常见 mount 后缀 → 中文席位标签

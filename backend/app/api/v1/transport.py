@@ -35,6 +35,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlencode
 
 import httpx
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
@@ -47,7 +48,9 @@ from app.paths import DATA_DIR
 router = APIRouter(prefix="/transport", tags=["transport"])
 
 _UA = {"User-Agent": "GGIP/1.0 (+https://ggip.local)"}
-_cache: dict[str, tuple[float, object]] = {}
+# 键含 bbox 网格/feed_id/bike network 等用户输入 → 必须封顶（审查报告 2.27）；
+# max_age 取内存读取 TTL 的上界 7 天（transit network 落盘缓存不归本字典管）
+_cache = BoundedLRUCache(256, max_age=7 * 86400)
 _bikeshare_inflight: dict[str, "asyncio.Future[dict]"] = {}
 
 _PORTWATCH_URL = (

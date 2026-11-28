@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from geoalchemy2.shape import to_shape
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bounded_cache import BoundedLRUCache, BoundedLockPool
 from app.core.database import get_db
 from app.schemas.weather import (
     CurrentWeatherResponse,
@@ -35,15 +36,11 @@ _CACHE_TTL = 3600  # 1 hour — weather changes slowly; keep API calls low
 
 # Per-key locks so concurrent requests for the same region (wind + heatmap both
 # fire on moveend) collapse into a single upstream Open-Meteo call.
-_grid_locks: dict[str, asyncio.Lock] = {}
+_grid_locks = BoundedLockPool(256)   # 按键锁也要能回收，否则每个新网格点常驻一把锁
 
 
 def _lock_for(key: str) -> asyncio.Lock:
-    lock = _grid_locks.get(key)
-    if lock is None:
-        lock = asyncio.Lock()
-        _grid_locks[key] = lock
-    return lock
+    return _grid_locks.get(key)
 
 # Snap step (degrees) for cache stability. Every viewport is rounded outward
 # to this grid before fetching, so small pans reuse the same cached result
@@ -390,7 +387,7 @@ async def get_weather_forecast(
     )
 
 
-_aq_cache: dict[str, tuple[float, dict]] = {}
+_aq_cache = BoundedLRUCache(256, max_age=86400)   # 坐标键封顶（审查报告 2.20）
 
 
 async def _om_current(base: str, lat: float, lon: float, variables: str, ttl: float = 600) -> dict:
@@ -430,7 +427,7 @@ async def marine(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, 
     )
 
 
-_marine_grid_cache: dict[str, tuple[float, object]] = {}
+_marine_grid_cache = BoundedLRUCache(256, max_age=900)
 
 
 @router.get("/land-mask")
@@ -611,7 +608,7 @@ async def get_weather_layers():
 # 河流流量与预报) + 地形地质(高程 + Macrostrat 多层地质单元)。各块独立降级：
 # 单块失败置 null，不影响其它块，调用方按区块渲染。
 
-_wxloc_cache: dict[str, tuple[float, dict]] = {}
+_wxloc_cache = BoundedLRUCache(256, max_age=900)
 
 
 @router.get("/location-detail")
@@ -737,7 +734,7 @@ async def location_detail(lat: float = Query(ge=-90, le=90), lon: float = Query(
 # 30 天缓存（年度合成产品）。PIL 缺失或上游失败 → available=false 静默降级。
 
 _LP_CACHE_TTL = 30 * 86400
-_lp_cache: dict[str, tuple[float, dict]] = {}
+_lp_cache = BoundedLRUCache(256, max_age=_LP_CACHE_TTL)
 
 _LP_CLASSES: list[tuple[int, str, str]] = [
     (10, "原始暗夜", "≈B1–2"),

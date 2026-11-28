@@ -23,6 +23,7 @@ import time
 from typing import Annotated, Any
 
 import httpx
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services import power_plants
@@ -51,8 +52,9 @@ from .simulation import _OVERPASS_MIRRORS, _post_overpass
 
 router = APIRouter(prefix="/simulation/utility", tags=["simulation"])
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同一 bbox/参数的重复推演 10 分钟内直接复用，省 Overpass 配额
+_CACHE_TTL = 600.0   #  同一 bbox/参数的重复推演 10 分钟内直接复用，省 Overpass 配额
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 _MAX_BBOX_SPAN_DEG = 0.5
 # WRI 与 OSM 对同一座电厂的坐标差异通常在数百米内，距离小于该阈值视为同一座，

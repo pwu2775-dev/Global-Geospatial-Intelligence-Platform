@@ -32,6 +32,7 @@ import time
 
 import httpx
 
+from app.core.bounded_cache import BoundedLRUCache
 from app.core.redact import upstream_error_text
 from app.services.key_store import key_store
 
@@ -222,7 +223,7 @@ async def reverse(
 
 
 _TTL = 24 * 3600.0
-_cache: dict[tuple, tuple[float, dict]] = {}
+_cache = BoundedLRUCache(256, max_age=_TTL)   # 查询词/坐标键封顶（审查报告 2.36）
 
 
 def reset_cache() -> None:

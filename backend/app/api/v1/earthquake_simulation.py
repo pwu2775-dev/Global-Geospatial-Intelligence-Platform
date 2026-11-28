@@ -15,6 +15,7 @@ import time
 from typing import Annotated, Any
 
 import httpx
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services.earthquake_effects import (
@@ -34,8 +35,9 @@ from .simulation import _fetch_osm_context, parse_place
 
 router = APIRouter(prefix="/simulation/earthquake", tags=["simulation"])
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同一震中/震级/深度的重复推演 10 分钟内直接复用，主要是省 Overpass 配额
+_CACHE_TTL = 600.0   #  同一震中/震级/深度的重复推演 10 分钟内直接复用，主要是省 Overpass 配额
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 # 所有烈度档半径均为 0（震中烈度够不到最低档）时的聚落查询半径兜底(km)：
 # 不能拿 0 当查询半径——那会退化成点查询，什么聚落都取不到。

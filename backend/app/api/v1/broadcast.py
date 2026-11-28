@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 from fastapi import APIRouter, HTTPException, Query
 
+from app.core.bounded_cache import BoundedLRUCache
 from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/broadcast", tags=["broadcast"])
@@ -46,7 +47,8 @@ _MAX_PLAYLIST_BYTES = 128 * 1024
 _SHOUTCAST_PLAYLIST_HOST = "yp.shoutcast.com"
 _SHOUTCAST_PLAYLIST_PATH = "/sbin/tunein-station.pls"
 
-_cache: dict[str, tuple[float, object]] = {}
+# 键含用户查询词（rb:search:{q} 等）→ 必须封顶（审查报告 2.27）；最大读取 TTL 6h（IPTV 索引）
+_cache = BoundedLRUCache(256, max_age=6 * 3600)
 
 
 async def _get_json(key: str, url: str, ttl: float, timeout: float = 25.0):

@@ -21,6 +21,7 @@ import json
 import ssl
 import time
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 
 ATTR = "NOAA/NWS Aviation Weather Center（美国联邦政府作品，公有领域）"
@@ -52,7 +53,7 @@ _HAZARD_ZH = {
 
 _metar_cache = {"ts": 0.0, "stations": None, "meta": {}}
 _sigmet_cache = {"ts": 0.0, "items": None, "meta": {}}
-_taf_cache = {}          # {ident: {"ts": float, "data": dict|None}}
+_taf_cache = BoundedLRUCache(256)   # ident 用户输入 → 封顶；值是 {"ts","data"} 自定义形态，不传 max_age
 
 # 进程内只构造一次 SSL 上下文：每次新建会同步加载 certifi CA 包（约 0.8 s）
 # 并卡死事件循环——本项目的既定坑。

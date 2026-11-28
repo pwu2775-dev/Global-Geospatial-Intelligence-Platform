@@ -29,6 +29,7 @@ from app.services import local_data
 from app.services.tc_category import tc_category
 from app.services import ooni as ooni_service
 from app.core.redact import upstream_error_text
+from app.core.bounded_cache import BoundedLRUCache
 from app.services.key_store import key_store, request_with_rotation
 
 
@@ -85,7 +86,16 @@ _OFFSHORE = D.OFFSHORE
 _SPECIAL = D.SPECIAL
 _CITIES = D.CITIES
 
-_cache: dict[str, tuple[float, object]] = {}
+# 主缓存：普通 JSON 结果。用户参数（bbox/坐标/查询词）直接构成缓存键，必须封顶，
+# 否则脚本化扫参数即可无界吃内存（审查报告 1.2）。max_age=7 天取各读取 TTL 的最大值。
+_cache = BoundedLRUCache(256, max_age=7 * 86400)
+# 大条目缓存：建筑要素/三维路网/地形浮雕网格（单条可达数 MB），48 条封顶
+_big_cache = BoundedLRUCache(48, max_age=7 * 86400)
+_BIG_KEY_PREFIXES = ("bld:", "rd3d:", "relief:")
+
+
+def _cache_for_key(key: str) -> BoundedLRUCache:
+    return _big_cache if key.startswith(_BIG_KEY_PREFIXES) else _cache
 
 
 async def _cached_get(key: str, url: str, ttl: float):
@@ -101,7 +111,7 @@ async def _cached_get(key: str, url: str, ttl: float):
 
 
 def _store(key: str, now: float, value):
-    _cache[key] = (now, value)
+    _cache_for_key(key)[key] = (now, value)
     return value
 
 
@@ -1608,7 +1618,7 @@ async def buildings(bbox: str = Query(..., description="视野包围盒 w,s,e,n�
 
     key = f"bld:{round(w, 3)},{round(s, 3)},{round(e, 3)},{round(n, 3)}"
     now = time.time()
-    hit = _cache.get(key)
+    hit = _cache_for_key(key).get(key)
     if hit and now - hit[0] < 3600:
         return hit[1]
 
@@ -1889,7 +1899,7 @@ async def roads3d(bbox: str = Query(..., description="视野包围盒 w,s,e,n（
 
     key = f"rd3d:{round(w, 3)},{round(s, 3)},{round(e, 3)},{round(n, 3)}"
     now = time.time()
-    hit = _cache.get(key)
+    hit = _cache_for_key(key).get(key)
     if hit and now - hit[0] < 3600:
         return hit[1]
 
@@ -2064,8 +2074,9 @@ async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=
     标志性地形以 bbox 指定。静态地形，缓存 7 天。"""
     key = f"relief:{bbox}:{rows}:{cols}"
     now = time.time()
-    if key in _cache and now - _cache[key][0] < 7 * 86400:
-        return _cache[key][1]
+    big = _cache_for_key(key)
+    if key in big and now - big[key][0] < 7 * 86400:
+        return big[key][1]
     try:
         w, s, e, n = [float(x) for x in bbox.split(",")]
     except ValueError:
@@ -2080,7 +2091,7 @@ async def terrain_relief(bbox: str = Query(...), rows: int = Query(12, ge=4, le=
     out_rows = [[(elevs[j * cols + i] if j * cols + i < len(elevs) and elevs[j * cols + i] is not None else 0)
                  for i in range(cols)] for j in range(rows)]
     res = {"rows": out_rows, "bbox": [w, s, e, n]}
-    _cache[key] = (now, res)
+    big[key] = (now, res)
     return res
 
 
@@ -2777,7 +2788,7 @@ async def population():
 
 
 _POP_NEARBY_TTL = 120  # Overpass 是分钟级限流，短缓存避免重复打穿上游
-_pop_nearby_cache: dict[str, tuple[float, dict]] = {}
+_pop_nearby_cache = BoundedLRUCache(256, max_age=_POP_NEARBY_TTL)   # bbox 键封顶（审查报告 1.2）
 
 
 @router.get("/population-nearby")

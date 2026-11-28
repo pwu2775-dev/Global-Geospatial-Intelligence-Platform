@@ -15,6 +15,7 @@ import time
 from typing import Annotated, Any
 
 import httpx
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services import nuclear_effects as ne
@@ -24,8 +25,9 @@ from .osint import _fetch_elevation_batch
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同一爆心/当量的重复推演 10 分钟内直接复用，主要是省 Overpass 配额
+_CACHE_TTL = 600.0   #  同一爆心/当量的重复推演 10 分钟内直接复用，主要是省 Overpass 配额
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 # 纯文本：前端按原样渲染，不要在这里写 Markdown 标记
 DISCLAIMER = (

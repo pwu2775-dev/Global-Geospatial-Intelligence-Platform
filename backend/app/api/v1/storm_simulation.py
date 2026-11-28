@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from typing import Annotated, Any
 
+from app.core.bounded_cache import BoundedLRUCache
 from fastapi import APIRouter, Query
 
 from app.services.nuclear_effects import circle_polygon
@@ -29,8 +30,9 @@ from ._errors import client_error
 
 router = APIRouter(prefix="/simulation/storm", tags=["simulation"])
 
-_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 600.0   # 同一参数组合的重复推演 10 分钟内直接复用
+_CACHE_TTL = 600.0   #  同一参数组合的重复推演 10 分钟内直接复用
+# 结果是大型 FeatureCollection（建筑/影响场），单条可达数 MB → 32 条封顶（审查报告 2.36）
+_cache = BoundedLRUCache(32, max_age=_CACHE_TTL)
 
 
 @router.get("/simulate")

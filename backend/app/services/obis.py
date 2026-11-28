@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import time
 
+from app.core.bounded_cache import BoundedLRUCache
 import httpx
 
 _BASE = "https://api.obis.org/v3"
@@ -41,7 +42,7 @@ NOTE = (
     "也不能被当作「某海没有该物种」的证据。缺失字段为 null，不硬改成 0。"
 )
 
-_cache: dict = {}
+_cache = BoundedLRUCache(256)   # 查询参数全在键 → 封顶；到期时刻形态，不传 max_age
 
 
 def reset_cache() -> None:
