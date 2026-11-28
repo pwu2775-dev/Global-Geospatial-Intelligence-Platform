@@ -118,7 +118,6 @@ NET_RESCUE_M = 500.0         # DEM 在低地走不下去时，向 500 m 内的�
 LOWLAND_M = 20.0             # ≤20 m 的洼地/平地不做鞍点穿越（交给河网）
 MAX_SWITCH = 10              # DEM ↔ 河道 最多切换次数
 TOTAL_BUDGET_S = 150
-_NET = rr.RiverNet()
 _NET_MAX_CELLS = 80
 
 
@@ -160,6 +159,11 @@ async def _trace_with(src: DemSource, lon: float, lat: float, emit: Emit | None 
     z, ts = src.zoom, src.tile_size
     notes: list[str] = list(extra_notes or [])
     net_ok = True
+    # 每次追踪独立 RiverNet（审查报告 2.3）：模块级共享网在并发请求下会被
+    # _load_cell 的内存上限复位原地清空，另一个请求的 walker 正走在网上会
+    # KeyError 裸 500 + 反复 NeedCell 打出 Overpass 请求风暴。数据按格子加载，
+    # 共享收益有限，隔离换正确性。
+    net = rr.RiverNet()
     tiles: dict = {"ts": ts}       # "ts" 记录瓦片边长，rainpath._elev 据此换算（AWS 256 / Mapterhorn 512）
     fetched = 0
     segs: list[dict] = []        # {"mode": "dem"|"river", "pts": [(lon,lat)], "elev": [..]|None, "names": [..], "pits": n, "steps": n}
@@ -191,7 +195,7 @@ async def _trace_with(src: DemSource, lon: float, lat: float, emit: Emit | None 
                 return True, fn()
             except rr.NeedCell as nc:
                 try:
-                    await _load_cell(_NET, nc.cell)
+                    await _load_cell(net, nc.cell)
                 except Exception as exc:  # noqa: BLE001
                     net_ok = False
                     notes.append(f"OSM 河网获取失败（{exc!r}），已退回纯 DEM 追踪")
@@ -230,7 +234,7 @@ async def _trace_with(src: DemSource, lon: float, lat: float, emit: Emit | None 
             cur = (lon, lat)
             mode = "dem"
             snap: rr.Snap | None = None
-            ok, snap = await with_net(lambda: _NET.snap(lon, lat, NET_SNAP_START_M))
+            ok, snap = await with_net(lambda: net.snap(lon, lat, NET_SNAP_START_M))
             if snap is not None:
                 mode = "river"
             final_stop: str | None = None
@@ -247,7 +251,7 @@ async def _trace_with(src: DemSource, lon: float, lat: float, emit: Emit | None 
                     break
 
                 if mode == "river":
-                    walker = rr.RiverWalker(_NET, snap, visited=set(visited_ways), coast_m=COAST_STOP_M)
+                    walker = rr.RiverWalker(net, snap, visited=set(visited_ways), coast_m=COAST_STOP_M)
                     walker.visited.add(snap.way_id)
 
                     def river_progress(w=walker):
@@ -310,7 +314,7 @@ async def _trace_with(src: DemSource, lon: float, lat: float, emit: Emit | None 
                     if st.stop is None and net_ok:
                         h = st.path[-1]
                         hlon, hlat = rp.pixel_to_lonlat(h[0] + 0.5, h[1] + 0.5, z, ts)
-                        ok, sn = await with_net(lambda: _NET.snap(hlon, hlat, NET_SNAP_DEM_M, exclude=visited_ways))
+                        ok, sn = await with_net(lambda: net.snap(hlon, hlat, NET_SNAP_DEM_M, exclude=visited_ways))
                         if sn is not None:
                             snap, snapped = sn, True
                     n_emit += 1
@@ -338,7 +342,7 @@ async def _trace_with(src: DemSource, lon: float, lat: float, emit: Emit | None 
                         break
                     stop = "lowland" if near is False else "sea_unverified"
                 if stop in ("lowland", "lowland_flat", "sink", "loop", "sea_unverified") and net_ok:
-                    ok, sn = await with_net(lambda: _NET.snap(cur[0], cur[1], NET_RESCUE_M, exclude=visited_ways))
+                    ok, sn = await with_net(lambda: net.snap(cur[0], cur[1], NET_RESCUE_M, exclude=visited_ways))
                     if sn is not None:
                         snap, mode = sn, "river"
                         segs.append({"mode": "dem", "pts": [cur, (sn.lon, sn.lat)], "elev": None, "names": [], "pits": 0, "steps": 2})

@@ -9,7 +9,6 @@ from starlette.requests import ClientDisconnect
 
 from app.api.v1 import rainpath as api
 from app.services import dem_source
-from app.services import rainpath_river as rr
 
 Z = 12
 
@@ -34,7 +33,6 @@ def _client(monkeypatch, ctx=None, coast=True, tile_fn=None, ways=None):
     async def fake_load(net, cell):
         net.add_ways(list(ways or []), cell)
 
-    monkeypatch.setattr(api, "_NET", rr.RiverNet())
     monkeypatch.setattr(api, "_load_cell", fake_load)
 
     async def fake_ctx(coords, emit=None, sea=False):
@@ -241,7 +239,6 @@ def _mh_client(monkeypatch, covered_x_max=None, picked=True):
     monkeypatch.setattr(api, "_get_tile", fake_tile)
     monkeypatch.setattr(api, "_pick_source", pick)
     monkeypatch.setattr(api, "_coast_near", fake_coast)
-    monkeypatch.setattr(api, "_NET", rr.RiverNet())
     monkeypatch.setattr(api, "_load_cell", fake_load)
     app = FastAPI()
     app.include_router(api.router)
