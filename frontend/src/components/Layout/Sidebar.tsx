@@ -1,6 +1,8 @@
 /** 左侧可折叠控制面板 */
 
-import { useState, useRef, useEffect, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
+import { memo } from "react";
+import type { AircraftPosition } from "../../types";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
   Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2, Leaf,
@@ -184,6 +186,30 @@ function altColor(a: number, ground: boolean): string {
   return "#d87030";
 }
 
+/** 航班列表行。memo：aircraft 每 12s 轮询、moveend 后高频变化，行 props 不变就不重渲染。 */
+const AircraftRow = memo(function AircraftRow({ a, onOpen, onGroundLabel, unitMeter, unknownLabel }: {
+  a: AircraftPosition; onOpen: (a: AircraftPosition) => void; onGroundLabel: string; unitMeter: string; unknownLabel: string;
+}) {
+  return (
+    <div onClick={() => onOpen(a)} style={{
+      display: "flex", alignItems: "center", gap: 8, padding: "6px 2px", cursor: "pointer",
+      borderBottom: "1px solid var(--border-2)",
+    }}>
+      <span style={{ width: 7, height: 7, borderRadius: "50%", flexShrink: 0, background: altColor(a.altitude ?? 0, !!a.on_ground) }} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {a.callsign?.trim() || a.icao24.toUpperCase()}
+        </div>
+        <div style={{ fontSize: 9, color: "var(--text-3)", minWidth: 0, whiteSpace: "normal" }}>{a.origin_country || unknownLabel}</div>
+      </div>
+      <div style={{ textAlign: "right", fontFamily: "var(--font-mono)", flexShrink: 0 }}>
+        <div style={{ fontSize: 10.5, color: "var(--text-2)", ...sideWrap }}>{a.on_ground ? onGroundLabel : `${Math.round(a.altitude ?? 0).toLocaleString()}${unitMeter}`}</div>
+        <div style={{ fontSize: 9, color: "var(--text-3)" }}>{a.velocity != null ? `${Math.round(a.velocity * 3.6)}km/h` : "—"}</div>
+      </div>
+    </div>
+  );
+});
+
 function AircraftPanel() {
   const c = useCatalog(SIDEBAR_UI, "sidebarChrome");
   const aircraft = useDataStore((s) => s.aircraft);
@@ -216,20 +242,27 @@ function AircraftPanel() {
     );
   }
 
-  const airborne = aircraft.filter((a) => !a.on_ground);
-  const alts = airborne.map((a) => a.altitude ?? 0).filter((v) => v > 0);
-  const avg = alts.length ? Math.round(alts.reduce((s, v) => s + v, 0) / alts.length) : 0;
-  const max = alts.length ? Math.round(Math.max(...alts)) : 0;
-  const byCountry: Record<string, number> = {};
-  for (const a of aircraft) { const country = a.origin_country || c("unknown"); byCountry[country] = (byCountry[country] || 0) + 1; }
+  const unknownLabel = c("unknown");
+
+  // 统计与列表都包 useMemo：≤3000 架航空器每 12s 轮询、moveend（400ms 防抖）后
+  // 变化，组件还随搜索输入重渲染——不 memo 的话每次渲染都全量 filter/map/sort。
+  const { avg, max, byCountry } = useMemo(() => {
+    const airborne = aircraft.filter((a) => !a.on_ground);
+    const alts = airborne.map((a) => a.altitude ?? 0).filter((v) => v > 0);
+    const avgAlt = alts.length ? Math.round(alts.reduce((s, v) => s + v, 0) / alts.length) : 0;
+    const maxAlt = alts.length ? Math.round(Math.max(...alts)) : 0;
+    const byC: Record<string, number> = {};
+    for (const a of aircraft) { const country = a.origin_country || unknownLabel; byC[country] = (byC[country] || 0) + 1; }
+    return { avg: avgAlt, max: maxAlt, byCountry: byC };
+  }, [aircraft, unknownLabel]);
 
   const ql = q.trim().toLowerCase();
-  const list = (ql
+  const list = useMemo(() => (ql
     ? aircraft.filter((a) => (a.callsign || "").toLowerCase().includes(ql) || a.icao24.toLowerCase().includes(ql))
     : aircraft
-  ).slice().sort((a, b) => (b.altitude ?? 0) - (a.altitude ?? 0)).slice(0, 200);
+  ).slice().sort((a, b) => (b.altitude ?? 0) - (a.altitude ?? 0)).slice(0, 200), [aircraft, ql]);
 
-  const open = (a: typeof aircraft[number]) => {
+  const open = useCallback((a: AircraftPosition) => {
     if (a.latitude != null && a.longitude != null) flyTo(a.latitude, a.longitude, Math.max(zoom, 7));
     setSelected({
       kind: "aircraft",
@@ -240,7 +273,10 @@ function AircraftPanel() {
         _lat: a.latitude, _lon: a.longitude,
       },
     });
-  };
+  }, [flyTo, zoom, setSelected]);
+  // 行组件的文案 props：语言切换时才会变
+  const onGroundLabel = c("onGround");
+  const unitMeter = c("unitMeter");
 
   const cards: [string, string, string][] = [
     [c("inView"), aircraft.length.toLocaleString(), c("unitAircraft")],
@@ -299,22 +335,7 @@ function AircraftPanel() {
       )}
       <div>
         {list.map((a) => (
-          <div key={a.icao24} onClick={() => open(a)} style={{
-            display: "flex", alignItems: "center", gap: 8, padding: "6px 2px", cursor: "pointer",
-            borderBottom: "1px solid var(--border-2)",
-          }}>
-            <span style={{ width: 7, height: 7, borderRadius: "50%", flexShrink: 0, background: altColor(a.altitude ?? 0, !!a.on_ground) }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 11.5, color: "var(--text-1)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {a.callsign?.trim() || a.icao24.toUpperCase()}
-              </div>
-              <div style={{ fontSize: 9, color: "var(--text-3)", minWidth: 0, whiteSpace: "normal" }}>{a.origin_country || c("unknown")}</div>
-            </div>
-            <div style={{ textAlign: "right", fontFamily: "var(--font-mono)", flexShrink: 0 }}>
-              <div style={{ fontSize: 10.5, color: "var(--text-2)", ...sideWrap }}>{a.on_ground ? c("onGround") : `${Math.round(a.altitude ?? 0).toLocaleString()}${c("unitMeter")}`}</div>
-              <div style={{ fontSize: 9, color: "var(--text-3)" }}>{a.velocity != null ? `${Math.round(a.velocity * 3.6)}km/h` : "—"}</div>
-            </div>
-          </div>
+          <AircraftRow key={a.icao24} a={a} onOpen={open} onGroundLabel={onGroundLabel} unitMeter={unitMeter} unknownLabel={unknownLabel} />
         ))}
       </div>
       <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6, ...sideWrap }}>
