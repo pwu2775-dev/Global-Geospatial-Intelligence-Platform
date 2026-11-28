@@ -270,7 +270,7 @@ export const DEFS: FeatureDef[] = [
       const media = isLive && p.video_id
         ? `<iframe src="https://www.youtube.com/embed/${esc(p.video_id)}?autoplay=1&mute=1&modestbranding=1" title="${esc(p.name ?? c.t("liveVideoTitle"))}" style="width:100%;height:146px;margin:4px 0;border:1px solid var(--border)" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>`
         : p.feed_url
-        ? `<img src="${safeUrl(p.feed_url)}" referrerpolicy="no-referrer" style="width:100%;max-height:150px;object-fit:cover;margin:4px 0;border:1px solid var(--border)"/>`
+        ? `<img src="${safeUrl(p.feed_url)}" alt="${esc(p.name ?? c.t("cameraFallback"))}" referrerpolicy="no-referrer" style="width:100%;max-height:150px;object-fit:cover;margin:4px 0;border:1px solid var(--border)"/>`
         : "";
       // 快照的「放大/下载/历史」入口。此前这里只有一张小图，用户无从放大、下载或看历史。
       // 下载走服务端代理：跨域直链加 download 会被浏览器忽略，多数快照 CDN 也不发 CORS 头。
