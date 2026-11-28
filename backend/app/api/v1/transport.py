@@ -40,6 +40,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1._errors import client_error, upstream_error
 from app.api.v1.places import _download_with_retry
+from app.core.redact import upstream_error_text
 from app.services.key_store import key_store, request_with_rotation
 from app.paths import DATA_DIR
 
@@ -564,7 +565,8 @@ async def transit_feeds(
     except (httpx.HTTPError, ValueError) as exc:
         return upstream_error({
             "feeds": [],
-            "meta": {"count": 0, "error": f"Transitland 检索暂不可达：{exc}"},
+            # Transitland 把 apikey 放在请求网址参数里，str(exc) 会带完整网址
+            "meta": {"count": 0, "error": f"Transitland 检索暂不可达：{upstream_error_text(exc)}"},
         })
 
     raw_feeds = (data.get("feeds") or []) if isinstance(data, dict) else []
@@ -677,7 +679,8 @@ async def _load_transit_network(feed_id: str) -> dict | JSONResponse:
     except _GtfsArchiveTooLarge as exc:
         return upstream_error({"error": str(exc)}, status=502)
     except (httpx.HTTPError, ValueError, zipfile.BadZipFile) as exc:
-        return upstream_error({"error": f"路网数据获取或解析失败：{exc}"})
+        # Transitland 的 apikey 在请求网址参数里，异常文本不能带网址
+        return upstream_error({"error": f"路网数据获取或解析失败：{upstream_error_text(exc)}"})
 
 
 @router.get("/transit/feed-vehicles")
@@ -727,7 +730,7 @@ async def transit_feed_vehicles(feed_id: str = Query(..., min_length=1, max_leng
         response.raise_for_status()
         data = response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        return upstream_error({"error": f"实时车辆位置暂不可达：{exc}"})
+        return upstream_error({"error": f"实时车辆位置暂不可达：{upstream_error_text(exc)}"})
 
     if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
         data = {"type": "FeatureCollection", "features": []}

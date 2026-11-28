@@ -28,6 +28,7 @@ from app.services import camera_archive
 from app.services import local_data
 from app.services.tc_category import tc_category
 from app.services import ooni as ooni_service
+from app.core.redact import upstream_error_text
 from app.services.key_store import key_store, request_with_rotation
 
 
@@ -1040,13 +1041,14 @@ async def firms(
     try:
         r = await request_with_rotation("firms", _call, field="map_key")
     except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=f"FIRMS 不可达：{e!r}"[:120]) from e
+        # FIRMS 的 map_key 在请求网址路径里，repr(e) 会带完整网址——只保留状态码/类名
+        raise HTTPException(status_code=502, detail=f"FIRMS 不可达：{upstream_error_text(e)}") from e
     if r is None:
         return {"type": "FeatureCollection", "features": [], "enabled": False, "note": "未配置 FIRMS_MAP_KEY"}
     try:
         r.raise_for_status()
     except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=f"FIRMS 不可达：{e!r}"[:120]) from e
+        raise HTTPException(status_code=502, detail=f"FIRMS 不可达：{upstream_error_text(e)}") from e
     text = r.text
     rows = [ln.split(",") for ln in text.strip().splitlines() if ln.strip()]
     feats = []

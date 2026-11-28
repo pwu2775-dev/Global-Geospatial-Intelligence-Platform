@@ -18,10 +18,28 @@ from __future__ import annotations
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
+from app.core.redact import redact_secrets
+
 # 502 Bad Gateway：本服务正常，是其代理的上游数据源失败
 UPSTREAM_STATUS = 502
 # 400 Bad Request：调用方传参不合法（查询过短/过长、航点不足等），与上游无关
 CLIENT_STATUS = 400
+
+
+def _redact_secrets_deep(value: object) -> object:
+    """递归把 payload 里字符串字段中的网址密钥参数替换成 ***。
+
+    兜底防线：调用方传进来的 error 文案若拼接了 str(exc)，而部分上游（EIA/Census/
+    Transitland/TomTom/OpenCage 等）把密钥放在请求网址参数里，异常文本就会带着
+    完整网址进来——这里在出响应前统一擦掉（审查报告 1.3）。
+    """
+    if isinstance(value, str):
+        return redact_secrets(value)
+    if isinstance(value, dict):
+        return {k: _redact_secrets_deep(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_redact_secrets_deep(v) for v in value]
+    return value
 
 
 def upstream_error(payload: dict, status: int = UPSTREAM_STATUS) -> JSONResponse:
@@ -29,8 +47,9 @@ def upstream_error(payload: dict, status: int = UPSTREAM_STATUS) -> JSONResponse
 
     payload 应当保留调用处原有的全部字段（包括 "error"），
     以免改变任何已在读取这些字段的前端代码的行为。
+    字符串字段会先过一遍密钥脱敏（见 _redact_secrets_deep）。
     """
-    return JSONResponse(status_code=status, content=jsonable_encoder(payload))
+    return JSONResponse(status_code=status, content=jsonable_encoder(_redact_secrets_deep(payload)))
 
 
 def client_error(payload: dict, status: int = CLIENT_STATUS) -> JSONResponse:

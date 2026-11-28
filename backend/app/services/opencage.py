@@ -32,6 +32,7 @@ import time
 
 import httpx
 
+from app.core.redact import upstream_error_text
 from app.services.key_store import key_store
 
 _BASE = "https://api.opencagedata.com/geocode/v1/json"
@@ -105,8 +106,9 @@ async def _geocode(params: dict, key: str) -> dict:
             response = await client.get(url, params={**params, "key": key},
                                         headers={"User-Agent": "GGIP/1.0"})
     except httpx.HTTPError as exc:
-        key_store.report_failure("opencage", f"请求失败: {exc}")
-        raise RuntimeError(f"OpenCage 请求失败: {exc}") from exc
+        # key 在请求网址参数里，str(exc) 会带完整网址——健康记录与异常文案都不含网址
+        key_store.report_failure("opencage", f"请求失败: {upstream_error_text(exc)}")
+        raise RuntimeError(f"OpenCage 请求失败: {upstream_error_text(exc)}") from exc
     if response.status_code in (401, 402, 403, 429):
         key_store.report_failure("opencage", f"HTTP {response.status_code}（疑似密钥失效/额度耗尽）")
         raise RuntimeError(f"OpenCage 认证失败或额度耗尽（HTTP {response.status_code}）")

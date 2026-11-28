@@ -23,6 +23,7 @@ import time
 
 import httpx
 
+from app.core.redact import upstream_error_text
 from app.services.key_store import key_store
 
 _BASE = "https://api.census.gov/data/2020/dec/pl"
@@ -118,8 +119,10 @@ async def _fetch(params: dict, key: str) -> list:
             response.raise_for_status()
             return response.json()
     except httpx.HTTPError as exc:
-        key_store.report_failure("census", f"请求失败: {exc}")
-        raise RuntimeError(f"US Census 请求失败: {exc}") from exc
+        # Census 把 key 放在请求网址参数里，str(exc) 会带完整网址——健康记录与
+        # 对外异常文案都只保留状态码/类名（审查报告 1.3）
+        key_store.report_failure("census", f"请求失败: {upstream_error_text(exc)}")
+        raise RuntimeError(f"US Census 请求失败: {upstream_error_text(exc)}") from exc
     except ValueError as exc:
         key_store.report_failure("census", "返回非 JSON（疑似密钥无效）")
         raise RuntimeError(f"US Census 返回非 JSON: {exc}") from exc

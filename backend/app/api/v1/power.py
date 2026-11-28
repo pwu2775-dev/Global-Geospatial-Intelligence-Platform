@@ -20,6 +20,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 
 from app.api.v1._errors import upstream_error
+from app.core.redact import upstream_error_text
 from app.services import owid_energy, power_plants, renewable_resource
 from app.services.key_store import key_store
 
@@ -355,7 +356,8 @@ async def us_fuels():
         ], return_exceptions=True)
     out: dict = {"enabled": True, "attribution": _EIA_ATTR}
     for (name, *_rest), res in zip(_US_FUEL_SPECS, results, strict=True):
-        out[name] = {"error": str(res) or type(res).__name__} if isinstance(res, BaseException) else res
+        # EIA 把 api_key 放在请求网址参数里，str(res) 会带完整网址——只保留状态码/类名
+        out[name] = {"error": upstream_error_text(res)} if isinstance(res, BaseException) else res
     if all(isinstance(r, BaseException) for r in results):
         key_store.report_failure("eia", "美国化石能源快照三项均失败，疑似密钥失效或额度耗尽")
     return _store(ck, out)
@@ -382,7 +384,7 @@ async def us_crude_imports(months: int = Query(12, ge=1, le=120),
             r.raise_for_status()
             rows = ((r.json() or {}).get("response") or {}).get("data") or []
     except (httpx.HTTPError, ValueError) as exc:
-        return upstream_error({"enabled": True, "error": str(exc), "origins": [], "total_kbbl": 0})
+        return upstream_error({"enabled": True, "error": upstream_error_text(exc), "origins": [], "total_kbbl": 0})
 
     periods: list = []
     for row in rows:
@@ -441,7 +443,7 @@ async def world_countries():
             r.raise_for_status()
             items = _facet_items(r.json())
     except (httpx.HTTPError, ValueError) as exc:
-        return upstream_error({"enabled": True, "countries": [], "error": str(exc)})
+        return upstream_error({"enabled": True, "countries": [], "error": upstream_error_text(exc)})
     countries: list[dict] = []
     for item in items:
         raw = str(item.get("id") or "").strip()
@@ -482,7 +484,7 @@ async def world_energy(country: str = Query("CHN"), activity: str = Query("1")):
             r.raise_for_status()
             rows = ((r.json() or {}).get("response") or {}).get("data") or []
     except (httpx.HTTPError, ValueError) as exc:
-        return upstream_error({"enabled": True, "country": country, "error": str(exc)})
+        return upstream_error({"enabled": True, "country": country, "error": upstream_error_text(exc)})
 
     mix_rows = [row for row in rows if _eia_row_product(row) in ENERGY_PRODUCTS]
     primary_rows = [row for row in rows if _eia_row_product(row) == PRIMARY_ENERGY_PRODUCT]

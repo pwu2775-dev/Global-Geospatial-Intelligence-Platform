@@ -14,6 +14,7 @@ from fastapi import APIRouter, Header, Query, Response
 from fastapi.responses import JSONResponse
 
 from app.api.v1._errors import client_error, upstream_error
+from app.core.redact import upstream_error_text
 from app.services.key_store import key_store, request_with_rotation
 
 router = APIRouter(prefix="/map", tags=["map"])
@@ -397,8 +398,9 @@ async def traffic_incidents(
     try:
         return await asyncio.shield(future)
     except httpx.HTTPError as exc:
+        # TomTom 把 key 放在请求网址参数里，异常文本不能带网址（审查报告 1.3）
         return upstream_error({"incidents": [], "meta": {"count": 0,
-                              "error": f"TomTom 事故检索暂不可达：{exc}"}})
+                              "error": f"TomTom 事故检索暂不可达：{upstream_error_text(exc)}"}})
 
 
 # ── 天地图"全球境界"官方边界注记瓦片代理 ───────────────────────────────────────

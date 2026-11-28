@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 
 from app.config import settings
+from app.core.redact import redact_secrets
 from app.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -308,8 +309,11 @@ class KeyStore:
         return self.advance(source_id)
 
     def record_health(self, source_id: str, index: int, ok: bool, detail: str) -> None:
+        # 兜底脱敏：调用方传入的 detail 有时拼了 str(exc)，而部分上游（EIA/Census/
+        # Transitland/OpenCage 等）把密钥放在请求网址参数里——健康记录经
+        # GET /keys/status 返回给前端，出库前统一把网址里的密钥值擦掉（审查报告 1.3）
         self._health.setdefault(source_id, {})[index] = {
-            "ok": ok, "detail": detail, "checked_at": time.time(),
+            "ok": ok, "detail": redact_secrets(detail), "checked_at": time.time(),
         }
 
     def health(self, source_id: str, index: int) -> dict | None:
