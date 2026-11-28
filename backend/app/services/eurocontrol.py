@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import time
 from pathlib import Path
 
 import httpx
@@ -168,6 +169,11 @@ def summarize(rows, *, start=None, end=None, top=20) -> dict:
     }
 
 
+# 上游当年 CSV 是逐日/逐月追加的：缓存指纹按 6 小时时间片轮换，否则首次拉取的
+# 快照会一直命中到进程重启（审查报告 2.17）
+_UPSTREAM_FINGERPRINT_TTL = 6 * 3600
+
+
 def _meta(year: int, source: str, rows: list[dict]) -> dict:
     dates = [r["date"] for r in rows]
     return {
@@ -217,7 +223,7 @@ async def load_year(year: int) -> tuple[list[dict], dict]:
         text = await asyncio.to_thread(path.read_text, encoding="utf-8")
         source = "local"
     else:
-        fingerprint = ("upstream", year)
+        fingerprint = ("upstream", year, int(time.time() // _UPSTREAM_FINGERPRINT_TTL))
         if hit is not None and hit[0] == fingerprint:
             return hit[1], hit[2]
         text = await _download(year)

@@ -113,6 +113,11 @@ class NominatimClient:
         return results
 
     async def _raw_search(self, params: dict[str, str | int]) -> list[GeocodingResult]:
+        """请求并解析。**失败时抛出**而非吞掉返回 []：
+
+        geosearch 聚合层靠异常把该源标成 failed——吞掉后聚合层只能看到「0 结果」，
+        会与自身「绝不把失败写成 0 结果」的契约相悖（审查报告 2.35）。
+        places.py 的单源端点自行捕获并保持原有的空列表行为。"""
         try:
             response = await self.client.get(
                 f"{self.BASE_URL}/search", params=params
@@ -156,10 +161,10 @@ class NominatimClient:
             return results
         except httpx.HTTPError as e:
             logger.error("Nominatim search error: %s", e)
-            return []
+            raise
         except Exception as e:
             logger.exception("Unexpected error in Nominatim search: %s", e)
-            return []
+            raise
 
     async def reverse(
         self,

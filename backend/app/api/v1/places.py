@@ -457,9 +457,14 @@ async def search_places(
             except ValueError:
                 box = None
 
-    results = await nominatim_client.search(
-        q, limit=limit, language=language, viewbox=box, bounded=bounded and box is not None
-    )
+    try:
+        results = await nominatim_client.search(
+            q, limit=limit, language=language, viewbox=box, bounded=bounded and box is not None
+        )
+    except Exception:  # noqa: BLE001
+        # 服务层现在失败会抛出（供 geosearch 聚合层标 failed，审查 2.35）；
+        # 本单源端点保持既有行为：失败返回空列表
+        results = []
 
     if not results:
         return []
@@ -498,9 +503,12 @@ async def search_historical(
                 box = tuple(float(p) for p in parts)  # type: ignore[assignment]
             except ValueError:
                 box = None
-    results = await ohm_nominatim_client.search(
-        q, limit=limit, language=language, viewbox=box, bounded=bounded and box is not None
-    )
+    try:
+        results = await ohm_nominatim_client.search(
+            q, limit=limit, language=language, viewbox=box, bounded=bounded and box is not None
+        )
+    except Exception:  # noqa: BLE001
+        results = []  # 同 /search：单源端点失败保持返回空列表
     return [
         PlaceSearchResult(
             display_name=r.display_name, lat=r.lat, lon=r.lon,

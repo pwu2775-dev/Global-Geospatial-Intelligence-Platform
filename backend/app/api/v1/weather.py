@@ -391,7 +391,10 @@ _aq_cache = BoundedLRUCache(256, max_age=86400)   # 坐标键封顶（审查报�
 
 
 async def _om_current(base: str, lat: float, lon: float, variables: str, ttl: float = 600) -> dict:
-    key = f"{base}:{round(lat,2)}:{round(lon,2)}"
+    # 键与上游 URL 用同一份取整坐标：此前键 round(lat,2)、URL 原始精度，
+    # 同格相邻请求会拿到第一次精确坐标的数据（审查报告 2.21）
+    lat, lon = round(lat, 2), round(lon, 2)
+    key = f"{base}:{lat}:{lon}"
     now = time.time()
     if key in _aq_cache and now - _aq_cache[key][0] < ttl:
         return _aq_cache[key][1]
@@ -621,13 +624,14 @@ async def location_detail(lat: float = Query(ge=-90, le=90), lon: float = Query(
 
     out: dict = {"weather_extra": None, "hydrology": None, "terrain": None}
 
-    def _om_hour_index(times: list[str]) -> int:
-        """hourly 数组从当日 00:00 开始——取不早于当前时刻的第一个时步。"""
-        now_ms = time.time()
+    def _om_hour_index(times: list[str], utc_offset_seconds: int = 0) -> int:
+        """hourly 数组从当日 00:00（**当地墙钟**，timezone=auto）开始——把当前时刻
+        平移 utc_offset_seconds 后再与本地墙钟字符串对齐，取不早于当前时刻的
+        第一个时步。（审查报告 2.12：此前把本地墙钟当 UTC，东经点位取到
+        数小时前的时步）"""
+        now_ms = time.time() + utc_offset_seconds
         for i, t in enumerate(times):
             try:
-                # Open-Meteo 返回本地时区无时区后缀，按 UTC 解释会偏；直接用
-                # 字符串与当前 UTC 小时对齐（坐标跨时区的误差对读数无感知影响）
                 import datetime as _dt
                 dt = _dt.datetime.strptime(t, "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
                 if dt.timestamp() >= now_ms - 3600:
@@ -651,7 +655,9 @@ async def location_detail(lat: float = Query(ge=-90, le=90), lon: float = Query(
             hourly = d.get("hourly", {}) or {}
             daily = d.get("daily", {}) or {}
             times = hourly.get("time") or []
-            i = _om_hour_index(times) if times else 0
+            # Open-Meteo 的 hourly.time 是当地墙钟（timezone=auto）；用响应里的
+            # utc_offset_seconds 校正当前时刻再对齐（审查报告 2.12）
+            i = _om_hour_index(times, int(d.get("utc_offset_seconds") or 0)) if times else 0
             pick = lambda k: (hourly.get(k) or [None] * (i + 1))[i]   # noqa: E731
             out["weather_extra"] = {
                 "dew_point": pick("dew_point_2m"),

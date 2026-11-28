@@ -194,7 +194,11 @@ def enforce_retention(now: datetime | None = None) -> dict[str, Any]:
             too_old = False
             try:
                 dt = datetime.fromisoformat(str(frame.get("t", "")).replace("Z", "+00:00"))
-                too_old = dt.tzinfo is not None and dt < cutoff
+                # 无时区标签的帧按 UTC 补齐：naive 时间直接跳过淘汰会变成「永不过期」
+                #（审查报告 3.5，与 _frame_name 的口径一致）
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                too_old = dt < cutoff
             except (TypeError, ValueError):
                 too_old = False
             if too_many or too_old:

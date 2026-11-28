@@ -1038,13 +1038,16 @@ async def firms(
     south, north = max(-90.0, south), min(90.0, north)
     if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
         raise HTTPException(status_code=400, detail="bbox 无效")
-    key, now = f"firms:{west:.0f}:{south:.0f}:{east:.0f}:{north:.0f}:{day}", time.time()
+    # 缓存键与上游 URL 用同一份取整 bbox：此前键取整、URL 原始精度，相邻 bbox
+    # 会在 TTL 内互相拿到对方的火点集合（审查报告 2.6）
+    q_west, q_south, q_east, q_north = round(west), round(south), round(east), round(north)
+    key, now = f"firms:{q_west}:{q_south}:{q_east}:{q_north}:{day}", time.time()
     if key in _cache and now - _cache[key][0] < 300:
         return _cache[key][1]
 
     async def _call(map_key: str) -> httpx.Response:
         url = (f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{map_key}"
-               f"/VIIRS_SNPP_NRT/{west},{south},{east},{north}/{day}")
+               f"/VIIRS_SNPP_NRT/{q_west},{q_south},{q_east},{q_north}/{day}")
         async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "GGIP/1.0"}) as client:
             return await client.get(url)
 

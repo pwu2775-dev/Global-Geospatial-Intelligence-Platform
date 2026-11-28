@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
-from app.api.v1._errors import upstream_error
+from app.api.v1._errors import client_error, upstream_error
 from app.services import eurocontrol, local_data
 
 router = APIRouter(prefix="/eurocontrol", tags=["eurocontrol"])
@@ -47,10 +47,11 @@ async def traffic(
 ):
     """某年欧洲机场每日运行量汇总；`start`/`end` 为 `YYYY-MM-DD` 闭区间过滤。"""
     if not (eurocontrol.MIN_YEAR <= year <= eurocontrol.MAX_YEAR):
-        return {"rows": 0, "range": None, "days": 0, "airports_total": 0,
-                "airports_with_ifr": 0, "ifr_note": "", "totals": {}, "daily": [], "airports": [],
-                "error": f"年份需在 {eurocontrol.MIN_YEAR}–{eurocontrol.MAX_YEAR} 之间",
-                "attribution": ATTRIBUTION}
+        # 年份非法是调用方参数问题 → 400（此前 200 + error 字段，审查报告 2.21）
+        return client_error({"rows": 0, "range": None, "days": 0, "airports_total": 0,
+                             "airports_with_ifr": 0, "ifr_note": "", "totals": {}, "daily": [], "airports": [],
+                             "error": f"年份需在 {eurocontrol.MIN_YEAR}–{eurocontrol.MAX_YEAR} 之间",
+                             "attribution": ATTRIBUTION})
     try:
         rows, meta = await eurocontrol.load_year(year)
     except Exception as exc:  # noqa: BLE001
