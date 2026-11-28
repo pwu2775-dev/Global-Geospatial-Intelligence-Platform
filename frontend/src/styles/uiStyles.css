@@ -123,8 +123,8 @@
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-cov { display: inline; float: right; margin-left: 14px; font: 500 11px var(--font-mono); color: var(--info); }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item { font-size: 12px !important; padding: 2px 0 !important; color: var(--text) !important; }
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item:not([data-on]) { color: var(--text-muted) !important; }
-:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item > span { width: 6px !important; height: 6px !important; }
-:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item:not([data-on]) > span { background: var(--text-faint) !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item > span:first-child { width: 6px !important; height: 6px !important; }
+:root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .ggip-preset-item:not([data-on]) > span:first-child { background: var(--text-faint) !important; }
 
 /* 城市栏：去掉方框，时间用正文色（不再染强调色），展开项带底线 */
 :root:is([data-ui-style="tactical"], [data-ui-style="hud"]) .city-watch-chip { border-color: transparent; font-size: 12px; height: 28px; padding: 0 9px; border-radius: var(--ui-r); }

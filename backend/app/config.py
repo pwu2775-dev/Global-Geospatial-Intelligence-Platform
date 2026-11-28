@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from pydantic_settings import BaseSettings
+from app.paths import ENV_FILE
 
 # Project-root .env (backend/app/config.py → parents[2] == project root).
 # The backend process runs from backend/, so a bare ".env" would miss the
 # shared root .env where the API keys live.
-_ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
+_ROOT_ENV = ENV_FILE
 
 
 class Settings(BaseSettings):

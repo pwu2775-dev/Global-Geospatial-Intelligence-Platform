@@ -45,7 +45,8 @@ export default function AlertBell() {
   const load = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
     try {
-      const r = await apiClient.get<AlertsResp>("/macro/live/alerts", { params: { min_level: "high", limit: 30 } });
+      // 聚合十几个上游，冷启动或某源挂住时会超过全局 15 s 超时；后端已给单源设预算，这里再放宽兜底
+      const r = await apiClient.get<AlertsResp>("/macro/live/alerts", { params: { min_level: "high", limit: 30 }, timeout: 45_000 });
       const list = r.data?.items ?? [];
       setItems(list); setFailed(false);
       setNotConfigured((r.data?.sources ?? []).filter((s) => s.status === "not_configured").map((s) => s.name));

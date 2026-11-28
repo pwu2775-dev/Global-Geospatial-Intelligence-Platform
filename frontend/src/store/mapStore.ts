@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { isOverlayableBasemap } from "../utils/basemapTiles";
 import { persist } from "zustand/middleware";
 import type { Basemap, MapLayer } from "../types";
+import { defaultBasemapId } from "../utils/basemapTone";
+import { hasAnyMaptilerKey } from "../utils/maptilerKeys";
 
 export type MeasureMode = "off" | "distance" | "area" | "crowd" | "route" | "profile";
 export type QueryMode = "off" | "rect" | "radius" | "polygon";
@@ -268,7 +270,8 @@ export const useMapStore = create<MapState>()(persist((set, get) => ({
   bearing: 0,
   pitch: 0,
 
-  activeBasemapId: "carto-dark",
+  // 没有 MapTiler 密钥时默认 Protomaps Dark（桌面版安装包不内置密钥，首次运行即走这里）
+  activeBasemapId: defaultBasemapId(hasAnyMaptilerKey()),
   historicalMapYear: 1900,
   basemapOverlays: [],
   basemapOpacity: {},

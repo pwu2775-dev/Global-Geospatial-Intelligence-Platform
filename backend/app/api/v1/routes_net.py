@@ -11,10 +11,11 @@ from pathlib import Path
 import httpx
 from fastapi import APIRouter
 from app.api.v1._errors import upstream_error
+from app.paths import APP_CACHE_DIR
 
 router = APIRouter(prefix="/routes", tags=["routes"])
 
-_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+_DATA_DIR = APP_CACHE_DIR
 _AIR_CACHE = _DATA_DIR / "airline_routes.geojson"
 
 _OF_AIRPORTS = "https://raw.githubusercontent.com/jpatokal/openflights/master/data/airports.dat"

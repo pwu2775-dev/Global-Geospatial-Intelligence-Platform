@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 import numpy as np
+from app.paths import DATA_DIR
 
 MODELS: dict[str, dict[str, Any]] = {
     "moon": {
@@ -32,7 +33,7 @@ MODELS: dict[str, dict[str, Any]] = {
         "resolution_km": 90,
     },
 }
-CACHE = Path(__file__).resolve().parents[2] / "data" / "local" / "gravity"
+CACHE = DATA_DIR / "local" / "gravity"
 _GRIDS: dict[tuple[str, str], dict] = {}
 
 

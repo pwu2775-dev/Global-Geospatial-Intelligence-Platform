@@ -14,6 +14,7 @@ import { useMapStore } from "../../store/mapStore";
 import { activeMaptilerKey } from "../../utils/maptilerKeys";
 import { terrainVisiblePx, shouldRenderTerrain } from "../../utils/terrainAuto";
 import { styleReady } from "../../utils/styleReady";
+import { hillshadePaint, isLightBasemap, terrainHillshadePaint } from "../../utils/basemapTone";
 
 const TERRAIN_EXAGGERATION = 1.5;
 
@@ -59,6 +60,11 @@ function demSourceSpec(): maplibregl.RasterDEMSourceSpecification {
   };
 }
 
+/** 已存在的晕渲层随底图深浅更新配色（MapLibre 对相同值的 setPaintProperty 直接返回，不触发重绘）。 */
+function setPaint(map: maplibregl.Map, id: string, paint: object): void {
+  try { for (const [k, v] of Object.entries(paint)) map.setPaintProperty(id, k as any, v as any); } catch { /* 样式切换中 */ }
+}
+
 function firstSymbolId(map: maplibregl.Map): string | undefined {
   try {
     for (const l of map.getStyle().layers ?? []) if (l.type === "symbol") return l.id;
@@ -71,6 +77,8 @@ export default function TerrainLayer() {
   const showHillshade = useMapStore((s) => s.activeLayerIds.has("terrain-hillshade"));
   const showTerrain  = useMapStore((s) => s.activeLayerIds.has("terrain-3d"));
   const showContours = useMapStore((s) => s.activeLayerIds.has("terrain-contours"));
+  // 浅色底图换浅色晕渲：原配色是给深色底图调的，叠在 Protomaps Light / Positron 上会把地面整片刷暗
+  const lightBase = useMapStore((s) => isLightBasemap(s.activeBasemapId));
 
   // 两个 hillshade 覆盖同一片地形：3D 地形阴影（ggip-hillshade）存在时让 2D 晕渲让位。
   // 依据（2026-11-09 冷启动实测）：同时开启时每次换缩放级 2D 晕渲要单独拉一整条 AWS DEM
@@ -98,13 +106,10 @@ export default function TerrainLayer() {
         if (!map.getLayer(HS_LAYER)) {
           map.addLayer({
             id: HS_LAYER, type: "hillshade", source: HS_DEM_SRC,
-            paint: {
-              "hillshade-shadow-color": "#000000",
-              "hillshade-highlight-color": "#516274",
-              "hillshade-accent-color": "#0d161f",
-              "hillshade-exaggeration": 0.5,
-            },
+            paint: { ...hillshadePaint(lightBase) },
           }, firstSymbolId(map));
+        } else {
+          setPaint(map, HS_LAYER, hillshadePaint(lightBase));
         }
       } else {
         if (map.getLayer(HS_LAYER)) map.removeLayer(HS_LAYER);
@@ -116,7 +121,7 @@ export default function TerrainLayer() {
     map.on("styledata", apply);
     map.on("idle", apply);
     return () => { map.off("styledata", apply); map.off("idle", apply); };
-  }, [map, showHillshade, syncHillshadeMute]);
+  }, [map, showHillshade, syncHillshadeMute, lightBase]);
 
   // ── 3D 地形 ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -152,12 +157,10 @@ export default function TerrainLayer() {
         if (!map.getLayer(HILLSHADE_ID)) {
           map.addLayer({
             id: HILLSHADE_ID, type: "hillshade", source: DEM_SRC,
-            paint: {
-              "hillshade-shadow-color": "#000000",
-              "hillshade-highlight-color": "#5a6b7d",
-              "hillshade-exaggeration": 0.55,
-            },
+            paint: { ...terrainHillshadePaint(lightBase) },
           }, firstSymbolId(map));
+        } else {
+          setPaint(map, HILLSHADE_ID, terrainHillshadePaint(lightBase));
         }
         // 不强制改变视角：保留用户当前的正交/倾斜视角，可自行右键拖动倾斜查看立体地形
         syncHillshadeMute();
@@ -180,7 +183,7 @@ export default function TerrainLayer() {
       map.off("styledata", apply); map.off("idle", apply); map.off("move", onMove);
       if (moveFrame !== null) cancelAnimationFrame(moveFrame);
     };
-  }, [map, showTerrain, showContours, syncHillshadeMute]);
+  }, [map, showTerrain, showContours, syncHillshadeMute, lightBase]);
 
   // ── 等高线（MapTiler contours，数据仅在 zoom 9–14 存在）─────────────────────
   useEffect(() => {

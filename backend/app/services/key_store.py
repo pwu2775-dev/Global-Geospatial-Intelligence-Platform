@@ -20,10 +20,11 @@ from typing import Any
 import httpx
 
 from app.config import settings
+from app.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
 
-_STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "user_api_keys.json"
+_STORE_PATH = DATA_DIR / "user_api_keys.json"
 _UA = {"User-Agent": "GGIP/1.0"}
 
 

@@ -26,13 +26,14 @@ from app.schemas.geo import (
 from app.services.geo_service import GeoService
 from app.services.nominatim import nominatim_client, ohm_nominatim_client
 from app.services import geosearch
+from app.paths import CACHE_DIR
 
 router = APIRouter(prefix="/places", tags=["places"])
 
 # 数据集磁盘缓存：NGA WPI / OurAirports 都是月/周级更新的准静态数据，且上游
 # 在部分网络下间歇性不可达——成功构建后落盘，进程重启（含 uvicorn --reload）
 # 直接读盘，不再依赖当次下载成功。
-_CACHE_DIR = Path(__file__).resolve().parents[3] / ".cache"
+_CACHE_DIR = CACHE_DIR
 
 
 def _disk_save(name: str, body: bytes) -> None:

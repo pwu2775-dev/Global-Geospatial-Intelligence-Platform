@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from contextlib import AsyncExitStack, asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.router import api_v1_router
 from app.api.websocket import start_listeners, stop_listeners, ws_router
@@ -65,7 +69,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
         # 自定义响应头默认不在浏览器 CORS 安全清单里，不显式暴露前端读不到——
         # X-Total-Matched/X-Truncated 用于向前端披露密集目标被截断（见 aircraft.py）。
-        expose_headers=["X-Total-Matched", "X-Truncated"],
+        expose_headers=["X-Total-Matched", "X-Truncated", "Content-Range", "ETag"],
     )
 
     # Mount routers
@@ -81,7 +85,35 @@ def create_app() -> FastAPI:
             "environment": settings.environment,
         }
 
+    _mount_frontend(app)
     return app
+
+
+class _SpaStaticFiles(StaticFiles):
+    """前端静态文件；找不到的非接口路径回退到 index.html（前端路由）。"""
+
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            # path 在 Windows 上是反斜杠分隔的文件路径，接口前缀要看原始 URL 路径。
+            if exc.status_code != 404 or scope["path"].startswith(("/api/", "/ws", "/docs", "/redoc")):
+                raise
+            return await super().get_response("index.html", scope)
+
+
+def _mount_frontend(app: FastAPI) -> None:
+    """桌面版：设置 GGIP_FRONTEND_DIST 时由后端同源提供构建好的前端，外壳只需打开 http://127.0.0.1:端口/。
+
+    开发模式不设这个变量，前端照旧走 Vite 开发服务器。必须在所有路由之后挂载。
+    """
+    dist = os.environ.get("GGIP_FRONTEND_DIST", "").strip()
+    if not dist:
+        return
+    root = Path(dist).expanduser().resolve()
+    if not (root / "index.html").is_file():
+        raise RuntimeError(f"GGIP_FRONTEND_DIST 下没有 index.html：{root}")
+    app.mount("/", _SpaStaticFiles(directory=root, html=True), name="frontend")
 
 
 app = create_app()

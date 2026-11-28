@@ -314,6 +314,11 @@ const zhCN = {
     sourceOhm: "OpenHistoricalMap（历史）",
   },
   basemap: {
+    keyless: "未配置 MapTiler 密钥，已自动切换为免密钥的兜底底图（CARTO 等）。要使用 MapTiler 街道、卫星、地形等底图，请在「密钥」面板填写客户端 MapTiler 密钥。",
+    keylessGo: "前往「密钥」填写",
+    lockedHint: "需在「密钥」面板填写 {{name}} 后才能使用",
+    lockedNote: "需密钥：{{name}}（未配置，暂不可选）",
+    maptilerKeyName: "MapTiler 客户端密钥",
     hint: "点卡片切换底层；「+叠」把栅格底图叠加显示（可多张、自下而上），矢量样式仅作底层。",
     baseLayer: "底层",
     unOverlay: "取消叠加",

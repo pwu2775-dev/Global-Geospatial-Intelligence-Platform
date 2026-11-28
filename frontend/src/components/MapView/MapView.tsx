@@ -16,7 +16,7 @@ import { skyForProjection } from "../../utils/mapSky";
 import { activeMaptilerKey, advanceMaptilerKey } from "../../utils/maptilerKeys";
 import {
   registerProtomapsProtocol, isProtomapsBasemap, buildProtomapsStyle,
-  ensureProtomapsSourceUrl, PROTOMAPS_FALLBACK_ID, showBasemapNotice,
+  ensureProtomapsSourceUrl, PROTOMAPS_FALLBACK_ID, showBasemapNotice, protomapsUrlStale, protomapsSourceUrl,
 } from "../../utils/protomaps";
 import {
   applyMapLabelLanguage, currentLabelLanguage, resetMapLabelLanguageCache, useResolvedLabelLanguage,
@@ -409,11 +409,13 @@ export default function MapView({ onMapReady }: MapViewProps) {
     setMapObj(m);
     currentBM.current = activeBasemapId;
 
-    // Protomaps build URL 后台解析：首次使用无缓存时样式暂落默认底图，
-    // 解析成功且用户仍停在 protomaps 上则立即应用
-    if (isProtomapsBasemap(currentBM.current) && typeof style === "string") {
+    // Protomaps build URL 后台解析：首次使用无缓存时样式暂落默认底图；缓存已过期（>24h，
+    // 旧 daily build 可能已被删除）时先用旧地址画，同时探测新 build。解析出新地址且用户仍停在
+    // protomaps 上则立即应用
+    if (isProtomapsBasemap(currentBM.current) && (typeof style === "string" || protomapsUrlStale())) {
+      const usedUrl = typeof style === "string" ? null : protomapsSourceUrl();
       void ensureProtomapsSourceUrl().then((url) => {
-        if (!url || mapRef.current !== m) return;
+        if (!url || url === usedUrl || mapRef.current !== m) return;
         if (useMapStore.getState().activeBasemapId !== currentBM.current) return;
         const spec = buildProtomapsStyle(currentBM.current, currentLabelLanguage());
         if (spec) {
@@ -466,6 +468,19 @@ export default function MapView({ onMapReady }: MapViewProps) {
       if (spec) {
         (spec as any).sky = skyForProjection(useMapStore.getState().projection);
         mapRef.current.setStyle(spec, { diff: false });
+        // 缓存地址过期：后台探测新 build，地址变了就换过去（见 protomapsUrlStale）
+        if (protomapsUrlStale()) {
+          const map = mapRef.current;
+          const usedUrl = protomapsSourceUrl();
+          void ensureProtomapsSourceUrl().then((url) => {
+            if (!url || url === usedUrl || mapRef.current !== map || currentBM.current !== activeBasemapId) return;
+            const s2 = buildProtomapsStyle(activeBasemapId, labelLang);
+            if (s2) {
+              (s2 as any).sky = skyForProjection(useMapStore.getState().projection);
+              map.setStyle(s2, { diff: false });
+            }
+          });
+        }
       } else {
         mapRef.current.setStyle(DEFAULT_STYLE, { diff: false });
         const map = mapRef.current;

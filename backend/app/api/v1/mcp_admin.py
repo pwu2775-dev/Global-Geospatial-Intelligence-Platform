@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from app.core.redis import redis_client
+from app.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +97,7 @@ def _load_token_store() -> Any | None:
     if TokenStore is None:
         return None
     try:
-        return TokenStore(_REPOSITORY_ROOT / "backend" / "data" / "mcp_tokens.json")
+        return TokenStore(DATA_DIR / "mcp_tokens.json")
     except Exception as exc:
         _mcp_component_error = str(exc)
         return None

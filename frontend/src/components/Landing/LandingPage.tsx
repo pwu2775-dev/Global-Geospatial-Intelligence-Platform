@@ -410,6 +410,9 @@ export default function LandingPage() {
                 muted loop playsInline preload="metadata" autoPlay
                 poster="/media/landing-loop.jpg"
               >
+                {/* AV1 版（CRF 38，体积约为 VP9 的一半，画质 VMAF≈94）优先；不支持 AV1 的浏览器按 codecs 跳过，回落 VP9/mp4。
+                    桌面安装包只带 AV1 版（WebView2 = Chromium，内置 dav1d 解码），见 desktop/scripts/build.ps1 */}
+                <source src="/media/landing-loop.av1.webm" type='video/webm; codecs="av01.0.08M.08"' />
                 <source src="/media/landing-loop.webm" type="video/webm" />
                 <source src="/media/landing-loop.mp4" type="video/mp4" />
               </video>

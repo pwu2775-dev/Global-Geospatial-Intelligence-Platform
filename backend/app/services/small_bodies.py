@@ -19,9 +19,10 @@ from typing import Any
 
 import httpx
 import numpy as np
+from app.paths import DATA_DIR
 
 SBDB = "https://ssd-api.jpl.nasa.gov/sbdb_query.api"
-CACHE = Path(__file__).resolve().parents[2] / "data" / "local" / "belts"
+CACHE = DATA_DIR / "local" / "belts"
 TTL = 30 * 86400
 ELEM = ["a", "e", "i", "om", "w", "ma", "epoch"]
 

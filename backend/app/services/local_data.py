@@ -17,8 +17,9 @@ from typing import Any
 
 import httpx
 from app.services.solar_assets import TEXTURES, TEXTURE_BASE_URL, EYES_BASE, EYES_MAPS, eyes_filename, eyes_id
+from app.paths import DATA_DIR
 
-LOCAL_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "local"
+LOCAL_DATA_DIR = DATA_DIR / "local"
 
 
 @dataclass(frozen=True)

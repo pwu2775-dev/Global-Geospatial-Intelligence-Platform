@@ -8,8 +8,8 @@
  * 瓦片源解析顺序：
  *   1. VITE_PROTOMAPS_PMTILES_URL（构建期）或 localStorage 覆盖（运行期）——
  *      自托管文件的 URL，任何支持 Range 的静态服务均可；
- *   2. 官方 daily build（build.protomaps.com/{YYYYMMDD}.pmtiles，已验证
- *      CORS + Range 可直连）。build 文件名按 UTC 日期回溯探测（最多 5 天，
+ *   2. 官方 daily build（build.protomaps.com/{YYYYMMDD}.pmtiles）。上游 CORS 只放行
+ *      少数开发端口，所以一律经后端同源代理读取（见 protomapsFetchUrl）。build 文件名按 UTC 日期回溯探测（最多 5 天，
  *      防当日 build 缺失），结果缓存 24h，探测失败时回落到上次缓存的 URL
  *      （build 保留至少一周，缓存 2 天内大概率仍有效）。
  */
@@ -87,10 +87,26 @@ function buildDateCandidates(): string[] {
   return out;
 }
 
+/**
+ * daily build 的实际读取地址：经后端同源代理（/api/v1/map/protomaps/{date}.pmtiles）。
+ * build.protomaps.com 的 CORS 只放行 localhost:3000/5173 等开发端口——网页开发版恰好在 5173 能直连，
+ * 桌面版（127.0.0.1:47615）和任何部署地址都会被拒，探测失败后样式回落默认深色 CARTO，
+ * 表现为「选了 Protomaps Light 还是深色」（2026-11-28）。缓存里仍存上游原地址，只在发请求时改写；
+ * 自托管覆盖地址（自己的服务，CORS 自己配）不改写。须为绝对地址：pmtiles:// 不认相对路径。
+ */
+export function protomapsFetchUrl(url: string): string {
+  const m = /^https:\/\/build\.protomaps\.com\/(\d{8})\.pmtiles$/.exec(url);
+  if (!m) return url;
+  const base = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
+  let abs = base;
+  try { abs = new URL(base, globalThis.location?.href).href.replace(/\/+$/, ""); } catch { /* 非浏览器环境：保留原样 */ }
+  return `${abs}/map/protomaps/${m[1]}.pmtiles`;
+}
+
 async function probeBuild(date: string): Promise<boolean> {
   // Range 请求只拉 1 字节，HEAD 在 R2 上未必支持，GET+Range 最可靠
   try {
-    const r = await fetch(`https://build.protomaps.com/${date}.pmtiles`,
+    const r = await fetch(protomapsFetchUrl(`https://build.protomaps.com/${date}.pmtiles`),
       { method: "GET", headers: { Range: "bytes=0-0" }, cache: "no-store" });
     return r.status === 206 || r.status === 200;
   } catch { return false; }
@@ -102,6 +118,17 @@ export function protomapsSourceUrl(): string | null {
   if (ov) return ov;
   const { url } = cachedUrl();
   return url || null;
+}
+
+/**
+ * 当前同步取到的地址是否是过期缓存（超过 24h）。过期时调用方先照用（能画多少画多少），
+ * 再后台 ensureProtomapsSourceUrl() 刷新。原先只在「无缓存」时才探测，旧地址会被一直沿用；
+ * Protomaps 只保留约一周的 daily build，旧文件 404 后底图就永久空白。手动/构建期覆盖地址不过期。
+ */
+export function protomapsUrlStale(): boolean {
+  if (overrideUrl() || envUrl()) return false;
+  const { url, fresh } = cachedUrl();
+  return url !== "" && !fresh;
 }
 
 /**
@@ -149,7 +176,7 @@ export function buildProtomapsStyle(id: string, labelLang: LabelLanguage = "zh-C
     sources: {
       protomaps: {
         type: "vector",
-        url: `pmtiles://${url}`,
+        url: `pmtiles://${protomapsFetchUrl(url)}`,
         attribution: ATTRIBUTION,
       },
     },

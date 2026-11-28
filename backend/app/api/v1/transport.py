@@ -41,6 +41,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1._errors import client_error, upstream_error
 from app.api.v1.places import _download_with_retry
 from app.services.key_store import key_store, request_with_rotation
+from app.paths import DATA_DIR
 
 router = APIRouter(prefix="/transport", tags=["transport"])
 
@@ -81,7 +82,7 @@ _TRANSIT_VEHICLES_CACHE_SECONDS = 60
 _MAX_GTFS_ZIP_BYTES = 80 * 1024 * 1024
 _MAX_GTFS_EXPANDED_BYTES = 256 * 1024 * 1024
 _MAX_STOPS = 20000
-_TRANSIT_NETWORK_CACHE_DIR = Path(__file__).resolve().parents[3] / "data" / "transit_networks"
+_TRANSIT_NETWORK_CACHE_DIR = DATA_DIR / "transit_networks"
 _transit_network_inflight: dict[str, asyncio.Task[dict | JSONResponse]] = {}
 
 

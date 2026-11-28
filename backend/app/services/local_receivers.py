@@ -15,8 +15,9 @@ from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, Field, field_validator, model_validator
+from app.paths import DATA_DIR
 
-STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "local_receivers.json"
+STORE_PATH = DATA_DIR / "local_receivers.json"
 MAX_BYTES = 4 * 1024 * 1024
 MAX_AGE = 60
 _receivers: dict[str, dict] = {}

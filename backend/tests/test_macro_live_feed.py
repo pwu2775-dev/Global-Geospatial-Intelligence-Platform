@@ -141,3 +141,70 @@ async def test_feed_category_filter(monkeypatch):
     data = await F.feed(hours=12, categories=["quake"])
     assert [i["category"] for i in data["items"]] == ["quake"]
     assert data["total"] == 1
+
+async def test_hung_source_does_not_stall_feed_and_is_skipped_while_cooling_down(monkeypatch):
+    """单个上游挂住（例：IODA 连接无响应，每次 20 s 才超时）不能拖慢整条情报流与顶栏警铃。
+
+    超出时间预算即按失败处理；失败后冷却期内不再等它，直接给最近一次成功结果（没有则空）。"""
+    import asyncio
+
+    now = time.time()
+    calls = {"slow": 0}
+
+    async def slow(hours, cap):
+        calls["slow"] += 1
+        await asyncio.sleep(30)
+        return [], "ok"
+
+    async def ok(hours, cap):
+        return ([F._item("news", "gdelt", "正常条目", "https://a", now - 5)], "ok")
+
+    async def empty(hours, cap):
+        return [], "empty"
+
+    monkeypatch.setattr(F, "_FETCHERS", {k: empty for k in F._FETCHERS})
+    F._FETCHERS.update({"gdelt": ok, "ioda": slow})
+    monkeypatch.setattr(F, "_SOURCE_BUDGET_S", 0.2)
+
+    t0 = time.perf_counter()
+    data = await F.feed(hours=12, limit=10)
+    assert time.perf_counter() - t0 < 2
+    status = {s["id"]: s["status"] for s in data["sources"]}
+    assert status["ioda"] == "failed" and status["gdelt"] == "ok"
+    assert [i["title"] for i in data["items"]] == ["正常条目"]
+
+    t0 = time.perf_counter()
+    data = await F.feed(hours=12, limit=10)
+    assert time.perf_counter() - t0 < 0.2                       # 冷却期内不再等
+    assert calls["slow"] == 1
+    assert {s["id"]: s["status"] for s in data["sources"]}["ioda"] == "failed"
+
+
+async def test_slow_but_working_source_finishes_in_background_and_is_served_next_time(monkeypatch):
+    """GDELT 这类慢源（常 20 s+）不能被时间预算永久砍掉：本轮不等它，后台跑完照常入缓存，下一轮直接用。"""
+    import asyncio
+
+    now = time.time()
+
+    async def slow_ok(hours, cap):
+        hit = F._cached("gdelt")
+        if hit is not None:
+            return hit, "ok"
+        await asyncio.sleep(0.4)
+        rows = [F._item("news", "gdelt", "慢源条目", "https://g", now - 5)]
+        F._put("gdelt", rows)
+        return rows, "ok"
+
+    async def empty(hours, cap):
+        return [], "empty"
+
+    monkeypatch.setattr(F, "_FETCHERS", {k: empty for k in F._FETCHERS})
+    F._FETCHERS["gdelt"] = slow_ok
+    monkeypatch.setattr(F, "_SOURCE_BUDGET_S", 0.1)
+
+    first = await F.feed(hours=12, limit=10)
+    assert {s["id"]: s["status"] for s in first["sources"]}["gdelt"] == "failed"
+    await asyncio.sleep(0.6)                                    # 后台跑完
+    second = await F.feed(hours=12, limit=10)
+    assert {s["id"]: s["status"] for s in second["sources"]}["gdelt"] == "ok"
+    assert [i["title"] for i in second["items"]] == ["慢源条目"]

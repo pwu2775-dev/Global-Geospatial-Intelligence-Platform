@@ -10,7 +10,8 @@ const mockState = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("../../utils/maptilerKeys", () => ({ activeMaptilerKey: () => null, advanceMaptilerKey: vi.fn() }));
+// hasAnyMaptilerKey: true 让 mapStore 默认底图仍为 carto-dark（本文件验证的是 CARTO 出错后切到 Protomaps）
+vi.mock("../../utils/maptilerKeys", () => ({ activeMaptilerKey: () => null, advanceMaptilerKey: vi.fn(), hasAnyMaptilerKey: () => true }));
 vi.mock("../../utils/protomaps", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../utils/protomaps")>(),
   buildProtomapsStyle: () => ({ version: 8, sources: {}, layers: [], name: "Protomaps fallback" }),

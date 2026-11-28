@@ -343,6 +343,11 @@ const en: DeepPartial<Translation> = {
     earthworkHint: "Set a design elevation to estimate cut and fill volumes",
   },
   basemap: {
+    keyless: "No MapTiler key is configured, so keyless fallback basemaps (CARTO and others) were selected automatically. To use MapTiler streets, satellite and terrain basemaps, enter a client MapTiler key in the Keys panel.",
+    keylessGo: "Open Keys",
+    lockedHint: "Enter {{name}} in the Keys panel to use this basemap",
+    lockedNote: "Key required: {{name}} (not configured, unavailable)",
+    maptilerKeyName: "the client MapTiler key",
     hint: "Click a card to set the base layer; \"+ overlay\" stacks raster basemaps on top (multiple, bottom-up). Vector styles work as the base layer only.",
     baseLayer: "Base",
     unOverlay: "Remove overlay",

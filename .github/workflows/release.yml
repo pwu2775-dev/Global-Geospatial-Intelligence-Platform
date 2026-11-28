@@ -1,0 +1,130 @@
+# 发行：推送 v* 标签（如 v0.2.0）时
+#   1. 构建桌面版（NSIS 安装包 + 商店用 MSIX）
+#   2. 打源码包（git archive，含 start.bat 一键启动）
+#   3. 建 GitHub Release，附上未签名 NSIS 安装包与源码包（MSIX 只给商店，不放 Release）
+#   4. 若已配置商店凭据，把 MSIX 提交到 Microsoft Store（商店重新签名、审核后自动推送更新）
+#
+# 需要在仓库 Settings → Secrets and variables → Actions 里配置（见 desktop/STORE.md）：
+#   Secrets：  AZURE_AD_TENANT_ID  AZURE_AD_APPLICATION_CLIENT_ID  AZURE_AD_APPLICATION_SECRET  SELLER_ID
+#   Variables：MSSTORE_PRODUCT_ID  MSIX_IDENTITY_NAME  MSIX_PUBLISHER  MSIX_PUBLISHER_DISPLAY_NAME  MSIX_DISPLAY_NAME
+# 商店的第一次提交必须在 Partner Center 网页上手动完成（商品页、分级问卷、隐私政策），之后才能用本流程推送更新。
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号 a.b.c（不带 v）"
+        required: true
+      store:
+        description: "提交到 Microsoft Store"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 版本号
+        id: ver
+        shell: pwsh
+        run: |
+          $v = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.version }}" } else { "${{ github.ref_name }}".TrimStart("v") }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "版本号须为 a.b.c：$v" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          # 写进 tauri.conf.json（决定 NSIS 安装包文件名与「应用和功能」里的版本）
+          $f = "desktop/src-tauri/tauri.conf.json"
+          $j = Get-Content $f -Raw | ConvertFrom-Json
+          $j.version = $v
+          $j | ConvertTo-Json -Depth 20 | Set-Content $f -Encoding utf8NoBOM
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            desktop/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Rust 缓存
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: 安装依赖
+        shell: pwsh
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix desktop
+
+      - name: 构建桌面版（前端 → 冻结后端 → NSIS）
+        shell: pwsh
+        run: ./desktop/scripts/build.ps1
+
+      - name: 打 MSIX（商店用）
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+        run: ./desktop/scripts/build-msix.ps1 -Version "${{ steps.ver.outputs.version }}.0"
+
+      - name: 源码包（含 start.bat 一键启动）
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          git archive --format=zip --prefix="GGIP-$v-source/" -o "desktop/build/GGIP-$v-source.zip" HEAD
+
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: GGIP v${{ steps.ver.outputs.version }}
+          draft: true
+          generate_release_notes: true
+          files: |
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            desktop/build/GGIP-*-source.zip
+
+      - name: 保存 MSIX（构建产物，供手动上传或排查）
+        uses: actions/upload-artifact@v4
+        with:
+          name: msix-${{ steps.ver.outputs.version }}
+          path: desktop/build/*.msix
+          retention-days: 30
+
+      - name: 提交到 Microsoft Store
+        if: ${{ vars.MSSTORE_PRODUCT_ID != '' && (github.event_name == 'push' || inputs.store) }}
+        uses: microsoft/setup-msstore-cli@v1
+
+      - name: msstore publish
+        if: ${{ vars.MSSTORE_PRODUCT_ID != '' && (github.event_name == 'push' || inputs.store) }}
+        shell: pwsh
+        run: |
+          msstore reconfigure `
+            --tenantId "${{ secrets.AZURE_AD_TENANT_ID }}" `
+            --sellerId "${{ secrets.SELLER_ID }}" `
+            --clientId "${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}" `
+            --clientSecret "${{ secrets.AZURE_AD_APPLICATION_SECRET }}"
+          $msix = Get-ChildItem desktop/build/*.msix | Where-Object { $_.Name -notlike "*_localtest*" } | Select-Object -First 1
+          if (-not $msix) { throw "没有正式 MSIX（MSIX_IDENTITY_NAME 等变量未配置？）" }
+          msstore publish $msix.FullName -id "${{ vars.MSSTORE_PRODUCT_ID }}" -v

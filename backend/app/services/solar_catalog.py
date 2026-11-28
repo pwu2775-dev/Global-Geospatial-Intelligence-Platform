@@ -17,8 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
+from app.paths import DATA_DIR as _DATA_ROOT
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "local"
+DATA_DIR = _DATA_ROOT / "local"
 CATALOG_FILE = DATA_DIR / "solar_catalog.json"
 TRAJECTORY_FILE = DATA_DIR / "solar_trajectories.json"
 

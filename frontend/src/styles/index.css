@@ -263,6 +263,18 @@ html, body, #root {
   to   { opacity: 1; transform: translateX(0); }
 }
 
+/* 左侧内容面板开合（Sidebar：usePresence 控制卸载时机）。退场期间不接收点击 */
+@keyframes ggipPanelIn {
+  from { opacity: 0; transform: translateX(-14px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes ggipPanelOut {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(-14px); }
+}
+.ggip-side-panel { animation: ggipPanelIn 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.ggip-side-panel[data-closing] { animation: ggipPanelOut 0.16s ease-in forwards; pointer-events: none; }
+
 @keyframes ggipSpin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }

@@ -1,11 +1,13 @@
 /** 地图覆盖预设快捷切换（顶栏）。悬停显示该预设功能概览。 */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMapStore } from "../../store/mapStore";
 import { useAppearanceStore } from "../../store/appearanceStore";
 import { applyPresetAction, presetOnCount, type PresetAction } from "./presetActions";
 import { useCatalog } from "../../i18n/catalog";
 import { PRESET_UI } from "../../i18n/catalogs/preset";
+import { toCssPx, viewportW } from "../../utils/pageZoom";
 
 const BASE = ["terrain-hillshade"]; // 始终保留的底层（地形阴影）
 
@@ -37,6 +39,9 @@ export default function PresetSwitcher() {
   const activeLayerIds = useMapStore((s) => s.activeLayerIds);
   const setActiveLayers = useMapStore((s) => s.setActiveLayers);
   const [hover, setHover] = useState<string | null>(null);
+  // 弹层锚点（按钮的视觉像素矩形）。弹层经 portal 挂到 body、按它 fixed 定位：
+  // 按钮行（.header-tools > :first-child）为长语言设了 overflow-x: auto，挂在行内会被纵向裁掉。
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [pending, setPending] = useState<Preset | null>(null);
   const previousRef = useRef<string[] | null>(null);
   // 弹层内首个按钮 + 触发它的预设按钮，用于开合时的焦点交接
@@ -112,9 +117,10 @@ export default function PresetSwitcher() {
         const label = labelOf(p);
         return (
           <div key={p.id} style={{ position: "relative", minWidth: 0 }}
-            onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover(null)}>
+            onMouseEnter={(e) => { setAnchor(e.currentTarget.getBoundingClientRect()); setHover(p.id); }}
+            onMouseLeave={() => setHover(null)}>
             <button
-              onClick={(e) => { triggerRef.current = e.currentTarget; setPending(p); }}
+              onClick={(e) => { triggerRef.current = e.currentTarget; setAnchor(e.currentTarget.getBoundingClientRect()); setPending(p); }}
               className="ggip-preset"
               data-state={active ? "full" : cov > 0 ? "part" : "off"}
               aria-haspopup="dialog"
@@ -132,9 +138,9 @@ export default function PresetSwitcher() {
               {label}
             </button>
 
-            {hover === p.id && !popOpen && (
+            {hover === p.id && !popOpen && anchor && createPortal(
               <div className="ggip-preset-pop" style={{
-                position: "absolute", top: "calc(100% + 5px)", left: 0, zIndex: 40,
+                position: "fixed", ...popPlacement(anchor, 5, 320, false), zIndex: 1000, pointerEvents: "none",
                 minWidth: 180, maxWidth: 320, background: "var(--bg-1)", border: "1px solid var(--border-strong)",
                 boxShadow: "var(--shadow)", backdropFilter: "blur(20px)", padding: "8px 10px",
                 animation: "fadeSlideIn 0.12s ease",
@@ -151,13 +157,13 @@ export default function PresetSwitcher() {
                   </div>
                 ))}
                 <div style={{ fontSize: 9, color: "var(--text-faint)", marginTop: 6, minWidth: 0 }}>{modern ? t("clickActions") : t("clickSwitch")}</div>
-              </div>
+              </div>,
+              document.body,
             )}
 
-            {popOpen && (
+            {popOpen && anchor && createPortal(
               <div ref={popRef} role="dialog" aria-label={t("combo", { label })} className="ggip-preset-actions" style={{
-                position: "absolute", top: "calc(100% + 6px)", zIndex: 80, width: 290,
-                ...(idx >= PRESETS.length - 4 ? { right: 0 } : { left: 0 }),
+                position: "fixed", ...popPlacement(anchor, 6, 290, idx >= PRESETS.length - 4), zIndex: 1000, width: 290,
                 background: "var(--bg-1)", border: "1px solid var(--border-strong)", boxShadow: "var(--shadow)",
                 minWidth: 0,
               }}>
@@ -193,7 +199,8 @@ export default function PresetSwitcher() {
                 <div style={{ padding: "0 12px 10px", fontSize: 11, color: "var(--text-3)", lineHeight: 1.6, minWidth: 0, overflowWrap: "break-word" }}>
                   {t("note")}
                 </div>
-              </div>
+              </div>,
+              document.body,
             )}
           </div>
         );
@@ -214,6 +221,14 @@ export default function PresetSwitcher() {
       )}
     </div>
   );
+}
+
+/** 弹层贴在按钮下方：fixed 定位，视觉像素换算成 CSS 像素（页面缩放），并夹在视口内。 */
+function popPlacement(r: DOMRect, gap: number, width: number, alignRight: boolean): React.CSSProperties {
+  const vw = viewportW();
+  const top = toCssPx(r.bottom) + gap;
+  const left = alignRight ? toCssPx(r.right) - width : toCssPx(r.left);
+  return { top, left: Math.max(8, Math.min(left, vw - width - 8)) };
 }
 
 /** 新风格弹层里的操作按钮：主按钮为强调色实底，禁用时变灰。 */

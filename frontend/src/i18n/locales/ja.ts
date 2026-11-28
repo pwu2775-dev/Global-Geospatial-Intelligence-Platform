@@ -345,6 +345,11 @@ const ja: DeepPartial<Translation> = {
     earthworkHint: "設計標高を設定し、切土と盛土の体積を推定",
   },
   basemap: {
+    keyless: "MapTiler キーが未設定のため、キー不要の代替ベースマップ（CARTO など）に自動で切り替えています。MapTiler の街路・衛星・地形ベースマップを使うには、「キー」パネルでクライアント用 MapTiler キーを入力してください。",
+    keylessGo: "「キー」パネルを開く",
+    lockedHint: "「キー」パネルで {{name}} を入力すると使えます",
+    lockedNote: "キーが必要：{{name}}（未設定のため選択不可）",
+    maptilerKeyName: "クライアント用 MapTiler キー",
     hint: "カードをクリックでベースレイヤーを切り替え。「+重ね」でラスターベースマップを上に重ねられ（複数可・下から順）。ベクタースタイルはベースレイヤー専用です。",
     baseLayer: "ベース",
     unOverlay: "重ねを解除",

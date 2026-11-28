@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from app.paths import DATA_DIR
 
 MU_SUN = 1.32712440018e11            # km³/s²
 AU_KM = 149_597_870.7
@@ -301,7 +302,7 @@ def encounter_geometry(states: list[tuple[float, np.ndarray, np.ndarray]], pid: 
             "captured": energy <= 0}
 
 
-CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "local" / "dynamics"
+CACHE_DIR = DATA_DIR / "local" / "dynamics"
 
 
 def cache_read(key: str, ttl_s: float) -> dict | None:

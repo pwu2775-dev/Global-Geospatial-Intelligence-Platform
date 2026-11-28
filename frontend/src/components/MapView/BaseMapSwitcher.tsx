@@ -1,17 +1,45 @@
 /** 底图切换器 */
 
-import { useEffect } from "react";
-import { basemapCatalog } from "../../utils/basemapCatalog";
+import { useEffect, useState } from "react";
+import apiClient from "../../api/client";
+import { basemapEntries, MAPTILER_KEY_NAME } from "../../utils/basemapEntries";
+import { basemapRequirementNotices } from "../../utils/layerRequirements";
+import { useUIStore } from "../../store/uiStore";
 import { isOverlayableBasemap } from "../../utils/basemapTiles";
 import { useMapStore } from "../../store/mapStore";
 import { useWaybackReleases } from "../../hooks/useWaybackReleases";
 import { hasAnyMaptilerKey } from "../../utils/maptilerKeys";
 import { OHM_BASEMAP_ID } from "../../utils/openHistoricalMap";
 import HistoricalYearControl from "./HistoricalYearControl";
+import KeylessBasemapNotice from "./KeylessBasemapNotice";
 
 const HAS_MAPTILER_KEY = hasAnyMaptilerKey();
 
-const BASEMAPS = basemapCatalog(HAS_MAPTILER_KEY);
+/** 服务端密钥是否已配置（/keys/status 的 configured，只读这一项）。请求失败时为空对象 = 状态未知、不锁定。 */
+function useServerKeyStatus(): Record<string, boolean> {
+  const [status, setStatus] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let alive = true;
+    apiClient.get("/keys/status").then(({ data }) => {
+      if (!alive) return;
+      const out: Record<string, boolean> = {};
+      for (const s of (data?.sources ?? []) as { id?: string; configured?: boolean }[]) if (s.id) out[s.id] = !!s.configured;
+      setStatus(out);
+    }).catch(() => { /* 后端不可用：不锁定，仍显示固定提示 */ });
+    return () => { alive = false; };
+  }, []);
+  return status;
+}
+
+/** 与图层面板前置条件提示同一样式（9 号字 + 左侧色条）。blocked 用醒目色。 */
+function ReqLine({ blocked, children }: { blocked?: boolean; children: React.ReactNode }) {
+  const color = blocked ? "var(--elevated)" : "var(--text-faint)";
+  return (
+    <div style={{ fontSize: 9, lineHeight: 1.5, color, borderLeft: `2px solid ${color}`, paddingLeft: 6, margin: "4px 9px 2px", overflowWrap: "anywhere" }}>
+      {children}
+    </div>
+  );
+}
 
 import { useI18n } from "../../i18n";
 import { localizedBasemapName, localizedBasemapNote, localizedBasemapSource } from "../../i18n/basemapNames";
@@ -111,36 +139,55 @@ export default function BaseMapSwitcher() {
   const opacity = useMapStore((s) => s.basemapOpacity);
   const toggleOverlay = useMapStore((s) => s.toggleBasemapOverlay);
   const setOpacity = useMapStore((s) => s.setBasemapOpacity);
+  const serverKeys = useServerKeyStatus();
+  // 点过的锁定底图：展开「去密钥面板填写」提示
+  const [lockedOpen, setLockedOpen] = useState<string | null>(null);
+  const entries = basemapEntries(HAS_MAPTILER_KEY, serverKeys);
+  const keyLabel = (name: string) => (name === MAPTILER_KEY_NAME ? tBm("basemap.maptilerKeyName") : name);
+  const goKeys = () => useUIStore.setState({ sidebarTab: "keys" });
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <div style={{ fontSize: 9, color: "var(--text-3)", padding: "2px 0 4px", lineHeight: 1.5 }}>
         {tBm("basemap.hint")}
       </div>
-      {BASEMAPS.map((bm) => {
-        const active = activeBasemapId === bm.id;
-        const ovIdx = overlays.indexOf(bm.id);
+      <KeylessBasemapNotice />
+      {entries.map((entry) => {
+        const bm = entry.option;
+        const locked = entry.locked;
+        const active = !locked && activeBasemapId === bm.id;
+        const ovIdx = locked ? -1 : overlays.indexOf(bm.id);
         const overlaid = ovIdx >= 0;
         const op = opacity[bm.id] ?? 1;
+        const notices = locked ? [] : basemapRequirementNotices(bm.id, HAS_MAPTILER_KEY, language, serverKeys);
         return (
-          <div key={bm.id} data-basemap-id={bm.id}>
-            <button
-              onClick={() => setActiveBasemap(bm.id)}
+          <div key={entry.key} data-basemap-id={bm.id} data-locked={locked ? "" : undefined}>
+            {/* 卡片外框是普通容器：「+叠」不能嵌在切换按钮里（button 套 button 是无效 HTML，React 会报 validateDOMNesting） */}
+            <div
               style={{
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "space-between",
                 width: "100%",
-                padding: "6px 9px",
                 border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
-                cursor: "pointer",
                 fontSize: 11,
                 fontWeight: active ? 700 : 400,
                 background: active ? "var(--accent-dim)" : "transparent",
-                color: active ? "var(--accent-hi)" : "var(--text-2)",
-                textAlign: "left",
+                color: active ? "var(--accent-hi)" : locked ? "var(--text-3)" : "var(--text-2)",
                 transition: "all 0.1s",
                 letterSpacing: "0.02em",
+                opacity: locked ? 0.5 : 1,
+                borderStyle: locked ? "dashed" : "solid",
+              }}
+            >
+            <button
+              onClick={() => (locked ? setLockedOpen((k) => (k === entry.key ? null : entry.key)) : setActiveBasemap(bm.id))}
+              aria-disabled={locked ? true : undefined}
+              title={locked ? tBm("basemap.lockedHint", { name: keyLabel(locked.keyName) }) : undefined}
+              style={{
+                cursor: locked ? "not-allowed" : "pointer",
+                flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "space-between",
+                padding: "6px 0 6px 9px", border: "none", background: "transparent",
+                color: "inherit", font: "inherit", fontWeight: "inherit", letterSpacing: "inherit", textAlign: "left",
               }}
             >
             <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
@@ -154,11 +201,12 @@ export default function BaseMapSwitcher() {
                 {localizedBasemapNote(bm.id, language, bm.note)}
               </span>
             </span>
-            <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, marginLeft: 8 }}>
               {active && (
-                <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em", whiteSpace: "nowrap" }}>{tBm("basemap.baseLayer")}</span>
+                <span style={{ fontSize: 9, color: "var(--accent)", letterSpacing: "0.08em", whiteSpace: "nowrap", flexShrink: 0, marginLeft: 8 }}>{tBm("basemap.baseLayer")}</span>
               )}
-              {isOverlayableBasemap(bm.id) && !active && (
+            </button>
+            <span style={{ display: "flex", alignItems: "center", flexShrink: 0, padding: "0 9px 0 8px" }}>
+              {isOverlayableBasemap(bm.id) && !active && !locked && (
                 <button
                   title={overlaid ? tBm("basemap.unOverlay") : tBm("basemap.overlay")}
                   onClick={(e) => { e.stopPropagation(); toggleOverlay(bm.id); }}
@@ -171,7 +219,7 @@ export default function BaseMapSwitcher() {
                 >{overlaid ? tBm("basemap.overlayOn", { n: ovIdx + 1 }) : tBm("basemap.overlayOff")}</button>
               )}
             </span>
-            </button>
+            </div>
             {(overlaid || (active && isOverlayableBasemap(bm.id))) && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "4px 9px 6px" }}>
                 <span style={{ fontSize: 9, color: "var(--text-3)", flexShrink: 0, width: 52 }}>
@@ -187,6 +235,17 @@ export default function BaseMapSwitcher() {
                 </span>
               </div>
             )}
+            {locked && (lockedOpen === entry.key ? (
+              <ReqLine blocked>
+                {tBm("basemap.lockedHint", { name: keyLabel(locked.keyName) })}{" "}
+                <button onClick={goKeys} style={{ padding: 0, border: "none", background: "transparent", cursor: "pointer", color: "var(--accent-hi)", fontSize: "inherit", textDecoration: "underline", textUnderlineOffset: 2 }}>
+                  {tBm("basemap.keylessGo")}
+                </button>
+              </ReqLine>
+            ) : (
+              <ReqLine>{tBm("basemap.lockedNote", { name: keyLabel(locked.keyName) })}</ReqLine>
+            ))}
+            {notices.map((n, i) => <ReqLine key={i} blocked={n.level === "blocked"}>{n.text}</ReqLine>)}
             <a data-basemap-source href={bm.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "0 9px 7px", fontSize: 9, lineHeight: 1.4, color: "var(--text-3)", overflowWrap: "anywhere" }}>{tBm("basemap.source", { source: localizedBasemapSource(bm.id, language, bm.source) })}</a>
             {active && bm.id === "esri-wayback" && <WaybackReleasePicker />}
             {active && bm.id === OHM_BASEMAP_ID && <HistoricalYearControl />}

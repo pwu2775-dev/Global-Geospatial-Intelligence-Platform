@@ -25,6 +25,11 @@ export const LAYER_REQ: Record<string, Trio> = {
     "Flat projection: 2D positions only, no true altitude",
     "平面図法です。2D の位置のみで、実際の高度はありません",
   ),
+  maptilerClient: r(
+    "使用 MapTiler 客户端密钥（在「密钥」面板管理）",
+    "Uses the client MapTiler key (managed in the Keys panel)",
+    "クライアント用 MapTiler キーを使用（「キー」パネルで管理）",
+  ),
   zoom: r(
     "需放大到 {{min}} 级以上才加载（当前 {{zoom}}）",
     "Zoom in past level {{min}} to load (now {{zoom}})",
@@ -37,6 +42,7 @@ export const LAYER_REQ_CRED: Record<string, Trio> = {
   "ACLED 凭据": r("ACLED 凭据", "ACLED credentials", "ACLED 認証情報"),
   "ReliefWeb appname": r("ReliefWeb appname", "ReliefWeb appname", "ReliefWeb appname"),
   TIANDITU_API_KEY: r("TIANDITU_API_KEY", "TIANDITU_API_KEY", "TIANDITU_API_KEY"),
+  BING_MAPS_API_KEY: r("BING_MAPS_API_KEY", "BING_MAPS_API_KEY", "BING_MAPS_API_KEY"),
   TOMTOM_API_KEY: r("TOMTOM_API_KEY", "TOMTOM_API_KEY", "TOMTOM_API_KEY"),
   TRANSITLAND_API_KEY: r("TRANSITLAND_API_KEY", "TRANSITLAND_API_KEY", "TRANSITLAND_API_KEY"),
 };

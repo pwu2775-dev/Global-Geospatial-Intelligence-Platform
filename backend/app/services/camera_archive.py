@@ -21,8 +21,9 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from app.paths import DATA_DIR
 
-CAMERA_DIR = Path(__file__).resolve().parents[2] / "data" / "cameras"
+CAMERA_DIR = DATA_DIR / "cameras"
 
 # 保留策略：先到先淘汰
 MAX_FRAMES_PER_CAM = 200

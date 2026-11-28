@@ -137,3 +137,31 @@ export function requirementDisplayZoom(layerId: string, zoom: number): number {
   if (m == null || zoom >= m) return Number.POSITIVE_INFINITY;
   return Math.floor(zoom * 10) / 10;
 }
+
+// ── 底图的密钥依赖（底图与视图页，与图层面板同一套文案与样式）────────────────────
+// MapTiler 系列：有前端 MapTiler 密钥时 carto-* 三个 id 即 MapTiler Streets/Voyager（见 basemapCatalog）；
+// 没有密钥时 carto-* 是免密钥的 CARTO 兜底，maptiler-* 不出现在目录里。
+const MAPTILER_BASEMAPS = new Set(["carto-dark", "carto-positron", "carto-voyager", "maptiler-satellite", "maptiler-terrain"]);
+// 后端代理的底图：密钥留在服务端，前端无法探测，只能固定提示（同图层的 requiresServerCredential）
+const SERVER_KEY_BASEMAPS: Record<string, string> = {
+  "tianditu-satellite": "TIANDITU_API_KEY",
+  "bing-satellite": "BING_MAPS_API_KEY",
+};
+/** 服务端密钥 → /keys/status 的 source id */
+const SERVER_KEY_SOURCE: Record<string, string> = { TIANDITU_API_KEY: "tianditu", BING_MAPS_API_KEY: "bing_maps" };
+
+/**
+ * @param serverConfigured /keys/status 的 configured（source id → 是否已配置）。已确认配置的服务端密钥不再提示「未配置时为空」。
+ */
+export function basemapRequirementNotices(id: string, hasMaptilerKey: boolean, lang: Language = currentLanguage(), serverConfigured: Record<string, boolean> = {}): RequirementNotice[] {
+  if (MAPTILER_BASEMAPS.has(id)) {
+    return hasMaptilerKey ? [{ level: "degraded", text: reqText("maptilerClient", lang) }] : [];
+  }
+  const cred = SERVER_KEY_BASEMAPS[id];
+  if (cred && serverConfigured[SERVER_KEY_SOURCE[cred]] === true) return [];
+  if (cred) {
+    const name = textOf(lang, LAYER_REQ_CRED[cred], "layerReqCred", cred, cred);
+    return [{ level: "degraded", text: reqText("server", lang, { name }) }];
+  }
+  return [];
+}

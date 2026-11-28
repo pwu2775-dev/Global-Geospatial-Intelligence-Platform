@@ -1,0 +1,13 @@
+{
+  "name": "ggip-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "powershell -ExecutionPolicy Bypass -File scripts/build.ps1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

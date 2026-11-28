@@ -48,6 +48,8 @@ import { SIDEBAR_UI } from "../../i18n/catalogs/sidebarChrome";
 import { BasemapSummary, LayersSubTabs, readLayersView, writeLayersView, type LayersView } from "./LayersTabViews";
 import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW, railWidth } from "../../utils/sidebarWidth";
 import { toCssPx, viewportW } from "../../utils/pageZoom";
+import { usePresence } from "../../hooks/usePresence";
+import KeylessBasemapNotice from "../MapView/KeylessBasemapNotice";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
@@ -446,6 +448,8 @@ export default function Sidebar() {
   const c = useCatalog(SIDEBAR_UI, "sidebarChrome");
   const macroOpen = useMacroStore(s => s.open);
   const [collapsed,  setCollapsed]  = useState(false);
+  // 内容面板收起时先播退场动画再卸载（原先直接卸载，HUD 下外层不裁切，开合都是瞬间出现/消失）
+  const panelPresence = usePresence(!collapsed);
   // 图层标签的子视图（只在战术终端 / HUD 浮层风格下出现；经典风格保持原单页布局）
   const uiStyle = useAppearanceStore((s) => s.uiStyle);
   // 图标条宽度随界面风格（新风格加宽，CSS 里的 --sidebar-w 同步改为 56px）
@@ -697,8 +701,9 @@ export default function Sidebar() {
       </div>
 
       {/* 内容面板 */}
-      {!collapsed && (
-        <div className="ggip-side-panel" style={{
+      {panelPresence.mounted && (
+        <div className="ggip-side-panel" data-closing={panelPresence.closing || undefined}
+          onAnimationEnd={panelPresence.onAnimationEnd} style={{
           width: panelW,
           flexShrink: 0,
           position: "relative",
@@ -749,7 +754,13 @@ export default function Sidebar() {
                 {layersView === "layers" ? (
                   <>
                     {googleEarthBlock}
+                    {/* 其他工作区入口（与「底图与视图」页的同一组按钮），按钮自带 marginTop 6，这里抵掉首个 */}
+                    <div style={{ marginTop: -6, marginBottom: 14 }}>
+                      <EnterCesiumButton />
+                      <EnterSolarSystemButton />
+                    </div>
                     <BasemapSummary onOpen={() => setLayersView("base")} />
+                    <KeylessBasemapNotice compact />
                     <LayerPanel />
                   </>
                 ) : (

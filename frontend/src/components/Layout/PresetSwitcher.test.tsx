@@ -15,7 +15,26 @@ afterEach(() => { cleanup(); useAppearanceStore.setState(DEFAULTS); useMapStore.
 const layers = () => useMapStore.getState().activeLayerIds;
 
 describe("顶栏图层组合", () => {
+  // .header-tools > :first-child 为了英文/日文按钮过长设了 overflow-x: auto，
+  // 按 CSS 规则纵向也会被裁切；弹层若挂在这一行里面就会整块被切掉（63682aa 起所有风格都看不到）。
+  it("悬停清单和点击弹层都挂到 body，不在会裁切的按钮行里", () => {
+    useAppearanceStore.setState({ uiStyle: "hud" });
+    const { container } = render(<PresetSwitcher />);
+    const row = container.querySelector(".ggip-preset-row")!;
+    const wrap = screen.getByRole("button", { name: "灾害" }).parentElement!;
+    fireEvent.mouseEnter(wrap);
+    const pop = document.querySelector(".ggip-preset-pop")!;
+    expect(pop).toBeTruthy();
+    expect(row.contains(pop)).toBe(false);
+    expect(pop.textContent).toContain("1 / 6");
+    fireEvent.click(screen.getByRole("button", { name: "灾害" }));
+    const dlg = screen.getByRole("dialog", { name: "灾害图层组合" });
+    expect(row.contains(dlg)).toBe(false);
+    expect((dlg as HTMLElement).style.position).toBe("fixed");
+  });
+
   it("经典风格保留原「叠加 / 替换」对话框", () => {
+    useAppearanceStore.setState({ uiStyle: "classic" });
     render(<PresetSwitcher />);
     fireEvent.click(screen.getByRole("button", { name: "灾害" }));
     expect(screen.getByRole("dialog", { name: "选择预设应用方式" })).toBeTruthy();

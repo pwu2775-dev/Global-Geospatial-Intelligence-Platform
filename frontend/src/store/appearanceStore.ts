@@ -25,7 +25,8 @@ export const DEFAULTS = {
   zoom: 100,
   modalFx: true,
   motion: "system" as MotionMode,
-  uiStyle: "classic" as UiStyle,
+  // 首次启动（及「恢复默认」）用 HUD 浮层风格；已保存过外观设置的用户不受影响
+  uiStyle: "hud" as UiStyle,
   mapLabelLanguage: "ui" as MapLabelLanguage,
 };
 
@@ -238,7 +239,8 @@ export function parseAppearanceConfig(text: string): { ok: true; config: Appeara
       zoom,
       modalFx: pick<boolean>("modalFx", bool, DEFAULTS.modalFx),
       motion: pick<MotionMode>("motion", (v) => MOTION_LABELS.some((m) => m.id === v), DEFAULTS.motion),
-      uiStyle: pick<UiStyle>("uiStyle", (v) => UI_STYLE_LABELS.some((u) => u.id === v), DEFAULTS.uiStyle),
+      // 缺这个字段的是界面风格上线前导出的配置，当时只有经典外观；不跟随新默认（HUD）
+      uiStyle: pick<UiStyle>("uiStyle", (v) => UI_STYLE_LABELS.some((u) => u.id === v), "classic"),
       language: pick<UiLanguage>("language", (v) => v === "zh-CN" || v === "en" || v === "ja", "zh-CN"),
       mapLabelLanguage: pick<MapLabelLanguage>("mapLabelLanguage", (v) => MAP_LABEL_LANGUAGE_LABELS.some((l) => l.id === v), DEFAULTS.mapLabelLanguage),
       extra,

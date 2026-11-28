@@ -14,6 +14,7 @@ const open = (engine: "maplibre" | "cesium" = "maplibre") =>
 
 describe("地图右键菜单", () => {
   it("经典风格保持原平铺菜单，不显示分组与快捷键", () => {
+    useAppearanceStore.setState({ uiStyle: "classic" });
     render(<MapContextMenu />);
     open();
     expect(screen.getByRole("button", { name: "查询气象" })).toBeTruthy();

@@ -42,11 +42,12 @@ from pathlib import Path
 from urllib.parse import quote
 
 import httpx
+from app.paths import DATA_DIR
 
 ERDDAP_BASE = "https://erddap.emodnet-physics.eu/erddap"
 ERDDAP_DATASET = "ArgoFloats"
 GDAC_INDEX_URL = "https://data-argo.ifremer.fr/ar_index_global_prof.txt"
-LOCAL_INDEX = Path(__file__).resolve().parents[2] / "data" / "local" / "argo_index_global_prof.txt"
+LOCAL_INDEX = DATA_DIR / "local" / "argo_index_global_prof.txt"
 
 ATTRIBUTION = "Argo 全球海洋观测计划（Argo Program）· 经 EMODnet Physics / Ifremer GDAC 分发 · 数据开放"
 

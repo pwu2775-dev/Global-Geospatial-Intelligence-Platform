@@ -21,9 +21,10 @@ from pathlib import Path
 
 import httpx
 import numpy as np
+from app.paths import DATA_DIR as _DATA_ROOT
 
 BASE = "https://www-mars.lmd.jussieu.fr/mars"
-DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "local" / "mars_dust"
+DATA_DIR = _DATA_ROOT / "local" / "mars_dust"
 UA = {"User-Agent": "Mozilla/5.0 (GGIP solar-system research; personal use)"}
 
 MY_MIN, MY_MAX = 24, 36

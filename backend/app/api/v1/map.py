@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import socket
 import time
 from collections import OrderedDict
 
 import httpx
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Header, Query, Response
 from fastapi.responses import JSONResponse
 
 from app.api.v1._errors import client_error, upstream_error
@@ -536,6 +537,61 @@ async def tianditu_satellite_tile(z: int, x: int, y: int):
     """天地图影像（卫星）瓦片代理。中国境内为 GCJ-02 加偏，境外通常无偏；
     需 TIANDITU_API_KEY，未配置时返回 404。"""
     return await _tianditu_sat_tile(z, x, y)
+
+
+# ── Protomaps daily build 同源代理 ────────────────────────────────────────────
+# build.protomaps.com 的 CORS 只放行 localhost:3000 / localhost:5173 等开发端口（2026-11-28 实测，
+# 127.0.0.1:47615 / localhost:8000 / tauri.localhost 预检都是 403）。网页开发版恰好跑在 5173 才能直连；
+# 桌面版和任何部署地址都会探测失败，底图静默回落到默认深色样式——表现为「选了 Protomaps Light 还是深色」。
+# 前端改为经此代理按 Range 读取。归档整份上百 GB：必须带有界 Range，单次上限 8 MB。
+_PROTOMAPS_BUILD_URL = "https://build.protomaps.com/{name}.pmtiles"
+_PROTOMAPS_MAX_RANGE = 8 * 1024 * 1024
+_PROTOMAPS_CACHE_MAX_BODY = 512 * 1024   # 头部/目录块与普通瓦片会反复读，小块进 LRU
+_PROTOMAPS_PASS_HEADERS = ("content-type", "content-range", "content-length", "etag", "last-modified", "accept-ranges")
+
+
+def _parse_bounded_range(value: str | None) -> tuple[int, int] | None:
+    import re
+    m = re.fullmatch(r"bytes=(\d+)-(\d+)", (value or "").strip())
+    if not m:
+        return None
+    start, end = int(m.group(1)), int(m.group(2))
+    if end < start or end - start + 1 > _PROTOMAPS_MAX_RANGE:
+        return None
+    return start, end
+
+
+@router.get("/protomaps/{name}.pmtiles")
+async def protomaps_build(name: str, range: str | None = Header(default=None)):
+    """转发 Protomaps daily build 的 Range 读取（同源，绕开上游 CORS 白名单）。上游 404 原样返回，供前端回溯探测日期。"""
+    if not (len(name) == 8 and name.isdigit()):
+        return JSONResponse({"error": "invalid build name"}, status_code=400)
+    rng = _parse_bounded_range(range)
+    if rng is None:
+        return JSONResponse({"error": "bounded Range header required"}, status_code=416)
+    ck = ("protomaps", name, rng)
+    ent = _TILE_CACHE.get(ck)
+    if ent is not None and time.time() - ent[0] < _TILE_CACHE_TTL_OK:
+        _TILE_CACHE.move_to_end(ck)
+        _ts, _kind, body, meta = ent
+        return Response(content=body, status_code=206, headers={**json.loads(meta), "X-GGIP-TileCache": "ok-hit"})
+    try:
+        r = await _TILE_HTTP.get(_PROTOMAPS_BUILD_URL.format(name=name), headers={**_UA, "Range": f"bytes={rng[0]}-{rng[1]}"})
+    except httpx.HTTPError:
+        await _on_tile_upstream_connect_error()
+        return JSONResponse({"error": "upstream unreachable"}, status_code=502)
+    if r.status_code == 404:
+        return JSONResponse({"error": "build not found"}, status_code=404)
+    if r.status_code not in (200, 206):
+        return JSONResponse({"error": "upstream rejected", "status": r.status_code}, status_code=502)
+    body = r.content
+    if r.status_code == 200 and len(body) > rng[1] - rng[0] + 1:
+        return JSONResponse({"error": "upstream ignored Range"}, status_code=502)
+    headers = {k: r.headers[k] for k in _PROTOMAPS_PASS_HEADERS if k in r.headers and k != "content-length"}
+    headers["Cache-Control"] = "public, max-age=86400"
+    if len(body) <= _PROTOMAPS_CACHE_MAX_BODY:
+        _tile_cache_put(ck, "ok", body, json.dumps(headers))
+    return Response(content=body, status_code=r.status_code, headers=headers)
 
 
 @router.get("/layers")

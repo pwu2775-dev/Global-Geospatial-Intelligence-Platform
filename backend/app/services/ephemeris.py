@@ -32,11 +32,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
+from app.paths import DATA_DIR
 
 # 出厂副本（手动放置 / 从参考项目拷贝的位置）。本地数据面板下载的副本
 # （backend/data/local/de440.bsp，见 local_data.DATASETS["ephemeris-de440"]）
 # 优先——它是用户主动下载、可检查更新/删除的那份。
-FALLBACK_EPHEMERIS_PATH = Path(__file__).resolve().parents[2] / "data" / "ephemeris" / "de440.bsp"
+FALLBACK_EPHEMERIS_PATH = DATA_DIR / "ephemeris" / "de440.bsp"
 
 _DOWNLOAD_URL = (
     "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440.bsp"

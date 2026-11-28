@@ -10,6 +10,14 @@ const label = (id: string, fallback: string): string =>
 export interface BasemapOption { id: string; name: string; note: string; source: string; sourceUrl: string }
 const esri = "https://services.arcgisonline.com/ArcGIS/rest/services";
 export function basemapCatalog(hasMaptilerKey: boolean): BasemapOption[] {
+  const all = fullCatalog(hasMaptilerKey);
+  if (hasMaptilerKey) return all;
+  // 没有 MapTiler 密钥：Protomaps（每日构建，更新比 CARTO 免费底图快）排最前，也是默认底图（见 basemapTone）
+  const pm = all.filter((b) => b.id.startsWith("protomaps-"));
+  return [...pm, ...all.filter((b) => !b.id.startsWith("protomaps-"))];
+}
+
+function fullCatalog(hasMaptilerKey: boolean): BasemapOption[] {
   const vector = hasMaptilerKey
     ? [
       ["carto-dark", "MapTiler Streets v2 Dark", "streets-v2", "maptilerDarkName"],

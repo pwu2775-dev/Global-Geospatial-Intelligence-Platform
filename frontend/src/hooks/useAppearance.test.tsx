@@ -75,13 +75,14 @@ it("跟随系统：开启后对齐系统亮暗并随系统变化；手动选主�
 
 it("界面风格写到根元素 data-ui-style，切换后立即更新", () => {
   render(<Appearance />);
-  expect(document.documentElement.dataset.uiStyle).toBe("classic");
+  // 默认（首次启动）是 HUD 浮层风格
+  expect(document.documentElement.dataset.uiStyle).toBe("hud");
   act(() => useAppearanceStore.getState().setUiStyle("tactical"));
   expect(document.documentElement.dataset.uiStyle).toBe("tactical");
-  act(() => useAppearanceStore.getState().setUiStyle("hud"));
-  expect(document.documentElement.dataset.uiStyle).toBe("hud");
-  act(() => useAppearanceStore.getState().reset());
+  act(() => useAppearanceStore.getState().setUiStyle("classic"));
   expect(document.documentElement.dataset.uiStyle).toBe("classic");
+  act(() => useAppearanceStore.getState().reset());
+  expect(document.documentElement.dataset.uiStyle).toBe("hud");
 });
 
 it("减少动效：跟随系统 / 手动减少 / 手动完整", () => {

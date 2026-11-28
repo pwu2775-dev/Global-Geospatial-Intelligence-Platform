@@ -123,11 +123,25 @@ _STALE_MAX = 6 * 3600.0
 _cache: dict[str, tuple[float, object]] = {}
 _stale: dict[str, tuple[float, object]] = {}
 
+# 单源时间预算与失败冷却：某个上游挂住（例：IODA 连接无响应，每次要等满 20 s 才超时）时，
+# gather 会被它拖到 20 s，顶栏警铃（前端 15 s 超时）因此每次都「获取失败」。超出预算按失败处理，
+# 失败后冷却期内不再等它，直接给最近一次成功结果（没有则空），状态仍如实标 failed。
+_SOURCE_BUDGET_S = 10.0
+_FAIL_COOLDOWN_S = 300.0
+_failed_at: dict[str, float] = {}
+# 超出预算的请求不取消，留在后台跑完：慢但能成功的源（GDELT 常要 20 s+）完成后照常进缓存，
+# 下一次请求就是命中缓存；后台还没跑完时下一次请求也不再等它。
+_inflight: dict[str, "asyncio.Task"] = {}
+
 
 def reset_cache() -> None:
     """清空内存缓存（测试用）。"""
     _cache.clear()
     _stale.clear()
+    _failed_at.clear()
+    for t in _inflight.values():
+        t.cancel()
+    _inflight.clear()
 
 
 def _cached(key: str):
@@ -527,6 +541,38 @@ _FETCHERS = {
 }
 
 
+def _settle(key: str, task: "asyncio.Task") -> None:
+    """后台请求结束：真失败（异常或 status=failed）才进入冷却。"""
+    if _inflight.get(key) is task:
+        _inflight.pop(key, None)
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None or task.result()[1] == "failed":
+        _failed_at[key] = time.time()
+    else:
+        _failed_at.pop(key, None)
+
+
+async def _guarded(key: str, hours: int, cap: int) -> tuple[list[dict], str]:
+    """单源调用：冷却期内跳过；上一轮还在后台跑就不再等；本轮最多等 _SOURCE_BUDGET_S。
+    没等到时给最近一次成功结果（没有则空），状态如实标 failed。"""
+    fallback = lambda: (list(_stale_get(key) or []), "failed")  # noqa: E731
+    failed_at = _failed_at.get(key)
+    if failed_at is not None and time.time() - failed_at < _FAIL_COOLDOWN_S:
+        return fallback()
+    running = _inflight.get(key)
+    if running is not None and not running.done():
+        return fallback()
+    task = asyncio.create_task(_FETCHERS[key](hours, cap))
+    _inflight[key] = task
+    task.add_done_callback(lambda t, k=key: _settle(k, t))
+    try:
+        return await asyncio.wait_for(asyncio.shield(task), timeout=_SOURCE_BUDGET_S)
+    except asyncio.TimeoutError:
+        return fallback()
+
+
 async def feed(hours: int = 12, categories: list[str] | None = None,
                limit: int = 60, per_source: int = 25) -> dict:
     """聚合多源事件为一条时间线（倒序），按类目过滤，返回各源状态。"""
@@ -536,7 +582,7 @@ async def feed(hours: int = 12, categories: list[str] | None = None,
 
     keys = list(_FETCHERS)
     results = await asyncio.gather(
-        *[_FETCHERS[k](hours, per_source) for k in keys], return_exceptions=True,
+        *[_guarded(k, hours, per_source) for k in keys], return_exceptions=True,
     )
 
     items: list[dict] = []
