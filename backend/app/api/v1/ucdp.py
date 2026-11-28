@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 from fastapi import APIRouter, Query
 
@@ -29,7 +31,10 @@ async def search(
     except (httpx.HTTPError, RuntimeError, OSError, ValueError) as exc:
         return upstream_error({"error": f"UCDP 数据不可用（需先在「本地数据」下载 udcp-ged 数据集）：{exc}",
                                "items": [], "total": 0})
-    page, total = ucdp.search(items, country=country, year=year, type_=type, limit=limit, offset=offset)
+    # 无过滤时对约 35 万行做过滤+排序，是 CPU 密集活——挪线程跑，别占事件循环
+    # （解析已在服务层走 to_thread，检索/排序此前没有，审查报告 2.28）
+    page, total = await asyncio.to_thread(
+        ucdp.search, items, country=country, year=year, type_=type, limit=limit, offset=offset)
     return {"items": page, "total": total, "meta": meta, "attribution": ucdp.ATTRIBUTION}
 
 

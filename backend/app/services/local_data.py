@@ -633,12 +633,28 @@ async def _fetch(dataset_id: str, raw_target: Path, progress: dict) -> dict:
                     progress["bytes_done"] = 0
                     progress["bytes_total"] = int(total) if total and total.isdigit() else None
                     progress["fraction"] = None
+                    # 大文件（de440.bsp 119MB 等）逐 chunk 的磁盘写挪线程批量进行：
+                    # 同步写在 async 下载循环里会阻塞事件循环（审查报告 3.2）
+                    buf: list[bytes] = []
+                    buffered = 0
+
+                    def _flush_buf() -> None:
+                        nonlocal buffered
+                        if buf:
+                            handle.write(b"".join(buf))
+                            buf.clear()
+                            buffered = 0
+
                     with part.open("wb") as handle:
                         async for chunk in response.aiter_bytes():
-                            handle.write(chunk)
+                            buf.append(chunk)
+                            buffered += len(chunk)
                             progress["bytes_done"] += len(chunk)
                             if progress["bytes_total"]:
                                 progress["fraction"] = progress["bytes_done"] / progress["bytes_total"]
+                            if buffered >= 8 * 1024 * 1024:
+                                await asyncio.to_thread(_flush_buf)
+                        await asyncio.to_thread(_flush_buf)
                     headers = {"etag": response.headers.get("etag"),
                                "last_modified": response.headers.get("last-modified")}
                 # 替换前必须释放进程内可能持有的文件句柄：大文件下载耗时几分钟，
@@ -704,7 +720,9 @@ async def _download(dataset_id: str) -> Path:
 
     meta = {"id": dataset_id, "fetched_at": _now(), "source_url": item.source_url,
             "size_bytes": raw_target.stat().st_size, "etag": headers["etag"],
-            "last_modified": headers["last_modified"], "rows": _count_records(raw_target)}
+            "last_modified": headers["last_modified"],
+            # 5–11MB CSV 的逐行计数是 CPU 活，挪线程（审查报告 3.2）
+            "rows": await asyncio.to_thread(_count_records, raw_target)}
     if dataset_id == "ibtracs":
         progress.update({"state": "building", "phase": "build", "message": "正在构建台风索引"})
         try:
@@ -721,7 +739,8 @@ async def _download(dataset_id: str) -> Path:
         progress.update({"state": "building", "phase": "build", "message": "正在解析 FAA CIFP 航点"})
         try:
             from app.services import cifp_waypoints
-            zip_bytes = raw_target.read_bytes()
+            # ~9MB zip 的一次性读入挪线程（审查报告 3.2）
+            zip_bytes = await asyncio.to_thread(raw_target.read_bytes)
             waypoints = await asyncio.to_thread(cifp_waypoints.extract_waypoints_from_zip, zip_bytes)
             count = await asyncio.to_thread(cifp_waypoints.write_geojson, waypoints, target)
         except Exception as exc:  # noqa: BLE001

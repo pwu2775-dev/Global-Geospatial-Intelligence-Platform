@@ -327,7 +327,9 @@ async def _gdac_floats(*, lat: float | None, lon: float | None,
     if not LOCAL_INDEX.exists():
         await _download_index(LOCAL_INDEX)
     text = await asyncio.to_thread(LOCAL_INDEX.read_text, "utf-8", "replace")
-    records = parse_index(text)
+    # ~300 万行 CSV 全量解析是几十秒级 CPU 活，必须挪线程——否则每次冷请求都会
+    # 把事件循环整个占死（审查报告 2.29）
+    records = await asyncio.to_thread(parse_index, text)
     latest: dict[str, dict] = {}
     for record in records:
         wmo = record.get("wmo")

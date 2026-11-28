@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Query
@@ -25,7 +26,9 @@ async def archive_stats(
 ):
     """历史发射多维统计（逐年 × 国家/组织/任务类型/轨道/结果/专题），供统计分析工作台组图。"""
     try:
-        return launch_stats.build(exclude_mega=exclude_mega)
+        # 首次命中要在事件循环里重算 1.8MB CSV / 6.5 万行 ×6 正则（约 1–3 秒），
+        # 挪线程跑（审查报告 2.37 第二条）
+        return await asyncio.to_thread(launch_stats.build, exclude_mega=exclude_mega)
     except (OSError, ValueError) as exc:
         return upstream_error({"error": f"统计聚合失败: {exc}"})
 

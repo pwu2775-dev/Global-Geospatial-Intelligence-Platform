@@ -485,7 +485,9 @@ async def transit_vehicles():
             "meta": {"count": 0, "source": "OVapi", "error": f"OVapi 暂不可达: {exc}"},
         }, status=502)
 
-    vehicles = _decode_ovapi_vehicles(body)
+    # 全国级 GTFS-RT 有数 MB / 上万实体，纯 Python protobuf 解码是 CPU 密集活，
+    # 挪线程跑避免阻塞事件循环（审查报告 2.28；同文件路网构建已有 to_thread 先例）
+    vehicles = await asyncio.to_thread(_decode_ovapi_vehicles, body)
     by_operator: dict[str, int] = {}
     for v in vehicles:
         op = v.get("operator") or "未知"

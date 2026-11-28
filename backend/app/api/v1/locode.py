@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Query
 
 from app.api.v1._errors import upstream_error
@@ -71,10 +73,10 @@ async def search(
         return {**base, "total": 0, "returned": 0, "entries": [],
                 "note": "请给出关键词（代码/名称/IATA）、功能或国家至少一项"}
 
-    entries, total = unlocode.search(
-        items, q, function=function or None, country=country or None,
-        limit=limit, offset=offset,
-    )
+    # 11.6 万行线性扫描是 CPU 密集活，挪线程跑，别占事件循环（审查报告 2.28）
+    entries, total = await asyncio.to_thread(
+        unlocode.search, items, q,
+        function=function or None, country=country or None, limit=limit, offset=offset)
     return {**base, "total": total, "returned": len(entries), "entries": entries}
 
 
@@ -86,7 +88,8 @@ async def lookup(code: str):
         return upstream_error({"error": "UN/LOCODE 不可用：上游下载失败且本地无副本",
                                "attribution": unlocode.ATTRIBUTION})
     items, meta = loaded
-    item = unlocode.lookup(items, code)
+    # 精确查找同样要扫全表（不区分大小写），挪线程（审查报告 2.28）
+    item = await asyncio.to_thread(unlocode.lookup, items, code)
     if item is None:
         return {"code": (code or "").upper(), "found": False, "entry": None,
                 "source": meta["source"], "attribution": unlocode.ATTRIBUTION}
