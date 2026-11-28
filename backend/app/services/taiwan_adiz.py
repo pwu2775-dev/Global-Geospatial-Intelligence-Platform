@@ -67,6 +67,14 @@ def select_activity(fc: dict, start: dt.date, end: dt.date) -> dict:
 def days_list(days_json: dict) -> list[dict]:
     rows = []
     for r in days_json.get("days", []):
+        if not isinstance(r, dict):
+            continue
+        # 日期缺失/非法的行无法参与任何日期口径（排序/区间合计都会炸），跳过
+        # （审查报告 2.14：days_list 用 r.get 构造，键恒在、值可为 None）
+        try:
+            parse_date(r.get("date"))
+        except ValueError:
+            continue
         rows.append({k: r.get(k) for k in ("date", "publication_date", *_FIGURES, "adiz_sectors", "has_diagram")})
     rows.sort(key=lambda r: r["date"])
     return rows

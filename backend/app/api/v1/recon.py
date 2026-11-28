@@ -67,6 +67,15 @@ def _cache_put(key: str, val: object) -> None:
         _cache.popitem(last=False)
 
 
+def _json_body(r: httpx.Response, source: str) -> object:
+    """解析上游 JSON 正文。200 但正文非 JSON（HTML 错误页 / WAF 拦截页 / 截断）时
+    JSONDecodeError（ValueError 子类）若没人接会裸 500——统一在此转 502（审查报告 2.5）。"""
+    try:
+        return r.json()
+    except ValueError as e:
+        raise HTTPException(502, f"{source} 响应不是 JSON") from e
+
+
 async def _get_json(
     url: str,
     *,
@@ -427,7 +436,7 @@ async def recon_whois(query: str = Query(..., min_length=3, max_length=253)) -> 
             r = await _get_json(f"{_RDAP_BASE}/ip/{q}", timeout=15)
             if r.status_code != 200:
                 raise HTTPException(502, f"RDAP 查询失败（{r.status_code}）")
-            j = r.json()
+            j = _json_body(r, "RDAP")
             country = j.get("country")
             cent = await _country_by_code(country)
             result = {
@@ -439,8 +448,8 @@ async def recon_whois(query: str = Query(..., min_length=3, max_length=253)) -> 
                 "registrant": None,
                 "registrant_centroid": cent,
             }
-        except httpx.HTTPError as e:
-            raise HTTPException(502, f"RDAP 不可达：{e!r}"[:120]) from e
+        except (httpx.HTTPError, ValueError) as e:
+            raise HTTPException(502, f"RDAP 不可达或响应异常：{e!r}"[:120]) from e
     else:
         result = {"query": q, "kind": "domain", "source": None}
         rdap_ok = False
@@ -451,8 +460,8 @@ async def recon_whois(query: str = Query(..., min_length=3, max_length=253)) -> 
                 result.update(norm)
                 result["source"] = "rdap"
                 rdap_ok = True
-        except httpx.HTTPError:
-            pass
+        except (httpx.HTTPError, ValueError):
+            pass    # RDAP 失败/正文非 JSON（ValueError）都落到 whois43 兜底
         if not rdap_ok:
             # 原生 whois 43 兜底（IANA bootstrap → 权威服务器）
             tld = q.rsplit(".", 1)[-1]
@@ -661,7 +670,7 @@ async def recon_cve(
         raise HTTPException(429, "NVD 拒绝访问（限流），请稍后再试或配置 NVD_API_KEY")
     if r.status_code != 200:
         raise HTTPException(502, f"NVD 返回 {r.status_code}")
-    j = r.json()
+    j = _json_body(r, "NVD")
     items = []
     for v in j.get("vulnerabilities") or []:
         cve = v.get("cve") or {}
@@ -735,11 +744,11 @@ async def recon_threat_kev(
     else:
         try:
             r = await _get_json(_KEV_URL, timeout=30)
+            if r.status_code != 200:
+                raise HTTPException(502, f"CISA KEV 返回 {r.status_code}")
+            data = _json_body(r, "CISA KEV")
         except httpx.HTTPError as e:
             raise HTTPException(502, f"CISA KEV 不可达：{e!r}"[:120]) from e
-        if r.status_code != 200:
-            raise HTTPException(502, f"CISA KEV 返回 {r.status_code}")
-        data = r.json()
         _cache_put(key, data)
 
     vulns = data.get("vulnerabilities") or []
@@ -845,7 +854,7 @@ async def recon_threat_recent(
     if r.status_code != 200:
         raise HTTPException(502, f"NVD 返回 {r.status_code}")
 
-    j = r.json()
+    j = _json_body(r, "NVD")
     items = []
     for v in j.get("vulnerabilities") or []:
         cve = v.get("cve") or {}
@@ -928,7 +937,7 @@ async def recon_wallet_btc(address: str = Query(..., min_length=14, max_length=9
         r = await _get_json(f"{base}/address/{a}", timeout=15)
         if r.status_code != 200:
             raise HTTPException(502, f"blockstream.info 返回 {r.status_code}")
-        j = r.json()
+        j = _json_body(r, "blockstream.info")
     except httpx.HTTPError as e:
         raise HTTPException(502, f"blockstream.info 不可达：{e!r}"[:120]) from e
     chain = j.get("chain_stats") or {}
@@ -985,7 +994,7 @@ async def recon_wallet_eth(address: str = Query(..., min_length=42, max_length=4
         r = await _get_json(f"{base}/addresses/{a}", timeout=15)
         if r.status_code != 200:
             raise HTTPException(502, f"blockscout 返回 {r.status_code}")
-        j = r.json()
+        j = _json_body(r, "blockscout")
     except httpx.HTTPError as e:
         raise HTTPException(502, f"blockscout 不可达：{e!r}"[:120]) from e
     wei = j.get("coin_balance") or "0"

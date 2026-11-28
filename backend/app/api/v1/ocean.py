@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+
 import httpx
 from fastapi import APIRouter, Query
 
@@ -21,7 +23,9 @@ async def ocean_buoys(
         type_list = [t.strip() for t in types.split(",") if t.strip()]
     try:
         return await ndbc.buoys(type_list)
-    except (httpx.HTTPError, ValueError, OSError, RuntimeError, AttributeError) as exc:
+    except (httpx.HTTPError, ValueError, OSError, RuntimeError, AttributeError, ET.ParseError) as exc:
         # AttributeError：站表/观测解析到异常结构时也兜成 502，而非 500
+        # ET.ParseError：上游返回 HTML 维护页/拦截页等非法 XML——它继承 SyntaxError，
+        # 不是 ValueError，必须显式列出（审查报告 2.13）
         return upstream_error({"error": f"NDBC 浮标服务不可用：{exc}",
                                "count": 0, "points": [], "observations": {}})
