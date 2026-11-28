@@ -2,7 +2,9 @@
  * 海啸传播推演面板（TsunamiPanel.tsx）的三语目录。
  * Trio：r(zh-CN, en, ja)；渲染期用 useCatalog(TSUNAMI_PANEL_TEXT, "tsunamiPanelUi")。
  * 后端返回的原始字符串（历史海啸名/注记/资料来源、meta.disclaimer、sum.note）
- * 保留为数据，不在此表；已知枚举（预警等级）用 id→译名映射。
+ * 保留为数据，不在此表。预警等级不再按后端文字匹配（后端返回的是长句而非枚举
+ * 短词），由前端按 runup_m 阈值推导等级 id（见 TsunamiPanel.tsx 的
+ * tsunamiWarningLevel），再回这里取译名。
  */
 
 import type { Trio } from "../catalog";
@@ -77,17 +79,9 @@ export const TSUNAMI_PANEL_TEXT: Record<string, Trio> = {
     "浅水波速公式と簡略化した Abe 型マグニチュード−津波スケーリング則に基づくオーダー推定であり、公式の津波警報製品ではありません。地震起源の津波のみを対象とします。",
   ),
 
-  // ── 预警等级枚举（后端已知中文枚举值 → 译名映射的键）──
+  // ── 预警等级枚举（等级由前端按 runup_m 阈值推导，见 TsunamiPanel.tsx）──
   warningAlert: r("警报", "Warning", "警報"),
   warningWatch: r("警戒", "Watch", "警戒"),
   warningAdvisory: r("注意", "Advisory", "注意"),
   warningNoThreat: r("无明显威胁", "No significant threat", "顕著な脅威なし"),
-};
-
-/** 后端预警等级中文枚举 → 目录键。未知值原样展示（保留为数据）。 */
-export const TSUNAMI_WARNING_KEY: Record<string, string> = {
-  警报: "warningAlert",
-  警戒: "warningWatch",
-  注意: "warningAdvisory",
-  无明显威胁: "warningNoThreat",
 };
