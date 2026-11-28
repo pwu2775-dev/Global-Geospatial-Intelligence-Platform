@@ -153,3 +153,35 @@ async def test_request_with_rotation_gives_up_after_exhausting_pool(store):
     resp = await request_with_rotation("nvd", call)
     assert resp is not None
     assert resp.status_code == 403  # 两个密钥都失败，返回最后一次响应而不是无限重试
+
+
+async def test_concurrent_401_rotates_once_not_twice(store):
+    """并发 401：两个请求用同一激活密钥失败，只轮换一次、不连续跳两个号（审查 2.11）。"""
+    store.set_keys("nvd", [{"api_key": "a"}, {"api_key": "b"}, {"api_key": "c"}])
+    idx0 = store.active_index("nvd")           # 0
+    first = store.report_failure("nvd", "HTTP 401", failed_index=idx0)
+    assert first is True
+    assert store.active_index("nvd") == 1
+    # 另一个并发请求仍拿着旧号 idx0 的失败结果：不重复轮换
+    second = store.report_failure("nvd", "HTTP 401", failed_index=idx0)
+    assert second is True                      # 表示"有可用密钥"，但激活序号不动
+    assert store.active_index("nvd") == 1
+
+
+async def test_concurrent_401_from_new_active_index_still_rotates(store):
+    """新激活密钥也 401 时（failed_index=当前序号），照常轮换。"""
+    store.set_keys("nvd", [{"api_key": "a"}, {"api_key": "b"}, {"api_key": "c"}])
+    idx = store.active_index("nvd")
+    store.report_failure("nvd", "HTTP 401", failed_index=idx)
+    idx1 = store.active_index("nvd")
+    store.report_failure("nvd", "HTTP 401", failed_index=idx1)
+    assert store.active_index("nvd") == 2
+
+
+def test_persists_across_instances_still_synchronous_in_sync_context(tmp_path):
+    path = tmp_path / "keys_sync.json"
+    a = KeyStore(path=path)
+    a.set_keys("nvd", [{"api_key": "persisted-key"}])
+    # 同步上下文（无事件循环）保证返回即落盘
+    b = KeyStore(path=path)
+    assert b.user_keys("nvd") == [{"api_key": "persisted-key"}]

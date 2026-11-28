@@ -13,6 +13,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,8 @@ from typing import Any
 import httpx
 import numpy as np
 from app.paths import DATA_DIR
+
+logger = logging.getLogger(__name__)
 
 SBDB = "https://ssd-api.jpl.nasa.gov/sbdb_query.api"
 CACHE = DATA_DIR / "local" / "belts"
@@ -63,22 +67,46 @@ async def _fetch(key: str) -> dict[str, np.ndarray]:
     return out
 
 
+def _load_npz(path: Path) -> dict[str, np.ndarray] | None:
+    """读 npz 缓存；损坏（半截文件等）返回 None 并删掉坏文件（审查报告 2.30）。"""
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            return {k: z[k] for k in z.files}
+    except (OSError, ValueError, EOFError, KeyError) as exc:
+        logger.warning("npz 缓存损坏，删除后重新拉取：%s（%s）", path, exc)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+
+
 async def load(key: str) -> dict[str, np.ndarray]:
     lock = _locks.setdefault(key, asyncio.Lock())
     async with lock:
         f = CACHE / f"{key}.npz"
         if f.exists() and time.time() - f.stat().st_mtime < TTL:
-            with np.load(f, allow_pickle=False) as z:
-                return {k: z[k] for k in z.files}
+            data = _load_npz(f)
+            if data is not None:
+                return data
+            # 损坏文件已被删除：走重新拉取
         try:
             data = await _fetch(key)
         except (httpx.HTTPError, KeyError, ValueError) as exc:
             if f.exists():          # 过期缓存好过没有
-                with np.load(f, allow_pickle=False) as z:
-                    return {k: z[k] for k in z.files}
+                stale = _load_npz(f)
+                if stale is not None:
+                    return stale
             raise BeltsError(f"SBDB 查询失败：{exc}") from exc
         CACHE.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(f, **data)
+        # 原子写：先写 .tmp 再 os.replace（mars_dust 同款写法）。进程中途被杀/
+        # 磁盘满时半截 npz 会让 30 天 TTL 内每次 load 都失败（审查报告 2.30）
+        tmp = f.with_suffix(".tmp.npz")
+        try:
+            np.savez_compressed(tmp, **data)
+            os.replace(tmp, f)
+        finally:
+            tmp.unlink(missing_ok=True)   # replace 失败时不留 .tmp 垃圾
         return data
 
 

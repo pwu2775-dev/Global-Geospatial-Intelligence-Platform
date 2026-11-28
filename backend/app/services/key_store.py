@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import threading
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -210,6 +212,8 @@ class KeyStore:
         self._path = path
         self._data: dict[str, dict[str, Any]] = {}
         self._health: dict[str, dict[int, dict[str, Any]]] = {}
+        self._save_lock = threading.Lock()   # 后台写盘线程互斥（审查报告 2.11）
+        self._rotation_lock = threading.Lock()
         self._load()
 
     def _load(self) -> None:
@@ -221,13 +225,28 @@ class KeyStore:
                 self._data = {}
 
     def _save(self) -> None:
+        """落盘。写盘挪到线程执行，避免在事件循环里同步写（审查报告 2.11）；
+        无事件循环的同步上下文（启动/测试/重启加载）仍直接写，保证返回即落盘。"""
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(
-                json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8",
-            )
-        except OSError:
-            logger.exception("写入 user_api_keys.json 失败")
+            payload = json.dumps(self._data, ensure_ascii=False, indent=2)
+        except (TypeError, ValueError):
+            logger.exception("序列化 user_api_keys.json 失败")
+            return
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            self._write_payload(payload)
+            return
+        threading.Thread(target=self._write_payload, args=(payload,),
+                         daemon=True, name="key-store-save").start()
+
+    def _write_payload(self, payload: str) -> None:
+        with self._save_lock:
+            try:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                self._path.write_text(payload, encoding="utf-8")
+            except OSError:
+                logger.exception("写入 user_api_keys.json 失败")
 
     def _env_credentials(self, source_id: str) -> dict[str, str] | None:
         src = KEY_SOURCES[source_id]
@@ -286,7 +305,16 @@ class KeyStore:
         self._save()
 
     def advance(self, source_id: str) -> bool:
-        """切到下一个用户填写的密钥；只有一个或没有时返回 False（无法轮换）。"""
+        """切到下一个用户填写的密钥；只有一个或没有时返回 False（无法轮换）。
+
+        并发 401 时多个请求会各自 report_failure → advance（审查报告 2.11），
+        连续跳过多个密钥：轮换加锁串行化，且调用方应带 failed_index，
+        仅当激活密钥仍是失败的那个时才真正轮换。"""
+        with self._rotation_lock:
+            return self._advance_locked(source_id)
+
+    def _advance_locked(self, source_id: str) -> bool:
+        """advance 的锁内实现；report_failure 已持锁时走这里避免重入。"""
         keys = self.user_keys(source_id)
         if len(keys) < 2:
             return False
@@ -296,17 +324,25 @@ class KeyStore:
         logger.info("密钥轮询：%s 切换到第 %s 个密钥", source_id, entry["active_index"] + 1)
         return True
 
-    def report_failure(self, source_id: str, detail: str = "") -> bool:
+    def report_failure(self, source_id: str, detail: str = "",
+                       failed_index: int | None = None) -> bool:
         """标记当前密钥请求失败（疑似额度耗尽/失效），并尝试轮换到下一个。
 
         返回是否成功轮换到了另一个密钥（False 表示只有一个密钥、无处可换，
         调用方应把原始错误照常抛给用户）。
+
+        `failed_index`（审查报告 2.11）：发起请求时用的激活序号。并发 401 时
+        另一请求可能已把激活密钥换走——此时本请求不再重复轮换，只记健康。
         """
         if not self.user_keys(source_id):
             return False  # 走的是 .env 静态配置，没有池可轮换
         idx = self.active_index(source_id)
         self.record_health(source_id, idx, False, detail or "请求失败（疑似额度耗尽或密钥失效）")
-        return self.advance(source_id)
+        with self._rotation_lock:
+            if failed_index is not None and self.active_index(source_id) != failed_index:
+                # 已有并发请求轮换过：不重复跳号
+                return True
+            return self._advance_locked(source_id)
 
     def record_health(self, source_id: str, index: int, ok: bool, detail: str) -> None:
         # 兜底脱敏：调用方传入的 detail 有时拼了 str(exc)，而部分上游（EIA/Census/
@@ -395,6 +431,7 @@ async def request_with_rotation(
     pool_size = len(key_store.user_keys(source_id)) or 1
     last: httpx.Response | None = None
     for _ in range(pool_size):
+        active_index = key_store.active_index(source_id)
         value = key_store.active_value(source_id, field)
         if not value:
             return last
@@ -404,7 +441,9 @@ async def request_with_rotation(
             if key_store.user_keys(source_id):
                 key_store.record_health(source_id, key_store.active_index(source_id), True, "正常")
             return resp
-        if not key_store.report_failure(source_id, f"HTTP {resp.status_code}"):
+        # failed_index=active_index：并发 401 时另一请求已轮换过就不重复跳号（审查 2.11）
+        if not key_store.report_failure(source_id, f"HTTP {resp.status_code}",
+                                        failed_index=active_index):
             return resp
     return last
 
