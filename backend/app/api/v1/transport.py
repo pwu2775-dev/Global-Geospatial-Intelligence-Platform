@@ -28,6 +28,7 @@ import io
 import json
 import re
 import struct
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -92,6 +93,14 @@ _transit_network_inflight: dict[str, asyncio.Task[dict | JSONResponse]] = {}
 
 class _GtfsArchiveTooLarge(ValueError):
     pass
+
+
+# GTFS CSV 备注偶有超长字段：字段数上限提到平台最大（unlocode.py 同款写法），
+# 否则合法行会抛 csv.Error；坏行残余的 csv.Error 由调用方捕获降级（审查报告 2.25）
+try:  # Windows 上 C long 为 32 位，直接设 sys.maxsize 会溢出
+    csv.field_size_limit(sys.maxsize)
+except OverflowError:  # pragma: no cover - 取决于平台
+    csv.field_size_limit(2**31 - 1)
 
 _ROUTE_TYPE_COLORS = {
     0: "#7ec8e3", 1: "#2255aa", 2: "#8855cc", 3: "#4caf50", 4: "#26c6da",
@@ -187,8 +196,9 @@ def _decode_ovapi_vehicles(data: bytes) -> list[dict]:
                         rec["timestamp"] = v3
             if rec.get("lat") is not None and rec.get("lon") is not None:
                 out.append(rec)
-    except (ValueError, IndexError):
-        pass    # 截断/坏包：返回已解析部分
+    except (ValueError, IndexError, struct.error):
+        pass    # 截断/坏包：返回已解析部分。struct.error 继承 Exception 而非
+                # ValueError——wire=1/5 定长字段被截断时 struct.unpack 抛它（审查报告 2.23）
     return out
 
 
@@ -428,6 +438,10 @@ async def ports_activity():
                 })
                 r.raise_for_status()
                 data = r.json()
+                if not isinstance(data, dict):
+                    # 上游 200 但 JSON 不是对象（数组/字符串）时 data.get 会抛
+                    # AttributeError → 裸 500（审查报告 2.22），按上游失败降级
+                    raise ValueError(f"PortWatch 返回体不是对象（{type(data).__name__}）")
                 page = data.get("features") or []
                 feats.extend(page)
                 # GeoJSON 输出的分页标志在 properties 下（顶层字段是 JSON 输出才有）
@@ -681,7 +695,9 @@ async def _load_transit_network(feed_id: str) -> dict | JSONResponse:
         return await asyncio.to_thread(_build_and_cache_transit_network, feed_id, archive, cache_path)
     except _GtfsArchiveTooLarge as exc:
         return upstream_error({"error": str(exc)}, status=502)
-    except (httpx.HTTPError, ValueError, zipfile.BadZipFile) as exc:
+    except (httpx.HTTPError, ValueError, zipfile.BadZipFile, csv.Error) as exc:
+        # csv.Error 继承 Exception 而非 ValueError——GTFS 坏行（NUL/超长字段）时
+        # DictReader 迭代会抛它，不接住就是 500（审查报告 2.25）
         # Transitland 的 apikey 在请求网址参数里，异常文本不能带网址
         return upstream_error({"error": f"路网数据获取或解析失败：{upstream_error_text(exc)}"})
 
@@ -823,6 +839,8 @@ async def chokepoints_daily():
             "orderByFields": "date DESC", "resultRecordCount": 1, "f": "json",
         })
         probe = json.loads(await _download_with_retry(f"{_CHOKEPOINT_DAILY_URL}?{probe_qs}"))
+        if not isinstance(probe, dict):
+            raise ValueError("PortWatch 返回体不是对象")
         pfeats = probe.get("features") or []
         latest = ((pfeats[0].get("attributes") or {}).get("date")) if pfeats else None
         if not latest:
@@ -834,7 +852,11 @@ async def chokepoints_daily():
         })
 
         async def _get(url: str) -> dict:
-            return json.loads(await _download_with_retry(url))
+            doc = json.loads(await _download_with_retry(url))
+            # JSON 非 object（数组/字符串）时下游 .get 抛 AttributeError → 500（审查 2.22）
+            if not isinstance(doc, dict):
+                raise ValueError(f"PortWatch 返回体不是对象（{type(doc).__name__}）")
+            return doc
 
         daily, stations = await asyncio.gather(
             _get(f"{_CHOKEPOINT_DAILY_URL}?{daily_qs}"),
@@ -874,6 +896,9 @@ async def road_tms():
             rd.raise_for_status()
             stations_doc = rs.json()
             data_doc = rd.json()
+            if not isinstance(stations_doc, dict) or not isinstance(data_doc, dict):
+                # JSON 非 object（数组/字符串）时 .get 抛 AttributeError → 500（审查 2.22）
+                raise ValueError("Digitraffic 返回体不是对象")
     except (httpx.HTTPError, ValueError) as exc:
         return upstream_error({
             "type": "FeatureCollection", "features": [],
@@ -931,6 +956,9 @@ async def ports_disruptions():
             "resultRecordCount": 300, "orderByFields": "fromdate DESC",
         })
         doc = json.loads(await _download_with_retry(f"{_DISRUPTIONS_URL}?{disr_qs}"))
+        if not isinstance(doc, dict):
+            # JSON 非 object（数组/字符串）时 .get 抛 AttributeError → 500（审查 2.22）
+            raise ValueError(f"PortWatch 返回体不是对象（{type(doc).__name__}）")
     except (httpx.HTTPError, ValueError) as exc:
         return upstream_error({
             "type": "FeatureCollection", "features": [],
@@ -975,7 +1003,11 @@ async def _fetch_citybikes(path: str) -> dict:
     async with httpx.AsyncClient(timeout=30, headers=_UA) as c:
         r = await c.get(f"{_CITYBIKES_URL}{path}")
         r.raise_for_status()
-        return r.json()
+        data = r.json()
+        # JSON 非 object（数组/字符串）时调用方的 .get 抛 AttributeError → 500（审查 2.22）
+        if not isinstance(data, dict):
+            raise ValueError(f"CityBikes 返回体不是对象（{type(data).__name__}）")
+        return data
 
 
 def _bikeshare_network_feature(network: dict) -> dict | None:

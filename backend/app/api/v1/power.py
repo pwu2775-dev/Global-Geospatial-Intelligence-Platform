@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 import time
 
 import httpx
@@ -277,8 +278,16 @@ async def uk_power():
             )
         ri.raise_for_status()
         rg.raise_for_status()
-        idata = (ri.json().get("data") or [{}])[0]
-        gdata = rg.json().get("data") or {}
+        idoc, gdoc = ri.json(), rg.json()
+        if not isinstance(idoc, dict) or not isinstance(gdoc, dict):
+            # 上游 JSON 不是对象（数组/字符串）时 .get 抛 AttributeError → 裸 500
+            #（审查报告 2.26）：转成 ValueError 走统一的「请求失败」降级
+            raise ValueError("UK CI 返回体不是对象")
+        data = idoc.get("data") or [{}]
+        idata = data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else {}
+        gdata = gdoc.get("data") or {}
+        if not isinstance(gdata, dict):
+            gdata = {}
     except (httpx.HTTPError, ValueError, IndexError):
         return {"enabled": False, "note": "UK Carbon Intensity 请求失败"}
     return _store(ck, {
@@ -540,10 +549,13 @@ async def world_energy(country: str = Query("CHN"), activity: str = Query("1")):
 # ── OWID 全球能源数据集（免密钥，本地优先）─────────────────────────────────────
 
 async def _owid_load():
-    """取 OWID 条目与 meta；异常 → (None, None)，由端点统一转 502。"""
+    """取 OWID 条目与 meta；异常 → (None, None)，由端点统一转 502。
+
+    csv.Error 继承 Exception 而非 ValueError——OWID CSV 坏行时 DictReader 迭代
+    会抛它（审查报告 2.25），不接住就是 500。"""
     try:
         return await owid_energy.load()
-    except (httpx.HTTPError, ValueError, OSError, RuntimeError):
+    except (httpx.HTTPError, ValueError, OSError, RuntimeError, csv.Error):
         return None, None
 
 
