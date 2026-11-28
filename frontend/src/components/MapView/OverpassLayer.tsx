@@ -11,6 +11,7 @@ import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { esc, row } from "../../utils/html";
 import { showSharedPopup, closeSharedPopup } from "../../utils/sharedPopup";
+import { boxAround } from "../../utils/layerHover";
 import { useReconcile } from "../../hooks/useReconcile";
 import { styleReady } from "../../utils/styleReady";
 import { textOf, fill } from "../../i18n/catalog";
@@ -89,8 +90,6 @@ export default function OverpassLayer() {
 
   useEffect(() => {
     if (!map) return;
-    const boxAround = (pt: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
-      [[pt.x - pad, pt.y - pad], [pt.x + pad, pt.y + pad]];
     const onClick = (e: maplibregl.MapMouseEvent) => {
       const ms = useMapStore.getState();
       if (ms.measureMode !== "off" || ms.queryMode !== "off") return;

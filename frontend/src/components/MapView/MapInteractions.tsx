@@ -1,4 +1,6 @@
 import { useDisplayedAircraft, useDisplayedShips } from "../../hooks/useDisplayedTargets";
+import { boxAround } from "../../utils/layerHover";
+
 /**
  * 地图交互中枢：
  *  - 点击路由：测量模式 → 加测点；否则点中飞机/船 → 选中（右侧详情面板），点空白 → 该点天气。
@@ -102,8 +104,6 @@ const INTERACTIVE = [
   ...NAV_PICK_LAYERS, WP_PT, "ggip-asteroid-aircraft", "ggip-asteroid-ship",
 ];
 
-const boxAround = (p: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] =>
-  [[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]];
 
 // 鼠标停留后再检测。Firefox + 73 业务图层一次全量悬停查询约 140 ms；
 // 按源分帧执行并允许新手势取消，不能用固定节流继续制造长任务。
