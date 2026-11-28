@@ -177,6 +177,13 @@ async def _get_quarter_axis(report: str, version: str) -> list[str]:
 async def _series(report: str, code: str | None, version: str) -> dict:
     """按报表取数并组装按实体分组的季度序列。"""
     entity = ENTITY[report]
+    if code:
+        # OData $filter 的实体码做格式白名单：单引号可改写查询语义/刷上游额度
+        #（审查报告 2.27）。LSCI 实体是 UN M49 数字码，PLSCI 是 5 位字母港口码。
+        if entity == "Economy" and not re.fullmatch(r"\d{1,7}", code):
+            raise ValueError(f"经济体需为 UN M49 数字码（如 008/156），收到 {code!r}")
+        if entity == "Port" and not re.fullmatch(r"[A-Za-z]{5}", code):
+            raise ValueError(f"港口代码需为 5 位字母（如 AEAJM），收到 {code!r}")
     filters = {
         "$select": f"{entity}/Code,{entity}/Label,{TIME_KEY}/Code,{MEASURE}/Value",
         "culture": "en",

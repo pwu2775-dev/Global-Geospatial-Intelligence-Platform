@@ -229,7 +229,12 @@ async def maritime_goods(country: str | None = None, series: str = "TOTAL") -> d
 
     filters: dict[str, str] = {"direct": want}
     if country:
-        filters["rep_mar"] = str(country).strip()
+        code = str(country).strip()
+        # rep_mar 值做格式白名单：Eurostat 代码只含字母/数字/下划线（含 EU27_2020
+        # 这类聚合码）——拦住引号/等号等改写查询语义的输入（审查报告 2.27）
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", code):
+            raise ValueError(f"国家/港口代码格式非法：{country!r}")
+        filters["rep_mar"] = code
 
     parsed = parse_jsonstat(await fetch("mar_go_aa", filters))
     return {
@@ -260,8 +265,12 @@ async def aviation_movements(country: str | None = None, kind: str = "passengers
         raise ValueError("country（geo 国家代码）必填：不过滤 geo 会拉取约 50MB 全量数据")
 
     code, tra_meas, unit = _AVIATION_KINDS[want]
+    geo = str(country).strip()
+    # geo 值做格式白名单（同 rep_mar：Eurostat 代码只含字母/数字/下划线，审查 2.27）
+    if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", geo):
+        raise ValueError(f"country（geo 国家代码）格式非法：{country!r}")
     filters = {
-        "geo": str(country).strip(),
+        "geo": geo,
         "freq": "A",
         "tra_meas": tra_meas,
         "unit": unit,

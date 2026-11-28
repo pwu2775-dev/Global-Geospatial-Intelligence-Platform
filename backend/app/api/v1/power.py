@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import re
 import time
 
 import httpx
@@ -609,7 +610,17 @@ async def world_bank_energy(countries: str = Query("CHN;USA;IND"),
     valid = {i[0]: i for i in WB_ENERGY_INDICATORS}
     if indicator not in valid:
         raise HTTPException(400, f"未知 indicator: {indicator}；允许值: {', '.join(valid)}")
-    codes = [c.strip().upper() for c in countries.split(";") if c.strip()][:12]
+    codes = []
+    for part in countries.split(";"):
+        part = part.strip().upper()
+        if not part:
+            continue
+        # ISO3 白名单：countries 片段拼进 World Bank 请求路径，含 / ? 等字符会
+        # 改写请求路径（审查报告 2.27/F 组），不合法直接 400
+        if not re.fullmatch(r"[A-Z]{3}", part):
+            raise HTTPException(400, f"国家代码需为 3 位字母 ISO3，收到 {part!r}")
+        codes.append(part)
+    codes = codes[:12]
     if not codes:
         raise HTTPException(400, "countries 不能为空")
     ck = f"power:world:wb:{indicator}:{';'.join(codes)}"
