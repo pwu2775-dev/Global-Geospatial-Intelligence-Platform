@@ -30,6 +30,12 @@ GitHub 页面直接链到商店即可，效果相同且能自动更新。
 - `.github/workflows/release.yml`：推 `v*` 标签 → 构建 → GitHub Release（草稿）→ 提交商店
 - `start.bat`：源码包一键启动（调用 `start.ps1`，首次自动装依赖）
 
+## 当前状态（2026-11-28）
+
+- 已注册个人开发者账号，已保留应用名 **GGIP**（须在 2027-02-28 前提交，否则名字被收回）
+- 商店 ID `9N6HH77N1RQT`；产品标识已写入 GitHub Variables（MSIX_IDENTITY_NAME / MSIX_PUBLISHER / MSIX_PUBLISHER_DISPLAY_NAME / MSIX_DISPLAY_NAME）
+- 待办：第 4 步起（生成 MSIX → 第一次手动提交 → Entra 凭据 → MSSTORE_PRODUCT_ID）
+
 ## 一次性设置（顺序很重要）
 
 1. **注册开发者账号**（个人，免费）：从 <https://storedeveloper.microsoft.com> 的 “Get started for free” 进入，选 Individual developer；必须用个人 Microsoft 账户。从其他入口进入可能走到收费的旧流程。
@@ -48,7 +54,8 @@ GitHub 页面直接链到商店即可，效果相同且能自动更新。
    - 属性：类别「导航与地图」或「工具」；隐私政策 URL（应用会联网并在本地保存用户填写的 API 密钥，必须提供）
    - 年龄分级：填 IARC 问卷（无用户间交流、无购买、会显示第三方新闻与事件信息）
    - 包：上传第 4 步下载的 `.msix`
-   - 商店列表：中/英文描述、至少 1 张截图（≥1366×768）
+   - 商店列表：中/英文描述、至少 1 张截图（≥1366×768）；网站 / 支持联系信息填 GitHub 项目页
+     <https://github.com/pwu2775-dev/Global-Geospatial-Intelligence-Platform>（仓库公开后地址不变，现在就可以填）
    - 提交选项 → 认证说明：说明 `runFullTrust` 用途（启动内置的本地 Python 后端，只监听 127.0.0.1）、部分图层需要用户自备 API 密钥
 6. **API 凭据（给 GitHub Actions 用）**：
    - Partner Center → 账户设置 → 租户：个人账户默认没有 Microsoft Entra 租户，选「新建」创建一个并关联
