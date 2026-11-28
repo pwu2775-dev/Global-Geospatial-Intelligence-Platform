@@ -36,6 +36,8 @@ jobs:
     timeout-minutes: 120
     env:
       PYTHONUTF8: "1"
+      # Vite 打包约 6300 个模块，Node 默认堆上限（约 2 GB）会 OOM；Windows 运行器有 16 GB 内存
+      NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - uses: actions/checkout@v4
 
