@@ -54,7 +54,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Cesium 要求 Node ≥22；Node 20 自带的 npm 10 对可选 peer 依赖更严，会拒绝本仓库的 lock 文件
+          node-version: 24
           cache: npm
           cache-dependency-path: |
             frontend/package-lock.json
@@ -72,8 +73,9 @@ jobs:
       - name: 安装依赖
         shell: pwsh
         run: |
-          npm ci --prefix frontend
-          npm ci --prefix desktop
+          # pwsh 只看最后一条命令的退出码，逐条检查，避免装依赖失败到构建时才暴露
+          npm ci --prefix frontend; if ($LASTEXITCODE) { exit 1 }
+          npm ci --prefix desktop;  if ($LASTEXITCODE) { exit 1 }
 
       - name: 构建桌面版（前端 → 冻结后端 → NSIS）
         shell: pwsh
