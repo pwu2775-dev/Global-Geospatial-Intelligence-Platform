@@ -578,18 +578,30 @@ async def protomaps_build(name: str, range: str | None = Header(default=None)):
         _ts, _kind, body, meta = ent
         return Response(content=body, status_code=206, headers={**json.loads(meta), "X-GGIP-TileCache": "ok-hit"})
     try:
-        r = await _TILE_HTTP.get(_PROTOMAPS_BUILD_URL.format(name=name), headers={**_UA, "Range": f"bytes={rng[0]}-{rng[1]}"})
+        expected_len = rng[1] - rng[0] + 1
+        # 必须流式转发：归档整份上百 GB，若先 .get() 读完整个响应体再检查上游是否
+        # 无视 Range，一次异常的上游（或中间代理）返回 200 全量就会把内存打爆（审查报告 2.8）。
+        async with _TILE_HTTP.stream("GET", _PROTOMAPS_BUILD_URL.format(name=name),
+                                     headers={**_UA, "Range": f"bytes={rng[0]}-{rng[1]}"}) as r:
+            if r.status_code == 404:
+                return JSONResponse({"error": "build not found"}, status_code=404)
+            if r.status_code not in (200, 206):
+                return JSONResponse({"error": "upstream rejected", "status": r.status_code}, status_code=502)
+            # 上游声明要发的字节数已超出请求范围跨度 → 它无视了 Range，正文绝不开读
+            declared = r.headers.get("content-length")
+            if declared is not None and declared.isdigit() and int(declared) > expected_len:
+                return JSONResponse({"error": "upstream ignored Range"}, status_code=502)
+            buf = bytearray()
+            async for chunk in r.aiter_bytes():
+                buf += chunk
+                if len(buf) > expected_len:
+                    # 边读边限长：读到超出请求范围立即中断，内存占用始终 ≤ 范围长度
+                    return JSONResponse({"error": "upstream ignored Range"}, status_code=502)
+            body = bytes(buf)
+            headers = {k: r.headers[k] for k in _PROTOMAPS_PASS_HEADERS if k in r.headers and k != "content-length"}
     except httpx.HTTPError:
         await _on_tile_upstream_connect_error()
         return JSONResponse({"error": "upstream unreachable"}, status_code=502)
-    if r.status_code == 404:
-        return JSONResponse({"error": "build not found"}, status_code=404)
-    if r.status_code not in (200, 206):
-        return JSONResponse({"error": "upstream rejected", "status": r.status_code}, status_code=502)
-    body = r.content
-    if r.status_code == 200 and len(body) > rng[1] - rng[0] + 1:
-        return JSONResponse({"error": "upstream ignored Range"}, status_code=502)
-    headers = {k: r.headers[k] for k in _PROTOMAPS_PASS_HEADERS if k in r.headers and k != "content-length"}
     headers["Cache-Control"] = "public, max-age=86400"
     if len(body) <= _PROTOMAPS_CACHE_MAX_BODY:
         _tile_cache_put(ck, "ok", body, json.dumps(headers))
