@@ -728,8 +728,10 @@ async def cctv():
                                        hongkong(client), caltrans(client),
                                        nsw(client), ontario(client), drivebc(client), calgary(client),
                                        return_exceptions=True)
+    exc_count = 0
     for res in results:
         if isinstance(res, Exception):
+            exc_count += 1
             continue
         for name, lon, lat, img, source, city in res:
             feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
@@ -738,8 +740,15 @@ async def cctv():
 
     feats.extend(_live_camera_features())
 
-    return _store(key, now, {"type": "FeatureCollection", "features": feats,
-                             "meta": {"source": "监控画面(交通局快照+核实直播源)", "count": len(feats), "realtime": True}})
+    # 全部 14 个外部源都失败时只缓存 30 秒：否则一次网络抖动会把"空图层"
+    # 按 5 分钟完整 TTL 钉住，上游恢复后用户仍拿不到画面（审查报告 2.4）。
+    # 直播部分固定可用，失败与否按外部源整体计。
+    ok_or_error = {"type": "FeatureCollection", "features": feats,
+                   "meta": {"source": "监控画面(交通局快照+核实直播源)", "count": len(feats), "realtime": True}}
+    if exc_count == len(results):
+        _cache[key] = (now - 270, ok_or_error)   # 30 秒后到期
+        return ok_or_error
+    return _store(key, now, ok_or_error)
 
 
 # ── 监控快照：窗口化查看 / 下载 / 历史影像 ──────────────────────────────────────

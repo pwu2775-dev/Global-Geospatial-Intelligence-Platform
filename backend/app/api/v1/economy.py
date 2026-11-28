@@ -169,6 +169,9 @@ async def fred_indicators():
         # 22 项指标全部拿不到数据，视为密钥失效/额度耗尽，轮换后重试一轮
         if out or not key_store.report_failure("fred", "全部指标请求失败，疑似密钥失效或额度耗尽"):
             break
+    if not out:
+        # 失败/空结果不按完整 TTL 缓存（审查报告 2.27）：瞬时失败缓存后会被钉住
+        return {"indicators": out, "enabled": True, "count": len(out), "source": "FRED"}
     return _store(ck, {"indicators": out, "enabled": True, "count": len(out), "source": "FRED"})
 
 
@@ -230,6 +233,9 @@ async def eia_energy():
         ]
         if out or not key_store.report_failure("eia", "全部品类请求失败，疑似密钥失效或额度耗尽"):
             break
+    if not out:
+        # 失败/空结果不按完整 TTL 缓存（审查报告 2.27）
+        return {"prices": out, "enabled": True, "count": len(out), "source": "EIA"}
     return _store(ck, {"prices": out, "enabled": True, "count": len(out), "source": "EIA"})
 
 
@@ -274,6 +280,9 @@ async def treasury():
                     "change": (cur - prev) if prev is not None else None}
     except (httpx.HTTPError, ValueError, TypeError):
         pass
+    if not rates and debt is None:
+        # 两个上游都失败时不按完整 TTL 缓存（审查报告 2.27）
+        return {"rates": rates, "debt": debt, "source": "U.S. Treasury FiscalData"}
     return _store(ck, {"rates": rates, "debt": debt, "source": "U.S. Treasury FiscalData"})
 
 
@@ -403,11 +412,16 @@ async def trade_flows(
             out.append({"country": name, "code": code, "value": float(val)})
     out.sort(key=lambda x: -x["value"])
     cname = next((c[1] for c in COMMODITIES if c[0] == commodity), commodity)
-    return _store(ck, {
+    result = {
         "commodity": commodity, "commodity_name": cname,
         "flow": flow, "flow_name": _FLOW_ZH.get(flow, flow), "year": year,
         "values": out, "source": "UN Comtrade",
-    })
+    }
+    if not out:
+        # Comtrade 限流时全部 reporter 被跳过，空 values 是失败而非"没有贸易"——
+        # 不按 24h 完整 TTL 缓存（审查报告 2.27），上游恢复后下一次请求即重算
+        return result
+    return _store(ck, result)
 
 
 @router.get("/trade/commodities")

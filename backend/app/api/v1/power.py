@@ -261,6 +261,9 @@ async def us_power(ba: str = Query(..., description="EIA 平衡区域代码，�
         demand, mix = await asyncio.gather(_eia_region(client, ba, key), _eia_fuel_mix(client, ba, key))
     if demand is None and not mix:
         key_store.report_failure("eia", f"{ba} 请求无有效数据，疑似密钥失效或额度耗尽")
+        # 双 None 是失败结果，不按 1800s 完整 TTL 缓存（审查报告 2.27）：
+        # 缓存会把"密钥失效"钉住半小时，且换 key 后也不会重试
+        return {"enabled": True, "ba": ba, "demand": demand, "generation": mix}
     return _store(ck, {"enabled": True, "ba": ba, "demand": demand, "generation": mix})
 
 

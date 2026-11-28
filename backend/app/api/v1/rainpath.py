@@ -36,8 +36,11 @@ router = APIRouter(prefix="/terrain", tags=["terrain"])
 
 _TILES: "OrderedDict[tuple[str,int,int,int], object]" = OrderedDict()  # (源, z,x,y) → ndarray | False
 _TILE_CAP = 400
-_CTX_CACHE: OrderedDict[tuple[bool, bytes], tuple[float, dict]] = OrderedDict()
+_CTX_CACHE: "OrderedDict[tuple[bool, bytes], tuple[float, dict, float]]" = OrderedDict()  # (ts, 值, TTL)
 _CTX_CAP = 128
+_CTX_TTL_OK = 3600        # 完整成功结果缓存 1 小时
+_CTX_TTL_FAILED = 60      # 含失败 notes 的部分结果只缓存 1 分钟，上游恢复后尽快重算
+                          #（审查报告 3.6）
 CHUNK = 250
 TIME_BUDGET_S = 25
 
@@ -533,7 +536,7 @@ async def _run_context(coords: list[list[float]], emit: Emit | None = None, sea:
     route = json.dumps([point[:2] for point in coords], separators=(",", ":"))
     key = (sea, hashlib.sha256(route.encode()).digest())
     hit = _CTX_CACHE.get(key)
-    if hit and time.time() - hit[0] < 3600:
+    if hit and time.time() - hit[0] < hit[2]:
         _CTX_CACHE.move_to_end(key)
         return hit[1]
 
@@ -601,7 +604,8 @@ async def _run_context(coords: list[list[float]], emit: Emit | None = None, sea:
     result["attribution"] = "河名/湖库 © OpenStreetMap contributors (ODbL)；行政区 Nominatim"
     result["caveat"] = "水体按 120 m（湖库 60 m）内最近的命名要素推断；OSM 覆盖不全时会缺失或误配；大型湖泊(多边形关系)未纳入"
     if result["rivers"] or result["waters"] or result["admin"] or result["hydrology"]:
-        _CTX_CACHE[key] = (time.time(), result)
+        ttl = _CTX_TTL_FAILED if result["notes"] else _CTX_TTL_OK
+        _CTX_CACHE[key] = (time.time(), result, ttl)
         _CTX_CACHE.move_to_end(key)
         if len(_CTX_CACHE) > _CTX_CAP:
             _CTX_CACHE.popitem(last=False)

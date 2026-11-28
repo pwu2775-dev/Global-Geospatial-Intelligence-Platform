@@ -134,12 +134,11 @@ async def _get_baseline_block(
             "daily": DAILY_VARS, "timezone": "auto",
         })
         if payload is None:
-            result: tuple[dict | None, str | None] = (
-                None, f"历史基线（{start_year}–{end_year}）请求失败：{err}",
-            )
-        else:
-            per_metric = {mk: _daily_json_to_years(payload, meta["field"]) for mk, meta in METRICS.items()}
-            result = (per_metric, None)
+            # 失败结果不写缓存：瞬时失败按 24h 完整 TTL 钉住，会让该点位一天内
+            # 都拿到「请求失败」降级结果（审查报告 2.16，参照 weather_sounding 的写法）
+            return (None, f"历史基线（{start_year}–{end_year}）请求失败：{err}")
+        per_metric = {mk: _daily_json_to_years(payload, meta["field"]) for mk, meta in METRICS.items()}
+        result: tuple[dict | None, str | None] = (per_metric, None)
         _baseline_cache[key] = (now, result)
         return result
 
@@ -199,7 +198,10 @@ async def _get_current_block(
             notes.append(f"预报尾巴请求失败：{forecast_err}")
 
         result = (per_metric, "；".join(notes) if notes else None)
-        _current_cache[key] = (now, result)
+        # 两个上游全失败（per_metric 全空）时不写缓存：避免瞬时失败被 30 分钟
+        # TTL 钉住（审查报告 2.16）；任一成功即缓存（notes 如实随行）
+        if archive_payload is not None or forecast_payload is not None:
+            _current_cache[key] = (now, result)
         return result
 
 
@@ -224,10 +226,10 @@ async def _get_extra_year_block(
             "daily": DAILY_VARS, "timezone": "auto",
         })
         if payload is None:
-            result: tuple[dict | None, str | None] = (None, f"补充年份 {year} 请求失败：{err}")
-        else:
-            per_metric = {mk: _daily_json_to_years(payload, meta["field"]) for mk, meta in METRICS.items()}
-            result = (per_metric, None)
+            # 失败结果不写缓存（审查报告 2.16）
+            return (None, f"补充年份 {year} 请求失败：{err}")
+        per_metric = {mk: _daily_json_to_years(payload, meta["field"]) for mk, meta in METRICS.items()}
+        result: tuple[dict | None, str | None] = (per_metric, None)
         _extra_cache[key] = (now, result)
         return result
 
