@@ -307,7 +307,7 @@ async def _ensure_airports():
 
 
 @router.get("/airports")
-async def get_airports(tier: str = Query(default="full", regex="^(major|full)$")):
+async def get_airports(tier: str = Query(default="full", pattern="^(major|full)$")):
     """Airports worldwide as GeoJSON (OurAirports). `tier=major` → 仅大/中型(快);
     `tier=full` → 全量约7万座。含 `rank`(4大→1直升机/水上)与跑道数 `nrwy`。周缓存。"""
     try:

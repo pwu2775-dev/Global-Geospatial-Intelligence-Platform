@@ -311,4 +311,13 @@ def test_disclaimer_says_not_warning_product():
 
 def test_gravity_constant_close_to_standard():
     """重力加速度应接近标准值 9.81。"""
-    assert abs(te.GRavity - 9.81) < 0.001
+    assert abs(te.GRAVITY - 9.81) < 0.001
+
+
+def test_watch_tier_wording_distinct_from_warning():
+    """1–3m 档用「海啸注意（Watch）」，3m+ 档用「海啸警报（Warning）」——两档措辞区分（审查 2.37）。"""
+    watch = te.warning_level(1.5)
+    warning = te.warning_level(5.0)
+    assert "Watch" in watch and "注意" in watch
+    assert "警报" not in watch          # 旧文案 1–3m 档也写「海啸警报」
+    assert "Warning" in warning and "警报" in warning

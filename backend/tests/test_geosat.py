@@ -69,7 +69,10 @@ async def test_route_cold_failure_is_502_and_stale_is_served(monkeypatch):
         return CAPS
     monkeypatch.setattr(svc, "_fetch_capabilities", ok)
     await api.latest()
-    svc._expire_cache()
+    # _expire_cache 已删（审查 3.6 死代码）；把缓存时刻回拨到 TTL 外等效模拟过期
+    for _k, _hit in svc._cache.items():
+        _cache_key_ts = _hit[0] - (svc.TTL_S + 1)
+        svc._cache[_k] = (_cache_key_ts, _hit[1])
     monkeypatch.setattr(svc, "_fetch_capabilities", boom)
     out = await api.latest()
     assert out["stale"] is True and out["latest"]["Himawari_AHI_Air_Mass"] == "2026-09-26T14:20:00Z"

@@ -47,11 +47,6 @@ def _reset_cache() -> None:
     _cache.clear()
 
 
-def _expire_cache() -> None:
-    for k, (_, v) in list(_cache.items()):
-        _cache[k] = (0.0, v)
-
-
 async def _fetch_capabilities() -> str:
     async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
         r = await c.get(CAPS_URL, headers={"User-Agent": "GGIP/1.0"})

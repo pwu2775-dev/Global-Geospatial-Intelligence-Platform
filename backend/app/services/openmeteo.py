@@ -165,7 +165,7 @@ class OpenMeteoClient:
             "timezone": "auto",
         }
 
-        # 部分网络下 api.open-meteo.com 时通时断，重试 2 次（短超时快速失败，总耗时 < 前端超时）
+        # 部分网络下 api.open-meteo.com 时通时断：最多 2 次尝试（1 次重试；短超时快速失败，总耗时 < 前端超时）
         data = None
         last_err: Exception | None = None
         for attempt in range(2):
