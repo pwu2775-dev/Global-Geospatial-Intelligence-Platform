@@ -229,9 +229,9 @@ def test_warning_level_none():
 
 def test_warning_level_advisory():
     level = te.warning_level(0.3)
-    assert "咨询" in level and "Advisory" in level
+    assert "注意" in level and "Advisory" in level
     level = te.warning_level(0.8)
-    assert "咨询" in level
+    assert "注意" in level
     level = te.warning_level(0.99)
     assert "远离海滩" in level
 
@@ -315,9 +315,17 @@ def test_gravity_constant_close_to_standard():
 
 
 def test_watch_tier_wording_distinct_from_warning():
-    """1–3m 档用「海啸注意（Watch）」，3m+ 档用「海啸警报（Warning）」——两档措辞区分（审查 2.37）。"""
+    """1–3m 档用「海啸警戒（Watch）」，3m+ 档用「海啸警报（Warning）」——两档措辞区分（审查 2.37）。"""
     watch = te.warning_level(1.5)
     warning = te.warning_level(5.0)
-    assert "Watch" in watch and "注意" in watch
+    assert "Watch" in watch and "警戒" in watch
     assert "警报" not in watch          # 旧文案 1–3m 档也写「海啸警报」
     assert "Warning" in warning and "警报" in warning
+
+
+def test_tier_names_match_frontend_labels():
+    """四档中文名与前端 tsunamiPanelUi 的 无明显威胁/注意/警戒/警报 一致，导出与 MCP 输出不和面板打架。"""
+    assert te.warning_level(0.1) == "无明显威胁"
+    assert te.warning_level(0.5).startswith("海啸注意（Advisory）")
+    assert te.warning_level(2.0).startswith("海啸警戒（Watch）")
+    assert te.warning_level(4.0).startswith("海啸警报（Warning）")

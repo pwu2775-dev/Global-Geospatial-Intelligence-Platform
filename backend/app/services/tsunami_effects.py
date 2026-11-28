@@ -140,20 +140,24 @@ def warning_level(runup_m: float) -> str:
     但**不是任何国家的官方标准原文**。仅用于科普教育场景。
 
     - < 0.3 m: 无明显威胁
-    - 0.3~1.0 m: 海啸咨询 — 建议远离海滩与港口
-    - 1.0~3.0 m: 海啸注意（Watch）— 沿岸低洼地区应撤离
+    - 0.3~1.0 m: 海啸注意（Advisory）— 建议远离海滩与港口
+    - 1.0~3.0 m: 海啸警戒（Watch）— 沿岸低洼地区应撤离
     - >= 3.0 m: 海啸警报（Warning）— 沿岸地区立即撤离至高地
+
+    四档中文名与前端 frontend/src/i18n/catalogs/tsunamiPanelUi.ts 的
+    无明显威胁/注意/警戒/警报一致，阈值与 TsunamiPanel.tsx 的常量一致；改动时两边同步。
+    前端按 runup_m 数值判档，不解析这里的文字。
     """
     if runup_m < 0.3:
         return "无明显威胁"
     elif runup_m < 1.0:
-        return "海啸咨询（Advisory）\u2014 \u5efa\u8bae\u8fdc\u79bb\u6d77\u6ee9\u4e0e\u6e2f\u53e3"
+        return "海啸注意（Advisory）— 建议远离海滩与港口"
     elif runup_m < 3.0:
-        # Watch 档用「海啸注意」，与 3m+ 档「海啸警报（Warning）」区分开（审查 2.37：
+        # Watch 档用「海啸警戒」，与 3m+ 档「海啸警报（Warning）」区分开（审查 2.37：
         # 标准术语里 Watch 低于 Warning，原文案两档都写「警报」易混淆）
-        return "海啸注意（Watch）\u2014 沿岸低洼地区应撤离"
+        return "海啸警戒（Watch）— 沿岸低洼地区应撤离"
     else:
-        return "海啸警报（Warning）\u2014 沿岸地区立即撤离至高地"
+        return "海啸警报（Warning）— 沿岸地区立即撤离至高地"
 
 # ══ 历史海啸事件参考库 ══════════════════════════════════════════════════════
 
