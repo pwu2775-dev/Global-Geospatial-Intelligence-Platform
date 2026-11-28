@@ -218,6 +218,12 @@ async def simulate(
             rail_elements = await rail_future
         except Exception:  # noqa: BLE001
             rail_elements = []      # 电气化铁路廊道缺失同理
+    else:
+        # facility 查询失败时 network/rail 两个任务永不被 await——取消它们，
+        # 否则任务异常无人取回（"Task exception was never retrieved"，审查报告 2.33）
+        for pending in (network_future, rail_future):
+            if not pending.done():
+                pending.cancel()
     network_failed = sources["osm"] == "ok" and not network_elements
     rail_failed = sources["osm"] == "ok" and not rail_elements
 

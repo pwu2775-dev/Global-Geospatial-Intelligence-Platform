@@ -80,3 +80,22 @@ async def test_snapshot_empty_upstream_without_cache_raises(monkeypatch):
     monkeypatch.setattr(svc, "_fetch_states", empty)
     with pytest.raises(RuntimeError):
         await svc.snapshot()
+
+
+async def test_snapshot_expired_cache_single_flight(monkeypatch):
+    """TTL 到期瞬间的并发请求只发一次上游（per-key 锁 + 双检，审查报告 2.18）。"""
+    import asyncio
+
+    svc._reset()
+    calls = []
+
+    async def fetch():
+        calls.append(1)
+        await asyncio.sleep(0.05)   # 放大窗口，让并发请求都聚在锁上
+        return [_s(), _s("b")]
+
+    monkeypatch.setattr(svc, "_fetch_states", fetch)
+    results = await asyncio.gather(*[svc.snapshot() for _ in range(5)])
+    assert len(calls) == 1
+    assert all(r["total"] == 2 for r in results)
+    svc._reset()

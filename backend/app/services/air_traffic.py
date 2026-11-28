@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from collections import Counter
 
+from app.core.bounded_cache import BoundedLockPool
 from app.services.opensky import AircraftState, OpenSkyClient
 
 TTL_S = 600
@@ -73,6 +74,9 @@ async def _fetch_states() -> list[AircraftState]:
 
 _cache: dict = {"ts": 0.0, "data": None}
 _history: list[dict] = []
+# 缓存到期瞬间的并发请求共用一次上游拉取（per-key 锁 + 双检，weather.py 同款；
+# OpenSky 匿名额度极紧，不能每个并发请求各烧一次——审查报告 2.18）
+_locks = BoundedLockPool(8)
 
 
 def _reset() -> None:
@@ -85,19 +89,21 @@ def _expire() -> None:
 
 
 async def snapshot() -> dict:
-    now = time.time()
-    if _cache["data"] is not None and now - _cache["ts"] < TTL_S:
-        return {**_cache["data"], "stale": False, "history": list(_history)}
-    try:
-        states = await _fetch_states()
-        if not states:
-            raise RuntimeError("OpenSky 返回空（限流或不可用）")
-    except Exception:
-        if _cache["data"] is not None:
-            return {**_cache["data"], "stale": True, "history": list(_history)}
-        raise
-    data = {**summarize(states), "updated": int(now), "attribution": ATTRIBUTION}
-    _cache.update(ts=now, data=data)
-    _history.append({"t": int(now), "airborne": data["airborne"], "total": data["total"]})
-    del _history[:-HISTORY_MAX]
-    return {**data, "stale": False, "history": list(_history)}
+    lock = _locks.get("snapshot")
+    async with lock:
+        now = time.time()
+        if _cache["data"] is not None and now - _cache["ts"] < TTL_S:
+            return {**_cache["data"], "stale": False, "history": list(_history)}
+        try:
+            states = await _fetch_states()
+            if not states:
+                raise RuntimeError("OpenSky 返回空（限流或不可用）")
+        except Exception:
+            if _cache["data"] is not None:
+                return {**_cache["data"], "stale": True, "history": list(_history)}
+            raise
+        data = {**summarize(states), "updated": int(now), "attribution": ATTRIBUTION}
+        _cache.update(ts=now, data=data)
+        _history.append({"t": int(now), "airborne": data["airborne"], "total": data["total"]})
+        del _history[:-HISTORY_MAX]
+        return {**data, "stale": False, "history": list(_history)}

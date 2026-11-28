@@ -253,32 +253,97 @@ def body_detail(body_id: str) -> dict:
 
 # ── 轨迹缓存：只缓存真实计算/真实取回的数据 ──────────────────────────────────
 _traj_lock = threading.Lock()
+# 进程内持有缓存内容与文件指纹（审查报告 2.34）：/spacecraft 一类调用方会对
+# 22 台航天器逐台 cache_trajectory，旧实现每台都全量读盘 + 全量重写数 MB 文件，
+# 在事件循环里阻塞数百 ms～秒级。指纹没变就不重读；写盘按 1 秒窗口合并，
+# 由调用方在批次结束后调 flush_trajectory 补落盘。
+_traj_mem: dict = {}
+_traj_fp: tuple | None = None    # None = 尚未读 / 文件不存在
+_traj_last_write = 0.0
+_traj_dirty = False
+
+
+def _fingerprint() -> tuple | None:
+    try:
+        st = TRAJECTORY_FILE.stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _read_traj_cache_locked() -> dict:
+    """读盘缓存（指纹 memo 化）。必须在 _traj_lock 内调用。
+
+    指纹相等（含「两边都是文件不存在」）时直接用内存态——合并窗口内未落盘的
+    条目只存在于内存，不能被"文件不存在"的判定清掉。"""
+    global _traj_fp, _traj_mem
+    fp = _fingerprint()
+    if fp == _traj_fp:
+        return _traj_mem
+    if fp is None:
+        _traj_fp, _traj_mem = None, {}
+        return _traj_mem
+    try:
+        data = json.loads(TRAJECTORY_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    _traj_fp, _traj_mem = fp, data
+    return _traj_mem
 
 
 def _read_traj_cache() -> dict:
-    if not TRAJECTORY_FILE.exists():
-        return {}
+    with _traj_lock:
+        return dict(_read_traj_cache_locked())
+
+
+def _flush_traj_locked() -> None:
+    """把内存内容写盘（原子替换）。必须在 _traj_lock 内调用。"""
+    global _traj_fp, _traj_last_write, _traj_dirty
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = TRAJECTORY_FILE.with_suffix(".tmp")
     try:
-        data = json.loads(TRAJECTORY_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+        tmp.write_text(json.dumps(_traj_mem, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(TRAJECTORY_FILE)
+        _traj_fp = _fingerprint()
+        _traj_last_write = time.monotonic()
+        _traj_dirty = False
+    except OSError:
+        tmp.unlink(missing_ok=True)
+
+
+def flush_trajectory() -> None:
+    """把合并窗口内尚未落盘的轨迹写盘。/tracks 等调用方在批次结束后调用。"""
+    global _traj_dirty
+    with _traj_lock:
+        if _traj_dirty:
+            _flush_traj_locked()
 
 
 def cache_trajectory(key: str, payload: dict) -> None:
-    """把真实取回的 Horizons 轨迹写盘，供断网回放与播放期间插值。"""
+    """把真实取回的 Horizons 轨迹写盘，供断网回放与播放期间插值。
+
+    内容更新在进程内完成（文件指纹没变不重读）；写盘按 1 秒窗口合并，
+    窗口内的后续调用只置脏标记，由下一次调用或 flush_trajectory 落盘。
+    进程退出丢失的只是最后 1 秒内的轨迹缓存（可重算，非关键数据）。"""
+    global _traj_dirty, _traj_last_write
     with _traj_lock:
-        data = _read_traj_cache()
+        data = _read_traj_cache_locked()
         data[key] = {"cached_at": datetime.now(timezone.utc).isoformat(), "payload": payload}
         if len(data) > 600:
             data.pop(next(iter(data)))
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        TRAJECTORY_FILE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        now = time.monotonic()
+        if now - _traj_last_write >= 1.0:
+            _flush_traj_locked()
+        else:
+            _traj_dirty = True
 
 
 def cached_trajectory(key: str) -> dict | None:
-    entry = _read_traj_cache().get(key)
-    return entry["payload"] if entry else None
+    with _traj_lock:
+        entry = _read_traj_cache_locked().get(key)
+        return entry["payload"] if entry else None
 
 
 def trajectory_key(craft_id: int, at: datetime, days: int, step_days: int) -> str:

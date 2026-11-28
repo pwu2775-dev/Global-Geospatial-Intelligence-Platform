@@ -200,3 +200,12 @@ def test_horizons_window_clamps_start_to_coverage_and_returns_actual_start():
     assert actual_start == datetime(2021, 12, 25, 13, 3, tzinfo=timezone.utc)  # 覆盖起点 13:01 + 2 分钟余量
     assert calls[1]["START_TIME"] == "'2021-12-25 13:03'"
     assert calls[0]["START_TIME"] == "'2021-12-15 00:00'"
+
+
+def test_earth_tle_lock_not_module_level():
+    """模块级 asyncio.Lock 绑定首个使用它的循环（审查 2.37）——已改为 _lock_for 按循环取锁。"""
+    import app.api.v1.solar_system as ss
+
+    assert not hasattr(ss, "_earth_tle_lock")
+    # _earth_tles 现在经 _lock_for("earth-tle") 取锁（按事件循环隔离）
+    assert callable(ss._lock_for)

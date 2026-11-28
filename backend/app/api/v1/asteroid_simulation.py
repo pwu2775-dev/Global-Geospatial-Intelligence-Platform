@@ -85,6 +85,14 @@ async def _bounded(aw: Any, seconds: float) -> Any:
     """给单个外部请求加总时长硬上界；超时抛 TimeoutError，由调用方降级。"""
     return await asyncio.wait_for(aw, timeout=seconds)
 
+
+def _retrieve_on_done(task: "asyncio.Task") -> None:
+    """任务完成时取回异常（若有），避免中途异常路径导致任务无人 await 时
+    "Task exception was never retrieved" 告警（审查报告 2.33）。
+    正常 await 的任务不受影响（异常已被 await 取回，重复取回无副作用）。"""
+    if not task.cancelled():
+        task.exception()
+
 # 机场检索用 Overpass（镜像容错与 simulation/utility 同一套思路，记忆独立）
 _airport_ok_mirror: str | None = None
 
@@ -213,6 +221,9 @@ async def simulate(
 
     weather_task = asyncio.create_task(_bounded(_fetch_weather(lat, lon, None), _WEATHER_BOUND_S))
     osm_task = asyncio.create_task(_bounded(_fetch_osm_context(prov_bbox), _OSM_BOUND_S))
+    # 函数中段（效应计算等）可能抛异常跳过后续 await——注册回调消费任务异常（审查 2.33）
+    weather_task.add_done_callback(_retrieve_on_done)
+    osm_task.add_done_callback(_retrieve_on_done)
     weather: dict[str, Any]
     try:
         weather = await weather_task
@@ -366,6 +377,8 @@ async def simulate(
     aircraft_future = asyncio.create_task(
         _bounded(_fetch_adsb_region(av_bbox[1], av_bbox[0], av_bbox[3], av_bbox[2]),
                  _AIRCRAFT_BOUND_S))
+    airports_future.add_done_callback(_retrieve_on_done)
+    aircraft_future.add_done_callback(_retrieve_on_done)
 
     try:
         elements = await osm_task   # 函数开头已与气象并发出发

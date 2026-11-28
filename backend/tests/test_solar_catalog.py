@@ -128,3 +128,38 @@ async def test_generated_dataset_download_and_check(isolated, monkeypatch):
     assert status["update_available"] is None and "本地生成" in status["reason"]
     local_data.delete_dataset("solar-catalog")
     assert not path.exists()
+
+
+# ── 2.34：轨迹缓存进程内持有 + 写盘合并 ──────────────────────────────────────
+
+
+def test_cache_trajectory_coalesces_disk_writes(isolated, monkeypatch):
+    """快速连续写入同一批次：只有第一次真正落盘，其余进合并窗口；
+    flush_trajectory 补落盘后磁盘内容完整。"""
+    # 先清掉其他用例留下的合并窗口状态（_traj_last_write 可能刚写过盘）
+    sc._traj_fp, sc._traj_mem, sc._traj_last_write, sc._traj_dirty = None, {}, 0.0, False
+    writes = []
+    real_flush = sc._flush_traj_locked
+
+    def counting_flush():
+        real_flush()
+        writes.append(1)
+    monkeypatch.setattr(sc, "_flush_traj_locked", counting_flush)
+
+    for i in range(5):
+        sc.cache_trajectory(f"key-{i}", {"i": i})
+    assert len(writes) == 1                      # 1 秒窗口内只写一次盘
+    assert len(sc._traj_mem) == 5                # 内存态齐全
+
+    sc.flush_trajectory()
+    assert len(writes) == 2                      # 脏标记 → 补落盘
+    on_disk = json.loads(sc.TRAJECTORY_FILE.read_text(encoding="utf-8"))
+    assert set(on_disk) == {f"key-{i}" for i in range(5)}
+
+
+def test_cache_trajectory_in_memory_entries_readable_before_flush(isolated):
+    """置脏（未落盘）的条目从内存态可读——memo 在文件不存在时也不清内存。"""
+    sc.cache_trajectory("k1", {"a": 1})
+    sc.cache_trajectory("k2", {"b": 2})
+    assert sc.cached_trajectory("k1") == {"a": 1}
+    assert sc.cached_trajectory("k2") == {"b": 2}

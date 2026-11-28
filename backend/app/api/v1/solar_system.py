@@ -454,6 +454,7 @@ def tracks(at: datetime = Query(...), ids: str = Query("199,399,499,699"), days:
             if cached:
                 sc.cache_trajectory(key, cached)
         result[raw] = {"available": bool(cached), "track": cached} if cached else {"available": False}
+    sc.flush_trajectory()   # 本端点在 worker 线程里跑，同步落盘即可（写盘合并见 2.34）
     return {"time": at.isoformat(), "source": "JPL DE440（本地计算后写盘缓存）", "tracks": result}
 
 
@@ -561,6 +562,8 @@ async def spacecraft_positions(at: datetime = Query(...)):
 
             async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers=_JPL_HEADERS) as client:
                 await asyncio.gather(*(fetch(client, craft_id, name) for craft_id, name in pending))
+        # 22 台逐台 cache_trajectory 的写盘是合并窗口制（审查 2.34），批次结束补落盘
+        await asyncio.to_thread(sc.flush_trajectory)
     order = {craft_id: i for i, (craft_id, _n) in enumerate(CRAFT)}
     result = dict(sorted(result.items(), key=lambda kv: order.get(int(kv[0]), 99)))
     return {"time": at.isoformat(), "origin": "Sun", "frame": "ICRF",
@@ -777,7 +780,8 @@ EARTH_SATS = [
 _EARTH_TLE_FILE = sc.DATA_DIR / "earth_satellite_tles.json"
 _EARTH_TLE_TTL = 6 * 3600
 _earth_tle_mem: dict = {"at": 0.0, "tles": {}}
-_earth_tle_lock = asyncio.Lock()
+# 单飞锁用 _lock_for（按事件循环+键隔离，见文件头 _LOOP_LOCKS 注释）：
+# 模块级 asyncio.Lock 会绑定首个使用它的循环，--reload/pytest 多循环会炸（审查 2.37）
 
 
 def _load_earth_tle_disk() -> dict[int, tuple[str, str, str]]:
@@ -812,7 +816,7 @@ async def _earth_tles() -> tuple[dict[int, tuple[str, str, str]], str]:
     now = time.time()
     if _earth_tle_mem["tles"] and now - _earth_tle_mem["at"] < _EARTH_TLE_TTL:
         return _earth_tle_mem["tles"], "cache"
-    async with _earth_tle_lock:
+    async with _lock_for("earth-tle"):
         if _earth_tle_mem["tles"] and time.time() - _earth_tle_mem["at"] < _EARTH_TLE_TTL:
             return _earth_tle_mem["tles"], "cache"
         stale = _earth_tle_mem["tles"] or _load_earth_tle_disk()

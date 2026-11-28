@@ -2,6 +2,7 @@
 from __future__ import annotations
 import asyncio
 import calendar
+import weakref
 from collections import OrderedDict, defaultdict
 from datetime import datetime, timedelta, timezone
 import math
@@ -15,7 +16,19 @@ POWER = "https://power.larc.nasa.gov/api/temporal/daily/point"
 KINDS = {"CME", "FLR", "HSS", "GST", "IPS", "SEP"}
 _cache: OrderedDict = OrderedDict()
 _pending: dict = {}
-_slots = asyncio.Semaphore(3)
+# 并发上限信号量按事件循环懒创建：模块级 asyncio.Semaphore 会在第一次 acquire 时
+# 绑定到那个循环，uvicorn --reload / pytest 多循环场景再 acquire 会炸
+# （"is bound to a different event loop"，审查报告 2.37）
+_slots_loops: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+
+def _slots() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    sem = _slots_loops.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(3)
+        _slots_loops[loop] = sem
+    return sem
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
@@ -28,7 +41,7 @@ def number(value, fill=None):
         return None
 
 async def fetch(url, params=None, text=False, form=None):
-    async with _slots:
+    async with _slots():
         async with httpx.AsyncClient(timeout=45, follow_redirects=True) as c:
             async with c.stream("POST" if form else "GET", url, params=params, content=form, headers={"Content-Type":"application/x-www-form-urlencoded"} if form else None) as r:
                 r.raise_for_status()
