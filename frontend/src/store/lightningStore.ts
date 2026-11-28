@@ -46,6 +46,13 @@ interface State {
 const MAX_LOCAL = 120_000;
 const LS_KEY = "ggip-lightning-window";
 
+// 在途互斥：4s 轮询遇上慢响应（上限 50000 条）时，两个并发 poll 会以同一 lastT
+// 各拉一份增量，concat 合并出重复点位；晚到的旧响应还会把 lastT 回拨，下一轮
+// 再拉一遍重叠区间。所以在途时直接跳过本轮——按代次记账：换窗（setWindow）会
+// 自增代次并立即重拉，新代次不该被旧代次的在途请求挡住。
+let pollGen = 0;
+const inFlightGens = new Set<number>();
+
 const tx = (id: string): string => textOf(currentLanguage(), P6D_ANALYSIS_TEXT[id], "p6dAnalysis", id);
 
 export const useLightningStore = create<State>((set, get) => ({
@@ -56,6 +63,7 @@ export const useLightningStore = create<State>((set, get) => ({
     // 缩短窗口：本地裁剪；加长窗口：清空后整窗重拉
     const cur = get().windowMin;
     if (windowMin === cur) return;
+    pollGen++; // 作废旧窗口的在途响应
     if (windowMin < cur) {
       const cut = Date.now() - windowMin * 60_000;
       set((s) => ({ windowMin, strikes: s.strikes.filter((x) => x[0] >= cut), version: s.version + 1, stats: null }));
@@ -68,11 +76,15 @@ export const useLightningStore = create<State>((set, get) => ({
   },
 
   poll: async () => {
+    const myGen = pollGen;
+    if (inFlightGens.has(myGen)) return;
+    inFlightGens.add(myGen);
     const { lastT, windowMin } = get();
     try {
       const r = await apiClient.get("/weather/lightning/strikes", {
         params: { minutes: windowMin, limit: 50000, ...(lastT ? { since: lastT } : {}) },
       });
+      if (myGen !== pollGen) return; // 换窗后旧响应作废：不合并、不回写 lastT
       const rows: Strike[] = r.data.strikes ?? [];
       const cut = Date.now() - get().windowMin * 60_000;
       set((s) => {
@@ -82,13 +94,17 @@ export const useLightningStore = create<State>((set, get) => ({
         if (merged.length > MAX_LOCAL) merged = merged.slice(merged.length - MAX_LOCAL);
         const changed = rows.length > 0 || trimmed;
         return {
-          strikes: merged, lastT: rows.length ? rows[rows.length - 1][0] : s.lastT,
+          strikes: merged,
+          // lastT 只前进不回拨：防御后端乱序/重试时混入旧时间戳
+          lastT: rows.length ? Math.max(s.lastT, ...rows.map((x) => x[0])) : s.lastT,
           version: changed ? s.version + 1 : s.version, status: r.data.status ?? s.status, error: null,
           truncated: !!r.data.truncated,
         };
       });
     } catch (e: any) {
-      set({ error: e?.response?.data?.error ?? tx("lightningDataUnavailable") });
+      if (myGen === pollGen) set({ error: e?.response?.data?.error ?? tx("lightningDataUnavailable") });
+    } finally {
+      inFlightGens.delete(myGen);
     }
   },
 
