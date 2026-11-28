@@ -9,20 +9,23 @@ import {
   ROUTH_MU, SYSTEMS, collinearPoints, jacobi, jacobiGrid, lagrangePoints, massRatio, placePoints, systemStats, type Vec3,
 } from "./lagrangeMath";
 import { ui, useFontsVersion } from "../../utils/fonts";
+import { formatNumber } from "../../i18n/format";
 import { fill, textOf, useCatalog } from "../../i18n/catalog";
 import { P6C_SOLAR_UI } from "../../i18n/catalogs/p6cSolarUi";
 import { SOLAR_TOOLS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
 import { currentLanguage } from "../../i18n/store";
 
 const AU_KM = 149_597_870.7;
-/** 场景里驻留在日地 L1 / L2 的航天器（Horizons 编号）。 */
-export const L_POINT_CRAFT: { id: number; name: string; point: 0 | 1 }[] = [
+/** 场景里驻留在日地 L1 / L2 的航天器（Horizons 编号）。
+ *  name 是 Horizons 拉丁名（各语言通用）；有通行译名的条目另给 nameId，
+ *  渲染期按语言取词（目录在 P6C_SOLAR_UI）。 */
+export const L_POINT_CRAFT: { id: number; name: string; nameId?: string; point: 0 | 1 }[] = [
   { id: -21, name: "SOHO", point: 0 }, { id: -78, name: "DSCOVR", point: 0 }, { id: -8, name: "Wind", point: 0 },
-  { id: -92, name: "ACE", point: 0 }, { id: -43, name: "IMAP", point: 0 }, { id: -170, name: "韦布", point: 1 }, { id: -680, name: "欧几里得", point: 1 },
+  { id: -92, name: "ACE", point: 0 }, { id: -43, name: "IMAP", point: 0 }, { id: -170, name: "JWST", nameId: "craftWebb", point: 1 }, { id: -680, name: "Euclid", nameId: "craftEuclid", point: 1 },
 ];
 const LEVEL_COLORS = ["#f87171", "#fb923c", "#facc15", "#4ade80"];
 
-const km = (v: number) => (v >= 1e7 ? `${(v / AU_KM).toFixed(3)} AU` : v >= 1e6 ? fill(textOf(currentLanguage(), SOLAR_TOOLS_TEXT.millionKm, "solarSystemWorkspace", "millionKm"), { v: (v / 1e6).toFixed(3) }) : `${Math.round(v).toLocaleString("zh-CN")} km`);
+const km = (v: number) => (v >= 1e7 ? `${(v / AU_KM).toFixed(3)} AU` : v >= 1e6 ? fill(textOf(currentLanguage(), SOLAR_TOOLS_TEXT.millionKm, "solarSystemWorkspace", "millionKm"), { v: (v / 1e6).toFixed(3) }) : `${formatNumber(Math.round(v), currentLanguage())} km`);
 const sci = (v: number) => { const e = Math.floor(Math.log10(v)); return `${(v / 10 ** e).toFixed(3)}×10${e < 0 ? "⁻" : ""}${String(Math.abs(e)).split("").map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[+d]).join("")}`; };
 
 function ZeroVelocityChart({ mu, near }: { mu: number; near: boolean }) {
@@ -123,7 +126,7 @@ export function LagrangePanel({ system, onSystem, positionAu, windSpeed, onSelec
           <h4 className="solar-dyn-h">{t("craftHeading")}</h4>
           {craft.map((c) => (
             <div key={c.id} className="solar-dyn-mission">
-              <button className="solar-dyn-link" onClick={() => onSelectCraft(c.id)} disabled={c.dev == null}>{c.name}</button>
+              <button className="solar-dyn-link" onClick={() => onSelectCraft(c.id)} disabled={c.dev == null}>{c.nameId ? t(c.nameId) : c.name}</button>
               <span>{t("craftDistance", { point: c.point + 1, distance: c.fromEarth ? km(c.fromEarth) : "—" })}</span>
               <span style={{ fontFamily: "var(--solar-mono)" }}>{c.dev == null ? t("noEphemeris") : t("deviation", { distance: km(c.dev) })}</span>
             </div>

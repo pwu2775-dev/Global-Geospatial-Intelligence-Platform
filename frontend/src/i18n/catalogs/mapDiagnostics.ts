@@ -18,6 +18,8 @@ export const MAP_DIAGNOSTICS = {
   endpointMissing: r("接口不存在（404）", "Endpoint not found (404)", "エンドポイントが見つかりません（404）"),
   invalidParameters: r("请求参数不被接受", "Request parameters rejected", "リクエストのパラメーターが拒否されました"),
   backendError: r("后端错误（{{status}}）", "Backend error ({{status}})", "バックエンドエラー（{{status}}）"),
+  // 三维地球工作区的星表（非图层面板图层，仅经状态栏「信源异常」提示；见 cesiumScene.installStarfield）
+  starfieldLoadFailed: r("星表加载失败，三维星空为空（{{status}}）", "Star catalog failed to load; the 3D sky is empty ({{status}})", "星カタログの読み込みに失敗し、3D 星空は空です（{{status}}）"),
 } satisfies Record<string, Trio>;
 
 export type MapDiagnosticId = keyof typeof MAP_DIAGNOSTICS;

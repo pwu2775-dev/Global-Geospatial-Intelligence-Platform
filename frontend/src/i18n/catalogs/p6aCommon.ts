@@ -50,6 +50,7 @@ export const P6A_COMMON: Record<string, Trio> = {
   accidentSearchSortTime: r("时间", "Time", "時間"),
   accidentSearchDeathsCount: r("{{n}} 人", "{{n}} fatalities", "{{n}} 人"),
   accidentSearchDateUnknown: r("日期不详", "Date unknown", "日付不明"),
+  accidentSearchEmpty: r("没有符合条件的记录。", "No records match the filters.", "条件に一致する記録はありません。"),
   accidentSearchStale: r(" 上游暂不可用，当前为旧缓存。", " Upstream temporarily unavailable; showing cached data.", " 上流が一時的に利用できないため、古いキャッシュを表示しています。"),
   annualMetricRailFreight: r("铁路货运周转量", "Rail freight (tonne-km)", "鉄道貨物輸送量（トンキロ）"),
   annualMetricRailPassengers: r("铁路客运周转量", "Rail passenger transport (passenger-km)", "鉄道旅客輸送量（人キロ）"),

@@ -40,6 +40,9 @@ export const P6C_SOLAR_UI: Record<string, Trio> = {
   craftHeading: r("L1 / L2 上的航天器（Horizons 星历）", "Spacecraft at L1 / L2 (Horizons ephemerides)", "L1 / L2 上の宇宙機（Horizons 星暦）"),
   craftDistance: r("L{{point}} · 距地 {{distance}}", "L{{point}} · {{distance}} from Earth", "L{{point}} · 地球から {{distance}}"),
   noEphemeris: r("无星历", "no ephemeris", "星暦なし"),
+  // 航天器显示名（其余条目是拉丁名直接用 Horizons 名，这两位有通行中文名，随语言）
+  craftWebb: r("韦布", "James Webb", "ジェームズ・ウェッブ"),
+  craftEuclid: r("欧几里得", "Euclid", "エウクレイデス"),
   deviation: r("偏离 {{distance}}", "offset {{distance}}", "偏差 {{distance}}"),
   l1Lead: r(
     "L1 预警提前量：太阳风从 L1 走到地球约需 {{lead}}{{detail}}。",
