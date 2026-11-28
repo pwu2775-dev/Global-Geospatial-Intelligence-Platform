@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { useMap } from "../MapView/MapView";
 import { useDataStore } from "../../store/dataStore";
 import { geojsonToKml } from "../../utils/geoExportFormats";
+import { downloadBlob } from "../../utils/download";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -205,24 +206,14 @@ export default function OverpassPanel() {
 
   const exportGeoJSON = () => {
     if (!overpass) return;
-    const blob = new Blob([JSON.stringify(overpass)], { type: "application/geo+json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `ggip-overpass-${Date.now()}.geojson`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlob(new Blob([JSON.stringify(overpass)], { type: "application/geo+json" }), `ggip-overpass-${Date.now()}.geojson`);
   };
 
   const exportKML = () => {
     if (!overpass || !overpass.features?.length) return;
     // overpass 是标准 GeoJSON.FeatureCollection；geojsonToKml 收兼容的窄几何类型，这里安全转换
     const kml = geojsonToKml(overpass as unknown as Parameters<typeof geojsonToKml>[0], tx("exportName"));
-    const blob = new Blob([kml], { type: "application/vnd.google-earth.kml+xml" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `ggip-overpass-${Date.now()}.kml`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlob(new Blob([kml], { type: "application/vnd.google-earth.kml+xml" }), `ggip-overpass-${Date.now()}.kml`);
   };
 
   // 缩放到命中要素的包围盒（结果可能散落在视野各处，一眼看不到）

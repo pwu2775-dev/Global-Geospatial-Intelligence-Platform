@@ -7,6 +7,7 @@
 import { Download } from "lucide-react";
 import { sortedUniqueSteps } from "../../utils/timeStepFilter";
 import { buildSimExportFilename } from "../../utils/simExport";
+import { downloadBlob } from "../../utils/download";
 import { useCatalog } from "../../i18n/catalog";
 import { P6B_SIM_UI_TEXT, P6B_SOURCE_KEY } from "../../i18n/catalogs/p6bSimUi";
 
@@ -121,12 +122,8 @@ export function exportSimulationResult(
 ): void {
   const exportedAt = new Date().toISOString();
   const payload = { exported_at: exportedAt, export_source: `GGIP ${simNameZh}`, ...(result as object) };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = buildSimExportFilename(simNameZh, lat, lon, exportedAt);
-  a.click();
-  URL.revokeObjectURL(a.href);
+  downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+    buildSimExportFilename(simNameZh, lat, lon, exportedAt));
 }
 
 export function ExportButton({ onClick }: { onClick: () => void }) {

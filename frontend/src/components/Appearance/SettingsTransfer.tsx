@@ -12,6 +12,7 @@ import { useI18n } from "../../i18n";
 import { textOf, useCatalog } from "../../i18n/catalog";
 import { SETTINGS_GROUP_TEXT, SETTINGS_UI } from "../../i18n/catalogs/settingsUi";
 import { formatDateTime } from "../../i18n/format";
+import { downloadBlob } from "../../utils/download";
 
 const btn: React.CSSProperties = {
   padding: "5px 10px", fontSize: 11, cursor: "pointer", background: "transparent", border: "1px solid var(--border-2)", color: "var(--text-2)",
@@ -20,10 +21,7 @@ const primary: React.CSSProperties = { ...btn, borderColor: "var(--accent-hi)", 
 const note: React.CSSProperties = { fontSize: 10, lineHeight: 1.6, color: "var(--text-3)" };
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([text], { type: "application/json" }), name);
 }
 
 export default function SettingsTransfer() {

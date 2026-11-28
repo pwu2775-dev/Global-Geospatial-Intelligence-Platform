@@ -12,6 +12,7 @@
  */
 
 import { YEAR_COLORS } from "../components/Climate/charts/common";
+import { downloadBlob } from "./download";
 import { textOf, type Trio } from "../i18n/catalog";
 import {
   LAUNCH_SOURCE_NAME_TEXT, LAUNCH_SOURCE_SHORT_TEXT, LAUNCH_SOURCE_NOTE_TEXT, LAUNCH_STATS_WORDS,
@@ -217,12 +218,7 @@ export function alignedCsv(result: AlignResult, sources: LaunchSource[], lang: L
 }
 
 export function downloadCsv(text: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" }), filename);
 }
 
 /** 年代区间：显示名在 i18n/catalogs/launchAnalyticsUi.ts 的 LAUNCH_DECADE_TEXT，渲染期按 id 查。 */

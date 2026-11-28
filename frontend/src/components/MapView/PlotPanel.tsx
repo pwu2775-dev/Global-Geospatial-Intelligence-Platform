@@ -11,6 +11,7 @@ import { usePlotStore, toFeatureCollection, parsePlotGeoJSON, type PlotItem } fr
 import { usePlotUiStore, type PlotTool } from "../../store/plotUiStore";
 import { AFFILIATIONS, ECHELONS, UNIT_TYPES, buildSidc, parseSidc, symbolDataUrl, type Affiliation } from "../../utils/plotSymbols";
 import { pathLengthM, polygonAreaM2 } from "../../utils/plotGeo";
+import { downloadBlob } from "../../utils/download";
 import { useCatalog } from "../../i18n/catalog";
 import {
   PLOT_PANEL_TEXT, PLOT_KIND_TEXT, PLOT_AFFILIATION_TEXT, PLOT_UNIT_TYPE_TEXT, PLOT_ECHELON_TEXT,
@@ -70,10 +71,7 @@ export default function PlotPanel() {
   };
 
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify(toFeatureCollection(items, { includeHidden: true }), null, 2)], { type: "application/geo+json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = `ggip-plot-${Date.now()}.geojson`; a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlob(new Blob([JSON.stringify(toFeatureCollection(items, { includeHidden: true }), null, 2)], { type: "application/geo+json" }), `ggip-plot-${Date.now()}.geojson`);
   };
   const importJson = async (f: File) => {
     try {

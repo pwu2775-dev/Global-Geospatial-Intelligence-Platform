@@ -25,6 +25,7 @@ import {
   EFFECT_COLOR, EFFECT_LABEL, EFFECT_ORDER,
   bearingToCompass, buildExportFilename, falloutDoseRateAtHour, formatDistance, formatPeople, formatYield,
 } from "../../utils/nuclearSim";
+import { downloadBlob } from "../../utils/download";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -176,15 +177,11 @@ export default function NuclearPanel() {
     if (!result) return;
     const exportedAt = new Date().toISOString();
     const payload = { exported_at: exportedAt, export_source: tx("exportSourceName"), ...result };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = buildExportFilename(
-      result.meta.ground_zero.lat, result.meta.ground_zero.lon,
-      result.meta.yield_kt, result.meta.burst, exportedAt,
-    );
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+      buildExportFilename(
+        result.meta.ground_zero.lat, result.meta.ground_zero.lon,
+        result.meta.yield_kt, result.meta.burst, exportedAt,
+      ));
   };
 
   const burstOptions: [BurstType, string][] = [

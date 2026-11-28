@@ -6,6 +6,7 @@ import { CLIMATE_THEME_CSS } from '../Climate/charts/common';
 import { useSolarStore, type SolarTab } from '../../store/solarStore';
 import { useMapStore } from '../../store/mapStore';
 import { annualDaylight, daylightHours, solarElevation, solarCsv } from '../../utils/solar';
+import { downloadBlob } from '../../utils/download';
 import { subsolarInfo } from '../../utils/subsolar';
 import apiClient from '../../api/client';
 import { useCesium } from '../Cesium/CesiumContext';
@@ -21,8 +22,7 @@ interface SolarData { source:string; source_url:string; fetched_at:string; note:
 const geom = makePanelGeom(1060,760,45);
 const fmt = (value: unknown, digits=1, locale='zh-CN') => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(locale,{maximumFractionDigits:digits}) : '—';
 function csv(rows: object[], label: string) {
-  const u=URL.createObjectURL(new Blob([solarCsv(rows as Record<string,unknown>[])],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a');a.href=u;a.download=`ggip-solar-${label}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  downloadBlob(new Blob([solarCsv(rows as Record<string,unknown>[])],{type:'text/csv;charset=utf-8'}),`ggip-solar-${label}.csv`);
 }
 function Chart({ rows, field, label, unit, source, select }: { rows:SeriesRow[];field:string;label:string;unit:string;source:string;select?:(period:string)=>void }) {
   return <MacroTrendChart key={label} times={rows.map(r=>String(r.period ?? r.time))} values={rows.map(r=>typeof r[field]==='number'?r[field] as number:null)} label={label} unit={unit} source={source} onSelectPeriod={select}/>;

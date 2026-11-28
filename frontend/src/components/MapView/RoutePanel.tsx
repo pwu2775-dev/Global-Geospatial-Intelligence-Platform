@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { linearScale, niceTicks } from "../../utils/urbanThermal/chartScales";
 import { useCatalog } from "../../i18n/catalog";
 import { formatDecimal, localeTag, useI18n, type Language } from "../../i18n";
+import { downloadBlob } from "../../utils/download";
 import { ROUTE_MODIFIER_TEXT, ROUTE_PANEL_TEXT } from "../../i18n/catalogs/routePanelUi";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
@@ -243,12 +244,7 @@ export default function RoutePanel({ route, onClear }: { route: RouteData; onCle
       type: "FeatureCollection",
       features: [{ type: "Feature", geometry: route.geometry, properties: { distance: route.distance, duration: route.duration, profile: route.profile } }],
     };
-    const blob = new Blob([JSON.stringify(fc)], { type: "application/geo+json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `ggip-route-${Date.now()}.geojson`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlob(new Blob([JSON.stringify(fc)], { type: "application/geo+json" }), `ggip-route-${Date.now()}.geojson`);
   };
 
   return (
