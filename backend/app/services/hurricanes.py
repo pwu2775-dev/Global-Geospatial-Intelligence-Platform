@@ -112,6 +112,17 @@ def _status(t) -> str | None:
     return _STATUS_ZH.get(t) or _STATUS_ZH.get(t.rstrip("0123456789")) or t or None
 
 
+def _point_xy(g: dict) -> list | None:
+    """Point 几何的 coordinates（≥2 位）；缺 coordinates 的要素返回 None。
+
+    ArcGIS 图层只保证 features 存在，Point 要素可以没有 coordinates——
+    直接 g["coordinates"] 会 KeyError 打穿整条链路（审查报告 2.15）。"""
+    coords = g.get("coordinates") if isinstance(g, dict) else None
+    if isinstance(coords, (list, tuple)) and len(coords) >= 2:
+        return coords
+    return None
+
+
 def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
     """layers: {图层号: GeoJSON FeatureCollection}，需要 0/1/2/3/4。
     categorize: 风速(km/h) → (等级, 中文, 颜色)，由调用方传入以复用既有分级。
@@ -126,8 +137,11 @@ def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
         name = (p.get("STORMNAME") or "").strip()
         if not name or g.get("type") != "Point":
             continue
+        xy = _point_xy(g)
+        if xy is None:
+            continue
         if name not in current or (p.get("DTG") or 0) > current[name]["dtg"]:
-            current[name] = {"dtg": p.get("DTG") or 0, "coords": g["coordinates"], "p": p}
+            current[name] = {"dtg": p.get("DTG") or 0, "coords": xy, "p": p}
 
     def storm_color(name: str):
         c = current.get(name)
@@ -157,7 +171,7 @@ def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
     for f in sorted(feats(1), key=lambda x: (x.get("properties") or {}).get("DTG") or 0):
         p, g = f.get("properties") or {}, f.get("geometry") or {}
         name = (p.get("STORMNAME") or "").strip()
-        if not name or g.get("type") != "Point":
+        if not name or g.get("type") != "Point" or _point_xy(g) is None:
             continue
         ws = _kmh(p.get("INTENSITY"))
         cat, cn, col = categorize(ws)
@@ -169,7 +183,7 @@ def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
     for f in feats(0):
         p, g = f.get("properties") or {}, f.get("geometry") or {}
         name = (p.get("STORMNAME") or "").strip()
-        if not name or g.get("type") != "Point":
+        if not name or g.get("type") != "Point" or _point_xy(g) is None:
             continue
         ws = _kmh(p.get("MAXWIND"))
         cat, cn, col = categorize(ws)
@@ -183,15 +197,17 @@ def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
     for f in sorted(feats(1), key=lambda x: (x.get("properties") or {}).get("DTG") or 0):
         p, g = f.get("properties") or {}, f.get("geometry") or {}
         n = (p.get("STORMNAME") or "").strip()
-        if n and g.get("type") == "Point" and p.get("DTG"):
-            obs_by.setdefault(n, []).append({"dtg": p["DTG"], "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+        xy = _point_xy(g) if g.get("type") == "Point" else None
+        if n and xy and p.get("DTG"):
+            obs_by.setdefault(n, []).append({"dtg": p["DTG"], "lon": xy[0], "lat": xy[1],
                                              "kmh": _kmh(p.get("INTENSITY")), "mslp": _num(p.get("MSLP"))})
     fc_by: dict[str, list[dict]] = {}
     fc_meta: dict[str, tuple] = {}
     for f in feats(0):
         p, g = f.get("properties") or {}, f.get("geometry") or {}
         n = (p.get("STORMNAME") or "").strip()
-        if not n or g.get("type") != "Point":
+        xy = _point_xy(g) if g.get("type") == "Point" else None
+        if not n or xy is None:
             continue
         try:
             tau = int(p.get("TAU") or 0)
@@ -202,7 +218,7 @@ def build(layers: dict[int, dict], categorize) -> tuple[dict, list[dict]]:
         cat, cn, _ = categorize(ws)
         fc_by.setdefault(n, []).append({
             "tau": tau, "time": _iso(float(adv) + tau * 3600_000) if adv else None,
-            "lat": g["coordinates"][1], "lon": g["coordinates"][0], "wind_kmh": ws, "category": cat, "catname": cn,
+            "lat": xy[1], "lon": xy[0], "wind_kmh": ws, "category": cat, "catname": cn,
         })
         fc_meta[n] = (adv, p.get("FCSTPRD"))
 

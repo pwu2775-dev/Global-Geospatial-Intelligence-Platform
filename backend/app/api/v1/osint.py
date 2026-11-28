@@ -2532,9 +2532,11 @@ async def _arcgis_cyclones():
     由调用方回退 GDACS(仅收录达告警阈值的气旋，覆盖面小得多)。"""
     try:
         results = await asyncio.gather(*[_arcgis_layer(i) for i in (0, 1, 2, 3, 4)])
+        # build 也要在 try 内：个别 Point 要素缺 coordinates 时 KeyError 会让 GDACS
+        # 回退链路整个走不到（审查报告 2.15）
+        fc, storms = hurricanes_service.build(dict(zip((0, 1, 2, 3, 4), results, strict=True)), _tc_category)
     except Exception:  # noqa: BLE001
         return None
-    fc, storms = hurricanes_service.build(dict(zip((0, 1, 2, 3, 4), results, strict=True)), _tc_category)
     return (fc, storms) if storms else None
 
 
@@ -2660,12 +2662,22 @@ async def cyclones_list():
                     profile.append(round(float(pr.get("windspeed"))))
                 except (TypeError, ValueError):
                     pass
+
+        def _ws_int(v) -> int | None:
+            try:
+                return round(float(v))
+            except (TypeError, ValueError):
+                return None
+
+        # 质心风速与普通点一样做数值兜底（审查报告 3.4：cur_ws 为非数值字符串时
+        # float() 抛 ValueError → 500）
+        cur_ws_val = _ws_int(cur_ws)
         cat, catname, color = _tc_category(cur_ws)
-        maxws = max(profile) if profile else (round(float(cur_ws)) if cur_ws else 0)
+        maxws = max(profile) if profile else (cur_ws_val or 0)
         storms.append({
             "id": str(eid), "name": name, "alert": alert, "status": status,
             "lat": cur_lat, "lon": cur_lon,
-            "windspeed": round(float(cur_ws)) if cur_ws else None,
+            "windspeed": cur_ws_val,
             "maxwind": maxws, "category": cat, "catname": catname, "color": color,
             "profile": profile[:40],
         })
