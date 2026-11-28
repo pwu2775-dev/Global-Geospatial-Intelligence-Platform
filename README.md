@@ -25,10 +25,12 @@
 |---|---|
 | ![Cesium 三维地球：东亚黄昏，现实昼夜与云层](docs/images/shot-cesium-dusk.jpg) | ![Cesium 三维地球：中日韩夜间灯光与晨昏线](docs/images/shot-cesium-night-lights.jpg) |
 | **三维地球** · 全球高清卫星底图 + 现实昼夜（跟随当前时间）与云层 | **三维地球** · 夜侧城市灯光，左侧为黄昏大气边缘 |
-| ![Cesium 三维地球：非洲与中东白天](docs/images/shot-cesium-day.jpg) | ![太阳系工作区：土星与卫星轨道](docs/images/shot-solar-saturn.jpg) |
-| **三维地球** · 白天侧（撒哈拉、阿拉伯半岛、东非） | **太阳系工作区** · 土星、环与卫星轨道，本地 DE440 星历，可拖动时间轴 |
-| ![二维地图：新加坡海峡 AIS 实时船舶](docs/images/shot-maritime-singapore.jpg) | |
-| **二维地图** · 新加坡海峡 AIS 实时船舶（按船型着色）与海运航线 | |
+| ![Cesium 三维地球：非洲与中东白天](docs/images/shot-cesium-day.jpg) | ![Cesium 三维地球：珠穆朗玛峰三维地形](docs/images/shot-cesium-everest.jpg) |
+| **三维地球** · 白天侧（撒哈拉、阿拉伯半岛、东非） | **三维地球** · 珠穆朗玛峰一带三维地形，Sentinel-2 无云影像 |
+| ![地图：直布罗陀海峡多图层叠加](docs/images/shot-gibraltar-strait.jpg) | ![地图：纽约下曼哈顿三维建筑与交通](docs/images/shot-nyc-3d.jpg) |
+| **地图** · 直布罗陀海峡：地形、船舶、航线、空域与电网等图层叠加 | **地图** · 纽约下曼哈顿夜间三维建筑、地铁与公交站点、渡轮 |
+| ![二维地图：新加坡海峡 AIS 实时船舶](docs/images/shot-maritime-singapore.jpg) | ![太阳系工作区：土星与卫星轨道](docs/images/shot-solar-saturn.jpg) |
+| **地图** · 新加坡海峡 AIS 实时船舶（按船型着色）与海运航线 | **太阳系工作区** · 土星、环与卫星轨道，本地 DE440 星历，可拖动时间轴 |
 
 ---
 
