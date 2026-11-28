@@ -159,4 +159,17 @@ export class SolidRenderer {
     gl.bindVertexArray(null);
     return true;
   }
+
+  /**
+   * 释放 WebGL2 上下文。VAO/buffer 缓存在 WeakMap 里没法枚举逐个 delete，
+   * 用 WEBGL_lose_context 扩展整体回收上下文（显存与同页上下文配额一起释放）。
+   * 调用方（heroScenes.disposeSolidRenderer）随后把单例置空，下次 drawApollo
+   * 会 ??= 重建新实例，重新 compile + upload，成本一次性。
+   */
+  dispose(): void {
+    this.built = new WeakMap();
+    this.gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    this.gl = null;
+    this.prog = null;
+  }
 }

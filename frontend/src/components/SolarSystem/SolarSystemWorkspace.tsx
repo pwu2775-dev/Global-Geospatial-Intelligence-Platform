@@ -34,6 +34,7 @@ import { openEarthImpact, openSpacePanel, useSolarLinkStore } from "../../store/
 import { loadOrbiters, type OrbiterTrack } from "./solarOrbiters";
 import { SurfaceEphemeris, SurfaceHeaderReadout, SurfaceStatusBar, type SkyFix, type SurfaceView } from "./SolarSurfaceChrome";
 import SolarCatalog from "./SolarCatalog";
+import { disposeSolidRenderer } from "./heroScenes";
 import SolarDetailCard from "./SolarDetailCard";
 import SolarSatCard from "./SolarSatCard";
 import { useStoredState } from "./solarPrefs";
@@ -482,7 +483,7 @@ useEffect(() => {
        setSurfaceView(null);
      };
    }
-   return () => {stopFontSync();removeRenderError();window.removeEventListener("resize",updateResolution);surfaceDispose?.();skyCtl.current?.dispose();skyCtl.current=null;nav?.dispose();navigation.current=null;bloomCtl.current?.dispose();bloomCtl.current=null;removeStars();view.current=null;if(!v.isDestroyed())v.destroy();};
+   return () => {stopFontSync();removeRenderError();window.removeEventListener("resize",updateResolution);surfaceDispose?.();skyCtl.current?.dispose();skyCtl.current=null;nav?.dispose();navigation.current=null;bloomCtl.current?.dispose();bloomCtl.current=null;removeStars();view.current=null;if(!v.isDestroyed())v.destroy();disposeSolidRenderer();};
  }, [mode]);
  useEffect(() => {
    const v = view.current;
