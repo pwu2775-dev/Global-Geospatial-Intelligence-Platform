@@ -321,10 +321,17 @@ class KeyStore:
 
     @staticmethod
     def mask(value: str) -> str:
+        """密钥的脱敏预览（GET /keys/status 返回给前端）。
+
+        短值保留首尾会暴露过多字符（7 位密钥只遮 1 位 ≈ 明文，审查报告 2.10），
+        按长度分档：≤4 全遮；5–10 只留首尾各 1 位；更长才留首尾各 3 位。
+        """
         if not value:
             return ""
-        if len(value) <= 6:
+        if len(value) <= 4:
             return "•" * len(value)
+        if len(value) <= 10:
+            return f"{value[0]}{'•' * (len(value) - 2)}{value[-1]}"
         return f"{value[:3]}{'•' * (len(value) - 6)}{value[-3:]}"
 
     def status(self, source_id: str) -> dict:

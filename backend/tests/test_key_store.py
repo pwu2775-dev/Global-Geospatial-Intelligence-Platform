@@ -91,8 +91,20 @@ def test_clear_keys_reverts_to_env(store, monkeypatch):
 
 def test_mask_short_and_long_values():
     assert KeyStore.mask("") == ""
-    assert KeyStore.mask("abcdef") == "••••••"
-    assert KeyStore.mask("abcdefghij") == "abc••••hij"
+    assert KeyStore.mask("abcdef") == "a••••f"          # 6 位：只留首尾各 1 位
+    assert KeyStore.mask("abcdefghij") == "a••••••••j"  # 10 位：仍只留首尾各 1 位
+    assert KeyStore.mask("abcdefghijkl") == "abc••••••jkl"  # 12 位：留首尾各 3 位
+
+
+def test_mask_length_tiers_do_not_leak_short_secrets():
+    """各长度档位（审查报告 2.10）：≤4 全遮，5–10 只留首尾 1 位，绝不近明文。"""
+    assert KeyStore.mask("a") == "•"
+    assert KeyStore.mask("abcd") == "••••"
+    assert KeyStore.mask("abcde") == "a•••e"            # 5 位
+    assert KeyStore.mask("abcdefg") == "a•••••g"        # 7 位：旧实现只遮 1 位
+    assert KeyStore.mask("abcdefgh") == "a••••••h"      # 8 位
+    out = KeyStore.mask("abcdefg")
+    assert "b" not in out and "c" not in out and "d" not in out  # 中段全遮
 
 
 def test_status_reflects_active_key_and_health(store):
