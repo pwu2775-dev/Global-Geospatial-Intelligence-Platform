@@ -68,3 +68,8 @@ export function onLayerHover(
     try { map.off("mousemove", onMove); map.off("mouseout", onOut); } catch { /* 地图已销毁 */ }
   };
 }
+
+/** 点查询的容差框：queryRenderedFeatures 用 point 严格命中，细线/小图标要给一圈 pad 才点得到。 */
+export function boxAround(pt: maplibregl.Point, pad: number): [maplibregl.PointLike, maplibregl.PointLike] {
+  return [[pt.x - pad, pt.y - pad], [pt.x + pad, pt.y + pad]];
+}

@@ -87,7 +87,7 @@ export default function AccidentSearchView({ kind }: { kind: AccidentKind }) {
           ))}
         </span>
       </div>
-      {list.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", padding: "8px 2px" }}>没有符合条件的记录。</div>}
+      {list.length === 0 && <div style={{ fontSize: 11, color: "var(--text-3)", padding: "8px 2px" }}>{tx("accidentSearchEmpty")}</div>}
       {list.map((f) => {
         const p = f.properties;
         return (

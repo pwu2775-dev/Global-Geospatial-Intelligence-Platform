@@ -8,10 +8,10 @@ import { bilinearSampler, speedRatio } from "../../utils/particleSim";
 import { OCEAN_MAX_KMH, OCEAN_RAMP, rampColor } from "../../utils/flowScales";
 import ParticleFieldLayer, { type ParticleLayerSpec } from "./ParticleFieldLayer";
 
-const SPEC: ParticleLayerSpec = {
+export const SPEC: ParticleLayerSpec = {
   layerId: "weather-ocean-current",
   endpoint: "/weather/marine-grid",
-  label: "海流",
+  label: "ocean current",
   zIndex: 4,
   max: 3200,              // 自适应预算会按实测耗时往下调，慢机器不会因此变卡
   budgetMs: 5,

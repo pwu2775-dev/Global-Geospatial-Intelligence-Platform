@@ -8,6 +8,7 @@ import {
   useStreetviewStore, PANEL_MIN_W, PANEL_MIN_H, PANEL_MAX_W, PANEL_MAX_H,
 } from "../../store/streetviewStore";
 import { activeMapillaryKey } from "../../utils/mapillaryKeys";
+import { downloadBlob } from "../../utils/download";
 import { resolveUnlessCancelled } from "../../utils/asyncCancellation";
 import { useI18n } from "../../i18n/createI18n";
 import { useCatalog } from "../../i18n/catalog";
@@ -362,14 +363,7 @@ export default function StreetviewPanel() {
       const imgRes = await fetch(url);
       if (!imgRes.ok) throw new Error(String(imgRes.status));
       const blob = await imgRes.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objectUrl;
-      a.download = `mapillary-${imageId}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(objectUrl);
+      downloadBlob(blob, `mapillary-${imageId}.jpg`);
       setDownloadState("idle");
     } catch {
       setDownloadState("error");

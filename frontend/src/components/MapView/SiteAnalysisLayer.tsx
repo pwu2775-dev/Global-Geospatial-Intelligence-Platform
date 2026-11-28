@@ -5,6 +5,7 @@ import { useReconcile } from '../../hooks/useReconcile';
 import { useSiteAnalysisStore } from '../../store/siteAnalysisStore';
 import { onLayerHover, type LayerHoverEvent } from "../../utils/layerHover";
 import { currentLanguage } from '../../i18n/store';
+import { formatDecimal } from '../../i18n/format';
 import { fill, textOf } from '../../i18n/catalog';
 import { P6A_MAP_POPUPS } from '../../i18n/catalogs/p6aMapPopups';
 const SOURCE = 'ggip-site-analysis', FILL = `${SOURCE}-fill`, LINE = `${SOURCE}-outline`;
@@ -44,7 +45,8 @@ export default function SiteAnalysisLayer() {
     const move = (event: LayerHoverEvent) => {
       const p = event.features[0]?.properties;
       if (!p) { popup.remove(); return; }
-      const fmt = (v: number) => Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+      // 数字分组随当前语言（原写死 zh-CN，en/ja 界面数字分组口径不一致）
+      const fmt = (v: number) => formatDecimal(v, currentLanguage(), 2, true);
       const value = state.mode === 'slope' ? tr('sitePopupSlope', { v: fmt(state.percent ? p.percent : p.slope), unit: state.percent ? '%' : '°' }) : state.mode === 'aspect' ? p.aspect == null ? tr('sitePopupFlat') : tr('sitePopupAspect', { v: fmt(p.aspect) }) : tr('sitePopupEarthwork', { delta: fmt(p.delta), cut: fmt(p.cut), fill: fmt(p.fill) });
       popup.setLngLat(event.lngLat).setHTML(`<div>${tr('sitePopupDem', { e: fmt(p.elevation), value })}</div>`).addTo(map);
     };

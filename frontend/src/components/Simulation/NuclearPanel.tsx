@@ -25,6 +25,7 @@ import {
   EFFECT_COLOR, EFFECT_LABEL, EFFECT_ORDER,
   bearingToCompass, buildExportFilename, falloutDoseRateAtHour, formatDistance, formatPeople, formatYield,
 } from "../../utils/nuclearSim";
+import { downloadBlob } from "../../utils/download";
 
 const segBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "6px 4px", fontSize: 11, cursor: "pointer",
@@ -33,6 +34,14 @@ const segBtn = (active: boolean): React.CSSProperties => ({
   background: active ? "var(--accent-dim)" : "transparent",
   color: active ? "var(--accent-hi)" : "var(--text-2)",
 });
+
+// 毁伤等级（中文枚举）→ 颜色。契约：键与 backend/app/services/nuclear_effects.py
+// classify_damage() 的输出（_DAMAGE_LABELS + 兜底"完好"）保持一致，后端改词需
+// 同步——键落空时设施毁伤列会静默失去颜色（回落 text-2），不会有任何报错。
+const DAMAGE_COLOR: Record<string, string> = {
+  全毁: "#ff3b30", 严重破坏: "#ff8c2b", 中度破坏: "#ffd166",
+  轻度破坏: "#8fd0ff", 玻璃破损: "#9db3c4", 完好: "#5fbf7a",
+};
 
 function Row({ label, value, dim }: { label: string; value: string; dim?: boolean }) {
   return (
@@ -168,15 +177,11 @@ export default function NuclearPanel() {
     if (!result) return;
     const exportedAt = new Date().toISOString();
     const payload = { exported_at: exportedAt, export_source: tx("exportSourceName"), ...result };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = buildExportFilename(
-      result.meta.ground_zero.lat, result.meta.ground_zero.lon,
-      result.meta.yield_kt, result.meta.burst, exportedAt,
-    );
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+      buildExportFilename(
+        result.meta.ground_zero.lat, result.meta.ground_zero.lon,
+        result.meta.yield_kt, result.meta.burst, exportedAt,
+      ));
   };
 
   const burstOptions: [BurstType, string][] = [
@@ -513,7 +518,7 @@ export default function NuclearPanel() {
                   <span style={{ display: "flex", alignItems: "baseline", gap: 6, flexShrink: 0 }}>
                     <span style={{
                       fontSize: 9.5, fontWeight: 700,
-                      color: ({ 全毁: "#ff3b30", 严重破坏: "#ff8c2b", 中度破坏: "#ffd166", 轻度破坏: "#8fd0ff", 玻璃破损: "#9db3c4", 完好: "#5fbf7a" } as Record<string, string>)[f.damage_severity] ?? "var(--text-2)",
+                      color: DAMAGE_COLOR[f.damage_severity] ?? "var(--text-2)",
                     }}>
                       {damageSeverityName(tx, f.damage_severity)}
                     </span>

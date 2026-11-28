@@ -12,11 +12,36 @@ import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { openUtilityFrom } from "./UtilityPanel";
 import { useCatalog } from "../../i18n/catalog";
-import { TSUNAMI_PANEL_TEXT, TSUNAMI_WARNING_KEY } from "../../i18n/catalogs/tsunamiPanelUi";
+import { TSUNAMI_PANEL_TEXT } from "../../i18n/catalogs/tsunamiPanelUi";
 import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn, TimeStepSlider } from "./simUi";
 
-const WARNING_COLOR: Record<string, string> = {
-  警报: "#ff3b30", 警戒: "#ff8c2b", 注意: "#ffd166", 无明显威胁: "#5fbf7a",
+/**
+ * 预警等级阈值（单位：米）。与 backend/app/services/tsunami_effects.py 的
+ * warning_level() 保持一致：后端现在返回的是长句文案而非枚举短词，且文案仍在
+ * 调整中，所以前端不再按文字匹配，改用同一条 runup_estimates 里的数值 runup_m
+ * 按相同阈值推导等级。后端改档位需同步这里。
+ * 注：后端是对 round(r, 2) 之后的同一数值取等级、再一起放进响应的，这里用
+ * 接口给的（已四舍五入的）runup_m 判定，保证显示的数值与等级永远一致。
+ */
+const NO_THREAT_MAX_M = 0.3; // < 0.3 m → 无明显威胁
+const ADVISORY_MAX_M = 1.0;  // 0.3–1.0 m → 注意（Advisory）
+const WATCH_MAX_M = 3.0;     // 1.0–3.0 m → 警戒（Watch）；≥ 3.0 m → 警报（Warning）
+
+export type TsunamiWarningLevel = "noThreat" | "advisory" | "watch" | "warning";
+
+export function tsunamiWarningLevel(runupM: number): TsunamiWarningLevel {
+  if (runupM < NO_THREAT_MAX_M) return "noThreat";
+  if (runupM < ADVISORY_MAX_M) return "advisory";
+  if (runupM < WATCH_MAX_M) return "watch";
+  return "warning";
+}
+
+const WARNING_LEVEL_I18N: Record<TsunamiWarningLevel, string> = {
+  noThreat: "warningNoThreat", advisory: "warningAdvisory", watch: "warningWatch", warning: "warningAlert",
+};
+
+const WARNING_COLOR: Record<TsunamiWarningLevel, string> = {
+  noThreat: "#5fbf7a", advisory: "#ffd166", watch: "#ff8c2b", warning: "#ff3b30",
 };
 
 export default function TsunamiPanel() {
@@ -179,17 +204,20 @@ export default function TsunamiPanel() {
             </Card>
           )}
           <Card title={tx("runupWarningCard")}>
-            {sum.runup_estimates.map((r) => (
-              <div key={r.distance_km} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
-                <span style={{ color: "var(--text-3)" }}>{r.distance_km} km</span>
-                <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{r.runup_m.toFixed(2)} m</span>
-                  <span style={{ fontSize: 9.5, fontWeight: 700, color: WARNING_COLOR[r.warning_level] ?? "var(--text-2)" }}>
-                    {TSUNAMI_WARNING_KEY[r.warning_level] ? tx(TSUNAMI_WARNING_KEY[r.warning_level]) : r.warning_level}
+            {sum.runup_estimates.map((r) => {
+              const level = tsunamiWarningLevel(r.runup_m);
+              return (
+                <div key={r.distance_km} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, padding: "3px 0" }}>
+                  <span style={{ color: "var(--text-3)" }}>{r.distance_km} km</span>
+                  <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                    <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-1)" }}>{r.runup_m.toFixed(2)} m</span>
+                    <span style={{ fontSize: 9.5, fontWeight: 700, color: WARNING_COLOR[level] }}>
+                      {tx(WARNING_LEVEL_I18N[level])}
+                    </span>
                   </span>
-                </span>
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </Card>
           <div style={{
             fontSize: 9, lineHeight: 1.7, color: "var(--text-3)",

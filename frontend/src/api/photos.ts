@@ -1,4 +1,5 @@
 import apiClient from "./client";
+import { downloadBlob } from "../utils/download";
 
 export interface OnlinePhoto {
   title: string; label: string; author: string; license: string; license_url: string | null;
@@ -23,8 +24,5 @@ export function photoUrl(title: string, variant: "thumbnail" | "display" = "thum
 }
 export async function downloadPhoto(title: string, signal?: AbortSignal) {
   const result = await apiClient.get<Blob>("/photos/image", { params: { title, variant: "original", download: true }, responseType: "blob", signal, timeout: 45000 });
-  const url = URL.createObjectURL(result.data), link = document.createElement("a");
-  link.href = url; link.download = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
-  document.body.appendChild(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  downloadBlob(result.data, title.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_"));
 }

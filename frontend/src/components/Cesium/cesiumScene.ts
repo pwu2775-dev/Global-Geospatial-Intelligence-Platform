@@ -20,6 +20,7 @@ import { sseForHeight } from "../../utils/cesium/surfaceDetail";
 import { nearAtmosphereFor as atmosphereFor } from "../../utils/cesium/atmosphere";
 import { installScatteringQuality } from '../../utils/cesium/sceneAtmosphere';
 import { CATALOG_URL, countUpToMag, decodeCatalog, directionOf, starStyle } from "../../utils/cesium/starCatalog";
+import { useLayerStatusStore } from "../../store/layerStatusStore";
 
 /**
  * 星空：用 HYG 星表中不暗于 7.5 等的恒星绘制点图元，按星等设置大小和透明度，按色指数设置颜色。
@@ -40,8 +41,12 @@ export function installStarfield(viewer: Viewer): () => void {
   const stars = scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
   let alive = true;
 
+  // 星表失败原本只在 console 唁嚷一句、三维星空静默为空。这里接入 layerStatusStore：
+  // 状态栏的「信源异常」会给出可见提示（"cesium-starfield" 不是图层面板图层，
+  // 只出现在状态栏汇总与诊断文案里，见 mapDiagnostics.starfieldLoadFailed）。
+  useLayerStatusStore.getState().markLoading("cesium-starfield");
   fetch(CATALOG_URL)
-    .then((r) => { if (!r.ok) throw new Error(`星表 ${r.status}`); return r.arrayBuffer(); })
+    .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
     .then((buf) => {
       if (!alive || viewer.isDestroyed()) return;
       const cat = decodeCatalog(buf);
@@ -55,9 +60,14 @@ export function installStarfield(viewer: Viewer): () => void {
           color: new Color(s.rgb[0], s.rgb[1], s.rgb[2], s.alpha),
         });
       }
+      useLayerStatusStore.getState().markOk("cesium-starfield");
       scene.requestRender();
     })
-    .catch((e) => console.warn("星表加载失败，三维星空为空:", e));
+    .catch((e) => {
+      if (!alive) return;
+      useLayerStatusStore.getState().markError("cesium-starfield", e instanceof Error ? e.message : String(e), "starfieldLoadFailed");
+      console.warn("Star catalog failed to load; the 3D sky is empty:", e);
+    });
 
   const rot = new Matrix3();
   const m = new Matrix4();
@@ -73,6 +83,8 @@ export function installStarfield(viewer: Viewer): () => void {
   return () => {
     alive = false;
     remove();
+    // 离开三维工作区就撤掉状态条目，别让残留的 error 跑到二维地图的状态栏
+    useLayerStatusStore.getState().clear("cesium-starfield");
     if (!viewer.isDestroyed()) scene.primitives.remove(stars);
   };
 }

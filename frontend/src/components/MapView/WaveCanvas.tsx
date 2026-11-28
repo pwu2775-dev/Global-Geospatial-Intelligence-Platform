@@ -8,10 +8,10 @@ import { bilinearSampler, speedRatio } from "../../utils/particleSim";
 import { WAVE_MAX_M, WAVE_RAMP, rampColor } from "../../utils/flowScales";
 import ParticleFieldLayer, { type ParticleLayerSpec } from "./ParticleFieldLayer";
 
-const SPEC: ParticleLayerSpec = {
+export const SPEC: ParticleLayerSpec = {
   layerId: "weather-waves",
   endpoint: "/weather/marine-grid",
-  label: "波浪",
+  label: "waves",
   zIndex: 4,
   max: 2400,
   budgetMs: 5,

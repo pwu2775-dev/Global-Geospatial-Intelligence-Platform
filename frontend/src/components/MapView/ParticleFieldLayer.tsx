@@ -78,7 +78,7 @@ export default function ParticleFieldLayer({ spec }: { spec: ParticleLayerSpec }
       const resp = await apiClient.get<GridResponse>(spec.endpoint, { params: { bbox: bbox.join(","), resolution: 1 } });
       pendingRef.current = resp.data;
       spec.onGrid?.(resp.data);
-    } catch (e) { console.warn(`${spec.label}网格:`, e); }
+    } catch (e) { console.warn(`${spec.label} grid:`, e); }
     // spec 是模块级常量，不进依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, show]);

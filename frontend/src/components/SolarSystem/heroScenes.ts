@@ -425,6 +425,11 @@ function strokeCoast(ctx: CanvasRenderingContext2D, g: CoastGpu, ex: number, ey:
 
 /** 构图参考电影《阿波罗 13 号》第 6 天的镜头：左边是被阳光照亮一弯的地球、光线斜斜地扫过，右边是飞船从后方驶向地球。 */
 let solid: SolidRenderer | null = null;
+/** 离开太阳系工作区时释放 SolidRenderer 的 WebGL2 上下文（见 SolarSystemWorkspace 的卸载清理）。 */
+export function disposeSolidRenderer(): void {
+  solid?.dispose();
+  solid = null;
+}
 /** 在不加强透视的前提下把飞船放大：只放大焦距，镜头距离与模型尺寸不变。 */
 const APOLLO_ZOOM = 1.0;
 export function drawApollo(canvas: HTMLCanvasElement, model: ApolloModel | null, state: ApolloState, time: number, dt: number) {

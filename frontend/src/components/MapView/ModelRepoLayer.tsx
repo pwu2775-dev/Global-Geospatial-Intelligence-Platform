@@ -56,6 +56,8 @@ export default function ModelRepoLayer() {
   const activeRef = useRef(active); activeRef.current = active;
   const ScenegraphLayerRef = useRef<any>(null);
   const requestSeq = useRef(0);
+  // 模型加载与视口搜索各用各的序号：平移地图触发的 fetchViewport 不应作废在途的 GLB 下载。
+  const loadSeq = useRef(0);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
   const tx = useCatalog(P6A_MAP_LAYERS, "p6aMapLayers");
   const [loading, setLoading] = useState<Notice>(null);
@@ -153,6 +155,11 @@ export default function ModelRepoLayer() {
       const properties = event.features?.[0]?.properties;
       if (!properties) return;
       const model = { id: String(properties.id), lat: Number(properties.lat), lon: Number(properties.lon), title: String(properties.title || txAt("modelUntitled")) };
+      const seq = ++loadSeq.current;
+      // 竞态守卫：GLB 可能超 10 MB，下载窗口以秒计。期间再点另一个模型、
+      // 关掉图层或卸载组件，都会让本次加载过期——每个 await 恢复后必须重新
+      // 校验，过期就静默退出，不得再碰地图（图层/弹窗）或 loading 状态。
+      const stale = () => seq !== loadSeq.current || !activeRef.current;
       clearModel(); // A GLB can exceed 10 MB: always release the previous one first.
       setLoading({ id: "modelLoading", v: { title: model.title } });
       try {
@@ -161,12 +168,14 @@ export default function ModelRepoLayer() {
           fetch(`https://3dmr.eu/api/model/${encodeURIComponent(model.id)}`),
           Promise.all([import("@loaders.gl/core"), import("@loaders.gl/gltf")]),
         ]);
+        if (stale()) return;
         if (!modelResponse.ok) throw new Error(`3DMR model failed (${modelResponse.status})`);
         const ScenegraphLayer = ScenegraphLayerRef.current;
         if (!ScenegraphLayer) throw new Error("3D renderer unavailable");
         // Download and parse before mounting: this keeps the explicit loading state visible
         // throughout the potentially 10 MB transfer instead of letting ScenegraphLayer fetch silently.
         const scenegraph = await loaders[0].load(await modelResponse.arrayBuffer(), loaders[1].GLTFLoader);
+        if (stale()) return;
         await setDeckLayerGroup(map, GROUP_KEY, [new ScenegraphLayer({
           id: "ggip-3dmr-scenegraph", data: [model], scenegraph,
           // glTF 约定 Y 轴朝上，而 deck.gl 的地理坐标是 Z 轴朝上；roll 取 90°
@@ -175,6 +184,10 @@ export default function ModelRepoLayer() {
           //  说明单位本来就是米，sizeScale 保持 1 即可。）
           getPosition: (d: ModelPoint) => [d.lon, d.lat, 0], getOrientation: [0, 0, 90], pickable: false,
         })]);
+        if (stale()) { // setDeckLayerGroup 内部也要等 overlay，期间过期会在注册表里重新挂回本组——撤干净
+          clearModel();
+          return;
+        }
         // 3dmr.eu 是众包平台，title/desc/author 全是任何人都能上传的用户内容，
         // 直接拼进 setHTML 就是一个 XSS 向量——本仓库对此有明确规则：外部字段
         // 必须走 utils/html 的 esc()。
@@ -188,9 +201,14 @@ export default function ModelRepoLayer() {
           )
           .addTo(map);
       } catch {
+        if (stale()) return; // 过期加载的失败提示属于旧目标，不弹
         clearModel();
         new maplibregl.Popup({ closeButton: true }).setLngLat([model.lon, model.lat]).setText(txAt("modelLoadFailed")).addTo(map);
-      } finally { setLoading(null); }
+      } finally {
+        // 只有过期前仍是最新一次加载时才清提示：先完成的旧请求若在这里
+        // 无条件 setLoading(null)，会把后一次加载的「加载中」提示提前掐掉。
+        if (!stale()) setLoading(null);
+      }
     };
     map.on("click", POINT, loadModel);
     return () => { try { map.off("click", POINT, loadModel); } catch { /* style reset */ } };
@@ -198,12 +216,16 @@ export default function ModelRepoLayer() {
 
   useEffect(() => {
     if (active) return;
+    // 自增两个序号：让视口搜索与在途模型加载都作废（否则下载完成后仍会把
+    // 图层和弹窗加回已关闭的图层）。
     ++requestSeq.current;
+    ++loadSeq.current;
     clearModel();
     setLoading(null);
   }, [active, clearModel]);
 
   useEffect(() => () => {
+    ++loadSeq.current; // 卸载时作废在途加载：await 恢复后不得再挂图层/弹窗
     if (map) removeDeckLayerGroup(map, GROUP_KEY);
   }, [map]);
 

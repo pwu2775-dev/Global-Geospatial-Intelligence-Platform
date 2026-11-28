@@ -135,6 +135,7 @@ const DESC: Record<string, { en: string; ja: string }> = {
   "admin-disputed": { en: "Neutral reference · classic nine-dash line (claimant labeled, not an official boundary) · the 2023 segment east of Taiwan is not yet included · off by default", ja: "中立的な参考 · 古典的な九段線（主張側を注記し、公式境界の認定ではない）· 2023 年に追加された台湾以東の区間は未収録 · 既定でオフ" },
   "admin-eez": { en: "EEZ boundary lines · baseline / 12 nmi / 200 nmi / median / treaty / disputed · Marine Regions (VLIZ) · not an official legal determination", ja: "EEZ の境界線 · 基線 / 12 海里 / 200 海里 / 中間線 / 条約線 / 係争線 · Marine Regions（VLIZ）· 公式の法的認定ではない" },
   "admin-tianditu-boundary": { en: "Official current boundaries from the National Geomatics Center of China · not a neutral reference · requires TIANDITU_API_KEY on the server", ja: "国家基礎地理情報センターの公式現行境界 · 中立参考ではない · サーバーに TIANDITU_API_KEY が必要" },
+  "cesium-starfield": { en: "Star background drawn from the HYG catalog (3D globe workspace)", ja: "HYG カタログで描いた恒星背景（3D 地球ワークスペース）" },
   "user-plot": { en: "Military symbols, paths, areas and text · stored only in this browser · GeoJSON import and export", ja: "軍用シンボル · 経路 · 範囲 · 文字注記 · このブラウザにのみ保存。GeoJSON の読み書きができる" },
   "user-import": { en: "Import GeoJSON, road networks and similar files as layers · style, color by field, inspect attributes · stored only in this browser", ja: "GeoJSON や道路網などをレイヤーとして読み込む · スタイル調整、フィールド着色、属性表示 · このブラウザにのみ保存" },
   "user-pins": { en: "Pins added from the context menu · stored only in this browser", ja: "右クリックメニューで手作業追加した注記 · このブラウザにのみ保存" },

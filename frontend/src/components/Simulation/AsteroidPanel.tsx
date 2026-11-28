@@ -32,6 +32,11 @@ import { openUtilityFrom } from "./UtilityPanel";
 import { formatDistance, formatPeople, formatYield } from "../../utils/nuclearSim";
 import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
+// 契约：与 backend/app/services/asteroid_effects.py 的状态函数输出保持一致
+// （航空器/船舶/设施三处兜底均返回 "正常"），后端改词需同步——否则受影响
+// 名单过滤会失效（要么永远为空、要么混入正常条目）。
+const STATUS_NORMAL = "正常";
+
 export default function AsteroidPanel() {
   const map = useMap();
   const tx = useCatalog(ASTEROID_PANEL_TEXT, "asteroidPanel");
@@ -262,7 +267,7 @@ export default function AsteroidPanel() {
                 {Object.entries(sum.aviation.aircraft_status_counts).map(([status, n]) => (
                   <ListRow key={status} left={status} right={tx("countAircraft", { n: nInt(n) })} />
                 ))}
-                {sum.aviation.aircraft.filter((a) => a.status !== "正常").slice(0, 10).map((a) => (
+                {sum.aviation.aircraft.filter((a) => a.status !== STATUS_NORMAL).slice(0, 10).map((a) => (
                   <ListRow key={a.icao24}
                     left={a.callsign || a.icao24}
                     sub={a.altitude_m != null ? ` · ${nDec1(a.altitude_m / 1000)} km` : ""}
@@ -279,7 +284,7 @@ export default function AsteroidPanel() {
                 {Object.entries(sum.marine.ship_status_counts).map(([status, n]) => (
                   <ListRow key={status} left={status} right={tx("countShips", { n: nInt(n) })} />
                 ))}
-                {sum.marine.ships.filter((s) => s.status !== "正常").slice(0, 12).map((s) => (
+                {sum.marine.ships.filter((s) => s.status !== STATUS_NORMAL).slice(0, 12).map((s) => (
                   <ListRow key={s.mmsi}
                     left={s.name || `MMSI ${s.mmsi}`}
                     sub={s.type_name ? ` · ${s.type_name}` : ""}

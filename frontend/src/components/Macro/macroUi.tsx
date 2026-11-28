@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { MacroCountry } from "../../api/macro";
 import { textOf, useCatalog } from "../../i18n/catalog";
 import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
+import { downloadBlob } from "../../utils/download";
 import { currentLanguage } from "../../i18n/store";
 import type { Language } from "../../i18n/types";
 const INDEX_UNIT = P6B_POWER_MACRO_TEXT.unitIndex["zh-CN"];
@@ -46,6 +47,5 @@ export function macroCsvCell(value: unknown): string {
 }
 export function exportMacro(name: string, rows: unknown[][]) {
   const csv = "\uFEFF" + rows.map(row => row.map(macroCsvCell).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a"); a.href = url; a.download = `${name}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${name}.csv`);
 }

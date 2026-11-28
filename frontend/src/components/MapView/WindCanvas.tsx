@@ -9,10 +9,10 @@ import { bilinearSampler, speedRatio } from "../../utils/particleSim";
 import { WIND_MAX_KMH, WIND_RAMP, rampColor } from "../../utils/flowScales";
 import ParticleFieldLayer, { type ParticleLayerSpec } from "./ParticleFieldLayer";
 
-const SPEC: ParticleLayerSpec = {
+export const SPEC: ParticleLayerSpec = {
   layerId: "weather-wind",
   endpoint: "/weather/grid",
-  label: "风场",
+  label: "wind field",
   zIndex: 5,
   max: 4800,              // 自适应预算会按实测耗时往下调，慢机器不会因此变卡
   budgetMs: 5,

@@ -113,6 +113,8 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "terrain-hypsometric":   { name: "分层设色地形", desc: "按海拔着色的色带(低地绿→高山白)·与地表覆盖/NDVI/卫星真彩/云图互斥" },
   "terrain-hillshade":     { name: "地形阴影", desc: "晕渲(立体层级感)" },
   "terrain-3d":            { name: "三维地形", desc: "高程立体起伏" },
+  // 三维地球工作区的星空（不是图层面板图层，仅作状态栏「信源异常」的显示名；见 cesiumScene.installStarfield）
+  "cesium-starfield":      { name: "三维星空", desc: "HYG 星表绘制的恒星背景(三维地球工作区)" },
   "terrain-contours":      { name: "等高线", desc: "高程等值线" },
   "routes-air":            { name: "航空航线网", desc: "全球航线(OpenFlights)" },
   "weather-aviation-metar":  { name: "机场实测飞行类别", desc: "全球约 5,200 个 METAR 报站的实测飞行类别(VFR/MVFR/IFR/LIFR)·NOAA/NWS AWC·未给出类别的站不绘制，也不自行推算" },

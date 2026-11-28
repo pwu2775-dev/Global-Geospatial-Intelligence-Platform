@@ -6,6 +6,7 @@ import { fetchMacroRisks, type MacroRiskEvent, type MacroRiskSnapshot, type Risk
 import type { MacroCountry } from "../../api/macro";
 import { MacroTrendChart } from "./MacroCharts";
 import { exportMacro } from "./macroUi";
+import { downloadBlob } from "../../utils/download";
 import "./macroRisks.css";
 
 const labelKeys: Record<RiskCategory, string> = { war: "catWar", disease: "catDisease", natural: "catNatural" };
@@ -52,8 +53,7 @@ export function riskReport(data: MacroRiskSnapshot, t: Tx = zhTx): string {
   ].join("\n");
 }
 function exportReport(data: MacroRiskSnapshot, t: Tx) {
-  const url = URL.createObjectURL(new Blob([riskReport(data, t)], { type: "text/markdown;charset=utf-8" }));
-  const link = document.createElement("a"); link.href = url; link.download = `macro-risk-${data.country}-${data.days}d.md`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([riskReport(data, t)], { type: "text/markdown;charset=utf-8" }), `macro-risk-${data.country}-${data.days}d.md`);
 }
 
 export default function MacroRisks({ country, countries, refreshKey = 0, onLocate, onNavigate }: { country: string; countries?: MacroCountry[]; refreshKey?: number; onLocate?: (lon: number, lat: number) => void; onNavigate?: () => void }) {
