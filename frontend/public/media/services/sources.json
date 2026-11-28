@@ -57,7 +57,7 @@
   },
   {
     "file": "bing.svg",
-    "source": "User supplied M:/Downloads/bing-color.svg",
+    "source": "User supplied local file (bing-color.svg)",
     "sha256": "0690e17df0de27573b4a5aab62a7d1fa35bc2210577147c2553b1a8c041b4fd9",
     "modifications": "none"
   }

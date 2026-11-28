@@ -5,7 +5,7 @@
 优雅降级——端点返回 503，前端分区显示提示，不影响其余功能）。计算库用
 skyfield（JPL 官方推荐的开源实现，依赖 numpy，项目 venv 本就装有）。
 
-为什么不用 M:\\JPL API 参考项目（backend_local.py）的做法：它只输出质心系
+为什么不用早期的本地参考实现（backend_local.py）的做法：它只输出质心系
 笛卡尔状态向量，而天文工作台需要的是观测者视角的量——视赤经赤纬（of-date）、
 地平高度方位、相位角、照亮比、视星等。本模块用 skyfield 的
 ``observe() → apparent() → radec()/altaz()`` 直接给出，并经 ``wgs84.subpoint``

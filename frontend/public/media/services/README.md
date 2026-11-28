@@ -15,7 +15,7 @@
 | `yandex.png` | https://yastatic.net/s3/home-static/_/nova3/CXZ471pd.png |
 | `duckduckgo.svg` | https://staticcdn.duckduckgo.com/press/DuckDuckGo-Brand-Logo.zip |
 | `yandex-maps.svg` | https://maps.yastatic.net/s3/front-maps-static/maps-front-maps/static/v57/icons/favicon/favicon.svg |
-| `bing.svg` | User supplied M:/Downloads/bing-color.svg |
+| `bing.svg` | User supplied（作者自备的本地 SVG 文件，未取自公开网址） |
 
 DuckDuckGo SVG 来自官方 Press Center 品牌包的 Dax Solo 文件。archive member 和 SHA256 记录在 `sources.json`。
 

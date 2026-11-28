@@ -37,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File desktop/scripts/build.ps1
 
 ## 已知问题
 
-- 在本仓库目录里直接运行安装器会弹 "NSIS Error: Error writing temporary file"。原因是仓库根目录上有其他 AI 沙箱设置的显式 ACL（`CodexSandboxUsers`、`S-1-4-…` 能力 SID、`Everyone` 拒绝删除子项），与盘符、杀毒软件无关：同一文件放到 `M:\` 下其他目录或 C: 都正常。最终用户不受影响；本机测试时先把安装包复制到仓库外（冒烟测试脚本已这样做）。
+- 在本仓库目录里直接运行安装器会弹 "NSIS Error: Error writing temporary file"。原因是仓库根目录上有其他 AI 沙箱设置的显式 ACL（`CodexSandboxUsers`、`S-1-4-…` 能力 SID、`Everyone` 拒绝删除子项），与盘符、杀毒软件无关：同一文件放到其他盘符的目录（如 C:）都正常。最终用户不受影响；本机测试时先把安装包复制到仓库外（冒烟测试脚本已这样做）。
 - 没有代码签名，首次运行会出现 SmartScreen「未知发布者」。
 - 未带 Redis / PostgreSQL，后端按原有降级逻辑运行，日志里会有 Redis 重连提示。
 - MCP 服务器不在桌面版里。
