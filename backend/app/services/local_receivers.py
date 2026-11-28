@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import logging
 import math
 import re
 import time
@@ -16,6 +17,8 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import BaseModel, Field, field_validator, model_validator
 from app.paths import DATA_DIR
+
+logger = logging.getLogger(__name__)
 
 STORE_PATH = DATA_DIR / "local_receivers.json"
 MAX_BYTES = 4 * 1024 * 1024
@@ -87,7 +90,14 @@ def _load() -> None:
         return
     _receivers.clear()
     if STORE_PATH.exists():
-        raw = json.loads(STORE_PATH.read_text(encoding="utf-8"))
+        try:
+            raw = json.loads(STORE_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            # 存储文件损坏（截断/非 JSON）时按空表处理并记 warning：所有
+            # /local-receivers/* 端点都经 _load()，裸抛会让它们全部 500（审查报告 3.3）。
+            # 下一次保存会以空表重写该文件，自动修复。
+            logger.warning("接收机存储文件解析失败，按空表处理（%s）: %s", STORE_PATH, exc)
+            raw = []
         for item in raw[:8]:
             if not isinstance(item, dict) or not re.fullmatch(r"[0-9a-f]{32}", item.get("id", "")):
                 continue

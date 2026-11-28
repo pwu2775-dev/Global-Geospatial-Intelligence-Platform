@@ -273,7 +273,9 @@ def _group_profiles(rows: list[dict]) -> list[dict]:
         })
     ordered = sorted(groups.values(), key=lambda p: p["dateTime"])
     for profile in ordered:
-        profile["points"].sort(key=lambda pt: (pt["pres"] is None, pt["pres"]))
+        # pres=None 的点排最后；`pt["pres"]` 直接排会在同剖面 ≥2 个缺失值时
+        # None<None 抛 TypeError（ERDDAP 缺失值写 NaN、_num 转 None，现实形态）
+        profile["points"].sort(key=lambda pt: (pt["pres"] is None, pt["pres"] or 0.0))
     return ordered[-MAX_PROFILES:]
 
 

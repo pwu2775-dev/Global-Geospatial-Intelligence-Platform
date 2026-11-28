@@ -354,9 +354,12 @@ async def spacecraft_orbit_elements(craft_id: int):
                     text = r.json().get("result", "")
                     start, stop = text.find("$$SOE"), text.find("$$EOE")
                     if start >= 0 and stop > start:
-                        row = [c.strip() for c in text[start + 5:stop].strip().splitlines()[0].split(",")]
+                        lines = text[start + 5:stop].strip().splitlines()
+                        if not lines or not lines[0].strip():
+                            continue    # 数据段为空：按本次失败走重试，别 IndexError 打穿循环
+                        row = [c.strip() for c in lines[0].split(",")]
                         break
-                except (httpx.HTTPError, ValueError):
+                except (httpx.HTTPError, ValueError, IndexError):
                     pass
                 await asyncio.sleep(1.5 * (attempt + 1))
         if row is None or len(row) < 14:

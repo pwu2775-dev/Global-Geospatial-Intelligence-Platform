@@ -136,7 +136,14 @@ async def _ensure_navaids() -> dict:
             except (httpx.HTTPError, ValueError):
                 disk = _disk_load("ourairports-navaids.json")
                 if _nav_cache["items"] is None and disk:
-                    _nav_cache.update(json.loads(disk))
+                    # 磁盘缓存可能损坏（截断/形状不对）——回退分支里再抛就是裸 500
+                    #（审查报告 3.3a），解析失败按无缓存处理，让上面的 502 兜底生效
+                    try:
+                        payload = json.loads(disk)
+                    except (OSError, ValueError):
+                        payload = None
+                    if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+                        _nav_cache.update(payload)
                 if _nav_cache["items"] is None:
                     raise HTTPException(502, "OurAirports 导航设施暂不可用") from None
                 _nav_cache.update(ts=time.time() - 86400 + 300, stale=True)
@@ -217,11 +224,18 @@ async def _build_airports() -> None:
         ar.raise_for_status()
         rr.raise_for_status()
     except (httpx.HTTPError, ValueError):
-        # 上游失败：回退上次成功构建的磁盘缓存（若从未成功过则仍抛错 → 502 标红）
+        # 上游失败：回退上次成功构建的磁盘缓存（若从未成功过/缓存损坏则仍抛错 → 502 标红）。
+        # 回退分支里的 json.loads/取键异常没人接——必须在这里消化（审查报告 3.3a）
         disk = _disk_load("ourairports.json")
-        if disk is None:
+        payload = None
+        if disk is not None:
+            try:
+                payload = json.loads(disk)
+            except (OSError, ValueError):
+                payload = None
+        if not (isinstance(payload, dict) and isinstance(payload.get("major"), str)
+                and isinstance(payload.get("full"), str) and isinstance(payload.get("runways"), dict)):
             raise
-        payload = json.loads(disk)
         _ap_cache["major"] = payload["major"].encode("utf-8")
         _ap_cache["full"] = payload["full"].encode("utf-8")
         _ap_cache["runways"] = payload["runways"]
