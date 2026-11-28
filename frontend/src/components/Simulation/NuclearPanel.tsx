@@ -34,6 +34,14 @@ const segBtn = (active: boolean): React.CSSProperties => ({
   color: active ? "var(--accent-hi)" : "var(--text-2)",
 });
 
+// 毁伤等级（中文枚举）→ 颜色。契约：键与 backend/app/services/nuclear_effects.py
+// classify_damage() 的输出（_DAMAGE_LABELS + 兜底"完好"）保持一致，后端改词需
+// 同步——键落空时设施毁伤列会静默失去颜色（回落 text-2），不会有任何报错。
+const DAMAGE_COLOR: Record<string, string> = {
+  全毁: "#ff3b30", 严重破坏: "#ff8c2b", 中度破坏: "#ffd166",
+  轻度破坏: "#8fd0ff", 玻璃破损: "#9db3c4", 完好: "#5fbf7a",
+};
+
 function Row({ label, value, dim }: { label: string; value: string; dim?: boolean }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 11, padding: "3px 0" }}>
@@ -513,7 +521,7 @@ export default function NuclearPanel() {
                   <span style={{ display: "flex", alignItems: "baseline", gap: 6, flexShrink: 0 }}>
                     <span style={{
                       fontSize: 9.5, fontWeight: 700,
-                      color: ({ 全毁: "#ff3b30", 严重破坏: "#ff8c2b", 中度破坏: "#ffd166", 轻度破坏: "#8fd0ff", 玻璃破损: "#9db3c4", 完好: "#5fbf7a" } as Record<string, string>)[f.damage_severity] ?? "var(--text-2)",
+                      color: DAMAGE_COLOR[f.damage_severity] ?? "var(--text-2)",
                     }}>
                       {damageSeverityName(tx, f.damage_severity)}
                     </span>

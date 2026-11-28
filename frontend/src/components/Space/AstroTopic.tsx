@@ -128,6 +128,14 @@ const CLASS_COLORS: Record<string, string> = {
 /** 光污染等级的稳定 id 顺序（展示名渲染期经 LP_CLASS_TEXT 按语言解析）。 */
 const CLASS_ORDER = ["pristine", "rural", "county", "suburban", "urbanCore"];
 
+// 契约：与后端输出的中文枚举原文保持一致，后端改词需同步——
+// kind 见 backend/app/api/v1/space_astro.py（"光学天文台" 为观测站分类值）；
+// class 见 backend/app/api/v1/weather.py 的光污染分级表（第 1 档"原始暗夜"、
+// 最亮档"城市核心亮区"，即 LP_CLASS_ZH_TO_ID 里的 pristine / urbanCore）。
+const KIND_OPTICAL = "光学天文台";
+const CLASS_PRISTINE_ZH = "原始暗夜";
+const CLASS_URBAN_CORE_ZH = "城市核心亮区";
+
 /** MET 按请求的 UTC 偏移返回 ISO 时间，直接取墙上时钟 HH:mm 即为本地时间。 */
 const evtTime = (e: CelestialEvent | null | undefined): string | null =>
   e?.time ? e.time.slice(11, 16) : null;
@@ -691,9 +699,9 @@ export default function AstroTopic() {
                     {siteRows.map((s) => (
                       <tr key={s.id} className={`at-clickable ${s.available ? "" : "at-row-off"}`} onClick={() => locate(s)} title={s.available ? `${s.name} · ${s.country ?? ""} · ${s.lat}, ${s.lon}` : (s.note ?? tx("dataUnavailable"))}>
                         <td>{s.name}</td>
-                        <td className="at-cell-dim">{s.kind === "光学天文台" ? tx("typeOptical") : tx("typeRadioDsn")}</td>
+                        <td className="at-cell-dim">{s.kind === KIND_OPTICAL ? tx("typeOptical") : tx("typeRadioDsn")}</td>
                         <td className="num">{show(s.luminance)}</td>
-                        <td className={s.class === "原始暗夜" ? "at-cell-good" : s.class === "城市核心亮区" ? "at-cell-bad" : ""}>{enumText(txCls, LP_CLASS_ZH_TO_ID, s.class)}</td>
+                        <td className={s.class === CLASS_PRISTINE_ZH ? "at-cell-good" : s.class === CLASS_URBAN_CORE_ZH ? "at-cell-bad" : ""}>{enumText(txCls, LP_CLASS_ZH_TO_ID, s.class)}</td>
                         <td>{show(s.bortle)}</td>
                         <td className="num">{show(stargazingScore(s.bortle, moon.illumination))}</td>
                       </tr>

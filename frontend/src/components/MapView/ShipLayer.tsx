@@ -15,6 +15,10 @@ export const SHIP_LAYER_MOVING  = LAYER_ID;
 export const SHIP_LAYER_STOPPED = LAYER_ID + "-stopped";
 
 // 船型 → 颜色（军工克制配色）
+// 契约：键与后端输出的 type_name 枚举保持一致——backend/app/services/aisstream.py
+// 的 ship_category()（AISStream 线路）与 backend/app/services/local_ais.py 的
+// type_name()（本地接收机线路）两处；任一处改词需同步，否则船全部落到
+// 「未知」色。「未知」同时是后端两处的兜底值与这里的回退色。
 const TYPE_COLOR: Record<string, string> = {
   "货船":      "#48a8d8",
   "油轮":      "#d87030",

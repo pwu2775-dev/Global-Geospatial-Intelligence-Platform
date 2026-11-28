@@ -45,12 +45,19 @@ const geom = makePanelGeom(1120, 780, 45);
 
 interface SiteRow { id: string; name_zh: string; count: number; success: number }
 
+// 契约：键与 backend/app/services/launch_stats.py 的 PROVIDER_NATION 输出的
+// 中文国名保持一致（"朝鲜"/"巴西" 有意未列——仅叠加主要国家口径）；后端改词
+// 需同步，否则对应国家不再叠加到发射场口径（回落为普通国家曲线）。
 /** 运营方所属国 → 发射场所在国代码，用于把两种口径叠加到同一张图（仅主要国家）。 */
 const NATION_TO_SITE_COUNTRY: Record<string, string> = {
   "美国": "USA", "俄罗斯/苏联": "Russia", "中国": "China", "欧洲": "French Guiana",
   "日本": "Japan", "印度": "India", "韩国": "South Korea", "伊朗": "Iran",
   "以色列": "Israel", "澳大利亚/英国": "Australia",
 };
+
+// 契约：与 backend/app/services/launch_stats.py 的 total_matrix 顶层键保持一致
+// （硬编码中文 "全部发射"），后端改词需同步——落空时 KPI 成功率显示为缺失值。
+const TOTAL_KEY = "全部发射";
 
 type Dimension = "nation" | "siteCountry" | "provider" | "mission" | "orbit";
 
@@ -170,7 +177,7 @@ function Content({ panelW, panelH }: { panelW: number | null; panelH: number | n
     const mk = (id: string, label: string, ys: YearSeries, field: keyof YearSeries,
                 color: string, source = SOURCES.archive) =>
       fromYearSeries(id, label, ys, field, years, source, color, from, to, language);
-    const total = payload.total["全部发射"];
+    const total = payload.total[TOTAL_KEY];
     const gov = payload.by_provider_type["government"];
     const com = payload.by_provider_type["commercial"];
     const unitTimes = stx("unitTimes");

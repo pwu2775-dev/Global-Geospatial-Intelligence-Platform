@@ -29,6 +29,7 @@ vi.mock("maplibre-gl", () => {
   const popups: any[] = [];
   class Popup {
     static __popups = popups;
+    opts: any; lngLat?: any; html?: string; text?: string; kind?: "html" | "text"; map?: any;
     constructor(opts?: any) { this.opts = opts ?? {}; popups.push(this); }
     setLngLat(v: any) { this.lngLat = v; return this; }
     setHTML(h: string) { this.html = h; this.kind = "html"; return this; }
@@ -124,11 +125,11 @@ describe("ModelRepoLayer loadModel 竞态守卫", () => {
     await act(async () => { map.fire("click", point("A", "铁塔"), MODELS3D_PICK_LAYERS[1]); });
     // A 的下载还挂着，「加载中」提示在
     expect(container.textContent).toContain("铁塔");
-    expect((setDeckLayerGroup as any).mock.calls.filter((c) => c[2].length > 0)).toHaveLength(0);
+    expect((setDeckLayerGroup as any).mock.calls.filter((c: any) => c[2].length > 0)).toHaveLength(0);
 
     await act(async () => { map.fire("click", point("B", "凯旋门"), MODELS3D_PICK_LAYERS[1]); });
     // B 立刻完成：挂上 B 的图层 + B 的弹窗
-    const withLayers = (setDeckLayerGroup as any).mock.calls.filter((c) => c[2].length > 0);
+    const withLayers = (setDeckLayerGroup as any).mock.calls.filter((c: any) => c[2].length > 0);
     expect(withLayers).toHaveLength(1);
     expect(withLayers[0][0]).toBe(map);
     expect(withLayers[0][1]).toBe("modelrepo");
@@ -140,7 +141,7 @@ describe("ModelRepoLayer loadModel 竞态守卫", () => {
       infoA.resolve({ ok: true, status: 200, json: async () => ({}) });
       modelA.resolve({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) });
     });
-    expect((setDeckLayerGroup as any).mock.calls.filter((c) => c[2].length > 0)).toHaveLength(1);
+    expect((setDeckLayerGroup as any).mock.calls.filter((c: any) => c[2].length > 0)).toHaveLength(1);
     expect((maplibregl.Popup as any).__popups).toHaveLength(1);
     expect((maplibregl.Popup as any).__popups[0].html).toContain("凯旋门");
     unmount();
