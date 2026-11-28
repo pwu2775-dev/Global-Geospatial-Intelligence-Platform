@@ -482,8 +482,24 @@ async def read_local_json_bytes(dataset_id: str) -> tuple[bytes, str] | None:
     return body, f'"{key[0]:x}-{key[1]:x}"'
 
 
+def ensure_within_data_dir(path: Path) -> Path:
+    """resolve 后断言 path 仍落在 LOCAL_DATA_DIR 内，否则抛 KeyError。
+
+    数据集 id 会拼进文件路径；id 校验白名单（region_data.region_data_type 等）之外，
+    这里是第二道防线——将来新增 id 形态时若校验有漏（反斜杠、多级 ..），
+    在碰磁盘之前就会被拦住。
+    """
+    root = LOCAL_DATA_DIR.resolve()
+    resolved = path.resolve()
+    if root not in resolved.parents:
+        raise KeyError(f"数据集路径越出本地数据目录: {path.name}")
+    return resolved
+
+
 def meta_path(dataset_id: str) -> Path:
-    return LOCAL_DATA_DIR / f"{dataset_id}.meta.json"
+    path = LOCAL_DATA_DIR / f"{dataset_id}.meta.json"
+    # id 直接拼进文件名，resolve 后断言仍在数据目录内兜底（防穿越，见审查报告 1.1）
+    return ensure_within_data_dir(path)
 
 
 def read_meta(dataset_id: str) -> dict | None:

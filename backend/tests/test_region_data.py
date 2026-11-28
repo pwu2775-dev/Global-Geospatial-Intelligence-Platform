@@ -3,7 +3,8 @@
 import json
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 from app.api.v1 import localdata as localdata_api
 from app.services import local_data, region_data
@@ -40,6 +41,69 @@ def test_region_id_round_trip_and_is_region_id():
     assert not region_data.is_region_id("region-bogus-abcdef1234")
     with pytest.raises(KeyError):
         region_data.region_data_type("ibtracs")
+
+
+# ── id 白名单与路径穿越（审查报告 1.1：id 直接拼进本地文件路径）───────────────
+
+_TRAVERSAL_IDS = [
+    "region-roads-\\..\\..\\evil",            # 反斜杠穿越（%5C 解码后的真实形态，Windows 生效）
+    "region-roads-\\..\\..\\..\\..\\evil",    # 多级 ..
+    "region-roads-../../../evil",             # 正斜杠多级 ..
+    "region-roads-..\\evil.geojson",          # 相对路径上跳
+    "region-roads-ABCDEF1234",                # 大写十六进制（region_id 只生成小写）
+    "region-roads-abcdef123",                 # 9 位，长度不对
+    "region-roads-abcdef12345",               # 11 位，长度不对
+    "region-roads-" + "a" * 200,              # 超长 id
+    "region-roads-abcdefghi,j",               # 非十六进制字符
+]
+
+
+@pytest.mark.parametrize("bad_id", _TRAVERSAL_IDS)
+def test_region_data_type_rejects_traversal_and_noncanonical_ids(bad_id):
+    with pytest.raises(KeyError):
+        region_data.region_data_type(bad_id)
+    assert not region_data.is_region_id(bad_id)
+
+
+def test_ensure_within_data_dir_blocks_escape_but_allows_normal(monkeypatch, tmp_path):
+    """白名单之外的第二道防线：resolve 后越出数据目录的路径必须被拦下。"""
+    monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
+    with pytest.raises(KeyError):
+        local_data.ensure_within_data_dir(tmp_path / ".." / "evil.geojson")
+    with pytest.raises(KeyError):
+        local_data.ensure_within_data_dir(tmp_path / "sub" / ".." / ".." / "evil.asc")
+    kept = local_data.ensure_within_data_dir(tmp_path / "ok.meta.json")
+    assert kept == (tmp_path / "ok.meta.json").resolve()
+
+
+def test_region_path_and_meta_path_reject_traversal_ids(monkeypatch, tmp_path):
+    monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
+    with pytest.raises(KeyError):
+        region_data.region_path("region-roads-\\..\\..\\evil")
+    with pytest.raises(KeyError):
+        local_data.meta_path("region-roads-\\..\\..\\evil")
+
+
+@pytest.mark.asyncio
+async def test_api_delete_traversal_id_returns_4xx_and_deletes_nothing(monkeypatch, tmp_path):
+    """还原审查实测的攻击形态：uvicorn 会把 %5C 解码成 \\，DELETE 不得删到目录外的文件。"""
+    monkeypatch.setattr(local_data, "LOCAL_DATA_DIR", tmp_path)
+    victim = tmp_path.parent / "evil.geojson"
+    victim.write_text("sentinel", encoding="utf-8")
+    try:
+        app = FastAPI()
+        app.include_router(localdata_api.router)
+        c = TestClient(app)
+        r = c.delete("/localdata/datasets/region-roads-%5C..%5C..%5Cevil")
+        assert 400 <= r.status_code < 500
+        assert victim.exists()                      # 目录外的哨兵文件原封不动
+        assert not (tmp_path / "evil.geojson").exists()
+        assert list(tmp_path.glob("*.meta.json")) == []   # 也没有写出任何 meta
+        # progress / check 同样只给 4xx，不泄露目录外文件的存在性差异
+        assert 400 <= c.get("/localdata/datasets/region-roads-%5C..%5C..%5Cevil/progress").status_code < 500
+        assert 400 <= c.post("/localdata/datasets/region-roads-%5C..%5C..%5Cevil/check").status_code < 500
+    finally:
+        victim.unlink(missing_ok=True)
 
 
 def test_overpass_query_matches_frontend_shape():

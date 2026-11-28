@@ -25,6 +25,7 @@ import asyncio
 import hashlib
 import json
 import math
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -111,9 +112,15 @@ def region_id(data_type: str, bbox: Sequence[float], polygon: Sequence[Sequence[
 
 
 def region_data_type(dataset_id: str) -> str:
-    """从 id 还原数据类别；不是合法的区域数据集 id 则抛 KeyError。"""
+    """从 id 还原数据类别；不是合法的区域数据集 id 则抛 KeyError。
+
+    第三段必须是 region_id() 生成的 10 位小写十六进制。id 会被用来拼本地文件路径，
+    不能放行任何其他字符——在 Windows 上 `%5C` 会被解码成 `\`，`region-roads-\..\..`
+    这类 id 能穿越出数据目录（审查报告 1.1）。
+    """
     parts = dataset_id.split("-")
-    if len(parts) == 3 and parts[0] == "region" and parts[1] in DATA_TYPES:
+    if (len(parts) == 3 and parts[0] == "region" and parts[1] in DATA_TYPES
+            and re.fullmatch(r"[0-9a-f]{10}", parts[2])):
         return parts[1]
     raise KeyError(f"不是有效的区域数据集 id: {dataset_id}")
 
@@ -129,7 +136,9 @@ def is_region_id(dataset_id: str) -> bool:
 def region_path(dataset_id: str) -> Path:
     spec = DATA_TYPES[region_data_type(dataset_id)]
     # 每次现读 local_data.LOCAL_DATA_DIR（测试会 monkeypatch 它），不缓存成模块常量
-    return local_data.LOCAL_DATA_DIR / f"{dataset_id}{spec.ext}"
+    path = local_data.LOCAL_DATA_DIR / f"{dataset_id}{spec.ext}"
+    # 白名单之外再兜一层：resolve 后断言仍在数据目录内，防以后新增 id 形态时再出穿越问题
+    return local_data.ensure_within_data_dir(path)
 
 
 # ── 进度与任务 ───────────────────────────────────────────────────────────────
