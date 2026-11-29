@@ -170,6 +170,7 @@ const CATEGORIES: SourceCategory[] = [
       "osint.smithsonian",
       "osint.gdelt",
       "osint.rss",
+      "news.catalog",
       "osint.rainviewer",
       "osint.blitzortung",
       "osint.abusech",

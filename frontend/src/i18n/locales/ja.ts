@@ -233,6 +233,7 @@ const ja: DeepPartial<Translation> = {
       power: "エネルギー",
       sanctions: "制裁",
       recon: "情報",
+      news: "ニュース",
       analysis: "分析",
       simulation: "シミュレーション",
       space: "宇宙",

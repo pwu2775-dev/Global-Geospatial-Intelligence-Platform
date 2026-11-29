@@ -5,7 +5,7 @@ import { memo } from "react";
 import type { AircraftPosition } from "../../types";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2, Leaf,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2, Leaf, Newspaper,
   Factory, Truck, type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -20,6 +20,7 @@ import BaseMapSwitcher from "../MapView/BaseMapSwitcher";
 import SearchBox from "../common/SearchBox";
 import SanctionsPanel from "./SanctionsPanel";
 import ReconPanel from "../Recon/ReconPanel";
+import NewsPanel from "../News/NewsPanel";
 import EconomyPanel from "../Economy/EconomyPanel";
 import ProductionPanel from "../Production/ProductionPanel";
 import PowerPanel from "../Power/PowerPanel";
@@ -347,7 +348,7 @@ function AircraftPanel() {
   );
 }
 
-type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "transport" | "weather" | "bio" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
+type Tab = "layers" | "search" | "osm" | "aircraft" | "ships" | "transport" | "weather" | "bio" | "broadcast" | "cctv" | "economy" | "production" | "macro" | "power" | "sanctions" | "recon" | "news" | "analysis" | "simulation" | "space" | "feed" | "status" | "localdata" | "keys" | "agent" | "appearance";
 
 const TABS: { id: Tab; icon: LucideIcon }[] = [
   {
@@ -415,6 +416,10 @@ const TABS: { id: Tab; icon: LucideIcon }[] = [
     icon: Radar,
   },
   {
+    id: "news",
+    icon: Newspaper,
+  },
+  {
     id: "analysis",
     icon: FlaskConical,
   },
@@ -460,7 +465,7 @@ const RAIL_GROUPS: Tab[][] = [
   ["layers", "search", "osm"],
   ["aircraft", "ships", "transport", "weather", "bio", "space", "power", "broadcast", "cctv"],
   ["macro", "economy", "production", "sanctions"],
-  ["recon", "feed", "analysis", "simulation"],
+  ["recon", "news", "feed", "analysis", "simulation"],
   ["status", "localdata", "keys", "agent", "appearance"],
 ];
 
@@ -874,6 +879,8 @@ export default function Sidebar() {
 
             {activeTab === "sanctions" && <SanctionsPanel />}
             {activeTab === "recon" && <ReconPanel />}
+
+            {activeTab === "news" && <NewsPanel />}
 
             {activeTab === "analysis" && <AnalysisPanel />}
             {activeTab === "production" && <ProductionPanel onNavigate={destination => { setActiveTab(destination); setCollapsed(false); }} />}

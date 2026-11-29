@@ -336,6 +336,10 @@ export const DATA_SOURCES: Record<string, SourceCopy> = {
     name: { "zh-CN": "UN News / 半岛电视台 / Hacker News", en: "UN News / Al Jazeera / Hacker News", ja: "UN News / アルジャジーラ / Hacker News" },
     note: { "zh-CN": "免密钥 RSS 新闻，供实时情报流；Hacker News 归「科技」类，半岛电视台含体育/社会等非安全内容", en: "RSS news with no API key, for the live intelligence feed. Hacker News is filed under Technology. Al Jazeera includes non-security content such as sports and society", ja: "キー不要の RSS ニュース。リアルタイム情報の流れに使う。Hacker News は「テクノロジー」に入る。アルジャジーラにはスポーツや社会など、安全以外の内容も含まれる" },
   },
+  "news.catalog": {
+    name: { "zh-CN": "实时新闻源目录（约 100 家出版方官方 RSS）", en: "Live news source catalog (about 100 publishers' official RSS feeds)", ja: "リアルタイムニュースのソース目録（発行元の公式 RSS 約 100 件）" },
+    note: { "zh-CN": "新闻面板与「新闻（按国家聚合）」图层：只抓取**标题、链接、发布时间、来源与 ≤280 字摘要**，不抓正文、不缓存全文；点击条目跳转原文并标明出处，**版权归原出版方**。按可信等级（1 通讯社/官方 … 4 聚合/博客）与国家背景标注分级；Google News 搜索组条款偏个人非商用、默认关闭。地址全部从出版方官网逐个实测（backend/scripts/probe_news_sources.py）", en: "News panel and the \"news by country\" layer: only **headline, link, publish time, source and a summary of at most 280 characters** are fetched; full text is never stored. Items link to the original article with attribution; **copyright stays with the original publishers**. Sources carry a credibility tier (1 wire/official … 4 aggregator/blog) and a state-backed flag; the Google News search group leans towards personal, non-commercial use and is off by default. Every feed URL was verified against the publisher's own site (backend/scripts/probe_news_sources.py)", ja: "ニュースパネルと「国別ニュース」レイヤー：**見出し・リンク・公開時刻・出典・280 字以内の要約**のみを取得し、本文は保存しない。項目をクリックすると出典付きで元記事へ飛ぶ。**著作権は元の発行元に帰属**する。信頼度（1 通信社・公式 … 4 アグリゲーター・ブログ）と国営背景の表示で分ける。Google News 検索グループは個人・非商用寄りの規約のため既定で無効。URL はすべて発行元の公式サイトで個別に検証した（backend/scripts/probe_news_sources.py）" },
+  },
   "osint.rainviewer": {
     name: { "zh-CN": "RainViewer", en: "RainViewer", ja: "RainViewer" },
     note: { "zh-CN": "近实时降水雷达", en: "Near-real-time precipitation radar", ja: "準リアルタイムの降水レーダー" },

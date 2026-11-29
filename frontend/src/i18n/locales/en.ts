@@ -231,6 +231,7 @@ const en: DeepPartial<Translation> = {
       power: "Energy",
       sanctions: "Sanctions",
       recon: "Intel",
+      news: "News",
       analysis: "Analysis",
       simulation: "Simulation",
       space: "Space",

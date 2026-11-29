@@ -239,6 +239,7 @@ const zhCN = {
       power: "能源",
       sanctions: "制裁",
       recon: "情报",
+      news: "新闻",
       analysis: "分析",
       simulation: "模拟",
       space: "航天",
