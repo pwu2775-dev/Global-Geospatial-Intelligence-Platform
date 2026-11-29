@@ -22,13 +22,16 @@ describe("太阳系近景贴图工具", () => {
     expect(BODY_TEXTURES[399].night).toBe("earth_night.jpg");
     expect(CRAFT_MODELS[-31].file).toBe("voyager.glb");
     expect(CRAFT_MODELS[-32].file).toBe("voyager.glb");
-    // 每台可定位航天器都有官方来源的模型（NASA 3D Resources / NASA Eyes / ESA SciFleet）
-    for (const id of [-31, -32, -98, -23, -24, -61, -96, -255, -49, -28, -159, -64, -170, -121, -144]) {
+    // 可定位航天器的模型都来自可再分发的官方来源（NASA 3D Resources / NASA Eyes）
+    for (const id of [-31, -32, -98, -23, -24, -61, -96, -255, -49, -28, -159, -64, -170]) {
       const model = CRAFT_MODELS[id];
       expect(model, String(id)).toBeTruthy();
       expect(model.size).toBeGreaterThan(1);
-      expect(["nasa3d", "eyes", "esa"]).toContain(model.source);
+      expect(["nasa3d", "eyes"]).toContain(model.source);
     }
+    // ESA SciFleet 模型受 ESA 标准许可（通常仅限非商用）约束，不随仓库发布：贝皮可伦坡号、太阳轨道器退回圆圈标记
+    expect(CRAFT_MODELS[-121]).toBeUndefined();
+    expect(CRAFT_MODELS[-144]).toBeUndefined();
   });
 
   it("资产 URL 走后端白名单端点并编码文件名", () => {

@@ -575,11 +575,13 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
     星座/星座名/银河 10 项）、两目标**测距**（km / AU / 单程光行时，随模拟时间更新）、自然日照与
     泛光照明切换、跟随与**自动环绕**、详情卡实时日心距/地心距/光行时。全景下离太阳过近的内行星、
     贴着地球的月球自动隐藏名字，拉近后再出现（选中目标始终显示）。
-  - **航天器近景**：16 台可定位航天器都有**官方来源**的 3D 模型（`frontend/public/solar/models/`）：
-    旅行者、先驱者、帕克、韦布、OSIRIS-REx（用于 OSIRIS-APEX）取自 **NASA 3D Resources**（公有领域）；
-    朱诺号、新视野号、Psyche、露西号、JUICE、欧罗巴快船、罗曼太空望远镜取自 **NASA Eyes on the Solar System** 公开
-    静态资产（Courtesy NASA/JPL-Caltech，`backend/scripts/fetch_eyes_models.py`，个人非商用）；
-    贝皮可伦坡号（巡航组合体）与太阳轨道器取自 **ESA SciFleet** 官方模型（Courtesy ESA），用本机 Blender 重建基础色 / 金属度 / 粗糙度 / 法线完整 PBR 材质（`backend/scripts/build_esa_pbr.py`）。
+  - **航天器近景**：可定位航天器的 3D 模型（`frontend/public/solar/models/`）取自可再分发的官方来源：
+    旅行者、先驱者、帕克、韦布、OSIRIS-REx（用于 OSIRIS-APEX）取自 **NASA 3D Resources**（NASA 声明免费、无版权）；
+    朱诺号、新视野号、Psyche、露西号、JUICE、欧罗巴快船、罗曼太空望远镜及国际空间站、哈勃、对地观测卫星等共 40 个
+    取自 **NASA Eyes on the Solar System** 公开静态资产（JPL 制作，按 JPL 图像使用政策署名 Courtesy NASA/JPL-Caltech，
+    `backend/scripts/fetch_eyes_models.py`）。均不暗示 NASA/JPL 背书。
+    贝皮可伦坡号与太阳轨道器的 ESA SciFleet 官方模型受 ESA 标准许可（通常仅限非商用）约束，**不随仓库发布**，
+    这两台航天器显示为圆圈标记；如需本地自用，可从 SciFleet 下载后用 `backend/scripts/build_esa_pbr.py`（本机 Blender）重建。
     全部经 gltf-transform 做 Draco 压缩、贴图缩到 1024 px。模型按真实尺寸（米）放置，近裁剪面压到约 15 cm，聚焦后镜头直接
     飞到模型几十米外，可继续贴近到几米查看细节；远处由圆圈标记代替。
   - **完整任务航线与姿态**：选中航天器时画出**发射至今**（实线，星历重建）与**计划预测**（虚线）的完整航线，
@@ -1046,7 +1048,7 @@ Copy-Item .env.example .env
 | `VITE_MAPTILER_API_KEY` | 高质量卫星/地形/街道底图 | maptiler.com/cloud |
 | `VITE_MAPILLARY_API_KEY` | 街景覆盖图层（客户端密钥，同 MapTiler 模式，支持逗号分隔多密钥轮询） | mapillary.com/dashboard/developers |
 | `AISSTREAM_API_KEY` | 船舶 AIS 实时数据 | aisstream.io |
-| `ACLED_USERNAME` / `ACLED_PASSWORD` | 武装冲突事件图层 | acleddata.com/register |
+| `ACLED_USERNAME` / `ACLED_PASSWORD` | 武装冲突事件图层（数据按 ACLED EULA 使用，不经 MCP 提供给 AI 智能体） | acleddata.com/register |
 | `RELIEFWEB_APPNAME` | 人道主义危机图层（需审批） | apidoc.reliefweb.int |
 | `FRED_API_KEY` | 经济面板的 22 项美国宏观指标 | fredaccount.stlouisfed.org/apikeys |
 | `EIA_API_KEY` | 经济面板的原油 / 天然气价格 | eia.gov/opendata/register.php |

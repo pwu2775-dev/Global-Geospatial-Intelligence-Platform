@@ -53,7 +53,6 @@ export const P6C_SOLAR_DATA: Record<string, Trio> = {
   helioFlareName: r("耀斑 {{class}}", "Flare {{class}}", "フレア {{class}}"),
 
   solarTexturesPublicDomain: r("NASA 3D Resources（公有领域）", "NASA 3D Resources (public domain)", "NASA 3D Resources（パブリックドメイン）"),
-  solarTexturesEsa: r("ESA SciFleet 官方模型 · Courtesy ESA", "ESA SciFleet official models · Courtesy ESA", "ESA SciFleet 公式モデル · Courtesy ESA"),
 
   solarRouteLaunch: r("发射 {{date}}", "Launch {{date}}", "打上げ {{date}}"),
   solarRouteForecast: r("预测至 {{date}}", "Forecast to {{date}}", "予測 {{date}} まで"),
@@ -89,4 +88,5 @@ export const P6C_SOLAR_DATA: Record<string, Trio> = {
   marsDustColdScenHint: r("多年月的冷年包络", "Multi-year cold-year envelope", "複数年の寒冷年エンベロープ"),
   marsDustClimScenHint: r("各火星年同 Ls 的多年月均", "Multi-year mean for the same Ls across Mars years", "各火星年の同一Lsにおける複数年平均"),
   marsDustWarmScenHint: r("多年月的暖年包络", "Multi-year warm-year envelope", "複数年の温暖年エンベロープ"),
-};
+};
+

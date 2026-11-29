@@ -241,7 +241,6 @@ const CATEGORIES: SourceCategory[] = [
       "space.sbdb",
       "space.eyes",
       "space.nasa3d",
-      "space.esa",
       "space.usgsAstro",
       "space.celestial",
       "space.macrostrat",

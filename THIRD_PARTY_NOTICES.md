@@ -27,7 +27,7 @@
 | `frontend/public/media/macro/` | 国家与地区旗帜 SVG | flag-icons（MIT，见 `flag-icons-LICENSE.txt`）；国际组织旗帜与标志各自权属原组织，仅用于标识 |
 | `frontend/public/media/services/` | 外部地图与搜索服务图标 | 各自官方来源，见 `README.md`；商标权属各提供方，仅用于标示外链指向的服务 |
 | `frontend/public/media/landing-loop.*` | 首页循环背景视频（无音轨，2026-11-27 重剪） | 按出现顺序：NASA 国际空间站地球影像、Artemis II 发射、VAB 总装延时（公有领域）；Pexels：Henry（5538825、5396818，香港）、CityXcape（5729409，纽约）、K（34474542，布达佩斯）（Pexels 许可）；DVIDS 美国太空军 CSpOC、美舰 Carney 战情室，NASA 任务评估室（公有领域；使用 DVIDS 影像不代表美国国防部认可本项目）；“Night TimeLapse at Sheremetyevo airport (4K)” by Vnebelaynery（<https://www.youtube.com/watch?v=5RJBGGVm62A>），CC BY 3.0；Pexels：Cristian Manieri（28988998，格陵兰冰山）、Tomaž Rakovec（41130524，挪威雪山）（Pexels 许可）；ESO 拉西亚天文台银河延时（ESO，CC BY 4.0）。Pexels 素材仅以剪辑后的成片形式收录，不提供原片，也不随本项目协议再授权。逐段清单见 `docs/release/landing-video-credits.md` |
-| `frontend/public/solar/models/` | 航天器三维模型（GLB） | NASA 3D Resources、NASA/JPL Eyes on the Solar System、ESA；版权与使用条款归原机构，署名为 NASA/JPL-Caltech 或 ESA |
+| `frontend/public/solar/models/` | 航天器三维模型（GLB，45 个） | 不适用 GPLv3，仍按原机构条款：5 个取自 NASA 3D Resources（NASA 声明免费、无版权，按 NASA 媒体使用指南不暗示背书、不使用 NASA 标志）；40 个取自 NASA Eyes on the Solar System（JPL 制作，按 [JPL 图像使用政策](https://jpl.nasa.gov/jpl-image-use-policy) 署名 Courtesy NASA/JPL-Caltech，不暗示 NASA/JPL/Caltech 背书）。ESA SciFleet 模型（贝皮可伦坡号、太阳轨道器）受 ESA 标准许可约束，**不随仓库发布** |
 | `frontend/scripts/apollo_sm/` | 阿波罗服务舱模型及生成脚本 | 依据 NASA 公有领域参考照片程序化重建 |
 | `frontend/src/components/SolarSystem/*Wire.json`、`*Mesh.json` | 卡西尼号、阿波罗指令舱、登月舱线框与网格 | NASA Eyes（卡西尼号）、Smithsonian NASM 阿波罗 11 号指令舱扫描（CC0）、NASA 3D Resources（登月舱、Apollo-Soyuz） |
 | `frontend/public/solar/textures/moons/` | 卫星与矮行星表面镶嵌图 | USGS Astrogeology / NASA PDS（公有领域），逐个来源列在 `manifest.json` |
@@ -43,6 +43,7 @@
 
 - **非商业限制**：EOX Sentinel-2 cloudless（CC BY-NC-SA 4.0）、Blitzortung.org（仅限非商业使用）等；
 - **需要署名**：OpenStreetMap（ODbL）、Mapillary（CC BY-SA 4.0）、Marine Regions（CC BY 4.0）、Our World in Data（CC BY 4.0）等；
-- **需要自备密钥或账号**的服务，用量受各自免费额度与条款约束。
+- **需要自备密钥或账号**的服务，用量受各自免费额度与条款约束；
+- **ACLED**：需用户自行注册账号，数据按 [ACLED EULA](https://acleddata.com/eula) 使用——只有 ACLED 可以分发原始数据，禁止通过 AI 工具让第三方访问或提取 ACLED 内容。本项目只在地图与宏观风险页用用户自己的账号显示，**不经 MCP 向 AI 智能体提供 ACLED 数据**。
 
 在商业场景中部署本项目前，请逐项确认所启用数据源的许可。

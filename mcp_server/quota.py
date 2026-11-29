@@ -26,7 +26,6 @@ class QuotaConfig:
         default_factory=lambda: {
             "overpass": 60,
             "open_meteo": 120,
-            "acled": 30,
             "default": 200,
         },
     )

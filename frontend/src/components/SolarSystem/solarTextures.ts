@@ -35,19 +35,19 @@ export const BODY_TEXTURES: Record<number, { day: string; night?: string }> = {
 
 /**
  * 航天器 glTF 模型（随前端发布，public/solar/models/），全部来自官方开放资源：
- * - nasa3d：NASA 3D Resources（NASA/JPL-Caltech，公有领域）；
- * - eyes：NASA Eyes on the Solar System 静态资产（Courtesy NASA/JPL-Caltech，本项目个人非商用）；
- * - esa：ESA SciFleet 官方模型（Courtesy ESA），由 OBJ + 官方贴图转换。
+ * - nasa3d：NASA 3D Resources（NASA 声明免费、无版权，按 NASA 媒体使用指南：不暗示背书、不用 NASA 标志）；
+ * - eyes：NASA Eyes on the Solar System 静态资产（JPL 制作，按 JPL 图像使用政策署名 Courtesy NASA/JPL-Caltech）。
+ * 贝皮可伦坡号与太阳轨道器的 ESA SciFleet 模型受 ESA 标准许可（通常仅限非商用）约束，不随仓库发布，
+ * 这两台航天器显示圆圈标记；可用 backend/scripts/build_esa_pbr.py 自行从 SciFleet 下载重建，本地自用。
  * 全部经 gltf-transform 做 Draco 压缩、贴图缩到 1024 px。scale 把模型单位换算成米，
  * size 是换算后的最大外廓（米），决定镜头贴近距离与标记隐藏距离。
  */
-export type ModelSource = "nasa3d" | "eyes" | "esa";
+export type ModelSource = "nasa3d" | "eyes";
 export interface CraftModel { file: string; scale: number; size: number; source: ModelSource }
 const model = (file: string, source: ModelSource, size: number, scale = 1): CraftModel => ({ file, scale, size, source });
 export const MODEL_SOURCE_LABEL: Record<ModelSource, string> = {
   get nasa3d() { return textOf(currentLanguage(), P6C_SOLAR_DATA.solarTexturesPublicDomain, "p6cSolarData", "solarTexturesPublicDomain"); },
   eyes: "NASA Eyes on the Solar System · Courtesy NASA/JPL-Caltech",
-  get esa() { return textOf(currentLanguage(), P6C_SOLAR_DATA.solarTexturesEsa, "p6cSolarData", "solarTexturesEsa"); },
 };
 export const CRAFT_MODELS: Record<number, CraftModel> = {
   [-31]: model("voyager.glb", "nasa3d", 17), [-32]: model("voyager.glb", "nasa3d", 17),
@@ -57,7 +57,6 @@ export const CRAFT_MODELS: Record<number, CraftModel> = {
   [-61]: model("juno.glb", "eyes", 18.5), [-98]: model("new_horizons.glb", "eyes", 3),
   [-255]: model("psyche.glb", "eyes", 24.7), [-49]: model("lucy.glb", "eyes", 15.6),
   [-28]: model("juice.glb", "eyes", 27), [-159]: model("europa_clipper.glb", "eyes", 30.5),
-  [-121]: model("bepicolombo.glb", "esa", 30), [-144]: model("solar_orbiter.glb", "esa", 18),
   [-211]: model("roman.glb", "eyes", 13.4),
 };
 /** 行星周围的人造天体用合成的负数 id（避免与 Horizons 航天器、根数天体冲突）。 */

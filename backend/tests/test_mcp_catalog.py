@@ -191,3 +191,13 @@ def test_catalog_simulation_notes_distinguish_external_input_degradation():
     assert "且参考条目含震级时" in tsunami_params["magnitude"].description
     assert "人口不可用时只降级人口估算" in layers["simulation.evacuation"].notes
     assert "目的地或机场不可用时才会减少候选" in layers["simulation.evacuation"].notes
+
+
+def test_acled_is_not_exposed_to_mcp_agents():
+    """ACLED EULA 禁止通过 AI 工具让第三方访问/提取其内容（只有 ACLED 能分发原始数据），
+    MCP 目录不得登记任何 ACLED 图层或端点。地图与宏观风险页用用户自己的账号查看不受影响。"""
+    for layer in LAYERS:
+        assert "acled" not in layer.id.lower(), layer.id
+        assert "acled" not in layer.endpoint.lower(), layer.endpoint
+        assert "acled" not in (layer.source or "").lower(), layer.source
+        assert layer.requires_key != "acled", layer.id

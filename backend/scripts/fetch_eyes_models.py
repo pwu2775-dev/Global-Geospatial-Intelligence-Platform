@@ -1,7 +1,8 @@
 """下载 NASA Eyes on the Solar System 公开静态资产里的航天器 glTF 模型（含 .bin 与贴图）。
 
 来源：https://eyes.nasa.gov/assets/static/models/<sc_xxx>/<name>.gltf （NASA/JPL-Caltech，VTAD 团队制作）。
-本项目为个人非商用项目；页面与数据源页注明 "Courtesy NASA/JPL-Caltech"。
+模型由 JPL 制作，按 JPL 图像使用政策（https://jpl.nasa.gov/jpl-image-use-policy）可再分发：
+页面与数据源页署名 "Courtesy NASA/JPL-Caltech"，不暗示 NASA/JPL 背书。
 
 用法：backend/.venv/Scripts/python.exe backend/scripts/fetch_eyes_models.py
 输出：frontend/public/solar/models/eyes/<sc_xxx>/...（中间产物，保留原相对路径）；随后用 gltf-transform optimize

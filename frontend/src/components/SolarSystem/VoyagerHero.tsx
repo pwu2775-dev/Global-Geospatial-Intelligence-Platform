@@ -241,7 +241,6 @@ drawScene.scratch = [] as number[];
 const SOURCES = [
   { id: "nasa", name: "NASA", href: "https://www.nasa.gov/", logo: "/solar/logos/nasa.svg", noteKey: "sourceNasaNote" },
   { id: "jpl", name: "NASA/JPL-Caltech", href: "https://www.jpl.nasa.gov/", logo: "/solar/logos/jpl.svg", noteKey: "sourceJplNote" },
-  { id: "esa", name: "ESA", href: "https://www.esa.int/", logo: "/solar/logos/esa.svg", noteKey: "sourceEsaNote" },
   { id: "usgs", name: "USGS", href: "https://www.usgs.gov/", logo: "/solar/logos/usgs.svg", noteKey: "sourceUsgsNote" },
   { id: "sasclouds", nameKey: "sourceSascloudsName", href: "https://www.sasclouds.com/", logo: "/solar/logos/sasclouds.png", noteKey: "sourceSascloudsNote" },
   { id: "norad", name: "NORAD", href: "https://celestrak.org/", logo: "/solar/logos/norad.svg", noteKey: "sourceNoradNote" },

@@ -991,11 +991,6 @@ export const SOLAR_VOYAGER_TEXT: Record<string, Trio> = {
     "Solar System Dynamics group: DE440, Horizons, SBDB, CNEOS; NASA Eyes is produced by JPL VTAD",
     "Solar System Dynamics グループ：DE440、Horizons、SBDB、CNEOS。NASA Eyes は JPL VTAD 制作",
   ),
-  sourceEsaNote: r(
-    "SciFleet 官方模型：贝皮可伦坡号、太阳轨道器（Blender 重建完整 PBR 材质）",
-    "Official SciFleet models: BepiColombo, Solar Orbiter (full PBR materials rebuilt in Blender)",
-    "SciFleet 公式モデル：ベピ・コロンボ、ソーラー・オービター（Blender でフル PBR マテリアルを再構築）",
-  ),
   sourceUsgsNote: r(
     "Astrogeology 行星地质中心：卫星 / 矮行星全球镶嵌贴图、月球与火星 IAU 地名（行星命名表）",
     "Astrogeology Science Center: global mosaics of moons and dwarf planets, IAU place names for the Moon and Mars (Gazetteer of Planetary Nomenclature)",
