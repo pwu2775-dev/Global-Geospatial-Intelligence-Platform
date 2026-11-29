@@ -262,6 +262,7 @@ export const LEGEND: Record<string, Trio> = {
   "net.riskLo": r("风险 1", "Risk 1", "リスク 1"),
   "net.riskHi": same("10"),
   "net.eonet": r("自然事件（野火/风暴/火山…，按类别着色）", "Natural events (wildfire, storm, volcano…, colored by category)", "自然事象（山火事・嵐・火山など、カテゴリで色分け）"),
+  "net.newsTierGrad": r("新闻（按国家聚合）可信等级：1 红→4 灰", "News-by-country source tier: 1 red → 4 grey", "国別ニュースの信頼度：1 赤 → 4 グレー"),
   "net.ip": r("RECON：IP 情报 / DNS 解析（城市级）", "RECON: IP intelligence / DNS (city level)", "RECON：IP 情報 / DNS 解決（都市レベル）"),
   "net.cert": r("RECON：证书主机（城市级）", "RECON: certificate hosts (city level)", "RECON：証明書ホスト（都市レベル）"),
   "net.whois": r("RECON：WHOIS 注册地（国家级，空心环）", "RECON: WHOIS registrant (country level, hollow ring)", "RECON：WHOIS 登録地（国レベル、中空リング）"),

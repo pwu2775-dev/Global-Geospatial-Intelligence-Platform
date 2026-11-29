@@ -407,7 +407,7 @@ export default function LegendBar() {
     </Section>);
 
   // ── 网络情报（配色取自 OoniCountryLayer / FeatureLayers）──
-  if (has("osint-ooni") || has("osint-cyber") || has("osint-outages") || has("osint-gdelt") || has("osint-telegram") || has("osint-recon") || has("osint-eonet")) sections.push(
+  if (has("osint-ooni") || has("osint-cyber") || has("osint-outages") || has("osint-gdelt") || has("osint-telegram") || has("osint-recon") || has("osint-eonet") || has("news-by-country")) sections.push(
     <Section key="net" title={t("net.title")}>
       {has("osint-ooni") && <>
         <Grad stops={["#12382f", "#1b5a49", "#706124", "#7c472f", "#9b4435"]} labels={[t("net.lo"), t("net.hi")]} />
@@ -416,6 +416,10 @@ export default function LegendBar() {
       {has("osint-cyber") && <Item swatch={<Dot c="#ff3b3b" stroke="#ff9a9a" />} label={t("net.c2")} />}
       {has("osint-outages") && <Item swatch={<Dot c="#ff6a3a" />} label={t("net.out")} />}
       {has("osint-gdelt") && <Item swatch={<Dot c="#4ad0e6" stroke="#bdf0fa" />} label={t("net.gdelt")} />}
+      {has("news-by-country") && <>
+        <Item swatch={<Dot c="#ff5e5e" />} label={t("net.newsTierGrad")} />
+        <Grad stops={["#ff5e5e", "#ffa940", "#ffd666", "#8c9bab"]} labels={["T1", "T4"]} />
+      </>}
       {has("osint-telegram") && <Grad stops={["#4ad0e6", "#e0a020", "#e23b3b"]} labels={[t("net.riskLo"), t("net.riskHi")]} />}
       {has("osint-eonet") && <Item swatch={<Dot c="#ff6a3a" stroke="#ffffff" />} label={t("net.eonet")} />}
       {has("osint-recon") && <>

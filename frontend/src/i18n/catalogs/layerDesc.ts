@@ -39,6 +39,7 @@ const DESC: Record<string, { en: string; ja: string }> = {
   "osint-quakes": { en: "USGS, last 24 hours", ja: "USGS 過去 24 時間" },
   "osint-volcanoes": { en: "Smithsonian Holocene volcanoes", ja: "スミソニアンの完新世火山" },
   "osint-gdelt": { en: "GDELT geolocated news events (24 h)", ja: "GDELT の地理ニュース（24 時間）" },
+  "news-by-country": { en: "Live news from publishers' official RSS · dot size = items · color = best source tier · click a country dot to filter the news panel", ja: "発行元の公式 RSS によるリアルタイムニュース · 点の大きさ＝件数 · 色＝最高信頼度 · 国の点をクリックでニュースパネルに絞り込み" },
   "osint-airquality": { en: "PM2.5 / US AQI · major cities (Open-Meteo)", ja: "PM2.5 / US AQI · 主要都市（Open-Meteo）" },
   "osint-cyber": { en: "abuse.ch active C2 servers · geolocated", ja: "abuse.ch の活動中 C2 サーバー · 位置付き" },
   "weather-lightning": { en: "Blitzortung volunteer network · colored by age (1/5/15/30/60 min) · relative activity, not an absolute count · stats under Climate → Lightning and Aviation → Weather", ja: "Blitzortung ボランティア観測網 · 経過時間で着色（1/5/15/30/60 分）· 相対的な活発さであり絶対数ではない · 統計は気候→雷、航空→気象" },

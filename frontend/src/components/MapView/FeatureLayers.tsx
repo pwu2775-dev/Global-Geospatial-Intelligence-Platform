@@ -26,6 +26,9 @@ import { styleReady } from "../../utils/styleReady";
 import { fill, textOf, useCatalog } from "../../i18n/catalog";
 import { formatDateTime, formatNumber, useI18n, type Language } from "../../i18n";
 import { FEATURE_LAYERS_TEXT } from "../../i18n/catalogs/featureLayersUi";
+import { COUNTRY_NAMES } from "../../i18n/catalogs/countryNames";
+import { useNewsStore } from "../../store/newsStore";
+import { useUIStore } from "../../store/uiStore";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -241,6 +244,40 @@ export const DEFS: FeatureDef[] = [
     },
     cursor: true,
     popup: (p, _at, c = ZH_CONTEXT) => `<div class="ggip-popup-inner"><div class="popup-title">${esc(c.t("newsHotspotsTitle"))}</div><div style="font-size:11px;color:var(--text-2);line-height:1.5;margin:4px 0">${esc(p.name, "")}</div>${p.url ? `<div style="font-size:9px;margin-top:4px"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-hi)">${esc(c.t("readSource"), "")}</a></div>` : ""}<div style="font-size:9px;color:var(--text-3);margin-top:4px">GDELT</div></div>`,
+  },
+  {
+    // 实时新闻按国家聚合（services/news.py）：点大小=条数，颜色=最高可信等级
+    // （1 红=通讯社/官方 … 4 灰=聚合/博客）；点击国家点 → 新闻面板按该国筛选。
+    id: "news-by-country", endpoint: "/news/by-country", kind: "circle",
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "count"], 1], 1, 4, 5, 6.5, 20, 10, 60, 15],
+      "circle-color": ["step", ["coalesce", ["get", "best_tier"], 4], "#ff5e5e", 2, "#ffa940", 3, "#ffd666", 4, "#8c9bab"],
+      "circle-opacity": 0.78,
+      "circle-stroke-color": "#ffffff", "circle-stroke-width": 0.9,
+    },
+    cursor: true,
+    popup: (p, _at, c = ZH_CONTEXT) => {
+      const iso3 = typeof p.iso3 === "string" ? p.iso3 : "";
+      const nameRow = iso3 ? COUNTRY_NAMES[iso3 as keyof typeof COUNTRY_NAMES] : undefined;
+      const countryName = nameRow ? textOf(c.lang, nameRow, "countryNames", iso3) : String(p.iso2 ?? "");
+      const latest = p.latest_ts != null ? formatDateTime(new Date(p.latest_ts * 1000), c.lang) : "";
+      return `<div class="ggip-popup-inner"><div class="popup-title">${esc(c.t("newsByCountryTitle"))}</div>`
+        + `<div style="font-size:13px;font-weight:700;color:var(--text-1);margin:4px 0">${esc(countryName)}</div>`
+        + row(c.t("newsCountLabel"), p.count != null ? withNumber(p.count, c, "newsCountLabel") : "")
+        + row(c.t("newsBestTierLabel"), p.best_tier != null ? c.t(`newsTier${Math.min(4, Math.max(1, Number(p.best_tier)))}`) : "")
+        + row(c.t("newsSourceCountLabel"), p.source_count)
+        + row(c.t("newsLatestLabel"), latest)
+        + `<button data-news-filter="1" style="${POPUP_BTN_PRIMARY}">${esc(c.t("newsFilterButton"), "")}</button>`
+        + `<div style="font-size:9px;color:var(--text-3);margin-top:5px">${esc(c.t("newsLayerNote"), "")}</div></div>`;
+    },
+    popupAfterRender: (el, p) => {
+      const button = el.querySelector<HTMLElement>("[data-news-filter]");
+      if (!button) return;
+      button.addEventListener("click", () => {
+        if (typeof p.iso2 === "string" && p.iso2) useNewsStore.getState().setCountryFilter(p.iso2);
+        useUIStore.setState({ sidebarTab: "news" });
+      });
+    },
   },
   // ── 批次四：CCTV / 互联网中断 / Telegram ──
   {

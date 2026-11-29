@@ -75,6 +75,7 @@ export const FEATURE_LAYERS_TEXT: Record<string, Trio> = {
   // ── 弹窗标题 ──
   c2ServersTitle: r("C2 服务器", "C2 servers", "C2 サーバー"),
   newsHotspotsTitle: r("全球新闻热点", "Global news hotspots", "世界のニュースホットスポット"),
+  newsByCountryTitle: r("新闻（按国家聚合）", "News by country", "国別ニュース"),
   outagesTitle: r("互联网中断", "Internet outages", "インターネット遮断"),
   cameraFallback: r("摄像头", "Camera", "カメラ"),
   volcanoFallback: r("火山", "Volcano", "火山"),
@@ -82,6 +83,16 @@ export const FEATURE_LAYERS_TEXT: Record<string, Trio> = {
 
   // ── 弹窗内链接与脚注 ──
   readSource: r("阅读原文 ↗", "Read the source ↗", "原文を読む ↗"),
+  newsCountLabel: r("条数", "Items", "件数"),
+  newsBestTierLabel: r("最高可信等级", "Best source tier", "最高信頼度"),
+  newsSourceCountLabel: r("报道来源数", "Outlets reporting", "報道機関数"),
+  newsLatestLabel: r("最新报道", "Latest item", "最新の報道"),
+  newsTier1: r("可信等级 1：通讯社或官方机构", "Tier 1: wire service or official body", "信頼度レベル 1：通信社・公式機関"),
+  newsTier2: r("可信等级 2：主流媒体", "Tier 2: mainstream media", "信頼度レベル 2：主要メディア"),
+  newsTier3: r("可信等级 3：专业、地区媒体或智库", "Tier 3: specialist, regional media or think tank", "信頼度レベル 3：専門・地域メディア、シンクタンク"),
+  newsTier4: r("可信等级 4：聚合或博客", "Tier 4: aggregator or blog", "信頼度レベル 4：アグリゲーター・ブログ"),
+  newsFilterButton: r("查看该国新闻", "View this country's news", "この国のニュースを見る"),
+  newsLayerNote: r("点大小=条数 · 颜色=最高可信等级 · 点击国家点筛选新闻面板", "Dot size = items · color = best source tier · click to filter the news panel", "点の大きさ＝件数 · 色＝最高信頼度 · クリックでニュースパネルに絞り込み"),
   viewOriginalPost: r("查看原帖 ↗", "View the original post ↗", "元の投稿を見る ↗"),
   launchSourceNote: r("来源 Launch Library 2 (The Space Devs)", "Source: Launch Library 2 (The Space Devs)", "出典：Launch Library 2 (The Space Devs)"),
   staticNote: r("静态资料 · 非实时位置", "Static reference · not a live position", "静的資料・リアルタイム位置ではありません"),

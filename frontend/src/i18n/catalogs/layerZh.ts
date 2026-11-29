@@ -33,6 +33,7 @@ export const LAYER_ZH: Record<string, { name: string; desc: string }> = {
   "osint-quakes":          { name: "地震", desc: "USGS 24 小时" },
   "osint-volcanoes":       { name: "火山", desc: "史密森尼全新世火山" },
   "osint-gdelt":           { name: "全球新闻热点", desc: "GDELT 地理新闻事件(24h)" },
+  "news-by-country":       { name: "新闻（按国家聚合）", desc: "出版方官方 RSS 实时新闻·点大小=条数·颜色=最高可信等级·点击国家点筛选新闻面板" },
   "osint-airquality":      { name: "空气质量", desc: "PM2.5/US AQI·主要城市(Open-Meteo)" },
   "osint-cyber":           { name: "僵尸网络C2", desc: "abuse.ch 活跃C2服务器·已定位" },
   "weather-lightning":     { name: "闪电（实时）", desc: "Blitzortung 志愿者探测网 · 按年龄着色(1分/5分/15分/30分/60分) · 相对活跃度非绝对数 · 统计见气候→雷电、航空→气象" },
