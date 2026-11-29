@@ -37,6 +37,8 @@ import ActivityPanel from "../Activity/ActivityPanel";
 import KeysPanel from "../Keys/KeysPanel";
 import AgentPanel from "../Agent/AgentPanel";
 import AboutModal from "./AboutModal";
+import BoundaryDisclaimer from "./BoundaryDisclaimer";
+import FirstRunNotice from "./FirstRunNotice";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useEngineStore } from "../../store/engineStore";
@@ -909,6 +911,8 @@ export default function Sidebar() {
       )}
 
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <BoundaryDisclaimer />
+      <FirstRunNotice />
       {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "calc(35 * var(--zvw))", top: "calc(30 * var(--zvh))", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850, ...sideWrap }}>{c("macroLoading")}</div>}>
         <MacroWorkspace onNavigate={tab => { useMacroStore.getState().setOpen(false); setActiveTab(tab); setCollapsed(false); }} />
       </Suspense>}
