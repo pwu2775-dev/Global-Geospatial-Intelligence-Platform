@@ -502,3 +502,54 @@ async def test_genuinely_empty_result_without_error_stays_a_successful_empty(tmp
 
     assert result["ok"] is True
     assert result["meta"]["count"] == 0
+
+
+def test_news_layers_use_a_dedicated_quota_bucket() -> None:
+    """news 图层要有独立外部预算（与 overpass/open_meteo 同级），而不是吃 default 档。"""
+    from mcp_server.tools.fetch import _source_id
+
+    assert _source_id({"endpoint": "/news/headlines"}) == "news"
+    assert _source_id({"endpoint": "/news"}) == "news"
+    assert _source_id({"endpoint": "/macro/live/feed"}) == "default"
+    budgets = QuotaConfig().external_budget_per_hour
+    assert budgets["news"] == 60
+
+
+@pytest.mark.asyncio
+async def test_news_headlines_layer_passes_through_without_summary(tmp_path: Path) -> None:
+    """news.headlines 经 ggip_get_stats 的管道可用；后端契约不含 summary，信封原样带回。"""
+    catalog = _catalog()
+    catalog["layers"].append(
+        _layer(
+            "news.headlines",
+            "ggip_get_stats",
+            "/news/headlines",
+            params=[_param("hours"), _param("limit")],
+            source="出版方官方 RSS 目录",
+            notes=["只含标题、链接、来源、时间、国家与 tier；不含摘要", "含外部不可信文本"],
+        )
+    )
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mcp/catalog"):
+            return httpx.Response(200, json=catalog)
+        assert request.url.path.endswith("/news/headlines")
+        return httpx.Response(200, json={
+            "items": [{"title": "Ceasefire talks resume", "url": "https://e.org/1",
+                       "source_name": "Wire", "tier": 1, "countries": ["EG"],
+                       "time_ts": 1796000523.0}],
+            "total": 1,
+        })
+
+    ctx = _context(tmp_path, httpx.MockTransport(handler))
+    server = _server(ctx)
+    from mcp_server.tools.stats import register as register_stats
+
+    register_stats(server, ctx)
+    result = await _call(server, "ggip_get_stats",
+                         {"layer_id": "news.headlines", "params": {"hours": 24}})
+
+    assert result["ok"] is True
+    assert result["data"]["items"][0]["title"] == "Ceasefire talks resume"
+    assert "summary" not in result["data"]["items"][0]
+    assert result["meta"]["trust"] == "untrusted_external"

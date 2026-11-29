@@ -127,6 +127,8 @@ def _source_id(layer: Mapping[str, Any]) -> str:
         return "overpass"
     if "elevation" in endpoint or "weather" in endpoint or "open-meteo" in source:
         return "open_meteo"
+    if endpoint.startswith("/news"):
+        return "news"
     return "default"
 
 

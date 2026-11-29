@@ -12,6 +12,7 @@ _DEFAULT_TOKEN_STORE = _REPOSITORY_ROOT / "backend" / "data" / "mcp_tokens.json"
 _DEFAULT_EXTERNAL_BUDGET = {
     "overpass": 60,
     "open_meteo": 120,
+    "news": 60,
     "default": 200,
 }
 
