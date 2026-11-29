@@ -60,6 +60,8 @@ backend/app/data/*
 !backend/app/data/space/
 !backend/app/data/space/launch_archive.csv
 !backend/app/data/space/launch_media.json
+# 例外：实时新闻信源目录（出版方官方 RSS 清单，news.py 开箱即用依赖）。
+!backend/app/data/news_sources.json
 
 # 第三方参考仓库（自带 .git 的克隆，仅供本地查阅，不纳入版本控制）
 _reference/
