@@ -104,6 +104,17 @@ async def live_alerts(
             sources.append({"id": "reliefweb", "name": "ReliefWeb", "status": "not_configured", "count": 0})
     except Exception:  # noqa: BLE001
         sources.append({"id": "acled", "name": "ACLED", "status": "failed", "count": 0})
+    # 实时新闻目录（services/news.py）：标题命中三语紧急关键词且信源 tier ≤ 2 才进入警铃流，
+    # 复用 alert_priority 的权重机制（news_t1/news_t2 两档基分）。
+    try:
+        from app.services import news as news_service
+
+        news_rows = await news_service.alert_items(hours=max(6, hours), limit=50)
+        items.extend(news_rows)
+        sources.append({"id": "news", "name": "新闻源目录", "status": "ok" if news_rows else "empty",
+                        "count": len(news_rows)})
+    except Exception:  # noqa: BLE001 - 新闻源失败不影响其它信源
+        sources.append({"id": "news", "name": "新闻源目录", "status": "failed", "count": 0})
     ranked = alert_priority.rank_alerts(items, min_level=min_level, limit=limit)
     return {
         "generated_at": data.get("generated_at"),

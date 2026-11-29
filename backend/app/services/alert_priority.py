@@ -39,6 +39,10 @@ SOURCE_TIERS: dict[str, tuple[str, int, str]] = {
     "reliefweb": ("A", 28, "ReliefWeb（联合国人道协调厅）"),
     "gdelt": ("C", 10, "GDELT 机器聚合新闻"),
     "hn": ("C", 2, "Hacker News 社区"),
+    # 实时新闻目录（services/news.py）：只有 tier ≤ 2 的源会进警铃流，
+    # 落到这两档基分上（tier=1 通讯社/官方 → A；tier=2 主流媒体 → B）
+    "news_t1": ("A", 28, "通讯社或官方机构新闻源"),
+    "news_t2": ("B", 20, "主流媒体新闻源"),
 }
 
 LEVELS = (("critical", 75), ("high", 55), ("medium", 35), ("low", 0))

@@ -68,6 +68,7 @@ def test_alerts_route_merges_nws_and_filters(monkeypatch):
     from app.api.v1 import osint
     from app.main import app
     from app.services import macro_live_feed
+    from app.services import news as news_service
 
     async def fake_feed(**_kw):
         return {"generated_at": NOW, "items": [item("gdacs", category="disaster", severity="Red", age_h=0),
@@ -77,8 +78,12 @@ def test_alerts_route_merges_nws_and_filters(monkeypatch):
     async def fake_nws():
         return {"features": []}
 
+    async def fake_news_items(**_kw):
+        return []
+
     monkeypatch.setattr(macro_live_feed, "feed", fake_feed)
     monkeypatch.setattr(osint, "weather_alerts", fake_nws)
+    monkeypatch.setattr(news_service, "alert_items", fake_news_items)
 
     async def go():
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
