@@ -208,15 +208,27 @@ def test_post_publishes_focus_to_focus_channel(online_client):
     assert json.loads(redis.published[0][1]) == response.json()["focus"]
 
 
-def test_post_fails_explicitly_when_redis_is_offline(offline_client):
+def test_post_falls_back_to_local_channel_when_redis_is_offline(offline_client, monkeypatch):
+    """没装 Redis（桌面版 / 本机开发）时聚焦改走进程内通道：直接广播给地图，不再 503。"""
+    from app.api.v1 import mcp_focus as module
+
+    sent: list[tuple[str, str]] = []
+
+    async def fake_broadcast(channel, message):
+        sent.append((channel, message))
+
+    from app.api import websocket as ws_module
+    monkeypatch.setattr(ws_module.manager, "broadcast", fake_broadcast)
+    monkeypatch.setattr(module, "_LOCAL_FOCUS", None)
+
     response = offline_client.post("/api/v1/mcp/focus", json=_focus_payload())
 
-    assert response.status_code == 503
-    assert response.json()["detail"] == "聚焦通道不可用：Redis 未连接"
-
-
-def test_get_marks_focus_channel_unavailable_when_redis_is_offline(offline_client):
-    response = offline_client.get("/api/v1/mcp/focus")
-
-    assert response.status_code == 503
-    assert response.json()["detail"] == "聚焦通道不可用：Redis 未连接"
+    assert response.status_code == 200 and response.json()["channel"] == "local"
+    assert sent and sent[0][0] == module.FOCUS_CHANNEL
+    assert json.loads(sent[0][1]) == response.json()["focus"]
+    # 面板初次打开恢复：GET 从进程内拿到同一条
+    assert offline_client.get("/api/v1/mcp/focus").json()["focus"] == response.json()["focus"]
+    # 清除也走本地广播
+    assert offline_client.delete("/api/v1/mcp/focus").json() == {"cleared": True}
+    assert json.loads(sent[-1][1]) == {"focus": None}
+    assert offline_client.get("/api/v1/mcp/focus").json() == {"focus": None}

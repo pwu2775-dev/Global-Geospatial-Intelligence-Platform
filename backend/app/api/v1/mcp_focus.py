@@ -224,9 +224,16 @@ def _serialize_focus(focus: dict[str, Any]) -> str:
     return json.dumps(focus, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-def _redis_unavailable(error: Exception) -> HTTPException:
-    logger.warning("MCP 聚焦通道访问 Redis 失败", exc_info=True)
-    return HTTPException(status_code=503, detail="聚焦通道不可用：Redis 未连接")
+# Redis 不可用时的进程内通道（桌面版与未装 Redis 的本机开发都是这种情况）：
+# 后端是单进程，地图的 /ws/mcp/focus 连接就在本进程的 ConnectionManager 里，直接广播即可，
+# 消息格式与 Redis 监听器转发的完全一致。最近一次聚焦存在内存里供面板初次打开时恢复。
+_LOCAL_FOCUS: str | None = None
+
+
+async def _broadcast_local(message: str) -> None:
+    from app.api.websocket import manager
+
+    await manager.broadcast(FOCUS_CHANNEL, message)
 
 
 @router.post("/focus")
@@ -235,13 +242,17 @@ async def set_focus(request: Request) -> dict[str, Any]:
     body = await _parse_body(request)
     focus = _focus_payload(body)
     serialized = _serialize_focus(focus)
+    global _LOCAL_FOCUS
     try:
         await redis_client.set(FOCUS_KEY, serialized)
         await redis_client.publish(FOCUS_CHANNEL, serialized)
-    except Exception as exc:
-        # 调用日志只是辅助审计，丢失可告警后继续；聚焦是面向用户的结果交付，
-        # 静默成功会让 Agent 误判结论已经展示，故必须把 Redis 故障返回给调用方。
-        raise _redis_unavailable(exc) from exc
+    except Exception:
+        # 聚焦是面向用户的结果交付，不能静默丢掉：Redis 不可用就改走进程内通道直接推给地图
+        logger.info("MCP 聚焦：Redis 不可用，改用进程内通道")
+        _LOCAL_FOCUS = serialized
+        await _broadcast_local(serialized)
+        return {"focus": focus, "channel": "local"}
+    _LOCAL_FOCUS = serialized
     return {"focus": focus}
 
 
@@ -250,8 +261,8 @@ async def get_focus() -> dict[str, Any]:
     """供面板初次打开恢复最新状态；Redis 离线不能与“当前为空”混为一谈。"""
     try:
         raw_focus = await redis_client.get(FOCUS_KEY)
-    except Exception as exc:
-        raise _redis_unavailable(exc) from exc
+    except Exception:
+        raw_focus = _LOCAL_FOCUS  # Redis 不可用：用进程内保存的最近一次聚焦
     if raw_focus is None:
         return {"focus": None}
     if isinstance(raw_focus, bytes):
@@ -270,9 +281,11 @@ async def get_focus() -> dict[str, Any]:
 async def clear_focus() -> dict[str, bool]:
     """清除状态后广播空值，使已打开的地图也同步移除 Agent 标注。"""
     clear_message = json.dumps({"focus": None}, ensure_ascii=False, separators=(",", ":"))
+    global _LOCAL_FOCUS
+    _LOCAL_FOCUS = None
     try:
         await redis_client.delete(FOCUS_KEY)
         await redis_client.publish(FOCUS_CHANNEL, clear_message)
-    except Exception as exc:
-        raise _redis_unavailable(exc) from exc
+    except Exception:
+        await _broadcast_local(clear_message)
     return {"cleared": True}
