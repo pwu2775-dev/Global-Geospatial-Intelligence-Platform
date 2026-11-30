@@ -8,9 +8,14 @@ import { Bell, BellRing } from "lucide-react";
 import apiClient from "../../api/client";
 import { useCatalog } from "../../i18n/catalog";
 import { ALERTS } from "../../i18n/catalogs/alerts";
+import { NEWS_AI_TEXT } from "../../i18n/catalogs/newsAi";
+import { useLanguageStore } from "../../i18n/store";
 import { useMapStore } from "../../store/mapStore";
 import { pushNotice } from "../../store/noticeStore";
 import { ALERT_KIND_COLOR } from "../../utils/alertKinds";
+import { askAi, alertPrompt } from "../../utils/askAi";
+import { AiIcon } from "../common/AiIndicators";
+import AlertHeadlines from "./AlertHeadlines";
 import { playCue, readSoundPrefs, writeSoundPrefs, type SoundCue } from "../../utils/sound";
 
 export interface AlertItem {
@@ -33,6 +38,8 @@ function writeSeen(s: Set<string>) {
 
 export default function AlertBell() {
   const t = useCatalog(ALERTS, "alerts");
+  const aiT = useCatalog(NEWS_AI_TEXT, "newsAi");
+  const language = useLanguageStore((s) => s.language);
   const [items, setItems] = useState<AlertItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [notConfigured, setNotConfigured] = useState<string[]>([]);
@@ -162,6 +169,11 @@ export default function AlertBell() {
                       style={{ padding: 0, border: "none", background: "transparent", color, cursor: "pointer", fontSize: 10 }}>{t("locate")}</button>
                   )}
                   {it.url && <a href={it.url} target="_blank" rel="noopener noreferrer" style={{ color }}>{t("open")}</a>}
+                  <button type="button"
+                    onClick={() => askAi(alertPrompt({ title: it.title, source_name: it.source_name, kind: it.kind, level: it.level, detail: it.detail, url: it.url }, language))}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: 0, border: "none", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 10 }}>
+                    <AiIcon size={11} />{aiT("askAiButton")}
+                  </button>
                   {it.reasons?.length ? <span title={it.reasons.join("\n")} style={{ color: "var(--text-3)", cursor: "help" }}>{t("why")}</span> : null}
                 </div>
               </div>
@@ -172,6 +184,7 @@ export default function AlertBell() {
               {t("sourcesOff", { list: notConfigured.join(" / ") })}
             </div>
           )}
+          <AlertHeadlines ago={ago} />
         </div>
       )}
     </div>

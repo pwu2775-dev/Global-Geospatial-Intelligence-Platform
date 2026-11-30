@@ -9,6 +9,7 @@ vi.mock("../../utils/sound", async (orig) => ({ ...(await orig<typeof import("..
 
 import AlertBell, { ALERT_POLL_MS } from "./AlertBell";
 import { useNoticeStore } from "../../store/noticeStore";
+import { useUIStore } from "../../store/uiStore";
 import { ALERT_KIND_COLOR } from "../../utils/alertKinds";
 
 const now = Math.floor(Date.now() / 1000);
@@ -70,6 +71,17 @@ describe("AlertBell", () => {
     await flush();
     fireEvent.mouseEnter(document.querySelector(".ggip-alert-bell")!);
     expect(screen.getByRole("dialog").textContent).toContain("警报获取失败");
+  });
+
+  it("点「问 AI」把该条标题写进 agentPrompt", async () => {
+    useUIStore.setState({ agentPrompt: null, sidebarTab: null });
+    get.mockReturnValueOnce(resp([item("z", "conflict")]));
+    render(<AlertBell />);
+    await flush();
+    fireEvent.mouseEnter(document.querySelector(".ggip-alert-bell")!);
+    fireEvent.click(screen.getByRole("button", { name: "问 AI" }));
+    expect(useUIStore.getState().agentPrompt).toContain("T-z");
+    expect(useUIStore.getState().sidebarTab).toBe("agent");
   });
 });
 

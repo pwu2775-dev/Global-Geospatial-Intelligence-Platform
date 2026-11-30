@@ -1,0 +1,216 @@
+{
+  "presets": [
+    {
+      "id": "anthropic",
+      "name": "Anthropic Claude",
+      "protocol": "anthropic",
+      "base_url": null,
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://platform.claude.com/docs",
+      "note_id": null,
+      "models": [
+        {"id": "claude-opus-5-5", "label": "claude-opus-5-5", "tags": ["recommended"], "tools": true, "default": true},
+        {"id": "claude-sonnet-5-5", "label": "claude-sonnet-5-5", "tags": ["balanced"], "tools": true},
+        {"id": "claude-haiku-5-5", "label": "claude-haiku-5-5", "tags": ["fast"], "tools": true}
+      ],
+      "supports_model_list": true,
+      "verified_source": "https://platform.claude.com/docs",
+      "verified_at": null
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.openai.com/v1",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://platform.openai.com/docs",
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": "https://platform.openai.com/docs",
+      "verified_at": null
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.deepseek.com/v1",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://api-docs.deepseek.com/",
+      "note_id": null,
+      "models": [
+        {"id": "deepseek-v4-pro", "label": "deepseek-v4-pro", "tags": ["recommended"], "tools": true, "default": true},
+        {"id": "deepseek-v4-flash", "label": "deepseek-v4-flash", "tags": ["fast"], "tools": true}
+      ],
+      "supports_model_list": true,
+      "verified_source": "https://api-docs.deepseek.com/",
+      "verified_at": null
+    },
+    {
+      "id": "dashscope",
+      "name": "通义千问（阿里云百炼）",
+      "protocol": "openai_compatible",
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://help.aliyun.com/zh/model-studio/",
+      "note_id": null,
+      "models": [
+        {"id": "qwen3.7-max", "label": "qwen3.7-max", "tags": ["recommended"], "tools": true, "default": true},
+        {"id": "qwen3.7-plus", "label": "qwen3.7-plus", "tags": ["balanced"], "tools": true},
+        {"id": "qwen3.8-flash", "label": "qwen3.8-flash", "tags": ["fast"], "tools": true}
+      ],
+      "supports_model_list": true,
+      "verified_source": "https://help.aliyun.com/zh/model-studio/",
+      "verified_at": null
+    },
+    {
+      "id": "moonshot",
+      "name": "Kimi（Moonshot）",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.moonshot.cn/v1",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://platform.moonshot.cn/docs",
+      "note_id": null,
+      "models": [
+        {"id": "kimi-k2.6", "label": "kimi-k2.6", "tags": ["recommended"], "tools": true, "default": true}
+      ],
+      "supports_model_list": true,
+      "verified_source": "https://platform.moonshot.cn/docs",
+      "verified_at": null
+    },
+    {
+      "id": "zhipu",
+      "name": "智谱 GLM",
+      "protocol": "openai_compatible",
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://docs.bigmodel.cn/",
+      "note_id": null,
+      "models": [
+        {"id": "glm-4.6", "label": "glm-4.6", "tags": ["recommended"], "tools": true, "default": true},
+        {"id": "glm-4.5-air", "label": "glm-4.5-air", "tags": ["fast"], "tools": true}
+      ],
+      "supports_model_list": false,
+      "verified_source": "https://docs.bigmodel.cn/",
+      "verified_at": null
+    },
+    {
+      "id": "ark",
+      "name": "豆包（火山方舟）",
+      "protocol": "openai_compatible",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://www.volcengine.com/docs/82379",
+      "note_id": "presetArkEndpoint",
+      "models": [],
+      "supports_model_list": false,
+      "verified_source": "https://www.volcengine.com/docs/82379",
+      "verified_at": null
+    },
+    {
+      "id": "siliconflow",
+      "name": "硅基流动 SiliconFlow",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.siliconflow.cn/v1",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://docs.siliconflow.cn/",
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": "https://docs.siliconflow.cn/",
+      "verified_at": null
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "protocol": "openai_compatible",
+      "base_url": "https://openrouter.ai/api/v1",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://openrouter.ai/docs",
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": "https://openrouter.ai/docs",
+      "verified_at": null
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini（OpenAI 兼容）",
+      "protocol": "openai_compatible",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://ai.google.dev/gemini-api/docs/openai",
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": "https://ai.google.dev/gemini-api/docs/openai",
+      "verified_at": null
+    },
+    {
+      "id": "groq",
+      "name": "Groq",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.groq.com/openai/v1",
+      "requires_key": true,
+      "local": false,
+      "key_url": "https://console.groq.com/docs",
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": "https://console.groq.com/docs",
+      "verified_at": null
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "protocol": "openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "requires_key": false,
+      "local": true,
+      "key_url": "https://ollama.com/",
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": "https://ollama.com/",
+      "verified_at": null
+    },
+    {
+      "id": "lmstudio",
+      "name": "LM Studio",
+      "protocol": "openai_compatible",
+      "base_url": "http://127.0.0.1:1234/v1",
+      "requires_key": false,
+      "local": true,
+      "key_url": "https://lmstudio.ai/docs",
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": "https://lmstudio.ai/docs",
+      "verified_at": null
+    },
+    {
+      "id": "custom",
+      "name": "自定义（OpenAI 兼容）",
+      "protocol": "openai_compatible",
+      "base_url": null,
+      "requires_key": false,
+      "local": false,
+      "key_url": null,
+      "note_id": null,
+      "models": [],
+      "supports_model_list": true,
+      "verified_source": null,
+      "verified_at": null
+    }
+  ]
+}

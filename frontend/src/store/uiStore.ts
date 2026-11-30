@@ -17,12 +17,18 @@ interface UIState {
   setView: (v: "landing" | "map" | "sources") => void;
   /** 外部组件（如地图右键「查看详情」）请求侧栏切到的 Tab；侧栏消费后立即置回 null。 */
   sidebarTab: string | null;
+  /** 切到「密钥」面板后要滚动定位的分组（如 "ai-connections"）；密钥面板消费后置回 null，不持久化。 */
+  keysAnchor: string | null;
+  /** 「问 AI」：其他面板请求在智能体对话里预填的问题（含上下文）；对话页签消费后置回 null，不持久化。 */
+  agentPrompt: string | null;
 }
 
 export const useUIStore = create<UIState>()(persist((set) => ({
   view: "landing",
   setView: (view) => set({ view }),
   sidebarTab: null,
+  keysAnchor: null,
+  agentPrompt: null,
 }), {
   name: "ggip-ui-settings",
   version: 1,

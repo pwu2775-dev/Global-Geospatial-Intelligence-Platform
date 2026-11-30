@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useLanguageStore } from "../../i18n";
 import AgentPanel from "./AgentPanel";
@@ -13,8 +13,10 @@ vi.mock("../../api/client", () => ({
     })),
   },
 }));
+vi.mock("./AgentChat", () => ({ default: () => null }));
 
 afterEach(() => {
+  cleanup();
   useLanguageStore.setState({ language: "zh-CN", manual: false });
   vi.unstubAllGlobals();
 });
@@ -23,6 +25,7 @@ it("updates configuration, permission group labels and audit headings without re
   vi.stubGlobal("WebSocket", class { close() {} });
   useLanguageStore.getState().setLanguage("zh-CN");
   render(<AgentPanel />);
+  fireEvent.click(screen.getByRole("tab", { name: "外部接入" }));
   await screen.findByText("发现");
   expect(screen.getByLabelText("Claude MCP 配置")).toHaveProperty("value", expect.stringContaining("<仓库路径>"));
   act(() => useLanguageStore.getState().setLanguage("en"));
@@ -32,4 +35,13 @@ it("updates configuration, permission group labels and audit headings without re
   act(() => useLanguageStore.getState().setLanguage("ja"));
   expect(screen.getByText("機能の確認")).toBeTruthy();
   expect(screen.getByText("リアルタイム呼び出しログ")).toBeTruthy();
+  expect(screen.getByLabelText("Claude MCP の設定")).toHaveProperty("value", expect.stringContaining("<リポジトリのパス>"));
 });
+
+it("默认显示对话页签", () => {
+  vi.stubGlobal("WebSocket", class { close() {} });
+  render(<AgentPanel />);
+  expect(screen.getByRole("tab", { name: "对话" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tab", { name: "外部接入" }).getAttribute("aria-selected")).toBe("false");
+});
+

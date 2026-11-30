@@ -7,7 +7,7 @@
  * 回显到输入框——"更改"等同于"重新整份填写"，与大多数密钥管理界面一致。
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 import apiClient from "../../api/client";
 import { getMaptilerFrontendKeySettings, maptilerKeyCount, resetMaptilerFrontendKeys, saveMaptilerFrontendKeys } from "../../utils/maptilerKeys";
@@ -15,6 +15,8 @@ import { useI18n } from "../../i18n";
 import { textOf, useCatalog } from "../../i18n/catalog";
 import { KEYS_UI } from "../../i18n/catalogs/keysPanel";
 import { KEY_SOURCE_TEXT } from "../../i18n/catalogs/keySources";
+import { useUIStore } from "../../store/uiStore";
+import AiConnectionsSection from "./AiConnectionsSection";
 
 type Catalog = (id: string, values?: Record<string, string | number>) => string;
 
@@ -387,6 +389,25 @@ export default function KeysPanel() {
   const [sources, setSources] = useState<SourceStatus[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  // 锚点定位：智能体面板跳转时滚动到「AI 模型连接」分组并短暂高亮，然后消费掉 keysAnchor
+  const keysAnchor = useUIStore((s) => s.keysAnchor);
+  const highlightRef = useRef<number | null>(null);
+  const [anchorHighlight, setAnchorHighlight] = useState(false);
+
+  useEffect(() => {
+    if (keysAnchor !== "ai-connections") return;
+    useUIStore.setState({ keysAnchor: null });
+    const el = document.getElementById("keys-ai-connections");
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    setAnchorHighlight(true);
+    if (highlightRef.current !== null) window.clearTimeout(highlightRef.current);
+    highlightRef.current = window.setTimeout(() => setAnchorHighlight(false), 1500);
+    return () => {
+      if (highlightRef.current !== null) window.clearTimeout(highlightRef.current);
+    };
+  }, [keysAnchor]);
+
   const load = async () => {
     setRefreshing(true);
     try {
@@ -407,6 +428,10 @@ export default function KeysPanel() {
 
   return (
     <div>
+      <div style={anchorHighlight ? { outline: "1.5px solid var(--accent-hi)", outlineOffset: 2 } : undefined}>
+        <AiConnectionsSection />
+      </div>
+      <div style={{ height: 8 }} />
       <div style={{
         display: "flex", justifyContent: "space-between", alignItems: "center",
         marginBottom: 10, fontSize: 10.5, color: "var(--text-3)",

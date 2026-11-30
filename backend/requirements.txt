@@ -18,6 +18,10 @@ celery[redis]>=5.4.0
 redis>=5.0.0
 httpx>=0.27.0
 defusedxml>=0.7.1
+# 应用内智能体对话：Claude 官方 SDK；MCP 工具在后端进程内桥接（版本与 mcp_server/requirements.txt 对齐）
+anthropic>=2.14.0
+mcp>=1.2.0,<2.0.0
+jsonschema>=4.0
 aiohttp>=3.9.0
 
 # WebSocket

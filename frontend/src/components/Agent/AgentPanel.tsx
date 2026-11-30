@@ -12,8 +12,11 @@ import apiClient from "../../api/client";
 import { formatDateTime, formatNumber, useI18n } from "../../i18n";
 import { textOf, useCatalog } from "../../i18n/catalog";
 import { AGENT_GROUPS, AGENT_TEXT } from "../../i18n/catalogs/agent";
+import { AGENT_CHAT_TEXT } from "../../i18n/catalogs/agentChat";
 import { useAgentFocusStore } from "../../store/agentFocusStore";
 import { splitAgentAnnotations } from "../MapView/agentFocusUtils";
+import AgentChat from "./AgentChat";
+import { AiIcon } from "../common/AiIndicators";
 import {
   buildClaudeConfig, formatCallLog, formatTokenTime,
   type CallLogEntry,
@@ -83,6 +86,8 @@ function CallRow({ call }: { call: CallLogEntry }) {
 export default function AgentPanel() {
   const { language } = useI18n();
   const tx = useCatalog(AGENT_TEXT, "agent");
+  const txChat = useCatalog(AGENT_CHAT_TEXT, "agentChat");
+  const [tab, setTab] = useState<"chat" | "external">("chat");
   const groupName = (group: ToolGroup) => textOf(language, AGENT_GROUPS[group.id], "agentGroup", group.id, group.name_zh);
   const groupDescription = (group: ToolGroup) => textOf(language, AGENT_GROUPS[`${group.id}.description`], "agentGroup", `${group.id}.description`, group.description);
   const [tokenData, setTokenData] = useState<TokensResponse | null>(null);
@@ -294,7 +299,23 @@ export default function AgentPanel() {
   ).join(language === "en" ? ", " : "、") || tx("none");
 
   return (
-    <div>
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <div role="tablist" style={{ display: "flex", gap: 0, borderBottom: "1px solid var(--border-2)", marginBottom: 10, flexShrink: 0 }}>
+        {(["chat", "external"] as const).map((id) => (
+          <button type="button" role="tab" aria-selected={tab === id} key={id} onClick={() => setTab(id)} style={{
+            flex: 1, cursor: "pointer", padding: "5px 6px", fontSize: 10.5,
+            border: "none", borderBottom: tab === id ? "2px solid var(--accent)" : "2px solid transparent",
+            background: "transparent", color: tab === id ? "var(--accent-hi)" : "var(--text-3)",
+            fontWeight: tab === id ? 700 : 400,
+          }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              {id === "chat" && <AiIcon size={11} />}{txChat(id === "chat" ? "tabChat" : "tabExternal")}
+            </span>
+          </button>
+        ))}
+      </div>
+      {tab === "chat" ? <AgentChat /> : (
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", scrollbarGutter: "stable" }}>
       <SectionTitle>{tx("connection")}</SectionTitle>
       <div style={{ border: "1px solid var(--border-2)", background: "var(--bg-2)", padding: "8px 9px", marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10.5, color: "var(--text-1)", fontWeight: 700 }}>
@@ -435,6 +456,8 @@ export default function AgentPanel() {
         <SectionTitle>{tx("about")}</SectionTitle>
         {tx("aboutStart")} <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>ggip_capabilities</span>{" "}{tx("aboutMiddle")} <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-2)" }}>layer_id</span> {tx("aboutEnd")}
       </div>
+      </div>
+      )}
     </div>
   );
 }

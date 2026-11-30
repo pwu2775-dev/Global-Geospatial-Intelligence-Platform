@@ -12,6 +12,7 @@ import { NEWS_PANEL_TEXT } from "../../i18n/catalogs/newsPanelUi";
 import { incompleteIds } from "../../i18n/catalog";
 import { useLanguageStore } from "../../i18n/store";
 import { useNewsStore } from "../../store/newsStore";
+import { useUIStore } from "../../store/uiStore";
 
 const now = Math.floor(Date.now() / 1000);
 let idSeq = 0;
@@ -189,5 +190,17 @@ describe("新闻面板", () => {
 describe("新闻面板 i18n 目录", () => {
   it("NEWS_PANEL_TEXT 三语齐全（incompleteIds 为空）", () => {
     expect(incompleteIds(NEWS_PANEL_TEXT)).toEqual([]);
+  });
+});
+
+describe("新闻面板「问 AI」", () => {
+  it("点击「问 AI」把该条标题写进 agentPrompt 并切到智能体页签", async () => {
+    useUIStore.setState({ agentPrompt: null, sidebarTab: null });
+    fetchNews.mockReturnValue(feedResp([item({ title: "AI 提问示例标题" })]));
+    render(<NewsPanel />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "问 AI" }));
+    expect(useUIStore.getState().agentPrompt).toContain("AI 提问示例标题");
+    expect(useUIStore.getState().sidebarTab).toBe("agent");
   });
 });

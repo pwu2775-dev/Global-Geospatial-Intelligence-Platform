@@ -5,7 +5,7 @@ import { memo } from "react";
 import type { AircraftPosition } from "../../types";
 import {
   Layers, Search, Map, Plane, Ship, CloudSun, RadioTower, TrendingUp, Zap,
-  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Bot, Database, Globe2, Leaf, Newspaper,
+  Shield, FlaskConical, Activity, Palette, Home, Radar, Cctv, Radiation, Rocket, Bell, KeyRound, Info, Sparkles, Database, Globe2, Leaf, Newspaper,
   Factory, Truck, type LucideIcon,
 } from "lucide-react";
 import LayerPanel from "../MapView/LayerPanel";
@@ -449,7 +449,7 @@ const TABS: { id: Tab; icon: LucideIcon }[] = [
   },
   {
     id: "agent",
-    icon: Bot,
+    icon: Sparkles,   // AI 统一符号（星芒），与对话、AI 简报、「问 AI」入口一致
   },
   {
     id: "appearance",
@@ -493,6 +493,7 @@ export default function Sidebar() {
   useEffect(() => {
     if (!externalTab) return;
     setActiveTab(externalTab as Tab);
+    setCollapsed(false);   // 从别处跳过来（如警铃「全部新闻」）时侧栏可能是收起的
     useUIStore.setState({ sidebarTab: null });
   }, [externalTab]);
   // 宽度：用户拖过才记住；没拖过（或记住的正是旧默认 252）就按当前风格的默认值。双击拖拽手柄恢复默认
@@ -765,7 +766,10 @@ export default function Sidebar() {
            * 内容区。scrollbar-gutter: stable——内容高度在临界值附近时，滚动条的
            * 出现/消失会改变可用宽度引发回流跳动（Firefox 上尤为明显），固定预留槽位。
            */}
-          <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px", scrollbarGutter: "stable" }}>
+          {/* 智能体页签自己管理滚动（只有消息列表滚动、输入框固定在底部），外层不滚，否则会出现两条滚动条 */}
+          <div style={activeTab === "agent"
+            ? { flex: 1, minHeight: 0, overflow: "hidden", padding: "12px 14px", display: "flex", flexDirection: "column" }
+            : { flex: 1, overflowY: "auto", padding: "12px 14px", scrollbarGutter: "stable" }}>
 
             {activeTab === "layers" && uiStyle === "classic" && (
               <>
