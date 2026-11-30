@@ -46,3 +46,6 @@ cryptography>=42.0.0
 # 行星天象（space_astro.py）：本地 JPL DE440 星历视位置计算
 # 星历文件 backend/data/ephemeris/de440.bsp 不入 git，缺失时 /space/astro/planets 优雅降级
 skyfield>=1.45
+
+# 新闻正文抽取（news_article.py）：HTML 解析。此前开发机全局装着、未声明，桌面版冻结后端启动即失败
+lxml>=5.0
