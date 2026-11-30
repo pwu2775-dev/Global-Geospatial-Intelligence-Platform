@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cesiumImageryFor, nearImageryAlpha } from "./imagery";
+import { DEFAULT_CESIUM_BASEMAP, cesiumImageryFor, nearImageryAlpha } from "./imagery";
 
 describe("cesiumImageryFor", () => {
   it("carto 系列不再用 CARTO 栅格（只返回 API KEY REQUIRED 占位图），改用免密钥的 Esri 近似底图", () => {
@@ -70,10 +70,10 @@ describe("cesiumImageryFor", () => {
     expect(cesiumImageryFor("osm-standard").url).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
   });
 
-  it("未知 id 回退 carto-dark 并给出署名", () => {
+  it("未知 id 回退到默认的卫星混合底图并给出署名", () => {
     const s = cesiumImageryFor("no-such-basemap");
-    expect(s.id).toBe("carto-dark");
-    expect(s.url).toContain("World_Dark_Gray_Base");
+    expect(s.id).toBe(DEFAULT_CESIUM_BASEMAP);
+    expect(s.id).toBe("esri-satellite");
     expect(s.attribution.length).toBeGreaterThan(0);
   });
 });

@@ -81,7 +81,9 @@ const SPECS: Record<string, Omit<CesiumImagerySpec, "id">> = {
   },
 };
 
-export const DEFAULT_CESIUM_BASEMAP = "carto-dark";
+// 三维地球默认用免密钥的「EOX Sentinel-2 cloudless 2024 + Esri World Imagery」卫星混合底图（真实地表观感）；
+// 用户在三维底图下拉里改过后按 cesiumBasemapId 记住选择。
+export const DEFAULT_CESIUM_BASEMAP = "esri-satellite";
 
 export function cesiumImageryFor(activeBasemapId: string): CesiumImagerySpec {
   const id = SPECS[activeBasemapId] ? activeBasemapId : DEFAULT_CESIUM_BASEMAP;

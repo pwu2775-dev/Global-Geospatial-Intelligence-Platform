@@ -80,18 +80,18 @@ describe("三维工作区直接控制", () => {
     useMapStore.setState({activeBasemapId:"carto-voyager",basemapOverlays:["esri-satellite"]});
     render(<CesiumControls />);
     const select = screen.getByRole("combobox", {name:"三维底图"}) as HTMLSelectElement;
-    expect(select.value).toBe("carto-dark");
-    fireEvent.change(select, {target:{value:"esri-satellite"}});
+    expect(select.value).toBe("esri-satellite");   // 三维默认：EOX Sentinel-2 cloudless + Esri World Imagery
+    fireEvent.change(select, {target:{value:"carto-positron"}});
     expect(useMapStore.getState().activeBasemapId).toBe("carto-voyager");
     expect(useMapStore.getState().basemapOverlays).toEqual(["esri-satellite"]);
-    expect(useMapStore.getState().cesiumBasemapId).toBe("esri-satellite");
+    expect(useMapStore.getState().cesiumBasemapId).toBe("carto-positron");
     expect(useMapStore.getState().activeLayerIds).toEqual(new Set(["weather-wind"]));
     cleanup();
     useMapStore.getState().setActiveBasemap("carto-positron");
     render(<CesiumControls />);
-    expect((screen.getByRole("combobox", {name:"三维底图"}) as HTMLSelectElement).value).toBe("esri-satellite");
+    expect((screen.getByRole("combobox", {name:"三维底图"}) as HTMLSelectElement).value).toBe("carto-positron");
     const stored = JSON.parse(localStorage.getItem("ggip-map-settings") || "{}");
-    expect(stored.state.cesiumBasemapId).toBe("esri-satellite");
+    expect(stored.state.cesiumBasemapId).toBe("carto-positron");
     expect(stored.state.activeBasemapId).toBe("carto-positron");
   });
 });
