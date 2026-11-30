@@ -15,7 +15,9 @@
 - **推演与分析**：核打击、地震、洪水、海啸、野火、风暴与人员疏散推演；坡度 / 挖填方、通视视域、雨滴流向、城市热环境、选区画像与区域数据导出。
 - **口径诚实**：每个指标标注来源、报告期与覆盖范围；缺失显示「—」或「不可用」，不把空值当 0。
 - **三语界面**（简体中文 / English / 日本語）；无需账号即可运行核心功能，部分图层需免费 API 密钥。
-- **AI 智能体接入**：自带 MCP 服务器，提供 20 个语义工具。
+- **实时新闻**：约 108 家出版方官方 RSS（通讯社、主流媒体、官方机构、智库，含中文与日文源），跨源聚类并按「几家同时报道」排序。
+- **内置 AI 助手**：面板里直接对话，模型会调用平台自己的数据工具（新闻正文、地图、气象、灾害等）并把结论推回地图；支持 Anthropic 与任意 OpenAI 兼容服务（含本地 Ollama / LM Studio），预置 14 家服务商。
+- **AI 智能体接入**：自带 MCP 服务器，提供 20 个语义工具，外部 Agent 也能用同一套能力。
 
 ## 截图
 
@@ -196,11 +198,11 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
 - **AI Agent 接入（MCP）**：独立的 MCP 服务器进程（`mcp_server/`，stdio 传输），把平台
   数据能力暴露给外部 AI Agent 做跨域态势研判。刻意**不做"一个端点一个工具"的全量映射**
   （150 个工具会占满 Agent 上下文并显著劣化其工具选择准确率），而是收敛成少量语义工具 +
-  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 139 个图层的精简清单，再用
+  动态能力目录：Agent 先调 `ggip_capabilities` 拿到 155 个图层的精简清单，再用
   `ggip_describe_layer` 按需读取单图层完整参数与已知限制，最后用 6 个取数工具
   （要素/冲突/灾害/气象/动目标/地名）按 `layer_id` 取数，另有一个统计工具
    `ggip_get_stats` 读聚合端点（实时宏观态势 `macro.live`、实时情报流 `macro.live_feed`、
-   生物概览 `geography.bio_stats`、CISA KEV `hazards.kev`、最新 CVE `hazards.recent_cve`）。
+   生物概览 `geography.bio_stats`、CISA KEV `hazards.kev`、最新 CVE `hazards.recent_cve`，以及新闻领域的标题 `news.headlines`、同一事件多源报道 `news.story`、正文 `news.article`）。
    共 **20 个工具**，`tools/list`
   序列化仅约 16 KB。除取数外还有：地形/路径/受限 OSM 查询、历史轨迹与回放、七类推演、
   跨域态势快照 `ggip_region_snapshot`（一次调用并发扇出多个数据域，**逐域披露
@@ -211,6 +213,19 @@ GGIP 是一个自托管的 Web 应用，聚合数十个公开数据源，在一�
   按令牌隔离的调用与外部信源配额、工具组授权（未授权的工具**根本不出现在 tools/list**）
   全部落在 MCP 层；所有返回走统一信封，如实披露数据来源、时效、截断与降级，并把
   含外部自由文本的信源标记为 `untrusted_external`
+- **实时新闻**（侧栏「新闻」页签 + 地图图层「新闻（按国家聚合）」）：信源目录 `backend/app/data/news_sources.json`
+  收录约 108 家出版方**官方 RSS**，分通讯社/综合、经济、冲突、官方机构、智库、中文、日文与 Google News 聚合几组，
+  每源标可信等级（tier 1–4）与是否官方背景媒体。后端抓取带 ETag 条件请求、单源时间预算与失败冷却，单源失败如实标注、
+  不冒充「没有新闻」；按标题相似度**跨源聚类**，`cluster_size` 是报道同一事件的不同来源数。顶栏警铃另有「要闻」栏，
+  多家同报的事件排前，警报分值也按佐证来源数加分（每多一家 +7，封顶 21）。聚类是启发式，可能漏合或误合。
+- **内置 AI 助手**（「智能体」面板 → 对话）：不必再手动配置外部 MCP 客户端。后端在进程内直接调用 `mcp_server`
+  的同一批工具（仍走令牌、工具组授权与配额闸门），回复以 SSE 流式显示，含思考过程、工具调用明细、Markdown 表格；
+  模型可以查新闻并**读正文**（`news.article`：按条目 id 抓原文网页抽取正文，不接受任意网址，逐跳检查不访问内网；
+  付费墙或反爬站点抽不到时给出同一事件的其他来源）、查气象灾害等数据，并用 `ggip_focus_map` 把地图飞到相关位置。
+  每条消息附带用户本机时区与当前时间。模型连接在「密钥」面板配置：Anthropic 原生协议或任意 **OpenAI 兼容**接口，
+  预置 OpenAI / DeepSeek / 通义千问 / Kimi / 智谱 / 火山方舟 / 硅基流动 / OpenRouter / Gemini / Groq / Ollama / LM Studio
+  等 14 家，可一键拉取模型列表并测试工具调用；密钥只存在本机后端数据目录，界面只显示打码预览。
+  新闻面板另有「AI 世界简报 / 国家简报」：把当前要闻交给模型概括并逐条标注来源编号，标题作为不可信外部文本隔离处理。
 - **选区区域画像**：框选任意范围，统计当前渲染要素的类型多样性、空间离散度、四象限
   分布与跨信源邻近关系
 - **OSM 即时查询**（侧栏「OSM」面板，对标 overpass-turbo）：选预设（40+ 个分类预设：医院/学校/加油站/充电桩/公交站/餐厅/超市/公园/湖泊/电力塔/通信塔等，覆盖医疗应急、交通出行、警务安全、教育文化、生活商业、自然户外、能源设施、公共设施、运动休闲、建筑轮廓）或自行编辑 Overpass QL，在当前视野内即时查任意 OSM 要素，结果落图（`{{bbox}}` 自动替换为当前视野）；命中要素**可缩放定位到结果包围盒**、导出 **GeoJSON / KML** 双格式（截断如实标注）；**多镜像并行提速**（任一镜像先返回即秒回，慢/超时镜像标「未等待」而非等待，诚实披露每个镜像状态）；**查询历史**（本机 localStorage，可一键重跑/删除/清空）
@@ -1127,7 +1142,9 @@ Copy-Item .env.example .env
 | 模拟 | `/api/v1/simulation` | 核打击推演 + `/earthquake` `/flood` `/tsunami` `/wildfire` `/storm` `/evacuation` `/utility` `/asteroid` 八类灾害/事件推演子路由 |
 | 状态 | `/api/v1/status` | 服务健康、42 项外部数据源可用性探测 |
 | 密钥 | `/api/v1/keys` | 信源密钥登记目录/填写状态、手动保存/清空、健康测试、轮换 |
-| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：12 个数据域 / 139 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注）；实时推送见 `/ws/mcp/calls`、`/ws/mcp/focus` |
+| 新闻 | `/api/v1/news` | 聚合流 `?category=&region=&lang=&country=&q=&hours=`、`/sources`（信源目录与健康状态）、`/by-country`（按国家聚合 GeoJSON）；面向 AI 的投影：`/headlines`（只含标题/链接/来源/时间，可按多源佐证排序与按事件去重）、`/story?cluster_id=`（同一事件的多源报道）、`/article?id=`（按条目 id 抽取原文正文，≤8000 字）、`/mcp-sources` |
+| AI 助手 | `/api/v1/agent` | `/chat/settings`、`/chat/sessions`（会话增删查）、`/chat/sessions/{id}/messages`（SSE 流式回复）、`/chat/sessions/{id}/stop`；`/briefs/world`、`/briefs/country`（AI 新闻简报）；`/presets`、`/connections`（模型连接增删改、设默认、`/{id}/models` 拉取模型列表、`/{id}/test` 连通与工具调用测试） |
+| MCP | `/api/v1/mcp` | `/catalog`（AI Agent 能力目录：14 个数据域 / 155 个图层的机器可读声明）、`/tokens`（访问令牌签发/吊销）、`/calls`（调用审计日志）、`/focus`（Agent 回推的地图聚焦与标注）；实时推送见 `/ws/mcp/calls`、`/ws/mcp/focus` |
 | 实时 | `/ws/*` | WebSocket 航班/天气推送（需 Redis） |
 
 民生 API：/api/v1/livelihood/{catalog,snapshot,series,compare}；UNDP API：/api/v1/hdi/{catalog,countries,snapshot,series,compare}。WGI 使用当前官方 GOV_WGI_*.EST/.SE，不混用旧版代码、百分位与绝对分。
