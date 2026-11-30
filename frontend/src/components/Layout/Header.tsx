@@ -59,7 +59,7 @@ export default function Header({ children }: { children?: ReactNode }) {
   const { t } = useI18n();
 
   return (
-    <header className={`ggip-header${children ? " ggip-header--cities" : ""}`} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, height: "var(--header-h)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 14px", background: "var(--bg-1)", borderBottom: "1px solid var(--border)", backdropFilter: "blur(20px)" }}>
+    <header className={`ggip-header${children ? " ggip-header--cities" : ""}`} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 40, height: "var(--header-h)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 14px", background: "var(--bg-1)", borderBottom: "1px solid var(--border)", backdropFilter: "blur(20px)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" style={{ flexShrink: 0 }} aria-hidden>
           <circle cx="9" cy="9" r="7.5" stroke="var(--accent)" strokeWidth="1"/>
