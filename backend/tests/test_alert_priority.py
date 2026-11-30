@@ -124,3 +124,15 @@ def test_real_world_headlines_reach_high():
     assert ap.score_item(item("aljazeera", title="Drone attack kills five", age_h=1), NOW)["kind"] == "conflict"
     # 卫生通报以天计衰减：两天前的 WHO 通报不应被压到低优先级
     assert ap.score_item(item("who", category="health", age_h=48), NOW)["level"] == "high"
+
+
+def test_news_corroboration_lifts_multi_outlet_stories_to_high():
+    title = "24 dead after school bus plunges off mountain road"
+    single = ap.score_item(item("news_t2", title=title, cluster_size=1), NOW)
+    three = ap.score_item(item("news_t2", title=title, cluster_size=3), NOW)
+    many = ap.score_item(item("news_t2", title=title, cluster_size=12), NOW)
+    assert single["level"] == "medium"                       # 单家媒体进不了警铃（门槛 high）
+    assert three["level"] in ("high", "critical")
+    assert three["priority"] - single["priority"] == 2 * ap.CORROBORATION_PER_OUTLET
+    assert many["priority"] - single["priority"] == ap.CORROBORATION_CAP   # 封顶
+    assert any("多源佐证 3 家" in r for r in three["reasons"])

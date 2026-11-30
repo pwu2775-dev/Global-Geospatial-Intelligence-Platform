@@ -46,6 +46,8 @@ SOURCE_TIERS: dict[str, tuple[str, int, str]] = {
 }
 
 LEVELS = (("critical", 75), ("high", 55), ("medium", 35), ("low", 0))
+CORROBORATION_PER_OUTLET = 7
+CORROBORATION_CAP = 21
 
 _BREAKING = re.compile(
     r"突发|快讯|紧急|地震|海啸|爆炸|袭击|空袭|导弹|政变|撤离|遇难|坠毁|戒严|"
@@ -168,6 +170,13 @@ def score_item(item: dict, now: float | None = None) -> dict:
             bonus = min(35, bonus)
             score += bonus
             reasons.append(f"突发关键词 +{bonus}：" + "、".join(dict.fromkeys(words)))
+    outlets = int(item.get("cluster_size") or 1)
+    if outlets > 1:
+        # 多家独立媒体同时报道同一事件：每多一家 +CORROBORATION_PER_OUTLET，封顶 CORROBORATION_CAP。
+        # 单家媒体的紧急新闻最高约 52（中），要 2–3 家以上同报才进入「高」，警铃不会被单条新闻刷屏。
+        corr = min(CORROBORATION_CAP, CORROBORATION_PER_OUTLET * (outlets - 1))
+        score += corr
+        reasons.append(f"多源佐证 {outlets} 家 +{corr}")
     ts = item.get("time_ts")
     if isinstance(ts, (int, float)):
         # 时效衰减按类型：新闻几小时就过时，灾害/气象半天，卫生通报与人道危机以天计

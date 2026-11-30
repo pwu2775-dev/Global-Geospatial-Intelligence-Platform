@@ -22,8 +22,10 @@ import asyncio
 import hashlib
 import html
 import json
+import logging
 import re
 import time
+import unicodedata
 from functools import lru_cache
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -34,6 +36,8 @@ import httpx
 from defusedxml import ElementTree as SafeET
 
 from app.core.bounded_cache import BoundedLRUCache
+
+logger = logging.getLogger(__name__)
 
 CATALOG_PATH = Path(__file__).resolve().parents[1] / "data" / "news_sources.json"
 
@@ -46,8 +50,10 @@ _TTL_S = 300.0                    # 每源结果缓存 TTL
 _STALE_MAX_S = 6 * 3600.0         # 「最近一次成功」最长回退时效
 MAX_RESPONSE_BYTES = 2_000_000    # 响应体上限
 SUMMARY_MAX_CHARS = 280           # 摘要上限（任务口径「最多约 280 字」）
-CLUSTER_JACCARD = 0.55            # 跨源聚类阈值（token Jaccard）
-CLUSTER_MIN_SHARE = 2             # 至少共享 2 个 token 才进入 Jaccard 计算（降噪）
+CLUSTER_JACCARD = 0.5             # 跨源聚类阈值（token Jaccard，去虚词后）
+CLUSTER_MIN_SHARE = 2             # 至少共享 2 个 token 才比较（降噪）
+CLUSTER_OVERLAP = 0.55            # 第二条规则：共享词占较短标题的比例（用真实标题调过，0.5 会误合并）
+CLUSTER_MIN_LATIN = 4             # 第二条规则至少共享的拉丁实义词数
 MAX_ITEMS_IN_MEMORY = 1500        # 聚合后的总条目上限
 MAX_HTTP_CONCURRENCY = 8          # 同时在飞的 HTTP 请求数
 
@@ -91,7 +97,9 @@ def reset_cache() -> None:
 def _catalog_reader() -> dict:
     try:
         return json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError) as e:
+        # 目录缺失（例如打包漏带）时新闻整体为空，必须在日志里留痕，不能静默
+        logger.warning("新闻信源目录读取失败 %s: %s", CATALOG_PATH, e)
         return {"_meta": {}, "sources": []}
 
 
@@ -148,7 +156,18 @@ def strip_html(text: str) -> str:
     return _WS_RE.sub(" ", html.unescape(_TAG_RE.sub(" ", text))).strip()
 
 
+# 发布时间比现在晚超过这么多就当作「现在」：个别源时区写错，未来时间会一直排在最前且不衰减
+_FUTURE_TOLERANCE_S = 3600
+
+
 def _epoch(value: object) -> float | None:
+    ts = _parse_epoch(value)
+    if ts is not None and ts > time.time() + _FUTURE_TOLERANCE_S:
+        return time.time()
+    return ts
+
+
+def _parse_epoch(value: object) -> float | None:
     text = str(value or "").strip()
     if not text:
         return None
@@ -159,13 +178,20 @@ def _epoch(value: object) -> float | None:
     for fmt in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%S",
                 "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
         try:
-            return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc).timestamp()
+            dt = datetime.strptime(text, fmt)
         except ValueError:
             continue
+        # 只给没写时区的补 UTC；带 +05:30 之类偏移的必须保留（曾被覆盖成 UTC，印度源快了 5.5 小时）
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
     try:
-        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
         return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
 
 
 def _iso(ts: float | None) -> str | None:
@@ -238,7 +264,8 @@ def _clean_title(title: str, is_google_news: bool) -> str:
 def _make_item(src: dict, raw: dict) -> dict | None:
     """原始条目 → 统一结构；标题或链接为空直接丢弃。"""
     title = _clean_title(raw.get("title") or "", src.get("group") == "google_news")
-    url = raw.get("link") or ""
+    # 部分源（如 BBC）把链接放在 CDATA 里，实体不会被 XML 解析器解码，字面的 &amp; 会让链接参数错位
+    url = html.unescape((raw.get("link") or "").strip())
     if not title or not url.startswith(("http://", "https://")):
         return None
     summary = strip_html(raw.get("summary") or "")[:SUMMARY_MAX_CHARS]
@@ -334,6 +361,16 @@ async def _fetch_source(src: dict) -> tuple[list[dict], str]:
     return items, ("ok" if items else "empty")
 
 
+def find_cached_item(item_id: str) -> dict | None:
+    """在各源条目缓存里按 id 找条目（不触发抓取）。"""
+    for cache in (_item_cache, _stale_cache):
+        for val in cache.values():
+            for it in val[1]:
+                if it.get("id") == item_id:
+                    return it
+    return None
+
+
 # ── _guarded / _settle：与 macro_live_feed 同一套骨架 ───────────────────────────
 
 def _settle(key: str, task: "asyncio.Task") -> None:
@@ -415,13 +452,30 @@ def normalize_title(title: str) -> str:
     return re.sub(r"[^a-z0-9\u3040-\u30ff\u3400-\u9fff]+", "", (title or "").lower())
 
 
+# 聚类时丢掉的英文虚词与通用报道词：它们只会拉大并集、压低相似度
+_STOPWORDS = frozenset("""
+a an the of to in on at for and or but as by with from is are was were be been being has have had its it this
+that these those after before over into about amid says said say new will would could can than more up out not
+no his her their he she they we you us vs via why how what who when where which while amid
+""".split())
+
+
+def _fold(text: str) -> str:
+    """去重音（Sánchez → sanchez）并小写，让同名不同写法能对上。"""
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
+
+
 def title_tokens(title: str) -> frozenset[str]:
-    """聚类 token：拉丁词元 + 中日韩字符 2-gram（否则中文整句成单 token 无法比较）。"""
+    """聚类 token：拉丁实义词（去虚词、去 ≤2 字母词、粗略去复数）+ 中日韩字符 2-gram。"""
     tokens: set[str] = set()
-    for word in _WORD_RE.findall((title or "").lower()):
-        if word:
-            tokens.add(word)
-    compact = re.sub(r"[^\u3040-\u30ff\u3400-\u9fff]+", "", title or "")
+    for word in _WORD_RE.findall(_fold(title)):
+        if len(word) <= 2 or word in _STOPWORDS:
+            continue
+        if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
+            word = word[:-1]
+        tokens.add(word)
+    compact = re.sub(r"[^぀-ヿ㐀-鿿]+", "", title or "")
     for i in range(len(compact) - 1):
         tokens.add(compact[i:i + 2])
     return frozenset(tokens)
@@ -433,41 +487,59 @@ def jaccard(a: frozenset[str], b: frozenset[str]) -> float:
     return len(a & b) / len(a | b)
 
 
+def same_story(a: frozenset[str], b: frozenset[str], threshold: float = CLUSTER_JACCARD) -> float:
+    """两个标题是否在报同一件事，返回相似度（0 表示不算）。
+
+    不同媒体的措辞差别大（"Ex-Philippine leader Duterte goes on trial" 与 "Duterte pleads not guilty at ICC"），
+    只用 Jaccard 会把同一事件拆散。所以另加一条：至少共享 CLUSTER_MIN_LATIN 个拉丁实义词、且共享词占较短标题的
+    比例 ≥ CLUSTER_OVERLAP。这条只数拉丁词：中日文 2-gram 很多是「外交部」「发言人」这类通用片段，容易误合并。
+    """
+    shared = a & b
+    if len(shared) < CLUSTER_MIN_SHARE:
+        return 0.0
+    j = jaccard(a, b)
+    if j >= threshold:
+        return j
+    latin = [t for t in shared if not _CJK_RE.search(t)]
+    if len(latin) >= CLUSTER_MIN_LATIN:
+        overlap = len(shared) / min(len(a), len(b))
+        if overlap >= CLUSTER_OVERLAP:
+            return overlap
+    return 0.0
+
+
 def cluster_items(items: list[dict], threshold: float = CLUSTER_JACCARD) -> None:
     """就地跨源聚类：给每条 item 写 cluster_size（聚到的不同来源数）与 cluster_best_tier。
 
-    贪心算法：按时间倒序遍历，item 与已建立聚类的代表比较 Jaccard；
-    倒排索引把比较限制在至少共享 CLUSTER_MIN_SHARE 个 token 的候选上。
+    贪心算法：按时间倒序遍历，item 与已有聚类的每个成员比较（取最高相似度，见 same_story）；
+    倒排索引把比较限制在至少共享一个 token 的聚类上。
     """
-    clusters: list[dict] = []   # {"tokens", "member_ids", "source_ids", "best_tier"}
-    token_index: dict[str, list[int]] = {}
+    clusters: list[dict] = []   # {"members": [tokens...], "member_ids", "source_ids", "best_tier"}
+    token_index: dict[str, set[int]] = {}
     for item in items:
         tokens = title_tokens(item.get("title") or "")
         best = None
         candidates: set[int] = set()
         for tok in tokens:
-            for ci in token_index.get(tok, ()):  # 至少共享一个 token 的聚类
-                candidates.add(ci)
+            candidates.update(token_index.get(tok, ()))
         for ci in candidates:
-            c = clusters[ci]
-            if len(tokens & c["tokens"]) < CLUSTER_MIN_SHARE:
-                continue
-            sim = jaccard(tokens, c["tokens"])
-            if sim >= threshold and (best is None or sim > best[1]):
+            sim = max(same_story(tokens, m, threshold) for m in clusters[ci]["members"])
+            if sim > 0 and (best is None or sim > best[1]):
                 best = (ci, sim)
         if best is not None:
             ci = best[0]
             c = clusters[ci]
+            c["members"].append(tokens)
             c["member_ids"].append(item["id"])
             c["source_ids"].add(item.get("source_id"))
             c["best_tier"] = min(c["best_tier"], int(item.get("tier") or 3))
         else:
             ci = len(clusters)
-            clusters.append({"tokens": tokens, "member_ids": [item["id"]],
+            clusters.append({"members": [tokens], "member_ids": [item["id"]],
                              "source_ids": {item.get("source_id")},
                              "best_tier": int(item.get("tier") or 3)})
         for tok in tokens:
-            token_index.setdefault(tok, []).append(ci)
+            token_index.setdefault(tok, set()).add(ci)
     id_to_cluster: dict[str, dict] = {}
     for c in clusters:
         for member_id in c["member_ids"]:
@@ -477,6 +549,7 @@ def cluster_items(items: list[dict], threshold: float = CLUSTER_JACCARD) -> None
         if c is not None:
             item["cluster_size"] = len(c["source_ids"])
             item["cluster_best_tier"] = c["best_tier"]
+            item["cluster_id"] = c["member_ids"][0]
 
 
 # ── 国家落点 ───────────────────────────────────────────────────────────────────
@@ -618,15 +691,27 @@ _URGENT_RE = re.compile(
 
 
 async def alert_items(hours: int = 6, limit: int = 60) -> list[dict]:
-    """给 /macro/live/alerts 用的新闻条目：只保留 tier ≤ 2 且标题命中紧急关键词的。"""
+    """给 /macro/live/alerts 用的新闻条目：只保留 tier ≤ 2 且标题命中紧急关键词的。
+
+    同一事件被多家报道时只出一条（同聚类取可信等级最高、其次最新的那条），并带上 cluster_size
+    让 alert_priority 按多源佐证加分。
+    """
     data = await aggregate(hours=hours, limit=200, per_source=20)
-    out: list[dict] = []
+    picked: dict[str, dict] = {}
     for it in data.get("items") or []:
         tier = int(it.get("tier") or 3)
         if tier > 2:
             continue
         if not _URGENT_RE.search(it.get("title") or ""):
             continue
+        key = it.get("cluster_id") or it["id"]
+        prev = picked.get(key)
+        if prev is not None and (int(prev.get("tier") or 3), -(prev.get("time_ts") or 0)) <= (tier, -(it.get("time_ts") or 0)):
+            continue
+        picked[key] = it
+    out: list[dict] = []
+    for it in picked.values():
+        tier = int(it.get("tier") or 3)
         out.append({
             "id": it["id"],
             "category": "news",
@@ -637,13 +722,13 @@ async def alert_items(hours: int = 6, limit: int = 60) -> list[dict]:
             "time": it.get("time"),
             "time_ts": it.get("time_ts"),
             "detail": it.get("summary"),
+            "cluster_size": int(it.get("cluster_size") or 1),
             "lat": None,
             "lon": None,
             "severity": None,
         })
-        if len(out) >= limit:
-            break
-    return out
+    out.sort(key=lambda x: x.get("time_ts") or 0, reverse=True)
+    return out[:limit]
 
 
 # ── 按国家聚合（GeoJSON） ──────────────────────────────────────────────────────

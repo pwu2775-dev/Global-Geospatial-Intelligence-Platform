@@ -55,10 +55,11 @@ def test_max_age_never_removes_fresh_entries():
 def test_dict_compatible_both_value_conventions():
     c = BoundedLRUCache(10)
     c["a"] = (time.time(), {"v": 1})              # (写入时刻, 内容)
-    c["b"] = (time.time() + 60, [1, 2])           # (到期时刻, 内容)
+    exp = time.time() + 60
+    c["b"] = (exp, [1, 2])                        # (到期时刻, 内容)
     assert "a" in c
     assert c["a"][1] == {"v": 1}
-    assert c.get("b") == (time.time() + 60, [1, 2])
+    assert c.get("b") == (exp, [1, 2])
     assert c.get("missing") is None
     assert c.get("missing", "dft") == "dft"
     import pytest

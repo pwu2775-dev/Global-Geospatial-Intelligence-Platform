@@ -44,4 +44,12 @@ export const ALERTS: Record<string, Trio> = {
   minutesAgo: r("{{n}} 分钟前", "{{n}} min ago", "{{n}} 分前"),
   hoursAgo: r("{{n}} 小时前", "{{n}} h ago", "{{n}} 時間前"),
   justNow: r("刚刚", "just now", "たった今"),
+  headlines: r("要闻", "Top stories", "主要ニュース"),
+  headlinesHint: r("通讯社与主流媒体近 12 小时的新闻，多家同时报道的排在前面；不计入未读、不响铃。",
+    "Wire services and major outlets, last 12 hours; stories covered by several outlets come first. Not counted as unread and never plays a sound.",
+    "通信社と主要メディアの直近 12 時間のニュース。複数社が報じたものを優先して表示します。未読数には含めず、通知音も鳴りません。"),
+  allNews: r("全部新闻", "All news", "すべてのニュース"),
+  outlets: r("{{n}} 家报道", "{{n}} outlets", "{{n}} 社が報道"),
+  headlinesEmpty: r("暂无要闻", "No top stories yet", "主要ニュースはまだありません"),
+  headlinesFailed: r("要闻获取失败", "Couldn't load top stories", "主要ニュースを取得できませんでした"),
 };

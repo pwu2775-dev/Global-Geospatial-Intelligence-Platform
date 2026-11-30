@@ -118,7 +118,7 @@ def test_title_tokens_include_cjk_bigrams():
     toks = N.title_tokens("乌克兰边境局势紧张")
     assert "乌克" in toks and "克兰" in toks      # 中日韩按 2-gram 切
     toks2 = N.title_tokens("Russia border tensions")
-    assert "russia" in toks2 and "tensions" in toks2
+    assert "russia" in toks2 and "tension" in toks2   # 粗略去复数
     assert N.jaccard(toks, toks2) == 0.0
 
 
@@ -543,5 +543,71 @@ def test_mcp_catalog_registers_news_headlines():
 
     layer = next(l for l in LAYERS if l.id == "news.headlines")
     assert layer.endpoint == "/news/headlines" and layer.tool == "ggip_get_stats"
-    assert layer.domain == "macro"
+    assert layer.domain == "news"   # 新闻单列领域，与 macro.live_feed 分开
     assert any("不含摘要" in note for note in layer.notes)
+
+
+def test_epoch_keeps_iso_offset():
+    from app.services import news as n
+    # Times of India 的写法：ISO 8601 + 非 UTC 偏移
+    assert n._parse_epoch("2026-11-30T17:18:15+05:30") == n._parse_epoch("2026-11-30T11:48:15Z")
+    assert n._parse_epoch("2026-11-30T11:48:15") == n._parse_epoch("2026-11-30T11:48:15Z")
+
+
+def test_epoch_clamps_far_future(monkeypatch):
+    from app.services import news as n
+    monkeypatch.setattr(n.time, "time", lambda: 1_000_000.0)
+    assert n._epoch("1970-01-12T15:46:40Z") == 1_000_000.0          # 晚 2 小时 → 当作现在
+    assert n._epoch("1970-01-12T14:16:40Z") == 1_001_800.0          # 晚半小时在容差内，不动
+    assert n._epoch("1970-01-12T13:40:00Z") == 1_000_000.0 - 400    # 过去时间不动
+
+
+def test_cluster_real_world_paraphrases_across_outlets():
+    """不同媒体对同一事件的改写要聚到一起；话题相近但不是同一件事的不能合并。"""
+    def mk(i, sid, title):
+        src = {"id": sid, "name": sid, "tier": 2, "category": "politics", "region": "global",
+               "lang": "en", "group": "general"}
+        return N._make_item(src, {"title": title, "link": f"https://{sid}.org/{i}",
+                                   "date": "Mon, 30 Nov 2026 00:00:00 GMT"})
+    items = [
+        mk(1, "toi", "Duterte pleads not guilty at ICC as crimes against humanity trial opens"),
+        mk(2, "dm", "Ex-Philippine leader Duterte goes on trial at ICC for alleged crimes against humanity"),
+        mk(3, "cbc", "Former Philippines president Rodrigo Duterte pleads not guilty to crimes against humanity"),
+        mk(4, "aje", "Ex-Philippine leader Duterte pleads not guilty at ICC trial"),
+        mk(5, "politico", "Spain’s Sánchez quits as Socialist leader after election defeat"),
+        mk(6, "euronews", "Spain's Pedro Sanchez quits as Socialist leader after bruising election loss"),
+        mk(7, "aa", "Foreign journalists in West Bank caught between Israeli restrictions, occupier attacks"),
+        mk(8, "toi2", "Sa'ar moves to revoke Israeli passport of West Bank activist-journalist"),
+    ]
+    N.cluster_items(items)
+    size = {it["url"].split("//")[1].split(".")[0]: it["cluster_size"] for it in items}
+    assert size["toi"] == size["dm"] == size["cbc"] == size["aje"] == 4
+    assert size["politico"] == size["euronews"] == 2      # 去重音后 Sánchez == Sanchez
+    assert size["aa"] == 1 and size["toi2"] == 1          # 同在西岸但不是同一件事
+    assert len({it["cluster_id"] for it in items[:4]}) == 1
+
+
+async def test_alert_items_one_row_per_story_with_cluster_size(monkeypatch):
+    t = time.time()
+
+    def mk(sid, tier, title, ts):
+        return {"id": f"n:{sid}", "source_id": sid, "source_name": sid.upper(), "tier": tier,
+                "state_affiliated": False, "category": "politics", "region": "global",
+                "lang": "en", "group": "general", "title": title, "url": f"https://{sid}.org/1",
+                "summary": "s", "time": None, "time_ts": ts, "countries": [], "cluster_size": 1}
+
+    items = {"a": [mk("a", 2, "Missile attack kills 12 in port city of Odesa", t)],
+             "b": [mk("b", 1, "Russian missile attack kills 12 in Odesa port city", t - 600)],
+             "c": [mk("c", 2, "Odesa port city hit by missile attack, 12 killed", t - 300)]}
+    _patch_guarded(monkeypatch, [_fake_source("a", 2), _fake_source("b", 1), _fake_source("c", 2)], items)
+    rows = await N.alert_items(hours=6, limit=10)
+    assert len(rows) == 1                       # 三家同报只出一条
+    assert rows[0]["source"] == "news_t1"       # 取可信等级最高的那家
+    assert rows[0]["cluster_size"] == 3
+
+
+def test_link_entities_are_unescaped():
+    src = {"id": "bbc", "name": "BBC", "tier": 2, "category": "politics", "region": "global", "lang": "en", "group": "general"}
+    item = N._make_item(src, {"title": "T", "link": "https://www.bbc.co.uk/news/a?at_medium=RSS&amp;at_campaign=rss",
+                              "date": "Mon, 30 Nov 2026 00:00:00 GMT"})
+    assert item["url"] == "https://www.bbc.co.uk/news/a?at_medium=RSS&at_campaign=rss"

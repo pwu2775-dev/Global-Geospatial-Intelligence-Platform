@@ -74,6 +74,10 @@ class BoundedLRUCache:
     def clear(self) -> None:
         self._data.clear()
 
+    def values(self) -> list:
+        """当前全部值的快照（不改变 LRU 顺序）。"""
+        return list(self._data.values())
+
     def _trim(self, now: float) -> None:
         if self._max_age is not None:
             # 从最旧端顺带清过期；条数有界，代价可忽略。停在前第一个未过期条目，
