@@ -18,6 +18,12 @@
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "http.server", "5190", "--bind", "127.0.0.1", "--directory", "docs/ui-audit"],
       "port": 5190
+    },
+    {
+      "name": "splash",
+      "runtimeExecutable": "backend/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "http.server", "5191", "--bind", "127.0.0.1", "--directory", "desktop/splash"],
+      "port": 5191
     }
   ]
 }

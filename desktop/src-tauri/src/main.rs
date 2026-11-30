@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{Color, NewWindowResponse, PageLoadEvent};
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
@@ -147,7 +147,17 @@ fn main() {
                 .title("GGIP · Global Geospatial Intelligence Platform")
                 .inner_size(1600.0, 960.0)
                 .min_inner_size(1100.0, 700.0)
-                .maximized(true)
+                // 先隐藏、底色设成启动页的 #0a0a0a：否则 WebView2 在启动页画出来之前是白底，
+                // 而且窗口先按 1600×960 建好再最大化，会闪出一块白色矩形。启动页加载完再最大化显示。
+                .visible(false)
+                .background_color(Color(10, 10, 10, 255))
+                .on_page_load(|w, payload| {
+                    if matches!(payload.event(), PageLoadEvent::Finished) && !w.is_visible().unwrap_or(true) {
+                        let _ = w.maximize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                })
                 .on_navigation(move |url| {
                     if is_local(url, port) {
                         return true;
@@ -163,6 +173,16 @@ fn main() {
                     NewWindowResponse::Allow
                 })
                 .build()?;
+
+            // 兜底：万一启动页加载完成事件没来，3 秒后也把窗口显示出来
+            let fallback = window.clone();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_secs(3));
+                if !fallback.is_visible().unwrap_or(true) {
+                    let _ = fallback.maximize();
+                    let _ = fallback.show();
+                }
+            });
 
             let resources = app.path().resource_dir()?;
             let data = data_dir();

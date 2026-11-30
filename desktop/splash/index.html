@@ -2,36 +2,306 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GGIP</title>
+<!--
+  桌面版启动页：Tauri 窗口先显示这一页，Rust 侧轮询本地后端 /api/v1/health，
+  就绪后整页跳转到 http://127.0.0.1:<port>/；失败时调用 window.__ggipFail(text)。
+  视觉沿用登录页（LandingPage.tsx）的设计语言：黑底、顶部 HUD 条、蓝色眉标、
+  粗体标题 + 磷光绿强调、等宽字体状态行。页面内不加载任何外部资源。
+-->
 <style>
-  html, body { margin: 0; height: 100%; background: #05080c; color: #e8e8e8;
-    font-family: "Bahnschrift", "Microsoft YaHei UI", "Segoe UI", sans-serif; }
-  body { display: flex; align-items: center; justify-content: center; }
-  .box { width: 520px; }
-  .eyebrow { font-family: Consolas, monospace; font-size: 12px; letter-spacing: .44em; color: #3b82f6; }
-  h1 { font-weight: 300; font-size: 64px; letter-spacing: .34em; margin: 18px 0 6px; }
-  .sub { font-size: 13px; letter-spacing: .32em; color: #44ff88; }
-  .bar { height: 2px; margin-top: 36px; background: #11161d; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 30%; background: #3b82f6; animation: run 1.4s ease-in-out infinite; }
-  @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-  .msg { margin-top: 14px; font-family: Consolas, "Microsoft YaHei UI", monospace; font-size: 13px; color: #888; min-height: 2em; white-space: pre-wrap; }
-  .err .bar i { animation: none; width: 100%; background: #ff5555; }
-  .err .msg { color: #ff8888; }
+  :root {
+    --bg: #0a0a0a; --bg-1: rgba(12,12,12,.96);
+    --border: #2a2a2a; --border-subtle: #1a1a1a;
+    --text: #e8e8e8; --text-secondary: #cccccc; --text-dim: #888888; --text-muted: #666666; --text-faint: #555555;
+    --cyan: #3b82f6; --live: #44ff88; --critical: #ff4444; --elevated: #ffaa00;
+    --font-cn: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, var(--font-cn), monospace;
+    --font-body: var(--font-cn), "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-body); }
+  body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; user-select: none; cursor: default; }
+  :lang(ja) body { font-family: "Yu Gothic UI", "Meiryo", var(--font-body); }
+
+  /* 顶部 HUD 条 */
+  .hud {
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    padding: 10px clamp(20px, 4vw, 80px); border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; color: var(--text-dim);
+  }
+  .hud b { font-weight: 400; color: var(--text-secondary); }
+  .hud-r { display: flex; gap: 18px; align-items: center; }
+  .state { display: inline-flex; align-items: center; gap: 7px; color: var(--elevated); }
+  .led { width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 7px currentColor; animation: pulse 1.6s ease-in-out infinite; }
+
+  /* 主舞台 */
+  .stage {
+    position: relative; overflow: hidden;
+    display: flex; align-items: center; gap: clamp(24px, 5vw, 96px);
+    padding: 0 clamp(20px, 4vw, 80px);
+  }
+  .stage::before {
+    /* 细网格底纹，向四周淡出 */
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: linear-gradient(var(--border-subtle) 1px, transparent 1px), linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(ellipse 70% 70% at 62% 50%, #000 0%, transparent 75%);
+            mask-image: radial-gradient(ellipse 70% 70% at 62% 50%, #000 0%, transparent 75%);
+  }
+  .brief { position: relative; z-index: 2; flex: 0 1 640px; min-width: 0; }
+
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(18px, 3vh, 30px); }
+  .brand img { width: 48px; height: 48px; display: block; }
+  .eyebrow {
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: .44em; color: var(--cyan);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .eyebrow::before { content: ""; width: 26px; height: 1px; background: var(--cyan); opacity: .7; }
+
+  h1 {
+    margin: 0; font-size: clamp(30px, min(4.4vw, 7.4vh), 64px); font-weight: 800;
+    line-height: 1.06; letter-spacing: -.015em;
+  }
+  :lang(en) h1 { font-size: clamp(26px, min(3.3vw, 5.6vh), 46px); letter-spacing: -.02em; }
+  h1 .live { color: var(--live); }
+  .sub {
+    margin-top: clamp(10px, 1.6vh, 16px); padding-top: clamp(9px, 1.4vh, 14px); border-top: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: .24em; color: var(--text-muted);
+  }
+
+  /* 启动状态 */
+  .boot { margin-top: clamp(26px, 5vh, 48px); max-width: 560px; }
+  .boot-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: .18em; color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+  .clock { font-variant-numeric: tabular-nums; color: var(--text-secondary); letter-spacing: .08em; }
+  .track { position: relative; height: 2px; background: var(--border-subtle); overflow: hidden; }
+  .track i {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 28%;
+    background: linear-gradient(90deg, transparent, var(--live));
+    box-shadow: 0 0 10px rgba(68,255,136,.45);
+    animation: scan 1.6s cubic-bezier(.45,0,.55,1) infinite;
+  }
+  .steps { list-style: none; margin: 14px 0 0; padding: 0; font-family: var(--font-mono); font-size: 13px; line-height: 2.1; }
+  .steps li { display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; color: var(--text-faint); }
+  .steps .tag { letter-spacing: .06em; }
+  .steps .t { font-variant-numeric: tabular-nums; color: var(--text-faint); }
+  .steps li.done { color: var(--text-dim); }
+  .steps li.done .tag { color: var(--live); }
+  .steps li.run { color: var(--text); }
+  .steps li.run .tag { color: var(--elevated); animation: blink 1s steps(2, jump-none) infinite; }
+  .steps li.fail { color: var(--text); }
+  .steps li.fail .tag { color: var(--critical); }
+
+  .note {
+    margin: 14px 0 0; min-height: 3.4em;
+    font-size: 13px; line-height: 1.75; color: var(--text-dim);
+    opacity: 0; transition: opacity .4s;
+  }
+  .note.show { opacity: 1; }
+
+  /* 失败态 */
+  .err .state { color: var(--critical); }
+  .err .led { animation: none; }
+  .err .track i { animation: none; width: 100%; background: var(--critical); box-shadow: none; }
+  .err .note { opacity: 1; color: #ff8888; font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
+  .err .globe .sweep, .err .globe .sat { animation-play-state: paused; }
+  .err .globe { filter: grayscale(1) brightness(.7); }
+
+  /* 右侧扫描地球 */
+  .globe { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; justify-content: center; transition: filter .6s; }
+  .globe svg { width: min(100%, 56vh, 560px); height: auto; overflow: visible; }
+  .globe .sweep { transform-origin: 300px 300px; animation: spin 4.8s linear infinite; }
+  .globe .sat { transform-origin: 300px 300px; animation: spin 14s linear infinite; }
+  .globe .mer { animation: drift 9s linear infinite; }
+
+  /* 底部 */
+  .foot {
+    display: flex; justify-content: space-between; gap: 16px;
+    padding: 10px clamp(20px, 4vw, 80px); border-top: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; color: var(--text-faint);
+  }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes blink { 0% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes scan { from { transform: translateX(-100%); } to { transform: translateX(360%); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes drift { from { transform: translateX(0); } to { transform: translateX(-60px); } }
+
+  @media (max-width: 900px) { .globe { display: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+    .track i { width: 100%; opacity: .5; }
+  }
 </style>
 </head>
 <body>
-  <div class="box" id="box">
-    <div class="eyebrow">MULTI-SOURCE · OPEN-SOURCE INTELLIGENCE</div>
-    <h1>GGIP</h1>
-    <div class="sub">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM</div>
-    <div class="bar"><i></i></div>
-    <div class="msg" id="msg">正在启动本地服务…</div>
-  </div>
+  <header class="hud">
+    <span><b>GGIP</b> · <span data-t="hudLeft"></span></span>
+    <span class="hud-r">
+      <span data-t="hudLocal"></span>
+      <span class="state"><span class="led"></span><span id="state" data-t="stateBoot"></span></span>
+    </span>
+  </header>
+
+  <main class="stage" id="stage">
+    <section class="brief">
+      <div class="brand">
+        <img src="logo.svg" alt="">
+        <div class="eyebrow" data-t="eyebrow"></div>
+      </div>
+      <h1><span data-t="title"></span><span class="live" data-t="titleAccent"></span></h1>
+      <div class="sub">GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM · <span data-t="desktop"></span></div>
+
+      <div class="boot" aria-live="polite">
+        <div class="boot-head"><span data-t="bootHead"></span><span class="clock" id="clock">T+00:00</span></div>
+        <div class="track"><i></i></div>
+        <ol class="steps">
+          <li class="done"><span class="tag">[ OK ]</span><span data-t="step1"></span><span class="t" id="t1"></span></li>
+          <li class="run" id="s2"><span class="tag" id="tag2">[ .. ]</span><span data-t="step2"></span><span class="t" id="t2"></span></li>
+          <li id="s3"><span class="tag">[ -- ]</span><span data-t="step3"></span><span class="t"></span></li>
+        </ol>
+        <p class="note" id="note"></p>
+      </div>
+    </section>
+
+    <div class="globe" aria-hidden="true">
+      <svg viewBox="0 0 600 600" fill="none">
+        <defs>
+          <radialGradient id="g-face" cx="260" cy="250" r="230" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#0f1a14"/>
+            <stop offset="1" stop-color="#070908"/>
+          </radialGradient>
+          <linearGradient id="g-sweep" x1="300" y1="300" x2="520" y2="300" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#44ff88" stop-opacity="0"/>
+            <stop offset="1" stop-color="#44ff88" stop-opacity=".22"/>
+          </linearGradient>
+          <clipPath id="g-clip"><circle cx="300" cy="300" r="200"/></clipPath>
+        </defs>
+
+        <!-- 外圈刻度 -->
+        <circle cx="300" cy="300" r="262" stroke="#1a1a1a"/>
+        <circle cx="300" cy="300" r="244" stroke="#2a2a2a" stroke-dasharray="2 8"/>
+        <g stroke="#444" stroke-width="1">
+          <path d="M300 30v16M300 554v16M30 300h16M554 300h16"/>
+        </g>
+        <g font-family="Consolas, monospace" font-size="10" fill="#555" letter-spacing="1.5">
+          <text x="306" y="44">000</text><text x="532" y="296">090</text>
+          <text x="306" y="566">180</text><text x="40" y="296">270</text>
+        </g>
+
+        <!-- 球体与经纬网 -->
+        <circle cx="300" cy="300" r="200" fill="url(#g-face)" stroke="#2a2a2a"/>
+        <g clip-path="url(#g-clip)" stroke="#44ff88" stroke-opacity=".16">
+          <ellipse cx="300" cy="300" rx="200" ry="38"/>
+          <ellipse cx="300" cy="300" rx="200" ry="110"/>
+          <ellipse cx="300" cy="300" rx="200" ry="170"/>
+          <path d="M100 300h400"/>
+          <g class="mer">
+            <ellipse cx="300" cy="300" rx="40" ry="200"/>
+            <ellipse cx="300" cy="300" rx="100" ry="200"/>
+            <ellipse cx="300" cy="300" rx="160" ry="200"/>
+            <ellipse cx="360" cy="300" rx="40" ry="200"/>
+            <ellipse cx="360" cy="300" rx="100" ry="200"/>
+            <ellipse cx="360" cy="300" rx="160" ry="200"/>
+            <path d="M300 100v400M360 100v400"/>
+          </g>
+          <!-- 扫描扇区 -->
+          <g class="sweep" stroke="none">
+            <path d="M300 300 L500 300 A200 200 0 0 0 441.4 158.6 Z" fill="url(#g-sweep)"/>
+            <path d="M300 300 L500 300" stroke="#b5ffd0" stroke-opacity=".7"/>
+          </g>
+        </g>
+        <!-- 目标点 -->
+        <g fill="#44ff88">
+          <circle cx="372" cy="236" r="2.5"/><circle cx="238" cy="268" r="2"/><circle cx="330" cy="352" r="2"/>
+          <circle cx="410" cy="318" r="1.6" fill-opacity=".7"/><circle cx="262" cy="190" r="1.6" fill-opacity=".7"/>
+        </g>
+        <circle cx="372" cy="236" r="9" stroke="#44ff88" stroke-opacity=".5"/>
+
+        <!-- 倾斜轨道与卫星 -->
+        <g transform="translate(300 300) rotate(-18) scale(1 .34) translate(-300 -300)">
+          <circle cx="300" cy="300" r="236" stroke="#3b82f6" stroke-opacity=".45" stroke-dasharray="3 5"/>
+          <g class="sat"><circle cx="536" cy="300" r="5" fill="#3b82f6"/></g>
+        </g>
+      </svg>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <span id="foot-l"></span>
+    <span>v0.1.0 · GPL-3.0</span>
+  </footer>
+
   <script>
-    window.__ggipFail = function (text) {
-      document.getElementById("box").classList.add("err");
-      document.getElementById("msg").textContent = text;
-    };
+    (function () {
+      var TEXT = {
+        "zh-CN": {
+          hudLeft: "桌面版", hudLocal: "本机运行 · 不上传数据", stateBoot: "正在启动", stateFail: "启动失败",
+          eyebrow: "多 源 汇 聚 · 公 开 情 报", title: "全球地理空间", titleAccent: "情报平台", desktop: "桌面版",
+          bootHead: "系统启动", step1: "启动器就绪", step2: "启动本地数据服务", step3: "载入工作台",
+          slow: "首次启动要解压程序并建立本地缓存，通常需要 20–40 秒，之后会快很多。",
+          slower: "仍在等待本地服务响应。如果长时间没有进展，可以关闭后重新打开。",
+          foot: "数据来自公开第三方数据源，仅供参考"
+        },
+        en: {
+          hudLeft: "DESKTOP", hudLocal: "RUNS LOCALLY · NO DATA UPLOADED", stateBoot: "STARTING", stateFail: "STARTUP FAILED",
+          eyebrow: "MULTI-SOURCE · OPEN-SOURCE INTELLIGENCE", title: "Global Geospatial ", titleAccent: "Intelligence Platform", desktop: "DESKTOP",
+          bootHead: "SYSTEM STARTUP", step1: "Launcher ready", step2: "Starting local data service", step3: "Loading workspace",
+          slow: "The first launch unpacks the program and builds a local cache. This usually takes 20–40 seconds; later launches are much faster.",
+          slower: "Still waiting for the local service. If nothing changes for a long time, close the app and open it again.",
+          foot: "Data from public third-party sources, for reference only"
+        },
+        ja: {
+          hudLeft: "デスクトップ版", hudLocal: "ローカル実行 · データ送信なし", stateBoot: "起動中", stateFail: "起動失敗",
+          eyebrow: "マルチソース · オープンソース・インテリジェンス", title: "グローバル地理空間", titleAccent: "インテリジェンス", desktop: "デスクトップ版",
+          bootHead: "システム起動", step1: "ランチャー準備完了", step2: "ローカルデータサービスを起動中", step3: "ワークスペースを読み込み",
+          slow: "初回起動ではプログラムの展開とローカルキャッシュの作成を行うため、通常 20〜40 秒かかります。次回以降はより速くなります。",
+          slower: "ローカルサービスの応答を待っています。長時間変化がない場合は、アプリを閉じて再度開いてください。",
+          foot: "データは公開された第三者ソースによるもので、参考用です"
+        }
+      };
+      var nav = (navigator.language || "zh-CN").toLowerCase();
+      var lang = nav.indexOf("zh") === 0 ? "zh-CN" : nav.indexOf("ja") === 0 ? "ja" : nav.indexOf("en") === 0 ? "en" : "zh-CN";
+      var tx = TEXT[lang];
+      document.documentElement.lang = lang;
+      var nodes = document.querySelectorAll("[data-t]");
+      for (var i = 0; i < nodes.length; i++) nodes[i].textContent = tx[nodes[i].getAttribute("data-t")];
+      document.getElementById("foot-l").textContent = tx.foot;
+
+      var $ = function (id) { return document.getElementById(id); };
+      var t0 = Date.now();
+      var failed = false;
+      function fmt(ms) {
+        var s = Math.floor(ms / 1000);
+        return (s < 600 ? "0" : "") + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+      }
+      $("t1").textContent = "0.0s";
+      var timer = setInterval(function () {
+        if (failed) return;
+        var ms = Date.now() - t0;
+        $("clock").textContent = "T+" + fmt(ms);
+        $("t2").textContent = (ms / 1000).toFixed(1) + "s";
+        var note = $("note");
+        if (ms > 45000) { note.textContent = tx.slower; note.classList.add("show"); }
+        else if (ms > 8000) { note.textContent = tx.slow; note.classList.add("show"); }
+      }, 100);
+
+      // Rust 侧在后端启动失败或超时时调用；text 是已经拼好的中文说明（含日志路径）
+      window.__ggipFail = function (text) {
+        failed = true;
+        clearInterval(timer);
+        document.body.classList.add("err");
+        $("state").textContent = tx.stateFail;
+        $("s2").className = "fail";
+        $("tag2").textContent = "[FAIL]";
+        $("note").textContent = text;
+      };
+    })();
   </script>
 </body>
 </html>
