@@ -1,5 +1,7 @@
 # GGIP — 全球地理信息情报平台
 
+[简体中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
+
 **Global Geospatial Intelligence Platform**
 
 ![GGIP：HUD 界面与图层分解（富士山 / 东京湾，实际截图）](docs/images/readme-hero.jpg)
