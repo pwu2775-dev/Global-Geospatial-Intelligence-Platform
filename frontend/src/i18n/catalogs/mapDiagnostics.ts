@@ -20,6 +20,9 @@ export const MAP_DIAGNOSTICS = {
   backendError: r("后端错误（{{status}}）", "Backend error ({{status}})", "バックエンドエラー（{{status}}）"),
   // 三维地球工作区的星表（非图层面板图层，仅经状态栏「信源异常」提示；见 cesiumScene.installStarfield）
   starfieldLoadFailed: r("星表加载失败，三维星空为空（{{status}}）", "Star catalog failed to load; the 3D sky is empty ({{status}})", "星カタログの読み込みに失敗し、3D 星空は空です（{{status}}）"),
+  // 在线演示：图层的数据请求在快照里没有对应文件（demo_unavailable）。不是信源故障，
+  // 图层面板上以灰色「演示版无数据」标签展示（见 LayerPanel.DemoNoDataBadge），不标红。
+  demoNoData: r("在线演示只读预先生成的快照，此图层在快照里没有数据；完整版可用。", "The online demo only serves pre-generated snapshots and this layer has no data in them; available in the full version.", "オンラインデモは事前生成のスナップショットのみを表示し、このレイヤーのデータはスナップショットに含まれていません。フルバージョンで利用できます。"),
 } satisfies Record<string, Trio>;
 
 export type MapDiagnosticId = keyof typeof MAP_DIAGNOSTICS;

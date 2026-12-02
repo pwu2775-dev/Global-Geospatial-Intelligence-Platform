@@ -23,6 +23,8 @@ import {
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { useCatalog } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import { useLanguage } from "../../i18n/createI18n";
 import {
   ASTEROID_PANEL_TEXT, ASTEROID_INFRA_KEY,
@@ -103,7 +105,7 @@ export default function AsteroidPanel() {
       setResult(data);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : tx("errorServiceUnreachable"));
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : isDemo ? demoText("unavailableQuery") ?? "" : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 

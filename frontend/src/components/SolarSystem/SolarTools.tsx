@@ -10,6 +10,8 @@ import type { Language } from "../../i18n/types";
 import { formatDecimal, useLanguage } from "../../i18n";
 import { bodyName } from "./solarFormat";
 import { SOLAR_TOOLS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { isDemo, DEMO_SOLAR_NO_DATA_LAYERS } from "../../demo";
+import { DemoNoDataTag } from "../../demo/DemoUi";
 
 export interface SolarLayerState {
   orbits: boolean; labels: boolean; constellations: boolean; constellationNames: boolean; milkyWay: boolean;
@@ -72,8 +74,8 @@ export function SolarLayersPanel({ layers, onChange, onClose }: { layers: SolarL
         <section key={group.titleKey}>
           <h4>{t(group.titleKey)}</h4>
           {group.items.map(item => (
-            <label key={item.key} className="solar-layer-row">
-              <span>{t(item.labelKey)}{item.hintKey && <small>{t(item.hintKey)}</small>}</span>
+            <label key={item.key} className="solar-layer-row" style={isDemo && DEMO_SOLAR_NO_DATA_LAYERS.has(item.key) ? { opacity: 0.55 } : undefined}>
+              <span>{t(item.labelKey)}{isDemo && DEMO_SOLAR_NO_DATA_LAYERS.has(item.key) && <DemoNoDataTag />}{item.hintKey && <small>{t(item.hintKey)}</small>}</span>
               <span className="toggle-switch"><input type="checkbox" checked={!!layers[item.key]} aria-label={t(item.labelKey)}
                 onChange={e => onChange({ ...layers, [item.key]: e.target.checked })} /><span className="toggle-slider" /></span>
             </label>

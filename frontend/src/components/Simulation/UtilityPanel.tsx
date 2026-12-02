@@ -22,6 +22,8 @@ import {
   useUtilityStore, type UtilityBbox, type UtilityKind,
 } from "../../store/utilityStore";
 import { useCatalog } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import { useLanguage } from "../../i18n/createI18n";
 import {
   UTILITY_PANEL_TEXT, UTILITY_HAZARD_KEY, UTILITY_PANEL_HAZARDS,
@@ -112,7 +114,7 @@ export default function UtilityPanel() {
       setResult(null);
       setError(err?.response?.status === 400
         ? err?.response?.data?.error || tx("errorInvalidParams")
-        : tx("errorServiceUnreachable"));
+        : isDemo ? demoText("unavailableQuery") ?? "" : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 

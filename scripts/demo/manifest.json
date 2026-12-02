@@ -1,0 +1,935 @@
+{
+  "_doc": "演示版快照清单。只支持 GET；params 为 [key, value] 对，value 一律字符串；空值会被丢弃。path 不带 /api/v1 前缀。命中 denylist（snapshot.py）的条目不会被调用。每条必须写 note 说明前端哪里用到、参数怎么来的。",
+  "entries": [
+    {
+      "path": "/news/headlines",
+      "params": [
+        [
+          "limit",
+          "30"
+        ]
+      ],
+      "note": "新闻面板默认列表（limit=30，其余用后端默认 hours=24）"
+    },
+    {
+      "path": "/news/headlines",
+      "params": [
+        [
+          "hours",
+          "24"
+        ],
+        [
+          "limit",
+          "30"
+        ]
+      ],
+      "note": "key-vectors 同款参数，前端 hours=24 时命中"
+    },
+    {
+      "path": "/news/sources",
+      "params": [],
+      "note": "新闻信源目录（fetchNewsSources，无参数）"
+    },
+    {
+      "path": "/news/by-country",
+      "params": [
+        [
+          "hours",
+          "24"
+        ]
+      ],
+      "note": "新闻按国家聚合 GeoJSON（FeatureLayers 新闻图层）"
+    },
+    {
+      "path": "/macro/live/feed",
+      "params": [
+        [
+          "hours",
+          "12"
+        ]
+      ],
+      "note": "情报流默认窗口 12 小时（后端默认 limit=60）。/macro/live 本身聚合 OpenSky 航班计数，在 denylist 里不收录"
+    },
+    {
+      "path": "/macro/live/feed",
+      "params": [
+        [
+          "hours",
+          "24"
+        ],
+        [
+          "limit",
+          "60"
+        ]
+      ],
+      "note": "情报流 24 小时窗口"
+    },
+    {
+      "path": "/macro/live/alerts",
+      "params": [
+        [
+          "min_level",
+          "high"
+        ],
+        [
+          "limit",
+          "30"
+        ]
+      ],
+      "note": "顶栏警铃（AlertBell 固定参数）"
+    },
+    {
+      "path": "/macro/catalog",
+      "params": [],
+      "note": "宏观指标目录（fetchMacroCatalog）"
+    },
+    {
+      "path": "/macro/risks",
+      "params": [
+        [
+          "country",
+          "WLD"
+        ],
+        [
+          "days",
+          "7"
+        ]
+      ],
+      "note": "宏观风险快照，后端默认参数"
+    },
+    {
+      "path": "/macro/organizations",
+      "params": [],
+      "note": "组织列表（macroOrganizations）"
+    },
+    {
+      "path": "/osint/earthquakes",
+      "params": [
+        [
+          "period",
+          "day"
+        ],
+        [
+          "min_mag",
+          "2.5"
+        ]
+      ],
+      "note": "地震图层默认：24 小时 M2.5+（OsintFeedLayers / Cesium overlays）"
+    },
+    {
+      "path": "/osint/earthquakes",
+      "params": [
+        [
+          "period",
+          "day"
+        ],
+        [
+          "min_mag",
+          "4"
+        ]
+      ],
+      "note": "宏观视图地震（fetchMacroQuakes 固定参数）"
+    },
+    {
+      "path": "/osint/earthquakes",
+      "params": [
+        [
+          "period",
+          "week"
+        ],
+        [
+          "min_mag",
+          "2.5"
+        ]
+      ],
+      "note": "地震 7 天窗口"
+    },
+    {
+      "path": "/osint/disasters",
+      "params": [],
+      "note": "GDACS 全球灾害警报 GeoJSON"
+    },
+    {
+      "path": "/osint/eonet",
+      "params": [],
+      "note": "NASA EONET 自然事件（OsintFeedLayers）"
+    },
+    {
+      "path": "/osint/cyclones",
+      "params": [],
+      "note": "全球热带气旋路径 GeoJSON（CycloneLayer）"
+    },
+    {
+      "path": "/osint/cyclones/list",
+      "params": [],
+      "note": "活跃气旋摘要列表（useCyclones，侧栏 + 详情面板）"
+    },
+    {
+      "path": "/osint/weather-alerts",
+      "params": [],
+      "note": "NWS 活跃气象预警多边形（WeatherAlertsLayer）"
+    },
+    {
+      "path": "/osint/volcanoes",
+      "params": [],
+      "note": "火山图层（FeatureLayers / Cesium overlays）"
+    },
+    {
+      "path": "/osint/aurora",
+      "params": [],
+      "note": "极光预报图层（FeatureLayers）"
+    },
+    {
+      "path": "/osint/gdelt",
+      "params": [],
+      "note": "GDELT 事件图层（FeatureLayers）"
+    },
+    {
+      "path": "/osint/cables",
+      "params": [],
+      "note": "海底电缆图层（FeatureLayers）"
+    },
+    {
+      "path": "/osint/chokepoints",
+      "params": [],
+      "note": "全球咽喉要道（ChokepointLayer）"
+    },
+    {
+      "path": "/osint/launch-sites",
+      "params": [],
+      "note": "静态发射场设施清单（FeatureLayers）"
+    },
+    {
+      "path": "/space/launches",
+      "params": [
+        [
+          "days",
+          "14"
+        ],
+        [
+          "kind",
+          "upcoming"
+        ]
+      ],
+      "note": "航天发射时间线，SpacePanel 初始状态（即将发射 14 天）"
+    },
+    {
+      "path": "/space/launches",
+      "params": [
+        [
+          "days",
+          "14"
+        ],
+        [
+          "kind",
+          "previous"
+        ]
+      ],
+      "note": "航天发射时间线，历史发射 14 天"
+    },
+    {
+      "path": "/space/satellites",
+      "params": [
+        [
+          "groups",
+          "stations,gnss"
+        ]
+      ],
+      "note": "TLE：地图卫星图层默认分组（mapStore.satGroups 默认值）"
+    },
+    {
+      "path": "/space/satellites",
+      "params": [
+        [
+          "groups",
+          "stations,gnss,beidou,galileo,science,geo"
+        ]
+      ],
+      "note": "TLE：首页统计用全部分组（LandingPage 固定参数）"
+    },
+    {
+      "path": "/space/launch-archive/sites",
+      "params": [],
+      "note": "历史发射场目录（LaunchArchive / LaunchSites）"
+    },
+    {
+      "path": "/space/solar-system/heliosphere/scales",
+      "params": [],
+      "note": "NOAA 空间天气等级（spaceWeatherStore.loadScales）"
+    },
+    {
+      "path": "/map/layers",
+      "params": [],
+      "note": "地图图层元数据（fetchMapLayers）"
+    },
+    {
+      "path": "/map/styles",
+      "params": [],
+      "note": "地图样式列表（fetchMapStyles）"
+    },
+    {
+      "path": "/weather/layers",
+      "params": [],
+      "note": "气象图层元数据（静态列表）"
+    },
+    {
+      "path": "/weather/geosat/latest",
+      "params": [],
+      "note": "GIBS 最新静止卫星影像时刻（geoSatStore）"
+    },
+    {
+      "path": "/simulation/earthquake/catalog",
+      "params": [],
+      "note": "推演：地震预设场景目录（EarthquakePanel）"
+    },
+    {
+      "path": "/simulation/tsunami/catalog",
+      "params": [],
+      "note": "推演：海啸预设场景目录（TsunamiPanel）"
+    },
+    {
+      "path": "/simulation/flood/scenarios",
+      "params": [],
+      "note": "推演：洪水预设场景（FloodPanel）"
+    },
+    {
+      "path": "/simulation/wildfire/scenarios",
+      "params": [],
+      "note": "推演：野火预设场景（WildfirePanel）"
+    },
+    {
+      "path": "/simulation/asteroid/catalog",
+      "params": [],
+      "note": "推演：小行星预设场景目录（AsteroidPanel）"
+    },
+    {
+      "path": "/space/solar-system/catalog",
+      "params": [],
+      "note": "太阳系天体目录（静态，不依赖时刻）"
+    },
+    {
+      "path": "/space/solar-system/earth-satellites",
+      "params": [],
+      "note": "地球轨道卫星概览（后端按当前时刻推算）"
+    },
+    {
+      "path": "/aircraft/live",
+      "params": [
+        [
+          "bbox",
+          "-180,-90,180,90"
+        ],
+        [
+          "limit",
+          "3000"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/aircraft/stats",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/aircraft/replay/bounds",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/ships/replay/bounds",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/atc/vatsim",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/thematic",
+      "params": [
+        [
+          "domain",
+          "transport"
+        ],
+        [
+          "indicator",
+          "road_length"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/thematic",
+      "params": [
+        [
+          "domain",
+          "transport"
+        ],
+        [
+          "indicator",
+          "road_paved_pct"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/thematic",
+      "params": [
+        [
+          "domain",
+          "transport"
+        ],
+        [
+          "indicator",
+          "road_freight"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/thematic",
+      "params": [
+        [
+          "domain",
+          "transport"
+        ],
+        [
+          "indicator",
+          "road_density"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/thematic",
+      "params": [
+        [
+          "domain",
+          "transport"
+        ],
+        [
+          "indicator",
+          "rail_length"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/thematic",
+      "params": [
+        [
+          "domain",
+          "transport"
+        ],
+        [
+          "indicator",
+          "rail_passengers"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/thematic",
+      "params": [
+        [
+          "domain",
+          "transport"
+        ],
+        [
+          "indicator",
+          "rail_freight"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/transport/eurostat",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/climate/overview",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/bio/stats",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/us/regions",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/uk",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/energy",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/fuels/us",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/fuels/imports",
+      "params": [
+        [
+          "limit",
+          "12"
+        ],
+        [
+          "months",
+          "12"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/world/countries",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/world/energy",
+      "params": [
+        [
+          "activity",
+          "1"
+        ],
+        [
+          "country",
+          "CHN"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/world/owid/countries",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/world/owid/series",
+      "params": [
+        [
+          "iso",
+          "CHN"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/world/owid/compare",
+      "params": [
+        [
+          "isos",
+          "CHN,USA,IND"
+        ],
+        [
+          "metric",
+          "primary_energy"
+        ],
+        [
+          "year",
+          "2022"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/world/wb",
+      "params": [
+        [
+          "countries",
+          "CHN;USA;IND;DEU;JPN"
+        ],
+        [
+          "indicator",
+          "EG.ELC.RNEW.ZS"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/plants/facets",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/power/plants",
+      "params": [
+        [
+          "limit",
+          "50"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/broadcast/radio/search",
+      "params": [
+        [
+          "limit",
+          "80"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/osint/cctv/live",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/osint/cctv",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/hdi/snapshot",
+      "params": [
+        [
+          "indicator",
+          "hdi"
+        ],
+        [
+          "iso3",
+          "WLD"
+        ],
+        [
+          "year",
+          "latest"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/hdi/catalog",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/macro/series",
+      "params": [
+        [
+          "country",
+          "WLD"
+        ],
+        [
+          "indicator",
+          "gdp"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/transport/ports/activity",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/macro/compare",
+      "params": [
+        [
+          "countries",
+          "CHN,USA,DEU,JPN"
+        ],
+        [
+          "indicator",
+          "gdp"
+        ],
+        [
+          "year",
+          "latest"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/macro/snapshot",
+      "params": [
+        [
+          "country",
+          "WLD"
+        ],
+        [
+          "year",
+          "latest"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/nasdaq",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/fx/catalog",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/treasury",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/fred",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/worldbank/indicators",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/worldbank",
+      "params": [
+        [
+          "indicator",
+          "NY.GDP.MKTP.CD"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/trade/commodities",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/fx/latest",
+      "params": [
+        [
+          "base",
+          "USD"
+        ],
+        [
+          "provider",
+          "blended"
+        ],
+        [
+          "quotes",
+          "EUR,CNY,JPY,GBP,CHF,CAD,AUD"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/production/catalog",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/production/snapshot",
+      "params": [
+        [
+          "country",
+          "CHN"
+        ],
+        [
+          "family",
+          "agriculture"
+        ],
+        [
+          "year",
+          "latest"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/production/series",
+      "params": [
+        [
+          "country",
+          "CHN"
+        ],
+        [
+          "indicator",
+          "agriculture_value"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/news",
+      "params": [
+        [
+          "hours",
+          "24"
+        ],
+        [
+          "limit",
+          "150"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/transport/transit/vehicles",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/transport/trains/finland",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/aviation/summary",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/census/states",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/worldpop/subtypes",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/gadm/countries",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/openaq/parameters",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/weather/light-pollution",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/weather/astronomy",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/space/solar-system/assets",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/space/solar-system/orbiters/moon",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/space/solar-system/orbiters/mars",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/space/solar-system/bodies/399",
+      "params": [],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/economy/fx/history",
+      "params": [
+        [
+          "base",
+          "USD"
+        ],
+        [
+          "end",
+          "@snapshot"
+        ],
+        [
+          "provider",
+          "blended"
+        ],
+        [
+          "quote",
+          "CNY"
+        ],
+        [
+          "start",
+          "@snapshot"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/space/solar-system/positions",
+      "params": [
+        [
+          "at",
+          "@snapshot"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/space/solar-system/orbits",
+      "params": [
+        [
+          "at",
+          "@snapshot"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/space/solar-system/spacecraft-positions",
+      "params": [
+        [
+          "at",
+          "@snapshot"
+        ]
+      ],
+      "note": "前端录制模式采集"
+    },
+    {
+      "path": "/ships/stats",
+      "params": [],
+      "note": "首页船舶计数"
+    }
+  ]
+}

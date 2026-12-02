@@ -11,6 +11,13 @@ import { useUIStore } from "../../store/uiStore";
 import { LanguageSelect } from "../common/LanguageSwitcher";
 import { useI18n } from "../../i18n";
 import { formatNumber } from "../../i18n/format";
+import { useCatalog, type Trio } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { DEMO_TEXT } from "../../i18n/catalogs/demo";
+import { DemoShowcase, DemoScrollHint } from "../../demo/DemoShowcase";
+
+// 普通构建下 isDemo 为常量 false，传空表，DEMO_TEXT 引用被摇掉
+const NO_DEMO_TEXT: Record<string, Trio> = {};
 
 // 数字滚动动画
 function useCountUp(target: number | null, dur = 1200): number {
@@ -328,6 +335,7 @@ const FEATURES: { icon: string }[] = [
 export default function LandingPage() {
   const setView = useUIStore((s) => s.setView);
   const { t } = useI18n();
+  const tDemo = useCatalog(isDemo ? DEMO_TEXT : NO_DEMO_TEXT, "demo");
   const reduceMotion = usePrefersReducedMotion();
   const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
   const showVideo = !reduceMotion && !saveData;
@@ -380,7 +388,10 @@ export default function LandingPage() {
   ];
   const resolvedStats = Object.values(stats).filter((value) => value !== null);
   const healthyStats = resolvedStats.filter((value) => value !== -1).length;
-  const systemState = resolvedStats.length === 0
+  // 演示版没有后端：不报「离线 / 降级」，统一标「在线演示」
+  const systemState = isDemo
+    ? { label: tDemo("badge"), color: "var(--accent)" }
+    : resolvedStats.length === 0
     ? { label: t("landing.systemChecking"), color: "var(--text-faint)" }
     : healthyStats === 0
       ? { label: t("landing.systemOffline"), color: "var(--red)" }
@@ -392,6 +403,7 @@ export default function LandingPage() {
     <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-body)" }}>
       <style>{LANDING_CSS}</style>
       <div className="ggipl-page">
+        {isDemo && <DemoScrollHint onClick={() => document.getElementById("ggip-demo-showcase")?.scrollIntoView({ behavior: "smooth" })} />}
         <header className="ggipl-hud">
           <span>GGIP <b>//</b> GLOBAL GEOSPATIAL INTELLIGENCE PLATFORM</span>
           <span className="ggipl-hud-r">
@@ -412,9 +424,15 @@ export default function LandingPage() {
               >
                 {/* AV1 版（CRF 38，体积约为 VP9 的一半，画质 VMAF≈94）优先；不支持 AV1 的浏览器按 codecs 跳过，回落 VP9/mp4。
                     桌面安装包只带 AV1 版（WebView2 = Chromium，内置 dav1d 解码），见 desktop/scripts/build.ps1 */}
-                <source src="/media/landing-loop.av1.webm" type='video/webm; codecs="av01.0.08M.08"' />
-                <source src="/media/landing-loop.webm" type="video/webm" />
-                <source src="/media/landing-loop.mp4" type="video/mp4" />
+                {isDemo ? (
+                  // 在线演示：720p 以下的轻量 VP9（约 4 MB，build-demo.mjs 从 scripts/demo/assets/media 拷入），
+                  // 原 AV1 版 22 MB，大陆访问首屏要等很久
+                  <source src="/media/landing-loop.demo.webm" type="video/webm" />
+                ) : (<>
+                  <source src="/media/landing-loop.av1.webm" type='video/webm; codecs="av01.0.08M.08"' />
+                  <source src="/media/landing-loop.webm" type="video/webm" />
+                  <source src="/media/landing-loop.mp4" type="video/mp4" />
+                </>)}
               </video>
             ) : (
               <div className="ggipl-film-media ggipl-film-poster" />
@@ -468,6 +486,7 @@ export default function LandingPage() {
           </div>
         </div>
       </div>
+      {isDemo && <DemoShowcase onEnter={() => setView("map")} />}
     </div>
   );
 }
@@ -494,6 +513,7 @@ function Counter({ label, value, unit, live }: { label: string; value: number | 
 
 const LANDING_CSS = `
 .ggipl-page {
+  position: relative;
   height: calc(100 * var(--zvh));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

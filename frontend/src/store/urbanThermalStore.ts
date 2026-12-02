@@ -10,6 +10,8 @@ import { textOf } from "../i18n/catalog";
 import { P6D_SIM_STORE_TEXT } from "../i18n/catalogs/p6dSim";
 import { currentLanguage } from "../i18n/store";
 import type { Language } from "../i18n/types";
+import { isDemo } from "../demo";
+import { demoText } from "../i18n/catalogs/demo";
 import { computeThermal } from "../utils/urbanThermal/model";
 import { maskFromRing, validateAreaBBox } from "../utils/urbanThermal/polygonMask";
 import {
@@ -84,6 +86,8 @@ const st = (lang: Language, id: string): string =>
   textOf(lang, P6D_SIM_STORE_TEXT[id], "p6dSim", id);
 
 function describeError(err: any, lang: Language = "zh-CN"): string {
+  // 演示模式读不到快照（热岛分析要实时后端）：不叫用户重试
+  if (isDemo) return demoText("unavailableQuery") ?? "";
   const status = err?.response?.status;
   const detail = err?.response?.data?.detail;
   if (typeof detail === "string" && detail) return detail;

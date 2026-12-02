@@ -16,6 +16,8 @@ import { textOf, useCatalog } from "../../i18n/catalog";
 import { KEYS_UI } from "../../i18n/catalogs/keysPanel";
 import { KEY_SOURCE_TEXT } from "../../i18n/catalogs/keySources";
 import { useUIStore } from "../../store/uiStore";
+import { isDemo } from "../../demo";
+import { DemoGate } from "../../demo/DemoUi";
 import AiConnectionsSection from "./AiConnectionsSection";
 
 type Catalog = (id: string, values?: Record<string, string | number>) => string;
@@ -418,7 +420,10 @@ export default function KeysPanel() {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  // 演示版不请求 /keys/*；面板里全是密钥编辑/测试，统一换成说明卡片
+  useEffect(() => { if (!isDemo) load(); }, []);
+
+  if (isDemo) return <DemoGate feature="keysEdit" />;
 
   if (!sources) {
     return <div style={{ color: "var(--text-3)", fontSize: 11, padding: "12px 0", overflowWrap: "anywhere" }}>{t("loading")}</div>;

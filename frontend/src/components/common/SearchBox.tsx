@@ -12,6 +12,9 @@ import type { PlaceSearchResult } from "../../types";
 import { OHM_BASEMAP_ID, yearFromOhmDate } from "../../utils/openHistoricalMap";
 import { useI18n } from "../../i18n";
 import { formatDecimal } from "../../i18n/format";
+import { isDemo } from "../../demo";
+import { DEMO_TEXT, NO_DEMO_TEXT } from "../../i18n/catalogs/demo";
+import { useCatalog } from "../../i18n/catalog";
 
 /** bbox 跨度小于此值（约 2.2 km）时按 POI 处理，飞过去而不是拉伸镜头去适配它。 */
 const TRIVIAL_BBOX_SPAN_DEG = 0.02;
@@ -48,6 +51,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
 
 export default function SearchBox() {
   const { t, language } = useI18n();
+  const txDemo = useCatalog(isDemo ? DEMO_TEXT : NO_DEMO_TEXT, "demo");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -132,7 +136,9 @@ export default function SearchBox() {
         setResults(places);
       } catch (err: any) {
         if (generation !== generationRef.current || err?.code === "ERR_CANCELED") return;
-        setResults([]); setError("search.failRetry");
+        setResults([]);
+        // 演示模式读不到快照：不叫用户重试，说明在线演示不提供此查询
+        setError(isDemo ? "demo.unavailableQuery" : "search.failRetry");
       } finally {
         if (generation === generationRef.current) setLoading(false);
       }
@@ -290,7 +296,7 @@ export default function SearchBox() {
 
       {isOpen && (
         <div id="place-search-results" role="listbox" ref={listRef} style={{ position: "absolute", top: "calc(100% + 2px)", left: 0, right: 0, background: "var(--bg-1)", border: "1px solid var(--border)", boxShadow: "var(--shadow)", overflow: "auto", maxHeight: 320, zIndex: 60, backdropFilter: "blur(20px)" }}>
-          {error && <div style={{ padding: "8px 10px", color: "var(--red)", fontSize: 11 }}>{t(error as "search.failRetry")}</div>}
+          {error && <div style={{ padding: "8px 10px", color: "var(--red)", fontSize: 11 }}>{isDemo ? txDemo("unavailableQuery") : t(error as "search.failRetry")}</div>}
           {!loading && !error && rows.length === 0 && <div style={{ padding: "8px 10px", color: "var(--text-3)", fontSize: 11 }}>{t("search.noResults")}</div>}
 
           {rows.map((row, i) => {

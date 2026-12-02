@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { fetchMapLayers } from "../api/map";
 import { useMapStore } from "../store/mapStore";
+import { isDemo, withoutHiddenLayers } from "../demo";
 
 export function useMapLayers() {
   // 精确选择器：zustand action 引用稳定，effect 仍只跑一次；
@@ -19,7 +20,8 @@ export function useMapLayers() {
       try {
         const data = await fetchMapLayers();
         setBasemaps(data.basemaps);
-        setAvailableLayers(data.overlays);
+        // 演示版在此统一过滤掉不收录的图层：图层面板、状态页、预设、状态栏计数都读这张表
+        setAvailableLayers(isDemo ? withoutHiddenLayers(data.overlays) : data.overlays);
       } catch (err) {
         console.error("Failed to load map layers:", err);
       } finally {

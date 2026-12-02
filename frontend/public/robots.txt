@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /demo-data/
+
+Sitemap: https://ggip.dpdns.org/sitemap.xml

@@ -11,29 +11,29 @@ afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
 // 旧文件早已 404。原逻辑只要缓存里有地址就直接用、从不再探测，底图永远空白。
 describe("Protomaps build 地址过期后要重新探测", () => {
   it("缓存超过 24h 视为过期；刚写入的不过期；手动覆盖地址永不过期", () => {
-    localStorage.setItem("ggip-protomaps-build", OLD);
-    localStorage.setItem("ggip-protomaps-build-ts", String(Date.now() - 23 * DAY));
+    localStorage.setItem("ggip-protomaps-build-v2", OLD);
+    localStorage.setItem("ggip-protomaps-build-v2-ts", String(Date.now() - 23 * DAY));
     expect(protomapsSourceUrl()).toBe(OLD);        // 同步取值仍给出旧地址（先画出来，再后台刷新）
     expect(protomapsUrlStale()).toBe(true);
 
-    localStorage.setItem("ggip-protomaps-build-ts", String(Date.now()));
+    localStorage.setItem("ggip-protomaps-build-v2-ts", String(Date.now()));
     expect(protomapsUrlStale()).toBe(false);
 
-    localStorage.setItem("ggip-protomaps-build-ts", String(Date.now() - 23 * DAY));
+    localStorage.setItem("ggip-protomaps-build-v2-ts", String(Date.now() - 23 * DAY));
     localStorage.setItem("ggip-protomaps-url", "https://example.org/self-hosted.pmtiles");
     expect(protomapsUrlStale()).toBe(false);
   });
 
   it("过期缓存：探测到最新可用的 build 并更新缓存", async () => {
-    localStorage.setItem("ggip-protomaps-build", OLD);
-    localStorage.setItem("ggip-protomaps-build-ts", String(Date.now() - 23 * DAY));
+    localStorage.setItem("ggip-protomaps-build-v2", OLD);
+    localStorage.setItem("ggip-protomaps-build-v2-ts", String(Date.now() - 23 * DAY));
     // 当天的 build 还没生成（404），前一天的可用（206）
     let calls = 0;
     vi.stubGlobal("fetch", vi.fn(async () => ({ status: calls++ === 0 ? 404 : 206 })));
     const url = await ensureProtomapsSourceUrl();
     expect(url).not.toBe(OLD);
     expect(url).toMatch(/^https:\/\/build\.protomaps\.com\/\d{8}\.pmtiles$/);
-    expect(localStorage.getItem("ggip-protomaps-build")).toBe(url);
+    expect(localStorage.getItem("ggip-protomaps-build-v2")).toBe(url);
     expect(protomapsUrlStale()).toBe(false);
   });
 });
@@ -51,8 +51,8 @@ describe("Protomaps daily build 经后端代理读取（上游 CORS 白名单）
   });
 
   it("样式里的瓦片源走代理；手动自托管地址保持直连", () => {
-    localStorage.setItem("ggip-protomaps-build", "https://build.protomaps.com/20261127.pmtiles");
-    localStorage.setItem("ggip-protomaps-build-ts", String(Date.now()));
+    localStorage.setItem("ggip-protomaps-build-v2", "https://build.protomaps.com/20261127.pmtiles");
+    localStorage.setItem("ggip-protomaps-build-v2-ts", String(Date.now()));
     const src = (buildProtomapsStyle("protomaps-light")!.sources as any).protomaps.url as string;
     expect(src).toMatch(/^pmtiles:\/\/https?:\/\/[^/]+\/api\/v1\/map\/protomaps\/20261127\.pmtiles$/);
 

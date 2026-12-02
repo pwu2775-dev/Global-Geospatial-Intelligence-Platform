@@ -10,6 +10,8 @@ import { useCatalog } from "../../i18n/catalog";
 import { useLanguage } from "../../i18n";
 import { CLIMATE_TRENDS_UI, GAP_NAME_ID, INDICATOR_NAME_ID, UNIT_ID } from "../../i18n/catalogs/climateTrendsUi";
 import { localizeClimateOverview } from "../../i18n/catalogs/p7Climate";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 
 /** 分组标题的目录键（模块顶层只放键名，不做翻译调用）。 */
 const GROUPS: { key: IndicatorGroup; labelKey: string }[] = [
@@ -103,6 +105,8 @@ export default function Overview() {
 
   if (overview.status === "loading" && !overview.data) return <StatusLine kind="loading">{tx("loadingOverview")}</StatusLine>;
   if (overview.status === "error") {
+    // 演示模式读不到快照：不叫用户重试，说明在线演示不提供此查询
+    if (isDemo) return <StatusLine kind="error">{demoText("unavailableQuery") ?? ""}</StatusLine>;
     return (
       <div>
         <StatusLine kind="error">{tx("overviewFailed", { error: overview.error ?? "" })}</StatusLine>

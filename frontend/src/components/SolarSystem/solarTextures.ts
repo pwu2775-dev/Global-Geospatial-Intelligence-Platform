@@ -4,6 +4,7 @@
  * 比例约定：1 AU = SCALE(1e8) 场景单位 → 1 km = 1e8 / AU_KM 场景单位。
  */
 import apiClient from "../../api/client";
+import { isDemo } from "../../demo";
 import { textOf } from "../../i18n/catalog";
 
 import { currentLanguage } from "../../i18n/store";
@@ -16,6 +17,8 @@ export const kmToUnits = (km: number) => (km * 100_000_000) / AU_KM;
 
 /** 资产清单中的文件名 → 前端可用的 URL（走后端白名单端点）。 */
 export function assetFileUrl(name: string): string {
+  // 在线演示没有后端：贴图随站点发布在 /solar/textures/（scripts/demo/assets/solar-textures，构建时拷入）
+  if (isDemo) return `/solar/textures/${encodeURIComponent(name)}`;
   const base = (apiClient.defaults?.baseURL as string | undefined) ?? "/api/v1";
   return `${base.replace(/\/$/, "")}/space/solar-system/assets-file?name=${encodeURIComponent(name)}`;
 }

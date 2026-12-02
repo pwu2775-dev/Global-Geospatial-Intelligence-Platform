@@ -18,6 +18,7 @@ import {
 import { textOf, fill } from "../../i18n/catalog";
 import { currentLanguage } from "../../i18n/store";
 import { P6A_MAP_LAYERS } from "../../i18n/catalogs/p6aMapLayers";
+import { isDemo } from "../../demo";
 
 const tx = (id: string, v?: Record<string, string | number>) => {
   const s = textOf(currentLanguage(), P6A_MAP_LAYERS[id], "p6aMapLayers", id);
@@ -180,6 +181,8 @@ export default function AgentFocusLayer() {
   }, [locateRequest, map]);
 
   useEffect(() => {
+    // 演示模式不提供 MCP：不建焦点通道，也不去读 /mcp/focus
+    if (isDemo) return;
     let disposed = false;
     let socket: WebSocket | null = null;
     const loadFocus = async () => {

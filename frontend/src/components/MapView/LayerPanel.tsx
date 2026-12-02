@@ -20,6 +20,12 @@ import { localizedLayerName } from "../../i18n/layerNames";
 import { LAYER_PANEL_UI, localizedLayerDesc } from "../../i18n/catalogs/layerDesc";
 import { LAYER_ZH } from "../../i18n/catalogs/layerZh";
 import { requirementDisplayZoom, requirementNotices, requirementZoomBucket } from "../../utils/layerRequirements";
+import { isDemo, DEMO_NO_DATA_LAYERS, demoNoDataLayers } from "../../demo";
+import { DEMO_TEXT } from "../../i18n/catalogs/demo";
+import type { Trio } from "../../i18n/catalog";
+
+/** 非演示构建下传给 useCatalog 的空表，让 DEMO_TEXT 引用被摇掉（同 FirstRunTour.tsx 写法）。 */
+const NO_DEMO_TEXT: Record<string, Trio> = {};
 
 // 图层中文名称映射（状态栏亦复用此表展示异常图层名）
 export { LAYER_ZH } from "../../i18n/catalogs/layerZh";
@@ -67,9 +73,33 @@ const STATE_COLOR: Record<LayerStatus["state"], string> = {
   error: "var(--critical)",
 };
 
+/**
+ * 演示模式下「演示版无数据」的灰色小标签：图层在快照里没有数据（不是信源故障）。
+ * 非演示构建 isDemo 为编译期 false，传空表，DEMO_TEXT 引用随演示代码整体摇掉。
+ */
+function DemoNoDataBadge() {
+  const txDemo = useCatalog(isDemo ? DEMO_TEXT : NO_DEMO_TEXT, "demo");
+  return (
+    <span
+      title={txDemo("layerNoDataHover")}
+      style={{
+        fontSize: 8, fontWeight: 700, letterSpacing: "0.03em", lineHeight: 1.5,
+        color: "var(--text-3)", border: "1px solid var(--border-2)",
+        padding: "0 4px", flexShrink: 0,
+      }}
+    >
+      {txDemo("layerNoData")}
+    </span>
+  );
+}
+
 function StatusDot({ st }: { st: LayerStatus }) {
   const uiText = useCatalog(LAYER_PANEL_UI, "layerPanel");
   const { language } = useI18n();
+  // 演示模式下「快照里没数据」不显示红点，换灰色小标签（DemoNoDataBadge）
+  if (isDemo && st.state === "error" && st.diagnosticId === "demoNoData") {
+    return <DemoNoDataBadge />;
+  }
   const color = STATE_COLOR[st.state];
   const label = uiText(`status.${st.state}`);
   return (
@@ -111,6 +141,8 @@ function StatusNote({ st }: { st: LayerStatus }) {
   const uiText = useCatalog(LAYER_PANEL_UI, "layerPanel");
   const { language } = useI18n();
   if (st.state !== "error") return null;
+  // 演示模式下「快照里没数据」的说明由 DemoNoDataBadge 的悬停提示承担，不标红
+  if (isDemo && st.diagnosticId === "demoNoData") return null;
   const color = STATE_COLOR[st.state];
   return (
     <div style={{
@@ -296,8 +328,11 @@ export default function LayerPanel() {
         // 搜索时强制展开——用户是来找东西的，不该被上次收起的状态挡住
         const collapsed = q ? false : (collapsedGroups[group] ?? false);
         // 分组折叠时仍需暴露组内的信源异常，否则错误会被藏起来
+        // 演示模式下「快照里没数据」不算信源异常，不进红色计数
         const errCount = all.filter(
-          (l) => activeLayerIds.has(l.id) && layerStatusMap[l.id]?.state === "error",
+          (l) => activeLayerIds.has(l.id)
+            && layerStatusMap[l.id]?.state === "error"
+            && !(isDemo && layerStatusMap[l.id]?.diagnosticId === "demoNoData"),
         ).length;
 
         return (
@@ -386,7 +421,9 @@ export default function LayerPanel() {
                     }}>
                       {name}
                       {freshnessOf(layer.id) === "static" && <StaticBadge />}
-                      {st && <StatusDot st={st} />}
+                      {isDemo && (DEMO_NO_DATA_LAYERS.has(layer.id) || demoNoDataLayers.current.has(layer.id))
+                        ? <DemoNoDataBadge />
+                        : st && <StatusDot st={st} />}
                     </div>
                     {desc && (
                       <div className="ggip-layer-desc" title={desc} style={{ fontSize: 9, color: "var(--text-3)", marginTop: 1, letterSpacing: "0.02em", ...wrap }}>

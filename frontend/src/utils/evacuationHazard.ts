@@ -1,6 +1,8 @@
 import { fill, textOf } from "../i18n/catalog";
 import { P6D_SIM_EVAC_TEXT, P6D_SIM_SEVERITY_TEXT } from "../i18n/catalogs/p6dSim";
 import { P6D_SIM_FORMAT_TEXT } from "../i18n/catalogs/p6dSimFormat";
+import { isDemo } from "../demo";
+import { demoText } from "../i18n/catalogs/demo";
 import type { Language } from "../i18n/types";
 import { formatDuration } from "./evacuationFormat";
 
@@ -102,6 +104,8 @@ export function formatTimeWindow(
  * 的故障。浏览器实测中正是这样被误导过一次。
  */
 export function evacuationErrorMessage(err: unknown, lang: Language = "zh-CN"): string {
+  // 演示模式读不到快照（推演必须实时后端）：统一「在线演示不提供此查询」，不叫用户重试
+  if (isDemo) return demoText("unavailableQuery") ?? "";
   const error = err as { response?: { status?: number }; code?: string; message?: string };
   if (error?.response?.status === 400) return tr(lang, "errorBadParams");
   const timedOut = error?.code === "ECONNABORTED"

@@ -17,6 +17,7 @@ import { statusSourceError, statusSourceName } from "../../i18n/statusNames";
 import { useCatalog } from "../../i18n/catalog";
 import { formatTime } from "../../i18n/format";
 import { STATUS_UI } from "../../i18n/catalogs/statusChrome";
+import { isDemo } from "../../demo";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -88,7 +89,7 @@ export default function StatusTopology() {
     es.onerror = () => { setStreaming(false); setFailed(true); es.close(); };
   };
 
-  usePolling(load, 15000);
+  usePolling(load, 15000, { enabled: !isDemo });
   useEffect(() => () => esRef.current?.close(), []);
 
   const backendUp = everConnected && !failed;

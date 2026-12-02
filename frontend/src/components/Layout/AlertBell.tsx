@@ -15,6 +15,7 @@ import { pushNotice } from "../../store/noticeStore";
 import { ALERT_KIND_COLOR } from "../../utils/alertKinds";
 import { askAi, alertPrompt } from "../../utils/askAi";
 import { AiIcon } from "../common/AiIndicators";
+import { isDemo } from "../../demo";
 import AlertHeadlines from "./AlertHeadlines";
 import { playCue, readSoundPrefs, writeSoundPrefs, type SoundCue } from "../../utils/sound";
 
@@ -107,7 +108,7 @@ export default function AlertBell() {
   return (
     <div className="ggip-alert-bell" style={{ position: "relative", display: "flex", alignItems: "center" }}
       onMouseEnter={show} onMouseLeave={hide}>
-      <button type="button" aria-label={unread.length ? t("bellCount", { n: unread.length }) : t("bell")}
+      <button type="button" data-tour="alerts" aria-label={unread.length ? t("bellCount", { n: unread.length }) : t("bell")}
         aria-expanded={open} aria-haspopup="dialog" onFocus={show} onClick={() => (open ? setOpen(false) : show())}
         style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 26, padding: 0,
           cursor: "pointer", background: "transparent", border: "1px solid var(--border-2)", color: unread.length ? accent : "var(--text-2)" }}>
@@ -169,11 +170,13 @@ export default function AlertBell() {
                       style={{ padding: 0, border: "none", background: "transparent", color, cursor: "pointer", fontSize: 10 }}>{t("locate")}</button>
                   )}
                   {it.url && <a href={it.url} target="_blank" rel="noopener noreferrer" style={{ color }}>{t("open")}</a>}
-                  <button type="button"
-                    onClick={() => askAi(alertPrompt({ title: it.title, source_name: it.source_name, kind: it.kind, level: it.level, detail: it.detail, url: it.url }, language))}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: 0, border: "none", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 10 }}>
-                    <AiIcon size={11} />{aiT("askAiButton")}
-                  </button>
+                  {!isDemo && (
+                    <button type="button"
+                      onClick={() => askAi(alertPrompt({ title: it.title, source_name: it.source_name, kind: it.kind, level: it.level, detail: it.detail, url: it.url }, language))}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: 0, border: "none", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 10 }}>
+                      <AiIcon size={11} />{aiT("askAiButton")}
+                    </button>
+                  )}
                   {it.reasons?.length ? <span title={it.reasons.join("\n")} style={{ color: "var(--text-3)", cursor: "help" }}>{t("why")}</span> : null}
                 </div>
               </div>

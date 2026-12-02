@@ -1,0 +1,108 @@
+{
+  "_doc": "演示模式快照文件名规则的共享测试向量。规则：path 去掉 /api/v1 前缀与首尾斜杠后加前导 /；查询参数去掉空值，按 (key, value) 排序，各自 encodeURIComponent（Python: quote(safe=\"-_.!~*'()\")），用 & 连接成 canonical_query；file = demo-data{path}/{sha1(canonical_query).hex[:16]}.json，无参数时文件名为 _.json。",
+  "vectors": [
+    {
+      "input_path": "/news/headlines",
+      "params": [],
+      "path": "/news/headlines",
+      "canonical_query": "",
+      "file": "demo-data/news/headlines/_.json"
+    },
+    {
+      "input_path": "/news/headlines/",
+      "params": [
+        [
+          "limit",
+          "30"
+        ],
+        [
+          "hours",
+          "24"
+        ]
+      ],
+      "path": "/news/headlines",
+      "canonical_query": "hours=24&limit=30",
+      "file": "demo-data/news/headlines/1047994b17a9e6e7.json"
+    },
+    {
+      "input_path": "/news/headlines",
+      "params": [
+        [
+          "hours",
+          "24"
+        ],
+        [
+          "limit",
+          "30"
+        ]
+      ],
+      "path": "/news/headlines",
+      "canonical_query": "hours=24&limit=30",
+      "file": "demo-data/news/headlines/1047994b17a9e6e7.json"
+    },
+    {
+      "input_path": "/macro/live/feed",
+      "params": [
+        [
+          "categories",
+          "news,quake"
+        ],
+        [
+          "hours",
+          "12"
+        ],
+        [
+          "empty",
+          ""
+        ]
+      ],
+      "path": "/macro/live/feed",
+      "canonical_query": "categories=news%2Cquake&hours=12",
+      "file": "demo-data/macro/live/feed/76be052b4936aaa5.json"
+    },
+    {
+      "input_path": "/geo/search",
+      "params": [
+        [
+          "q",
+          "北京 天安门"
+        ],
+        [
+          "lang",
+          "zh-CN"
+        ]
+      ],
+      "path": "/geo/search",
+      "canonical_query": "lang=zh-CN&q=%E5%8C%97%E4%BA%AC%20%E5%A4%A9%E5%AE%89%E9%97%A8",
+      "file": "demo-data/geo/search/2c33880cafc32ed1.json"
+    },
+    {
+      "input_path": "/space/astro/planets",
+      "params": [
+        [
+          "t",
+          "2026-12-01T00:00:00Z"
+        ]
+      ],
+      "path": "/space/astro/planets",
+      "canonical_query": "t=2026-12-01T00%3A00%3A00Z",
+      "file": "demo-data/space/astro/planets/6a4e8c99f33ed3cf.json"
+    },
+    {
+      "input_path": "/a",
+      "params": [
+        [
+          "k",
+          "x"
+        ],
+        [
+          "k",
+          "a"
+        ]
+      ],
+      "path": "/a",
+      "canonical_query": "k=a&k=x",
+      "file": "demo-data/a/039b7769cb831655.json"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import { useState } from "react";
 import FadeModal from "../common/FadeModal";
 import { useCatalog } from "../../i18n/catalog";
 import { FIRST_RUN_NOTICE_TEXT } from "../../i18n/catalogs/firstRunNotice";
+import { useUIStore } from "../../store/uiStore";
 
 export const FIRST_RUN_NOTICE_KEY = "ggip-first-run-notice";
 export const FIRST_RUN_NOTICE_VERSION = "1";
@@ -32,8 +33,12 @@ export default function FirstRunNotice() {
     setOpen(false);
   };
 
+  // 声明淡出结束、DOM 卸载后再接入门指引（指引自己判断是否已看过），
+  // 否则淡出的半秒里两个弹窗会叠在一起；关掉动效时 FadeModal 关闭即卸载、不用等
+  const startTour = () => useUIStore.setState({ tourPending: "auto" });
+
   return (
-    <FadeModal open={open} onClose={accept} maxWidth={560}>
+    <FadeModal open={open} onClose={accept} onExited={startTour} maxWidth={560}>
       <div role="dialog" aria-labelledby="ggip-first-run-title" style={{ padding: "20px 22px 18px" }}>
         <div id="ggip-first-run-title" style={{ fontSize: 15, fontWeight: 700, color: "var(--text-1)", marginBottom: 8 }}>
           {tx("title")}

@@ -7,6 +7,7 @@ import { useDataStore } from "../store/dataStore";
 import { useReplayStore } from "../store/replayStore";
 import { useMap } from "../components/MapView/MapView";
 import { usePolling } from "./usePolling";
+import { isDemo } from "../demo";
 
 const WS_BASE = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws`;
 const POLL_INTERVAL = 12000;
@@ -57,7 +58,9 @@ export function useAircraft() {
   usePolling(fetchData, POLL_INTERVAL, { enabled: !replayActive });
 
   // WebSocket（仅作刷新触发）+ 地图移动后重新取数
+  // 演示模式没有后端：不建连接，数据只靠上面的轮询读快照
   useEffect(() => {
+    if (isDemo) return;
     let disposed = false;
     let attempts = 0;
 

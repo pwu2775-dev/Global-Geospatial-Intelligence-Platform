@@ -185,6 +185,13 @@ const ENDPOINT_LAYERS: Record<string, string[]> = {
 };
 
 /** 解析请求 URL 对应的逻辑图层（可能多个；面板专用端点返回空数组）。 */
+/** 图层 id → 它依赖的后端端点路径（ENDPOINT_LAYERS 的反查；演示版据此判断快照里有没有该图层的数据）。 */
+export function layerEndpointMap(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [ep, ids] of Object.entries(ENDPOINT_LAYERS)) for (const id of ids) (out[id] ??= []).push(ep);
+  return out;
+}
+
 export function endpointToLayerIds(url: string | undefined): string[] {
   if (!url) return [];
   // 去掉查询串与 baseURL 前缀，只按路径匹配

@@ -24,6 +24,8 @@ import {
 } from "../../api/recon";
 import { useCatalog } from "../../i18n/catalog";
 import { RECON_PANEL_TEXT } from "../../i18n/catalogs/reconPanelUi";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import ThreatIntelSection from "./ThreatIntelSection";
 
 const DNS_TYPES = ["A", "AAAA", "MX", "NS", "TXT", "CNAME", "SOA"];
@@ -593,6 +595,8 @@ export default function ReconPanel() {
 type ApiErrTx = (id: string) => string;
 
 function apiErr(e: unknown, tx: ApiErrTx): string {
+  // 演示模式读不到快照：不叫用户重试（isDemo 为编译期常量，普通构建下分支摇掉）
+  if (isDemo) return demoText("unavailableQuery") ?? "";
   const r = (e as { response?: { data?: { detail?: unknown } } } | null)?.response;
   const d = r?.data?.detail;
   if (typeof d === "string") return d;

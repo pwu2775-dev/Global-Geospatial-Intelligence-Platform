@@ -42,8 +42,8 @@ const GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{r
 const sprite = (flavor: string) => `https://protomaps.github.io/basemaps-assets/sprites/v4/${flavor}`;
 const ATTRIBUTION = '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org">OpenStreetMap</a>';
 
-const LS_URL = "ggip-protomaps-build";
-const LS_TS = "ggip-protomaps-build-ts";
+const LS_URL = "ggip-protomaps-build-v2";
+const LS_TS = "ggip-protomaps-build-v2-ts";
 const CACHE_TTL_MS = 24 * 3600 * 1000;
 
 // ── 协议注册：整个应用生命周期注册一次即可（pmtiles 官方建议）────────────────
@@ -108,7 +108,9 @@ async function probeBuild(date: string): Promise<boolean> {
   try {
     const r = await fetch(protomapsFetchUrl(`https://build.protomaps.com/${date}.pmtiles`),
       { method: "GET", headers: { Range: "bytes=0-0" }, cache: "no-store" });
-    return r.status === 206 || r.status === 200;
+    // 只认 206 且不是网页：站点没有代理时 SPA 兜底会对任何路径返回 200 + index.html，
+    // 曾因此把不存在的 build 日期当成可用并缓存 24 小时（演示站，2026-12-02）。
+    return r.status === 206 && !(r.headers?.get?.("content-type") || "").includes("text/html");
   } catch { return false; }
 }
 

@@ -16,6 +16,7 @@ import { useMosaicStore, type MosaicDrawMode } from "../../store/mosaicStore";
 import { usePlotUiStore } from "../../store/plotUiStore";
 import { useImportStore } from "../../store/importStore";
 import { useRegionExportStore, type RegionExportDrawMode } from "../../store/regionExportStore";
+import { isDemo } from "../../demo";
 
 interface Tool<M extends string> {
   mode: M;
@@ -327,7 +328,8 @@ export default function MeasureToolbar() {
         ))}
       </div>
 
-      {/* 高分辨率影像拼接导出：矩形拖拽 / 多边形圈选 */}
+      {/* 高分辨率影像拼接导出：矩形拖拽 / 多边形圈选（演示版需要实时后端，不显示） */}
+      {!isDemo && (
       <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
         {MOSAIC_TOOLS.map((t, i) => (
           <ToolButton
@@ -340,8 +342,10 @@ export default function MeasureToolbar() {
           />
         ))}
       </div>
+      )}
 
-      {/* 区域数据导出（高程/路网/行政区划）：矩形拖拽 / 多边形圈选 */}
+      {/* 区域数据导出（高程/路网/行政区划）：矩形拖拽 / 多边形圈选（演示版需要实时后端，不显示） */}
+      {!isDemo && (
       <div style={{ display: "flex", flexDirection: "column", boxShadow: "var(--shadow-sm)" }}>
         {REGION_EXPORT_TOOLS.map((t, i) => (
           <ToolButton
@@ -354,6 +358,7 @@ export default function MeasureToolbar() {
           />
         ))}
       </div>
+      )}
     </div>
   );
 }

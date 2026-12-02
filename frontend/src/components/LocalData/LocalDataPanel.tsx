@@ -20,6 +20,8 @@ import { formatNumber, localeTag } from "../../i18n/format";
 import type { Language } from "../../i18n";
 import { LOCAL_DATA } from "../../i18n/catalogs/localData";
 import { DATASET_TEXT } from "../../i18n/catalogs/localDatasetText";
+import { isDemo } from "../../demo";
+import { DemoGate } from "../../demo/DemoUi";
 
 type Catalog = (id: string, values?: Record<string, string | number>) => string;
 
@@ -320,9 +322,13 @@ export default function LocalDataPanel({ onGoKeys }: { onGoKeys?: () => void } =
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
+    if (isDemo) return;
     load();
     return () => stopPolling(); // 卸载时清理轮询，避免泄漏
   }, [load, stopPolling]);
+
+  // 演示版：本地数据下载需要后端写本机，页签已隐藏；被跳转进来时也只给说明卡片
+  if (isDemo) return <DemoGate feature="localData" />;
 
   const localized = useMemo(() => datasets.map((dataset) => localizeDataset(dataset, language)), [datasets, language]);
   const needle = searchQuery.trim().toLocaleLowerCase(language);

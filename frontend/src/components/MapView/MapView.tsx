@@ -6,6 +6,7 @@ import { useDisplayedAircraft } from "../../hooks/useDisplayedTargets";
 /** 地图主组件 — 底图 + GPU 渲染的飞机符号图层（GeoJSON，高性能不卡顿）。 */
 
 import { useEffect, useRef, useState, useCallback, createContext, useContext } from "react";
+import { isDemo } from "../../demo";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapStore } from "../../store/mapStore";
@@ -257,6 +258,8 @@ export default function MapView({ onMapReady }: MapViewProps) {
       maxPitch: 85,               // 放平到接近地平线（谷歌地球式低空贴地观察；默认仅 60）
       renderWorldCopies: false,
       attributionControl: false,
+      // 演示站没有后端：MapLibre 直接拉的 /api/v1/... 改走演示协议读快照（见 demo/runtime.ts installMapProtocol）
+      transformRequest: isDemo ? (url: string) => (/^(https?:\/\/[^/]+)?\/api\/v1\//.test(url) && !url.includes("/map/protomaps/") ? { url: `ggipdemo://${url}` } : undefined) : undefined,
       fadeDuration: 0,            // 减少图层淡入计算，提升流畅度
       // ── 谷歌地球式导航（左键平移 / 右键拖拽缩放 / 中键拖拽调角度）──
       dragRotate: false,         // 关掉默认“右键旋转”，右键改作缩放

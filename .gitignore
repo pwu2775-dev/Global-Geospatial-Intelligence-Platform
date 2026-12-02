@@ -77,3 +77,10 @@ output/
 .archify/
 .workbuddy/
 backend/scripts/.moon_cache/
+
+# 在线 Demo 构建产物与快照（scripts/demo/build-demo.mjs / snapshot.py 生成）
+frontend/dist-demo/
+build/demo-data/
+
+# wrangler 本地缓存
+.wrangler/

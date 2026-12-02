@@ -1,14 +1,23 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FirstRunNotice, { FIRST_RUN_NOTICE_KEY, FIRST_RUN_NOTICE_VERSION } from "./FirstRunNotice";
 import { useLanguageStore } from "../../i18n/store";
 import { FIRST_RUN_NOTICE_TEXT } from "../../i18n/catalogs/firstRunNotice";
 import { incompleteIds } from "../../i18n/catalog";
+import { useUIStore } from "../../store/uiStore";
+import { useAppearanceStore } from "../../store/appearanceStore";
+
+/** FadeModal 的遮罩层：role=dialog 在卡片内层，卡片再往上一层才是遮罩（transitionend 监听在遮罩上） */
+function overlay(): HTMLElement {
+  return screen.getByRole("dialog").parentElement?.parentElement as HTMLElement;
+}
 
 beforeEach(() => {
   localStorage.clear();
   useLanguageStore.setState({ language: "zh-CN" });
+  useUIStore.setState({ tourPending: false });
+  useAppearanceStore.setState({ modalFx: true });
 });
 afterEach(() => cleanup());
 
@@ -25,6 +34,37 @@ describe("首次进入地图页的使用声明", () => {
     expect(localStorage.getItem(FIRST_RUN_NOTICE_KEY)).toBe(FIRST_RUN_NOTICE_VERSION);
     cleanup();
     render(<FirstRunNotice />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("确认后不立刻开指引：等声明淡出结束（transitionend）才置 tourPending", () => {
+    render(<FirstRunNotice />);
+    fireEvent.click(screen.getByRole("button", { name: "我已了解" }));
+    expect(useUIStore.getState().tourPending).toBe(false);
+    expect(overlay()).toBeTruthy();
+    fireEvent.transitionEnd(overlay());
+    expect(useUIStore.getState().tourPending).toBe("auto");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("淡出期间 transitionend 没触发时，兜底定时器到点也会开指引", () => {
+    vi.useFakeTimers();
+    try {
+      render(<FirstRunNotice />);
+      fireEvent.click(screen.getByRole("button", { name: "我已了解" }));
+      expect(useUIStore.getState().tourPending).toBe(false);
+      act(() => { vi.advanceTimersByTime(180 * 4); });
+      expect(useUIStore.getState().tourPending).toBe("auto");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("关掉动效（modalFx=false）时不用等淡出，确认后立刻开指引", () => {
+    useAppearanceStore.setState({ modalFx: false });
+    render(<FirstRunNotice />);
+    fireEvent.click(screen.getByRole("button", { name: "我已了解" }));
+    expect(useUIStore.getState().tourPending).toBe("auto");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

@@ -8,6 +8,9 @@ const row = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja
 const same = (s: string): Trio => row(s, s, s);
 
 export const ABOUT_SOURCES: Record<string, Trio> = {
+  linkRepo: row("GitHub 项目主页", "GitHub project", "GitHub プロジェクト"),
+  linkPrivacy: row("隐私政策", "Privacy policy", "プライバシーポリシー"),
+  linkTerms: row("服务条款", "Terms of service", "利用規約"),
   gGeo: row("地图与地理基础", "Maps and geographic base", "地図と地理の基礎"),
   geo0: same("MapTiler"),
   geo1: same("Esri"),

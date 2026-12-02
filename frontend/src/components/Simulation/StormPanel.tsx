@@ -13,6 +13,8 @@ import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { openUtilityFrom } from "./UtilityPanel";
 import { useCatalog } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import { STORM_PANEL_TEXT, WIND_THRESHOLD_KEY } from "../../i18n/catalogs/stormPanelUi";
 import { Card, ExportButton, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
@@ -45,7 +47,7 @@ export default function StormPanel() {
       setResult(data);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : tx("errorServiceUnreachable"));
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : isDemo ? demoText("unavailableQuery") ?? "" : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 

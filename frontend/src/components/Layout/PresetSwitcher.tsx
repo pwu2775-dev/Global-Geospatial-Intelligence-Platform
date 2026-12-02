@@ -8,6 +8,7 @@ import { applyPresetAction, presetOnCount, type PresetAction } from "./presetAct
 import { useCatalog } from "../../i18n/catalog";
 import { PRESET_UI } from "../../i18n/catalogs/preset";
 import { toCssPx, viewportW } from "../../utils/pageZoom";
+import { DEMO_HIDDEN_PRESETS, DEMO_HIDDEN_LAYERS, isDemo } from "../../demo";
 
 const BASE = ["terrain-hillshade"]; // 始终保留的底层（地形阴影）
 
@@ -34,6 +35,14 @@ export const PRESETS: Preset[] = [
   preset("surveillance", ["osint-cctv", "road-tms"]),
   preset("research", ["research-polar", "research-radio", "research-observatory", "space-launch", "strategic-special"]),
 ];
+
+/** 演示版：整组隐藏的预设（军事）不显示；其余预设里被隐藏的图层也不列出来。 */
+const VISIBLE_PRESETS: Preset[] = isDemo
+  ? PRESETS
+      .filter((p) => !DEMO_HIDDEN_PRESETS.has(p.id))
+      .map((p) => { const layers = p.layers.filter((l) => !DEMO_HIDDEN_LAYERS.has(l)); return { ...p, layers, items: layers.slice() }; })
+      .filter((p) => p.layers.length > 0)
+  : PRESETS;
 
 export default function PresetSwitcher() {
   const activeLayerIds = useMapStore((s) => s.activeLayerIds);
@@ -109,7 +118,7 @@ export default function PresetSwitcher() {
           background: "transparent", color: "var(--text-3)", minWidth: 0,
         }}>{t("undo")}</button>
       )}
-      {PRESETS.map((p, idx) => {
+      {VISIBLE_PRESETS.map((p, idx) => {
         const active = isActive(p);
         const cov = coverage(p);
         const onCount = presetOnCount(activeLayerIds, p.layers);
@@ -163,7 +172,7 @@ export default function PresetSwitcher() {
 
             {popOpen && anchor && createPortal(
               <div ref={popRef} role="dialog" aria-label={t("combo", { label })} className="ggip-preset-actions" style={{
-                position: "fixed", ...popPlacement(anchor, 6, 290, idx >= PRESETS.length - 4), zIndex: 1000, width: 290,
+                position: "fixed", ...popPlacement(anchor, 6, 290, idx >= VISIBLE_PRESETS.length - 4), zIndex: 1000, width: 290,
                 background: "var(--bg-1)", border: "1px solid var(--border-strong)", boxShadow: "var(--shadow)",
                 minWidth: 0,
               }}>

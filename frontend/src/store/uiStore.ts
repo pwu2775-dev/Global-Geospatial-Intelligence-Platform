@@ -21,6 +21,12 @@ interface UIState {
   keysAnchor: string | null;
   /** 「问 AI」：其他面板请求在智能体对话里预填的问题（含上下文）；对话页签消费后置回 null，不持久化。 */
   agentPrompt: string | null;
+  /**
+   * 请求播放首次启动指引；FirstRunTour 消费后置回 false，不持久化。
+   * "auto"：声明确认后接续播放，已看过（或有新增步骤）时按已看版本决定播哪些；
+   * "full"：「关于」里点重看，无视已看记录播完整指引，且不改动已看记录。
+   */
+  tourPending: false | "auto" | "full";
 }
 
 export const useUIStore = create<UIState>()(persist((set) => ({
@@ -29,6 +35,7 @@ export const useUIStore = create<UIState>()(persist((set) => ({
   sidebarTab: null,
   keysAnchor: null,
   agentPrompt: null,
+  tourPending: false,
 }), {
   name: "ggip-ui-settings",
   version: 1,

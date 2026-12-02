@@ -5,6 +5,8 @@ import PresetSwitcher from "./PresetSwitcher";
 import AlertBell from "./AlertBell";
 import { ageText, freshness, FRESHNESS_COLOR } from "../../utils/entityFormat";
 import { useI18n } from "../../i18n";
+import { isDemo } from "../../demo";
+import { DemoBadge } from "../../demo/DemoUi";
 
 function formatAge(iso: string | null, now: number, t: ReturnType<typeof useI18n>["t"]): string {
   return iso ? t("header.updatedAt", { rel: ageText(iso, now) }) : t("header.noData");
@@ -84,6 +86,7 @@ export default function Header({ children }: { children?: ReactNode }) {
 
       <div className="header-tools" style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 11, minWidth: 0 }}>
         <PresetSwitcher />
+        {isDemo && <DemoBadge />}
         <AlertBell />
         <div style={{ width: 1, height: 20, background: "var(--border)" }} />
         {aircraftStats && <div style={{ color: "var(--text-2)" }}><b style={{ color: "var(--text-1)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{aircraftStats.total_online.toLocaleString()}</b> <span style={{ fontSize: 10, color: "var(--text-3)" }}>{t("header.aircraftCount")}</span></div>}

@@ -17,6 +17,8 @@ import { useMap } from "../MapView/MapView";
 import { useSimulationStore, type BurstType, type Weapon } from "../../store/simulationStore";
 import { useEvacuationStore } from "../../store/evacuationStore";
 import { useCatalog } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import { useLanguage } from "../../i18n/createI18n";
 import {
   NUCLEAR_PANEL_TEXT, DAMAGE_SEVERITY_KEY,
@@ -158,7 +160,7 @@ export default function NuclearPanel() {
       setResult(null);
       setError(err?.response?.status === 400
         ? tx("errorInvalidParams")
-        : tx("errorServiceUnreachable"));
+        : isDemo ? demoText("unavailableQuery") ?? "" : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 

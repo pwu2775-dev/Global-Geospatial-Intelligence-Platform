@@ -15,6 +15,8 @@ import { useMap } from "../MapView/MapView";
 import { useDataStore } from "../../store/dataStore";
 import { geojsonToKml } from "../../utils/geoExportFormats";
 import { downloadBlob } from "../../utils/download";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -162,7 +164,7 @@ export default function OverpassPanel() {
       const meta = j?.meta || {};
       const mirrors = Array.isArray(meta.mirrors) ? meta.mirrors : [];
       if (j.error) {
-        setError({ code: j.error_code ?? "upstream", detail: j.error }); setOverpass(null); setMirrors(mirrors);
+        if (!demoFail()) setError({ code: j.error_code ?? "upstream", detail: j.error }); setOverpass(null); setMirrors(mirrors);
       } else {
         setOverpass(j);
         const n = j.features?.length ?? 0;
@@ -172,11 +174,18 @@ export default function OverpassPanel() {
         setHistory((h) => [{ q: query, body, count: n, ts: Date.now() }, ...h].slice(0, HISTORY_MAX));
       }
     } catch {
-      setError({ code: "failed" }); setOverpass(null);
+      if (!demoFail()) setError({ code: "failed" }); setOverpass(null);
     } finally { setLoading(false); }
   };
 
   const clear = () => { setOverpass(null); setCount(null); setError(null); setMirrors([]); };
+
+  /** 演示模式一律 503：不叫用户重试，直接说明在线演示不提供此查询。返回是否已按演示处理。 */
+  const demoFail = (): boolean => {
+    if (!isDemo) return false;
+    setError({ code: "failed", detail: demoText("unavailableQuery") ?? "" });
+    return true;
+  };
 
   const replay = (entry: HistoryEntry) => {
     // 重跑：用保存的 body（仍含 {{bbox}}），在当前视野重新展开并执行
@@ -192,12 +201,12 @@ export default function OverpassPanel() {
     }).then((r) => r.json()).then((j) => {
       const meta = j?.meta || {};
       const m = Array.isArray(meta.mirrors) ? meta.mirrors : [];
-      if (j.error) { setError({ code: j.error_code ?? "upstream", detail: j.error }); setOverpass(null); setMirrors(m); }
+      if (j.error) { if (!demoFail()) setError({ code: j.error_code ?? "upstream", detail: j.error }); setOverpass(null); setMirrors(m); }
       else {
         setOverpass(j); setCount(j.features?.length ?? 0); setMirrors(m);
         setHistory((h) => [{ q: query, body: entry.body, count: j.features?.length ?? 0, ts: Date.now() }, ...h].slice(0, HISTORY_MAX));
       }
-    }).catch(() => { setError({ code: "failed" }); setOverpass(null); })
+    }).catch(() => { if (!demoFail()) setError({ code: "failed" }); setOverpass(null); })
       .finally(() => setLoading(false));
   };
 

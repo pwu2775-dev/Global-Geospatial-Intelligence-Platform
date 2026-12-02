@@ -18,6 +18,8 @@ import { NEWS_AI_TEXT } from "../../i18n/catalogs/newsAi";
 import { useUIStore } from "../../store/uiStore";
 import { askAi, briefPrompt } from "../../utils/askAi";
 import { AiIcon, AiThinking } from "../common/AiIndicators";
+import { isDemo } from "../../demo";
+import { DemoGate } from "../../demo/DemoUi";
 
 export interface BriefSource {
   n: number;
@@ -153,6 +155,9 @@ export default function NewsAiBrief({ country }: { country: string | null }) {
     setError(null);
     setLoading(false);
   }, [country]);
+
+  // 演示版：AI 简报要模型密钥，不去请求 /agent/*，换成紧凑说明卡片
+  if (isDemo) return <DemoGate feature="aiBrief" compact />;
 
   const generate = async (refresh = false) => {
     const mySeq = ++seq.current;

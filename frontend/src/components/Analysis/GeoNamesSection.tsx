@@ -6,6 +6,8 @@ import { useState } from "react";
 import { Globe2, Search } from "lucide-react";
 import { findNearbyGeoNames, getGeoNamesFeature, searchGeoNames, type GeoNamesPlace, type GeoNamesResponse } from "../../api/geonames";
 import { useMap } from "../MapView/MapView";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 
 type Mode = "search" | "nearby";
 const CLASSES = ["", "A", "H", "L", "P", "R", "S", "T", "V"];
@@ -18,6 +20,8 @@ const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFra
 const at = (id: string) => textOf(currentLanguage(), P6B_ANALYSIS_TEXT[id], "p6bAnalysis", id);
 
 function errorMessage(error: unknown): string {
+  // 演示模式读不到快照（GeoNames 需要密钥/实时后端）：不叫用户重试
+  if (isDemo) return demoText("unavailableQuery") ?? "";
   const err = error as { response?: { data?: { error?: string } }; message?: string };
   return err.response?.data?.error || err.message || at("gn.errorFallback");
 }

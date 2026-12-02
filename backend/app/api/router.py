@@ -11,6 +11,7 @@ from app.api.v1.ai_connections import router as ai_connections_router
 from app.api.v1.agent_chat import router as agent_chat_router
 from app.api.v1.ai_briefs import router as ai_briefs_router
 from app.api.v1.desktop_settings import router as desktop_settings_router
+from app.api.v1.app_update import router as app_update_router
 from app.api.v1.atc import router as atc_router
 from app.api.v1.broadcast import router as broadcast_router
 from app.api.v1.earthquake_simulation import router as earthquake_simulation_router
@@ -95,6 +96,7 @@ api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(aircraft_router)
 api_v1_router.include_router(local_receivers_router)
 api_v1_router.include_router(desktop_settings_router)
+api_v1_router.include_router(app_update_router)
 api_v1_router.include_router(atc_router)
 api_v1_router.include_router(broadcast_router)
 api_v1_router.include_router(hf_router)

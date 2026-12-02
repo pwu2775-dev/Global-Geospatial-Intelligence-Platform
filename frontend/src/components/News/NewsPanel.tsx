@@ -21,6 +21,9 @@ import { useNewsStore } from "../../store/newsStore";
 import { useLanguage } from "../../i18n";
 import { askAi, newsPrompt } from "../../utils/askAi";
 import { AiIcon } from "../common/AiIndicators";
+import { isDemo } from "../../demo";
+import { DEMO_TEXT, NO_DEMO_TEXT } from "../../i18n/catalogs/demo";
+import { useCatalog as useDemoCatalog } from "../../i18n/catalog";
 import NewsAiBrief from "./NewsAiBrief";
 
 type Tab = "all" | "politics" | "economy" | "conflict" | "zh";
@@ -46,6 +49,7 @@ function groupDefaultEnabled(sources: NewsCatalogSource[] | null, group: string)
 export default function NewsPanel() {
   const t = useCatalog(NEWS_PANEL_TEXT, "newsPanelUi");
   const aiT = useCatalog(NEWS_AI_TEXT, "newsAi");
+  const txDemo = useDemoCatalog(isDemo ? DEMO_TEXT : NO_DEMO_TEXT, "demo");
   const language = useLanguage();
   const countryFilter = useNewsStore(s => s.countryFilter);
   const setCountryFilter = useNewsStore(s => s.setCountryFilter);
@@ -253,7 +257,7 @@ export default function NewsPanel() {
     )}
 
     {loading && !failed && <div role="status" style={{ color: "var(--text-3)", fontSize: 11 }}>{t("loading")}</div>}
-    {failed && <div role="alert" style={{ color: "var(--red, #ff5050)", fontSize: 11 }}>{t("failed")}</div>}
+    {failed && <div role="alert" style={{ color: "var(--red, #ff5050)", fontSize: 11 }}>{isDemo ? txDemo("unavailableQuery") : t("failed")}</div>}
     {!loading && !failed && items.length === 0 && (
       <div style={{ color: "var(--text-3)", fontSize: 11, lineHeight: 1.7 }}>{t("empty")}</div>
     )}
@@ -285,12 +289,14 @@ export default function NewsPanel() {
               style={{ display: "inline-flex", alignItems: "center", gap: 2, color: "var(--accent-hi)" }}>
               <ExternalLink size={10} aria-hidden />{t("readOriginal")}
             </a>
-            <button type="button"
-              onClick={() => askAi(newsPrompt({ title: it.title, source_name: it.source_name, url: it.url, time: it.time }, language))}
-              style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: 0, border: "none",
-                background: "transparent", color: "var(--accent-hi)", cursor: "pointer", fontSize: 9.5 }}>
-              <AiIcon size={11} />{aiT("askAiButton")}
-            </button>
+            {!isDemo && (
+              <button type="button"
+                onClick={() => askAi(newsPrompt({ title: it.title, source_name: it.source_name, url: it.url, time: it.time }, language))}
+                style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: 0, border: "none",
+                  background: "transparent", color: "var(--accent-hi)", cursor: "pointer", fontSize: 9.5 }}>
+                <AiIcon size={11} />{aiT("askAiButton")}
+              </button>
+            )}
           </div>
         </article>
       ))}

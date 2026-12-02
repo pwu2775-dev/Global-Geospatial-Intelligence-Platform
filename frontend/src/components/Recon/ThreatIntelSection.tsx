@@ -20,6 +20,8 @@ import { useCatalog } from "../../i18n/catalog";
 import { useLanguage } from "../../i18n";
 import { RECON_THREAT_TEXT } from "../../i18n/catalogs/reconPanelUi";
 import { localizeReconNote } from "../../i18n/catalogs/p7Recon";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 
 const KEV_DAYS = [14, 30, 60, 90];
 const RECENT_DAYS = [7, 14, 30];
@@ -49,6 +51,7 @@ const SEV_COLOR: Record<string, string> = {
 type ApiErrTx = (id: string) => string;
 
 function apiErr(e: unknown, tx: ApiErrTx): string {
+  if (isDemo) return demoText("unavailableQuery") ?? "";
   const r = (e as { response?: { data?: { detail?: unknown } } } | null)?.response;
   const d = r?.data?.detail;
   if (typeof d === "string") return d;

@@ -8,6 +8,8 @@ import { formatNumber, useLanguage } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { SANCTIONS_TEXT } from "../../i18n/catalogs/sanctions";
 import { regionName } from "../../i18n/regionNames";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -49,10 +51,16 @@ export default function SanctionsPanel() {
       const url = `${API}/osint/sanctions?query=${encodeURIComponent(q)}&schema=${encodeURIComponent(schema)}&limit=40`;
       const r = await fetch(url);
       const j = await r.json();
-      if (!r.ok || j.error) { setError({ id: "failed", detail: typeof j.error === "string" ? j.error : undefined }); setMatches([]); }
+      if (!r.ok || j.error) {
+        // 演示模式一律 503：直接说明在线演示不提供此查询，不叫用户重试
+        if (isDemo) setError({ id: "failed", detail: demoText("unavailableQuery") ?? "" });
+        else setError({ id: "failed", detail: typeof j.error === "string" ? j.error : undefined });
+        setMatches([]);
+      }
       else { setMatches(j.matches || []); setTotal(j.total || 0); }
     } catch {
-      setError({ id: "failed" });
+      if (isDemo) setError({ id: "failed", detail: demoText("unavailableQuery") ?? "" });
+      else setError({ id: "failed" });
       setMatches([]);
     } finally { setLoading(false); }
   };

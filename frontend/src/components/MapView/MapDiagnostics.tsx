@@ -16,6 +16,7 @@ import { useMapStore } from "../../store/mapStore";
 import { layerStatus, useLayerStatusStore } from "../../store/layerStatusStore";
 import { layerIdForSource } from "../../utils/layerRegistry";
 import type { MapDiagnosticId } from "../../i18n/catalogs/mapDiagnostics";
+import { isDemo } from "../../demo";
 
 /** 识别已知错误，保留无法分类的原始诊断信息。 */
 function describe(err: unknown): { code: MapDiagnosticId } | { raw: string } {
@@ -31,6 +32,13 @@ function describe(err: unknown): { code: MapDiagnosticId } | { raw: string } {
   if (/JSON|Unexpected token/i.test(raw)) return { code: "invalid" };
   // 截断冗长的 AJAXError 原文，保留可读部分
   return { raw: raw.length > 120 ? raw.slice(0, 117) + "…" : raw };
+}
+
+/** 演示模式：MapLibre 直接拉的后端 URL（如 /api/v1/**.geojson）读不到快照时按「演示无数据」处理。 */
+function isDemoApiMiss(err: unknown): boolean {
+  if (!isDemo) return false;
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  return /api\/v1\//.test(raw);
 }
 
 export default function MapDiagnostics() {
@@ -49,7 +57,8 @@ export default function MapDiagnostics() {
         return;
       }
       const error = describe(e?.error);
-      if ("code" in error) layerStatus.diagnostic(id, error.code);
+      if (isDemoApiMiss(e?.error)) layerStatus.diagnostic(id, "demoNoData");
+      else if ("code" in error) layerStatus.diagnostic(id, error.code);
       else layerStatus.error(id, error.raw);
     };
 

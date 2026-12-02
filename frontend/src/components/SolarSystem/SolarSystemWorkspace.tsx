@@ -54,6 +54,8 @@ import { installSolarSky, type SkyControl } from "./solarSky";
 import { elementBodiesFromCatalog, installElementBodies, type ElementBodiesControl } from "./solarElementBodies";
 import HelioPanel from "./HelioPanel";
 import DynamicsPanel from "./DynamicsPanel";
+import { isDemo } from "../../demo";
+import { DemoSolarNote, DemoNoDataTag } from "../../demo/DemoUi";
 import { installTransferLayer, type TransferControl } from "./solarTransferLayer";
 import { useHelio } from "./useHelio";
 import { useMagneto } from "./useMagneto";
@@ -1052,9 +1054,10 @@ useEffect(() => {
   <div ref={canvas} className="solar-system-canvas" />
   {inspecting && follow && !chromeHidden && mode==="space" && <div className="solar-anchor" aria-hidden="true" />}
   <div className="solar-credits" aria-label={ws("ariaCredits")}><span ref={credits}/><span>{ws("creditsLine")}</span><a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">{ws("creditTextures")}</a></div>
+  {isDemo && !chromeHidden && <DemoSolarNote />}
   {!chromeHidden && <>
    <header className="solar-system-header"><div><strong>GGIP</strong><span>{mode === "space" ? ws("titleSpace") : ws("surfaceTitle", { name: surfaceName(mode) })}</span>{mode === "space" ? <small>{inspecting ? ws("hintInspect") : ws("hintDefault")}</small> : <SurfaceHeaderReadout view={surfaceView} cursor={surfaceCursor} />}</div>{mode==="space" && <SolarSearch options={targetOptions} onPick={goTo} />}<div className="solar-system-actions"><button className="solar-header-btn" aria-pressed={catalogOpen} onClick={()=>setCatalogOpen(!catalogOpen)}>{ws("btnCatalog")}</button><button className="solar-header-btn" onClick={()=>void share()}>{ws("btnShare")}</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("maplibre")}>{ws("btnBackMap")}</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("cesium")}>{ws("btnEarthCesium")}</button></div></header>
-   <nav className="solar-mode-switch" aria-label={ws("ariaModeSwitch")}>{([["space","modeSpace"],["moon","modeMoon"],["mars","modeMars"]] as const).map(([id,key])=><button key={id} aria-pressed={mode===id} onClick={()=>switchMode(id)}>{ws(key)}</button>)}</nav>
+   <nav className="solar-mode-switch" aria-label={ws("ariaModeSwitch")}>{([["space","modeSpace"],["moon","modeMoon"],["mars","modeMars"]] as const).map(([id,key])=><button key={id} aria-pressed={mode===id} onClick={()=>switchMode(id)} style={isDemo && id!=="space" ? { opacity: 0.6 } : undefined}>{ws(key)}{isDemo && id!=="space" && <DemoNoDataTag />}</button>)}</nav>
    {mode==="space" && !panelOpen && !detailId && <SolarStories collapsed={storiesCollapsed} onToggle={()=>setStoriesCollapsed(!storiesCollapsed)} onStory={jumpToStory} />}
    {mode==="space" && <div className="solar-view-presets"><button onClick={()=>resetView(true)}>{ws("presetInner")}</button><button onClick={()=>resetView()}>{ws("presetAll")}</button>{inspecting && selectedBody && <span>{follow?ws("following"):ws("browsing")} · {selectedBody.name}</span>}</div>}
    {panelOpen && <aside className="solar-system-panel" aria-label={ws("ariaPanel")}><div className="solar-section-heading"><strong>{ws("headingTarget")}</strong><button className="solar-header-btn" aria-label={ws("ariaClosePanel")} onClick={()=>setPanelOpen(false)}>✕</button></div>

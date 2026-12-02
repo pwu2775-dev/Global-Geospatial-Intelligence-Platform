@@ -10,6 +10,7 @@ import { useI18n } from "../../i18n";
 import { localizedLayerName } from "../../i18n/layerNames";
 import { formatTime } from "../../i18n/format";
 import { layerDiagnosticMessage } from "../../i18n/catalogs/mapDiagnostics";
+import { isDemo } from "../../demo";
 
 export default function StatusBar() {
   const { t, language } = useI18n();
@@ -24,7 +25,10 @@ export default function StatusBar() {
   const pitch = useMapStore((s) => s.pitch);
   const cameraAltitude = useMapStore((s) => s.cameraAltitude);
   const layerStatusMap = useLayerStatusStore((s) => s.status);
-  const failing = Object.entries(layerStatusMap).filter(([, s]) => s.state === "error");
+  // 演示模式下「快照里没数据」（标为 demoNoData 的 error）不是信源故障，不进「信源异常」汇总
+  const failing = Object.entries(layerStatusMap).filter(
+    ([, s]) => s.state === "error" && !(isDemo && s.diagnosticId === "demoNoData"),
+  );
 
   const fmtTime = (iso: string | null) =>
     iso ? formatTime(new Date(iso), language) : "—";

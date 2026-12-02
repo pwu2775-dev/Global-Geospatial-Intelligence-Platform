@@ -17,18 +17,22 @@
  * 卸载时机同样不猜固定时长：监听遮罩自身的 `transitionend`，过渡真正结束
  * 才卸载；另加一个远大于过渡时长的兜底定时器，防止极端情况下
  * transitionend 没触发导致组件永远卡在"已关闭但还占着 DOM"。
+ *
+ * `onExited`：关闭且淡出结束、DOM 已卸载后调用一次；关掉动效开关时没有淡出，
+ * 关闭即同步卸载并立刻回调。用于「A 弹窗关完再开 B」这类串行衔接，避免两者叠在一起。
  */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppearanceStore } from "../../store/appearanceStore";
 
 const DURATION = 180;
 
 export default function FadeModal({
-  open, onClose, maxWidth = 560, children,
+  open, onClose, onExited, maxWidth = 560, children,
 }: {
   open: boolean;
   onClose: () => void;
+  onExited?: () => void;
   maxWidth?: number;
   children: React.ReactNode;
 }) {
@@ -36,6 +40,13 @@ export default function FadeModal({
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(open);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
+  const prevRenderedRef = useRef(rendered);
+  useEffect(() => {
+    if (prevRenderedRef.current && !rendered) onExitedRef.current?.();
+    prevRenderedRef.current = rendered;
+  }, [rendered]);
 
   // 第一步：决定是否挂载。打开时立即挂载（可见性交给下面第二步处理）；
   // 关闭时不在这里卸载——卸载交给 transitionend / 兜底定时器。

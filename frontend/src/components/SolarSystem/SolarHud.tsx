@@ -10,6 +10,9 @@ import type { DistanceUnit } from "./solarFormat";
 import { useCatalog } from "../../i18n/catalog";
 import { useLanguage } from "../../i18n";
 import { SOLAR_HUD_TEXT, SOLAR_WS_TEXT } from "../../i18n/catalogs/solarSystemWorkspaceUi";
+import { isDemo } from "../../demo";
+import { DEMO_TEXT } from "../../i18n/catalogs/demo";
+import { NO_DEMO_TEXT } from "../../i18n/catalogs/demo";
 
 export interface SolarStoriesProps {
   collapsed: boolean;
@@ -77,15 +80,16 @@ function RailIcon({ children }: { children: ReactNode }) {
   );
 }
 
-function RailButton({ label, title, active, onClick, children }: {
-  label: string; title?: string; active?: boolean; onClick: () => void; children?: React.ReactNode;
+function RailButton({ label, title, active, onClick, children, dim }: {
+  label: string; title?: string; active?: boolean; onClick: () => void; children?: React.ReactNode; dim?: boolean;
 }) {
-  return <button className="solar-rail-btn" aria-label={label} aria-pressed={active} title={title ?? label} onClick={onClick}>{children ?? label}</button>;
+  return <button className="solar-rail-btn" aria-label={label} aria-pressed={active} title={title ?? label} onClick={onClick} style={dim ? { opacity: 0.45 } : undefined}>{children ?? label}</button>;
 }
 
 export function SolarToolRail(p: SolarToolRailProps) {
   const t = useCatalog(SOLAR_HUD_TEXT, "solarSystemWorkspace");
   const ws = useCatalog(SOLAR_WS_TEXT, "solarSystemWorkspace");
+  const tDemo = useCatalog(isDemo ? DEMO_TEXT : NO_DEMO_TEXT, "demo");
   return (
     <nav className="solar-tool-rail" aria-label={t("railAria")}>
       <RailButton label={t("btnCatalog")} title={t("btnCatalog")} onClick={p.onCatalog}>
@@ -120,7 +124,7 @@ export function SolarToolRail(p: SolarToolRailProps) {
       </RailButton>
       </>}
       {!p.surface && p.onDynamics && (
-        <RailButton label={t("btnDynamics")} title={t("dynamicsTitle")} active={p.dynamicsOpen} onClick={p.onDynamics}>
+        <RailButton label={t("btnDynamics")} title={isDemo ? `${t("dynamicsTitle")} · ${tDemo("solarToolNoData")}` : t("dynamicsTitle")} dim={isDemo} active={p.dynamicsOpen} onClick={p.onDynamics}>
           <RailIcon><circle cx="3.4" cy="11.8" r="1.4" /><circle cx="12.6" cy="4.2" r="1.8" /><path d="M4.6 10.8 C 6 5.6, 9 4.4, 10.8 4.4" strokeDasharray="1.6 1.4" /></RailIcon>
         </RailButton>
       )}

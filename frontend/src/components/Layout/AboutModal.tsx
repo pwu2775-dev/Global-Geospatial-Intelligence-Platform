@@ -10,10 +10,15 @@ import { LanguageSelect } from "../common/LanguageSwitcher";
 import { useI18n } from "../../i18n";
 import { useCatalog } from "../../i18n/catalog";
 import { ABOUT_SOURCE_GROUPS, ABOUT_SOURCES } from "../../i18n/catalogs/aboutSources";
+import { FIRST_RUN_TOUR_TEXT } from "../../i18n/catalogs/firstRunTour";
+import { useUIStore } from "../../store/uiStore";
+import { isDemo } from "../../demo";
+import AppUpdateSection from "./AppUpdateSection";
 
 export default function AboutModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useI18n();
   const src = useCatalog(ABOUT_SOURCES, "aboutSources");
+  const tour = useCatalog(FIRST_RUN_TOUR_TEXT, "firstRunTour");
   return (
     <FadeModal open={open} onClose={onClose} maxWidth={560}>
       <div style={{
@@ -59,6 +64,20 @@ export default function AboutModal({ open, onClose }: { open: boolean; onClose: 
             marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border-2)",
           }}>
             {t("about.thanks")}
+          </div>
+          {!isDemo && <AppUpdateSection />}
+          <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <span style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 11 }}>
+              {([["linkRepo", "https://github.com/pwu2775-dev/Global-Geospatial-Intelligence-Platform"],
+                ["linkPrivacy", "https://ggip.dpdns.org/privacy"],
+                ["linkTerms", "https://ggip.dpdns.org/terms"]] as const).map(([k, href]) => (
+                <a key={k} href={href} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-hi)" }}>{src(k)}</a>
+              ))}
+            </span>
+            <button onClick={() => { onClose(); useUIStore.setState({ tourPending: "full" }); }} style={{
+              padding: "6px 14px", fontSize: 11, cursor: "pointer", borderRadius: 3,
+              border: "1px solid var(--accent)", background: "var(--bg-active)", color: "var(--accent-hi)",
+            }}>{tour("replay")}</button>
           </div>
         </div>
     </FadeModal>

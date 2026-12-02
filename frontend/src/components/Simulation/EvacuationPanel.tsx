@@ -14,6 +14,8 @@ import { useWildfireStore } from "../../store/wildfireStore";
 import { useStormStore } from "../../store/stormStore";
 import { useAsteroidStore } from "../../store/asteroidStore";
 import { useCatalog } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import { useLanguage } from "../../i18n/createI18n";
 import { formatDecimal, formatNumber } from "../../i18n/format";
 import {
@@ -213,7 +215,7 @@ export default function EvacuationPanel() {
       setResult(null);
       // 超时与「服务不可达」必须分开说：疏散推演本来就可能跑一两分钟
       const timedOut = err?.code === "ECONNABORTED" || (typeof err?.message === "string" && /timeout/i.test(err.message));
-      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : timedOut ? tx("errorTimeout") : tx("errorServiceUnreachable"));
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : timedOut ? tx("errorTimeout") : isDemo ? demoText("unavailableQuery") ?? "" : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
   const meta = result?.meta; const sum = result?.summary; const hazardSummary = sum?.hazard;

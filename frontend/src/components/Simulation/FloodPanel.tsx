@@ -13,6 +13,8 @@ import { useSimulationStore } from "../../store/simulationStore";
 import { openUtilityFrom } from "./UtilityPanel";
 import { formatPeople } from "../../utils/nuclearSim";
 import { useCatalog } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import { FLOOD_PANEL_TEXT, FLOOD_DEPTH_KEY } from "../../i18n/catalogs/floodPanelUi";
 import { Card, DegradedNote, ExportButton, ListRow, Note, Row, exportSimulationResult, segBtn } from "./simUi";
 
@@ -58,7 +60,7 @@ export default function FloodPanel() {
       setError(err?.response?.status === 502
         ? tx("errorElevationUnavailable")
         : err?.response?.status === 400 ? tx("errorInvalidParams")
-        : tx("errorServiceUnreachable"));
+        : isDemo ? demoText("unavailableQuery") ?? "" : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 

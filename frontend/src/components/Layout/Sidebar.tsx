@@ -38,8 +38,10 @@ import ActivityPanel from "../Activity/ActivityPanel";
 import KeysPanel from "../Keys/KeysPanel";
 import AgentPanel from "../Agent/AgentPanel";
 import AboutModal from "./AboutModal";
+import { autoCheckDue, autoCheckEnabled, selectUpdateAvailable, useUpdateStore } from "../../store/updateStore";
 import BoundaryDisclaimer from "./BoundaryDisclaimer";
 import FirstRunNotice from "./FirstRunNotice";
+import FirstRunTour from "./FirstRunTour";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
 import { useEngineStore } from "../../store/engineStore";
@@ -55,6 +57,8 @@ import { PANEL_MAX, PANEL_MIN, defaultPanelW, parseStoredPanelW, railWidth } fro
 import { toCssPx, viewportW } from "../../utils/pageZoom";
 import { usePresence } from "../../hooks/usePresence";
 import KeylessBasemapNotice from "../MapView/KeylessBasemapNotice";
+import { DEMO_HIDDEN_TABS, DEMO_LIMITED_TABS, isDemo } from "../../demo";
+import { DemoNotice } from "../../demo/DemoUi";
 const MacroWorkspace = lazy(() => import("../Macro/MacroWorkspace"));
 
 // ── 一键谷歌地球模式（三维地球 + 卫星影像 + 三维地形 + 大气星空）────────────────
@@ -131,6 +135,7 @@ function EnterCesiumButton() {
   return (
     <button
       onClick={enter}
+      data-tour="workspace-cesium"
       title={c("cesiumTitle")}
       style={{
         marginTop: 6, width: "100%", padding: "7px 8px", cursor: "pointer", fontSize: 11,
@@ -469,6 +474,9 @@ const RAIL_GROUPS: Tab[][] = [
   ["status", "localdata", "keys", "agent", "appearance"],
 ];
 
+/** 演示版隐藏的页签（AI 对话 / MCP、本地数据下载）在图标条上不出现。 */
+const VISIBLE_TABS: { id: Tab; icon: LucideIcon }[] = TABS.filter((t) => !isDemo || !DEMO_HIDDEN_TABS.has(t.id));
+
 export default function Sidebar() {
   // 图层总表在侧栏挂载时就拉取（状态页「性能」、状态栏图层数都依赖它，不能等到打开图层标签才有）
   useMapLayers();
@@ -486,15 +494,24 @@ export default function Sidebar() {
   const setLayersView = (v: LayersView) => { setLayersViewState(v); writeLayersView(v); };
   const [activeTab,  setActiveTab]  = useState<Tab>("layers");
   const [aboutOpen,  setAboutOpen]  = useState(false);
+  // 自动检查更新：启动后延迟几秒静默查一次（24 小时内不重复），有新版只在「关于」入口出小红点，不弹窗
+  const updateAvailable = useUpdateStore(selectUpdateAvailable);
+  useEffect(() => {
+    if (isDemo || !autoCheckEnabled() || !autoCheckDue()) return;
+    const id = window.setTimeout(() => { void useUpdateStore.getState().loadInfo().then(() => useUpdateStore.getState().runCheck()); }, 8000);
+    return () => window.clearTimeout(id);
+  }, []);
 
   // 外部组件（如地图右键「附近物种」弹窗的查看详情）请求切换到某个 Tab：
   // 一次性消费——取值后立即置回 null，并同步本地 activeTab。
+  // 演示版隐藏的页签（agent / localdata）被请求时直接忽略，不让用户落到一个空白面板上。
   const externalTab = useUIStore((s) => s.sidebarTab);
   useEffect(() => {
     if (!externalTab) return;
+    useUIStore.setState({ sidebarTab: null });
+    if (isDemo && DEMO_HIDDEN_TABS.has(externalTab)) return;
     setActiveTab(externalTab as Tab);
     setCollapsed(false);   // 从别处跳过来（如警铃「全部新闻」）时侧栏可能是收起的
-    useUIStore.setState({ sidebarTab: null });
   }, [externalTab]);
   // 宽度：用户拖过才记住；没拖过（或记住的正是旧默认 252）就按当前风格的默认值。双击拖拽手柄恢复默认
   const [userPanelW, setUserPanelW] = useState<number | null>(() => parseStoredPanelW(localStorage.getItem("ggip-sidebar-w")));
@@ -561,7 +578,7 @@ export default function Sidebar() {
       <div className="section-label" style={sideWrap}>{c("viewMode")}</div>
       <ProjectionToggle />
       <EnterCesiumButton />
-      <EnterSolarSystemButton />
+      <div data-tour="workspace-solar"><EnterSolarSystemButton /></div>
     </div>
   );
   const basemapBlock = (
@@ -666,10 +683,10 @@ export default function Sidebar() {
         borderRight: "1px solid var(--border)",
       }}>
         {uiStyle === "classic"
-          ? TABS.map(renderTab)
+          ? VISIBLE_TABS.map(renderTab)
           : RAIL_GROUPS.map((ids, gi) => (
             <div key={gi} className="ggip-rail-group" style={{ display: "flex", flexDirection: "column" }}>
-              {ids.map((id) => TABS.find((t) => t.id === id)).filter((t): t is (typeof TABS)[number] => !!t).map(renderTab)}
+              {ids.map((id) => VISIBLE_TABS.find((t) => t.id === id)).filter((t): t is (typeof TABS)[number] => !!t).map(renderTab)}
             </div>
           ))}
 
@@ -687,7 +704,10 @@ export default function Sidebar() {
           onMouseEnter={(e) => { e.currentTarget.style.color = "var(--accent-hi)"; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-3)"; }}
         >
-          <Info size={14} strokeWidth={1.5} absoluteStrokeWidth />
+          <span style={{ position: "relative", display: "inline-flex" }}>
+            <Info size={14} strokeWidth={1.5} absoluteStrokeWidth />
+            {updateAvailable && <span aria-hidden style={{ position: "absolute", top: -2, right: -4, width: 6, height: 6, borderRadius: "50%", background: "var(--red, #e5484d)" }} />}
+          </span>
           <span style={{ fontSize: 8, letterSpacing: "0.04em", lineHeight: 1.15, textAlign: "center", maxWidth: "100%", ...sideWrap }}>{t("sidebar.about")}</span>
         </button>
 
@@ -771,6 +791,9 @@ export default function Sidebar() {
             ? { flex: 1, minHeight: 0, overflow: "hidden", padding: "12px 14px", display: "flex", flexDirection: "column" }
             : { flex: 1, overflowY: "auto", padding: "12px 14px", scrollbarGutter: "stable" }}>
 
+          {/* 演示模式：受限页签顶部的提示条（快照里没有的查询/推演要完整版） */}
+          {isDemo && DEMO_LIMITED_TABS.has(activeTab) && <DemoNotice />}
+
             {activeTab === "layers" && uiStyle === "classic" && (
               <>
                 {googleEarthBlock}
@@ -789,7 +812,7 @@ export default function Sidebar() {
                     {/* 其他工作区入口（与「底图与视图」页的同一组按钮），按钮自带 marginTop 6，这里抵掉首个 */}
                     <div style={{ marginTop: -6, marginBottom: 14 }}>
                       <EnterCesiumButton />
-                      <EnterSolarSystemButton />
+                      <div data-tour="workspace-solar"><EnterSolarSystemButton /></div>
                     </div>
                     <BasemapSummary onOpen={() => setLayersView("base")} />
                     <KeylessBasemapNotice compact />
@@ -924,6 +947,7 @@ export default function Sidebar() {
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <BoundaryDisclaimer />
       <FirstRunNotice />
+      <FirstRunTour />
       {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "calc(35 * var(--zvw))", top: "calc(30 * var(--zvh))", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850, ...sideWrap }}>{c("macroLoading")}</div>}>
         <MacroWorkspace onNavigate={tab => { useMacroStore.getState().setOpen(false); setActiveTab(tab); setCollapsed(false); }} />
       </Suspense>}

@@ -4,26 +4,86 @@
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev",
+        "--",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "5173"
+      ],
       "port": 5173
     },
     {
       "name": "backend",
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--host", "127.0.0.1", "--port", "8000"],
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--app-dir",
+        "backend",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000"
+      ],
       "port": 8000
     },
     {
       "name": "ui-demo",
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "http.server", "5190", "--bind", "127.0.0.1", "--directory", "docs/ui-audit"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5190",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "docs/ui-audit"
+      ],
       "port": 5190
     },
     {
       "name": "splash",
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "http.server", "5191", "--bind", "127.0.0.1", "--directory", "desktop/splash"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5191",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "desktop/splash"
+      ],
       "port": 5191
+    },
+    {
+      "name": "demo-pages",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "--yes",
+        "wrangler@4",
+        "pages",
+        "dev",
+        "frontend/dist-demo",
+        "--port",
+        "5192",
+        "--ip",
+        "127.0.0.1"
+      ],
+      "port": 5192
+    },
+    {
+      "name": "frontend-record",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/demo/dev-record.mjs"
+      ],
+      "port": 5174
     }
   ]
 }

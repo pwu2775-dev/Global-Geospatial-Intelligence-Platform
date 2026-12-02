@@ -14,6 +14,7 @@ import { useCatalog } from "../../i18n/catalog";
 import { formatNumber, formatTime } from "../../i18n/format";
 import { STATUS_UI } from "../../i18n/catalogs/statusChrome";
 import { statusSourceError, statusSourceName } from "../../i18n/statusNames";
+import { isDemo } from "../../demo";
 
 const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
 
@@ -61,8 +62,8 @@ export default function StatusServiceList() {
     es.onerror = () => { setStreaming(false); es.close(); };
   };
 
-  // 面板不可见时无需持续探活
-  usePolling(load, 15000);
+  // 面板不可见时无需持续探活；演示模式没有后端可探，跳过 SSE、面板按现有失败路径显示
+  usePolling(load, 15000, { enabled: !isDemo });
 
   // 切走这个子页面时关掉还没跑完的连接，避免残留连接持续推送到已卸载的组件
   useEffect(() => () => esRef.current?.close(), []);

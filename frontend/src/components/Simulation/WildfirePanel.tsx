@@ -18,6 +18,8 @@ import { useEvacuationStore } from "../../store/evacuationStore";
 import { useSimulationStore } from "../../store/simulationStore";
 import { openUtilityFrom } from "./UtilityPanel";
 import { useCatalog } from "../../i18n/catalog";
+import { isDemo } from "../../demo";
+import { demoText } from "../../i18n/catalogs/demo";
 import { useLanguage } from "../../i18n/createI18n";
 import { formatDateTime, formatDecimal, formatNumber } from "../../i18n/format";
 import { WILDFIRE_PANEL_TEXT, WILDFIRE_SCENARIO_NAME, WILDFIRE_SCENARIO_NOTE } from "../../i18n/catalogs/wildfirePanelUi";
@@ -116,7 +118,7 @@ export default function WildfirePanel() {
       setStepValue(stepHours.length ? Math.max(...stepHours) : null);
     } catch (err: any) {
       setResult(null);
-      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : tx("errorServiceUnreachable"));
+      setError(err?.response?.status === 400 ? tx("errorInvalidParams") : isDemo ? demoText("unavailableQuery") ?? "" : tx("errorServiceUnreachable"));
     } finally { setLoading(false); }
   };
 
