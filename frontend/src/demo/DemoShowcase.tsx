@@ -11,7 +11,7 @@ const STORE_URL = "https://apps.microsoft.com/detail/9N6HH77N1RQT";
 
 const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja });
 
-const TEXT: Record<string, Trio> = {
+export const TEXT: Record<string, Trio> = {
   hint: r("向下滚动，了解更多", "Scroll down to learn more", "下へスクロールして詳細を見る"),
   title: r("把全球公开情报放到同一张地图上", "Global open-source intelligence on one map", "世界のオープン情報を一枚の地図に"),
   lead: r(
@@ -61,6 +61,27 @@ export function DemoScrollHint({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** 微软商店 / GitHub / Releases 三个圆角徽章；首页下滑区与首次欢迎弹窗共用，样式一致。 */
+export function DemoLinkBadges({ withReleases = true }: { withReleases?: boolean }) {
+  const t = useCatalog(TEXT, "demoShowcase");
+  return (
+    <>
+          <a className="ggipd-badge" href={STORE_URL} target="_blank" rel="noopener noreferrer">
+            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden><path fill="#f25022" d="M2 2h9.5v9.5H2z" /><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z" /><path fill="#00a4ef" d="M2 12.5h9.5V22H2z" /><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z" /></svg>
+            <span><small>{t("storeCap")}</small><b>Microsoft Store</b></span>
+          </a>
+          <a className="ggipd-badge" href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" /></svg>
+            <span><small>{t("repoCap")}</small><b>GitHub</b></span>
+          </a>
+          {withReleases && <a className="ggipd-badge" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--live)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16" /></svg>
+            <span><small>{t("releaseCap")}</small><b>Releases</b></span>
+          </a>}
+    </>
+  );
+}
+
 export function DemoShowcase({ onEnter }: { onEnter: () => void }) {
   const t = useCatalog(TEXT, "demoShowcase");
   return (
@@ -82,18 +103,7 @@ export function DemoShowcase({ onEnter }: { onEnter: () => void }) {
         </div>
         <h3 className="ggipd-h2">{t("getTitle")}</h3>
         <div className="ggipd-links">
-          <a className="ggipd-badge" href={STORE_URL} target="_blank" rel="noopener noreferrer">
-            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden><path fill="#f25022" d="M2 2h9.5v9.5H2z" /><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z" /><path fill="#00a4ef" d="M2 12.5h9.5V22H2z" /><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z" /></svg>
-            <span><small>{t("storeCap")}</small><b>Microsoft Store</b></span>
-          </a>
-          <a className="ggipd-badge" href={REPO_URL} target="_blank" rel="noopener noreferrer">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" /></svg>
-            <span><small>{t("repoCap")}</small><b>GitHub</b></span>
-          </a>
-          <a className="ggipd-badge" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--live)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16" /></svg>
-            <span><small>{t("releaseCap")}</small><b>Releases</b></span>
-          </a>
+          <DemoLinkBadges />
           <button type="button" className="ggipd-btn" onClick={onEnter}>{t("open")}</button>
         </div>
         <p className="ggipd-foot">{t("license")} · GGIP · <a href="/privacy" style={{ color: "inherit" }}>{t("privacy")}</a> · <a href="/terms" style={{ color: "inherit" }}>{t("terms")}</a></p>
@@ -102,7 +112,16 @@ export function DemoShowcase({ onEnter }: { onEnter: () => void }) {
   );
 }
 
-const CSS = `
+export const BADGE_CSS = `
+.ggipd-links { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.ggipd-badge { display: inline-flex; align-items: center; gap: 12px; padding: 9px 20px 9px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.04); color: var(--text); text-decoration: none; transition: border-color .15s, background .15s; }
+.ggipd-badge:hover { border-color: var(--live); background: rgba(255,255,255,0.08); }
+.ggipd-badge span { display: grid; line-height: 1.15; text-align: left; }
+.ggipd-badge small { font-size: 10px; color: var(--text-dim); }
+.ggipd-badge b { font-size: 17px; font-weight: 600; }
+`;
+
+const CSS = BADGE_CSS + `
 .ggipd-sec { background: var(--bg); border-top: 1px solid var(--border); padding: 72px 0 56px; }
 .ggipd-wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .ggipd-h { font-family: var(--font-mono); font-size: 22px; letter-spacing: 0.04em; margin: 0 0 14px; color: var(--text); font-weight: 600; }
@@ -114,12 +133,6 @@ const CSS = `
 .ggipd-card b { font-size: 13px; color: var(--text); }
 .ggipd-card span { font-size: 12px; line-height: 1.6; color: var(--text-dim); }
 .ggipd-h2 { font-family: var(--font-mono); font-size: 14px; letter-spacing: 0.1em; margin: 44px 0 14px; color: var(--accent-cyan, var(--live)); font-weight: 600; }
-.ggipd-links { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.ggipd-badge { display: inline-flex; align-items: center; gap: 12px; padding: 9px 20px 9px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.04); color: var(--text); text-decoration: none; transition: border-color .15s, background .15s; }
-.ggipd-badge:hover { border-color: var(--live); background: rgba(255,255,255,0.08); }
-.ggipd-badge span { display: grid; line-height: 1.15; text-align: left; }
-.ggipd-badge small { font-size: 10px; color: var(--text-dim); }
-.ggipd-badge b { font-size: 17px; font-weight: 600; }
 .ggipd-btn { display: inline-block; border-radius: 12px; padding: 14px 20px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
 .ggipd-btn:hover { border-color: var(--live); color: var(--live); }
 .ggipd-primary { border-color: var(--live); color: var(--live); }

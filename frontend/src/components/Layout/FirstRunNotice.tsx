@@ -24,9 +24,11 @@ const SECTIONS = [
   ["privacyTitle", "privacyBody"],
 ] as const;
 
-export default function FirstRunNotice() {
+export default function FirstRunNotice({ hold = false }: { hold?: boolean }) {
   const tx = useCatalog(FIRST_RUN_NOTICE_TEXT, "firstRunNotice");
-  const [open, setOpen] = useState(() => !accepted());
+  const [want, setOpen] = useState(() => !accepted());
+  // 演示站的欢迎弹窗在前：它关闭之前先不弹使用声明
+  const open = want && !hold;
 
   const accept = () => {
     try { localStorage.setItem(FIRST_RUN_NOTICE_KEY, FIRST_RUN_NOTICE_VERSION); } catch { /* 隐私模式：本次关闭即可 */ }
