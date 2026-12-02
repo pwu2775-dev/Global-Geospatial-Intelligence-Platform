@@ -22,6 +22,8 @@ README 的下载区先给商店链接，再给 GitHub Release 链接，并说明
 微软文档对商店外分发（侧载、直接下载）的要求是用自己的代码签名证书签名。即便拿到签名包，自行分发也可能违反商店协议。想避开 SmartScreen 又不走商店，只能买证书或申请 SignPath。
 GitHub 页面直接链到商店即可，效果相同且能自动更新。
 
+提交时要填的文案、年龄分级答案、截图清单、给认证人员的说明见 [`docs/release/microsoft-store-listing.md`](../docs/release/microsoft-store-listing.md)。
+
 ## 相关文件
 
 - `desktop/msix/AppxManifest.template.xml`：MSIX 清单模板（`runFullTrust`：外壳要启动内置 Python 后端）
