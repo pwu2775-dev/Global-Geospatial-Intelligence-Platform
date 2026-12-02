@@ -9,7 +9,7 @@
 //   --skip-build      跳过 vite，只做拷贝 / 清理 / 扫描 / _headers（调试用）
 //   --skip-typecheck  跳过 tsc -b 只跑 vite build（vite 用 esbuild 转译，不做类型检查；CI 里不要用）
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, cpSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, cpSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -167,6 +167,52 @@ outer: for (const p of scanTargets) {
 }
 if (leak) fail(`密钥扫描命中：${leak}（值不显示）`);
 console.log(`扫描 ${scanTargets.length} 个文件；检查了 ${secrets.length} 个密钥类变量；未发现开发地址或密钥`);
+
+// 多语言入口：/en/ 与 /ja/ 是同一个单页应用的副本，只替换 <head> 里的标题 / 描述 / 分享卡片 / canonical，
+// 并在应用启动前把界面语言预设成该语言（用户手动选择过语言则尊重其选择）。让搜索引擎按语言收录各自的标题与描述。
+step("生成多语言入口 /en/ 与 /ja/");
+{
+  const base = readFileSync(join(DIST, "index.html"), "utf8");
+  const L = {
+    en: {
+      lang: "en", locale: "en_US", ui: "en", path: "/en/",
+      title: "GGIP - Global Geospatial Intelligence Platform | Open-source 2D / 3D globe",
+      desc: "GGIP is an open-source global geospatial intelligence platform: aircraft, ships, satellites, weather, disasters, news, energy and the solar system, with dozens of public data sources linked on one 2D / 3D globe. Free online demo, no install.",
+      ogTitle: "GGIP - Global Geospatial Intelligence Platform",
+      ogDesc: "Aircraft, ships, satellites, weather, disasters, news and the solar system on one 2D / 3D globe. Open source, with a free online demo.",
+      kw: "GGIP,geospatial intelligence,OSINT,open source,3D globe,flight tracker,ship tracker,satellite,weather,disasters,solar system",
+    },
+    ja: {
+      lang: "ja", locale: "ja_JP", ui: "ja", path: "/ja/",
+      title: "GGIP - 地理空間インテリジェンス・プラットフォーム | オープンソースの 2D / 3D 地球",
+      desc: "GGIP はオープンソースの地理空間インテリジェンス・プラットフォームです。航空機、船舶、衛星、気象、災害、ニュース、エネルギー、太陽系など数十の公開データソースを 2D / 3D 地球上で連携させます。インストール不要のオンラインデモあり。",
+      ogTitle: "GGIP - 地理空間インテリジェンス・プラットフォーム",
+      ogDesc: "航空機、船舶、衛星、気象、災害、ニュース、太陽系の公開データを 2D / 3D 地球に重ねて表示。オープンソース、オンラインデモあり。",
+      kw: "GGIP,地理空間インテリジェンス,OSINT,オープンソース,3D 地球,航空機追跡,船舶追跡,衛星,気象,災害,太陽系",
+    },
+  };
+  const attr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  for (const [code, v] of Object.entries(L)) {
+    let h = base;
+    const set = (re, rep) => { if (!re.test(h)) fail(`多语言入口：index.html 里找不到 ${re}`); h = h.replace(re, rep); };
+    set(/<html lang="[^"]*">/, `<html lang="${v.lang}">`);
+    set(/<title>[^<]*<\/title>/, `<title>${v.title}</title>`);
+    set(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${attr(v.desc)}" />`);
+    set(/<meta name="keywords" content="[^"]*" \/>/, `<meta name="keywords" content="${attr(v.kw)}" />`);
+    set(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="https://ggip.dpdns.org${v.path}" />`);
+    set(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${attr(v.ogTitle)}" />`);
+    set(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${attr(v.ogDesc)}" />`);
+    set(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="https://ggip.dpdns.org${v.path}" />`);
+    set(/<meta property="og:locale" content="[^"]*" \/>/, `<meta property="og:locale" content="${v.locale}" />`);
+    set(/<meta name="twitter:title" content="[^"]*" \/>/, `<meta name="twitter:title" content="${attr(v.ogTitle)}" />`);
+    set(/<meta name="twitter:description" content="[^"]*" \/>/, `<meta name="twitter:description" content="${attr(v.ogDesc)}" />`);
+    // 应用启动前预设界面语言（手动选择过的不覆盖）
+    const boot = `<script>try{var k="ggip-locale",r=localStorage.getItem(k),m=r&&JSON.parse(r).state&&JSON.parse(r).state.manual;if(!m)localStorage.setItem(k,JSON.stringify({state:{language:"${v.ui}",manual:false},version:0}))}catch(e){}</script>`;
+    set(/<head>/, `<head>\n    ${boot}`);
+    mkdirSync(join(DIST, code), { recursive: true });
+    writeFileSync(join(DIST, code, "index.html"), h);
+  }
+}
 
 // 6. _headers：缓存策略与 Early Hints。
 //   · 首页每次回源校验（部署后立刻生效），带 Link: rel=preload 让 Cloudflare 发 103 Early Hints，浏览器在拿到 HTML 前就开始下入口脚本 / 样式
