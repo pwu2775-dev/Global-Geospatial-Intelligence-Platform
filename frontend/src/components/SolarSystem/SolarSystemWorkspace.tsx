@@ -46,7 +46,7 @@ import { solarLabelOffset, solarLabelVisible } from "./solarLabels";
 import { AXIAL_TILT_DEG, DAY_HOURS, RADIUS_KM, kmToUnits, metersToUnits, craftModelUrl, assetFileUrl, programmaticPlanetTexture, programmaticRingTexture, BODY_TEXTURES, RING_TEXTURES, CRAFT_MODELS } from "./solarTextures";
 import { BODY_TERRAIN_EXAGGERATION, createBodyTerrainProvider, loadBodyElevation, sampleElevation } from "./bodyTerrain";
 import { createRingGeometry } from "./solarRing";
-import { eventName, formatAu, formatAuRange, formatDistance, utcMinuteIso, type DistanceUnit } from "./solarFormat";
+import { bodyName, eventName, formatAu, formatAuRange, formatDistance, utcMinuteIso, type DistanceUnit } from "./solarFormat";
 import type { SolarStory } from "./solarStories";
 import type { Approach, Body, CatalogCategory, CatalogEntry, CraftPosition, EventKind, Mode, MoonOrbit, Orbit, Snapshot } from "./solarTypes";
 import type { Entity } from "cesium";
@@ -215,6 +215,7 @@ export default function SolarSystemWorkspace() {
  const [error,setError] = useState("");
  const [selected,setSelected] = useState(shareRef.current?.target ?? (linkRef.current?.mode === "space" ? linkRef.current.target : undefined) ?? 399);
  const selectedRef = useRef(selected); selectedRef.current = selected;
+ const languageRef = useRef(language); languageRef.current = language;
  const layersRef = useRef(layers); layersRef.current = layers;
  const [inspecting,setInspecting] = useState(false);
  const anchorRef = useRef(new Cartesian3());
@@ -748,7 +749,7 @@ useEffect(() => {
       const earth = b.id === 301 ? motion.current.position(399) : undefined;
       const earthWin = earth ? SceneTransforms.worldToWindowCoordinates(v.scene, earth, scratchEarth) : undefined;
       return solarLabelVisible(b.id, bodyWin, sunWin, earthWin, b.id === selectedRef.current);
-    }, false),text:b.name,fillColor:Color.fromCssColorString(active ? "#ffffff" : "#e7eef6"),outlineColor:Color.BLACK,outlineWidth:2,style:LabelStyle.FILL_AND_OUTLINE,pixelOffset:new CallbackProperty(() => {
+    }, false),text:new CallbackProperty(() => bodyName(b.id, languageRef.current, b.name), false),fillColor:Color.fromCssColorString(active ? "#ffffff" : "#e7eef6"),outlineColor:Color.BLACK,outlineWidth:2,style:LabelStyle.FILL_AND_OUTLINE,pixelOffset:new CallbackProperty(() => {
       const current = entity.position?.getValue(v.clock.currentTime) ?? position;
       const bodyWin = SceneTransforms.worldToWindowCoordinates(v.scene, current, scratchBody);
       const sunWin = SceneTransforms.worldToWindowCoordinates(v.scene, Cartesian3.ZERO, scratchSun);
@@ -1035,8 +1036,8 @@ useEffect(() => {
  const selectedBody = findBody(selected);
  const targetOptions = useMemo<TargetOption[]>(()=>[
    {id:10,name:ws("legendSun"),group:ws("groupStar"),en:"Sun"},
-   ...(snapshot?.bodies ?? []).map(b=>({id:b.id,name:b.name,group:ws("groupPlanets"),en:catalogIndex.get(String(b.id))?.en})),
-   ...elementBodies.map(b=>({id:b.id,name:catalogIndex.get(String(b.id))?.name ?? b.name,en:catalogIndex.get(String(b.id))?.en,
+   ...(snapshot?.bodies ?? []).map(b=>({id:b.id,name:bodyName(b.id, language, b.name),group:ws("groupPlanets"),en:catalogIndex.get(String(b.id))?.en})),
+   ...elementBodies.map(b=>({id:b.id,name:bodyName(b.id, language, catalogIndex.get(String(b.id))?.name ?? b.name),en:catalogIndex.get(String(b.id))?.en,
      group:b.kind==="moon"?ws("groupMoon"):b.kind==="dwarf"?ws("groupDwarf"):b.kind==="asteroid"?ws("groupAsteroid"):ws("groupComet")})),
    ...craft.map(b=>({id:b.id,name:b.name,group:ws("groupCraft"),en:catalogIndex.get(String(b.id))?.en})),
    ...orbitalSats.map(s=>({id:s.id,name:s.name,en:s.en,group:s.parentId===399?ws("groupEarthOrbit"):ws("groupOrbiter",{name:s.parentName})})),
@@ -1059,7 +1060,7 @@ useEffect(() => {
    <header className="solar-system-header"><div><strong>GGIP</strong><span>{mode === "space" ? ws("titleSpace") : ws("surfaceTitle", { name: surfaceName(mode) })}</span>{mode === "space" ? <small>{inspecting ? ws("hintInspect") : ws("hintDefault")}</small> : <SurfaceHeaderReadout view={surfaceView} cursor={surfaceCursor} />}</div>{mode==="space" && <SolarSearch options={targetOptions} onPick={goTo} />}<div className="solar-system-actions"><button className="solar-header-btn" aria-pressed={catalogOpen} onClick={()=>setCatalogOpen(!catalogOpen)}>{ws("btnCatalog")}</button><button className="solar-header-btn" onClick={()=>void share()}>{ws("btnShare")}</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("maplibre")}>{ws("btnBackMap")}</button><button className="solar-header-btn" onClick={()=>useEngineStore.getState().setEngine("cesium")}>{ws("btnEarthCesium")}</button></div></header>
    <nav className="solar-mode-switch" aria-label={ws("ariaModeSwitch")}>{([["space","modeSpace"],["moon","modeMoon"],["mars","modeMars"]] as const).map(([id,key])=><button key={id} aria-pressed={mode===id} onClick={()=>switchMode(id)} style={isDemo && id!=="space" ? { opacity: 0.6 } : undefined}>{ws(key)}{isDemo && id!=="space" && <DemoNoDataTag />}</button>)}</nav>
    {mode==="space" && !panelOpen && !detailId && <SolarStories collapsed={storiesCollapsed} onToggle={()=>setStoriesCollapsed(!storiesCollapsed)} onStory={jumpToStory} />}
-   {mode==="space" && <div className="solar-view-presets"><button onClick={()=>resetView(true)}>{ws("presetInner")}</button><button onClick={()=>resetView()}>{ws("presetAll")}</button>{inspecting && selectedBody && <span>{follow?ws("following"):ws("browsing")} · {selectedBody.name}</span>}</div>}
+   {mode==="space" && <div className="solar-view-presets"><button onClick={()=>resetView(true)}>{ws("presetInner")}</button><button onClick={()=>resetView()}>{ws("presetAll")}</button>{inspecting && selectedBody && <span>{follow?ws("following"):ws("browsing")} · {bodyName(selectedBody.id, language, selectedBody.name)}</span>}</div>}
    {panelOpen && <aside className="solar-system-panel" aria-label={ws("ariaPanel")}><div className="solar-section-heading"><strong>{ws("headingTarget")}</strong><button className="solar-header-btn" aria-label={ws("ariaClosePanel")} onClick={()=>setPanelOpen(false)}>✕</button></div>
     <p>{ws("panelIntro")}</p>
     <div className="solar-legend"><span><i style={{background:"#ffd700"}} />{ws("legendSun")}</span><span><i style={{background:"#58a6ff"}} />{ws("legendPlanets")}</span><span><i style={{background:CRAFT_COLOR}} />{ws("legendCraft")}</span><span><i style={{background:"#00ffff"}} />{ws("legendRoute")}</span></div>
@@ -1069,7 +1070,7 @@ useEffect(() => {
     {mode==="space" ? <>
      <label className="solar-layer-toggle"><span>{ws("showOrbits")}</span><span className="toggle-switch"><input type="checkbox" checked={showOrbits} onChange={e=>setShowOrbits(e.target.checked)} aria-label={ws("showOrbits")}/><span className="toggle-slider"/></span></label>
      {starError && <p role="alert">{ws("starCatalogFailed")}</p>}{orbitError && <p role="alert">{orbitError}</p>}{orbits.some(o=>o.partial) && <p>{ws("orbitTruncated")}</p>}{playing && <p>{ws("playingNote")}</p>}{loading && <p>{ws("computingEphemeris")}</p>}{error && <p role="alert">{error} <button className="solar-inline-retry" onClick={()=>setRefresh(n=>n+1)}>{ws("retry")}</button></p>}
-     <div className="solar-section-heading"><strong>{ws("headingPlanets")}</strong><span>{units === "au" ? ws("unitsAu") : ws("unitsKm")}</span></div><div className="solar-system-list">{snapshot?.bodies.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{b.center === "barycenter" ? ws("barycenter") : ws("bodyCenter")} · {formatDistance(Math.hypot(...b.position_au),units)}</small></button>)}</div>
+     <div className="solar-section-heading"><strong>{ws("headingPlanets")}</strong><span>{units === "au" ? ws("unitsAu") : ws("unitsKm")}</span></div><div className="solar-system-list">{snapshot?.bodies.filter(b=>bodyName(b.id, language, b.name).toLowerCase().includes(query.trim().toLowerCase()) || b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{bodyName(b.id, language, b.name)}</span><small>{b.center === "barycenter" ? ws("barycenter") : ws("bodyCenter")} · {formatDistance(Math.hypot(...b.position_au),units)}</small></button>)}</div>
      <div className="solar-section-heading"><strong>{ws("headingCraft")}</strong><span>Horizons</span></div><p>{ws("craftNote")}</p>{craftError && <p role="alert">{craftError}</p>}{trailError && <p role="alert">{trailError}</p>}{selected < 0 && selected !== -100000 && <p>{ws("routeNote")}</p>}<div className="solar-system-list">{craft.filter(b=>b.name.toLowerCase().includes(query.trim().toLowerCase())).map(b=><button key={b.id} style={button} aria-pressed={selected===b.id} onClick={()=>focus(b)}><span>{b.name}</span><small>{formatDistance(Math.hypot(...b.position_au),units,2)} · {ws("heliocentricShort")}</small></button>)}</div>
      <div className="solar-section-heading"><strong>{ws("headingEvents")}</strong><span>JPL CNEOS</span></div><p>{ws("eventsIntro")}</p><div className="solar-system-actions"><button style={button} aria-pressed={eventKind==="all"} disabled={eventBusy} onClick={()=>void loadEvents("all")}>{ws("btnNeo")}</button><button style={button} aria-pressed={eventKind==="comet"} disabled={eventBusy} onClick={()=>void loadEvents("comet")}>{ws("btnComet")}</button></div>{eventBusy && <p>{ws("queryingJpl")}</p>}{eventLocating && <p>{ws("locating")}</p>}{eventError && <p role="alert">{eventError}</p>}{events && !events.length && <p>{ws("noEvents")}</p>}{events && <div className="solar-system-events">{events.map((item,i)=><button key={`${item.des}-${item.cd}-${i}`} style={button} disabled={eventBusy||eventLocating} onClick={()=>void locateEvent(item)}><strong>{eventName(item, language)}</strong><small>{item.cd} TDB · {formatAu(item.dist)} AU</small><small>{ws("distRange")}{formatAuRange(item.dist_min,item.dist_max,language)}</small></button>)}</div>}
      <p>{ws("validationNote")}</p>
