@@ -87,9 +87,36 @@ if (!existsSync(join(DIST, "demo-data", "_meta.json"))) {
   fail(`${args.data} 里没有 _meta.json：不是 snapshot.py 的输出目录？`);
 }
 
-// 首页介绍区配图（docs/images → dist-demo/showcase）
+// 首页介绍区与项目介绍弹窗配图（docs/images + scripts/demo/assets/showcase-photos → dist-demo/showcase）
 rmSync(join(DIST, "showcase"), { recursive: true, force: true });
 cpSync(join(root, "docs", "images"), join(DIST, "showcase"), { recursive: true });
+const showcasePhotosDir = join(root, "scripts", "demo", "assets", "showcase-photos");
+if (!existsSync(showcasePhotosDir)) {
+  fail(`缺少演示配图目录：${relative(root, showcasePhotosDir)}`);
+}
+for (const name of readdirSync(showcasePhotosDir)) {
+  if (!/\.(webp|avif|jpe?g|png)$/i.test(name)) continue;
+  cpSync(join(showcasePhotosDir, name), join(DIST, "showcase", name));
+}
+const requiredShowcase = [
+  "frame-live-map.webp",
+  "frame-tokyo-3d.webp",
+  "frame-ai-agent.webp",
+  "frame-tsunami.webp",
+  "photo-iss-aurora.webp",
+  "photo-cyclone-iss.webp",
+  "photo-landsat-ice.webp",
+  "shot-maritime-singapore.jpg",
+  "shot-cesium-night-lights.jpg",
+  "shot-cesium-everest.jpg",
+  "shot-solar-overview.jpg",
+];
+for (const req of requiredShowcase) {
+  const p = join(DIST, "showcase", req);
+  if (!existsSync(p)) fail(`缺少演示配图：showcase/${req}`);
+  const mb = statSync(p).size / 1024 / 1024;
+  if (mb > 2) fail(`演示配图过大（${mb.toFixed(2)} MiB > 2 MiB）：showcase/${req}`);
+}
 
 // 记录哪些端点有快照（前端据此给「快照里没有数据」的图层预先标灰，而不是等用户打开后才发现没反应）
 {

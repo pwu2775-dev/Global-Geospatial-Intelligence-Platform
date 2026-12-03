@@ -42,6 +42,7 @@ import { autoCheckDue, autoCheckEnabled, selectUpdateAvailable, useUpdateStore }
 import BoundaryDisclaimer from "./BoundaryDisclaimer";
 import FirstRunNotice from "./FirstRunNotice";
 import DemoWelcome, { demoWelcomePending } from "../../demo/DemoWelcome";
+import DemoIntro, { demoIntroPending } from "../../demo/DemoIntro";
 import FirstRunTour from "./FirstRunTour";
 import { useDataStore } from "../../store/dataStore";
 import { useMapStore } from "../../store/mapStore";
@@ -496,6 +497,7 @@ export default function Sidebar() {
   const [activeTab,  setActiveTab]  = useState<Tab>("layers");
   const [aboutOpen,  setAboutOpen]  = useState(false);
   const [welcomeHold, setWelcomeHold] = useState(() => isDemo && demoWelcomePending());
+  const [introHold,   setIntroHold]   = useState(() => isDemo && demoIntroPending());
   // 自动检查更新：启动后延迟几秒静默查一次（24 小时内不重复），有新版只在「关于」入口出小红点，不弹窗
   const updateAvailable = useUpdateStore(selectUpdateAvailable);
   useEffect(() => {
@@ -949,8 +951,9 @@ export default function Sidebar() {
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <BoundaryDisclaimer />
       {isDemo && <DemoWelcome onDone={() => setWelcomeHold(false)} />}
-      <FirstRunNotice hold={welcomeHold} />
-      <FirstRunTour />
+      {isDemo && <DemoIntro hold={welcomeHold} onDone={() => setIntroHold(false)} />}
+      <FirstRunNotice hold={welcomeHold || introHold} />
+      {!(welcomeHold || introHold) && <FirstRunTour />}
       {macroOpen && <Suspense fallback={<div role="status" style={{ position: "fixed", left: "calc(35 * var(--zvw))", top: "calc(30 * var(--zvh))", padding: 24, background: "var(--bg-1)", border: "1px solid var(--border)", zIndex: 850, ...sideWrap }}>{c("macroLoading")}</div>}>
         <MacroWorkspace onNavigate={tab => { useMacroStore.getState().setOpen(false); setActiveTab(tab); setCollapsed(false); }} />
       </Suspense>}
