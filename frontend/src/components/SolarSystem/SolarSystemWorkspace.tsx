@@ -1040,7 +1040,7 @@ useEffect(() => {
    ...elementBodies.map(b=>({id:b.id,name:bodyName(b.id, language, catalogIndex.get(String(b.id))?.name ?? b.name),en:catalogIndex.get(String(b.id))?.en,
      group:b.kind==="moon"?ws("groupMoon"):b.kind==="dwarf"?ws("groupDwarf"):b.kind==="asteroid"?ws("groupAsteroid"):ws("groupComet")})),
    ...craft.map(b=>({id:b.id,name:b.name,group:ws("groupCraft"),en:catalogIndex.get(String(b.id))?.en})),
-   ...orbitalSats.map(s=>({id:s.id,name:s.name,en:s.en,group:s.parentId===399?ws("groupEarthOrbit"):ws("groupOrbiter",{name:s.parentName})})),
+   ...orbitalSats.map(s=>({id:s.id,name:s.name,en:s.en,group:s.parentId===399?ws("groupEarthOrbit"):ws("groupOrbiter",{name:bodyName(s.parentId, language, s.parentName)})})),
  ],[snapshot,craft,elementBodies,catalogIndex,orbitalSats,ws]);
  const goTo = (id:number) => { if(id===10){resetView(true);return;} const body=findBody(id); if(body)focus(body); };
  const separationKm = () => { if(!measure)return null; const p=scenePosition(measure.a),q=scenePosition(measure.b); return p&&q&&measure.a!==measure.b ? Cartesian3.distance(p,q)/SCALE*AU_KM : null; };

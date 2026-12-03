@@ -17,7 +17,7 @@ export const LIVELIHOOD_WORKSPACE_TEXT: Record<string, Trio> = {
   sourceRequestFailed: r("来源请求失败", "Source request failed", "ソースリクエストが失敗しました"),
   sourceMissing: r("来源缺失", "Source missing", "ソースが欠落しています"),
   validObservation: r("有效观测", "Valid observation", "有効な観測"),
-  message: r("来源：", "ソース:", "ソース:"),
+  message: r("来源：", "Source: ", "ソース: "),
   undpHdr: r("UNDP HDR", "UNDP HDR", "UNDP HDR"),
   onlineDataSourceNotProvided: r("在线数据；来源未提供固定发布版本", "Online data; source does not provide a fixed release version", "オンラインデータ；ソースは固定リリースバージョンを提供していません"),
   historicalValidObservation: r("· 历史有效观测", "· Historical valid observation", "歴史的有効観測"),

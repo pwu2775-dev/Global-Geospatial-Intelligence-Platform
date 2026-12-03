@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../../i18n";
 import { countryName as countryNameById } from "../../i18n/catalogs/countryNames";
 import { regionName } from "../../i18n/regionNames";
-import { MACRO_INDICATOR_TEXT } from "../../i18n/catalogs/macroIndicators";
+import { MACRO_EXTRA_TEXT, MACRO_INDICATOR_TEXT } from "../../i18n/catalogs/macroIndicators";
 import { localizeMacroSnapshot, macroDescription } from "../../i18n/catalogs/p7Macro";
 import { Activity, ArrowUpRight, Bookmark, ChartSpline, Cpu, GraduationCap, Download, Globe2, LayoutGrid, MapPinned, Maximize2, Minimize2, Moon, Plane, RefreshCw, Scale, Settings2, Ship, Stethoscope, Sun, TrendingUp, Zap } from "lucide-react";
 import FloatingPanel, { type PanelGeom } from "../Layout/FloatingPanel";
@@ -65,10 +65,11 @@ export default function MacroWorkspace({ onNavigate }: { onNavigate: (tab: Macro
   })), [rawCountries, language, tx]);
   const indicators = useMemo(() => rawIndicators.map(i => {
     const text = MACRO_INDICATOR_TEXT[i.id];
+    const extra = MACRO_EXTRA_TEXT[i.id];
     return {
       ...i,
-      label: language === "zh-CN" ? i.label : text?.label[language] ?? i.label,
-      unit: language === "zh-CN" ? i.unit : text?.unit[language] ?? i.unit,
+      label: language === "zh-CN" ? i.label : text?.label[language] ?? extra?.label[language] ?? i.label,
+      unit: language === "zh-CN" ? i.unit : text?.unit[language] ?? extra?.unit[language] ?? i.unit,
       description: macroDescription(language, (i as { description_id?: string }).description_id ?? i.id, text?.description[language] ?? i.description),
     };
   }), [rawIndicators, language]);

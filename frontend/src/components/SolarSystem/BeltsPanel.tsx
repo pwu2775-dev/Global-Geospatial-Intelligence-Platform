@@ -189,6 +189,24 @@ function HalleyTab({ el, epochMs, earthAu, onJump, onFocus }: {
   );
 }
 
+/** 后端小行星分区名只有中文（形如「主带内区（2.06–2.50）」），按前缀换成界面语言，括号内的轨道半长径区间原样保留。 */
+const ZONE_NAME: Record<string, [string, string]> = {
+  "匈牙利族": ["Hungaria group", "ハンガリア群"],
+  "主带内区": ["Inner main belt", "主帯内側"],
+  "主带中区": ["Middle main belt", "主帯中央"],
+  "主带外区": ["Outer main belt", "主帯外側"],
+  "希尔达群": ["Hilda group", "ヒルダ群"],
+  "木星特洛伊": ["Jupiter trojans", "木星トロヤ群"],
+};
+function zoneLabel(key: string, language: string): string {
+  if (language === "zh-CN") return key;
+  const i = key.indexOf("（");
+  const stem = i < 0 ? key : key.slice(0, i);
+  const row = ZONE_NAME[stem];
+  if (!row) return key;
+  return (language === "ja" ? row[1] : row[0]) + (i < 0 ? "" : ` ${key.slice(i).replace("（", "(").replace("）", ")")}`);
+}
+
 export function BeltsPanel({ belts, status, error, voyagerAu, onZoom, onClose, left, vis, halley, epochMs, earthAu, onJump, onFocusHalley }: {
   belts: BeltsDecoded | null; status: string; error: string | null; voyagerAu: number | null;
   onZoom: (au: number) => void; onClose: () => void;
@@ -229,7 +247,7 @@ export function BeltsPanel({ belts, status, error, voyagerAu, onZoom, onClose, l
           <AsteroidHistogram d={belts} />
           <p className="solar-dust-hint">{tx("asteroidResonanceHint")}</p>
           <dl className="solar-dust-readout">
-            {Object.entries(r.asteroids.zones).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{nf(v)}</dd></div>)}
+            {Object.entries(r.asteroids.zones).map(([k, v]) => <div key={k}><dt>{zoneLabel(k, language)}</dt><dd>{nf(v)}</dd></div>)}
           </dl>
           <div className="solar-dust-hint">{ASTEROID_CLASSES.map((c) => <span key={c.key} style={{ color: c.color, marginRight: 8 }}>■ {tx(c.key)}</span>)}</div>
           <p className="solar-dust-hint">{tx("asteroidSampleNote", { rule: r.asteroids.sample_rule, n: nf(r.asteroids.sample_count) })}</p>

@@ -2,6 +2,7 @@ import { textOf, useCatalog, useCatalog as usePanelCatalog } from "../../i18n/ca
 import { HDI_CARD_TEXT } from "../../i18n/catalogs/hdiCardUi";
 import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
 import { currentLanguage } from "../../i18n/store";
+import { useLanguage } from "../../i18n";
 import { useEffect, useState } from "react";
 import { Gauge } from "lucide-react";
 import { fetchHdiCatalog, fetchHdiSnapshot, fetchHdiSeries, type HdiSnapshotResponse, type HdiSeriesResponse, type HdiCatalogResponse } from "../../api/hdi";
@@ -14,6 +15,7 @@ export const safeSourceUrl = (value?: string) => { try { const url = new URL(val
 export const developmentValue = (value: number | null | undefined, unit = "") => value == null || !Number.isFinite(value) ? "—" : value.toLocaleString("zh-CN", { minimumFractionDigits: unit.includes(INDEX_UNIT) && !unit.includes("100") ? 3 : 0, maximumFractionDigits: unit.includes(INDEX_UNIT) ? 3 : 2 });
 export default function HdiCard({ country: suppliedCountry, year = "latest", refreshKey = 0 }: { country?: string; year?: string; refreshKey?: number } = {}) {
   const tx = usePanelCatalog(HDI_CARD_TEXT, "hdiCardUi");
+  const language = useLanguage();
   const tp = useCatalog(P6B_POWER_MACRO_TEXT, "p6bPowerMacro");
   const storedCountry = useMacroStore(s => s.country);
   const country = suppliedCountry ?? storedCountry;
@@ -45,6 +47,6 @@ export default function HdiCard({ country: suppliedCountry, year = "latest", ref
     {loading && <p className="macro-message" role="status">{tx("loadingHDI")}</p>}{error && <p className="macro-message" role="alert">{error}</p>}
     {data && <><div className="detail-hero" style={{ justifyContent: "space-between" }}><div><strong style={{ fontSize: "1.4em", fontVariantNumeric: "tabular-nums" }}>{developmentValue(data.value, INDEX_UNIT)}</strong><div>{data.country} {" " + tx("reportingPeriod") + " "} {data.period ?? "—"} · {catalog?.dataset?.version ?? tx("versionToBeConfirmed")}</div></div><div><button className="btn" onClick={() => setTrendOpen(v => !v)}>{trendOpen ? tx("collapseTrends") : tx("viewTrends")}</button><button className="btn" disabled={!trend || trendLoading || loading} onClick={() => trend && exportMacro(`GGIP-HDI-${country}`, [[at("csvRegion"), at("csvIndicator"), at("csvYear"), at("csvValue"), at("csvUnit"), at("csvSource")], ...trend.time.map((t, i) => [trend.country, "HDI", t, trend.values[i], trend.unit, trend.source])])}>{tx("messageExportCsv")}</button></div></div>
     {trendOpen && <div>{trendLoading && <p role="status">{tp("readingHdiTrend")}</p>}{trendError && <p role="alert">{trendError}</p>}{trend && <MacroTrendChart times={trend.time} values={trend.values} label={trend.label} unit={trend.unit} source={trend.source ?? "UNDP"} />}</div>}
-    <div className="panel-footer">{data.note ?? tx("hdiIsCompositeIndex")}{url && <> <a href={url} target="_blank" rel="noopener noreferrer">{tx("methodologySource")}</a></>}</div></>}
+    <div className="panel-footer">{(language === "zh-CN" ? data.note : null) ?? tx("hdiFullNote")}{url && <> <a href={url} target="_blank" rel="noopener noreferrer">{tx("methodologySource")}</a></>}</div></>}
   </details>;
 }

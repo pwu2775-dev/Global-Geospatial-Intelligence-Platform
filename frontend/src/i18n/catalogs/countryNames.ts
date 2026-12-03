@@ -13,6 +13,8 @@ const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja }
 
 export const COUNTRY_NAMES = {
   USA: r("美国", "United States", "アメリカ"),
+  CYP: r("塞浦路斯", "Cyprus", "キプロス"),
+  MLT: r("马耳他", "Malta", "マルタ"),
   CHN: r("中国", "China", "中国"),
   JPN: r("日本", "Japan", "日本"),
   DEU: r("德国", "Germany", "ドイツ"),

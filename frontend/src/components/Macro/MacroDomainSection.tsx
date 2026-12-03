@@ -12,6 +12,7 @@ import { useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { useLanguage } from "../../i18n";
 import { MACRO_DOMAIN_SECTION_TEXT } from "../../i18n/catalogs/macroDomainSectionUi";
 import { localizeMacroSnapshot } from "../../i18n/catalogs/p7Macro";
+import { macroUnit } from "../../i18n/catalogs/macroIndicators";
 import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Biohazard, CircleDot, Cpu, MapPinned, Palette, RadioTower, WifiOff, X } from "lucide-react";
@@ -126,7 +127,7 @@ export default function MacroDomainSection({ domain, snapshot, indicators, error
               onClick={() => setTrendIndicator(i.id)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setTrendIndicator(i.id); } }}>
               <div className="metric-label">{i.label}</div>
-              <div className="metric-value">{formatMetric(m?.value, i.unit)}<small>{["%", "‰"].includes(m?.unit ?? i.unit) ? "" : m?.unit ?? i.unit}</small></div>
+              <div className="metric-value">{formatMetric(m?.value, i.unit)}<small>{["%", "‰"].includes(m?.unit ?? i.unit) ? "" : macroUnit(m?.unit ?? i.unit, lang)}</small></div>
               <div className="metric-bottom"><span>{m ? `${m.period ?? tp("metricNoPeriod")} · ${m.source}` : error ? tx("requestFailed") : tx("loading")}</span>
                 <span className={m?.status === "failed" ? "change warn" : "change"}>
                   {m?.status === "failed" ? tx("sourceUnavailable") : m?.status === "missing" ? tx("missing") : tp("annualStatistics")}

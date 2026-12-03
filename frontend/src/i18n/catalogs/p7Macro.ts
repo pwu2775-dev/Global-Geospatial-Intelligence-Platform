@@ -1,6 +1,7 @@
 import { textOf, type Trio } from "../catalog";
 import { currentLanguage } from "../store";
 import type { Language } from "../types";
+import { countryName } from "./countryNames";
 
 const r = (zh: string, en: string, ja: string): Trio => ({ "zh-CN": zh, en, ja });
 
@@ -138,7 +139,11 @@ export function localizeMacroCompare<T extends MacroCompareTarget>(
 ): T {
   return {
     ...localizeMetric(data, lang),
-    rows: data.rows?.map((row) => localizeMetric(row, lang)),
+    rows: data.rows?.map((row) => {
+      const r = localizeMetric(row, lang) as typeof row & { code?: string; name?: string };
+      return lang !== "zh-CN" && typeof r.code === "string" && typeof r.name === "string"
+        ? { ...r, name: countryName(r.code, lang) ?? r.name } : r;
+    }),
   } as T;
 }
 
