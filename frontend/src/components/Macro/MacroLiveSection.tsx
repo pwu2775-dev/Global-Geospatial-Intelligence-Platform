@@ -1,5 +1,6 @@
 import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { MACRO_LIVE_SECTION_TEXT } from "../../i18n/catalogs/macroLiveSectionUi";
+import { MACRO_DATA_TEXT } from "../../i18n/catalogs/macroData";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, RefreshCw } from "lucide-react";
 import { fetchMacroLive, fetchMacroLiveFeed, type MacroLiveFeedResponse, type MacroLiveResponse } from "../../api/macroLive";
@@ -252,6 +253,15 @@ const FEED_SOURCE_STATUS_KEYS: Record<string, string> = {
 export default function MacroLiveSection({ active = true }: { active?: boolean }) {
   const tx = usePanelCatalog(MACRO_LIVE_SECTION_TEXT, "macroLiveSectionUi");
   const language = useLanguage();
+  const dataText = usePanelCatalog(MACRO_DATA_TEXT, "macroData");
+  const localized = (id: string | null | undefined, original: string, params?: Record<string, string>) => language === "zh-CN" || !id || !MACRO_DATA_TEXT[id] ? original : dataText(id, params);
+  const feedTitle = (item: import("../../api/macroLive").MacroLiveFeedItem) => {
+    const params = { ...item.title_params };
+    if (item.title_id === "feed.title.quake" && !params.place) params.place = dataText("feed.unknownPlace");
+    if (item.title_id === "feed.title.outage" && !params.country) params.country = dataText("feed.unknownCountry");
+    if (item.title_id === "feed.title.kev" && !params.product) params.product = dataText("feed.unknownProduct");
+    return localized(item.title_id, item.title, params);
+  };
   const compactNumberText = (value: number | null) => {
     if (value == null) return "—";
     const abs = Math.abs(value);
@@ -415,7 +425,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
 
     {mode === "viewport" && !viewport && <p role="status" style={{ color: "var(--gold)", fontSize: ".75em" }}>{tx("viewportError")}</p>}
 
-    {data && <p data-testid="macro-live-note" style={{ margin: "0 0 .7em", color: "var(--muted)", fontSize: ".72em", lineHeight: 1.6 }}>{data.note}</p>}
+    {data && <p data-testid="macro-live-note" style={{ margin: "0 0 .7em", color: "var(--muted)", fontSize: ".72em", lineHeight: 1.6 }}>{localized(data.note_id, data.note)}</p>}
 
     {error && <p role="alert" style={{ color: "var(--red)", fontSize: ".8em" }}>{tx("realtimeDataError")}</p>}
     {!data && loading && !error && <p role="status" className="macro-message">{tx("loadingRealtimeCount")}</p>}
@@ -425,11 +435,11 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
         const unavailable = c.value == null ? c.status === "failed" ? tx("statusUnavailable") : c.status === "unconfigured" ? tx("sourceUnconfigured") : null : null;
         return <article className="panel" data-testid={`macro-live-card-${c.id}`} key={c.id} style={{ padding: ".7em .8em", minWidth: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: ".35em", alignItems: "baseline" }}>
-            <span style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{c.label}</span>
+            <span style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{localized(c.label_id, c.label)}</span>
             <span style={{ color: "var(--faint)", fontSize: ".6em", whiteSpace: "nowrap" }}>{c.group === "second" ? tx("secondly") : tx("minutely")}</span>
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: ".22em", margin: ".3em 0 .18em", fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: "1.85em", fontWeight: 600, letterSpacing: "-.04em", fontVariantNumeric: "tabular-nums" }}>
-            <span data-testid={`macro-live-value-${c.id}`}><RollingNumber value={c.value} format={countNumberText} /></span>{c.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".4em", fontWeight: 400, letterSpacing: 0, color: "var(--muted)" }}>{c.unit}</small>}
+            <span data-testid={`macro-live-value-${c.id}`}><RollingNumber value={c.value} format={countNumberText} /></span>{c.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".4em", fontWeight: 400, letterSpacing: 0, color: "var(--muted)" }}>{localized(c.unit_id, c.unit)}</small>}
           </div>
           {unavailable && <div style={{ color: c.status === "failed" ? "var(--red)" : "var(--gold)", fontSize: ".68em" }}>{unavailable}</div>}
           {c.id === "flights" && (c.airborne != null || c.on_ground != null) && <div style={{ color: "var(--muted)", fontSize: ".68em" }}>{tx("airborne") + " "} {numberText(c.airborne)} {" " + tx("ground") + " "} {numberText(c.on_ground)}</div>}
@@ -437,7 +447,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
           <div data-testid={`macro-live-spark-${c.id}`} style={{ marginTop: ".3em" }}>
             <Sparkline values={seriesOf(c.id)} width={104} height={20} color={METRIC_COLOR[c.id] ?? "var(--muted)"} />
           </div>
-          <div style={{ marginTop: ".25em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.45 }}>{c.source} · {c.coverage}</div>
+          <div style={{ marginTop: ".25em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.45 }}>{localized(c.source_id, c.source)} · {localized(c.coverage_id, c.coverage)}</div>
         </article>;
       })}
     </div>}
@@ -453,9 +463,9 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
           const unavailable = d.value == null ? d.status === "failed" ? tx("statusUnavailable") : d.status === "unconfigured" ? tx("sourceUnconfigured") : null : null;
           return (
             <article className="panel" data-testid={`macro-live-daily-${d.id}`} key={d.id} style={{ padding: ".65em .7em", minWidth: 0 }}>
-              <div style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{d.label}</div>
+              <div style={{ color: "var(--muted)", fontSize: ".72em", lineHeight: 1.35 }}>{localized(d.label_id, d.label)}</div>
               <div style={{ display: "flex", alignItems: "baseline", gap: ".22em", margin: ".28em 0 .15em", fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: "1.55em", fontWeight: 600, fontVariantNumeric: "tabular-nums", minWidth: 0 }}>
-                <span data-testid={`macro-live-daily-value-${d.id}`} title={exactNumberText(d.value)} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}><RollingNumber value={d.value} format={compactNumberText} /></span>{d.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".42em", fontWeight: 400, color: "var(--muted)", whiteSpace: "nowrap" }}>{d.unit}</small>}
+                <span data-testid={`macro-live-daily-value-${d.id}`} title={exactNumberText(d.value)} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}><RollingNumber value={d.value} format={compactNumberText} /></span>{d.value != null && <small style={{ fontFamily: '"Microsoft YaHei",sans-serif', fontSize: ".42em", fontWeight: 400, color: "var(--muted)", whiteSpace: "nowrap" }}>{localized(d.unit_id, d.unit)}</small>}
               </div>
               {unavailable && <div style={{ color: d.status === "failed" ? "var(--red)" : "var(--gold)", fontSize: ".66em" }}>{unavailable}</div>}
               {d.value != null && (
@@ -464,7 +474,7 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
                   <Sparkline values={d.mini_history.map(h => h.value)} color={METRIC_COLOR[d.id] ?? "var(--muted)"} />
                 </div>
               )}
-              <div style={{ marginTop: ".35em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.45 }}>{d.source}{d.date ? ` · ${d.date}` : ""}</div>
+              <div style={{ marginTop: ".35em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.45 }}>{localized(d.source_id, d.source)}{d.date ? ` · ${d.date}` : ""}</div>
             </article>
           );
         })}
@@ -496,9 +506,9 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
         {(feed?.categories ?? []).map(c => (
           <button key={c.id} className={`btn ${feedCategory === c.id ? "active" : ""}`}
             aria-pressed={feedCategory === c.id} onClick={() => setFeedCategory(c.id)}
-            data-testid={`macro-feed-cat-${c.id}`} title={tx("feedCatTitle", { v1: String(c.label), v2: c.count })}>
+            data-testid={`macro-feed-cat-${c.id}`} title={tx("feedCatTitle", { v1: localized(c.label_id, c.label), v2: c.count })}>
             <span style={{ width: ".5em", height: ".5em", borderRadius: "50%", background: FEED_CATEGORY_COLOR[c.id] ?? "var(--muted)", display: "inline-block", marginRight: ".35em" }} />
-            {c.label} ({c.count})
+            {localized(c.label_id, c.label)} ({c.count})
           </button>
         ))}
       </div>
@@ -514,17 +524,17 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
             <span style={{ fontFamily: 'Consolas,"Cascadia Mono",monospace', fontSize: ".66em", color: "var(--faint)", whiteSpace: "nowrap", minWidth: "4.6em", paddingTop: ".15em" }}
               title={it.time ?? undefined}>{timeAgo(it.time_ts, tx, (feed.generated_at ?? Date.now() / 1000) * 1000)}</span>
             <span style={{ fontSize: ".62em", fontWeight: 600, color: FEED_CATEGORY_COLOR[it.category] ?? "var(--muted)", border: `1px solid ${FEED_CATEGORY_COLOR[it.category] ?? "var(--line)"}`, padding: "0 .3em", whiteSpace: "nowrap", marginTop: ".12em" }}>
-              {feed.categories.find(c => c.id === it.category)?.label ?? it.category}
+              {(() => { const cat = feed.categories.find(c => c.id === it.category); return cat ? localized(cat.label_id, cat.label) : it.category; })()}
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: ".76em", lineHeight: 1.4, overflowWrap: "anywhere" }}>
                 {it.url
-                  ? <a href={it.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--ink)", textDecoration: "underline", textDecorationColor: "rgba(255,255,255,.25)" }}>{it.title}</a>
-                  : <span>{it.title}</span>}
-                {it.severity && <span style={{ marginLeft: ".4em", fontSize: ".78em", color: it.category === "quake" ? "var(--gold)" : "var(--muted)" }}>{it.severity}</span>}
+                  ? <a href={it.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--ink)", textDecoration: "underline", textDecorationColor: "rgba(255,255,255,.25)" }}>{feedTitle(it)}</a>
+                  : <span>{feedTitle(it)}</span>}
+                {it.severity && <span style={{ marginLeft: ".4em", fontSize: ".78em", color: it.category === "quake" ? "var(--gold)" : "var(--muted)" }}>{localized(it.severity_id, it.severity)}</span>}
               </div>
               <div style={{ color: "var(--faint)", fontSize: ".62em", marginTop: ".1em" }}>
-                {it.source_name}{it.detail ? ` · ${it.detail}` : ""}{it.time ? ` · ${it.time.slice(11, 16)}Z` : ""}
+                {localized(it.source_name_id, it.source_name)}{it.detail ? ` · ${localized(it.detail_id, it.detail, it.detail_params)}` : ""}{it.time ? ` · ${it.time.slice(11, 16)}Z` : ""}
               </div>
             </div>
             {it.lat != null && it.lon != null && (
@@ -538,9 +548,9 @@ export default function MacroLiveSection({ active = true }: { active?: boolean }
 
       {feed && <div style={{ padding: ".25em .7em .55em", color: "var(--faint)", fontSize: ".6em", lineHeight: 1.5 }}>
         <div data-testid="macro-feed-sources">
-          {tx("sourceStatus")}{feed.sources.map(s => `${s.name} ${FEED_SOURCE_STATUS_KEYS[s.status] ? tx(FEED_SOURCE_STATUS_KEYS[s.status]) : s.status}${s.status === "ok" ? `(${s.count})` : ""}`).join(" · ")}
+          {tx("sourceStatus")}{feed.sources.map(s => `${localized(s.name_id, s.name)} ${FEED_SOURCE_STATUS_KEYS[s.status] ? tx(FEED_SOURCE_STATUS_KEYS[s.status]) : s.status}${s.status === "ok" ? `(${s.count})` : ""}`).join(" · ")}
         </div>
-        <div style={{ marginTop: ".15em" }}>{feed.note}</div>
+        <div style={{ marginTop: ".15em" }}>{localized(feed.note_id, feed.note)}</div>
       </div>}
     </section>
 

@@ -208,6 +208,7 @@ def _item(category: str, source: str, title: str | None, url: str | None,
         "category": category,
         "source": source,
         "source_name": _SOURCE_LABELS.get(source, source),
+        "source_name_id": f"feed.source.{source}",
         "title": clean,
         "url": url if isinstance(url, str) and url.startswith(("http://", "https://")) else None,
         "time": _iso(ts),
@@ -289,6 +290,8 @@ async def _rss(key: str, url: str, hours: int, cap: int, category: str = "news")
             except (TypeError, ValueError):
                 ts = _epoch(raw_date)
         item = _item(category, key, title, link, ts, detail="RSS 新闻源")
+        if item:
+            item["detail_id"] = "feed.detail.rss"
         if item and _in_window(item, now, window):
             out.append(item)
     out.sort(key=lambda x: x.get("time_ts") or 0, reverse=True)
@@ -374,6 +377,8 @@ async def _who(hours: int, cap: int) -> tuple[list[dict], str]:
                if path else None)
         item = _item("health", "who", r.get("Title"), url,
                      _epoch(r.get("PublicationDate")), detail="疾病暴发通报")
+        if item:
+            item["detail_id"] = "feed.detail.outbreak"
         if item and _in_window(item, now, window):
             out.append(item)
     _put("who", out)
@@ -439,6 +444,12 @@ async def _usgs(hours: int, cap: int) -> tuple[list[dict], str]:
         item = _item("quake", "usgs", title, p.get("url"), _epoch(p.get("time")),
                      detail=f"震级 {mag}" if mag is not None else None,
                      lat=lat, lon=lon, severity=f"M{mag}" if mag is not None else None)
+        if item:
+            if mag is not None:
+                item.update(title_id="feed.title.quake", title_params={"magnitude": str(mag), "place": p.get("place") or ""},
+                            detail_id="feed.detail.magnitude", detail_params={"magnitude": str(mag)})
+            elif not p.get("place"):
+                item["title_id"] = "feed.title.quakeUnknown"
         if item and _in_window(item, now, hours):
             out.append(item)
     out.sort(key=lambda x: x.get("time_ts") or 0, reverse=True)
@@ -474,6 +485,10 @@ async def _ioda(hours: int, cap: int) -> tuple[list[dict], str]:
         item = _item("network", "ioda", f"互联网中断 · {code or '未知国家'}", None,
                      _epoch(r.get("start")), detail=detail)
         if item:
+            item.update(title_id="feed.title.outage", title_params={"country": code},
+                        detail_id="feed.detail.outageDuration" if isinstance(duration, (int, float)) and duration > 0 else None,
+                        detail_params={"source": str(r.get("datasource") or "IODA"), "hours": str(round(duration / 3600, 1))} if isinstance(duration, (int, float)) and duration > 0 else {})
+        if item:
             out.append(item)
     out = out[:cap]
     _put("ioda", out)
@@ -499,6 +514,10 @@ async def _kev(hours: int, cap: int) -> tuple[list[dict], str]:
         item = _item("cyber", "kev", title, None, _epoch(it.get("date_added")),
                      detail=detail or "CISA 已知被利用漏洞",
                      severity="勒索关联" if it.get("ransomware") else None)
+        if item:
+            item.update(title_id="feed.title.kev", title_params={"cve": str(it.get("cve")), "product": it.get("product") or ""},
+                        detail_id="feed.detail.kevVendorRansomware" if it.get("vendor") and it.get("ransomware") else "feed.detail.ransomware" if it.get("ransomware") else "feed.detail.kev" if not it.get("vendor") else None,
+                        detail_params={"vendor": it.get("vendor") or ""}, severity_id="feed.detail.ransomware" if it.get("ransomware") else None)
         if item and _in_window(item, now, days * 24):
             out.append(item)
     out = out[:cap]
@@ -619,10 +638,11 @@ async def feed(hours: int = 12, categories: list[str] | None = None,
         "items": selected[:limit],
         "total": len(selected),
         "categories": [
-            {"id": cid, "label": label, "count": counts.get(cid, 0)}
+            {"id": cid, "label": label, "label_id": f"feed.category.{cid}", "count": counts.get(cid, 0)}
             for cid, label in CATEGORY_LABELS.items()
         ],
-        "sources": sources,
+        "sources": [{**source, "name_id": f"feed.source.{source['id']}"} for source in sources],
         "note": NOTE,
+        "note_id": "feed.note",
         "has_nvd_key": bool(key_store.active_value("nvd")),
     }

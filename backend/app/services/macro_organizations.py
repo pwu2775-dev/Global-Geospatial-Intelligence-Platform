@@ -140,6 +140,7 @@ _MEMBERSHIP_NOTES = {
 }
 for _organization, _membership_note in _MEMBERSHIP_NOTES.items():
     ORGANIZATIONS[_organization]["membershipNote"] = _membership_note
+    ORGANIZATIONS[_organization]["membershipNote_id"] = f"org.membership.{_organization}"
 ORGANIZATIONS["g7"]["participants"] = [{
     "id": "eu", "name": "欧盟", "fullName": "European Union", "flag": "eu",
     "websiteUrl": "https://european-union.europa.eu/",

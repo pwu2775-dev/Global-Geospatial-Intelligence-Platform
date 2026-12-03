@@ -38,6 +38,11 @@ async def test_independent_failure_unknown_not_zero_and_news_not_battles(monkeyp
     assert sources["who"]["count"] is None
     assert sources["gdacs"]["count"] == 0
     assert categories["war"]["count"] is None
+    assert categories["war"]["label_id"] == "risk.category.war"
+    assert sources["gdacs"]["period_id"] == "risk.period.gdacs"
+    assert sources["who"]["limitations_ids"] == ["risk.period.who", "risk.sourceUnavailable"]
+    assert data["analysis"]["note_id"] == "risk.note"
+    assert len(data["analysis"]["limitations_ids"]) == len(data["analysis"]["limitations"])
     assert categories["disease"]["count"] is None
     assert data["events"][0]["sourceKind"] == "news"
     assert data["events"][0]["eventDate"] is None

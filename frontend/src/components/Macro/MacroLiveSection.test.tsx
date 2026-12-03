@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MacroLiveSection, { RollingNumber, viewportBbox } from "./MacroLiveSection";
+import { useLanguageStore } from "../../i18n";
 import {
   fetchMacroLive, fetchMacroLiveFeed,
   type MacroLiveCount, type MacroLiveDaily, type MacroLiveFeedResponse, type MacroLiveResponse,
@@ -84,11 +85,23 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useLanguageStore.setState({ language: "zh-CN", manual: false });
   vi.resetAllMocks();
   vi.useRealTimers();
 });
 
 describe("MacroLiveSection", () => {
+  it.each([["en", "Flights observed worldwide", "M5.8 earthquake · Bouvet Island region"], ["ja", "世界の観測航空機", "M5.8 地震 · Bouvet Island region"]] as const)("renders structured data in %s", async (language, label, title) => {
+    useLanguageStore.setState({ language, manual: true });
+    const count = { ...baseCounts()[0], label_id: "live.count.flights.label" };
+    const feed = baseFeed();
+    feed.items[0] = { ...feed.items[0], title_id: "feed.title.quake", title_params: { magnitude: "5.8", place: "Bouvet Island region" } };
+    vi.mocked(fetchMacroLive).mockResolvedValue(response({ counts: [count] }));
+    vi.mocked(fetchMacroLiveFeed).mockResolvedValue(feed);
+    render(<MacroLiveSection />);
+    expect(await screen.findByText(label)).toBeTruthy();
+    expect(await screen.findByText(title)).toBeTruthy();
+  });
   it("renders seven count cards with the flight air/ground split", async () => {
     vi.mocked(fetchMacroLive).mockResolvedValue(response());
     render(<MacroLiveSection />);

@@ -73,6 +73,7 @@ def test_g7_eu_participant_is_excluded_from_member_aggregation():
     assert "EU" not in {member["code"] for member in meta["members"]}
     assert "EUU" not in {member["code"] for member in meta["members"]}
     assert "欧盟" in meta["membershipNote"]
+    assert meta["membershipNote_id"] == "org.membership.g7"
 
 
 @pytest.mark.parametrize("organization", ["brics", "asean", "sco", "g7", "gcc"])

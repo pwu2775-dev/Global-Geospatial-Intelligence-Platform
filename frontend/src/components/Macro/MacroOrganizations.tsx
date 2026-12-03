@@ -1,6 +1,7 @@
 import { useCatalog, useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { MACRO_ORGANIZATIONS_TEXT } from "../../i18n/catalogs/macroOrganizationsUi";
 import { P6B_POWER_MACRO_TEXT } from "../../i18n/catalogs/p6bPowerMacro";
+import { useLanguage } from "../../i18n";
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, Globe2, RefreshCw } from "lucide-react";
 import { fetchMacroOrganization, fetchMacroOrganizations, type MacroOrganization, type MacroOrganizationSnapshot, type OrganizationMetricId } from "../../api/macroOrganizations";
@@ -26,6 +27,7 @@ export function organizationExportRows(data: MacroOrganizationSnapshot): unknown
 }
 
 export default function MacroOrganizations({ year, refreshKey = 0, onSelectCountry, supportedCountryCodes }: { year: string; refreshKey?: number; onSelectCountry?: (code: string) => void; supportedCountryCodes?: string[] }) {
+  const language = useLanguage();
   const tx = usePanelCatalog(MACRO_ORGANIZATIONS_TEXT, "macroOrganizationsUi");
   const tp = useCatalog(P6B_POWER_MACRO_TEXT, "p6bPowerMacro");
   const [filter, setFilter] = useState("");
@@ -37,7 +39,7 @@ export default function MacroOrganizations({ year, refreshKey = 0, onSelectCount
     const controller = new AbortController(); setCatalogError(false);
     fetchMacroOrganizations(controller.signal).then(result => { if (controller.signal.aborted) return; setCatalog(result.organizations); setRange({ min: result.minYear, max: result.maxYear }); setSelected(current => result.organizations.some(o => o.id === current) ? current : result.organizations[0]?.id ?? "eu"); }).catch(() => { if (!controller.signal.aborted) setCatalogError(true); });
     return () => controller.abort();
-  }, [refreshKey, retry]);
+  }, [refreshKey, retry, language]);
   const organization = catalog.find(o => o.id === selected);
   const validYear = year === "latest" || (/^\d{4}$/.test(year) && Number(year) >= range.min && Number(year) <= range.max);
   useEffect(() => {
@@ -45,7 +47,7 @@ export default function MacroOrganizations({ year, refreshKey = 0, onSelectCount
     const controller = new AbortController(); setData(null); setError(false);
     fetchMacroOrganization(organization.id, year, controller.signal).then(result => { if (!controller.signal.aborted) setData(result); }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [organization?.id, year, refreshKey, retry, validYear]);
+  }, [organization?.id, year, refreshKey, retry, validYear, language]);
   const query = filter.trim().toLocaleLowerCase();
   const visibleOrganizations = catalog.filter(org => !query || `${org.name} ${org.fullName} ${org.id}`.toLocaleLowerCase().includes(query));
   const members = data?.members ?? organization?.members ?? [];

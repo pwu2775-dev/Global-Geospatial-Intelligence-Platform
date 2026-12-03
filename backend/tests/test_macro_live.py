@@ -113,3 +113,16 @@ async def test_snapshot_aggregates_seven_counts(monkeypatch):
     assert data["daily"][0]["id"] == "nasdaq"
     assert "change_pct" in data["daily"][0]
     assert "观测值非全量" in data["note"]
+    assert data["note_id"] == "live.note"
+    assert all(all(c.get(f"{field}_id") for field in ("label", "unit", "source", "coverage", "method")) for c in data["counts"])
+    scoped = await M.snapshot(bbox=(0, 0, 10, 10))
+    assert scoped["counts"][0]["label"] == "范围内在线航班"
+    assert scoped["counts"][0]["label_id"] == "live.count.flights.label.bbox"
+    assert data["counts"][0]["label_id"] == "live.count.flights.label"
+
+
+def test_daily_metadata_has_stable_ids_and_keeps_chinese():
+    row = M._daily("us_mkt_rate", "美国国债平均利率", "%", "U.S. Treasury FiscalData（月频）", 1, None, None)
+    assert row["label"] == "美国国债平均利率"
+    assert row["label_id"] == "live.daily.us_mkt_rate.label"
+    assert row["source_id"] == "live.daily.us_mkt_rate.source.monthly"

@@ -1,5 +1,7 @@
 import { useCatalog as usePanelCatalog } from "../../i18n/catalog";
 import { MACRO_RISKS_TEXT } from "../../i18n/catalogs/macroRisksUi";
+import { MACRO_DATA_TEXT } from "../../i18n/catalogs/macroData";
+import { useLanguage } from "../../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, MapPin, RefreshCw, ShieldAlert } from "lucide-react";
 import { fetchMacroRisks, type MacroRiskEvent, type MacroRiskSnapshot, type RiskCategory } from "../../api/macroRisks";
@@ -58,9 +60,20 @@ function exportReport(data: MacroRiskSnapshot, t: Tx) {
 
 export default function MacroRisks({ country, countries, refreshKey = 0, onLocate, onNavigate }: { country: string; countries?: MacroCountry[]; refreshKey?: number; onLocate?: (lon: number, lat: number) => void; onNavigate?: () => void }) {
   const tx = usePanelCatalog(MACRO_RISKS_TEXT, "macroRisksUi");
+  const dataText = usePanelCatalog(MACRO_DATA_TEXT, "macroData");
+  const language = useLanguage();
   const countText = (value: number | null) => value == null ? tx("countUnknown") : tx("countRecordsV1", { v1: value });
   const [days, setDays] = useState(7), [retry, setRetry] = useState(0);
-  const [data, setData] = useState<MacroRiskSnapshot | null>(null), [error, setError] = useState(false);
+  const [rawData, setData] = useState<MacroRiskSnapshot | null>(null), [error, setError] = useState(false);
+  const data = useMemo(() => {
+    if (!rawData || language === "zh-CN") return rawData;
+    const loc = (id: string | null | undefined, value: string) => id && MACRO_DATA_TEXT[id] ? dataText(id) : value;
+    return { ...rawData,
+      categories: rawData.categories.map(c => ({ ...c, label: loc(c.label_id, c.label) })),
+      sources: rawData.sources.map(s => ({ ...s, period: loc(s.period_id, s.period), limitations: s.limitations.map((v, i) => loc(s.limitations_ids?.[i], v)) })),
+      analysis: { ...rawData.analysis, note: loc(rawData.analysis.note_id, rawData.analysis.note), limitations: rawData.analysis.limitations.map((v, i) => loc(rawData.analysis.limitations_ids?.[i], v)) },
+    };
+  }, [rawData, language, dataText]);
   const [category, setCategory] = useState<RiskCategory | "all">("all"), [query, setQuery] = useState("");
   const [severity, setSeverity] = useState("all"), [evidence, setEvidence] = useState("all"), [date, setDate] = useState<string | null>(null);
   useEffect(() => {

@@ -280,6 +280,9 @@ def _daily(metric_id: str, label: str, unit: str, source: str,
     status = "ok" if value is not None else "failed"
     return {
         "id": metric_id, "label": label, "unit": unit, "source": source,
+        "label_id": f"live.daily.{metric_id}.label",
+        "unit_id": f"live.daily.{metric_id}.unit",
+        "source_id": f"live.daily.{metric_id}.source" + (".monthly" if "月频" in source else ""),
         "value": value, "change_pct": _pct(value, prev), "date": date,
         "status": status, "mini_history": history or [],
     }
@@ -454,12 +457,17 @@ async def snapshot(bbox: tuple[float, float, float, float] | None = None) -> dic
         {"id": "hazards", "label": "开放灾害事件", "unit": "起", "group": "minute",
          "source": "NASA EONET", "coverage": "全球", "method": "open 事件计数（上限 500）", **eonet},
     ]
+    for count in counts:
+        for field in ("label", "unit", "source", "coverage", "method"):
+            suffix = ".bbox" if scoped and count["id"] in ("flights", "ships") and field in ("label", "coverage") else ""
+            count[f"{field}_id"] = f"live.count.{count['id']}.{field}{suffix}"
     return {
         "generated_at": time.time(),
         "scope": "bbox" if scoped else "global",
         "bbox": list(bbox) if bbox else None,
         "counts": counts,
         "daily": daily,
+        "note_id": "live.note",
         "note": ("观测值非全量：航班/船舶数是 ADS-B/AIS 站网这一刻接收到的目标数，不是真实总数；"
                  "计数是来源返回记录数，不代表强度或风险。分钟级源（地震/气旋/火点/断网/灾害）"
                  "仍是全球计数，不随范围过滤。daily 组为日级以内最新值（金融市场/能源/网络），"

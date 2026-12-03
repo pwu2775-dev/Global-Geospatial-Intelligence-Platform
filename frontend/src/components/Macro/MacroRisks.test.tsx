@@ -4,10 +4,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import MacroRisks, { riskExportRows, riskReport } from "./MacroRisks";
 import { fetchMacroRisks, type MacroRiskSnapshot } from "../../api/macroRisks";
 import { MACRO_RISKS_TEXT } from "../../i18n/catalogs/macroRisksUi";
+import { useLanguageStore } from "../../i18n";
 vi.mock("../../api/macroRisks", () => ({ fetchMacroRisks: vi.fn() }));
 const fixture: MacroRiskSnapshot = { country: "CHN", days: 7, generatedAt: "2026-10-13T00:00:00Z", window: { start: "2026-10-06", end: "2026-10-13" }, events: [], sources: [{ id: "acled", name: "ACLED", category: "war", sourceKind: "research", status: "unconfigured", count: null, updatedAt: null, period: "7 days", scope: "country", limitations: ["凭据未配置"] }], categories: [{ id: "war", label: "战争与地区冲突", count: null, officialCount: null, newsCount: null, severities: {}, updatedAt: null, coverage: "unavailable" }, { id: "natural", label: "自然灾害", count: 0, officialCount: 0, newsCount: 0, severities: {}, updatedAt: null, coverage: "complete" }], analysis: { timeBins: [], limitations: ["数据不代表完整风险"], note: "新闻是线索" } };
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); useLanguageStore.setState({ language: "zh-CN", manual: false }); });
 describe("MacroRisks", () => {
+  it.each([["en", "War and regional conflicts", "The source is unavailable"], ["ja", "戦争と地域紛争", "情報源が利用できない"]] as const)("renders structured risk text in %s", async (language, category, limitation) => {
+    useLanguageStore.setState({ language, manual: true });
+    vi.mocked(fetchMacroRisks).mockResolvedValue({ ...fixture, categories: [{ ...fixture.categories[0], label_id: "risk.category.war" }], sources: [{ ...fixture.sources[0], limitations_ids: ["risk.sourceUnavailable"] }] });
+    render(<MacroRisks country="CHN" />);
+    expect((await screen.findAllByText(category)).length).toBeGreaterThan(0);
+    expect(screen.getByText(new RegExp(limitation))).toBeTruthy();
+  });
   it("distinguishes unavailable from verified empty feeds", async () => {
     vi.mocked(fetchMacroRisks).mockResolvedValue(fixture);
     render(<MacroRisks country="CHN" refreshKey={0} />);

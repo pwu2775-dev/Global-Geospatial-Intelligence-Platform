@@ -28,7 +28,32 @@ def test_item_drops_empty_title_and_validates_url():
     assert item is not None
     assert item["url"] is None                     # 非 http(s) 链接丢弃
     assert item["id"].startswith("gdelt:")
+    assert item["source_name_id"] == "feed.source.gdelt"
     assert item["time"] == "1970-01-01T00:16:40Z"
+
+
+async def test_generated_earthquake_text_keeps_original_and_exposes_parameters(monkeypatch):
+    async def fetch(client, url, params=None, timeout=20):
+        return {"features": [{"properties": {"mag": 4.9, "place": "Pacific", "time": int(time.time() * 1000)}}]}
+    monkeypatch.setattr(F, "_fetch_json", fetch)
+    rows, status = await F._usgs(12, 10)
+    assert status == "ok"
+    assert rows[0]["title"] == "M4.9 地震 · Pacific"
+    assert rows[0]["title_id"] == "feed.title.quake"
+    assert rows[0]["title_params"] == {"magnitude": "4.9", "place": "Pacific"}
+    assert rows[0]["detail_id"] == "feed.detail.magnitude"
+
+
+async def test_generated_outage_text_has_structured_duration(monkeypatch):
+    async def fetch(client, url, params=None, timeout=20):
+        return {"data": [{"location": "country/US", "start": time.time(), "duration": 7200, "datasource": "IODA"}]}
+    monkeypatch.setattr(F, "_fetch_json", fetch)
+    rows, status = await F._ioda(12, 10)
+    assert status == "ok"
+    assert rows[0]["title"] == "互联网中断 · US"
+    assert rows[0]["title_params"] == {"country": "US"}
+    assert rows[0]["detail_id"] == "feed.detail.outageDuration"
+    assert rows[0]["detail_params"] == {"source": "IODA", "hours": "2.0"}
 
 
 def test_epoch_handles_ms_seconds_iso_and_gdelt_compact():
@@ -64,6 +89,7 @@ async def test_rss_parses_rss2_and_rdf_and_filters_window(monkeypatch):
     assert status == "ok"
     assert [r["title"] for r in rows] == ["新条目"]          # 旧条目被窗口滤掉、空标题丢弃
     assert rows[0]["source_name"] == "UN News"
+    assert rows[0]["detail_id"] == "feed.detail.rss"
 
 
 async def test_rss_failure_marks_failed_not_empty(monkeypatch):
@@ -120,6 +146,9 @@ async def test_feed_merges_dedupes_filters_and_reports_source_status(monkeypatch
 
     news = next(c for c in data["categories"] if c["id"] == "news")
     assert news["count"] == 2
+    assert news["label_id"] == "feed.category.news"
+    assert next(s for s in data["sources"] if s["id"] == "aljazeera")["name_id"] == "feed.source.aljazeera"
+    assert data["note_id"] == "feed.note"
     assert "机器筛选" in data["note"]
 
 

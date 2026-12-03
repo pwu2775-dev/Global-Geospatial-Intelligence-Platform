@@ -1,6 +1,8 @@
 import apiClient from "./client";
 import { currentLanguage } from "../i18n/store";
 import { countryName } from "../i18n/catalogs/countryNames";
+import { MACRO_DATA_TEXT } from "../i18n/catalogs/macroData";
+import { textOf } from "../i18n/catalog";
 
 /** 国际组织简称的三语译名（后端 name 只给中文，fullName 给英文全称）。 */
 const ORG_NAME: Record<string, { en: string; ja: string }> = {
@@ -13,7 +15,7 @@ const ORG_NAME: Record<string, { en: string; ja: string }> = {
   g7: { en: "G7", ja: "G7（先進 7 か国）" },
   gcc: { en: "Gulf Cooperation Council", ja: "湾岸協力会議（GCC）" },
 };
-function localizeOrg<T extends { id: string; name: string }>(o: T): T {
+export function localizeOrg<T extends { id: string; name: string }>(o: T): T {
   const lang = currentLanguage();
   if (lang === "zh-CN") return o;
   const row = ORG_NAME[o.id];
@@ -21,7 +23,9 @@ function localizeOrg<T extends { id: string; name: string }>(o: T): T {
   const members = (withName as { members?: { code: string; name: string }[] }).members;
   const participants = (withName as { participants?: { id: string; name: string }[] }).participants;
   const loc = (list?: { code: string; name: string }[]) => list?.map((m) => ({ ...m, name: countryName(m.code, lang) ?? m.name }));
-  return { ...withName, ...(members ? { members: loc(members) } : {}), ...(participants ? { participants: participants.map((p) => ({ ...p, name: p.id in ORG_NAME ? (lang === "ja" ? ORG_NAME[p.id].ja : ORG_NAME[p.id].en) : p.name })) } : {}) } as T;
+  const membershipNote = (withName as { membershipNote?: string }).membershipNote;
+  const noteId = (withName as { membershipNote_id?: string }).membershipNote_id;
+  return { ...withName, ...(membershipNote && noteId && MACRO_DATA_TEXT[noteId] ? { membershipNote: textOf(lang, MACRO_DATA_TEXT[noteId], "macroData", noteId) } : {}), ...(members ? { members: loc(members) } : {}), ...(participants ? { participants: participants.map((p) => ({ ...p, name: p.id in ORG_NAME ? (lang === "ja" ? ORG_NAME[p.id].ja : ORG_NAME[p.id].en) : p.name })) } : {}) } as T;
 }
 
 export interface MacroOrganizationMember { code: string; name: string; officialName: string; flag: string | null }
@@ -29,6 +33,7 @@ export interface MacroOrganization {
   id: string; name: string; fullName: string; memberCount: number; membershipAsOf: string;
   membershipSourceUrl: string; websiteUrl: string; members: MacroOrganizationMember[];
   membershipNote?: string;
+  membershipNote_id?: string;
   participants?: { id: string; name: string; fullName: string; flag: string | null; websiteUrl: string }[];
 }
 export interface MacroOrganizationReading { value: number | null; period: string | null; status: string }

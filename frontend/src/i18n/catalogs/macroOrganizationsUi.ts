@@ -43,7 +43,7 @@ export const MACRO_ORGANIZATIONS_TEXT: Record<string, Trio> = {
   memberGdpPopulationPerCapita: r("成员 · GDP 现价美元 · 人口（人）· 人均 GDP（美元/人，GDP ÷ 人口）", "Member · GDP (current US$) · Population (people) · Per capita GDP (US$/person, GDP ÷ Population)", "メンバー · GDP（現行米ドル） · 人口（人） · 一人当たりGDP（米ドル/人、GDP ÷ 人口）"),
   gdpInDollars: r("GDP（美元）", "GDP (US$)", "GDP（米ドル）"),
   population: r("人口（人）", "Population (people)", "人口（人）"),
-  perCapitaGdp: r("人均 GDP（美元/人）", "Per Capita GDP (USD/person)", "人均 GDP（ドル/人）"),
+  perCapitaGdp: r("人均 GDP（美元/人）", "Per Capita GDP (USD/person)", "一人当たり GDP（米ドル/人）"),
   image: r("画像", "Image", "画像"),
   missingData: r("缺失数据", "Missing Data", "欠損データ"),
   missing: r("缺失", "Missing", "缺失"),

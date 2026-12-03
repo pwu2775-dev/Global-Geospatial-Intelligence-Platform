@@ -1,6 +1,7 @@
 import apiClient from "./client";
 
 export interface MacroLiveCount {
+  label_id?: string; unit_id?: string; source_id?: string; coverage_id?: string; method_id?: string;
   id: string;
   label: string;
   unit: string;
@@ -19,6 +20,7 @@ export interface MacroLiveCount {
 
 /** 日级以内指标（金融市场/能源/网络），带日变化与迷你趋势。 */
 export interface MacroLiveDaily {
+  label_id?: string; unit_id?: string; source_id?: string;
   id: string;
   label: string;
   unit: string;
@@ -31,6 +33,7 @@ export interface MacroLiveDaily {
 }
 
 export interface MacroLiveResponse {
+  note_id?: string;
   generated_at: number;
   scope: "global" | "bbox";
   bbox: number[] | null;
@@ -48,6 +51,7 @@ export const fetchMacroLive = (bbox?: [number, number, number, number], signal?:
 
 /** 情报流单条事件。 */
 export interface MacroLiveFeedItem {
+  source_name_id?: string; title_id?: string; title_params?: Record<string, string>; detail_id?: string | null; detail_params?: Record<string, string>; severity_id?: string | null;
   id: string;
   category: string;
   source: string;
@@ -63,6 +67,7 @@ export interface MacroLiveFeedItem {
 }
 
 export interface MacroLiveFeedCategory {
+  label_id?: string;
   id: string;
   label: string;
   count: number;
@@ -71,6 +76,7 @@ export interface MacroLiveFeedCategory {
 export type MacroLiveFeedSourceStatus = "ok" | "empty" | "failed" | "throttled" | "unconfigured";
 
 export interface MacroLiveFeedSource {
+  name_id?: string;
   id: string;
   name: string;
   status: MacroLiveFeedSourceStatus;
@@ -78,6 +84,7 @@ export interface MacroLiveFeedSource {
 }
 
 export interface MacroLiveFeedResponse {
+  note_id?: string;
   generated_at: number;
   window_hours: number;
   items: MacroLiveFeedItem[];

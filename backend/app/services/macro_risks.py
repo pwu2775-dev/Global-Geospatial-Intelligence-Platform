@@ -153,8 +153,8 @@ async def snapshot(country: str, days: int, *, now: datetime | None = None) -> d
             source, name, category, kind, period = spec
             meta = {"id": source, "name": name, "category": category, "sourceKind": kind,
                     "status": "ok", "count": None, "updatedAt": moment.isoformat(),
-                    "period": period, "scope": "global" if country == "WLD" else "country-and-global-context",
-                    "limitations": [period], "providerCacheSeconds": {"acled": 900, "who": 3600, "gdacs": 600, "usgs": 300, "gdelt": 1800}[source]}
+                    "period": period, "period_id": f"risk.period.{source}", "scope": "global" if country == "WLD" else "country-and-global-context",
+                    "limitations": [period], "limitations_ids": [f"risk.period.{source}"], "providerCacheSeconds": {"acled": 900, "who": 3600, "gdacs": 600, "usgs": 300, "gdelt": 1800}[source]}
             try:
                 payload = await asyncio.wait_for(_load_source(source, days), timeout=25)
                 if not isinstance(payload, dict):
@@ -163,6 +163,7 @@ async def snapshot(country: str, days: int, *, now: datetime | None = None) -> d
                     configured_failure = source == "acled" and key_store.is_configured("acled")
                     meta.update(status="unavailable" if configured_failure else "unconfigured", updatedAt=None)
                     meta["limitations"].append(str(payload.get("note") or "信源凭据尚未配置或不可用"))
+                    meta["limitations_ids"].append("risk.acledUnconfigured" if source == "acled" and str(payload.get("note") or "").startswith("未配置 ACLED_USERNAME") else "risk.credentialsUnavailable" if not payload.get("note") else None)
                     return meta, []
                 collection = "events" if source == "acled" else "outbreaks" if source == "who" else "features"
                 if collection not in payload or not isinstance(payload[collection], list):
@@ -178,6 +179,7 @@ async def snapshot(country: str, days: int, *, now: datetime | None = None) -> d
                                 sourceUpdatedAt=provider_meta.get("source_updated_at"),
                                 upstreamStatus=provider_meta.get("upstream_status"))
                     meta["limitations"].append("上游请求失败，旧新闻缓存不代表当前 24 小时；已排除本次统计")
+                    meta["limitations_ids"].append("risk.staleNews")
                     return meta, []
                 if payload.get("error") or payload.get("note") or (payload.get("meta") or {}).get("note"):
                     raise ValueError(str(payload.get("note") or "Provider unavailable or stale fallback"))
@@ -198,16 +200,19 @@ async def snapshot(country: str, days: int, *, now: datetime | None = None) -> d
                 if source == "gdelt":
                     meta["count"] = None
                     meta["limitations"].append("新闻地点仅作背景信息，不是核实的交战事件，不能比较 7/30 天事件总数")
+                    meta["limitations_ids"].append("risk.newsContext")
                 if country != "WLD" and context and not any(e["scope"] == "country" for e in events):
                     meta["count"] = None
                 if context:
                     meta["limitations"].append("缺少日期或无法确认国家的记录仅展示为全球背景，不计入所选范围")
+                    meta["limitations_ids"].append("risk.undatedContext")
                 dates = [e["eventDate"] for e in all_events if e["eventDate"]]
                 meta["latestEventDate"] = max(dates) if dates else None
                 return meta, events
             except Exception:  # provider failures are independent and expose no credentials
                 meta.update(status="unavailable", updatedAt=None)
                 meta["limitations"].append("信源不可用、超时或返回格式异常；事件数未知")
+                meta["limitations_ids"].append("risk.sourceUnavailable")
                 return meta, []
 
         results = await asyncio.gather(*(load(spec) for spec in SOURCES))
@@ -220,7 +225,7 @@ async def snapshot(country: str, days: int, *, now: datetime | None = None) -> d
             available = [s for s in providers if s["count"] is not None]
             observations = [e for e in dated if e["category"] == category]
             evidence = [e for e in observations if e["sourceKind"] != "news"]
-            categories.append({"id": category, "label": label,
+            categories.append({"id": category, "label": label, "label_id": f"risk.category.{category}",
                 "count": len(evidence) if any(s["sourceKind"] != "news" for s in available) else None,
                 "officialCount": sum(e["sourceKind"] == "official" for e in evidence) if any(s["sourceKind"] == "official" for s in available) else None,
                 "researchCount": sum(e["sourceKind"] == "research" for e in evidence) if any(s["sourceKind"] == "research" for s in available) else None,
@@ -237,11 +242,12 @@ async def snapshot(country: str, days: int, *, now: datetime | None = None) -> d
                   "window": {"start": start.isoformat(), "end": moment.isoformat()},
                   "sources": sources, "events": sorted(events, key=lambda e: e["eventDate"] or "", reverse=True),
                   "categories": categories, "analysis": {"timeBins": bins,
-                  "note": "仅反映信源记录的活动，不是经过验证的风险指数；不同信源可能重复记录同一事件。",
+                  "note": "仅反映信源记录的活动，不是经过验证的风险指数；不同信源可能重复记录同一事件。", "note_id": "risk.note",
                   "limitations": ["统计对象是已获取且有日期的记录，不是全部事件或疾病病例。",
                     "WHO 通报不提供结构化病例数；通报频率不代表疾病负担。标题解析得到的坐标是国家参考中心，不是疫情地点。",
                     "信源缓存可能早于本快照；更新时间是快照组装时间，各信源缓存周期另行展示。",
-                    "当前或限量列表不能证明 1/7/30 天历史完整；零记录不能证明安全。"]}}
+                    "当前或限量列表不能证明 1/7/30 天历史完整；零记录不能证明安全。"],
+                  "limitations_ids": ["risk.limit.records", "risk.limit.who", "risk.limit.cache", "risk.limit.history"]}}
         if now is None:
             if len(_cache) >= 64:
                 _cache.pop(next(iter(_cache)))
