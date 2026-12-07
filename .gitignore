@@ -84,3 +84,12 @@ build/demo-data/
 
 # wrangler 本地缓存
 .wrangler/
+
+# 内部过程文档：会话交接 / 任务提示词 / 发布前审计（含本机路径与个人环境信息，不对外公开）
+docs/session-*.md
+docs/codex-*-prompt.md
+docs/review-2026-11/
+docs/project-audit-*.md
+docs/release/*-prompt.md
+docs/release/open-source-readiness-*.md
+docs/release/launch-handoff-*.md
