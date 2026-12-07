@@ -449,8 +449,8 @@ def launch_install(parent_pid: int | None = None) -> None:
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
              "-EncodedCommand", encode_helper_script(helper_script(parent_pid, path))],
             close_fds=True,
-            creationflags=(subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-                           | subprocess.CREATE_NO_WINDOW),
+            # 不能加 DETACHED_PROCESS：没有控制台时 Windows PowerShell 直接以 0 退出、脚本不执行
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW,
         )
     except OSError as exc:
         raise UpdateError(f"无法启动安装程序: {exc}", status=500) from None

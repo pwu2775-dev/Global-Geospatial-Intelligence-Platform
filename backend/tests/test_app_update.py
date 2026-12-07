@@ -11,6 +11,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
@@ -634,8 +635,7 @@ def test_install_spawns_detached_helper_then_kills_shell(tmp_path, monkeypatch):
     svc.launch_install(parent_pid=4242)
     assert [c[0] for c in calls] == ["popen", "run"]
     args, kwargs = calls[0][1][0], calls[0][2]
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-    assert kwargs["creationflags"] == flags
+    assert kwargs["creationflags"] == subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     assert kwargs["close_fds"] is True and "shell" not in kwargs
     assert args[0].lower() == "powershell.exe" and "-EncodedCommand" in args
     script = svc.decode_helper_script(args[-1])
@@ -773,3 +773,30 @@ def test_app_update_registered_in_root_router():
     assert {"/api/v1/app/update/info", "/api/v1/app/update/check", "/api/v1/app/update/download",
             "/api/v1/app/update/progress", "/api/v1/app/update/install",
             "/api/v1/app/update/open-store"} <= paths
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 进程创建标志")
+def test_helper_process_flags_actually_run_powershell(tmp_path, monkeypatch):
+    """DETACHED_PROCESS 下 Windows PowerShell 退出码 0 但脚本不执行（0.1.0 应用内更新因此失效），
+    这里用 launch_install 实际使用的标志真跑一次。"""
+    ready = tmp_path / "GGIP_0.2.0_x64-setup.exe"
+    ready.write_bytes(b"payload")
+    digest = "sha256:" + svc.file_sha256(ready)
+    monkeypatch.setattr(svc, "_state", {"state": "ready", "received": 7, "total": 7, "error": None})
+    monkeypatch.setattr(svc, "_ready_path", ready)
+    monkeypatch.setattr(svc, "_ready_digest", digest)
+    marker = tmp_path / "ran.txt"
+    monkeypatch.setattr(svc, "helper_script", lambda pid, path: f"Set-Content -LiteralPath '{marker}' -Value ok")
+    spawned = []
+    real_popen = subprocess.Popen
+
+    def recording_popen(*args, **kwargs):
+        proc = real_popen(*args, **kwargs)
+        spawned.append(proc)
+        return proc
+
+    monkeypatch.setattr(svc.subprocess, "Popen", recording_popen)
+    monkeypatch.setattr(svc.subprocess, "run", lambda *a, **k: None)  # 不真的 taskkill
+    svc.launch_install(parent_pid=4242)
+    spawned[0].wait(60)
+    assert marker.exists()

@@ -94,12 +94,16 @@ class _SpaStaticFiles(StaticFiles):
 
     async def get_response(self, path: str, scope):  # type: ignore[override]
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except StarletteHTTPException as exc:
             # path 在 Windows 上是反斜杠分隔的文件路径，接口前缀要看原始 URL 路径。
             if exc.status_code != 404 or scope["path"].startswith(("/api/", "/ws", "/docs", "/redoc")):
                 raise
-            return await super().get_response("index.html", scope)
+            response = await super().get_response("index.html", scope)
+        # 入口页不带哈希，必须每次向后端确认，否则 WebView2 升级后仍加载缓存的旧界面
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["cache-control"] = "no-cache"
+        return response
 
 
 def _mount_frontend(app: FastAPI) -> None:
