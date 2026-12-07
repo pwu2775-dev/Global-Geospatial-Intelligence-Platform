@@ -2,6 +2,10 @@
 
 [简体中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
 
+[![Live Demo](https://img.shields.io/badge/オンラインデモ-ggip.dpdns.org-2ea44f?logo=cloudflarepages&logoColor=white)](https://ggip.dpdns.org) [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-GGIP-0078D4?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjV2OS41SDJ6TTEyLjUgMkgyMnY5LjVoLTkuNXpNMiAxMi41aDkuNVYyMkgyek0xMi41IDEyLjVIMjJWMjJoLTkuNXoiLz48L3N2Zz4%3D)](https://apps.microsoft.com/detail/9N6HH77N1RQT) [![GitHub stars](https://img.shields.io/github/stars/pwu2775-dev/Global-Geospatial-Intelligence-Platform?style=flat&logo=github)](https://github.com/pwu2775-dev/Global-Geospatial-Intelligence-Platform) [![License](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+
+[![MapLibre](https://img.shields.io/badge/MapLibre-2D%20%2F%20globe-396CB2?logo=maplibre&logoColor=white)](https://maplibre.org) [![CesiumJS](https://img.shields.io/badge/CesiumJS-3D%20Earth-6DADDF?logo=cesium&logoColor=white)](https://cesium.com/platform/cesiumjs/) [![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com) [![OSINT](https://img.shields.io/badge/OSINT-open%20data-444)](https://github.com/topics/osint) [![MCP](https://img.shields.io/badge/MCP-AI%20agents-8A2BE2)](https://modelcontextprotocol.io) [![Languages](https://img.shields.io/badge/UI-简体中文%20%2F%20English%20%2F%20日本語-orange)](#)
+
 **Global Geospatial Intelligence Platform**
 
 ![GGIP：HUD インターフェースとレイヤー分解（富士山 / 東京湾、実際のスクリーンショット）](docs/images/readme-hero.jpg)
