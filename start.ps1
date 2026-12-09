@@ -35,9 +35,27 @@ Write-Host "============================================================" -Foreg
 # --- 环境自检 ---------------------------------------------------------------
 Write-Head "环境自检"
 
-$py = (Get-Command python -ErrorAction SilentlyContinue)
-if (-not $py) { Write-Host "    [错误] 未找到 python，请先安装 Python 3.11+" -ForegroundColor Red; exit 1 }
-Write-Ok ("Python : " + (python --version 2>&1))
+# 选一个真正能运行的 Python 3.11+。不能只用 Get-Command python：Windows 的
+# "应用执行别名"会放一个商店占位用的 python.exe，运行时静默退出（后端窗口一闪就空了）。
+# 这里逐个试运行，优先选已装好 uvicorn/fastapi 的。
+function Resolve-Python {
+    $ErrorActionPreference = "Continue"
+    $firstOk = $null
+    foreach ($n in 'python3.11', 'python3.12', 'python3.13', 'python') {
+        foreach ($c in @(Get-Command $n -All -ErrorAction SilentlyContinue)) {
+            $v = & $c.Source --version 2>&1
+            if ($LASTEXITCODE -ne 0 -or "$v" -notmatch '^Python 3\.(\d+)' -or [int]$Matches[1] -lt 11) { continue }
+            & $c.Source -c "import uvicorn, fastapi" 2>$null 1>$null
+            if ($LASTEXITCODE -eq 0) { return $c.Source }
+            if (-not $firstOk) { $firstOk = $c.Source }
+        }
+    }
+    return $firstOk
+}
+$PyExe = Resolve-Python
+$global:LASTEXITCODE = 0
+if (-not $PyExe) { Write-Host "    [错误] 未找到可用的 Python 3.11+（Windows 商店的 python.exe 占位程序不算），请先安装" -ForegroundColor Red; exit 1 }
+Write-Ok ("Python : " + (& $PyExe --version 2>&1) + "  ($PyExe)")
 
 $node = (Get-Command node -ErrorAction SilentlyContinue)
 if (-not $node) { Write-Host "    [错误] 未找到 node，请先安装 Node.js 20+" -ForegroundColor Red; exit 1 }
@@ -45,11 +63,11 @@ Write-Ok ("Node   : " + (node --version 2>&1))
 
 # 检查后端关键依赖是否就绪
 $hasUvicorn = $false
-try { python -c "import uvicorn, fastapi" 2>$null; if ($?) { $hasUvicorn = $true } } catch {}
+try { & $PyExe -c "import uvicorn, fastapi" 2>$null; if ($?) { $hasUvicorn = $true } } catch {}
 if (-not $hasUvicorn) {
     Write-Warn2 "未检测到 fastapi/uvicorn，正在安装后端依赖 (backend/requirements.txt) ..."
     Push-Location $Backend
-    python -m pip install -r requirements.txt
+    & $PyExe -m pip install -r requirements.txt
     Pop-Location
 }
 Write-Ok "后端依赖就绪"
@@ -83,7 +101,7 @@ if (-not $NoBackend) {
     $ErrorActionPreference = "Continue"
     Push-Location $Backend
     try {
-        python -c "
+        & $PyExe -c "
 import asyncio, sys
 sys.path.insert(0, '.')
 from app.config import settings
@@ -102,7 +120,7 @@ asyncio.run(main())
         $probeOk = ($LASTEXITCODE -eq 0)
         if ($probeOk) {
             Write-Ok "数据库可连接，执行 alembic upgrade head ..."
-            python -m alembic upgrade head
+            & $PyExe -m alembic upgrade head
             if ($LASTEXITCODE -eq 0) { $dbReady = $true; Write-Ok "迁移已是最新" }
             else { Write-Warn2 "alembic upgrade head 失败，DB 相关接口可能报错，其余功能不受影响" }
         } else {
@@ -120,7 +138,7 @@ if (-not $NoBackend) {
     Write-Head "启动后端  http://localhost:$Port"
     $beCmd = "Set-Location '$Backend'; " +
              "`$Host.UI.RawUI.WindowTitle = 'GGIP 后端 :$Port'; " +
-             "python -m uvicorn app.main:app --reload --host 0.0.0.0 --port $Port"
+             "& '$PyExe' -m uvicorn app.main:app --reload --host 0.0.0.0 --port $Port"
     Start-Process powershell -ArgumentList "-NoExit", "-Command", $beCmd
     Write-Ok "后端窗口已启动 (uvicorn --reload)"
 }
