@@ -39,7 +39,20 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- 静态首屏内容：给不执行脚本的爬虫提供 H1 与正文；React 挂载后会整体替换 -->
+      <main style="min-height:100vh;margin:0;padding:48px 24px;background:#0a0e14;color:#c9d1d9;font-family:system-ui,sans-serif;line-height:1.7">
+        <h1 style="font-size:28px;margin:0 0 12px;color:#fff">GGIP 全球地理空间情报平台（Global Geospatial Intelligence Platform）</h1>
+        <p>开源、免费、免注册的地理空间情报平台：在同一张二维 / 三维地球上联动实时航班、船舶 AIS、卫星、气象、台风、地震、灾害、新闻、能源与太阳系等数十个公开数据源。</p>
+        <p>An open-source, free geospatial intelligence platform: live flights, ships, satellites, weather, earthquakes and news on one 2D / 3D globe, plus a solar-system view. オープンソースの地理空間インテリジェンス・プラットフォーム。</p>
+        <ul>
+          <li><a href="https://github.com/pwu2775-dev/Global-Geospatial-Intelligence-Platform" style="color:#58a6ff">GitHub 源码 / Source code</a></li>
+          <li><a href="https://apps.microsoft.com/detail/9n6hh77n1rqt" style="color:#58a6ff">Microsoft Store</a></li>
+          <li><a href="/privacy" style="color:#58a6ff">隐私 / Privacy</a> · <a href="/terms" style="color:#58a6ff">条款 / Terms</a></li>
+        </ul>
+        <noscript><p>需要启用 JavaScript 才能使用交互式地图。This app needs JavaScript.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
