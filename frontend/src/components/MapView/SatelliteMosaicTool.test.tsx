@@ -12,7 +12,7 @@ import SatelliteMosaicTool from './SatelliteMosaicTool';
 import { useMapStore } from '../../store/mapStore';
 import { useMosaicStore } from '../../store/mosaicStore';
 import { resolveMosaicCoverage } from '../../utils/mosaicCoverage';
-import { computeMosaicPlan, MissingMosaicTileError, stitchMosaic } from '../../utils/tileMosaic';
+import { computeMosaicPlan, MissingMosaicTileError, stitchMosaic, canvasToBlob } from '../../utils/tileMosaic';
 const bbox = { west: 63.563, east: 63.565, south: 45.995, north: 45.997 };
 beforeEach(() => {
   vi.clearAllMocks();
@@ -49,4 +49,49 @@ it('uses an explicit catalog batch for historical export without changing the ma
   await waitFor(() => expect(useMosaicStore.getState().status).toBe('done'));
   expect(vi.mocked(resolveMosaicCoverage).mock.calls[0][3]).toBe(63116);
   expect(useMapStore.getState().waybackReleaseNum).toBeNull();
+});
+
+it('embeds EXIF geospatial metadata into the exported JPEG when the option is enabled', async () => {
+  vi.mocked(resolveMosaicCoverage).mockResolvedValue({ ...computeMosaicPlan(bbox, 17), bbox, requestedZoom: 19 });
+  vi.mocked(canvasToBlob).mockResolvedValue(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }));
+  render(<SatelliteMosaicTool />);
+  const checkbox = screen.getByLabelText('写入地理元数据') as HTMLInputElement;
+  expect(checkbox.checked).toBe(false);
+  fireEvent.click(checkbox);
+  expect(checkbox.checked).toBe(true);
+  fireEvent.click(screen.getByText('开始拼接导出'));
+  await waitFor(() => expect(useMosaicStore.getState().status).toBe('done'));
+  expect(useMosaicStore.getState().resultMeta?.metadataEmbedded).toBe(true);
+  expect(screen.getByText(/已写入地理元数据/)).toBeTruthy();
+  const calls = vi.mocked(URL.createObjectURL).mock.calls;
+  const blob = calls[calls.length - 1][0] as Blob;
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  // FFD8 FFE1 = SOI + APP1(Exif)
+  expect(bytes[0]).toBe(0xff);
+  expect(bytes[1]).toBe(0xd8);
+  expect(bytes[2]).toBe(0xff);
+  expect(bytes[3]).toBe(0xe1);
+});
+
+it('includes mosaic-metadata.json and embeds per-chunk metadata in chunked ZIP exports', async () => {
+  const big = { west: 100, east: 103, south: 20, north: 20.0001 };
+  useMosaicStore.getState().setSourceId('esri-satellite');
+  useMosaicStore.getState().setSelection(big, null);
+  vi.mocked(resolveMosaicCoverage).mockResolvedValue({ ...computeMosaicPlan(big, 12), bbox: big, requestedZoom: 19 });
+  vi.mocked(canvasToBlob).mockResolvedValue(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }));
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,');
+  render(<SatelliteMosaicTool />);
+  fireEvent.click(screen.getByLabelText('写入地理元数据'));
+  fireEvent.click(screen.getByText('开始拼接导出'));
+  await waitFor(() => expect(useMosaicStore.getState().status).toBe('done'));
+  const meta = useMosaicStore.getState().resultMeta!;
+  expect(meta.chunked).toBe(true);
+  expect(meta.metadataEmbedded).toBe(true);
+  const calls = vi.mocked(URL.createObjectURL).mock.calls;
+  const blob = calls[calls.length - 1][0] as Blob;
+  const text = new TextDecoder('latin1').decode(new Uint8Array(await blob.arrayBuffer()));
+  expect(text).toContain('mosaic-metadata.json');
+  expect(text).toContain('ggip-mosaic-esri-satellite-z12-r0-c0.jpg');
+  expect(text).toContain('mosaic-viewer.html');
+  expect(text).toContain('ggip.mosaic.metadata/1');
 });

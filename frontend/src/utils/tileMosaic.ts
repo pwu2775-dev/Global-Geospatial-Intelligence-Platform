@@ -201,6 +201,8 @@ const API = ((import.meta as any).env?.VITE_API_BASE_URL || "/api/v1").replace(/
 export interface MosaicSource {
   id: string;
   label: string;
+  /** 英文信源名称（与界面语言无关，写入 EXIF 等 ASCII 元数据用）。 */
+  englishLabel: string;
   maxzoom: number;
   tileSize: number;
   resNote: string;
@@ -215,6 +217,7 @@ export const MOSAIC_SOURCES: MosaicSource[] = [
   {
     id: "esri-satellite",
     label: "Esri 卫星影像",
+    englishLabel: "Esri Satellite Imagery",
     maxzoom: 19,
     tileSize: TILE_SIZE,
     resNote: "全球 · 多日期镶嵌 · 各地原始分辨率不同，自动降至可用级别，免密钥",
@@ -225,6 +228,7 @@ export const MOSAIC_SOURCES: MosaicSource[] = [
   {
     id: "esri-wayback",
     label: "Esri 历史影像（Wayback）",
+    englishLabel: "Esri Historical Imagery (Wayback)",
     maxzoom: 19,
     tileSize: TILE_SIZE,
     resNote: "全球 · 历史发布批次 · 部分区域可达亚米级，免密钥；可独立选择发布批次，不改变底图",
@@ -235,6 +239,7 @@ export const MOSAIC_SOURCES: MosaicSource[] = [
   {
     id: "bing-satellite",
     label: "Bing 卫星影像",
+    englishLabel: "Bing Satellite Imagery",
     maxzoom: 19,
     tileSize: TILE_SIZE,
     resNote: "全球 · 多日期镶嵌 · 需在「密钥」面板配置 Bing Maps 密钥",
@@ -244,6 +249,7 @@ export const MOSAIC_SOURCES: MosaicSource[] = [
   {
     id: "eox-s2cloudless",
     label: "Sentinel-2 无云合成",
+    englishLabel: "Sentinel-2 Cloudless Composite",
     maxzoom: 15,
     tileSize: TILE_SIZE,
     resNote: "全球 · 年度合成 · 赤道约 4.8m/像素（非高清，免密钥全球兜底）",
@@ -253,6 +259,7 @@ export const MOSAIC_SOURCES: MosaicSource[] = [
   {
     id: "gsi-photo",
     label: "日本 GSI 航空写真",
+    englishLabel: "GSI Japan Aerial Photographs",
     maxzoom: 18,
     tileSize: TILE_SIZE,
     resNote: "仅日本区域 · 赤道约 0.6m/像素，免密钥",

@@ -36,6 +36,8 @@ export interface MosaicResultMeta {
   chunkCols: number;
   /** 分块时额外生成的缩略总览图（data URL），用于结果面板即时预览，不必解压 ZIP。 */
   previewDataUrl: string | null;
+  /** 导出时是否写入了地理元数据（图片内嵌 EXIF/iTXt + 分块 ZIP 附带 metadata JSON）。 */
+  metadataEmbedded?: boolean;
 }
 
 interface MosaicState {

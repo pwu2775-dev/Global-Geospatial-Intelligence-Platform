@@ -78,6 +78,12 @@ export const SATELLITE_MOSAIC_TEXT: Record<string, Trio> = {
   formatLabel: r("格式", "Format", "形式"),
   formatJpeg: r("JPEG（体积小）", "JPEG (smaller file)", "JPEG（容量小）"),
   formatPng: r("PNG（无损）", "PNG (lossless)", "PNG（可逆圧縮）"),
+  metaLabel: r("写入地理元数据", "Embed geospatial metadata", "地理メタデータを埋め込む"),
+  metaNote: r(
+    "在导出的图片中写入四至经纬度、中心坐标、缩放级别、信源与版权信息（JPEG 写入 EXIF，PNG 写入 iTXt 文本块）；分块打包 ZIP 时另附 {{file}}。",
+    "Writes bounds, center coordinates, zoom level, source and attribution into each exported image (EXIF for JPEG, iTXt text chunks for PNG); chunked ZIP exports also include {{file}}.",
+    "書き出した画像に四隅の緯度経度・中心座標・ズームレベル・ソース・著作権情報を書き込みます（JPEG は EXIF、PNG は iTXt テキストチャンク）。分割 ZIP 書き出し時は {{file}} も同梱します。",
+  ),
   runExport: r("开始拼接导出", "Start mosaic export", "モザイク書き出しを開始"),
   reselect: r("重新框选", "Reselect", "選択し直す"),
   cancel: r("取消", "Cancel", "キャンセル"),
@@ -122,6 +128,8 @@ export const SATELLITE_MOSAIC_TEXT: Record<string, Trio> = {
     " · {{rows}}×{{cols}} に分割済み（全 {{count}} 枚を ZIP に同梱。「{{viewer}}」をブラウザで開くと全体を確認できます）",
   ),
   resultFailed: r("（{{n}} 片瓦片抓取失败，对应位置留白）", "({{n}} tiles failed to fetch; those spots are blank)", "（{{n}} 枚のタイル取得に失敗し、その位置は空白です）"),
+  resultMetadata: r(" · 已写入地理元数据", " · geospatial metadata embedded", " · 地理メタデータを埋め込み済み"),
+  resultMetadataFile: r("（ZIP 内另附 {{file}}）", " ({{file}} included in the ZIP)", "（ZIP に {{file}} を同梱）"),
 
   // ZIP 内附带的 HTML 查看器
   viewerTitle: r("GGIP 高分辨率拼接结果", "GGIP high-resolution mosaic result", "GGIP 高解像度モザイク結果"),

@@ -46,6 +46,9 @@ import {
 import { useWaybackReleases } from "../../hooks/useWaybackReleases";
 import { resolveMosaicCoverage } from "../../utils/mosaicCoverage";
 import { buildZip } from "../../utils/zipWriter";
+import {
+  MOSAIC_METADATA_FILE, buildMosaicExportMetadata, embedMetadataInBlob,
+} from "../../utils/mosaicMetadata";
 import { styleReady } from "../../utils/styleReady";
 import { useLanguage } from "../../i18n/createI18n";
 import { useCatalog } from "../../i18n/catalog";
@@ -173,6 +176,7 @@ export default function SatelliteMosaicTool() {
   const waybackReleaseNum = exportRelease ?? mapWaybackRelease;
 
   const [format, setFormat] = useState<"jpeg" | "png">("jpeg");
+  const [embedMetadata, setEmbedMetadata] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const [hint, setHint] = useState<HintKey>("");
   const [notice, setNotice] = useState<MosaicNotice | null>(null);
@@ -324,6 +328,22 @@ export default function SatelliteMosaicTool() {
       const chunked = exportChunks.length > 1;
       const ext = format === "jpeg" ? "jpg" : "png";
       const fileNameFor = (c: ChunkedMosaicPlan) => `ggip-mosaic-${source.id}-z${exportPlan.zoom}-r${c.chunkRow}-c${c.chunkCol}.${ext}`;
+      const generatedAt = new Date().toISOString();
+      const metadata = embedMetadata
+        ? buildMosaicExportMetadata({
+          source: {
+            id: source.id,
+            label: sourceLabel(source.id, source.label),
+            englishLabel: source.englishLabel,
+            attribution: source.attribution,
+            waybackRelease: source.id === "esri-wayback" ? waybackReleaseNum : null,
+          },
+          plan: exportPlan, chunks: exportChunks, fileNameFor,
+          format, shape: polygon ? "polygon" : "rect", polygon,
+          requestedZoom: plan.zoom, generatedAt, tileSize: source.tileSize,
+          chunkRows: exportRows, chunkCols: exportCols,
+        })
+        : null;
 
       let tilesDoneSoFar = 0;
       let totalFailed = 0;
@@ -374,11 +394,15 @@ export default function SatelliteMosaicTool() {
 
         const blob = await canvasToBlob(cropped, format);
         if (controller.signal.aborted) return;
+        const outBlob = metadata
+          ? await embedMetadataInBlob(blob, format, metadata.chunks[i], metadata)
+          : blob;
+        if (controller.signal.aborted) return;
 
         if (chunked) {
-          zipFiles.push({ name: fileNameFor(chunk), data: new Uint8Array(await blob.arrayBuffer()) });
+          zipFiles.push({ name: fileNameFor(chunk), data: new Uint8Array(await outBlob.arrayBuffer()) });
         } else {
-          singleBlob = blob;
+          singleBlob = outBlob;
         }
       }
       if (controller.signal.aborted) return;
@@ -403,13 +427,20 @@ export default function SatelliteMosaicTool() {
         });
         zipFiles.push({ name: ZIP_VIEWER_FILE, data: new TextEncoder().encode(html) });
       }
+      if (chunked && metadata) {
+        zipFiles.push({
+          name: MOSAIC_METADATA_FILE,
+          data: new TextEncoder().encode(JSON.stringify(metadata, null, 2)),
+        });
+      }
 
       const finalBlob = chunked ? buildZip(zipFiles) : (singleBlob as Blob);
       setResult(URL.createObjectURL(finalBlob), {
         sourceId: source.id, sourceLabel: source.label, zoom: exportPlan.zoom, requestedZoom: plan.zoom,
         widthPx: exportPlan.cropWidth, heightPx: exportPlan.cropHeight, tileCount: exportPlan.tileCount,
-        failedTiles: totalFailed, bbox, polygon, generatedAt: new Date().toISOString(),
+        failedTiles: totalFailed, bbox, polygon, generatedAt: generatedAt,
         format, chunked, chunkRows: exportRows, chunkCols: exportCols, previewDataUrl,
+        metadataEmbedded: !!metadata,
       });
       return;
       } catch (error) {
@@ -425,7 +456,7 @@ export default function SatelliteMosaicTool() {
       setError(err instanceof Error ? err.message : String(err));
     }
   }, [
-    plan, bbox, polygon, chunks, chunkRowsN, chunkColsN, source, waybackReleaseNum, format,
+    plan, bbox, polygon, chunks, chunkRowsN, chunkColsN, source, waybackReleaseNum, format, embedMetadata,
     setError, setStatus, setProgress, setChunkProgress, setResult,
     tx, language, sourceLabel,
   ]);
@@ -520,7 +551,7 @@ export default function SatelliteMosaicTool() {
               </div>
             )}
 
-            <div style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
+            <div style={{ display: "flex", gap: 8, marginBottom: 6, alignItems: "center" }}>
               <span style={{ color: "var(--text-dim)", fontSize: 10 }}>{tx("formatLabel")}</span>
               {(["jpeg", "png"] as const).map((f) => (
                 <label key={f} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 10, color: "var(--text-2)", cursor: "pointer" }}>
@@ -528,6 +559,17 @@ export default function SatelliteMosaicTool() {
                   {f === "jpeg" ? tx("formatJpeg") : tx("formatPng")}
                 </label>
               ))}
+            </div>
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: "var(--text-2)", cursor: "pointer" }}>
+                <input type="checkbox" checked={embedMetadata} onChange={(e) => setEmbedMetadata(e.target.checked)} />
+                {tx("metaLabel")}
+              </label>
+              {embedMetadata && (
+                <div style={{ marginTop: 4, fontSize: 9.5, color: "var(--text-3)", lineHeight: 1.5 }}>
+                  {tx("metaNote", { file: MOSAIC_METADATA_FILE })}
+                </div>
+              )}
             </div>
 
             {error && <div role="alert" style={{ marginBottom: 8, fontSize: 10, color: "var(--live, #ff5050)" }}>{error}</div>}
@@ -619,6 +661,9 @@ export default function SatelliteMosaicTool() {
               )}
               {resultMeta.failedTiles > 0 && (
                 <span style={{ color: "var(--warn, #e08030)" }}>{tx("resultFailed", { n: formatNumber(resultMeta.failedTiles, language) })}</span>
+              )}
+              {resultMeta.metadataEmbedded && (
+                <span>{tx("resultMetadata")}{resultMeta.chunked && tx("resultMetadataFile", { file: MOSAIC_METADATA_FILE })}</span>
               )}
             </div>
             <div style={{ display: "flex", gap: 6 }}>
